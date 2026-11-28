@@ -1880,6 +1880,66 @@ private Q_SLOTS:
         QVERIFY(intoLeaf.contains(QStringLiteral("!other:x")));
     }
 
+    void undoRestoresTheFolderAndOrderBeforeABatch()
+    {
+        SettingsManager settings;
+        RailLayoutStore store(&settings);
+        store.setTopLevelOrder({ QStringLiteral("!a:x"),
+                                 QStringLiteral("!b:x") });
+        const QString folder = store.createFolder(QStringLiteral("Work"));
+        QVERIFY(!folder.isEmpty());
+        const QVariantList foldersBefore = store.folders();
+        const QStringList orderBefore = store.order();
+
+        store.applyArrangement({ QStringLiteral("!b:x") },
+                               { { folder, QStringList{ QStringLiteral("!a:x") } } });
+        QVERIFY(store.folderMembers(folder).contains(QStringLiteral("!a:x")));
+        QVERIFY(store.canUndo());
+        QVERIFY(!store.undoLabel().isEmpty());
+
+        QVERIFY(store.undo());
+        QCOMPARE(store.folders(), foldersBefore);
+        QCOMPARE(store.order(), orderBefore);
+        QVERIFY(!store.folderMembers(folder).contains(QStringLiteral("!a:x")));
+    }
+
+    void undoHistoryIsBoundedAndIgnoresNoOps()
+    {
+        SettingsManager settings;
+        RailLayoutStore store(&settings);
+        store.setTopLevelOrder({ QStringLiteral("!a:x"),
+                                 QStringLiteral("!b:x") });
+        store.clearUndoHistory();
+        QVERIFY(!store.canUndo());
+
+        store.moveEntry(QStringLiteral("!a:x"), 0);
+        QVERIFY(!store.canUndo());
+
+        const QString folder = store.createFolder(QStringLiteral("Work"));
+        QVERIFY(!folder.isEmpty());
+        for (int i = 0; i < RailLayoutStore::kMaxUndoEntries * 2; ++i) {
+            store.renameFolder(folder, QStringLiteral("Folder %1").arg(i));
+        }
+        int undone = 0;
+        while (store.undo())
+            ++undone;
+        QCOMPARE(undone, RailLayoutStore::kMaxUndoEntries);
+    }
+
+    void undoHistoryBelongsToTheAccount()
+    {
+        SettingsManager settings;
+        RailLayoutStore store(&settings);
+        FakeClient client;
+        store.setClient(&client);
+        QVERIFY(!store.createFolder(QStringLiteral("Work")).isEmpty());
+        QVERIFY(store.canUndo());
+
+        client.logout();
+        QVERIFY(!store.canUndo());
+        QVERIFY(!store.undo());
+    }
+
     void anUnnamedFolderIsStoredWithAnEmptyName()
     {
         SettingsManager settings;

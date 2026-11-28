@@ -51,7 +51,32 @@ void RailLayoutStore::invalidate()
 {
     m_loaded = false;
     m_cache = {};
+    m_undo.clear();
     Q_EMIT layoutChanged();
+}
+
+QString RailLayoutStore::undoLabel() const
+{
+    return m_undo.isEmpty() ? QString() : tr("Undo layout change");
+}
+
+void RailLayoutStore::clearUndoHistory()
+{
+    if (m_undo.isEmpty())
+        return;
+    m_undo.clear();
+    Q_EMIT layoutChanged();
+}
+
+bool RailLayoutStore::undo()
+{
+    if (m_undo.isEmpty())
+        return false;
+    const Layout before = m_undo.takeLast().before;
+    m_applyingUndo = true;
+    save(before);
+    m_applyingUndo = false;
+    return true;
 }
 
 const RailLayoutStore::Layout &RailLayoutStore::load() const
@@ -136,6 +161,13 @@ void RailLayoutStore::save(const Layout &layout)
     if (!m_settings)
         return;
     const Layout next = dropEmptiedFolders(layout);
+    if (m_loaded && next == m_cache)
+        return;
+    if (m_loaded && !m_applyingUndo) {
+        m_undo.append({ m_cache });
+        while (m_undo.size() > kMaxUndoEntries)
+            m_undo.removeFirst();
+    }
     QJsonArray folders;
     for (const Folder &folder : next.folders) {
         QJsonObject entry;

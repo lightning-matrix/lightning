@@ -1662,8 +1662,16 @@ Rectangle {
             onTriggered: app.railLayout.deleteFolder(railMenu.entryId)
         }
 
-        AppMenuSeparator { visible: railMenu.isFolder }
+        AppMenuSeparator { visible: railMenu.isFolder || app.railLayout.canUndo }
 
+        AppMenuItem {
+            objectName: "railUndoLayout"
+            iconName: "undo"
+            text: app.railLayout.undoLabel
+            visible: app.railLayout.canUndo
+            enabled: visible
+            onTriggered: app.railLayout.undo()
+        }
         AppMenuItem {
             objectName: "railMarkAllRoomsRead"
             iconName: "done_all"
