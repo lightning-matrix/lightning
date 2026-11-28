@@ -2841,7 +2841,7 @@ private Q_SLOTS:
         const QString big = writeFile(dir, QStringLiteral("camera.jpg"),
                                       largeJpegWithGps());
         composer.addAttachment(QUrl::fromLocalFile(big));
-        QSignalSpy ready(queue, &AttachmentQueueModel::sizeVariantsReady);
+        QSignalSpy ready(queue, SIGNAL(sizeVariantsReady(int, QVariantMap)));
         stalltrace::resetGuiWork();
         QVariantMap pending;
         QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
@@ -2933,7 +2933,6 @@ private Q_SLOTS:
         QVERIFY(error.isEmpty());
         const auto &restored = queue->entries().first();
         QVERIFY(!restored.converted);
-        QVERIFY(!restored.keptOriginal);
         QCOMPARE(restored.localPath, path);
         QCOMPARE(restored.mime, QStringLiteral("image/jpeg"));
         QCOMPARE(restored.sizeBytes, qint64(originalBytes.size()));

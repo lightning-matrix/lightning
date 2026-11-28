@@ -198,6 +198,12 @@ QString writeFile(const QTemporaryDir &dir, const QString &name,
     return path;
 }
 
+QByteArray readAll(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
 QByteArray tinyPng()
 {
     QByteArray png = QByteArray::fromHex(
