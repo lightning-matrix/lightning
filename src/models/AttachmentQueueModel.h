@@ -94,8 +94,10 @@ public:
         QString stripMode;
         bool stripDone = false;
         ImageSendPrep::Prepared strip;
-        // The pristine file, kept so a size rendition can be undone.
+        // The reviewed rendition before a size choice, kept so it can be undone.
         bool keptOriginal = false;
+        QString preVariantPath;
+        bool preVariantConverted = false;
         QString originalFileName;
         QString originalMime;
         qint64 originalSizeBytes = 0;
@@ -103,6 +105,8 @@ public:
         int originalHeight = 0;
         // The variant count the menu is waiting for; 0 when none is.
         int variantRequest = 0;
+        // The variant rendition being prepared on a worker; 0 when none is.
+        int variantApplyRequest = 0;
         // The render the edit dialog waits for; 0 when none is outstanding.
         int editRequest = 0;
         quint64 inspection = 0;
@@ -167,12 +171,11 @@ public:
     Q_INVOKABLE bool commitImageEdit(int row);
     Q_INVOKABLE void cancelImageEdit(int row);
 
-    // Original / Balanced / Smaller send sizes for a still raster image. The
-    // counts are what the chosen rendition will upload; the chosen one is the
-    // only rendition kept. A large source answers {pending, request} and
-    // sizeVariantsReady delivers the counts.
+    // Original / Balanced / Smaller send sizes for a still raster image, built
+    // from the rendition the user reviewed. A large source answers
+    // {pending, request} and sizeVariantsReady / sizeVariantApplied deliver.
     Q_INVOKABLE QVariantMap sizeVariants(int row);
-    Q_INVOKABLE QString applySizeVariant(int row, const QString &variant);
+    Q_INVOKABLE QVariantMap applySizeVariant(int row, const QString &variant);
 
     bool isEmpty() const { return m_entries.isEmpty(); }
     QList<Entry> &entries() { return m_entries; }
@@ -220,6 +223,7 @@ Q_SIGNALS:
     void takenEntryPrepared();
     void imageEditRendered(int request, const QVariantMap &result);
     void sizeVariantsReady(int request, const QVariantMap &variants);
+    void sizeVariantApplied(int request, const QString &error);
 
 private:
     void startPosterJob(int row);
@@ -233,6 +237,13 @@ private:
                                 const QString &path, const QSize &size,
                                 bool animated);
     void finishSizeVariants(int request, const QVariantMap &variants);
+    void finishSizeVariantApply(int request, const QVariantMap &result,
+                                const QString &expectedPath,
+                                qint64 expectedBytes);
+    void adoptVariantRendition(Entry &entry, const QString &path,
+                               const QString &fileName, const QSize &size,
+                               bool alpha, qint64 bytes);
+    bool restorePreVariant(Entry &entry);
     void startSvgConversion(int row);
     void finishSvgConversion(const QString &tag,
                              const lightning::svgraster::Result &result);

@@ -320,6 +320,23 @@ QByteArray tinyJpeg()
 
 const QByteArray kGpsMarker(24, '\xAB');
 
+// Revisions before the async variant path answered applySizeVariant() with a
+// plain error string; the map form is the current API.
+QVariantMap applySizeVariantForTest(AttachmentQueueModel *model, int row,
+                                    const QString &variant)
+{
+    QVariantMap result;
+    if (QMetaObject::invokeMethod(model, "applySizeVariant",
+                                  Q_RETURN_ARG(QVariantMap, result),
+                                  Q_ARG(int, row), Q_ARG(QString, variant)))
+        return result;
+    QString error;
+    QMetaObject::invokeMethod(model, "applySizeVariant",
+                              Q_RETURN_ARG(QString, error), Q_ARG(int, row),
+                              Q_ARG(QString, variant));
+    return {{QStringLiteral("error"), error}};
+}
+
 QByteArray gradientJpeg(int width, int height, int quality)
 {
     QImage image(width, height, QImage::Format_RGB32);
@@ -2869,6 +2886,7 @@ private Q_SLOTS:
         MessageComposer composer;
         composer.setClient(&client);
         composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("keep"));
         QTemporaryDir dir;
         const QByteArray originalBytes = gradientJpeg(640, 480, 95);
         const QString path = writeFile(dir, QStringLiteral("pic.jpg"),
@@ -2877,18 +2895,18 @@ private Q_SLOTS:
 
         // The chosen rendition is what gets uploaded, byte for byte.
         composer.addAttachment(QUrl::fromLocalFile(path));
-        QString error;
-        QVERIFY(QMetaObject::invokeMethod(queue, "applySizeVariant",
-                                          Q_RETURN_ARG(QString, error),
-                                          Q_ARG(int, 0),
-                                          Q_ARG(QString, QStringLiteral("balanced"))));
-        QVERIFY(error.isEmpty());
+        QVariantMap applied = applySizeVariantForTest(queue, 0,
+                                                      QStringLiteral("balanced"));
+        QVERIFY2(applied.value(QStringLiteral("error")).toString().isEmpty(),
+                 qPrintable(applied.value(QStringLiteral("error")).toString()));
+        QVERIFY(!applied.value(QStringLiteral("pending")).toBool());
         const auto &sent = queue->entries().first();
         QVERIFY(sent.localPath != path);
         QVERIFY(sent.localPath.endsWith(QStringLiteral(".jpg")));
         QCOMPARE(sent.mime, QStringLiteral("image/jpeg"));
-        QCOMPARE(sent.sourcePath, path);
+        QVERIFY(sent.sourcePath.isEmpty());
         QVERIFY(sent.converted);
+        QCOMPARE(readAll(path), originalBytes);
         const qint64 renditionBytes = sent.sizeBytes;
         QCOMPARE(QFileInfo(sent.localPath).size(), renditionBytes);
         QCOMPARE(readAll(path), originalBytes);
@@ -2902,37 +2920,22 @@ private Q_SLOTS:
 
         // Re-applying re-encodes the same bytes: no repeated quality loss.
         composer.addAttachment(QUrl::fromLocalFile(path));
-        error.clear();
-        QVERIFY(QMetaObject::invokeMethod(queue, "applySizeVariant",
-                                          Q_RETURN_ARG(QString, error),
-                                          Q_ARG(int, 0),
-                                          Q_ARG(QString, QStringLiteral("balanced"))));
-        QVERIFY(error.isEmpty());
-        error.clear();
-        QVERIFY(QMetaObject::invokeMethod(queue, "applySizeVariant",
-                                          Q_RETURN_ARG(QString, error),
-                                          Q_ARG(int, 0),
-                                          Q_ARG(QString, QStringLiteral("balanced"))));
-        QVERIFY(error.isEmpty());
+        applied = applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QVERIFY(applied.value(QStringLiteral("error")).toString().isEmpty());
+        applied = applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QVERIFY(applied.value(QStringLiteral("error")).toString().isEmpty());
         QCOMPARE(queue->entries().first().sizeBytes, renditionBytes);
         queue->removeAt(0);
 
         // Original is restorable and sends the untouched file.
         composer.addAttachment(QUrl::fromLocalFile(path));
-        error.clear();
-        QVERIFY(QMetaObject::invokeMethod(queue, "applySizeVariant",
-                                          Q_RETURN_ARG(QString, error),
-                                          Q_ARG(int, 0),
-                                          Q_ARG(QString, QStringLiteral("balanced"))));
-        QVERIFY(error.isEmpty());
-        error.clear();
-        QVERIFY(QMetaObject::invokeMethod(queue, "applySizeVariant",
-                                          Q_RETURN_ARG(QString, error),
-                                          Q_ARG(int, 0),
-                                          Q_ARG(QString, QStringLiteral("original"))));
-        QVERIFY(error.isEmpty());
+        applied = applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QVERIFY(applied.value(QStringLiteral("error")).toString().isEmpty());
+        applied = applySizeVariantForTest(queue, 0, QStringLiteral("original"));
+        QVERIFY(applied.value(QStringLiteral("error")).toString().isEmpty());
         const auto &restored = queue->entries().first();
         QVERIFY(!restored.converted);
+        QVERIFY(!restored.keptOriginal);
         QCOMPARE(restored.localPath, path);
         QCOMPARE(restored.mime, QStringLiteral("image/jpeg"));
         QCOMPARE(restored.sizeBytes, qint64(originalBytes.size()));
@@ -2940,6 +2943,166 @@ private Q_SLOTS:
         QCOMPARE(client.fileSends, 2);
         QCOMPARE(client.lastFilePath, path);
         QCOMPARE(readAll(client.lastFilePath), originalBytes);
+    }
+
+    // The size choices describe the picture the user reviewed, never the pre-edit
+    // file an image edit keeps for its own undo.
+    void aSizeVariantKeepsTheEditedCropAndUndoRestoresIt()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        QTemporaryDir dir;
+        const QByteArray original = gradientJpeg(1200, 400, 95);
+        const QString path = writeFile(dir, QStringLiteral("wide.jpg"),
+                                       original);
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+
+        const QVariantMap preview = queue->renderImageEdit(
+            0, 0.5, 0.0, 1.0, 1.0, 0, false, {});
+        QVERIFY(preview.contains(QStringLiteral("url")));
+        QVERIFY(queue->commitImageEdit(0));
+        const QString editedPath = queue->entries().first().localPath;
+        const QByteArray editedBytes = readAll(editedPath);
+        QVERIFY(editedPath != path);
+        QCOMPARE(queue->entries().first().width, 600);
+        QCOMPARE(queue->entries().first().height, 400);
+        QCOMPARE(queue->entries().first().sourcePath, path);
+
+        QVariantMap applied = applySizeVariantForTest(queue, 0,
+                                                      QStringLiteral("smaller"));
+        QVERIFY2(applied.value(QStringLiteral("error")).toString().isEmpty(),
+                 qPrintable(applied.value(QStringLiteral("error")).toString()));
+        QVERIFY(!applied.value(QStringLiteral("pending")).toBool());
+        const auto &variant = queue->entries().first();
+        QCOMPARE(variant.width, 600);
+        QCOMPARE(variant.height, 400);
+        QVERIFY(QFileInfo::exists(editedPath));
+        QCOMPARE(readAll(editedPath), editedBytes);
+        QCOMPARE(readAll(path), original);
+
+        applied = applySizeVariantForTest(queue, 0, QStringLiteral("original"));
+        QVERIFY(applied.value(QStringLiteral("error")).toString().isEmpty());
+        const auto &restored = queue->entries().first();
+        QCOMPARE(restored.localPath, editedPath);
+        QCOMPARE(restored.width, 600);
+        QCOMPARE(restored.height, 400);
+        QCOMPARE(readAll(restored.localPath), editedBytes);
+
+        applied = applySizeVariantForTest(queue, 0, QStringLiteral("smaller"));
+        QVERIFY(applied.value(QStringLiteral("error")).toString().isEmpty());
+        const QString rendition = queue->entries().first().localPath;
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.lastFilePath, rendition);
+        QImage uploaded;
+        QVERIFY(uploaded.loadFromData(readAll(client.lastFilePath)));
+        QCOMPARE(uploaded.size(), QSize(600, 400));
+        QCOMPARE(readAll(client.lastFilePath), readAll(rendition));
+    }
+
+    // Re-opening the choices after a rendition must still measure against the
+    // pre-variant rendition, not against the rendition already chosen.
+    void aSecondSizeChoiceQueryStillReportsThePreVariantBytes()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QByteArray original = gradientJpeg(1200, 400, 95);
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("wide.jpg"), original)));
+        auto *queue = composer.attachments();
+
+        QVariantMap first;
+        QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                          Q_RETURN_ARG(QVariantMap, first),
+                                          Q_ARG(int, 0)));
+        const qint64 originalBytes =
+            first.value(QStringLiteral("originalBytes")).toLongLong();
+        QCOMPARE(originalBytes, qint64(original.size()));
+
+        const QVariantMap applied =
+            applySizeVariantForTest(queue, 0, QStringLiteral("smaller"));
+        QVERIFY(applied.value(QStringLiteral("error")).toString().isEmpty());
+        QVERIFY(queue->entries().first().sizeBytes < originalBytes);
+
+        QVariantMap second;
+        QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                          Q_RETURN_ARG(QVariantMap, second),
+                                          Q_ARG(int, 0)));
+        QCOMPARE(second.value(QStringLiteral("originalBytes")).toLongLong(),
+                 originalBytes);
+        QCOMPARE(second.value(QStringLiteral("originalLabel")).toString(),
+                 AttachmentQueueModel::humanSize(originalBytes));
+        const QVariantMap balanced =
+            second.value(QStringLiteral("balanced")).toMap();
+        QCOMPARE(balanced.value(QStringLiteral("over")).toBool(), false);
+        QCOMPARE(balanced.value(QStringLiteral("bytes")).toLongLong(),
+                 first.value(QStringLiteral("balanced")).toMap()
+                     .value(QStringLiteral("bytes")).toLongLong());
+    }
+
+    void aLargeSizeVariantIsPreparedOffTheGuiThreadAndUploadsItsCountedBytes()
+    {
+        QTemporaryDir root;
+        QTemporaryDir dir;
+        QVERIFY(root.isValid() && dir.isValid());
+        lightning::portable::setMediaScratchRootOverrideForTest(root.path());
+        const auto restore = qScopeGuard(
+            [] { lightning::portable::setMediaScratchRootOverrideForTest({}); });
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        const QString path = writeFile(dir, QStringLiteral("camera.jpg"),
+                                       largeJpegWithGps());
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+
+        QSignalSpy countsReady(queue,
+                               SIGNAL(sizeVariantsReady(int, QVariantMap)));
+        QVariantMap pendingCounts;
+        QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                          Q_RETURN_ARG(QVariantMap, pendingCounts),
+                                          Q_ARG(int, 0)));
+        QVERIFY(pendingCounts.value(QStringLiteral("pending")).toBool());
+        settlePool();
+        QCOMPARE(countsReady.count(), 1);
+        const QVariantMap counts = countsReady.at(0).at(1).toMap();
+        const qint64 balancedBytes = counts.value(QStringLiteral("balanced"))
+                                         .toMap()
+                                         .value(QStringLiteral("bytes"))
+                                         .toLongLong();
+        QVERIFY(balancedBytes > 0);
+
+        QSignalSpy applied(queue,
+                           SIGNAL(sizeVariantApplied(int, QString)));
+        stalltrace::resetGuiWork();
+        const QVariantMap result =
+            applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QCOMPARE(stalltrace::guiWorkCalls("image-variant-apply"), 0);
+        QVERIFY(result.value(QStringLiteral("pending")).toBool());
+        QVERIFY(result.value(QStringLiteral("error")).toString().isEmpty());
+        settlePool();
+        QCOMPARE(applied.count(), 1);
+        QCOMPARE(applied.at(0).at(0).toInt(),
+                 result.value(QStringLiteral("request")).toInt());
+        QCOMPARE(applied.at(0).at(1).toString(), QString());
+        QCOMPARE(queue->entries().first().sizeBytes, balancedBytes);
+        QCOMPARE(QFileInfo(queue->entries().first().localPath).size(),
+                 balancedBytes);
+
+        const QString rendition = queue->entries().first().localPath;
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.lastFilePath, rendition);
+        QCOMPARE(readAll(client.lastFilePath).size(), int(balancedBytes));
     }
 
     void animatedImagesHaveNoSizeVariantsAndTheUploadLimitIsRespected()
@@ -2962,11 +3125,9 @@ private Q_SLOTS:
         const QString jpg = writeFile(dir, QStringLiteral("pic.jpg"), jpgBytes);
         composer.addAttachment(QUrl::fromLocalFile(jpg));
         client.serverLimit = 1;
-        QString error;
-        QVERIFY(QMetaObject::invokeMethod(composer.attachments(), "applySizeVariant",
-                                          Q_RETURN_ARG(QString, error),
-                                          Q_ARG(int, 1),
-                                          Q_ARG(QString, QStringLiteral("balanced"))));
+        const QVariantMap applied = applySizeVariantForTest(
+            composer.attachments(), 1, QStringLiteral("balanced"));
+        const QString error = applied.value(QStringLiteral("error")).toString();
         QVERIFY2(error.contains(QStringLiteral("upload limit")),
                  qPrintable(error));
         QCOMPARE(composer.attachments()->entries().at(1).localPath, jpg);

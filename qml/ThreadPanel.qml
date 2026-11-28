@@ -3206,6 +3206,7 @@ Rectangle {
 
     property string attachmentNotice: ""
     property int sizeVariantRequest: 0
+    property int sizeVariantApplyRequest: 0
     Timer {
         id: threadNoticeTimer
         interval: 6000
@@ -3252,10 +3253,16 @@ Rectangle {
                 popup()
         }
         function applyChoice(variant) {
-            var error =
+            var result =
                 app.thread.attachments.applySizeVariant(row, variant)
-            if (error && error.length > 0) {
-                panel.attachmentNotice = error
+            if (result.pending === true) {
+                sizeVariantApplyRequest = result.request
+                panel.attachmentNotice = qsTr("Preparing the new copy…")
+                threadNoticeTimer.restart()
+                return
+            }
+            if (result.error && result.error.length > 0) {
+                panel.attachmentNotice = result.error
                 threadNoticeTimer.restart()
             }
         }
@@ -3282,6 +3289,17 @@ Rectangle {
                 return
             panel.sizeVariantRequest = 0
             threadSizeVariantMenu.showCounts(variants, null)
+        }
+        function onSizeVariantApplied(request, error) {
+            if (request !== panel.sizeVariantApplyRequest)
+                return
+            panel.sizeVariantApplyRequest = 0
+            if (error && error.length > 0) {
+                panel.attachmentNotice = error
+                threadNoticeTimer.restart()
+            } else {
+                panel.attachmentNotice = ""
+            }
         }
     }
 

@@ -57,6 +57,7 @@ Item {
 
     property var formatFlags: ({})
     property int sizeVariantRequest: 0
+    property int sizeVariantApplyRequest: 0
     function startVoiceMessage() {
             if (!app.startVoiceRecording("room")) {
                 root.attachmentNotice =
@@ -1325,10 +1326,16 @@ Item {
                 popup()
         }
         function applyChoice(variant) {
-            var error =
+            var result =
                 app.composer.attachments.applySizeVariant(row, variant)
-            if (error && error.length > 0) {
-                root.attachmentNotice = error
+            if (result.pending === true) {
+                sizeVariantApplyRequest = result.request
+                root.attachmentNotice = qsTr("Preparing the new copy…")
+                noticeTimer.restart()
+                return
+            }
+            if (result.error && result.error.length > 0) {
+                root.attachmentNotice = result.error
                 noticeTimer.restart()
             }
         }
@@ -1355,6 +1362,17 @@ Item {
                 return
             root.sizeVariantRequest = 0
             sizeVariantMenu.showCounts(variants, null)
+        }
+        function onSizeVariantApplied(request, error) {
+            if (request !== root.sizeVariantApplyRequest)
+                return
+            root.sizeVariantApplyRequest = 0
+            if (error && error.length > 0) {
+                root.attachmentNotice = error
+                noticeTimer.restart()
+            } else {
+                root.attachmentNotice = ""
+            }
         }
     }
 
