@@ -635,6 +635,8 @@ set(APP_SOURCES
     src/app/PushRulesController.cpp
     src/app/NotificationTroubleshooter.h
     src/app/NotificationTroubleshooter.cpp
+    src/app/RecoveryCenter.h
+    src/app/RecoveryCenter.cpp
     src/app/RemindersController.h
     src/app/RemindersController.cpp
     src/app/FollowUpController.h
@@ -1214,6 +1216,7 @@ set(APP_QML_FILES
     qml/SettingsNavGroupLabel.qml
     qml/SettingsNavOutline.qml
     qml/LogExportCard.qml
+    qml/RecoveryCard.qml
     qml/NotificationRulesSettings.qml
     qml/UpdateAvailableDialog.qml
     qml/MainScreen.qml
@@ -2766,6 +2769,17 @@ if(BUILD_TESTING)
     target_include_directories(session-store-identity-test PRIVATE src)
     target_link_libraries(session-store-identity-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME session-store-identity COMMAND session-store-identity-test)
+
+    # Recovery center: each failure has its own action and an observed
+    # resolution keeps the last time the source was healthy.
+    qt_add_executable(recovery-center-test
+        tests/RecoveryCenterTest.cpp
+        src/app/RecoveryCenter.h
+        src/app/RecoveryCenter.cpp
+    )
+    target_include_directories(recovery-center-test PRIVATE src)
+    target_link_libraries(recovery-center-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME recovery-center COMMAND recovery-center-test)
 
     # Support-diagnostics redaction: credential-shaped values are injected
     # into every free-text field the export carries and must not survive,

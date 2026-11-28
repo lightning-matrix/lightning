@@ -436,6 +436,80 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_crypto       = std::make_unique<CryptoManager>(this);
     m_cryptoHealth = std::make_unique<CryptoHealthModel>(this);
     m_backup       = std::make_unique<BackupController>(this);
+    m_recovery     = std::make_unique<RecoveryCenter>(this);
+    m_recovery->setInputsProvider([this] {
+        RecoveryCenter::Inputs in;
+        switch (m_client ? m_client->connectionState()
+                         : MatrixClient::Disconnected) {
+        case MatrixClient::Syncing:
+            in.sync = RecoveryCenter::SyncHealthy;
+            break;
+        case MatrixClient::Connecting:
+            in.sync = m_client && m_client->initialSyncDone()
+                          ? RecoveryCenter::SyncHealthy
+                          : RecoveryCenter::SyncUnknown;
+            break;
+        case MatrixClient::Offline:
+            in.sync = RecoveryCenter::SyncOffline;
+            break;
+        case MatrixClient::Error:
+            in.sync = RecoveryCenter::SyncError;
+            break;
+        case MatrixClient::Disconnected:
+            in.sync = RecoveryCenter::SyncUnknown;
+            break;
+        }
+        in.syncEverSucceeded = m_client && m_client->initialSyncDone();
+        in.cryptoSupported = m_cryptoHealth && m_cryptoHealth->cryptoSupported();
+        in.cryptoError = m_cryptoHealth && m_cryptoHealth->cryptoError();
+        in.recoveryRequired =
+            m_cryptoHealth && m_cryptoHealth->recoveryRequired();
+        in.keyBackupUsable = m_cryptoHealth && m_cryptoHealth->keyBackupUsable();
+        in.recoveryAvailable =
+            m_cryptoHealth && m_cryptoHealth->recoveryAvailable();
+        switch (NotificationTroubleshooter::probeDeliveryPath()) {
+        case NotificationTroubleshooter::DesktopService:
+            in.notificationPath = RecoveryCenter::NotificationDesktop;
+            break;
+        case NotificationTroubleshooter::TrayBalloon:
+            in.notificationPath = RecoveryCenter::NotificationTray;
+            break;
+        case NotificationTroubleshooter::NoPath:
+            in.notificationPath = RecoveryCenter::NotificationNone;
+            break;
+        }
+        in.notificationsEnabled =
+            m_settings && m_settings->notificationsEnabled();
+        in.failedDownloads = m_downloads ? m_downloads->failedCount() : 0;
+        return in;
+    });
+    m_recovery->setActionHandler([this](const QString &id) {
+        if (id == QLatin1String("retry_sync")) {
+            if (m_client)
+                m_client->startSync();
+        } else if (id == QLatin1String("open_recovery")) {
+            showSettingsSection(QStringLiteral("security"));
+        } else if (id == QLatin1String("open_notifications")) {
+            showSettingsSection(QStringLiteral("notifications"));
+        } else if (id == QLatin1String("retry_downloads")) {
+            if (m_downloads)
+                m_downloads->retryFailed();
+        }
+        if (m_recovery)
+            m_recovery->refresh();
+    });
+    const auto refreshRecovery = [this] {
+        if (m_recovery)
+            m_recovery->refresh();
+    };
+    connect(m_client.get(), &MatrixClient::connectionStateChanged, this,
+            refreshRecovery);
+    connect(m_client.get(), &MatrixClient::initialSyncDoneChanged, this,
+            refreshRecovery);
+    connect(m_cryptoHealth.get(), &CryptoHealthModel::healthChanged, this,
+            refreshRecovery);
+    connect(m_settings.get(), &SettingsManager::notificationsEnabledChanged,
+            this, refreshRecovery);
     m_accountPrefs = std::make_unique<AccountPrefsController>(this);
     m_scheduledSends = std::make_unique<ScheduledSendController>(this);
     m_widgets = std::make_unique<WidgetController>(this);
@@ -699,6 +773,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_downloads = std::make_unique<DownloadsController>(
         m_mediaBridge.get(), m_fileChooser.get(), m_fileLauncher.get(), this);
     m_downloads->setSettings(m_settings.get());
+    connect(m_downloads.get(), &DownloadsController::itemsChanged, this,
+            refreshRecovery);
     m_accountAvatars = std::make_unique<AccountAvatarStore>(this);
     connect(m_mediaBridge.get(), &MediaBridge::mediaCached, this,
             [this](const QString &cacheKey) {

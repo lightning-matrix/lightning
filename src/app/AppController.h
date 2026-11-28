@@ -7,6 +7,7 @@
 #include "app/BulkRedactionController.h"
 #include "app/ModerationController.h"
 #include "app/NotificationTroubleshooter.h"
+#include "app/RecoveryCenter.h"
 #include "app/PushRulesController.h"
 #include "app/UiaController.h"
 #include "app/PasswordChangeController.h"
@@ -338,6 +339,7 @@ class AppController : public QObject
     Q_PROPERTY(ModerationQueueController* moderationQueue READ moderationQueue CONSTANT)
     Q_PROPERTY(AboutController* about READ about CONSTANT)
     Q_PROPERTY(CryptoHealthModel* cryptoHealth READ cryptoHealth CONSTANT)
+    Q_PROPERTY(RecoveryCenter* recovery READ recovery CONSTANT)
     Q_PROPERTY(QObject* backup READ backup CONSTANT)
     Q_PROPERTY(QObject* accountPrefs READ accountPrefs CONSTANT)
     Q_PROPERTY(QObject* scheduledSends READ scheduledSends CONSTANT)
@@ -594,6 +596,7 @@ public:
     ModerationQueueController *moderationQueue() const { return m_moderationQueue.get(); }
     AboutController *about() const { return m_about.get(); }
     CryptoHealthModel *cryptoHealth() const { return m_cryptoHealth.get(); }
+    RecoveryCenter *recovery() const { return m_recovery.get(); }
     QObject *backup() const;
     QObject *accountPrefs() const;
     QObject *scheduledSends() const;
@@ -1346,6 +1349,7 @@ private:
     std::unique_ptr<CryptoManager> m_crypto;
     std::unique_ptr<CryptoHealthModel> m_cryptoHealth;
     std::unique_ptr<class BackupController> m_backup;
+    std::unique_ptr<RecoveryCenter> m_recovery;
     std::unique_ptr<class AccountPrefsController> m_accountPrefs;
     std::unique_ptr<class ScheduledSendController> m_scheduledSends;
     std::unique_ptr<class ActivityModel> m_activity;

@@ -69,6 +69,8 @@ ColumnLayout {
     }
     Component.onCompleted: if (visible) refresh()
 
+    RecoveryCard {}
+
     SettingsGroupLabel {
         objectName: "logExportHeading"
         text: qsTr("Troubleshooting")
