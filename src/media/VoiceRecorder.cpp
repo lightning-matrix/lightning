@@ -52,14 +52,8 @@ VoiceRecorder::VoiceRecorder(QObject *parent)
 {
     m_maxDurationGuard.setSingleShot(true);
     m_maxDurationGuard.setInterval(static_cast<int>(kMaxDurationMs));
-    connect(&m_maxDurationGuard, &QTimer::timeout, this, [this] {
-        if (recording()) {
-            qCInfo(lcVoice, "recording hit the hard duration cap; discarding");
-            cancel();
-            Q_EMIT failed(tr("The recording reached the maximum length and "
-                             "was discarded."));
-        }
-    });
+    connect(&m_maxDurationGuard, &QTimer::timeout, this,
+            [this] { handleMaxDuration(); });
     m_processingGuard.setSingleShot(true);
     m_processingGuard.setInterval(15000);
     connect(&m_processingGuard, &QTimer::timeout, this, [this] {
@@ -188,6 +182,21 @@ void VoiceRecorder::inputDevicesChanged(const QList<InputInfo> &inputs)
     inputLost();
 }
 
+// The cap finalizes what was already spoken for review; cancel() would discard it.
+void VoiceRecorder::handleMaxDuration()
+{
+    if (!recording())
+        return;
+    qCInfo(lcVoice, "recording hit the hard duration cap; keeping it for review");
+    m_endedByCap = true;
+    stop();
+}
+
+void VoiceRecorder::maxDurationReachedForTest()
+{
+    handleMaxDuration();
+}
+
 void VoiceRecorder::inputLost()
 {
     qCWarning(lcVoice, "the capture device disappeared during recording");
@@ -308,6 +317,7 @@ bool VoiceRecorder::beginRecording(const QByteArray &deviceId)
     m_state = State::Recording;
     m_paused = false;
     m_endedByDisconnect = false;
+    m_endedByCap = false;
     m_recordingDeviceId = deviceId;
     m_maxDurationGuard.setInterval(static_cast<int>(kMaxDurationMs));
     m_maxDurationGuard.start();

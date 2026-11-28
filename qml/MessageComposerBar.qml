@@ -1096,13 +1096,20 @@ Item {
         function onReady(filePath, mime, durationMs, waveform) {
             // Release ownership first, so a re-entrant signal does not find us
             // armed.
+            var capped = app.voiceRecorder.endedByCap === true
             app.endVoiceRecording()
-            if (root.voiceWantsPreview) {
+            if (root.voiceWantsPreview || capped) {
                 root.voiceWantsPreview = false
                 root.discardPendingVoice()
                 root.pendingVoice = { filePath: filePath, mime: mime,
                                       durationMs: durationMs,
                                       waveform: waveform }
+                if (capped) {
+                    root.attachmentNotice =
+                        qsTr("The recording reached the maximum length. "
+                             + "Listen to it, then send or discard it.")
+                    noticeTimer.restart()
+                }
                 return
             }
             app.composer.sendVoiceMessage(filePath, mime, durationMs,

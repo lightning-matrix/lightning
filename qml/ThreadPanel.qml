@@ -3223,17 +3223,24 @@ Rectangle {
     Connections {
         target: panel.voiceActive ? app.voiceRecorder : null
         function onReady(filePath, mime, durationMs, waveform) {
+            var capped = app.voiceRecorder.endedByCap === true
             app.endVoiceRecording()
             if (panel.threadPostBlocked) {
                 app.discardPreparedVoice(filePath)
                 return
             }
-            if (panel.voiceWantsPreview) {
+            if (panel.voiceWantsPreview || capped) {
                 panel.voiceWantsPreview = false
                 panel.discardPendingVoice()
                 panel.pendingVoice = { filePath: filePath, mime: mime,
                                        durationMs: durationMs,
                                        waveform: waveform }
+                if (capped) {
+                    panel.attachmentNotice =
+                        qsTr("The recording reached the maximum length. "
+                             + "Listen to it, then send or discard it.")
+                    threadNoticeTimer.restart()
+                }
                 return
             }
             app.thread.sendVoiceMessage(filePath, mime, durationMs, waveform)

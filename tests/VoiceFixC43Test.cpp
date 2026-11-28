@@ -78,6 +78,58 @@ private Q_SLOTS:
         QVERIFY(ready.isEmpty());
     }
 
+    void theDurationCapFinalizesTheClipForReviewInsteadOfDiscarding()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString clip = dir.filePath(QStringLiteral("clip.ogg"));
+        QFile f(clip);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("OggS-captured");
+        f.close();
+
+        VoiceRecorder rec;
+        rec.setRecordingForTest("mic-1", clip,
+                                VoiceRecorder::kMaxDurationMs);
+        QSignalSpy ready(&rec, &VoiceRecorder::ready);
+        QSignalSpy failed(&rec, &VoiceRecorder::failed);
+        // Looked up by name so the case fails (not fails to compile) on a
+        // tree without the hook.
+        QMetaObject::invokeMethod(&rec, "maxDurationReachedForTest");
+        QVERIFY2(!rec.recording(),
+                 "the cap must stop the capture immediately");
+        QVERIFY(rec.processing());
+        QVERIFY2(rec.endedByCap(),
+                 "the UI must be able to see the clip hit the cap");
+        QVERIFY(failed.isEmpty());
+        rec.finishForTest();
+        QCOMPARE(failed.count(), 0);
+        QCOMPARE(ready.count(), 1);
+        QVERIFY2(QFile::exists(clip),
+                 "the usable part of the recording must survive the cap");
+        QCOMPARE(rec.durationMs(), VoiceRecorder::kMaxDurationMs);
+    }
+
+    void anExplicitCancelStillDiscardsTheClip()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString clip = dir.filePath(QStringLiteral("clip.ogg"));
+        QFile f(clip);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("OggS-captured");
+        f.close();
+        VoiceRecorder rec;
+        rec.setRecordingForTest("mic-1", clip, 4200);
+        QSignalSpy ready(&rec, &VoiceRecorder::ready);
+        QSignalSpy failed(&rec, &VoiceRecorder::failed);
+        rec.cancel();
+        QVERIFY(!rec.recording());
+        rec.finishForTest();
+        QCOMPARE(ready.count(), 0);
+        QVERIFY(!QFile::exists(clip));
+    }
+
     void theDeviceWatchIsConnected()
     {
         VoiceRecorder rec;
