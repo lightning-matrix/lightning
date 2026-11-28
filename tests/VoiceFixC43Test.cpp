@@ -99,7 +99,7 @@ private Q_SLOTS:
         QVERIFY2(!rec.recording(),
                  "the cap must stop the capture immediately");
         QVERIFY(rec.processing());
-        QVERIFY2(rec.endedByCap(),
+        QVERIFY2(rec.property("endedByCap").toBool(),
                  "the UI must be able to see the clip hit the cap");
         QVERIFY(failed.isEmpty());
         rec.finishForTest();
