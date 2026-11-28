@@ -3151,6 +3151,14 @@ what those devices send, or the reverse.
 cross-signed their own devices unreadable, and doing that to an existing
 install unasked reads as the client breaking.
 
+**Calls follow the same switch.** Call media keys are to-device events, not
+room keys, so they have their own send path (`rtc::send_media_key`); it uses
+`IdentityBasedStrategy` under strict trust for the same reason: an unverified
+device must not receive the media key. A call with such a device can therefore
+be silent in one direction. The receive half is deliberately weaker than the
+send half — `CrossSignedOrLegacy` still decrypts legacy sessions and devices
+signed by an identity not yet verified — and the settings copy says so.
+
 **RESTART TO APPLY**, said plainly in the UI. matrix-sdk 0.18 exposes no
 runtime setter for either half — `decryption_settings()` is read-only and
 there is no recipient-strategy setter — so the alternative would be

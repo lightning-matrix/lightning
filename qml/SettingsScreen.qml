@@ -5931,6 +5931,7 @@ Item {
                                         app.settings.strictDeviceTrust = checked
                                 }
                                 Label {
+                                    objectName: "strictDeviceTrustDetail"
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     lineHeight: AppTheme.lineHeightBody
@@ -5940,14 +5941,16 @@ Item {
                                     text: qsTr("Room keys are not shared with "
                                                + "devices their owner has not "
                                                + "cross-signed, and messages "
-                                               + "from such devices are not "
-                                               + "decrypted. This is stricter "
-                                               + "and it has a cost: anyone "
-                                               + "who has not verified their "
-                                               + "own devices becomes "
-                                               + "unreadable to you, and you "
-                                               + "to them. Messages you can "
-                                               + "already read stay readable.")
+                                               + "from unsigned devices are not "
+                                               + "decrypted. Messages already "
+                                               + "readable through a legacy "
+                                               + "session stay readable. Calls "
+                                               + "follow the same rule, so a "
+                                               + "call can be silent in one "
+                                               + "direction. Anyone who has "
+                                               + "not cross-signed their own "
+                                               + "devices becomes unreadable "
+                                               + "to you, and you to them.")
                                 }
                                 Label {
                                     Layout.fillWidth: true

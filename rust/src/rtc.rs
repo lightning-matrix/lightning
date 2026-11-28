@@ -2841,6 +2841,17 @@ pub(crate) fn undecryptable_key_report_due(
     is_media_key_peer && device_refresh_due(since_last_report_secs)
 }
 
+/// MSC4153 applies to to-device call keys as well as room keys: when strict
+/// device trust is on, a device its owner has not cross-signed must not
+/// receive the media key.
+pub(crate) fn call_key_collect_strategy(strict_trust: bool) -> CollectStrategy {
+    if strict_trust {
+        CollectStrategy::IdentityBasedStrategy
+    } else {
+        CollectStrategy::AllDevices
+    }
+}
+
 pub(crate) fn send_media_key(
     bridge: &RustClient,
     room_id: String,
@@ -2876,6 +2887,7 @@ pub(crate) fn send_media_key(
     let events = Arc::clone(&bridge.events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
+    let strategy = call_key_collect_strategy(crate::strict_device_trust_enabled());
 
     bridge.spawn_room_action(async move {
         let content = json!({
@@ -2983,7 +2995,7 @@ pub(crate) fn send_media_key(
                             resolved.iter().collect(),
                             EV_CALL_KEYS,
                             raw,
-                            CollectStrategy::AllDevices,
+                            strategy,
                         )
                         .await;
                     match result {
@@ -4804,6 +4816,15 @@ mod tests {
                 "membership without {missing} must be refused"
             );
         }
+    }
+
+    #[test]
+    fn strict_device_trust_withholds_call_keys_from_unsigned_devices() {
+        assert_eq!(
+            call_key_collect_strategy(true),
+            CollectStrategy::IdentityBasedStrategy
+        );
+        assert_eq!(call_key_collect_strategy(false), CollectStrategy::AllDevices);
     }
 
     #[test]

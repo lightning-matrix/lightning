@@ -360,6 +360,23 @@ private slots:
         QCoreApplication::processEvents();
     }
 
+    void theDeviceTrustDetailDeclaresLegacyHistoryAndCalls()
+    {
+        m_controller->showSettings();
+        m_controller->showSettingsSection(QStringLiteral("privacy"));
+        QCoreApplication::processEvents();
+
+        auto *detail = item("strictDeviceTrustDetail");
+        QVERIFY2(detail, "the Device trust card has no explanatory detail");
+        const QString text = detail->property("text").toString();
+        QVERIFY2(text.contains(QStringLiteral("legacy")),
+                 qPrintable(QStringLiteral("the detail hides the legacy "
+                                           "history exception: %1").arg(text)));
+        QVERIFY2(text.contains(QStringLiteral("Calls")),
+                 qPrintable(QStringLiteral("the detail never declares what "
+                                           "happens to calls: %1").arg(text)));
+    }
+
     void theDeviceTrustLabelWrapsInsideTheMinimumWindow()
     {
         m_controller->showSettings();
