@@ -144,6 +144,7 @@ private Q_SLOTS:
     void uiFontPersistsPerAccountAndValidates();
     void loginHomeserverPrefillIsAccountIndependent();
     void hiddenImagesPersistPerAccountAndSurviveSigningOut();
+    void hidingPastTheCapacityKeepsEarlierPreferences();
     void pickerSizeIsWhitelistedBoundedAndForgettable();
     void freshProfileDefaultsToMatrixOrg();
     void windowGeometryRoundTripsAndRefusesAnUnrestorableSize();
@@ -1859,6 +1860,30 @@ void SettingsSessionTest::hiddenImagesPersistPerAccountAndSurviveSigningOut()
         QVERIFY2(settings.hiddenMediaKeys().isEmpty(),
                  "Show all hidden images left the stored list behind");
     }
+}
+
+void SettingsSessionTest::hidingPastTheCapacityKeepsEarlierPreferences()
+{
+    MediaVisibilityStore store;
+    QCOMPARE(store.capacity(), MediaVisibilityStore::kMaxHidden);
+    const QString oldest = QStringLiteral("$evt-oldest:example.org");
+    store.hide(oldest);
+    for (int i = 0; i < MediaVisibilityStore::kMaxHidden - 1; ++i)
+        store.hide(QStringLiteral("$evt-%1:example.org").arg(i));
+    QCOMPARE(store.hiddenCount(), MediaVisibilityStore::kMaxHidden);
+
+    store.hide(QStringLiteral("$evt-extra:example.org"));
+    QVERIFY2(store.isHidden(oldest),
+             "the 4097th hide silently revealed the oldest preference");
+    QVERIFY2(!store.isHidden(QStringLiteral("$evt-extra:example.org")),
+             "a hide past the capacity was recorded anyway");
+    QCOMPARE(store.hiddenCount(), MediaVisibilityStore::kMaxHidden);
+
+    // Showing one frees a slot again.
+    store.show(oldest);
+    store.hide(QStringLiteral("$evt-extra:example.org"));
+    QVERIFY(store.isHidden(QStringLiteral("$evt-extra:example.org")));
+    QVERIFY(!store.isHidden(oldest));
 }
 
 void SettingsSessionTest::hiddenComposerButtonsDefaultToNoneAndNormalize()
