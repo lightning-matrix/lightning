@@ -367,6 +367,54 @@ private Q_SLOTS:
                      .toString(), QStringLiteral("other.png"));
     }
 
+    void aFileChangedSinceAttachIsNotSentSilently()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("notes.bin"),
+                                       QByteArray(64, 'a'));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *model = composer.attachments();
+
+        QFile replaced(path);
+        QVERIFY(replaced.open(QIODevice::WriteOnly));
+        replaced.write(QByteArray(32, 'b'));
+        replaced.close();
+
+        composer.send();
+        QCOMPARE(client.fileSends, 0);
+        QCOMPARE(model->rowCount(), 1);
+        QCOMPARE(model->entries().first().state, QStringLiteral("failed"));
+        QVERIFY(model->entries().first().error.contains(
+            QStringLiteral("changed since it was attached")));
+
+        // A retry must not quietly send the new content either: the preview
+        // still describes the old file.
+        model->retryAt(0);
+        composer.send();
+        QCOMPARE(client.fileSends, 0);
+        QCOMPARE(model->entries().first().state, QStringLiteral("failed"));
+    }
+
+    void anUnchangedFileStillSendsAfterTheDriftCheck()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("notes.bin"),
+                                       QByteArray(64, 'a'));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.lastFilePath, path);
+        QCOMPARE(readAll(client.lastFilePath), QByteArray(64, 'a'));
+    }
+
     void anUploadFinishingWhileItsRoomIsAwayIsSettledThere()
     {
         for (const bool accepted : {true, false}) {

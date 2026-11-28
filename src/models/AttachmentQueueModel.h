@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QByteArray>
+#include <QDateTime>
 #include <QList>
 #include <QSize>
 #include <QString>
@@ -75,6 +76,10 @@ public:
         bool isSvg = false;
         bool posterPending = false;
         bool sendRequested = false;
+        // The user file's stat at admission: a file that changed since then
+        // must not be sent silently under the reviewed preview.
+        qint64 sourceSizeBytes = 0;
+        QDateTime sourceModified;
         QString posterTag;
         QByteArray poster;
         int posterWidth = 0;
@@ -163,14 +168,16 @@ public:
 
     static QString humanSize(qint64 bytes);
 
-    enum class SendImage { Ready, Deferred, Refused };
+    enum class SendImage { Ready, Deferred, Refused, Stale };
     // What to send for an image under `mode`. A large one is stripped on a
     // worker (Deferred: the row resumes through entryPrepared or
     // takenEntryPrepared); a small one, or any when !allowDefer, inline. On
     // Ready, `sub` holds the stripped copy and is now the caller's to track.
+    // Stale: the attached file changed since admission and must not be sent.
     SendImage prepareImageForSend(Entry &entry, ImageSendPrep &prep,
                                   const QString &mode, bool allowDefer,
                                   QString &path, QByteArray &data, QString &sub);
+    bool sourceChangedSinceAttach(const Entry &entry) const;
 
     qint64 uploadLimit() const;
     bool exceedsUploadLimit(qint64 bytes) const;

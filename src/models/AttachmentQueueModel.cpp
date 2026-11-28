@@ -418,6 +418,8 @@ QString AttachmentQueueModel::addFile(const QUrl &fileUrl)
     entry.fileName =
         matrix::presentable_name::withoutFormatCharacters(info.fileName());
     entry.sizeBytes = info.size();
+    entry.sourceSizeBytes = info.size();
+    entry.sourceModified = info.lastModified();
 
     entry.mime = detectMime(path);
     qCDebug(lcAttach) << "attachment classified mime=" << entry.mime;
@@ -521,6 +523,17 @@ QImage AttachmentQueueModel::clipboardImage(const QMimeData *mime)
     return mime->hasImage() ? qvariant_cast<QImage>(mime->imageData()) : QImage();
 }
 
+bool AttachmentQueueModel::sourceChangedSinceAttach(const Entry &entry) const
+{
+    if (entry.converted || entry.localPath.isEmpty())
+        return false;
+    const QFileInfo info(entry.localPath);
+    if (!info.isFile())
+        return true;
+    return info.size() != entry.sourceSizeBytes
+        || info.lastModified() != entry.sourceModified;
+}
+
 AttachmentQueueModel::SendImage AttachmentQueueModel::prepareImageForSend(
     Entry &entry, ImageSendPrep &prep, const QString &mode, bool allowDefer,
     QString &path, QByteArray &data, QString &sub)
@@ -528,6 +541,8 @@ AttachmentQueueModel::SendImage AttachmentQueueModel::prepareImageForSend(
     path = entry.localPath;
     data = entry.data;
     sub.clear();
+    if (sourceChangedSinceAttach(entry))
+        return SendImage::Stale;
     if (!entry.reviewedMode.isEmpty() && entry.reviewedMode == mode) {
         data = entry.reviewedData;
         path = entry.reviewedPath;
