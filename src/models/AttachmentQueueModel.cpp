@@ -541,13 +541,15 @@ AttachmentQueueModel::SendImage AttachmentQueueModel::prepareImageForSend(
     path = entry.localPath;
     data = entry.data;
     sub.clear();
-    if (sourceChangedSinceAttach(entry))
-        return SendImage::Stale;
     if (!entry.reviewedMode.isEmpty() && entry.reviewedMode == mode) {
+        // The reviewed snapshot is what the user approved; the source file's
+        // stat may have moved on since the inspection copied its bytes.
         data = entry.reviewedData;
         path = entry.reviewedPath;
         return SendImage::Ready;
     }
+    if (sourceChangedSinceAttach(entry))
+        return SendImage::Stale;
     if (entry.isVideo || entry.isSvg
         || !ImageSendPrep::needsStrip(mode, entry.mime)) {
         dropStrip(entry);

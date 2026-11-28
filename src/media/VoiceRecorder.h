@@ -71,7 +71,7 @@ public:
                              const QString &activeFile = QString(),
                              qint64 durationMs = 0, bool wasDefault = false);
     void finishForTest();
-    void maxDurationReachedForTest();
+    Q_INVOKABLE void maxDurationReachedForTest();
     bool endedByDisconnect() const { return m_endedByDisconnect; }
     int startNowCallsForTest() const { return m_startNowCalls; }
 
