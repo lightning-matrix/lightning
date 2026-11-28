@@ -74,6 +74,8 @@ public:
     Q_INVOKABLE bool showInFolder(int id);
     Q_INVOKABLE void cancel(int id);
     Q_INVOKABLE void retry(int id);
+    int failedCount() const;
+    Q_INVOKABLE int retryFailed();
     Q_INVOKABLE void dismiss(int id);
     /// Account switch / sign-out: the previous account's items (finished,
     /// failed and in-flight alike) must not be shown to the next one.
@@ -83,6 +85,8 @@ public:
     Q_INVOKABLE void resetFolder();
 
     QString pathForTest(int id) const;
+
+    static constexpr const char *kPendingDownloadsKey = "downloads/pending";
 
 Q_SIGNALS:
     void itemsChanged();
@@ -103,6 +107,7 @@ private:
         State state = State::Saving;
         QString message;
         bool revealFailed = false;
+        bool interrupted = false;
     };
 
     void startDirect(const QString &mediaKey, const QString &rawName,
@@ -123,6 +128,8 @@ private:
                         const QString &mediaKey);
     void onSaveCancelled(const QString &mediaKey);
     void trim();
+    void persistPending();
+    void restorePending();
     bool canOpen(const Item &item) const;
 
     QPointer<MediaBridge> m_bridge;
@@ -133,5 +140,6 @@ private:
     Sandbox m_sandbox;
     bool m_sandboxBlocks = false;
     QList<Item> m_items;
+    bool m_restored = false;
     int m_nextId = 1;
 };

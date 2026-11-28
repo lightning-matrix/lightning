@@ -10,6 +10,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -948,6 +951,112 @@ private Q_SLOTS:
         QVERIFY(f.downloads->items().isEmpty());
     }
 
+
+QString pendingDownloadJson(const QString &mediaKey, const QString &rawName,
+                            const QString &mime, bool asked = false)
+{
+    QJsonObject entry;
+    entry.insert(QStringLiteral("mediaKey"), mediaKey);
+    entry.insert(QStringLiteral("rawName"), rawName);
+    entry.insert(QStringLiteral("mime"), mime);
+    entry.insert(QStringLiteral("asked"), asked);
+    entry.insert(QStringLiteral("fileName"), rawName);
+    entry.insert(QStringLiteral("state"), QStringLiteral("saving"));
+    return QString::fromUtf8(
+        QJsonDocument(QJsonArray{ entry }).toJson(QJsonDocument::Compact));
+}
+
+
+    void anInterruptedDownloadIsRestoredWithItsHonestLimit()
+    {
+        QTemporaryDir dir;
+        Fixture f(dir.path());
+        f.settings->setAccountScopedValue(
+            DownloadsController::kPendingDownloadsKey,
+            pendingDownloadJson(QStringLiteral("$photo"),
+                                QStringLiteral("photo.jpg"),
+                                QStringLiteral("image/jpeg")));
+
+        DownloadsController resumed(f.bridge.get(), f.chooser.get(),
+                                    f.launcher.get(), DownloadsController::Sandbox{});
+        resumed.setSettings(f.settings.get());
+        resumed.setDefaultFolderProvider([&dir] { return dir.path(); });
+
+        QCOMPARE(resumed.items().size(), 1);
+        QVariantMap item = resumed.items().value(0).toMap();
+        QCOMPARE(item.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("failed"));
+        QCOMPARE(item.value(QStringLiteral("interrupted")).toBool(), true);
+        QVERIFY(item.value(QStringLiteral("message")).toString().contains(
+            QStringLiteral("from the beginning")));
+        QCOMPARE(resumed.failedCount(), 1);
+
+        const int id = item.value(QStringLiteral("id")).toInt();
+        resumed.retry(id);
+        QTRY_COMPARE(f.client.fetches.size(), 1);
+        f.client.succeed(f.client.fetches.at(0).opId, "jpeg");
+        QTRY_COMPARE(resumed.items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
+        QCOMPARE(resumed.items().size(), 1);
+        QCOMPARE(resumed.failedCount(), 0);
+        QVERIFY(f.settings
+                    ->accountScopedValue(
+                        DownloadsController::kPendingDownloadsKey, QString())
+                    .toString()
+                    .isEmpty());
+        QCOMPARE(resumed.retryFailed(), 0);
+        QCOMPARE(resumed.items().value(0).toMap()
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("done"));
+    }
+
+    void aFailedRetryPersistsUntilTheDestinationReturns()
+    {
+        QTemporaryDir dir;
+        Fixture f(dir.path());
+        f.settings->setAccountScopedValue(
+            DownloadsController::kPendingDownloadsKey,
+            pendingDownloadJson(QStringLiteral("$doc"),
+                                QStringLiteral("notes.txt"),
+                                QStringLiteral("text/plain")));
+
+        DownloadsController resumed(f.bridge.get(), f.chooser.get(),
+                                    f.launcher.get(), DownloadsController::Sandbox{});
+        resumed.setSettings(f.settings.get());
+        resumed.setDefaultFolderProvider([&dir] { return dir.path(); });
+        const int id = resumed.items().value(0).toMap()
+                           .value(QStringLiteral("id"))
+                           .toInt();
+        resumed.retry(id);
+        QTRY_COMPARE(f.client.fetches.size(), 1);
+        Q_EMIT f.bridge->saveFinished(
+            false, QStringLiteral("The destination folder is not available."),
+            QStringLiteral("$doc"));
+        QTRY_COMPARE(resumed.items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("failed"));
+        QCOMPARE(resumed.items().value(0).toMap()
+                     .value(QStringLiteral("message")).toString(),
+                 QStringLiteral("The destination folder is not available."));
+        QCOMPARE(resumed.items().size(), 1);
+        QVERIFY(f.settings
+                    ->accountScopedValue(
+                        DownloadsController::kPendingDownloadsKey, QString())
+                    .toString()
+                    .contains(QStringLiteral("failed")));
+
+        resumed.retry(resumed.items().value(0).toMap()
+                          .value(QStringLiteral("id"))
+                          .toInt());
+        QTRY_COMPARE(f.client.fetches.size(), 2);
+        f.client.succeed(f.client.fetches.at(1).opId, "text");
+        QTRY_COMPARE(resumed.items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
+        QCOMPARE(resumed.items().size(), 1);
+    }
+
 private:
     struct Fixture
     {
@@ -976,6 +1085,8 @@ private:
                 FileLauncher::Platform::Linux, hooksFor(log));
             downloads = std::make_unique<DownloadsController>(
                 bridge.get(), chooser.get(), launcher.get(), sandbox);
+            settings->setAccountScopedValue(
+                DownloadsController::kPendingDownloadsKey, QString());
             downloads->setSettings(settings.get());
             downloads->setDefaultFolderProvider([folder] { return folder; });
         }
