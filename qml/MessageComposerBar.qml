@@ -56,6 +56,7 @@ Item {
     property int emojiCursorPosition: 0
 
     property var formatFlags: ({})
+    property int sizeVariantRequest: 0
     function startVoiceMessage() {
             if (!app.startVoiceRecording("room")) {
                 root.attachmentNotice =
@@ -1291,6 +1292,73 @@ Item {
         onAccepted: app.media.sendPickedFile(app.currentRoomId, selectedFile)
     }
     AppMenu {
+        id: sizeVariantMenu
+        property int row: -1
+        function openFor(index, button) {
+            row = index
+            var v = app.composer.attachments.sizeVariants(index)
+            if (v.pending === true) {
+                sizeVariantRequest = v.request
+                root.attachmentNotice = qsTr("Preparing the size choices…")
+                noticeTimer.restart()
+                return
+            }
+            showCounts(v, button)
+        }
+        function showCounts(v, button) {
+            root.attachmentNotice = ""
+            if (!v || v.available !== true)
+                return
+            originalItem.text =
+                qsTr("Original (%1)").arg(v.originalLabel || "")
+            balancedItem.visible = !!v.balanced
+            balancedItem.text =
+                qsTr("Balanced (%1)").arg(v.balanced ? v.balanced.label : "")
+            balancedItem.enabled = !!v.balanced && v.balanced.over !== true
+            smallerItem.visible = !!v.smaller
+            smallerItem.text =
+                qsTr("Smaller (%1)").arg(v.smaller ? v.smaller.label : "")
+            smallerItem.enabled = !!v.smaller && v.smaller.over !== true
+            if (button)
+                popup(button, 0, button.height + AppTheme.spacing4)
+            else
+                popup()
+        }
+        function applyChoice(variant) {
+            var error =
+                app.composer.attachments.applySizeVariant(row, variant)
+            if (error && error.length > 0) {
+                root.attachmentNotice = error
+                noticeTimer.restart()
+            }
+        }
+        AppMenuItem {
+            id: originalItem
+            iconName: "image"
+            onTriggered: sizeVariantMenu.applyChoice("original")
+        }
+        AppMenuItem {
+            id: balancedItem
+            iconName: "fit_screen"
+            onTriggered: sizeVariantMenu.applyChoice("balanced")
+        }
+        AppMenuItem {
+            id: smallerItem
+            iconName: "fit_screen"
+            onTriggered: sizeVariantMenu.applyChoice("smaller")
+        }
+    }
+    Connections {
+        target: app.composer.attachments
+        function onSizeVariantsReady(request, variants) {
+            if (request !== root.sizeVariantRequest)
+                return
+            root.sizeVariantRequest = 0
+            sizeVariantMenu.showCounts(variants, null)
+        }
+    }
+
+    AppMenu {
         id: legacyAttachMenu
         parent: composerCard
         x: 0
@@ -1791,6 +1859,23 @@ Item {
                             iconSize: 14
                             Accessible.name: qsTr("Edit image %1").arg(model.fileName)
                             onClicked: attachmentImageEditor.openFor(app.composer.attachments, index)
+                        }
+                        IconButton {
+                            id: composerSizeButton
+                            objectName: "composerSizeVariantButton"
+                            visible: model.isImage && model.state === "queued"
+                                     && (model.mime || "").indexOf("image/") === 0
+                                     && (model.mime || "") !== "image/gif"
+                                     && (model.mime || "") !== "image/svg+xml"
+                            implicitWidth: 20; implicitHeight: 20
+                            radius: AppTheme.radiusSm
+                            iconName: "fit_screen"
+                            iconSize: 14
+                            Accessible.name: qsTr("Choose a send size for %1").arg(model.fileName)
+                            ToolTip.text: Accessible.name
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                            onClicked: sizeVariantMenu.openFor(index, composerSizeButton)
                         }
                         IconButton {
                             objectName: "composerSpoilerToggle"

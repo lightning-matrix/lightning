@@ -1182,6 +1182,294 @@ void AttachmentQueueModel::cancelImageEdit(int row)
     entry.editPreviewPath.clear();
 }
 
+namespace {
+
+// Balanced and Smaller: two deterministic encoder settings. An image with
+// transparency keeps PNG so nothing is flattened without consent.
+struct SizeVariantSpec {
+    const char *key;
+    int maxEdge;
+    int quality;
+};
+constexpr SizeVariantSpec kSizeVariantSpecs[] = {
+    { "balanced", 2560, 85 },
+    { "smaller", 1600, 70 },
+};
+constexpr int kVariantMaxEdge = 2560;
+
+QImage variantSourceImage(const QString &path, const QByteArray &bytes)
+{
+    QByteArray input = bytes;
+    QBuffer buffer(&input);
+    QImageReader reader;
+    if (path.isEmpty()) {
+        buffer.open(QIODevice::ReadOnly);
+        reader.setDevice(&buffer);
+    } else {
+        reader.setFileName(path);
+    }
+    const QByteArray format = reader.format().toLower();
+    if (format != "png" && format != "jpeg" && format != "jpg"
+        && format != "webp" && format != "bmp" && format != "gif")
+        return {};
+    if (format == "webp" || format == "gif") {
+        // An animation must not be silently flattened to a still.
+        QByteArray probe = bytes;
+        if (!path.isEmpty()) {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly))
+                return {};
+            probe = file.readAll();
+        }
+        if (lightning::animsniff::isAnimation(probe))
+            return {};
+    }
+    reader.setAutoTransform(true);
+    const QSize source = reader.size();
+    if (!source.isValid() || source.isEmpty() || source.width() > 8192
+        || source.height() > 8192
+        || qint64(source.width()) * source.height() > 32LL * 1024 * 1024)
+        return {};
+    QSize target = source;
+    if (qMax(source.width(), source.height()) > kVariantMaxEdge)
+        target = source.scaled(kVariantMaxEdge, kVariantMaxEdge,
+                               Qt::KeepAspectRatio);
+    target = imagemeta::decodeSizeWithinBudget(reader, target,
+                                               qint64(64) << 20);
+    if (target != source)
+        reader.setScaledSize(target);
+    const QImage image = reader.read();
+    if (image.isNull() || qint64(image.width()) * image.height()
+                              > 16LL * 1024 * 1024)
+        return {};
+    return image;
+}
+
+struct VariantEncode {
+    bool ok = false;
+    QByteArray bytes;
+    QSize size;
+    bool alpha = false;
+};
+
+VariantEncode encodeSizeVariant(const QImage &source,
+                                const SizeVariantSpec &spec)
+{
+    QImage scaled = source;
+    if (qMax(source.width(), source.height()) > spec.maxEdge)
+        scaled = source.scaled(spec.maxEdge, spec.maxEdge,
+                               Qt::KeepAspectRatio,
+                               Qt::SmoothTransformation);
+    VariantEncode out;
+    out.size = scaled.size();
+    out.alpha = scaled.hasAlphaChannel();
+    QBuffer buffer(&out.bytes);
+    if (!buffer.open(QIODevice::WriteOnly))
+        return out;
+    QImageWriter writer(&buffer, out.alpha ? "png" : "jpeg");
+    if (!out.alpha)
+        writer.setQuality(spec.quality);
+    if (!writer.write(scaled))
+        return out;
+    out.ok = true;
+    return out;
+}
+
+QVariantMap variantCountsFor(const QString &path, const QByteArray &bytes,
+                             qint64 originalBytes)
+{
+    QVariantMap out{{QStringLiteral("available"), false}};
+    const QImage source = variantSourceImage(path, bytes);
+    if (source.isNull())
+        return out;
+    for (const auto &spec : kSizeVariantSpecs) {
+        const VariantEncode enc = encodeSizeVariant(source, spec);
+        if (!enc.ok)
+            continue;
+        out.insert(QString::fromLatin1(spec.key),
+                   QVariantMap{
+                       { QStringLiteral("bytes"), enc.bytes.size() },
+                       { QStringLiteral("label"),
+                         AttachmentQueueModel::humanSize(enc.bytes.size()) },
+                       { QStringLiteral("width"), enc.size.width() },
+                       { QStringLiteral("height"), enc.size.height() },
+                       { QStringLiteral("over"),
+                         enc.bytes.size() >= originalBytes },
+                   });
+    }
+    out.insert(QStringLiteral("available"), true);
+    out.insert(QStringLiteral("originalBytes"), originalBytes);
+    out.insert(QStringLiteral("originalLabel"),
+               AttachmentQueueModel::humanSize(originalBytes));
+    return out;
+}
+
+}
+
+QVariantMap AttachmentQueueModel::sizeVariants(int row)
+{
+    QVariantMap unavailable{{QStringLiteral("available"), false}};
+    if (row < 0 || row >= m_entries.size())
+        return unavailable;
+    Entry &entry = m_entries[row];
+    if (!entry.isImage || entry.isSvg || entry.animated || entry.posterPending
+        || entry.state == QLatin1String("dispatching"))
+        return unavailable;
+    const QString sourcePath = entry.sourcePath.isEmpty()
+        ? entry.localPath : entry.sourcePath;
+    const qint64 inputBytes = sourcePath.isEmpty()
+        ? entry.data.size() : QFileInfo(sourcePath).size();
+    if (inputBytes <= 0 || inputBytes > (qint64(64) << 20))
+        return unavailable;
+    if (inputBytes < ImageSendPrep::kBackgroundBytes) {
+        stalltrace::noteGuiWork("image-variants", inputBytes);
+        return variantCountsFor(sourcePath, entry.data, entry.sizeBytes);
+    }
+    const int request = m_nextEditRequest++;
+    entry.variantRequest = request;
+    const QByteArray data = entry.data;
+    const qint64 originalBytes = entry.sizeBytes;
+    QPointer<AttachmentQueueModel> self(this);
+    QThreadPool::globalInstance()->start([self, request, sourcePath, data,
+                                          originalBytes] {
+        const QVariantMap variants = variantCountsFor(sourcePath, data,
+                                                      originalBytes);
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, request, variants] {
+                if (self)
+                    self->finishSizeVariants(request, variants);
+            },
+            Qt::QueuedConnection);
+    });
+    return {{QStringLiteral("pending"), true},
+            {QStringLiteral("request"), request}};
+}
+
+void AttachmentQueueModel::finishSizeVariants(int request,
+                                              const QVariantMap &variants)
+{
+    for (Entry &entry : m_entries) {
+        if (entry.variantRequest != request)
+            continue;
+        entry.variantRequest = 0;
+        Q_EMIT sizeVariantsReady(request, variants);
+        return;
+    }
+}
+
+QString AttachmentQueueModel::applySizeVariant(int row, const QString &variant)
+{
+    if (row < 0 || row >= m_entries.size())
+        return tr("The attachment is no longer available.");
+    Entry &entry = m_entries[row];
+    if (entry.state == QLatin1String("dispatching") || entry.posterPending)
+        return tr("This image cannot be prepared yet.");
+    if (variant == QLatin1String("original")) {
+        if (!entry.keptOriginal)
+            return {};
+        const QString sourcePath = entry.sourcePath;
+        if (!sourcePath.isEmpty() && !QFileInfo::exists(sourcePath))
+            return tr("The original file is no longer available.");
+        dropStrip(entry);
+        entry.inspection = 0;
+        entry.reviewedMode.clear();
+        entry.reviewedData.clear();
+        entry.reviewedFolder.reset();
+        entry.reviewedPath.clear();
+        if (entry.converted)
+            removeOwnedRendition(entry.localPath);
+        entry.localPath = sourcePath;
+        entry.converted = false;
+        entry.animated = false;
+        entry.fileName = entry.originalFileName;
+        entry.mime = entry.originalMime;
+        entry.sizeBytes = entry.originalSizeBytes;
+        entry.width = entry.originalWidth;
+        entry.height = entry.originalHeight;
+        entry.state = QStringLiteral("queued");
+        entry.error.clear();
+        entry.retryable = true;
+        entry.sendRequested = false;
+        updateEntry(row);
+        return {};
+    }
+    const SizeVariantSpec *spec = nullptr;
+    for (const auto &candidate : kSizeVariantSpecs) {
+        if (variant == QLatin1String(candidate.key)) {
+            spec = &candidate;
+            break;
+        }
+    }
+    if (!spec)
+        return tr("That size choice is not available.");
+    const qint64 originalBytes = entry.keptOriginal
+        ? entry.originalSizeBytes : entry.sizeBytes;
+    const QString sourcePath = entry.sourcePath.isEmpty()
+        ? entry.localPath : entry.sourcePath;
+    const QImage source = variantSourceImage(sourcePath, entry.data);
+    if (source.isNull())
+        return tr("The resized copy could not be prepared.");
+    const VariantEncode enc = encodeSizeVariant(source, *spec);
+    if (!enc.ok)
+        return tr("The resized copy could not be prepared.");
+    if (enc.bytes.size() >= originalBytes)
+        return tr("The copy is not smaller than the original.");
+    if (exceedsUploadLimit(enc.bytes.size()))
+        return uploadLimitMessage();
+    const QString dir = convertedDirectory();
+    if (dir.isEmpty())
+        return tr("The resized copy could not be saved.");
+    QString base = QFileInfo(entry.fileName).completeBaseName();
+    if (base.isEmpty())
+        base = QStringLiteral("image");
+    const QString suffix =
+        enc.alpha ? QStringLiteral(".png") : QStringLiteral(".jpg");
+    const QString workDir = QDir(dir).filePath(
+        QStringLiteral("edit-%1").arg(m_nextPosterTag++));
+    const QString path = QDir(workDir).filePath(base + suffix);
+    lightning::scratch::ScratchFile file(path);
+    if (!QDir().mkdir(workDir) || !file.open()
+        || file.write(enc.bytes) != enc.bytes.size() || !file.commit()) {
+        file.cancelWriting();
+        QDir().rmdir(workDir);
+        return tr("The resized copy could not be saved.");
+    }
+    dropStrip(entry);
+    entry.inspection = 0;
+    entry.reviewedMode.clear();
+    entry.reviewedData.clear();
+    entry.reviewedFolder.reset();
+    entry.reviewedPath.clear();
+    if (!entry.keptOriginal) {
+        entry.keptOriginal = true;
+        entry.originalFileName = entry.fileName;
+        entry.originalMime = entry.mime;
+        entry.originalSizeBytes = entry.sizeBytes;
+        entry.originalWidth = entry.width;
+        entry.originalHeight = entry.height;
+    }
+    if (entry.converted)
+        removeOwnedRendition(entry.localPath);
+    if (entry.sourcePath.isEmpty() && !entry.localPath.isEmpty())
+        entry.sourcePath = entry.localPath;
+    entry.localPath = path;
+    entry.converted = true;
+    entry.animated = false;
+    entry.mime = enc.alpha ? QStringLiteral("image/png")
+                           : QStringLiteral("image/jpeg");
+    entry.fileName = base + suffix;
+    entry.sizeBytes = qint64(enc.bytes.size());
+    entry.width = enc.size.width();
+    entry.height = enc.size.height();
+    entry.state = QStringLiteral("queued");
+    entry.error.clear();
+    entry.retryable = true;
+    entry.sendRequested = false;
+    updateEntry(row);
+    return {};
+}
+
 void AttachmentQueueModel::removeAt(int row)
 {
     if (row < 0 || row >= m_entries.size())

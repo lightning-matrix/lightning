@@ -2274,6 +2274,25 @@ Rectangle {
                                     onClicked: threadImageEditor.openFor(app.thread.attachments, index)
                                 }
                                 IconButton {
+                                    id: threadSizeButton
+                                    objectName: "threadSizeVariantButton"
+                                    visible: model.isImage && model.state === "queued"
+                                             && (model.mime || "").indexOf("image/") === 0
+                                             && (model.mime || "") !== "image/gif"
+                                             && (model.mime || "") !== "image/svg+xml"
+                                    implicitWidth: 20; implicitHeight: 20
+                                    radius: AppTheme.radiusSm
+                                    iconName: "fit_screen"
+                                    iconSize: 14
+                                    Accessible.name:
+                                        qsTr("Choose a send size for %1").arg(model.fileName)
+                                    ToolTip.text: Accessible.name
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 500
+                                    onClicked: threadSizeVariantMenu.openFor(
+                                                   index, threadSizeButton)
+                                }
+                                IconButton {
                                     objectName: "threadSpoilerToggle"
                                     visible: model.spoilerAllowed === true
                                              && model.state !== "dispatching"
@@ -3186,6 +3205,7 @@ Rectangle {
     }
 
     property string attachmentNotice: ""
+    property int sizeVariantRequest: 0
     Timer {
         id: threadNoticeTimer
         interval: 6000
@@ -3196,6 +3216,72 @@ Rectangle {
         function onAttachmentRejected(reason) {
             panel.attachmentNotice = reason
             threadNoticeTimer.restart()
+        }
+    }
+    AppMenu {
+        id: threadSizeVariantMenu
+        property int row: -1
+        function openFor(index, button) {
+            row = index
+            var v = app.thread.attachments.sizeVariants(index)
+            if (v.pending === true) {
+                sizeVariantRequest = v.request
+                panel.attachmentNotice = qsTr("Preparing the size choices…")
+                threadNoticeTimer.restart()
+                return
+            }
+            showCounts(v, button)
+        }
+        function showCounts(v, button) {
+            panel.attachmentNotice = ""
+            if (!v || v.available !== true)
+                return
+            originalItem.text =
+                qsTr("Original (%1)").arg(v.originalLabel || "")
+            balancedItem.visible = !!v.balanced
+            balancedItem.text =
+                qsTr("Balanced (%1)").arg(v.balanced ? v.balanced.label : "")
+            balancedItem.enabled = !!v.balanced && v.balanced.over !== true
+            smallerItem.visible = !!v.smaller
+            smallerItem.text =
+                qsTr("Smaller (%1)").arg(v.smaller ? v.smaller.label : "")
+            smallerItem.enabled = !!v.smaller && v.smaller.over !== true
+            if (button)
+                popup(button, 0, button.height + AppTheme.spacing4)
+            else
+                popup()
+        }
+        function applyChoice(variant) {
+            var error =
+                app.thread.attachments.applySizeVariant(row, variant)
+            if (error && error.length > 0) {
+                panel.attachmentNotice = error
+                threadNoticeTimer.restart()
+            }
+        }
+        AppMenuItem {
+            id: originalItem
+            iconName: "image"
+            onTriggered: threadSizeVariantMenu.applyChoice("original")
+        }
+        AppMenuItem {
+            id: balancedItem
+            iconName: "fit_screen"
+            onTriggered: threadSizeVariantMenu.applyChoice("balanced")
+        }
+        AppMenuItem {
+            id: smallerItem
+            iconName: "fit_screen"
+            onTriggered: threadSizeVariantMenu.applyChoice("smaller")
+        }
+    }
+    Connections {
+        target: app.thread.attachments
+        function onSizeVariantsReady(request, variants) {
+            if (request !== panel.sizeVariantRequest)
+                return
+            panel.sizeVariantRequest = 0
+            threadSizeVariantMenu.showCounts(variants, null)
         }
     }
 

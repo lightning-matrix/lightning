@@ -94,6 +94,15 @@ public:
         QString stripMode;
         bool stripDone = false;
         ImageSendPrep::Prepared strip;
+        // The pristine file, kept so a size rendition can be undone.
+        bool keptOriginal = false;
+        QString originalFileName;
+        QString originalMime;
+        qint64 originalSizeBytes = 0;
+        int originalWidth = 0;
+        int originalHeight = 0;
+        // The variant count the menu is waiting for; 0 when none is.
+        int variantRequest = 0;
         // The render the edit dialog waits for; 0 when none is outstanding.
         int editRequest = 0;
         quint64 inspection = 0;
@@ -158,6 +167,13 @@ public:
     Q_INVOKABLE bool commitImageEdit(int row);
     Q_INVOKABLE void cancelImageEdit(int row);
 
+    // Original / Balanced / Smaller send sizes for a still raster image. The
+    // counts are what the chosen rendition will upload; the chosen one is the
+    // only rendition kept. A large source answers {pending, request} and
+    // sizeVariantsReady delivers the counts.
+    Q_INVOKABLE QVariantMap sizeVariants(int row);
+    Q_INVOKABLE QString applySizeVariant(int row, const QString &variant);
+
     bool isEmpty() const { return m_entries.isEmpty(); }
     QList<Entry> &entries() { return m_entries; }
     void updateEntry(int row);
@@ -203,6 +219,7 @@ Q_SIGNALS:
     void entryPrepared(int row);
     void takenEntryPrepared();
     void imageEditRendered(int request, const QVariantMap &result);
+    void sizeVariantsReady(int request, const QVariantMap &variants);
 
 private:
     void startPosterJob(int row);
@@ -215,6 +232,7 @@ private:
     QVariantMap finishImageEdit(Entry &entry, const QString &error,
                                 const QString &path, const QSize &size,
                                 bool animated);
+    void finishSizeVariants(int request, const QVariantMap &variants);
     void startSvgConversion(int row);
     void finishSvgConversion(const QString &tag,
                              const lightning::svgraster::Result &result);
