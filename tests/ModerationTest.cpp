@@ -815,8 +815,10 @@ private Q_SLOTS:
         QVERIFY(!finished.at(0).at(0).toBool());
         QCOMPARE(client.mockReportReasons.size(), 1);
         const QString first = client.mockReportReasons.at(0);
-        QCOMPARE(ctl.reportDraft().value(QStringLiteral("request")).toList()
-                     .last().toMap().value(QStringLiteral("value")).toString(),
+        const QVariantList request =
+            ctl.reportDraft().value(QStringLiteral("request")).toList();
+        QVERIFY(!request.isEmpty());
+        QCOMPARE(request.last().toMap().value(QStringLiteral("value")).toString(),
                  first);
 
         client.mockReportFailCategory.clear();
