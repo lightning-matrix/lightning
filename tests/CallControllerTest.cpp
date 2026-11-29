@@ -813,6 +813,7 @@ const QString kBlockedAliceStream = QStringLiteral("PA_ALICE");
 const QString kBlockedBobStream = QStringLiteral("PA_BOB");
 
 struct BlockedMediaCall {
+    static constexpr quint64 kGeneration = 7;
     RecordingCallClient client;
     RtcController rtc;
     SfuCallController call;
@@ -849,15 +850,27 @@ struct BlockedMediaCall {
             sfuParticipant(kBlockedAlice, kBlockedAliceStream, {}),
             sfuParticipant(kBlockedBob, kBlockedBobStream, {}),
         });
+        QMetaObject::invokeMethod(&call, "setMediaBlockGenerationForTest",
+                                  Qt::DirectConnection,
+                                  Q_ARG(quint64, kGeneration));
     }
 };
 
 bool ingestMediaBlock(SfuCallController &call, const QString &streamId,
-                      const QString &reason)
+                      const QString &reason,
+                      quint64 generation = BlockedMediaCall::kGeneration)
 {
     return QMetaObject::invokeMethod(
         &call, "ingestRemoteMediaBlockedForTest", Qt::DirectConnection,
-        Q_ARG(QString, streamId), Q_ARG(QString, reason));
+        Q_ARG(QString, streamId), Q_ARG(QString, reason),
+        Q_ARG(quint64, generation));
+}
+
+bool setMediaBlockGeneration(SfuCallController &call, quint64 generation)
+{
+    return QMetaObject::invokeMethod(
+        &call, "setMediaBlockGenerationForTest", Qt::DirectConnection,
+        Q_ARG(quint64, generation));
 }
 
 bool deliverSfuParticipants(SfuCallController &call,
@@ -1111,6 +1124,43 @@ private Q_SLOTS:
         QVERIFY(!call.remoteMediaBlocked());
         QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
         QCOMPARE(unidentifiedMediaBlocks(call), 0);
+    }
+
+    void anOldGenerationCallbackCannotTouchTheReplacementCall()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QVERIFY(setMediaBlockGeneration(call, 8));
+        QVERIFY2(ingestMediaBlock(call, kBlockedAliceStream,
+                                  QStringLiteral("no_key"), 7),
+                 "remote media-block ingestion is missing");
+        QVERIFY(!call.remoteMediaBlocked());
+        QVERIFY2(ingestMediaBlock(call, kBlockedAliceStream,
+                                  QStringLiteral("no_key"), 8),
+                 "remote media-block ingestion is missing");
+        QVERIFY(call.mediaBlockedFor(kBlockedAlice));
+        QVERIFY(ingestMediaBlock(call, kBlockedAliceStream, QString(), 7));
+        QVERIFY(call.mediaBlockedFor(kBlockedAlice));
+        QVERIFY(ingestMediaBlock(call, kBlockedAliceStream, QString(), 8));
+        QVERIFY(!call.remoteMediaBlocked());
+    }
+
+    void aSignalingOnlySidRemainsUnidentified()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        const QString stranger =
+            QStringLiteral("@mallory:example.org:MALLORYDEV");
+        call.ingestParticipantsForTest(
+            { sfuParticipant(stranger, QStringLiteral("PA_STRANGER"), {}) });
+        QVERIFY2(ingestMediaBlock(call, QStringLiteral("PA_STRANGER"),
+                                  QStringLiteral("no_key")),
+                 "remote media-block ingestion is missing");
+        QVERIFY(call.remoteMediaBlocked());
+        QVERIFY(!call.mediaBlockedFor(stranger));
+        QVERIFY(!call.mediaBlockedFor(kBlockedAlice));
+        QVERIFY(mediaBlockReason(call, stranger).isEmpty());
+        QCOMPARE(unidentifiedMediaBlocks(call), 1);
     }
 
     void aBlockedStreamKeepsDistinctFiniteReasons()

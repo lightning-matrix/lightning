@@ -240,6 +240,8 @@ public:
     /// A resumed signalling session lost whatever the old socket carried.
     void renegotiateAfterResume();
     bool active() const { return m_active; }
+    /// start()/stop() bump this; a queued producer carries its own value.
+    quint64 sessionGeneration() const { return m_generation.load(); }
     QVariantList streamInfoStats();
     void resetStreamInfoBaselines();
     void requestStreamInfoRtpStats();
@@ -726,7 +728,8 @@ Q_SIGNALS:
     void echoCancellationFailed();
     void remotePlaybackFailed(bool failed);
 
-    void remoteMediaBlocked(const QString &streamId, const QString &reason);
+    void remoteMediaBlocked(const QString &streamId, const QString &reason,
+                            quint64 generation);
 
     void localAudioSilent(bool silent, double peakDb);
     void localAudioLevel(double peakDb);

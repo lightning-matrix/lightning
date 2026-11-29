@@ -441,8 +441,9 @@ void SfuCallController::setMediaEngine(SfuMediaEngine *engine)
             userFacingError(QStringLiteral("echo_cancellation_failed")));
     });
     connect(m_engine, &SfuMediaEngine::remoteMediaBlocked, this,
-            [this](const QString &streamId, const QString &reason) {
-                applyRemoteMediaBlock(streamId, reason);
+            [this](const QString &streamId, const QString &reason,
+                   quint64 generation) {
+                applyRemoteMediaBlock(streamId, reason, generation);
             });
     connect(m_engine, &SfuMediaEngine::remotePlaybackFailed, this,
             &SfuCallController::onRemotePlaybackFailed);
@@ -3641,10 +3642,13 @@ QString SfuCallController::unsupportedVideoCodec(const QString &trackKey) const
 }
 
 void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
-                                              const QString &reason)
+                                              const QString &reason,
+                                              quint64 generation)
 {
-    if (!sfuSessionLive() || streamId.isEmpty())
+    if (!sfuSessionLive() || streamId.isEmpty()
+        || !mediaBlockGenerationIsCurrent(generation)) {
         return;
+    }
     const bool had = !m_blockedMediaStreams.isEmpty();
     if (reason.isEmpty()) {
         m_blockedMediaStreams.remove(streamId);
@@ -3666,6 +3670,16 @@ void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
     if (had != !m_blockedMediaStreams.isEmpty())
         Q_EMIT remoteMediaBlockedChanged();
     Q_EMIT participantsChanged();
+}
+
+bool SfuCallController::mediaBlockGenerationIsCurrent(
+    quint64 generation) const
+{
+#ifdef HAVE_LIGHTNING_WEBRTC
+    return !m_engine.isNull() && generation == m_engine->sessionGeneration();
+#else
+    return generation == m_mediaBlockGenerationForTest;
+#endif
 }
 
 void SfuCallController::reconcileBlockedMediaStreams()
@@ -6259,9 +6273,14 @@ void SfuCallController::ingestParticipantsForTest(const QVariantList &updates)
 }
 
 void SfuCallController::ingestRemoteMediaBlockedForTest(
-    const QString &streamId, const QString &reason)
+    const QString &streamId, const QString &reason, quint64 generation)
 {
-    applyRemoteMediaBlock(streamId, reason);
+    applyRemoteMediaBlock(streamId, reason, generation);
+}
+
+void SfuCallController::setMediaBlockGenerationForTest(quint64 generation)
+{
+    m_mediaBlockGenerationForTest = generation;
 }
 
 void SfuCallController::setMembershipForTest(const QString &roomId,

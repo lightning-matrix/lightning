@@ -604,7 +604,9 @@ private Q_SLOTS:
                      const QByteArray &sifTrailer = QByteArray());
     void onSfuParticipants(const QVariantList &updates);
     void ingestRemoteMediaBlockedForTest(const QString &streamId,
-                                         const QString &reason);
+                                         const QString &reason,
+                                         quint64 generation);
+    void setMediaBlockGenerationForTest(quint64 generation);
     void onSfuSpeakers(const QVariantList &speakers);
     void mergeSpeakers(const QVariantList &speakers);
     void onSfuConnectionQuality(const QVariantList &updates);
@@ -900,9 +902,12 @@ private:
         QString reason;
     };
     QHash<QString, BlockedMediaStream> m_blockedMediaStreams;
-    void applyRemoteMediaBlock(const QString &streamId, const QString &reason);
+    void applyRemoteMediaBlock(const QString &streamId, const QString &reason,
+                               quint64 generation);
+    bool mediaBlockGenerationIsCurrent(quint64 generation) const;
     void reconcileBlockedMediaStreams();
     QString identityForStreamId(const QString &streamId) const;
+    quint64 m_mediaBlockGenerationForTest = 0;
     QSet<QString> m_unsupportedCodecLogged;
     int m_participantsRevision = 0;
     struct RemoteTrackMute {

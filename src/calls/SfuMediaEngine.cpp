@@ -408,14 +408,14 @@ bool parseCandidateInit(const QString &json, QString *candidate,
 
 namespace {
 void announceBlocked(SfuMediaEngine *engine, const QString &streamId,
-                     const QString &reason)
+                     const QString &reason, quint64 generation)
 {
     if (!engine)
         return;
     QMetaObject::invokeMethod(
         engine,
-        [engine, streamId, reason] {
-            Q_EMIT engine->remoteMediaBlocked(streamId, reason);
+        [engine, streamId, reason, generation] {
+            Q_EMIT engine->remoteMediaBlocked(streamId, reason, generation);
         },
         Qt::QueuedConnection);
 }
@@ -590,6 +590,7 @@ struct CryptoProbeCtx {
     std::shared_ptr<SfuMediaEngine::ProbeGate> gate;
     std::shared_ptr<CallFrameCryptor> cryptor;
     QString streamId;
+    quint64 generation = 0;
     bool encrypting = false;
     bool video = false;
     bool h264 = false;
@@ -642,7 +643,8 @@ static void noteCryptoOutcome(CryptoProbeCtx *ctx, bool failed)
                     !raise ? QString()
                            : ctx->lastCause == CryptoDropCause::NoKey
                                ? QStringLiteral("no_key")
-                               : QStringLiteral("undecryptable"));
+                               : QStringLiteral("undecryptable"),
+                    ctx->generation);
 }
 
 static void noteClearFrameShape(CryptoProbeCtx *ctx, GstBuffer *buffer,
@@ -8782,6 +8784,7 @@ void SfuMediaEngine::installEncryptProbe(GstPad *pad, bool video,
         return;
     auto *ctx = new CryptoProbeCtx;
     ctx->engine = this;
+    ctx->generation = m_generation.load();
     ctx->gate = std::move(gate);
     ctx->cryptor = std::shared_ptr<CallFrameCryptor>(m_sendCryptor.get(),
                                                      [](CallFrameCryptor *) {});
@@ -8807,6 +8810,7 @@ void SfuMediaEngine::installDecryptProbe(GstPad *pad, bool video,
     auto *ctx = new CryptoProbeCtx;
     ctx->streamInfo = std::move(stats);
     ctx->engine = this;
+    ctx->generation = m_generation.load();
     ctx->streamId = streamId;
     recvCryptorFor(streamId);
     ctx->encrypting = false;

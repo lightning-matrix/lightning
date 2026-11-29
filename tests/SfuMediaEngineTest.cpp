@@ -3284,6 +3284,8 @@ true,-1, fds[0]);
                  "the badge was raised without naming a stream, so no tile "
                  "can carry it");
         QCOMPARE(raised.at(1).toString(), QStringLiteral("no_key"));
+        QCOMPARE(raised.at(2).toULongLong(),
+                 receiver.sessionGeneration());
 
         sender.stop();
         receiver.stop();
