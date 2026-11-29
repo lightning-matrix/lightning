@@ -3719,9 +3719,7 @@ QString SfuCallController::mediaBlockReasonFor(const QString &identity) const
     if (streamId.isEmpty())
         return {};
     const auto it = m_blockedMediaStreams.constFind(streamId);
-    if (it == m_blockedMediaStreams.cend())
-        return {};
-    if (!it->identity.isEmpty() && it->identity != identity)
+    if (it == m_blockedMediaStreams.cend() || it->identity != identity)
         return {};
     return it->reason;
 }
