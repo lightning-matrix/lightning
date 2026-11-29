@@ -4,7 +4,7 @@ use std::sync::Arc;
 use matrix_sdk::ruma::{
     api::{
         client::{reporting::report_user, room::report_room},
-        FeatureFlag, SupportedVersions,
+        FeatureFlag, Metadata, SupportedVersions,
     },
     events::ignored_user_list::IgnoredUserListEventContent, EventId, RoomId, UserId,
 };
