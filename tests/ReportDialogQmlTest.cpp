@@ -75,7 +75,7 @@ class ReportDialogQmlTest : public QObject
 
     struct Scene {
         std::unique_ptr<QQmlApplicationEngine> engine;
-        std::unique_ptr<QQuickWindow> window;
+        QQuickWindow *window = nullptr;
         QObject *root = nullptr;
         QObject *dialog = nullptr;
     };
@@ -143,7 +143,7 @@ class ReportDialogQmlTest : public QObject
             return false;
         out.window->resize(width, height);
         out.window->show();
-        if (!QTest::qWaitForWindowExposed(out.window.get(), kSignalTimeoutMs))
+        if (!QTest::qWaitForWindowExposed(out.window, kSignalTimeoutMs))
             return false;
         out.dialog = out.root->findChild<QObject *>(QStringLiteral("reportDialog"));
         return true;
@@ -505,7 +505,7 @@ private Q_SLOTS:
         QTRY_VERIFY(scene.dialog->property("dirty").toBool());
         focusDialogContent(scene);
 
-        QTest::keyClick(scene.window.get(), Qt::Key_Escape);
+        QTest::keyClick(scene.window, Qt::Key_Escape);
         QObject *discard = child(scene.root, "reportDiscardDialog");
         QVERIFY(discard);
         QTRY_VERIFY(discard->property("visible").toBool());
@@ -532,7 +532,7 @@ private Q_SLOTS:
         QCOMPARE(scene.dialog->property("dirty").toBool(), false);
         focusDialogContent(scene);
 
-        QTest::keyClick(scene.window.get(), Qt::Key_Escape);
+        QTest::keyClick(scene.window, Qt::Key_Escape);
         QTRY_VERIFY(!scene.dialog->property("visible").toBool());
         QTRY_VERIFY(controller.moderation()->reportDraft().isEmpty());
     }
