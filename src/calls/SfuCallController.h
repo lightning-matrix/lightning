@@ -219,7 +219,7 @@ public:
     bool handRaised() const { return m_handRaised; }
     /// True only when every frame we publish is encrypted. Never optimistic.
     bool mediaEncrypted() const { return m_mediaEncrypted; }
-    bool remoteMediaBlocked() const { return !m_blockedStreams.isEmpty(); }
+    bool remoteMediaBlocked() const { return !m_blockedMediaStreams.isEmpty(); }
     bool microphoneSilent() const { return m_microphoneSilent; }
     QString noiseSuppressionFailedMode() const
     {
@@ -234,6 +234,11 @@ public:
     double microphoneLevel() const { return m_microphoneLevel; }
     void noteMicrophoneLevelAt(double peakDb, qint64 nowMs);
     Q_INVOKABLE bool mediaBlockedFor(const QString &identity) const;
+    /// One of missing_key, authentication_failure, device_trust_refused or
+    /// unknown; empty when the participant's current stream is not blocked.
+    Q_INVOKABLE QString mediaBlockReasonFor(const QString &identity) const;
+    /// Blocked streams that could not be attributed to a current participant.
+    Q_INVOKABLE int unidentifiedMediaBlockCount() const;
     /// The codec to name when this build can decode none of the codecs the
     /// track is published in, else empty.
     Q_INVOKABLE QString unsupportedVideoCodec(const QString &trackKey) const;
@@ -598,6 +603,8 @@ private Q_SLOTS:
                      const QVariantList &iceServers,
                      const QByteArray &sifTrailer = QByteArray());
     void onSfuParticipants(const QVariantList &updates);
+    void ingestRemoteMediaBlockedForTest(const QString &streamId,
+                                         const QString &reason);
     void onSfuSpeakers(const QVariantList &speakers);
     void mergeSpeakers(const QVariantList &speakers);
     void onSfuConnectionQuality(const QVariantList &updates);
@@ -886,7 +893,16 @@ private:
     quint64 m_reactionOp = 0;
     qint64 m_lastReactionSentMs = 0;
     bool m_mediaEncrypted = false;
-    QSet<QString> m_blockedStreams;
+    struct BlockedMediaStream {
+        /// SFU identity the failure was observed against; empty means no
+        /// current participant could be mapped.
+        QString identity;
+        QString reason;
+    };
+    QHash<QString, BlockedMediaStream> m_blockedMediaStreams;
+    void applyRemoteMediaBlock(const QString &streamId, const QString &reason);
+    void reconcileBlockedMediaStreams();
+    QString identityForStreamId(const QString &streamId) const;
     QSet<QString> m_unsupportedCodecLogged;
     int m_participantsRevision = 0;
     struct RemoteTrackMute {

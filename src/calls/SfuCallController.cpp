@@ -157,6 +157,30 @@ bool containsFocusUrl(const QStringList &urls, const QString &url)
         return RtcController::sameFocusUrl(existing, url);
     });
 }
+
+QString finiteMediaBlockReason(const QString &reason)
+{
+    const QString normalized = reason.trimmed().toLower();
+    if (normalized.isEmpty())
+        return {};
+    if (normalized == QLatin1String("no_key")
+        || normalized == QLatin1String("missing_key")) {
+        return QStringLiteral("missing_key");
+    }
+    if (normalized == QLatin1String("undecryptable")
+        || normalized == QLatin1String("authentication_failure")
+        || normalized == QLatin1String("auth_failed")) {
+        return QStringLiteral("authentication_failure");
+    }
+    if (normalized == QLatin1String("device_untrusted")
+        || normalized == QLatin1String("untrusted_device")
+        || normalized == QLatin1String("device_trust_refused")
+        || normalized == QLatin1String("trust_refused")
+        || normalized == QLatin1String("unverified_device")) {
+        return QStringLiteral("device_trust_refused");
+    }
+    return QStringLiteral("unknown");
+}
 }
 
 SfuCallController::SfuCallController(QObject *parent) : QObject(parent)
@@ -347,6 +371,7 @@ void SfuCallController::setRtcController(RtcController *rtc)
                 noteParticipantIdentities();
                 distributeKeyIfNeeded();
                 rebuildModels();
+                reconcileBlockedMediaStreams();
                 retryPendingAnnotations();
                 if (m_state == State::Connected && m_sfuGeneration != 0
                     && !m_publishFallbackTried) {
@@ -417,16 +442,7 @@ void SfuCallController::setMediaEngine(SfuMediaEngine *engine)
     });
     connect(m_engine, &SfuMediaEngine::remoteMediaBlocked, this,
             [this](const QString &streamId, const QString &reason) {
-                if (streamId.isEmpty())
-                    return;
-                const bool had = !m_blockedStreams.isEmpty();
-                if (reason.isEmpty())
-                    m_blockedStreams.remove(streamId);
-                else
-                    m_blockedStreams.insert(streamId);
-                if (had != !m_blockedStreams.isEmpty())
-                    Q_EMIT remoteMediaBlockedChanged();
-                Q_EMIT participantsChanged();
+                applyRemoteMediaBlock(streamId, reason);
             });
     connect(m_engine, &SfuMediaEngine::remotePlaybackFailed, this,
             &SfuCallController::onRemotePlaybackFailed);
@@ -1788,8 +1804,8 @@ bool SfuCallController::join(const QString &roomId, bool withVideo)
     m_remoteTrackMuted.clear();
     m_publisherParticipants.clear();
     m_inboundRingKeys.clear();
-    if (!m_blockedStreams.isEmpty()) {
-        m_blockedStreams.clear();
+    if (!m_blockedMediaStreams.isEmpty()) {
+        m_blockedMediaStreams.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
     if (m_microphoneSilent) {
@@ -2511,8 +2527,8 @@ void SfuCallController::suspendSfuSession()
 #endif
         Q_EMIT mediaStateChanged();
     }
-    if (!m_blockedStreams.isEmpty()) {
-        m_blockedStreams.clear();
+    if (!m_blockedMediaStreams.isEmpty()) {
+        m_blockedMediaStreams.clear();
         Q_EMIT remoteMediaBlockedChanged();
         Q_EMIT participantsChanged();
     }
@@ -2839,25 +2855,8 @@ void SfuCallController::onSfuParticipants(const QVariantList &updates)
         }
     }
     const bool setChanged = mergeParticipants(updates);
-    if (setChanged && !m_blockedStreams.isEmpty()) {
-        const bool had = true;
-        QSet<QString> live;
-        for (const QVariant &entry : m_participants) {
-            const QString sid =
-                streamIdForIdentity(entry.toMap()
-                                        .value(QStringLiteral("identity"))
-                                        .toString());
-            if (!sid.isEmpty())
-                live.insert(sid);
-        }
-        const int before = m_blockedStreams.size();
-        m_blockedStreams.intersect(live);
-        if (m_blockedStreams.size() != before) {
-            if (had != !m_blockedStreams.isEmpty())
-                Q_EMIT remoteMediaBlockedChanged();
-            Q_EMIT participantsChanged();
-        }
-    }
+    if (setChanged)
+        reconcileBlockedMediaStreams();
     distributeKeyIfNeeded();
     syncMicMuteToSfu();
     applyVideoState();
@@ -3641,12 +3640,105 @@ QString SfuCallController::unsupportedVideoCodec(const QString &trackKey) const
     return {};
 }
 
+void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
+                                              const QString &reason)
+{
+    if (!sfuSessionLive() || streamId.isEmpty())
+        return;
+    const bool had = !m_blockedMediaStreams.isEmpty();
+    if (reason.isEmpty()) {
+        m_blockedMediaStreams.remove(streamId);
+    } else {
+        QString identity = identityForStreamId(streamId);
+        const auto existing = m_blockedMediaStreams.constFind(streamId);
+        if (existing != m_blockedMediaStreams.cend()) {
+            if (!existing->identity.isEmpty()) {
+                if (!identity.isEmpty() && identity != existing->identity)
+                    return;
+                identity = existing->identity;
+            }
+        }
+        BlockedMediaStream blocked;
+        blocked.identity = identity;
+        blocked.reason = finiteMediaBlockReason(reason);
+        m_blockedMediaStreams.insert(streamId, blocked);
+    }
+    if (had != !m_blockedMediaStreams.isEmpty())
+        Q_EMIT remoteMediaBlockedChanged();
+    Q_EMIT participantsChanged();
+}
+
+void SfuCallController::reconcileBlockedMediaStreams()
+{
+    if (m_blockedMediaStreams.isEmpty())
+        return;
+    const bool had = true;
+    for (auto it = m_blockedMediaStreams.begin();
+         it != m_blockedMediaStreams.end();) {
+        const QString identity = identityForStreamId(it.key());
+        if (it->identity.isEmpty()) {
+            if (!identity.isEmpty())
+                it->identity = identity;
+            ++it;
+        } else if (identity != it->identity) {
+            it = m_blockedMediaStreams.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    if (had != !m_blockedMediaStreams.isEmpty()) {
+        Q_EMIT remoteMediaBlockedChanged();
+        Q_EMIT participantsChanged();
+    }
+}
+
 bool SfuCallController::mediaBlockedFor(const QString &identity) const
 {
-    if (identity.isEmpty() || m_blockedStreams.isEmpty())
-        return false;
+    return !mediaBlockReasonFor(identity).isEmpty();
+}
+
+QString SfuCallController::mediaBlockReasonFor(const QString &identity) const
+{
+    if (identity.isEmpty() || m_blockedMediaStreams.isEmpty())
+        return {};
     const QString streamId = streamIdForIdentity(identity);
-    return !streamId.isEmpty() && m_blockedStreams.contains(streamId);
+    if (streamId.isEmpty())
+        return {};
+    const auto it = m_blockedMediaStreams.constFind(streamId);
+    if (it == m_blockedMediaStreams.cend())
+        return {};
+    if (!it->identity.isEmpty() && it->identity != identity)
+        return {};
+    return it->reason;
+}
+
+int SfuCallController::unidentifiedMediaBlockCount() const
+{
+    int count = 0;
+    for (const BlockedMediaStream &blocked : m_blockedMediaStreams) {
+        if (blocked.identity.isEmpty())
+            ++count;
+    }
+    return count;
+}
+
+QString SfuCallController::identityForStreamId(const QString &streamId) const
+{
+    if (streamId.isEmpty() || !m_rtc || m_roomId.isEmpty())
+        return {};
+    for (const QVariant &row : m_participants) {
+        const QVariantMap participant = row.toMap();
+        if (participant.value(QStringLiteral("sid")).toString() != streamId)
+            continue;
+        const QString identity =
+            participant.value(QStringLiteral("identity")).toString();
+        if (identity.isEmpty()
+            || m_rtc->participantForIdentity(m_roomId, identity).isEmpty()) {
+            continue;
+        }
+        return identity;
+    }
+    return {};
 }
 
 QString SfuCallController::streamIdForIdentity(const QString &identity) const
@@ -4505,8 +4597,8 @@ void SfuCallController::teardown(State finalState, const QString &error)
     m_publisherParticipants.clear();
     m_remoteTrackMuted.clear();
     m_unsupportedCodecLogged.clear();
-    if (!m_blockedStreams.isEmpty()) {
-        m_blockedStreams.clear();
+    if (!m_blockedMediaStreams.isEmpty()) {
+        m_blockedMediaStreams.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
     if (m_microphoneSilent) {
@@ -6164,6 +6256,12 @@ QVariantList SfuCallController::participants() const
 void SfuCallController::ingestParticipantsForTest(const QVariantList &updates)
 {
     mergeParticipants(updates);
+}
+
+void SfuCallController::ingestRemoteMediaBlockedForTest(
+    const QString &streamId, const QString &reason)
+{
+    applyRemoteMediaBlock(streamId, reason);
 }
 
 void SfuCallController::setMembershipForTest(const QString &roomId,
