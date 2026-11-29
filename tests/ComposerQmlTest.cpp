@@ -2218,6 +2218,7 @@ private slots:
 
         rec->setStartNowForTest([] { return true; });
         QVERIFY(m_controller->startVoiceRecording(QStringLiteral("room")));
+        QVERIFY2(!rec->startPending(), "no audio gate is installed in tests");
         QCOMPARE(bar->property("voiceActive").toBool(), true);
 
         rec->setRecordingForTest(QByteArrayLiteral("mic-test"), clip,
