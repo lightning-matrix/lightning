@@ -1224,7 +1224,12 @@ constexpr SizeVariantSpec kSizeVariantSpecs[] = {
 };
 constexpr int kVariantMaxEdge = 2560;
 
-QImage variantSourceImage(const QString &path, const QByteArray &bytes)
+struct VariantSource {
+    QImage image;
+    bool animated = false;
+};
+
+VariantSource variantSourceImage(const QString &path, const QByteArray &bytes)
 {
     QByteArray input = bytes;
     QBuffer buffer(&input);
@@ -1235,12 +1240,20 @@ QImage variantSourceImage(const QString &path, const QByteArray &bytes)
     } else {
         reader.setFileName(path);
     }
-    const QByteArray format = reader.format().toLower();
-    if (format != "png" && format != "jpeg" && format != "jpg"
-        && format != "webp" && format != "bmp" && format != "gif")
-        return {};
-    if (format == "webp" || format == "gif") {
-        // An animation must not be silently flattened to a still.
+    // The sniff runs before any decode so a container animation is reported as
+    // such even when the plugin cannot read a frame from it.
+    QByteArray head = bytes.left(12);
+    if (!path.isEmpty()) {
+        QFile probe(path);
+        if (!probe.open(QIODevice::ReadOnly))
+            return {};
+        head = probe.peek(12);
+    }
+    const bool animatedContainer =
+        head.startsWith("GIF87a") || head.startsWith("GIF89a")
+        || (head.size() >= 12 && head.startsWith("RIFF")
+            && head.mid(8, 4) == QLatin1String("WEBP"));
+    if (animatedContainer) {
         QByteArray probe = bytes;
         if (!path.isEmpty()) {
             QFile file(path);
@@ -1249,8 +1262,12 @@ QImage variantSourceImage(const QString &path, const QByteArray &bytes)
             probe = file.readAll();
         }
         if (lightning::animsniff::isAnimation(probe))
-            return {};
+            return {QImage(), true};
     }
+    const QByteArray format = reader.format().toLower();
+    if (format != "png" && format != "jpeg" && format != "jpg"
+        && format != "webp" && format != "bmp" && format != "gif")
+        return {};
     reader.setAutoTransform(true);
     const QSize source = reader.size();
     if (!source.isValid() || source.isEmpty() || source.width() > 8192
@@ -1269,7 +1286,7 @@ QImage variantSourceImage(const QString &path, const QByteArray &bytes)
     if (image.isNull() || qint64(image.width()) * image.height()
                               > 16LL * 1024 * 1024)
         return {};
-    return image;
+    return {image, false};
 }
 
 struct VariantEncode {
@@ -1306,11 +1323,17 @@ QVariantMap variantCountsFor(const QString &path, const QByteArray &bytes,
                              qint64 originalBytes)
 {
     QVariantMap out{{QStringLiteral("available"), false}};
-    const QImage source = variantSourceImage(path, bytes);
-    if (source.isNull())
-        return out;
+    const VariantSource source = variantSourceImage(path, bytes);
+    if (source.animated)
+        return {{QStringLiteral("available"), false},
+                {QStringLiteral("error"), AttachmentQueueModel::tr(
+                    "Animated images are sent at their original size.")}};
+    if (source.image.isNull())
+        return {{QStringLiteral("available"), false},
+                {QStringLiteral("error"), AttachmentQueueModel::tr(
+                    "This image has no smaller send sizes.")}};
     for (const auto &spec : kSizeVariantSpecs) {
-        const VariantEncode enc = encodeSizeVariant(source, spec);
+        const VariantEncode enc = encodeSizeVariant(source.image, spec);
         if (!enc.ok)
             continue;
         out.insert(QString::fromLatin1(spec.key),
@@ -1338,6 +1361,22 @@ QString variantSourcePath(const AttachmentQueueModel::Entry &entry)
     return entry.keptOriginal ? entry.preVariantPath : entry.localPath;
 }
 
+// A source that is the user's own file must still be the file admitted to the
+// tray; an owned rendition only changes when this model changes it.
+bool variantSourceChanged(const AttachmentQueueModel::Entry &entry)
+{
+    const QString source = variantSourcePath(entry);
+    if (source.isEmpty())
+        return false;
+    const bool owned = entry.keptOriginal ? entry.preVariantConverted
+                                          : entry.converted;
+    if (owned)
+        return false;
+    const QFileInfo info(source);
+    return !info.isFile() || info.size() != entry.sourceSizeBytes
+        || info.lastModified() != entry.sourceModified;
+}
+
 QVariantMap buildSizeVariant(const QString &path, const QByteArray &bytes,
                              const SizeVariantSpec &spec, qint64 originalBytes,
                              const QString &workDir, const QString &base)
@@ -1345,11 +1384,14 @@ QVariantMap buildSizeVariant(const QString &path, const QByteArray &bytes,
     const auto fail = [](const QString &reason) {
         return QVariantMap{{QStringLiteral("error"), reason}};
     };
-    const QImage source = variantSourceImage(path, bytes);
-    if (source.isNull())
+    const VariantSource source = variantSourceImage(path, bytes);
+    if (source.animated)
+        return fail(AttachmentQueueModel::tr(
+            "Animated images are sent at their original size."));
+    if (source.image.isNull())
         return fail(AttachmentQueueModel::tr(
             "The resized copy could not be prepared."));
-    const VariantEncode enc = encodeSizeVariant(source, spec);
+    const VariantEncode enc = encodeSizeVariant(source.image, spec);
     if (!enc.ok)
         return fail(AttachmentQueueModel::tr(
             "The resized copy could not be prepared."));
@@ -1386,9 +1428,17 @@ QVariantMap AttachmentQueueModel::sizeVariants(int row)
     if (row < 0 || row >= m_entries.size())
         return unavailable;
     Entry &entry = m_entries[row];
-    if (!entry.isImage || entry.isSvg || entry.animated || entry.posterPending
+    if (!entry.isImage || entry.isSvg || entry.posterPending
         || entry.state == QLatin1String("dispatching"))
         return unavailable;
+    if (entry.animated)
+        return {{QStringLiteral("available"), false},
+                {QStringLiteral("error"), tr(
+                    "Animated images are sent at their original size.")}};
+    if (variantSourceChanged(entry))
+        return {{QStringLiteral("available"), false},
+                {QStringLiteral("error"), tr(
+                    "The attachment changed before the smaller copy was ready.")}};
     const QString sourcePath = variantSourcePath(entry);
     const qint64 inputBytes = sourcePath.isEmpty()
         ? entry.data.size() : QFileInfo(sourcePath).size();
@@ -1560,6 +1610,7 @@ QVariantMap AttachmentQueueModel::applySizeVariant(int row,
         return {{QStringLiteral("error"),
                  tr("This image cannot be prepared yet.")}};
     if (variant == QLatin1String("original")) {
+        entry.variantApplyRequest = 0;
         if (!entry.keptOriginal)
             return {};
         if (!restorePreVariant(entry))
@@ -1578,6 +1629,9 @@ QVariantMap AttachmentQueueModel::applySizeVariant(int row,
     if (!spec)
         return {{QStringLiteral("error"),
                  tr("That size choice is not available.")}};
+    if (variantSourceChanged(entry))
+        return {{QStringLiteral("error"),
+                 tr("The attachment changed before the smaller copy was ready.")}};
     const QString sourcePath = variantSourcePath(entry);
     const QByteArray data = sourcePath.isEmpty() ? entry.data : QByteArray();
     const qint64 inputBytes = sourcePath.isEmpty()

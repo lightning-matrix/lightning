@@ -2198,6 +2198,49 @@ private slots:
         m_controller->setCurrentRoomId(previousRoom);
     }
 
+    // JOB-O-M2-I01: a take that hits the duration cap opens the review preview
+    // instead of being sent or dropped without the user seeing it.
+    void aCappedVoiceRecordingOpensThePreviewInsteadOfSending()
+    {
+        const QString previousRoom = m_controller->currentRoomId();
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *bar = item("composerBar");
+        QVERIFY(bar);
+        auto *rec = m_controller->voiceRecorder();
+        QVERIFY(rec);
+        QTemporaryDir clipDir;
+        QVERIFY(clipDir.isValid());
+        const QString clip = clipDir.filePath(QStringLiteral("cap.ogg"));
+        QFile file(clip);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("OggS-captured");
+        file.close();
+
+        rec->setStartNowForTest([] { return true; });
+        QVERIFY(m_controller->startVoiceRecording(QStringLiteral("room")));
+        QCOMPARE(bar->property("voiceActive").toBool(), true);
+
+        rec->setRecordingForTest(QByteArrayLiteral("mic-test"), clip,
+                                 VoiceRecorder::kMaxDurationMs);
+        QMetaObject::invokeMethod(rec, "maxDurationReachedForTest");
+        QVERIFY(rec->endedByCap());
+        rec->finishForTest();
+
+        QTRY_VERIFY_WITH_TIMEOUT(
+            item("composerVoicePreview") != nullptr
+                && item("composerVoicePreview")->isVisible(),
+            3000);
+        QVERIFY2(m_controller->voiceOwner().isEmpty(),
+                 "the recorder stayed owned after the cap finalized the clip");
+        QVERIFY2(!bar->property("pendingVoice").isNull(),
+                 "the capped clip was not held for review");
+        QMetaObject::invokeMethod(bar, "discardPendingVoice");
+        QTest::qWait(60);
+        QVERIFY(!item("composerVoicePreview")->isVisible());
+        rec->setStartNowForTest({});
+        m_controller->setCurrentRoomId(previousRoom);
+    }
+
     void theCompactOverflowMenuDoesNotElideItsOwnRows()
     {
         const int restoreWidth = m_window->width();

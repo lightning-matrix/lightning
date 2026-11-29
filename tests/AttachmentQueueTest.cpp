@@ -403,6 +403,32 @@ QByteArray rotatedJpeg(int orientation)
     return jpeg;
 }
 
+// A camera-sized gradient with an EXIF orientation block, so a size choice has
+// to count and render the upright picture.
+QByteArray rotatedGradientJpeg(int width, int height, int orientation,
+                              int quality)
+{
+    QImage image(width, height, QImage::Format_RGB32);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+            image.setPixel(x, y, qRgb(x * 7 % 256, y * 11 % 256,
+                                      (x + y) % 256));
+    QByteArray jpeg;
+    QBuffer buffer(&jpeg);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "JPG", quality);
+    QByteArray tiff("MM\0*\0\0\0\x08\0\1\x01\x12\0\3\0\0\0\1", 18);
+    tiff.append(char(0));
+    tiff.append(char(orientation));
+    tiff.append(QByteArray(6, '\0'));
+    const QByteArray payload = QByteArray("Exif\0\0", 6) + tiff;
+    QByteArray segment("\xFF\xE1", 2);
+    segment.append(char((payload.size() + 2) >> 8));
+    segment.append(char((payload.size() + 2) & 0xFF));
+    jpeg.insert(2, segment + payload);
+    return jpeg;
+}
+
 QImage renderedUpright(QByteArray bytes)
 {
     QBuffer buffer(&bytes);
@@ -480,6 +506,17 @@ QByteArray largePngWithText()
 }
 
 // A two-frame 1100x1100 GIF (~1.4 MiB).
+// A RIFF/WEBP container with the VP8X animation flag: no plugin needs to
+// decode a frame for the sniff to classify it.
+QByteArray animatedWebp()
+{
+    QByteArray bytes = QByteArrayLiteral("RIFF") + QByteArray(4, '\0')
+        + QByteArrayLiteral("WEBP") + QByteArrayLiteral("VP8X")
+        + QByteArray(16, '\0');
+    bytes[20] = char(0x02);
+    return bytes;
+}
+
 QByteArray largeAnimatedGif()
 {
     const int edge = 1100;
@@ -3160,6 +3197,152 @@ private Q_SLOTS:
             if (finalChoice == QStringLiteral("original"))
                 QCOMPARE(readAll(client.lastFilePath), editedBytes);
         }
+    }
+
+    // The size choices must never describe a file the tray did not admit.
+    void aChangedSourceIsNotOfferedAsASizeChoice()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("wide.jpg"),
+                                       gradientJpeg(1200, 400, 95));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+        QCOMPARE(queue->entries().first().localPath, path);
+        QCOMPARE(queue->entries().first().converted, false);
+
+        QCOMPARE(writeFile(dir, QStringLiteral("wide.jpg"),
+                           gradientJpeg(300, 300, 95)),
+                 path);
+
+        QVariantMap counts;
+        QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                          Q_RETURN_ARG(QVariantMap, counts),
+                                          Q_ARG(int, 0)));
+        QCOMPARE(counts.value(QStringLiteral("available")).toBool(), false);
+        QVERIFY2(!counts.value(QStringLiteral("error")).toString().isEmpty(),
+                 "a changed source was not offered, but no reason was given");
+
+        const QVariantMap applied =
+            applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QVERIFY2(!applied.value(QStringLiteral("error")).toString().isEmpty(),
+                 "the changed source was still turned into a size choice");
+        QVERIFY(!applied.value(QStringLiteral("pending")).toBool());
+        QCOMPARE(queue->entries().first().localPath, path);
+        QCOMPARE(queue->entries().first().converted, false);
+
+        composer.send();
+        QCOMPARE(client.fileSends, 0);
+        QCOMPARE(queue->entries().first().state, QStringLiteral("failed"));
+    }
+
+    // A pending rendition belongs to the content it was counted for; "Original"
+    // must drop it instead of letting it land later.
+    void choosingOriginalWhileAVariantIsPreparingDropsThePreparedCopy()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("camera.jpg"),
+                                       largeJpegWithGps());
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+        const qint64 originalSize = queue->entries().first().sizeBytes;
+        QSignalSpy applied(queue, SIGNAL(sizeVariantApplied(int, QString)));
+
+        const QVariantMap result =
+            applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QVERIFY2(result.value(QStringLiteral("error")).toString().isEmpty(),
+                 qPrintable(result.value(QStringLiteral("error")).toString()));
+        QVERIFY(result.value(QStringLiteral("pending")).toBool());
+
+        // Nothing was kept yet, so this is a no-op that must still cancel the
+        // in-flight choice.
+        const QVariantMap noop =
+            applySizeVariantForTest(queue, 0, QStringLiteral("original"));
+        QVERIFY(noop.value(QStringLiteral("error")).toString().isEmpty());
+        QVERIFY(!noop.value(QStringLiteral("pending")).toBool());
+
+        settlePool();
+        QCOMPARE(queue->entries().first().localPath, path);
+        QCOMPARE(queue->entries().first().sizeBytes, originalSize);
+        QVERIFY(!queue->entries().first().converted);
+        QCOMPARE(applied.count(), 0);
+    }
+
+    void anAnimatedWebpHasNoSizeVariants()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("loop.webp"),
+                                       animatedWebp());
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+        QCOMPARE(queue->entries().first().mime, QStringLiteral("image/webp"));
+
+        QVariantMap counts;
+        QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                          Q_RETURN_ARG(QVariantMap, counts),
+                                          Q_ARG(int, 0)));
+        QCOMPARE(counts.value(QStringLiteral("available")).toBool(), false);
+        QCOMPARE(counts.value(QStringLiteral("error")).toString(),
+                 QStringLiteral("Animated images are sent at their original size."));
+
+        const QVariantMap applied =
+            applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QVERIFY(!applied.value(QStringLiteral("error")).toString().isEmpty());
+        QCOMPARE(queue->entries().first().localPath, path);
+        QCOMPARE(queue->entries().first().converted, false);
+    }
+
+    // The stored EXIF orientation decides what the user reviewed; counts and the
+    // uploaded rendition must match that upright picture after a metadata strip.
+    void aSizeChoiceOfARotatedPhotoCountsAndUploadsUpright()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("all"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("turned.jpg"),
+                                       rotatedGradientJpeg(1200, 400, 6, 95));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+        QCOMPARE(queue->entries().first().width, 400);
+        QCOMPARE(queue->entries().first().height, 1200);
+
+        QVariantMap counts;
+        QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                          Q_RETURN_ARG(QVariantMap, counts),
+                                          Q_ARG(int, 0)));
+        const QVariantMap balanced =
+            counts.value(QStringLiteral("balanced")).toMap();
+        QCOMPARE(balanced.value(QStringLiteral("width")).toInt(), 400);
+        QCOMPARE(balanced.value(QStringLiteral("height")).toInt(), 1200);
+        QVERIFY(balanced.value(QStringLiteral("bytes")).toLongLong()
+                < qint64(QFileInfo(path).size()));
+
+        const QVariantMap applied =
+            applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QVERIFY2(applied.value(QStringLiteral("error")).toString().isEmpty(),
+                 qPrintable(applied.value(QStringLiteral("error")).toString()));
+        QCOMPARE(queue->entries().first().width, 400);
+        QCOMPARE(queue->entries().first().height, 1200);
+
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        const QImage uploaded = renderedUpright(readAll(client.lastFilePath));
+        QVERIFY2(!uploaded.isNull(), "the uploaded rendition did not decode");
+        QCOMPARE(uploaded.size(), QSize(400, 1200));
     }
 
     void animatedImagesHaveNoSizeVariantsAndTheUploadLimitIsRespected()

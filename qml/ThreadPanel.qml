@@ -3235,8 +3235,13 @@ Rectangle {
         }
         function showCounts(v, button) {
             panel.attachmentNotice = ""
-            if (!v || v.available !== true)
+            if (!v || v.available !== true) {
+                if (v && v.error && v.error.length > 0) {
+                    panel.attachmentNotice = v.error
+                    threadNoticeTimer.restart()
+                }
                 return
+            }
             originalItem.text =
                 qsTr("Original (%1)").arg(v.originalLabel || "")
             balancedItem.visible = !!v.balanced

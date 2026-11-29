@@ -1308,8 +1308,13 @@ Item {
         }
         function showCounts(v, button) {
             root.attachmentNotice = ""
-            if (!v || v.available !== true)
+            if (!v || v.available !== true) {
+                if (v && v.error && v.error.length > 0) {
+                    root.attachmentNotice = v.error
+                    noticeTimer.restart()
+                }
                 return
+            }
             originalItem.text =
                 qsTr("Original (%1)").arg(v.originalLabel || "")
             balancedItem.visible = !!v.balanced
