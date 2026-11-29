@@ -3105,6 +3105,63 @@ private Q_SLOTS:
         QCOMPARE(readAll(client.lastFilePath).size(), int(balancedBytes));
     }
 
+    // An edit after a size choice must replace the reviewed baseline, or the
+    // "Original"/"Balanced" choices would send the pre-edit picture.
+    void anEditAfterASizeChoiceBecomesTheNewOriginal()
+    {
+        for (const QString &finalChoice :
+             {QStringLiteral("balanced"), QStringLiteral("original")}) {
+            FakeClient client;
+            MessageComposer composer;
+            composer.setClient(&client);
+            composer.setRoomId(QStringLiteral("!room:example.org"));
+            composer.setImageMetadataMode(QStringLiteral("keep"));
+            QTemporaryDir dir;
+            const QString path = writeFile(dir, QStringLiteral("wide.jpg"),
+                                           gradientJpeg(1200, 400, 95));
+            composer.addAttachment(QUrl::fromLocalFile(path));
+            auto *queue = composer.attachments();
+
+            QVariantMap applied = applySizeVariantForTest(
+                queue, 0, QStringLiteral("smaller"));
+            QVERIFY2(applied.value(QStringLiteral("error")).toString().isEmpty(),
+                     qPrintable(applied.value(QStringLiteral("error")).toString()));
+            QVERIFY(queue->entries().first().keptOriginal);
+
+            const QVariantMap preview = queue->renderImageEdit(
+                0, 0.0, 0.0, 0.5, 1.0, 0, false, {});
+            QVERIFY(preview.contains(QStringLiteral("url")));
+            QVERIFY(queue->commitImageEdit(0));
+            const QString editedPath = queue->entries().first().localPath;
+            const QByteArray editedBytes = readAll(editedPath);
+            QCOMPARE(queue->entries().first().width, 600);
+            QCOMPARE(queue->entries().first().height, 400);
+            QVERIFY2(!queue->entries().first().keptOriginal,
+                     "the edit did not become the new reviewed baseline");
+
+            QVariantMap counts;
+            QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                              Q_RETURN_ARG(QVariantMap, counts),
+                                              Q_ARG(int, 0)));
+            QCOMPARE(counts.value(QStringLiteral("originalBytes")).toLongLong(),
+                     qint64(editedBytes.size()));
+
+            applied = applySizeVariantForTest(queue, 0, finalChoice);
+            QVERIFY2(applied.value(QStringLiteral("error")).toString().isEmpty(),
+                     qPrintable(applied.value(QStringLiteral("error")).toString()));
+            QCOMPARE(queue->entries().first().width, 600);
+            QCOMPARE(queue->entries().first().height, 400);
+
+            composer.send();
+            QCOMPARE(client.fileSends, 1);
+            QImage uploaded;
+            QVERIFY(uploaded.loadFromData(readAll(client.lastFilePath)));
+            QCOMPARE(uploaded.size(), QSize(600, 400));
+            if (finalChoice == QStringLiteral("original"))
+                QCOMPARE(readAll(client.lastFilePath), editedBytes);
+        }
+    }
+
     void animatedImagesHaveNoSizeVariantsAndTheUploadLimitIsRespected()
     {
         FakeClient client;

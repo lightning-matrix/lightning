@@ -1150,13 +1150,33 @@ bool AttachmentQueueModel::commitImageEdit(int row)
     entry.reviewedFolder.reset();
     entry.reviewedPath.clear();
     dropStrip(entry);
-    if (entry.converted)
+    entry.variantApplyRequest = 0;
+    entry.variantRequest = 0;
+    // The edit is the new reviewed baseline; the pre-variant rendition and the
+    // counts taken from it no longer describe what would be sent.
+    if (entry.keptOriginal) {
+        if (entry.preVariantConverted
+            && entry.preVariantPath != entry.editPreviewPath)
+            removeOwnedRendition(entry.preVariantPath);
+        entry.keptOriginal = false;
+        entry.preVariantPath.clear();
+        entry.preVariantConverted = false;
+        entry.originalFileName.clear();
+        entry.originalMime.clear();
+        entry.originalSizeBytes = 0;
+        entry.originalWidth = 0;
+        entry.originalHeight = 0;
+    }
+    const bool wasConverted = entry.converted;
+    if (wasConverted)
         removeOwnedRendition(entry.localPath);
     if (!entry.stagedToken.isEmpty() && m_stagedImages)
         m_stagedImages->remove(entry.stagedToken);
     entry.stagedToken.clear();
     entry.data.clear();
-    if (entry.sourcePath.isEmpty())
+    // An owned rendition was just deleted; only the user's own file may be the
+    // pre-edit source.
+    if (!wasConverted && entry.sourcePath.isEmpty())
         entry.sourcePath = entry.localPath;
     entry.localPath = entry.editPreviewPath;
     entry.editPreviewPath.clear();
