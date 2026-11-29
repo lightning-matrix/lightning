@@ -38,6 +38,23 @@ bool validCategory(const QString &category)
         || category == QLatin1String("other");
 }
 
+QString kindLabelFor(const QString &kind)
+{
+    if (kind == QLatin1String("message"))
+        return QCoreApplication::translate("ModerationController", "Message");
+    if (kind == QLatin1String("room"))
+        return QCoreApplication::translate("ModerationController", "Room");
+    if (kind == QLatin1String("user"))
+        return QCoreApplication::translate("ModerationController", "User");
+    return {};
+}
+
+QString canonicalReason(QString reason)
+{
+    reason.replace(QChar(0), QChar::ReplacementCharacter);
+    return reason;
+}
+
 }
 
 ModerationController::ModerationController(QObject *parent)
@@ -382,12 +399,12 @@ QString ModerationController::composeCurrentReason() const
     for (const ReportEvidenceItem &item : selectedEvidence()) {
         report::Evidence entry;
         entry.permalink = item.permalink;
-        entry.text = item.text;
+        entry.text = item.includable ? item.text : QString();
         entry.reported = item.eventId == m_draft.eventId;
         evidence.append(entry);
     }
-    return report::composeReason(m_draft.category, m_draft.note, evidence,
-                                 m_draft.includeText);
+    return canonicalReason(report::composeReason(
+        m_draft.category, m_draft.note, evidence, m_draft.includeText));
 }
 
 QString ModerationController::currentReason() const
@@ -442,7 +459,7 @@ QVariantMap ModerationController::draftMap() const
                                        "Administrators of %1")
                .arg(recipientServer()));
     addRow(QCoreApplication::translate("ModerationController", "Report type"),
-           categoryLabelFor(m_draft.category));
+           kindLabelFor(m_draft.kind));
     if (m_draft.kind != QLatin1String("user")) {
         addRow(QCoreApplication::translate("ModerationController", "Room ID"),
                m_draft.roomId);

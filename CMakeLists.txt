@@ -4459,21 +4459,11 @@ if(BUILD_TESTING)
     # event, with the same exclusions and placeholders the request shows.
     qt_add_executable(report-evidence-test
         tests/ReportEvidenceTest.cpp
-        src/app/ReportEvidence.h
-        src/app/ReportEvidence.cpp
-        src/models/TimelineModel.h
-        src/models/TimelineModel.cpp
-        src/profile/UserProfileResolver.h
-        src/profile/UserProfileResolver.cpp
-        src/models/MessageHtml.h
-        src/models/MessageHtml.cpp
-        src/models/UserLookup.h
-        src/models/UserLookup.cpp
-        src/matrix/MatrixClient.h
-        src/matrix/MatrixClient.cpp
+        ${APP_LIB_SOURCES}
     )
+    lightning_configure_qml_test(report-evidence-test)
     target_include_directories(report-evidence-test PRIVATE src)
-    target_link_libraries(report-evidence-test PRIVATE Qt6::Core Qt6::Test)
+    target_link_libraries(report-evidence-test PRIVATE Qt6::Test)
     add_test(NAME report-evidence COMMAND report-evidence-test)
     set_tests_properties(report-evidence PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

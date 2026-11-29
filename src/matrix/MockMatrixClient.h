@@ -258,6 +258,17 @@ public:
         }
         Q_EMIT roomsChanged();
     }
+    void setRoomEncryptedForTest(const QString &roomId, bool encrypted,
+                                 bool known = true)
+    {
+        for (auto &r : m_rooms) {
+            if (r.id == roomId) {
+                r.encrypted = encrypted;
+                r.encryptionKnown = known;
+            }
+        }
+        Q_EMIT roomsChanged();
+    }
     void setRoomThreadUnreadForTest(const QString &roomId, int kind)
     {
         for (auto &r : m_rooms) {

@@ -54,7 +54,7 @@ QList<ReportEvidenceItem> reportEvidenceFrom(const TimelineModel &model,
         const QString body = model.copyTextForEvent(id);
         const QString media =
             mediaPlaceholder(details.value(QStringLiteral("eventType")).toString());
-        item.text = body.isEmpty() ? media : body;
+        item.text = media.isEmpty() ? body : media;
         const QString senderName =
             details.value(QStringLiteral("senderName")).toString();
         item.preview = item.text.isEmpty()
