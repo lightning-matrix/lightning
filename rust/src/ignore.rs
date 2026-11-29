@@ -270,7 +270,6 @@ pub(crate) fn report_message(
     Ok(())
 }
 
-
 /// Which reporting endpoints the server advertises. Never sends a report.
 pub(crate) fn probe_report_support(bridge: &RustClient) -> Result<(), String> {
     let client = require_client(bridge)?;
