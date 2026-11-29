@@ -984,8 +984,11 @@ private Q_SLOTS:
         const QString source = QString::fromUtf8(dialog.readAll());
         QVERIFY(source.contains(QStringLiteral("objectName: \"reportDialog\"")));
         QVERIFY(source.contains(QStringLiteral("Accessible.name")));
-        QVERIFY(source.contains(QStringLiteral("closePolicy: Popup.CloseOnEscape")));
-        QVERIFY(source.contains(QStringLiteral("root.draft.previewText")));
+        QVERIFY(source.contains(QStringLiteral("closePolicy: root.dirty ? Popup.NoAutoClose")));
+        QVERIFY(source.contains(QStringLiteral("Popup.CloseOnEscape")));
+        QVERIFY(source.contains(QStringLiteral("reportRequestList")));
+        QVERIFY(source.contains(QStringLiteral("reportReasonText")));
+        QVERIFY(!source.contains(QStringLiteral("draft.previewText")));
         QVERIFY(source.contains(QStringLiteral("app.moderation.submitReportDraft()")));
         QVERIFY(source.contains(QStringLiteral("app.moderation.setEvidence(")));
 

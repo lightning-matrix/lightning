@@ -186,6 +186,18 @@ Rectangle {
                 Accessible.name: qsTr("Decline the invitation")
                 onClicked: card.declineRequested()
             }
+            AppButton {
+                objectName: "invitePreviewReport"
+                storm: true
+                kind: "danger"
+                text: qsTr("Report room…")
+                visible: card.roomId !== ""
+                         && typeof app !== "undefined" && !!app.moderation
+                         && app.moderation.roomReportSupported === true
+                enabled: !card.pending && card.roomId !== ""
+                Accessible.name: qsTr("Report this room to the administrators of your server")
+                onClicked: app.moderation.beginRoomReport(card.roomId)
+            }
         }
         Label {
             objectName: "invitePreviewError"

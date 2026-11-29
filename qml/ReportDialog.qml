@@ -12,7 +12,6 @@ Dialog {
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
-    closePolicy: Popup.CloseOnEscape
     width: Math.min(520, parent ? parent.width - AppTheme.spacing24 * 2 : 520)
     anchors.centerIn: parent
     padding: AppTheme.spacing16
@@ -21,9 +20,43 @@ Dialog {
     readonly property bool active: !!draft && (draft.kind || "").length > 0
     readonly property string state: active ? draft.state : ""
     readonly property string kind: active ? draft.kind : ""
-    readonly property var evidence: active ? draft.evidence : []
+    readonly property var evidence: active && draft.evidence ? draft.evidence : []
+    // The controller owns the request fields; the last row is the reason.
+    readonly property var requestRows: {
+        if (!active || !draft.request || draft.request.length === 0)
+            return []
+        return draft.request.slice(0, draft.request.length - 1)
+    }
+    readonly property string reasonLabel: {
+        if (!active || !draft.request || draft.request.length === 0)
+            return ""
+        return draft.request[draft.request.length - 1].label || ""
+    }
+    readonly property string reasonText: {
+        if (!active || !draft.request || draft.request.length === 0)
+            return ""
+        return draft.request[draft.request.length - 1].value || ""
+    }
     property int step: 0
     property bool closeAccepted: false
+    property bool closedWhileSending: false
+
+    readonly property bool dirty: {
+        if (!active)
+            return false
+        if ((draft.category || "").length > 0)
+            return true
+        if ((draft.note || "").length > 0)
+            return true
+        if (draft.includeText === true)
+            return true
+        const rows = evidence
+        for (var i = 0; i < rows.length; ++i) {
+            if (rows[i].included === true && rows[i].eventId !== draft.eventId)
+                return true
+        }
+        return false
+    }
 
     readonly property var categories: [
         { id: "spam", label: qsTr("Spam"),
@@ -38,7 +71,7 @@ Dialog {
           help: qsTr("Anything else the server's administrators should see.") }
     ]
 
-    function reasonText(reason) {
+    function reasonTextFor(reason) {
         if (reason === "removed")
             return qsTr("removed")
         if (reason === "not_decrypted")
@@ -66,6 +99,14 @@ Dialog {
         return qsTr("Message from %1").arg(draft.target)
     }
 
+    function sentText() {
+        if (!active)
+            return ""
+        if ((draft.recipient || "").length === 0)
+            return qsTr("Report sent to the administrators of your homeserver.")
+        return qsTr("Report sent to the administrators of %1.").arg(draft.recipient)
+    }
+
     function toggleEvidence(eventId, on) {
         var ids = []
         for (var i = 0; i < root.evidence.length; ++i) {
@@ -81,19 +122,34 @@ Dialog {
     }
 
     function requestClose() {
-        if (state === "sending")
+        if (!active)
             return
+        if (state === "sending") {
+            // Closing here must not cancel the request; its outcome still
+            // reaches the toast through reportFinished.
+            closeAccepted = true
+            closedWhileSending = true
+            close()
+            return
+        }
         if (state === "sent") {
             closeAccepted = true
             app.moderation.cancelReport()
             return
         }
-        discardDialog.open()
+        if (dirty) {
+            discardDialog.open()
+            return
+        }
+        closeAccepted = true
+        app.moderation.cancelReport()
     }
 
     onActiveChanged: {
         if (active) {
             step = 0
+            closeAccepted = false
+            closedWhileSending = false
             if (!opened)
                 open()
         } else {
@@ -103,12 +159,23 @@ Dialog {
         }
     }
     onClosed: {
-        if (active && !closeAccepted)
-            discardDialog.open()
+        if (active && !closeAccepted) {
+            if (dirty)
+                discardDialog.open()
+            else
+                app.moderation.cancelReport()
+        }
         closeAccepted = false
     }
+    onStateChanged: {
+        if (closedWhileSending && (state === "sent" || state === "failed")) {
+            closedWhileSending = false
+            closeAccepted = true
+            app.moderation.cancelReport()
+        }
+    }
     onStepChanged: {
-        if (step === 3)
+        if (step === 3 && noteField)
             noteField.text = draft.note
     }
 
@@ -121,6 +188,7 @@ Dialog {
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
+        Keys.onEscapePressed: root.requestClose()
 
         Label {
             objectName: "reportStepTitle"
@@ -149,10 +217,11 @@ Dialog {
         }
 
         Label {
+            objectName: "reportRecipientNotice"
             Layout.fillWidth: true
             visible: root.active && root.step === 0
-            text: qsTr("Reports go to the administrators of %1. They are "
-                       + "not sent to the reported person or to room "
+            text: qsTr("This report goes to the administrators of %1. It is "
+                       + "not sent to the person you report or to room "
                        + "moderators.").arg(root.active ? root.draft.recipient : "")
             color: AppTheme.stormTextSecondary
             font.pixelSize: AppTheme.textBody
@@ -205,7 +274,7 @@ Dialog {
                             Layout.fillWidth: true
                             text: modelData.help
                             color: AppTheme.stormTextSecondary
-                            font.pixelSize: AppTheme.textCaption
+                            font.pixelSize: AppTheme.textMeta
                             wrapMode: Text.Wrap
                             textFormat: Text.PlainText
                         }
@@ -237,8 +306,11 @@ Dialog {
                         text: modelData.preview
                               + (modelData.includable === true
                                  ? ""
-                                 : " — " + root.reasonText(modelData.reason))
+                                 : " — " + root.reasonTextFor(modelData.reason))
                         Accessible.name: text
+                        Accessible.description:
+                            modelData.includable === true ? ""
+                            : root.reasonTextFor(modelData.reason)
                         onClicked: root.toggleEvidence(modelData.eventId, checked)
                     }
                 }
@@ -256,6 +328,7 @@ Dialog {
                     onClicked: app.moderation.setIncludeText(checked)
                 }
                 Label {
+                    objectName: "reportEncryptedWarning"
                     Layout.fillWidth: true
                     visible: root.active && root.draft.encrypted === true
                     text: qsTr("Your server's administrators will be able to "
@@ -307,26 +380,67 @@ Dialog {
                     font.pixelSize: AppTheme.textBody
                     textFormat: Text.PlainText
                 }
+                Repeater {
+                    id: requestList
+                    objectName: "reportRequestList"
+                    model: root.requestRows
+                    delegate: ColumnLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label {
+                            objectName: "reportRequestLabel"
+                            Layout.fillWidth: true
+                            text: modelData.label || ""
+                            color: AppTheme.stormTextSecondary
+                            font.pixelSize: AppTheme.textMeta
+                            font.weight: AppTheme.weightStrong
+                            textFormat: Text.PlainText
+                        }
+                        Text {
+                            objectName: "reportRequestValue"
+                            Layout.fillWidth: true
+                            text: modelData.value || ""
+                            color: AppTheme.stormText
+                            font.pixelSize: AppTheme.textBody
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            selectByMouse: true
+                            activeFocusOnTab: true
+                            Accessible.name: modelData.value || ""
+                        }
+                    }
+                }
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("To: the administrators of %1").arg(root.active ? root.draft.recipient : "")
+                    text: root.reasonLabel
                     color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textBody
-                    wrapMode: Text.Wrap
+                    font.pixelSize: AppTheme.textMeta
+                    font.weight: AppTheme.weightStrong
                     textFormat: Text.PlainText
                 }
                 ScrollView {
+                    objectName: "reportReasonScroll"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 220
+                    Layout.preferredHeight: 200
                     clip: true
-                    Label {
-                        objectName: "reportPreviewText"
+                    TextArea {
+                        id: reasonArea
+                        objectName: "reportReasonText"
                         width: parent ? parent.width : 0
-                        text: root.active ? root.draft.previewText : ""
+                        text: root.reasonText
+                        readOnly: true
+                        selectByMouse: true
+                        textFormat: TextEdit.PlainText
+                        wrapMode: TextEdit.Wrap
                         color: AppTheme.stormText
                         font.pixelSize: AppTheme.textBody
-                        wrapMode: Text.Wrap
-                        textFormat: Text.PlainText
+                        background: Rectangle {
+                            radius: AppTheme.radiusMd
+                            color: AppTheme.stormInset
+                            border.width: 1
+                            border.color: AppTheme.stormFieldBorder
+                        }
                         Accessible.name: qsTr("Exactly what will be sent")
                     }
                 }
@@ -338,6 +452,12 @@ Dialog {
             visible: root.state === "sending" || root.state === "sent"
                               || root.state === "failed"
             spacing: AppTheme.spacing8
+            BusyIndicator {
+                objectName: "reportBusyIndicator"
+                Layout.alignment: Qt.AlignHCenter
+                visible: root.state === "sending"
+                running: visible
+            }
             Label {
                 objectName: "reportErrorLabel"
                 Layout.fillWidth: true
@@ -349,6 +469,7 @@ Dialog {
                 textFormat: Text.PlainText
             }
             Label {
+                objectName: "reportSendingLabel"
                 Layout.fillWidth: true
                 visible: root.state === "sending"
                 text: qsTr("Waiting for the server…")
@@ -357,40 +478,63 @@ Dialog {
                 wrapMode: Text.Wrap
             }
             Label {
+                objectName: "reportSentLabel"
                 Layout.fillWidth: true
                 visible: root.state === "sent"
-                text: qsTr("The report reached the server.")
+                text: root.sentText()
                 color: AppTheme.stormTextSecondary
                 font.pixelSize: AppTheme.textBody
                 wrapMode: Text.Wrap
+                textFormat: Text.PlainText
             }
         }
 
-        RowLayout {
+        GridLayout {
+            id: actionGrid
+            objectName: "reportActionGrid"
             Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            Item { Layout.fillWidth: true }
+            columnSpacing: AppTheme.spacing8
+            rowSpacing: AppTheme.spacing8
+            // Large text on a narrow window cannot fit the buttons on one row.
+            readonly property bool stacked:
+                cancelButton.implicitWidth + backButton.implicitWidth
+                + nextButton.implicitWidth + sendButton.implicitWidth
+                + doneButton.implicitWidth + columnSpacing * 4 > width
+            columns: stacked ? 1 : 6
+            Item { Layout.fillWidth: true; visible: !actionGrid.stacked }
             AppButton {
+                id: cancelButton
+                Layout.fillWidth: actionGrid.stacked
                 objectName: "reportCancelButton"
                 storm: true
                 text: qsTr("Cancel")
+                Accessible.name: text
                 visible: root.state === "editing" || root.state === "failed"
+                         || root.state === "sending"
                 onClicked: root.requestClose()
             }
             AppButton {
+                id: backButton
+                Layout.fillWidth: actionGrid.stacked
                 objectName: "reportBackButton"
                 storm: true
                 text: qsTr("Back")
-                visible: (root.state === "editing" || root.state === "failed")
-                         && root.step > 0 && root.step < 4
+                Accessible.name: text
+                enabled: root.state !== "sending"
+                visible: root.step > 0
+                         && (root.state === "editing"
+                             || root.state === "failed"
+                             || root.state === "sending")
                 onClicked: root.step--
             }
             AppButton {
                 id: nextButton
+                Layout.fillWidth: actionGrid.stacked
                 objectName: "reportNextButton"
                 storm: true
                 kind: "primary"
                 text: qsTr("Next")
+                Accessible.name: text
                 visible: (root.state === "editing" || root.state === "failed")
                          && root.step < 4
                 enabled: root.step !== 0
@@ -398,39 +542,64 @@ Dialog {
                 onClicked: root.step++
             }
             AppButton {
+                id: sendButton
+                Layout.fillWidth: actionGrid.stacked
                 objectName: "reportSendButton"
                 storm: true
                 kind: "dangerPrimary"
                 text: root.state === "failed" ? qsTr("Retry") : qsTr("Send")
-                visible: (root.state === "editing" || root.state === "failed")
+                Accessible.name: text
+                visible: (root.state === "editing" || root.state === "failed"
+                          || root.state === "sending")
                          && root.step === 4
-                enabled: root.active && (root.draft.category || "").length > 0
+                enabled: (root.state === "editing" || root.state === "failed")
+                         && root.active && (root.draft.category || "").length > 0
                 onClicked: app.moderation.submitReportDraft()
             }
             AppButton {
+                id: doneButton
+                Layout.fillWidth: actionGrid.stacked
                 objectName: "reportDoneButton"
                 storm: true
                 kind: "primary"
                 text: qsTr("Done")
+                Accessible.name: text
                 visible: root.state === "sent"
                 onClicked: root.requestClose()
             }
         }
     }
 
-    Dialog {
+    Popup {
         id: discardDialog
         objectName: "reportDiscardDialog"
         modal: true
-        title: qsTr("Discard report?")
+        focus: true
         parent: Overlay.overlay
         anchors.centerIn: parent
-        standardButtons: Dialog.NoButton
+        width: Math.min(420, parent ? parent.width - AppTheme.spacing24 * 2 : 420)
+        padding: AppTheme.spacing16
+        closePolicy: Popup.CloseOnEscape
+        background: Rectangle {
+            color: AppTheme.stormPanel
+            radius: AppTheme.radiusMd
+            border.color: AppTheme.stormBorderStrong
+            border.width: 1
+        }
         contentItem: ColumnLayout {
             spacing: AppTheme.spacing12
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Discard this report draft? Nothing has been sent.")
+                text: qsTr("Discard this report?")
+                color: AppTheme.stormText
+                font.pixelSize: AppTheme.textSubtitle
+                font.weight: AppTheme.weightStrong
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Nothing has been sent.")
                 color: AppTheme.stormText
                 font.pixelSize: AppTheme.textBody
                 wrapMode: Text.Wrap
@@ -450,6 +619,7 @@ Dialog {
                     kind: "danger"
                     text: qsTr("Discard")
                     onClicked: {
+                        root.closeAccepted = true
                         discardDialog.close()
                         app.moderation.cancelReport()
                     }
@@ -457,4 +627,7 @@ Dialog {
             }
         }
     }
+
+    closePolicy: root.dirty ? Popup.NoAutoClose
+                            : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
 }
