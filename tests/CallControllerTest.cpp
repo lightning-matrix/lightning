@@ -1076,6 +1076,10 @@ private Q_SLOTS:
         QVERIFY(!call.mediaBlockedFor(kBlockedBob));
         QVERIFY(!call.mediaBlockedFor(kBlockedAlice));
         QCOMPARE(unidentifiedMediaBlocks(call), 0);
+        QVERIFY(ingestMediaBlock(call, kBlockedAliceStream,
+                                 QStringLiteral("no_key")));
+        QVERIFY(!call.remoteMediaBlocked());
+        QVERIFY(!call.mediaBlockedFor(kBlockedBob));
     }
 
     void aBlockedStreamThatLeavesTheCallStopsWarning()

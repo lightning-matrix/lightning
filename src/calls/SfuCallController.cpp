@@ -1809,6 +1809,7 @@ bool SfuCallController::join(const QString &roomId, bool withVideo)
         m_blockedMediaStreams.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
+    m_retiredMediaStreams.clear();
     if (m_microphoneSilent) {
         m_microphoneSilent = false;
         Q_EMIT microphoneSilentChanged();
@@ -2533,6 +2534,7 @@ void SfuCallController::suspendSfuSession()
         Q_EMIT remoteMediaBlockedChanged();
         Q_EMIT participantsChanged();
     }
+    m_retiredMediaStreams.clear();
     resetMicrophoneLevel();
 }
 
@@ -3646,7 +3648,8 @@ void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
                                               quint64 generation)
 {
     if (!sfuSessionLive() || streamId.isEmpty()
-        || !mediaBlockGenerationIsCurrent(generation)) {
+        || !mediaBlockGenerationIsCurrent(generation)
+        || m_retiredMediaStreams.contains(streamId)) {
         return;
     }
     const bool had = !m_blockedMediaStreams.isEmpty();
@@ -3695,6 +3698,7 @@ void SfuCallController::reconcileBlockedMediaStreams()
                 it->identity = identity;
             ++it;
         } else if (identity != it->identity) {
+            m_retiredMediaStreams.insert(it.key());
             it = m_blockedMediaStreams.erase(it);
         } else {
             ++it;
@@ -4613,6 +4617,7 @@ void SfuCallController::teardown(State finalState, const QString &error)
         m_blockedMediaStreams.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
+    m_retiredMediaStreams.clear();
     if (m_microphoneSilent) {
         m_microphoneSilent = false;
         Q_EMIT microphoneSilentChanged();

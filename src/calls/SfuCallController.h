@@ -902,6 +902,7 @@ private:
         QString reason;
     };
     QHash<QString, BlockedMediaStream> m_blockedMediaStreams;
+    QSet<QString> m_retiredMediaStreams;
     void applyRemoteMediaBlock(const QString &streamId, const QString &reason,
                                quint64 generation);
     bool mediaBlockGenerationIsCurrent(quint64 generation) const;
