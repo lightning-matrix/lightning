@@ -84,6 +84,11 @@ QtObject {
         function roomNotificationMode(roomId) { return 1 }
     }
     property QtObject discovery: QtObject { function cancelKnock(id) {} }
+    property QtObject moderation: QtObject {
+        property bool roomReportSupported: true
+        property string reportedRoom: ""
+        function beginRoomReport(roomId) { reportedRoom = roomId }
+    }
     signal roomNotificationModeSyncStateChanged(string roomId)
     function roomNotificationModeSyncFailed(roomId) { return false }
     function requestRoomNotificationMode(roomId) {}
@@ -319,6 +324,59 @@ private slots:
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_VERIFY(!dlg->property("opened").toBool());
         QCOMPARE(ctl->property("confirms").toInt(), 1);
+    }
+
+    void aJoinedRoomRowOffersReportOnlyWhenSupported()
+    {
+        QQmlEngine engine;
+        std::unique_ptr<QObject> app;
+        QVERIFY(makeApp(engine, kMenuApp, app));
+        QQmlComponent c(&engine);
+        c.setData(QByteArray(kRowScene), QUrl(QStringLiteral("qrc:/rowreport.qml")));
+        std::unique_ptr<QObject> owner(c.create());
+        QVERIFY2(owner, qPrintable(c.errorString()));
+        auto *rootItem = qobject_cast<QQuickItem *>(owner.get());
+        QQuickWindow window;
+        window.resize(400, 300);
+        rootItem->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *list = rootItem->findChild<QQuickItem *>(QStringLiteral("list"));
+        QVERIFY(list);
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY([&] {
+            const auto kids =
+                list->property("contentItem").value<QQuickItem *>()->childItems();
+            for (QQuickItem *k : kids)
+                if (k->property("showGroupDivider").isValid()) {
+                    row = k;
+                    return true;
+                }
+            return false;
+        }());
+        QVERIFY(row);
+        auto *moderation = app->property("moderation").value<QObject *>();
+        QVERIFY(moderation);
+        QVERIFY(moderation->setProperty("roomReportSupported", true));
+
+        QVERIFY(QMetaObject::invokeMethod(row, "openRowMenu"));
+        QObject *menu = nullptr;
+        QTRY_VERIFY((menu = row->findChild<QObject *>(
+                         QStringLiteral("roomContextMenu"))) != nullptr);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *report = menu->findChild<QObject *>(QStringLiteral("roomReportItem"));
+        QVERIFY2(report, "the joined-room menu has no room report action");
+        QVERIFY(report->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(report, "triggered"));
+        QCOMPARE(moderation->property("reportedRoom").toString(),
+                 QStringLiteral("!r:x"));
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("opened").toBool());
+
+        QVERIFY(moderation->setProperty("roomReportSupported", false));
+        QVERIFY(QMetaObject::invokeMethod(row, "openRowMenu"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTRY_VERIFY(!report->property("visible").toBool());
     }
 
     void aRoomRowHoldingKeyboardFocusDrawsARing()

@@ -34,6 +34,8 @@ ApplicationWindow {
     width: 900
     height: 900
     visible: true
+    property real themeScale: 1.0
+    onThemeScaleChanged: AppTheme.textScale = themeScale
 
     ReportDialog {
         objectName: "reportDialog"
@@ -588,6 +590,135 @@ private Q_SLOTS:
         mock->mockEmitReportSupportChanged();
         QTRY_VERIFY(reportUser->property("visible").toBool());
         QTRY_VERIFY(reportRoom->property("visible").toBool());
+    }
+
+    void shortWindowScrollsTheBodyAndKeepsTheFooterInside()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString roomId = firstRoomId(controller);
+        QVERIFY(!roomId.isEmpty());
+        QList<TimelineEvent> events;
+        for (int i = 0; i < 11; ++i)
+            events.append(message(roomId,
+                                  QStringLiteral("$full%1:mock.local").arg(i),
+                                  mock->currentUserId()));
+        seed(controller, roomId, events);
+        const QString reported = events.at(5).eventId;
+
+        Scene scene;
+        QVERIFY(buildScene(controller, scene, kReportScene, 340, 420));
+        openMessageReport(controller, scene, roomId, reported);
+        controller.moderation()->setCategory(QStringLiteral("spam"));
+        controller.moderation()->setIncludeText(true);
+        QStringList extras;
+        for (const TimelineEvent &event : events) {
+            if (event.eventId != reported && extras.size() < 4)
+                extras.append(event.eventId);
+        }
+        controller.moderation()->setEvidence(extras);
+        controller.moderation()->setNote(QString(900, QLatin1Char('x')));
+        goToStep(scene, 4);
+        QVERIFY(scene.root->setProperty("themeScale", 1.7));
+        QTest::qWait(100);
+
+        QObject *scroll = child(scene.dialog, "reportBodyScroll");
+        QVERIFY(scene.dialog->property("height").toReal() <= 420 - 48 + 1);
+        QVERIFY(scroll);
+        auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+        QVERIFY(flick);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            flick->property("contentHeight").toReal() > flick->height() + 10,
+            kSignalTimeoutMs);
+
+        auto *content = scene.dialog->property("contentItem")
+                            .value<QQuickItem *>();
+        QVERIFY(content);
+        const QStringList names{ QStringLiteral("reportCancelButton"),
+                                 QStringLiteral("reportBackButton"),
+                                 QStringLiteral("reportSendButton") };
+        for (const QString &name : names) {
+            auto *button = qobject_cast<QQuickItem *>(
+                child(scene.dialog, name.toUtf8().constData()));
+            QVERIFY2(button, qPrintable(name));
+            QVERIFY2(button->isVisible(), qPrintable(name));
+            const QRectF box = button->mapRectToItem(
+                content, QRectF(0, 0, button->width(), button->height()));
+            QVERIFY2(box.left() >= -1 && box.top() >= -1
+                         && box.right() <= content->width() + 1
+                         && box.bottom() <= content->height() + 1,
+                     qPrintable(QStringLiteral("%1 leaves the dialog: %2,%3 %4x%5 in %6x%7")
+                                    .arg(name).arg(box.x()).arg(box.y())
+                                    .arg(box.width()).arg(box.height())
+                                    .arg(content->width()).arg(content->height())));
+        }
+
+        auto *cancel = qobject_cast<QQuickItem *>(
+            child(scene.dialog, "reportCancelButton"));
+        auto *back = qobject_cast<QQuickItem *>(
+            child(scene.dialog, "reportBackButton"));
+        QVERIFY(cancel && back);
+        cancel->forceActiveFocus(Qt::TabFocusReason);
+        QVERIFY(cancel->hasActiveFocus());
+        QTest::keyClick(scene.window, Qt::Key_Tab);
+        QTRY_VERIFY(back->hasActiveFocus());
+        QTest::keyClick(scene.window, Qt::Key_Return);
+        QCOMPARE(scene.dialog->property("step").toInt(), 3);
+    }
+
+    void failedAttemptDiscardPromptDoesNotPromiseNondelivery()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString roomId = firstRoomId(controller);
+        QVERIFY(!roomId.isEmpty());
+        const TimelineEvent event =
+            message(roomId, QStringLiteral("$failedprompt:mock.local"),
+                    mock->currentUserId());
+        seed(controller, roomId, {event});
+
+        Scene scene;
+        QVERIFY(buildScene(controller, scene, kReportScene));
+        openMessageReport(controller, scene, roomId, event.eventId);
+        controller.moderation()->setCategory(QStringLiteral("spam"));
+        goToStep(scene, 4);
+
+        mock->mockReportFailCategory = QStringLiteral("network");
+        QObject *send = child(scene.dialog, "reportSendButton");
+        QVERIFY(send);
+        QVERIFY(click(send));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            controller.moderation()->reportDraft()
+                .value(QStringLiteral("state")).toString(),
+            QStringLiteral("failed"), kSignalTimeoutMs);
+
+        QObject *cancel = child(scene.dialog, "reportCancelButton");
+        QVERIFY(cancel);
+        QVERIFY(click(cancel));
+        QObject *discard = child(scene.root, "reportDiscardDialog");
+        QVERIFY(discard);
+        QTRY_VERIFY(discard->property("visible").toBool());
+        auto *message = child(discard, "reportDiscardMessage");
+        QVERIFY(message);
+        const QString text = message->property("text").toString();
+        QVERIFY2(!text.contains(QStringLiteral("Nothing has been sent"),
+                                Qt::CaseInsensitive),
+                 qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("may still have received"),
+                               Qt::CaseInsensitive),
+                 qPrintable(text));
+        for (QObject *object : discard->findChildren<QObject *>()) {
+            const QVariant value = object->property("text");
+            if (value.isValid())
+                QVERIFY2(!value.toString().contains(
+                             QStringLiteral("Nothing has been sent"),
+                             Qt::CaseInsensitive),
+                         qPrintable(value.toString()));
+        }
     }
 
     void narrowWidthStacksButtons()
