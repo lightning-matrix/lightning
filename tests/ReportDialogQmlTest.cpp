@@ -416,7 +416,7 @@ private Q_SLOTS:
         const QString roomId = firstRoomId(controller);
         QVERIFY(!roomId.isEmpty());
         const TimelineEvent event =
-            message(roomId, QStringLiteral("$ignore:mock.local"),
+            message(roomId, QStringLiteral("$policy:mock.local"),
                     mock->currentUserId());
         seed(controller, roomId, {event});
 
