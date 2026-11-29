@@ -559,78 +559,27 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_moderation->setEvidenceSource(
         [this](const QString &roomId, const QString &eventId)
             -> QList<ReportEvidenceItem> {
-            QList<ReportEvidenceItem> items;
             if (!m_timeline || roomId.isEmpty() || eventId.isEmpty())
-                return items;
-            const int rows = m_timeline->rowCount();
-            int reportedRow = -1;
-            for (int row = 0; row < rows; ++row) {
-                if (m_timeline->eventIdAt(row) == eventId) {
-                    reportedRow = row;
-                    break;
+                return {};
+            const auto holds = [&eventId](TimelineModel *model) {
+                if (!model)
+                    return false;
+                for (int row = 0; row < model->rowCount(); ++row) {
+                    if (model->eventIdAt(row) == eventId)
+                        return true;
                 }
-            }
-            const auto mediaPlaceholder = [](const QString &type) {
-                if (type.contains(QLatin1String("(image)")))
-                    return QStringLiteral("[image]");
-                if (type.contains(QLatin1String("(file)")))
-                    return QStringLiteral("[file]");
-                if (type.contains(QLatin1String("(video)")))
-                    return QStringLiteral("[video]");
-                if (type.contains(QLatin1String("(audio)")))
-                    return QStringLiteral("[audio]");
-                if (type.contains(QLatin1String("sticker")))
-                    return QStringLiteral("[sticker]");
-                return QString();
+                return false;
             };
-            const int from = reportedRow < 0 ? -1 : qMax(0, reportedRow - 10);
-            const int to = reportedRow < 0 ? -1
-                                           : qMin(rows - 1, reportedRow + 10);
-            for (int row = from; row >= 0 && row <= to; ++row) {
-                const QString id = m_timeline->eventIdAt(row);
-                if (id.isEmpty())
-                    continue;
-                const QVariantMap details = m_timeline->messageDetails(id);
-                ReportEvidenceItem item;
-                item.eventId = id;
-                item.permalink = m_timeline->messagePermalink(id);
-                item.sender = details.value(QStringLiteral("senderId")).toString();
-                const QString body = m_timeline->copyTextForEvent(id);
-                const QString media = mediaPlaceholder(
-                    details.value(QStringLiteral("eventType")).toString());
-                item.text = body.isEmpty() ? media : body;
-                const QString senderName =
-                    details.value(QStringLiteral("senderName")).toString();
-                item.preview = item.text.isEmpty()
-                    ? (senderName.isEmpty() ? id : senderName)
-                    : (senderName.isEmpty()
-                           ? item.text
-                           : QStringLiteral("%1: %2").arg(senderName, item.text));
-                item.encrypted =
-                    details.value(QStringLiteral("encryption")).toString()
-                    == QLatin1String("Encrypted");
-                if (details.isEmpty()) {
-                    item.includable = false;
-                    item.reason = QStringLiteral("state");
-                } else if (details.value(QStringLiteral("redacted")).toBool()) {
-                    item.includable = false;
-                    item.reason = QStringLiteral("removed");
-                } else if (details.value(QStringLiteral("decryption")).toString()
-                           == QLatin1String("Unable to decrypt")) {
-                    item.includable = false;
-                    item.reason = QStringLiteral("not_decrypted");
-                } else if (details.value(QStringLiteral("delivery")).toString()
-                           != QLatin1String("Sent")) {
-                    item.includable = false;
-                    item.reason = QStringLiteral("not_sent");
-                } else if (item.text.isEmpty()) {
-                    item.includable = false;
-                    item.reason = QStringLiteral("state");
-                }
-                items.append(item);
-            }
-            return items;
+            if (holds(m_timeline.get()))
+                return reportEvidenceFrom(*m_timeline, eventId);
+            TimelineModel *threadModel = m_thread ? m_thread->model() : nullptr;
+            if (holds(threadModel))
+                return reportEvidenceFrom(*threadModel, eventId);
+            return {};
         });
+    m_moderation->setRoomEncryptedLookup([this](const QString &roomId) {
+        return m_crypto && m_crypto->isRoomEncrypted(roomId);
+    });
     m_pushRules = std::make_unique<PushRulesController>(this);
     connect(m_pushRules.get(), &PushRulesController::stateChanged,
             this, [this] {

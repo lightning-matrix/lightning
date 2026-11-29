@@ -633,6 +633,8 @@ set(APP_SOURCES
     src/app/ModerationController.cpp
     src/app/ReportComposer.h
     src/app/ReportComposer.cpp
+    src/app/ReportEvidence.h
+    src/app/ReportEvidence.cpp
     src/app/PushRulesController.h
     src/app/PushRulesController.cpp
     src/app/NotificationTroubleshooter.h
@@ -4439,6 +4441,8 @@ if(BUILD_TESTING)
         target_compile_definitions(moderation-test PRIVATE HAVE_QT_DBUS=1)
     endif()
     add_test(NAME moderation COMMAND moderation-test)
+    set_tests_properties(moderation PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The report reason string is the one free-form value that reaches a
     # homeserver administrator: exact format, per-quote cap, total cap.
@@ -4450,6 +4454,29 @@ if(BUILD_TESTING)
     target_include_directories(report-composer-test PRIVATE src)
     target_link_libraries(report-composer-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME report-composer COMMAND report-composer-test)
+
+    # Quoteable report evidence comes from the loaded timeline that holds the
+    # event, with the same exclusions and placeholders the request shows.
+    qt_add_executable(report-evidence-test
+        tests/ReportEvidenceTest.cpp
+        src/app/ReportEvidence.h
+        src/app/ReportEvidence.cpp
+        src/models/TimelineModel.h
+        src/models/TimelineModel.cpp
+        src/profile/UserProfileResolver.h
+        src/profile/UserProfileResolver.cpp
+        src/models/MessageHtml.h
+        src/models/MessageHtml.cpp
+        src/models/UserLookup.h
+        src/models/UserLookup.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+    )
+    target_include_directories(report-evidence-test PRIVATE src)
+    target_link_libraries(report-evidence-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME report-evidence COMMAND report-evidence-test)
+    set_tests_properties(report-evidence PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Drafts: scoping, encrypted-room memory-only policy, debounce staleness,
     # retirement on send/clear, account isolation.

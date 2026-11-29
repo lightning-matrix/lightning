@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app/ReportEvidence.h"
+
 #include <QObject>
 #include <QSet>
 #include <QString>
@@ -9,17 +11,6 @@
 #include <functional>
 
 class MatrixClient;
-
-struct ReportEvidenceItem {
-    QString eventId;
-    QString permalink;
-    QString sender;
-    QString preview;
-    QString text;
-    bool includable = true;
-    QString reason;
-    bool encrypted = false;
-};
 
 class ModerationController : public QObject
 {
@@ -42,6 +33,7 @@ public:
 
     void setClient(MatrixClient *client);
     void setEvidenceSource(ReportEvidenceSource source);
+    void setRoomEncryptedLookup(std::function<bool(const QString &roomId)> lookup);
 
     bool supported() const;
     bool reportSupported() const;
@@ -108,13 +100,13 @@ private:
         QString roomId;
         QString eventId;
         QString userId;
-        QString ignoreUserId;
         QString category;
         QString note;
         QString state;
         QString error;
         bool includeText = false;
         bool encrypted = false;
+        QString submittedReason;
         QList<ReportEvidenceItem> evidence;
         QStringList selectedIds;
     };
@@ -130,11 +122,14 @@ private:
     void clearDraft();
     void submitDraft();
     void finishDraft(bool ok, const QString &category);
+    void markDraftEdited();
     QString composeCurrentReason() const;
+    QString currentReason() const;
     QList<ReportEvidenceItem> selectedEvidence() const;
 
     MatrixClient *m_client = nullptr;
     ReportEvidenceSource m_evidenceSource;
+    std::function<bool(const QString &roomId)> m_roomEncryptedLookup;
     QSet<QString> m_ignored;
     QStringList m_ignoredOrdered;
     int m_revision = 0;

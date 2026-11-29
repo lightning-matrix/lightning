@@ -1623,6 +1623,7 @@ char *mx_rust_upgrade_room(void *client,
  * answers on scheduled_update_result {op_id, delay_id, action, ok,
  * category}. */
 char *mx_rust_probe_delayed_events(void *client);
+char *mx_rust_probe_report_support(void *client);
 char *mx_rust_schedule_message(void *client,
                                const char *room_id,
                                const char *body,

@@ -364,16 +364,6 @@ Dialog {
                 font.pixelSize: AppTheme.textBody
                 wrapMode: Text.Wrap
             }
-            SettingsCheckBox {
-                objectName: "reportIgnoreCheck"
-                Layout.fillWidth: true
-                visible: root.state === "sent" && root.active
-                         && root.draft.canIgnore === true
-                checked: false
-                text: qsTr("Also ignore %1").arg(root.active ? root.draft.ignoreUserId : "")
-                Accessible.name: text
-                onClicked: if (checked) app.moderation.ignoreUser(root.draft.ignoreUserId)
-            }
         }
 
         RowLayout {

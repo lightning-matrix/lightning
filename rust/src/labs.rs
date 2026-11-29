@@ -605,6 +605,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("refused_sign_in_revoked", UiOnly),
         ("report_message_result", UiOnly),
         ("report_room_result", UiOnly),
+        ("report_support", UiOnly),
         ("report_user_result", UiOnly),
         ("room_action_error", UiOnly),
         ("room_tag_confirmed", UiOnly),

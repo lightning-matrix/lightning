@@ -1223,6 +1223,8 @@ void RustSdkMatrixClient::releaseRustHandle()
 {
     m_pollTimer.stop();
     clearTimelineInsertBatch();
+    m_roomReportSupported = false;
+    m_userReportSupported = false;
     if (!m_rustHandle)
         return;
     Q_EMIT sendsAbandoned();
@@ -9185,6 +9187,13 @@ void RustSdkMatrixClient::probeDelayedEvents()
     takeRustString(mx_rust_probe_delayed_events(m_rustHandle));
 }
 
+void RustSdkMatrixClient::probeReportSupport()
+{
+    if (!m_rustHandle)
+        return;
+    takeRustString(mx_rust_probe_report_support(m_rustHandle));
+}
+
 quint64 RustSdkMatrixClient::scheduleMessage(const QString &roomId,
                                              const QString &body,
                                              const QVariantMap &bodySpec,
@@ -12916,6 +12925,13 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         Q_EMIT delayedEventsSupportReceived(
             event.value(QStringLiteral("supported")).toBool(),
             event.value(QStringLiteral("advertised")).toBool());
+        return true;
+    }
+
+    if (type == QLatin1String("report_support")) {
+        m_roomReportSupported = event.value(QStringLiteral("room")).toBool();
+        m_userReportSupported = event.value(QStringLiteral("user")).toBool();
+        Q_EMIT reportSupportChanged();
         return true;
     }
 

@@ -3675,6 +3675,7 @@ quint64 MockMatrixClient::setUserIgnored(const QString &userId, bool ignored)
 {
     if (userId.trimmed().isEmpty())
         return 0;
+    ++mockIgnoreCallCount;
     if (userId == m_userId)
         return 0;
     const quint64 op = ++m_opCounter;

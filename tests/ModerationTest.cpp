@@ -509,8 +509,8 @@ private Q_SLOTS:
         QCOMPARE(draft.value(QStringLiteral("state")).toString(),
                  QStringLiteral("sent"));
         QCOMPARE(draft.value(QStringLiteral("previewText")).toString(), reason);
-        QVERIFY(draft.value(QStringLiteral("canIgnore")).toBool());
-        QCOMPARE(draft.value(QStringLiteral("ignoreUserId")).toString(), kTroll);
+        QVERIFY(!draft.contains(QStringLiteral("canIgnore")));
+        QVERIFY(!draft.contains(QStringLiteral("ignoreUserId")));
     }
 
     void evidenceExclusionReasonsAreShownAndUnselectable()
@@ -713,6 +713,266 @@ private Q_SLOTS:
         QVERIFY(draft.value(QStringLiteral("state")).toString()
                     == QStringLiteral("editing"));
         ctl.cancelReport();
+    }
+
+
+    void roomAndUserReportFollowServerSupport()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        client.mockRoomReportSupported = false;
+        client.mockUserReportSupported = false;
+        ModerationController ctl;
+        ctl.setClient(&client);
+        QVERIFY(!ctl.roomReportSupported());
+        QVERIFY(!ctl.userReportSupported());
+
+        ctl.beginRoomReport(kRoom);
+        QVERIFY(ctl.reportDraft().isEmpty());
+        ctl.beginUserReport(kTroll, kRoom);
+        QVERIFY(ctl.reportDraft().isEmpty());
+
+        client.mockRoomReportSupported = true;
+        client.mockUserReportSupported = true;
+        QSignalSpy state(&ctl, &ModerationController::stateChanged);
+        client.mockEmitReportSupportChanged();
+        QCOMPARE(state.size(), 1);
+        QVERIFY(ctl.roomReportSupported());
+        QVERIFY(ctl.userReportSupported());
+
+        ctl.beginRoomReport(kRoom);
+        QCOMPARE(ctl.reportDraft().value(QStringLiteral("kind")).toString(),
+                 QStringLiteral("room"));
+    }
+
+    void requestPreviewListsExactFields()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ModerationController ctl;
+        ctl.setClient(&client);
+        ctl.setEvidenceSource([](const QString &, const QString &eventId) {
+            ReportEvidenceItem reported;
+            reported.eventId = eventId;
+            reported.permalink = QStringLiteral("https://m/%1").arg(eventId);
+            reported.sender = kTroll;
+            reported.preview = QStringLiteral("Troll: bad words");
+            reported.text = QStringLiteral("bad words");
+            return QList<ReportEvidenceItem>{ reported };
+        });
+
+        ctl.beginMessageReport(kRoom, kEvent);
+        ctl.setCategory(QStringLiteral("spam"));
+        ctl.setIncludeText(true);
+
+        const QVariantMap draft = ctl.reportDraft();
+        const QVariantList request =
+            draft.value(QStringLiteral("request")).toList();
+        QStringList labels;
+        for (const QVariant &row : request)
+            labels.append(row.toMap().value(QStringLiteral("label")).toString());
+        QCOMPARE(labels, (QStringList{ QStringLiteral("Recipient"),
+                                       QStringLiteral("Report type"),
+                                       QStringLiteral("Room ID"),
+                                       QStringLiteral("Event ID"),
+                                       QStringLiteral("Reason") }));
+        QCOMPARE(request.at(0).toMap().value(QStringLiteral("value")).toString(),
+                 QStringLiteral("Administrators of mock.local"));
+        QCOMPARE(request.at(1).toMap().value(QStringLiteral("value")).toString(),
+                 QStringLiteral("Spam"));
+        QCOMPARE(request.at(2).toMap().value(QStringLiteral("value")).toString(),
+                 kRoom);
+        QCOMPARE(request.at(3).toMap().value(QStringLiteral("value")).toString(),
+                 kEvent);
+        const QString reason =
+            request.at(4).toMap().value(QStringLiteral("value")).toString();
+        QCOMPARE(reason,
+                 draft.value(QStringLiteral("previewText")).toString());
+        QVERIFY(reason.contains(QStringLiteral("\"bad words\"")));
+
+        QSignalSpy finished(&ctl, &ModerationController::reportFinished);
+        ctl.submitReportDraft();
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+        QCOMPARE(client.mockReportReasons.size(), 1);
+        QCOMPARE(client.mockReportReasons.last(), reason);
+    }
+
+    void retryResendsIdenticalReason()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ModerationController ctl;
+        ctl.setClient(&client);
+        client.mockReportFailCategory = QStringLiteral("network");
+
+        ctl.beginMessageReport(kRoom, kEvent);
+        ctl.setCategory(QStringLiteral("spam"));
+        ctl.setNote(QStringLiteral("keep this"));
+        QSignalSpy finished(&ctl, &ModerationController::reportFinished);
+        ctl.submitReportDraft();
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(!finished.at(0).at(0).toBool());
+        QCOMPARE(client.mockReportReasons.size(), 1);
+        const QString first = client.mockReportReasons.at(0);
+        QCOMPARE(ctl.reportDraft().value(QStringLiteral("request")).toList()
+                     .last().toMap().value(QStringLiteral("value")).toString(),
+                 first);
+
+        client.mockReportFailCategory.clear();
+        ctl.submitReportDraft();
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+        QCOMPARE(finished.size(), 2);
+        QVERIFY(finished.at(1).at(0).toBool());
+        QCOMPARE(client.mockReportReasons.size(), 2);
+        QCOMPARE(client.mockReportReasons.at(1), first);
+    }
+
+    void editingAfterFailureReturnsToEditing()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ModerationController ctl;
+        ctl.setClient(&client);
+        client.mockReportFailCategory = QStringLiteral("network");
+
+        ctl.beginMessageReport(kRoom, kEvent);
+        ctl.setCategory(QStringLiteral("spam"));
+        ctl.setNote(QStringLiteral("old"));
+        QSignalSpy finished(&ctl, &ModerationController::reportFinished);
+        ctl.submitReportDraft();
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+        QCOMPARE(ctl.reportDraft().value(QStringLiteral("state")).toString(),
+                 QStringLiteral("failed"));
+
+        ctl.setNote(QStringLiteral("new"));
+        const QVariantMap draft = ctl.reportDraft();
+        QCOMPARE(draft.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("editing"));
+        const QString preview = draft.value(QStringLiteral("previewText")).toString();
+        QVERIFY(preview.contains(QStringLiteral("Note: new")));
+        QVERIFY(!preview.contains(QStringLiteral("Note: old")));
+
+        client.mockReportFailCategory.clear();
+        ctl.submitReportDraft();
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+        QCOMPARE(finished.size(), 2);
+        QCOMPARE(client.mockReportReasons.size(), 2);
+        QVERIFY(client.mockReportReasons.last().contains(
+            QStringLiteral("Note: new")));
+    }
+
+    void sendIsIgnoredWhileSendingOrSent()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ModerationController ctl;
+        ctl.setClient(&client);
+        ctl.beginMessageReport(kRoom, kEvent);
+        ctl.setCategory(QStringLiteral("spam"));
+
+        QSignalSpy finished(&ctl, &ModerationController::reportFinished);
+        ctl.submitReportDraft();
+        ctl.submitReportDraft();
+        QCOMPARE(client.mockReportCallCount, 1);
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+        QCOMPARE(ctl.reportDraft().value(QStringLiteral("state")).toString(),
+                 QStringLiteral("sent"));
+
+        ctl.submitReportDraft();
+        QTest::qWait(50);
+        QCOMPARE(client.mockReportCallCount, 1);
+    }
+
+    void lateResultAfterAccountChangeIsDropped()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ModerationController ctl;
+        ctl.setClient(&client);
+        ctl.beginMessageReport(kRoom, kEvent);
+        ctl.setCategory(QStringLiteral("spam"));
+
+        QSignalSpy finished(&ctl, &ModerationController::reportFinished);
+        ctl.submitReportDraft();
+        QCOMPARE(client.mockReportCallCount, 1);
+        ctl.resetForAccountChange();
+        QVERIFY(ctl.reportDraft().isEmpty());
+
+        QTest::qWait(100);
+        QCOMPARE(finished.size(), 0);
+        QVERIFY(ctl.reportDraft().isEmpty());
+    }
+
+    void networkFailureSaysItMayHaveArrived()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ModerationController ctl;
+        ctl.setClient(&client);
+        client.mockReportFailCategory = QStringLiteral("network");
+
+        ctl.beginMessageReport(kRoom, kEvent);
+        ctl.setCategory(QStringLiteral("spam"));
+        QSignalSpy finished(&ctl, &ModerationController::reportFinished);
+        ctl.submitReportDraft();
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(!finished.at(0).at(0).toBool());
+        const QString warning =
+            QStringLiteral("The server may still have received it.");
+        QVERIFY(ctl.reportDraft().value(QStringLiteral("error")).toString()
+                    .contains(warning));
+        QVERIFY(finished.at(0).at(1).toString().contains(warning));
+    }
+
+    void draftHasNoIgnoreCoupling()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ModerationController ctl;
+        ctl.setClient(&client);
+        QSignalSpy finished(&ctl, &ModerationController::reportFinished);
+        QSignalSpy ignored(&ctl, &ModerationController::ignoreActionFinished);
+
+        ctl.beginMessageReport(kRoom, kEvent);
+        ctl.setCategory(QStringLiteral("spam"));
+        QVERIFY(!ctl.reportDraft().contains(QStringLiteral("canIgnore")));
+        QVERIFY(!ctl.reportDraft().contains(QStringLiteral("ignoreUserId")));
+        ctl.submitReportDraft();
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+
+        ctl.beginRoomReport(kRoom);
+        ctl.setCategory(QStringLiteral("spam"));
+        QVERIFY(!ctl.reportDraft().contains(QStringLiteral("canIgnore")));
+        QVERIFY(!ctl.reportDraft().contains(QStringLiteral("ignoreUserId")));
+        ctl.submitReportDraft();
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+
+        ctl.beginUserReport(kTroll, kRoom);
+        ctl.setCategory(QStringLiteral("harassment"));
+        QVERIFY(!ctl.reportDraft().contains(QStringLiteral("canIgnore")));
+        QVERIFY(!ctl.reportDraft().contains(QStringLiteral("ignoreUserId")));
+        ctl.submitReportDraft();
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+
+        QCOMPARE(finished.size(), 3);
+        QCOMPARE(client.mockIgnoreCallCount, 0);
+        QCOMPARE(ignored.size(), 0);
+    }
+
+    void encryptedFallbackUsesRoomLookup()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ModerationController ctl;
+        ctl.setClient(&client);
+        ctl.setRoomEncryptedLookup([](const QString &roomId) {
+            return roomId == kRoom;
+        });
+
+        ctl.beginMessageReport(kRoom, kEvent);
+        QVERIFY(ctl.reportDraft().value(QStringLiteral("encrypted")).toBool());
     }
 
     void theGuidedDialogShowsTheExactPreviewAndIsKeyboardReachable()

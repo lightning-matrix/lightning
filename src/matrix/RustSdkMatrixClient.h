@@ -485,6 +485,7 @@ public:
     quint64 setRoomPowerLevelKey(const QString &roomId, const QString &key,
                                  qlonglong level) override;
     void probeDelayedEvents() override;
+    void probeReportSupport() override;
     quint64 scheduleMessage(const QString &roomId, const QString &body,
                             const QVariantMap &bodySpec,
                             const QStringList &mentionUserIds,
@@ -716,9 +717,9 @@ public:
     bool supportsEventReporting() const override { return true; }
     quint64 reportMessage(const QString &roomId, const QString &eventId,
                           const QString &reason) override;
-    bool supportsRoomReporting() const override { return true; }
+    bool supportsRoomReporting() const override { return m_roomReportSupported; }
     quint64 reportRoom(const QString &roomId, const QString &reason) override;
-    bool supportsUserReporting() const override { return true; }
+    bool supportsUserReporting() const override { return m_userReportSupported; }
     quint64 reportUser(const QString &userId, const QString &reason) override;
     bool supportsDeviceDeletion() const override { return true; }
     quint64 deleteDevices(const QStringList &deviceIds) override;
@@ -1287,6 +1288,8 @@ private:
     quint64 m_opCounter = 0;
     qint64 m_maxUploadSize = 0;
     bool m_uploadLimitRequested = false;
+    bool m_roomReportSupported = false;
+    bool m_userReportSupported = false;
 
 private:
     quint64 mediaUpload(bool prepareOnly, bool spoiler, const QString &roomId,

@@ -7657,6 +7657,14 @@ pub unsafe extern "C" fn mx_rust_probe_delayed_events(ptr: *mut c_void) -> *mut 
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mx_rust_probe_report_support(ptr: *mut c_void) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        ignore::probe_report_support(bridge).map(|_| String::new())
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mx_rust_schedule_message(
     ptr: *mut c_void,
     room_id: *const c_char,

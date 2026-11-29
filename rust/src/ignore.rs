@@ -2,7 +2,10 @@
 use std::sync::Arc;
 
 use matrix_sdk::ruma::{
-    api::client::reporting::report_user,
+    api::{
+        client::{reporting::report_user, room::report_room},
+        FeatureFlag, SupportedVersions,
+    },
     events::ignored_user_list::IgnoredUserListEventContent, EventId, RoomId, UserId,
 };
 use serde_json::json;
@@ -267,9 +270,76 @@ pub(crate) fn report_message(
     Ok(())
 }
 
+
+/// Which reporting endpoints the server advertises. Never sends a report.
+pub(crate) fn probe_report_support(bridge: &RustClient) -> Result<(), String> {
+    let client = require_client(bridge)?;
+    let events = Arc::clone(&bridge.events);
+    let timelines = Arc::clone(&bridge.timelines);
+    let lifecycle = timelines.lifecycle();
+    bridge.spawn_room_action(async move {
+        let versions = tokio::time::timeout(
+            REPORT_REQUEST_TIMEOUT,
+            client.supported_versions(),
+        )
+        .await;
+        let (room, user) = match versions {
+            Ok(Ok(versions)) => report_support_from(&versions),
+            _ => (false, false),
+        };
+        if !timelines.lifecycle_current(lifecycle) {
+            return;
+        }
+        enqueue(&events, json!({
+            "type": "report_support",
+            "lifecycle": lifecycle,
+            "room": room,
+            "user": user,
+        }));
+    });
+    Ok(())
+}
+
+fn report_support_from(sv: &SupportedVersions) -> (bool, bool) {
+    let room = report_room::v3::Request::PATH_BUILDER.is_supported(sv)
+        || sv.features.contains(&FeatureFlag::from("org.matrix.msc4151"));
+    let user = report_user::v3::Request::PATH_BUILDER.is_supported(sv)
+        || sv.features.contains(&FeatureFlag::from("org.matrix.msc4260"));
+    (room, user)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{report_error_category, report_result_payload};
+    use super::{report_error_category, report_result_payload, report_support_from};
+
+    use matrix_sdk::ruma::api::SupportedVersions;
+    use std::collections::BTreeMap;
+
+    fn versions(list: &[&str], features: &[&str]) -> SupportedVersions {
+        let versions = list.iter().map(|v| (*v).to_owned()).collect::<Vec<_>>();
+        let mut enabled = BTreeMap::new();
+        for feature in features {
+            enabled.insert((*feature).to_owned(), true);
+        }
+        SupportedVersions::from_parts(&versions, &enabled)
+    }
+
+    #[test]
+    fn report_support_reads_stable_versions() {
+        assert_eq!(report_support_from(&versions(&["v1.13"], &[])), (true, false));
+        assert_eq!(report_support_from(&versions(&["v1.14"], &[])), (true, true));
+        assert_eq!(report_support_from(&versions(&["v1.11"], &[])), (false, false));
+    }
+
+    #[test]
+    fn report_support_reads_unstable_features() {
+        assert_eq!(
+            report_support_from(&versions(&["v1.11"], &["org.matrix.msc4260"])),
+            (false, true));
+        assert_eq!(
+            report_support_from(&versions(&["v1.11"], &["org.matrix.msc4151"])),
+            (true, false));
+    }
 
     #[test]
     fn an_older_server_reads_as_unsupported() {
