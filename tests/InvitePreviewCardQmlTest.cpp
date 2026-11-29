@@ -252,6 +252,51 @@ private Q_SLOTS:
             }
         }
     }
+
+    void theInviteCardReportsTheRoomOnlyWhenSupported()
+    {
+        QQmlEngine engine;
+        QQmlComponent stubComponent(&engine);
+        stubComponent.setData(QByteArray(
+            "import QtQuick\n"
+            "QtObject {\n"
+            "    property QtObject moderation: QtObject {\n"
+            "        property bool roomReportSupported: true\n"
+            "        property string reportedRoom: \"\"\n"
+            "        function beginRoomReport(id) { reportedRoom = id }\n"
+            "    }\n"
+            "}\n"),
+                              QUrl(QStringLiteral("qrc:/invite-report-appstub.qml")));
+        std::unique_ptr<QObject> stub(stubComponent.create());
+        QVERIFY2(stub, qPrintable(stubComponent.errorString()));
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), stub.get());
+
+        QQmlComponent cardComponent(&engine);
+        cardComponent.setData(QByteArray(
+            "import QtQuick\n"
+            "import MatrixClient\n"
+            "InvitePreviewCard {\n"
+            "    width: 500\n"
+            "    height: 500\n"
+            "    roomId: \"!r:test\"\n"
+            "}\n"),
+                              QUrl(QStringLiteral("qrc:/invite-report-card.qml")));
+        std::unique_ptr<QObject> card(cardComponent.create());
+        QVERIFY2(card, qPrintable(cardComponent.errorString()));
+
+        auto *report = card->findChild<QObject *>(
+            QStringLiteral("invitePreviewReport"));
+        QVERIFY2(report, "the invite card has no room report action");
+        QVERIFY(report->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(report, "clicked"));
+        auto *moderation = stub->property("moderation").value<QObject *>();
+        QVERIFY(moderation);
+        QCOMPARE(moderation->property("reportedRoom").toString(),
+                 QStringLiteral("!r:test"));
+
+        moderation->setProperty("roomReportSupported", false);
+        QVERIFY(!report->property("visible").toBool());
+    }
 };
 QTEST_MAIN(InvitePreviewCardQmlTest)
 #include "InvitePreviewCardQmlTest.moc"

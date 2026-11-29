@@ -142,6 +142,7 @@ constexpr const char *kComponents[] = {
     "SettingsNavOutline",
     "LeaveRoomConfirmDialog",
     "InvitePreviewCard",
+    "ReportDialog",
     "LabsConcurrentAccountsCard",
     "AccountActivityBadge",
     "AccountActivityFeed",

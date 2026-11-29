@@ -5702,6 +5702,19 @@ if(BUILD_TESTING)
     set_tests_properties(redact-reason-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The guided report dialog: exact review fields, one Send before send,
+    # the sending/sent/failed states, dirty close, and server-gated entries.
+    qt_add_executable(report-dialog-qml-test
+        tests/ReportDialogQmlTest.cpp
+    )
+    lightning_configure_qml_test(report-dialog-qml-test)
+    target_include_directories(report-dialog-qml-test PRIVATE src)
+    target_compile_definitions(report-dialog-qml-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    add_test(NAME report-dialog-qml COMMAND report-dialog-qml-test)
+    set_tests_properties(report-dialog-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Thread style: inline (Nheko-like) interleaving, tags, thread filters and
     # the narrowed composer; thread panel shortcode completion, double-click
     # reply and selection shortcuts.
