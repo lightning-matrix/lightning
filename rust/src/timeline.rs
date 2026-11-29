@@ -3055,6 +3055,12 @@ impl TimelineRegistry {
             }
         }
 
+        let thread_timeline = self.active_thread.lock().ok().and_then(|guard| {
+            guard.as_ref().and_then(|thread| {
+                Some((thread.timeline.clone()?, thread.room_id.clone()))
+            })
+        });
+
         let Some((timeline, room_gen, lifecycle, room_id)) = ({
             let guard = self.active.lock().ok();
             guard.and_then(|g| {
@@ -3069,6 +3075,12 @@ impl TimelineRegistry {
                 })
             })
         }) else {
+            if let Some((thread, thread_room)) = thread_timeline {
+                let wanted = sessions_for_room(sessions_by_room, &thread_room);
+                if !wanted.is_empty() {
+                    thread.retry_decryption(wanted.iter().cloned()).await;
+                }
+            }
             return;
         };
 
@@ -3093,6 +3105,13 @@ impl TimelineRegistry {
             }),
         );
         timeline.retry_decryption(session_ids.iter().cloned()).await;
+        // The open thread is its own Timeline, so the room retry cannot reach
+        // its rows.
+        if let Some((thread, thread_room)) = &thread_timeline {
+            if thread_room == &room_id {
+                thread.retry_decryption(session_ids.iter().cloned()).await;
+            }
+        }
         if !self.is_current(room_gen, lifecycle) {
             return;
         }
@@ -8028,6 +8047,25 @@ mod tests {
                 && manual.contains("utd_session_ids(context)")
                 && manual.contains("context.retry_decryption("),
             "retry_visible_decryption no longer retries the context view",
+        );
+    }
+
+    #[test]
+    fn retry_decryption_after_import_reaches_the_open_thread() {
+        let src = include_str!("timeline.rs");
+        let import_def = concat!("pub async fn ", "retry_decryption_after_import(");
+        let after = src
+            .split(import_def)
+            .nth(1)
+            .unwrap_or_else(|| panic!("{import_def} not found"));
+        let cut = after
+            .find("\n    }\n")
+            .unwrap_or_else(|| panic!("{import_def} has no end"));
+        let after_import = &after[..cut];
+        assert!(
+            after_import.contains("active_thread")
+                && after_import.contains("thread.retry_decryption("),
+            "retry_decryption_after_import no longer retries the open thread",
         );
     }
 
