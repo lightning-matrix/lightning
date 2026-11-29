@@ -397,16 +397,17 @@ Dialog {
                             font.weight: AppTheme.weightStrong
                             textFormat: Text.PlainText
                         }
-                        Text {
+                        TextEdit {
                             objectName: "reportRequestValue"
                             Layout.fillWidth: true
+                            readOnly: true
+                            selectByMouse: true
+                            activeFocusOnTab: true
                             text: modelData.value || ""
                             color: AppTheme.stormText
                             font.pixelSize: AppTheme.textBody
-                            wrapMode: Text.Wrap
-                            textFormat: Text.PlainText
-                            selectByMouse: true
-                            activeFocusOnTab: true
+                            wrapMode: TextEdit.Wrap
+                            textFormat: TextEdit.PlainText
                             Accessible.name: modelData.value || ""
                         }
                     }
