@@ -510,8 +510,8 @@ void RustSdkMatrixClient::clearLocalState()
     resetNotificationProducerState();
     m_pendingSends.clear();
     m_pendingProbes.clear();
-    m_timelineTracker.reset();
-    m_threadTracker.reset();
+    m_timelineTrackers.clear();
+    m_threadTrackers.clear();
     m_contextTracker.reset();
     m_recoveryReopens.clear();
     m_pagination.clear();
@@ -1251,8 +1251,8 @@ void RustSdkMatrixClient::releaseRustHandle()
     m_mediaKeyOutcome.clear();
     m_networkRouteActive = false;
     setMediaKeepState({});
-    m_timelineTracker.reset();
-    m_threadTracker.reset();
+    m_timelineTrackers.clear();
+    m_threadTrackers.clear();
     m_contextTracker.reset();
     m_recoveryReopens.clear();
     m_pagination.clear();
@@ -3143,8 +3143,8 @@ void RustSdkMatrixClient::logout()
                 << "logout: import did not finish in time; proceeding anyway";
         }
     }
-    m_timelineTracker.reset();
-    m_threadTracker.reset();
+    m_timelineTrackers.clear();
+    m_threadTrackers.clear();
     m_contextTracker.reset();
     m_recoveryReopens.clear();
     m_pagination.clear();
@@ -4809,23 +4809,52 @@ bool RustSdkMatrixClient::timelineActiveFor(const QString &roomId) const
     if (isThreadTimelineId(roomId))
         return threadTimelineActiveFor(roomId);
     return m_rustHandle && !roomId.isEmpty()
-        && (m_timelineTracker.activeRoom() == roomId
-            || m_timelineTracker.requestedRoom() == roomId);
+        && m_timelineTrackers.contains(roomId);
 }
 
 bool RustSdkMatrixClient::threadTimelineActiveFor(const QString &timelineId) const
 {
     return m_rustHandle && !timelineId.isEmpty()
-        && (m_threadTracker.activeRoom() == timelineId
-            || m_threadTracker.requestedRoom() == timelineId);
+        && m_threadTrackers.contains(timelineId);
 }
 
 bool RustSdkMatrixClient::timelineReadyForPagination(const QString &roomId) const
 {
-    if (isThreadTimelineId(roomId))
-        return m_rustHandle && m_threadTracker.readyForPagination(roomId);
+    if (isThreadTimelineId(roomId)) {
+        const auto it = m_threadTrackers.constFind(roomId);
+        return m_rustHandle && it != m_threadTrackers.cend()
+            && it->readyForPagination(roomId);
+    }
+    const auto it = m_timelineTrackers.constFind(roomId);
     return m_rustHandle && !roomId.isEmpty()
-        && m_timelineTracker.readyForPagination(roomId);
+        && it != m_timelineTrackers.cend()
+        && it->readyForPagination(roomId);
+}
+
+bool RustSdkMatrixClient::roomViewEventCurrent(const QString &roomId,
+                                               quint64 generation) const
+{
+    const auto it = m_timelineTrackers.constFind(roomId);
+    if (it == m_timelineTrackers.cend())
+        return false;
+    if (generation == 0)
+        return true;
+    if (it->hasActiveTimeline())
+        return generation == it->generation();
+    return !(it->isReopening() && generation <= it->lastGeneration());
+}
+
+bool RustSdkMatrixClient::threadViewEventCurrent(const QString &timelineId,
+                                                 quint64 generation) const
+{
+    const auto it = m_threadTrackers.constFind(timelineId);
+    if (it == m_threadTrackers.cend())
+        return false;
+    if (generation == 0)
+        return true;
+    if (it->hasActiveTimeline())
+        return generation == it->generation();
+    return !(it->isReopening() && generation <= it->lastGeneration());
 }
 
 void RustSdkMatrixClient::openRoomTimeline(const QString &roomId)
@@ -4834,11 +4863,11 @@ void RustSdkMatrixClient::openRoomTimeline(const QString &roomId)
         return;
     clearThreadTimelineState();
     clearContextTimelineState();
-    const QString leavingRequested = m_timelineTracker.requestedRoom();
-    const QString leavingActive = m_timelineTracker.activeRoom();
-    m_timelineTracker.request(roomId);
-    retireRoomTimelineMirror(leavingRequested);
-    retireRoomTimelineMirror(leavingActive);
+    const QStringList leaving = m_timelineTrackers.keys();
+    m_timelineTrackers.clear();
+    for (const QString &oldRoom : leaving)
+        retireRoomTimelineMirror(oldRoom);
+    m_timelineTrackers[roomId].request(roomId);
     m_pagination.insert(roomId, PaginationState{});
     qCInfo(lcRust) << "timeline open room="
                    << matrix::e2ee::redactId(roomId);
@@ -4846,13 +4875,76 @@ void RustSdkMatrixClient::openRoomTimeline(const QString &roomId)
     const QString result = takeRustString(
         mx_rust_timeline_open(m_rustHandle, roomBytes.constData()));
     if (!result.isEmpty()) {
-        m_timelineTracker.reset();
+        m_timelineTrackers.remove(roomId);
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
         return;
     }
     Q_EMIT paginationStateChanged(roomId);
+}
+
+bool RustSdkMatrixClient::openRoomView(const QString &roomId)
+{
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty())
+        return false;
+    if (m_timelineTrackers.contains(roomId))
+        return true;
+    if (m_timelineTrackers.size() >= maxRoomViews())
+        return false;
+    m_timelineTrackers[roomId].request(roomId);
+    m_pagination.insert(roomId, PaginationState{});
+    qCInfo(lcRust) << "timeline view open room="
+                   << matrix::e2ee::redactId(roomId);
+    const QByteArray roomBytes = roomId.toUtf8();
+    const QString result = takeRustString(
+        mx_rust_timeline_view_open(m_rustHandle, roomBytes.constData()));
+    if (!result.isEmpty()) {
+        m_timelineTrackers.remove(roomId);
+        m_pagination.remove(roomId);
+        Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
+                                 ? result.mid(7)
+                                 : result);
+        return false;
+    }
+    Q_EMIT paginationStateChanged(roomId);
+    return true;
+}
+
+void RustSdkMatrixClient::closeRoomView(const QString &roomId)
+{
+    if (roomId.isEmpty())
+        return;
+    if (m_rustHandle && m_timelineTrackers.contains(roomId)) {
+        const QByteArray roomBytes = roomId.toUtf8();
+        takeRustString(mx_rust_timeline_view_close(
+            m_rustHandle, roomBytes.constData()));
+    }
+    m_timelineTrackers.remove(roomId);
+    m_pagination.remove(roomId);
+    retireRoomTimelineMirror(roomId);
+    const QStringList threadIds = m_threadTrackers.keys();
+    for (const QString &timelineId : threadIds) {
+        if (threadTimelineRoomId(timelineId) != roomId)
+            continue;
+        m_threadTrackers.remove(timelineId);
+        m_pagination.remove(timelineId);
+        m_timelines.remove(timelineId);
+    }
+    const auto contextInRoom = [&roomId](const QString &timelineId) {
+        return !timelineId.isEmpty()
+            && timelineId.section(QChar(0x1f), 0, 0) == roomId;
+    };
+    if (contextInRoom(m_contextTracker.requestedRoom())
+        || contextInRoom(m_contextTracker.activeRoom()))
+        clearContextTimelineState();
+    if (m_threadListRoom == roomId)
+        closeThreadList();
+}
+
+QStringList RustSdkMatrixClient::openRoomViews() const
+{
+    return m_timelineTrackers.keys();
 }
 
 namespace {
@@ -4869,14 +4961,12 @@ qint64 monotonicMs()
 
 bool RustSdkMatrixClient::roomTimelineStillOpen(const QString &roomId) const
 {
-    return m_timelineTracker.activeRoom() == roomId
-        || m_timelineTracker.requestedRoom() == roomId;
+    return m_timelineTrackers.contains(roomId);
 }
 
 bool RustSdkMatrixClient::threadTimelineStillOpen(const QString &timelineId) const
 {
-    return m_threadTracker.activeRoom() == timelineId
-        || m_threadTracker.requestedRoom() == timelineId;
+    return m_threadTrackers.contains(timelineId);
 }
 
 bool RustSdkMatrixClient::contextTimelineStillOpen(const QString &timelineId) const
@@ -4929,11 +5019,11 @@ bool RustSdkMatrixClient::reloadRoomTimelineAtLive(const QString &roomId)
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty())
         return false;
     clearThreadTimelineState();
-    const QString leavingRequested = m_timelineTracker.requestedRoom();
-    const QString leavingActive = m_timelineTracker.activeRoom();
-    m_timelineTracker.request(roomId);
-    retireRoomTimelineMirror(leavingRequested);
-    retireRoomTimelineMirror(leavingActive);
+    const QStringList leaving = m_timelineTrackers.keys();
+    m_timelineTrackers.clear();
+    for (const QString &oldRoom : leaving)
+        retireRoomTimelineMirror(oldRoom);
+    m_timelineTrackers[roomId].request(roomId);
     m_pagination.insert(roomId, PaginationState{});
     qCInfo(lcRust) << "timeline reload at live room="
                    << matrix::e2ee::redactId(roomId);
@@ -4941,7 +5031,7 @@ bool RustSdkMatrixClient::reloadRoomTimelineAtLive(const QString &roomId)
     const QString result = takeRustString(
         mx_rust_timeline_reload_at_live(m_rustHandle, roomBytes.constData()));
     if (!result.isEmpty()) {
-        m_timelineTracker.reset();
+        m_timelineTrackers.remove(roomId);
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
@@ -4962,7 +5052,7 @@ void RustSdkMatrixClient::openThread(const QString &roomId,
     }
     clearThreadTimelineState();
     const QString timelineId = threadTimelineId(roomId, rootEventId);
-    m_threadTracker.request(timelineId);
+    m_threadTrackers[timelineId].request(timelineId);
     m_pagination.insert(timelineId, PaginationState{});
     qCInfo(lcRust) << "thread open root=" << rootEventId.right(12);
     const QByteArray roomBytes = roomId.toUtf8();
@@ -4970,7 +5060,7 @@ void RustSdkMatrixClient::openThread(const QString &roomId,
     const QString result = takeRustString(mx_rust_thread_open(
         m_rustHandle, roomBytes.constData(), rootBytes.constData()));
     if (!result.isEmpty()) {
-        m_threadTracker.reset();
+        m_threadTrackers.remove(timelineId);
         m_pagination.remove(timelineId);
         Q_EMIT threadTimelineFailed(roomId, rootEventId,
                                     QStringLiteral("dispatch_failed"));
@@ -4979,13 +5069,97 @@ void RustSdkMatrixClient::openThread(const QString &roomId,
     Q_EMIT paginationStateChanged(timelineId);
 }
 
+bool RustSdkMatrixClient::openThreadView(const QString &roomId,
+                                         const QString &rootEventId)
+{
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()
+        || rootEventId.isEmpty())
+        return false;
+    const QString timelineId = threadTimelineId(roomId, rootEventId);
+    if (m_threadTrackers.contains(timelineId))
+        return true;
+    if (m_threadTrackers.size() >= 4)
+        return false;
+    m_threadTrackers[timelineId].request(timelineId);
+    m_pagination.insert(timelineId, PaginationState{});
+    qCInfo(lcRust) << "thread view open root=" << rootEventId.right(12);
+    const QByteArray roomBytes = roomId.toUtf8();
+    const QByteArray rootBytes = rootEventId.toUtf8();
+    const QString result = takeRustString(mx_rust_thread_view_open(
+        m_rustHandle, roomBytes.constData(), rootBytes.constData()));
+    if (!result.isEmpty()) {
+        m_threadTrackers.remove(timelineId);
+        m_pagination.remove(timelineId);
+        Q_EMIT threadTimelineFailed(roomId, rootEventId,
+                                    QStringLiteral("dispatch_failed"));
+        return false;
+    }
+    Q_EMIT paginationStateChanged(timelineId);
+    return true;
+}
+
 void RustSdkMatrixClient::closeThread()
 {
-    if (m_rustHandle && m_threadTracker.hasActiveTimeline())
+    if (m_rustHandle && !m_threadTrackers.isEmpty())
         qCInfo(lcRust) << "thread close";
     if (m_rustHandle)
         takeRustString(mx_rust_thread_close(m_rustHandle));
     clearThreadTimelineState();
+}
+
+void RustSdkMatrixClient::closeThreadView(const QString &roomId,
+                                          const QString &rootEventId)
+{
+    const QString timelineId = threadTimelineId(roomId, rootEventId);
+    if (m_rustHandle && m_threadTrackers.contains(timelineId)) {
+        const QByteArray roomBytes = roomId.toUtf8();
+        const QByteArray rootBytes = rootEventId.toUtf8();
+        takeRustString(mx_rust_thread_view_close(
+            m_rustHandle, roomBytes.constData(), rootBytes.constData()));
+    }
+    m_threadTrackers.remove(timelineId);
+    m_pagination.remove(timelineId);
+    m_timelines.remove(timelineId);
+}
+
+void RustSdkMatrixClient::reopenRoomView(const QString &roomId)
+{
+    if (roomId.isEmpty())
+        return;
+    if (m_rustHandle && m_timelineTrackers.contains(roomId)) {
+        const QByteArray roomBytes = roomId.toUtf8();
+        takeRustString(mx_rust_timeline_view_close(
+            m_rustHandle, roomBytes.constData()));
+        m_timelineTrackers.remove(roomId);
+        m_pagination.remove(roomId);
+        const QStringList threadIds = m_threadTrackers.keys();
+        for (const QString &timelineId : threadIds) {
+            if (threadTimelineRoomId(timelineId) != roomId)
+                continue;
+            m_threadTrackers.remove(timelineId);
+            m_pagination.remove(timelineId);
+            m_timelines.remove(timelineId);
+        }
+    }
+    openRoomView(roomId);
+}
+
+void RustSdkMatrixClient::reopenThreadView(const QString &timelineId)
+{
+    const QString roomId = threadTimelineRoomId(timelineId);
+    const QString rootId = threadTimelineRootId(timelineId);
+    if (roomId.isEmpty() || rootId.isEmpty())
+        return;
+    if (m_rustHandle && m_threadTrackers.contains(timelineId)) {
+        const QByteArray roomBytes = roomId.toUtf8();
+        const QByteArray rootBytes = rootId.toUtf8();
+        takeRustString(mx_rust_thread_view_close(
+            m_rustHandle, roomBytes.constData(), rootBytes.constData()));
+        m_threadTrackers.remove(timelineId);
+        m_pagination.remove(timelineId);
+        m_timelines.remove(timelineId);
+    }
+    openThreadView(roomId, rootId);
 }
 
 void RustSdkMatrixClient::sendThreadReply(const QString &roomId,
@@ -5245,23 +5419,19 @@ void RustSdkMatrixClient::handleThreadSubscriptionEvent(const QString &type,
 
 void RustSdkMatrixClient::clearThreadTimelineState()
 {
-    const QString requested = m_threadTracker.requestedRoom();
-    const QString active = m_threadTracker.activeRoom();
-    for (const QString &timelineId : { requested, active }) {
-        if (timelineId.isEmpty())
-            continue;
+    const QStringList timelineIds = m_threadTrackers.keys();
+    for (const QString &timelineId : timelineIds) {
         m_timelines.remove(timelineId);
         m_pagination.remove(timelineId);
     }
-    m_threadTracker.reset();
+    m_threadTrackers.clear();
 }
 
 void RustSdkMatrixClient::retireRoomTimelineMirror(const QString &roomId)
 {
     if (roomId.isEmpty())
         return;
-    if (roomId == m_timelineTracker.requestedRoom()
-        || roomId == m_timelineTracker.activeRoom())
+    if (m_timelineTrackers.contains(roomId))
         return;
     m_pagination.remove(roomId);
     const auto it = m_timelines.find(roomId);
@@ -5283,7 +5453,9 @@ void RustSdkMatrixClient::handleThreadReset(const QJsonObject &event)
     const QString timelineId = threadTimelineId(roomId, rootId);
     const auto generation = static_cast<quint64>(
         event.value(QStringLiteral("thread_generation")).toDouble(0));
-    if (!m_threadTracker.adoptReset(timelineId, generation)) {
+    const auto tracker = m_threadTrackers.find(timelineId);
+    if (tracker == m_threadTrackers.end()
+        || !tracker->adoptReset(timelineId, generation)) {
         qCInfo(lcRust) << "thread stale reset ignored generation="
                        << generation;
         return;
@@ -5306,7 +5478,9 @@ void RustSdkMatrixClient::handleThreadDiff(const QJsonObject &event)
     const QString timelineId = threadTimelineId(roomId, rootId);
     const auto generation = static_cast<quint64>(
         event.value(QStringLiteral("thread_generation")).toDouble(0));
-    if (!m_threadTracker.accepts(timelineId, generation)) {
+    const auto tracker = m_threadTrackers.constFind(timelineId);
+    if (tracker == m_threadTrackers.cend()
+        || !tracker->accepts(timelineId, generation)) {
         qCInfo(lcRust) << "thread stale diff ignored generation="
                        << generation;
         return;
@@ -5348,11 +5522,22 @@ void RustSdkMatrixClient::handleThreadDiff(const QJsonObject &event)
         qCWarning(lcRust) << "thread invalid diff rejected"
                           << "op=" << event.value(QStringLiteral("op")).toString()
                           << "mirror_size=" << mirror.size();
-        if (admitRecoveryReopen(
-                timelineId, "invalid_diff",
-                [this, timelineId] { return threadTimelineStillOpen(timelineId); },
-                [this, roomId, rootId] { openThread(roomId, rootId); }))
-            openThread(roomId, rootId);
+        {
+            const quint64 account = m_handleGeneration;
+            const quint64 request = m_threadTrackers.value(timelineId).requestSerial();
+            const auto stillOpen = [this, timelineId, account, request] {
+                if (m_handleGeneration != account)
+                    return false;
+                const auto it = m_threadTrackers.constFind(timelineId);
+                return it != m_threadTrackers.cend()
+                    && it->requestSerial() == request;
+            };
+            const auto reopen = [this, timelineId] {
+                reopenThreadView(timelineId);
+            };
+            if (admitRecoveryReopen(timelineId, "invalid_diff", stillOpen, reopen))
+                reopen();
+        }
         break;
     }
 }
@@ -5365,7 +5550,9 @@ void RustSdkMatrixClient::handleThreadPagination(const QJsonObject &event)
     const QString timelineId = threadTimelineId(roomId, rootId);
     const auto generation = static_cast<quint64>(
         event.value(QStringLiteral("thread_generation")).toDouble(0));
-    if (!m_threadTracker.accepts(timelineId, generation)) {
+    const auto tracker = m_threadTrackers.constFind(timelineId);
+    if (tracker == m_threadTrackers.cend()
+        || !tracker->accepts(timelineId, generation)) {
         qCInfo(lcRust) << "thread stale pagination ignored generation="
                        << generation;
         return;
@@ -5401,14 +5588,22 @@ void RustSdkMatrixClient::handleThreadError(const QJsonObject &event)
     const QString rootId =
         event.value(QStringLiteral("thread_root_id")).toString();
     const QString timelineId = threadTimelineId(roomId, rootId);
+    const auto generation = static_cast<quint64>(
+        event.value(QStringLiteral("thread_generation")).toDouble(0));
     const QString category = event.value(QStringLiteral("category"))
                                  .toString(QStringLiteral("unknown"));
     qCWarning(lcRust) << "thread error category=" << category;
-    if (m_threadTracker.requestedRoom() == timelineId
-        || m_threadTracker.activeRoom() == timelineId) {
-        clearThreadTimelineState();
-        Q_EMIT threadTimelineFailed(roomId, rootId, category);
+    if (!m_threadTrackers.contains(timelineId))
+        return;
+    if (!threadViewEventCurrent(timelineId, generation)) {
+        qCInfo(lcRust) << "thread stale error ignored generation="
+                       << generation;
+        return;
     }
+    m_threadTrackers.remove(timelineId);
+    m_timelines.remove(timelineId);
+    m_pagination.remove(timelineId);
+    Q_EMIT threadTimelineFailed(roomId, rootId, category);
 }
 
 void RustSdkMatrixClient::handleThreadClosed(const QJsonObject &event)
@@ -5417,11 +5612,17 @@ void RustSdkMatrixClient::handleThreadClosed(const QJsonObject &event)
     const QString rootId =
         event.value(QStringLiteral("thread_root_id")).toString();
     const QString timelineId = threadTimelineId(roomId, rootId);
+    const auto generation = static_cast<quint64>(
+        event.value(QStringLiteral("thread_generation")).toDouble(0));
+    if (m_threadTrackers.contains(timelineId)
+        && !threadViewEventCurrent(timelineId, generation)) {
+        qCInfo(lcRust) << "thread stale close ignored generation="
+                       << generation;
+        return;
+    }
     m_timelines.remove(timelineId);
     m_pagination.remove(timelineId);
-    if (m_threadTracker.activeRoom() == timelineId
-        || m_threadTracker.requestedRoom() == timelineId)
-        m_threadTracker.reset();
+    m_threadTrackers.remove(timelineId);
     qCInfo(lcRust) << "thread subscription stopped";
 }
 
@@ -5549,11 +5750,21 @@ void RustSdkMatrixClient::handleContextDiff(const QJsonObject &event)
     case DiffOutcome::Invalid:
         qCWarning(lcRust) << "context invalid diff rejected mirror_size="
                           << mirror.size();
-        if (admitRecoveryReopen(
-                timelineId, "invalid_diff",
-                [this, timelineId] { return contextTimelineStillOpen(timelineId); },
-                [this, roomId, eventId] { openEventContext(roomId, eventId); }))
-            openEventContext(roomId, eventId);
+        {
+            const quint64 account = m_handleGeneration;
+            const quint64 request = m_contextTracker.requestSerial();
+            const auto stillOpen = [this, timelineId, account, request] {
+                if (m_handleGeneration != account)
+                    return false;
+                return m_contextTracker.requestSerial() == request
+                    && contextTimelineStillOpen(timelineId);
+            };
+            const auto reopen = [this, roomId, eventId] {
+                openEventContext(roomId, eventId);
+            };
+            if (admitRecoveryReopen(timelineId, "invalid_diff", stillOpen, reopen))
+                reopen();
+        }
         break;
     }
 }
@@ -5610,16 +5821,14 @@ void RustSdkMatrixClient::closeRoomTimeline()
     clearContextTimelineState();
     m_threadListRoom.clear();
     m_threadListGeneration = 0;
-    const QString closingRequested = m_timelineTracker.requestedRoom();
-    const QString closingActive = m_timelineTracker.activeRoom();
-    if (m_rustHandle && m_timelineTracker.hasActiveTimeline()) {
+    const QStringList closing = m_timelineTrackers.keys();
+    if (m_rustHandle && !m_timelineTrackers.isEmpty()) {
         takeRustString(mx_rust_timeline_close(m_rustHandle));
-        qCInfo(lcRust) << "timeline close room="
-                       << matrix::e2ee::redactId(closingActive);
+        qCInfo(lcRust) << "timeline close views=" << closing.size();
     }
-    m_timelineTracker.reset();
-    retireRoomTimelineMirror(closingRequested);
-    retireRoomTimelineMirror(closingActive);
+    m_timelineTrackers.clear();
+    for (const QString &room : closing)
+        retireRoomTimelineMirror(room);
 }
 
 void RustSdkMatrixClient::refuseSend(const char *op)
@@ -5632,8 +5841,7 @@ void RustSdkMatrixClient::refuseSend(const char *op)
 void RustSdkMatrixClient::refuseUntilTimelineReady(const char *op)
 {
     qCWarning(lcRust) << "send refused: no live timeline for the room" << op
-                      << "active=" << m_timelineTracker.activeRoom()
-                      << "requested=" << m_timelineTracker.requestedRoom();
+                      << "open_views=" << m_timelineTrackers.size();
     Q_EMIT errorOccurred(
         tr("This room is still loading. Try that again in a moment."));
 }
@@ -7111,10 +7319,22 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("timeline_error")) {
+        const QString roomId =
+            event.value(QStringLiteral("room_id")).toString();
+        const auto generation = static_cast<quint64>(
+            event.value(QStringLiteral("room_generation")).toDouble(0));
         const QString category =
             event.value(QStringLiteral("category")).toString(
                 QStringLiteral("unknown"));
         qCWarning(lcRust) << "timeline error category=" << category;
+        if (!roomViewEventCurrent(roomId, generation)) {
+            qCInfo(lcRust) << "timeline stale error ignored generation="
+                           << generation;
+            return;
+        }
+        m_timelineTrackers.remove(roomId);
+        m_pagination.remove(roomId);
+        retireRoomTimelineMirror(roomId);
         if (category != QLatin1String("unknown_room")) {
             Q_EMIT errorOccurred(tr("The room timeline could not be opened."));
         }
@@ -7124,8 +7344,16 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         || type == QLatin1String("timeline_shutdown")) {
         qCInfo(lcRust) << "timeline subscription stopped"
                        << "kind=" << type;
-        retireRoomTimelineMirror(
-            event.value(QStringLiteral("room_id")).toString());
+        const QString roomId = event.value(QStringLiteral("room_id")).toString();
+        const auto generation = static_cast<quint64>(
+            event.value(QStringLiteral("room_generation")).toDouble(0));
+        if (m_timelineTrackers.contains(roomId)
+            && !roomViewEventCurrent(roomId, generation)) {
+            qCInfo(lcRust) << "timeline stale close ignored generation="
+                           << generation;
+            return;
+        }
+        retireRoomTimelineMirror(roomId);
         return;
     }
 
@@ -7360,13 +7588,47 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
                 takeRustString(mx_rust_resync_rooms(m_rustHandle));
             m_roomListResetTimer.start();
         }
-        const QString openRoom = m_timelineTracker.activeRoom();
-        if (!openRoom.isEmpty()
-            && admitRecoveryReopen(
-                   openRoom, "queue_overflow",
-                   [this, openRoom] { return roomTimelineStillOpen(openRoom); },
-                   [this, openRoom] { openRoomTimeline(openRoom); }))
-            openRoomTimeline(openRoom);
+        const quint64 account = m_handleGeneration;
+        const QStringList rooms = m_timelineTrackers.keys();
+        const QStringList threads = m_threadTrackers.keys();
+        for (const QString &room : rooms) {
+            if (m_handleGeneration != account)
+                break;
+            const auto it = m_timelineTrackers.constFind(room);
+            if (it == m_timelineTrackers.cend())
+                continue;
+            const quint64 request = it->requestSerial();
+            const auto stillOpen = [this, room, account, request] {
+                if (m_handleGeneration != account)
+                    return false;
+                const auto current = m_timelineTrackers.constFind(room);
+                return current != m_timelineTrackers.cend()
+                    && current->requestSerial() == request;
+            };
+            const auto reopen = [this, room] { reopenRoomView(room); };
+            if (admitRecoveryReopen(room, "queue_overflow", stillOpen, reopen))
+                reopen();
+        }
+        for (const QString &timelineId : threads) {
+            if (m_handleGeneration != account)
+                break;
+            const auto it = m_threadTrackers.constFind(timelineId);
+            const quint64 request =
+                it == m_threadTrackers.cend() ? 0 : it->requestSerial();
+            const auto stillOpen = [this, timelineId, account, request] {
+                if (m_handleGeneration != account)
+                    return false;
+                const auto current = m_threadTrackers.constFind(timelineId);
+                return current != m_threadTrackers.cend()
+                    && (request == 0 || current->requestSerial() == request);
+            };
+            const auto reopen = [this, timelineId] {
+                reopenThreadView(timelineId);
+            };
+            if (admitRecoveryReopen(timelineId, "queue_overflow", stillOpen,
+                                    reopen))
+                reopen();
+        }
     }
 }
 
@@ -7646,8 +7908,7 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
     }
 
     using matrix::rust_timeline::SyncRoute;
-    const bool liveTimeline = m_timelineTracker.activeRoom() == roomId
-        || m_timelineTracker.requestedRoom() == roomId;
+    const bool liveTimeline = m_timelineTrackers.contains(roomId);
     const SyncRoute route =
         matrix::rust_timeline::syncRouteFor(liveTimeline, timelineEvent);
 
@@ -7780,8 +8041,7 @@ void RustSdkMatrixClient::handleEventDecrypted(const QJsonObject &event)
         return;
     decrypted.senderDisplayName = displayNameFor(roomId, decrypted.sender);
 
-    const bool liveTimeline = m_timelineTracker.activeRoom() == roomId
-        || m_timelineTracker.requestedRoom() == roomId;
+    const bool liveTimeline = m_timelineTrackers.contains(roomId);
     if (!liveTimeline && decrypted.isEdit)
         m_timelines.remove(roomId);
     if (!liveTimeline) {
@@ -7807,8 +8067,7 @@ void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event)
         return;
     m_undecryptableSeen.take(redacts);
 
-    const bool liveTimeline = m_timelineTracker.activeRoom() == roomId
-        || m_timelineTracker.requestedRoom() == roomId;
+    const bool liveTimeline = m_timelineTrackers.contains(roomId);
     if (liveTimeline) {
         const auto mirrorIt = m_timelines.constFind(roomId);
         if (mirrorIt != m_timelines.cend()) {
@@ -7914,10 +8173,11 @@ void RustSdkMatrixClient::handleTimelineReset(const QJsonObject &event)
     const QString roomId = event.value(QStringLiteral("room_id")).toString();
     const auto generation = static_cast<quint64>(
         event.value(QStringLiteral("room_generation")).toDouble(0));
-    if (!m_timelineTracker.adoptReset(roomId, generation)) {
+    const auto tracker = m_timelineTrackers.find(roomId);
+    if (tracker == m_timelineTrackers.end()
+        || !tracker->adoptReset(roomId, generation)) {
         qCInfo(lcRust) << "timeline stale reset ignored"
-                       << "generation=" << generation
-                       << "adopted=" << m_timelineTracker.generation();
+                       << "generation=" << generation;
         return;
     }
 
@@ -8015,7 +8275,7 @@ void RustSdkMatrixClient::reportStaleTimelineDiffs()
     qCInfo(lcRust) << "timeline stale diffs ignored"
                    << "count=" << m_staleDiffCount
                    << "generation=" << m_staleDiffGeneration
-                   << "adopted=" << m_timelineTracker.generation();
+                   << "open_views=" << m_timelineTrackers.size();
     m_staleDiffCount = 0;
     m_staleDiffGeneration = 0;
 }
@@ -8029,7 +8289,9 @@ void RustSdkMatrixClient::handleTimelineDiff(const QJsonObject &event)
     const QString roomId = event.value(QStringLiteral("room_id")).toString();
     const auto generation = static_cast<quint64>(
         event.value(QStringLiteral("room_generation")).toDouble(0));
-    if (!m_timelineTracker.accepts(roomId, generation)) {
+    const auto tracker = m_timelineTrackers.constFind(roomId);
+    if (tracker == m_timelineTrackers.cend()
+        || !tracker->accepts(roomId, generation)) {
         flushTimelineInsertBatch();
         if (m_staleDiffGeneration != generation) {
             reportStaleTimelineDiffs();
@@ -8135,11 +8397,22 @@ void RustSdkMatrixClient::handleTimelineDiff(const QJsonObject &event)
                           << "op=" << event.value(QStringLiteral("op")).toString()
                           << "index=" << event.value(QStringLiteral("index")).toInt(-1)
                           << "mirror_size=" << mirror.size();
-        if (admitRecoveryReopen(
-                roomId, "invalid_diff",
-                [this, roomId] { return roomTimelineStillOpen(roomId); },
-                [this, roomId] { openRoomTimeline(roomId); }))
-            openRoomTimeline(roomId);
+        {
+            const quint64 account = m_handleGeneration;
+            const quint64 request = m_timelineTrackers.value(roomId).requestSerial();
+            const auto stillOpen = [this, roomId, account, request] {
+                if (m_handleGeneration != account)
+                    return false;
+                const auto it = m_timelineTrackers.constFind(roomId);
+                return it != m_timelineTrackers.cend()
+                    && it->requestSerial() == request;
+            };
+            const auto reopen = [this, roomId] {
+                reopenRoomView(roomId);
+            };
+            if (admitRecoveryReopen(roomId, "invalid_diff", stillOpen, reopen))
+                reopen();
+        }
         break;
     }
 }
@@ -8149,7 +8422,9 @@ void RustSdkMatrixClient::handleTimelinePagination(const QJsonObject &event)
     const QString roomId = event.value(QStringLiteral("room_id")).toString();
     const auto generation = static_cast<quint64>(
         event.value(QStringLiteral("room_generation")).toDouble(0));
-    if (!m_timelineTracker.accepts(roomId, generation)) {
+    const auto tracker = m_timelineTrackers.constFind(roomId);
+    if (tracker == m_timelineTrackers.cend()
+        || !tracker->accepts(roomId, generation)) {
         qCInfo(lcRust) << "timeline stale pagination ignored"
                        << "generation=" << generation;
         return;
@@ -12836,10 +13111,13 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                     if (r->members.size() >= matrix::rust_timeline::kLargeMemberList)
                         counts.insert(r.key(), r->members.size());
                 }
-                const QSet<QString> open{ m_timelineTracker.requestedRoom(),
-                                          m_timelineTracker.activeRoom(),
-                                          m_threadTracker.requestedRoom(),
-                                          m_threadTracker.activeRoom() };
+                QSet<QString> open;
+                for (auto it = m_timelineTrackers.cbegin();
+                     it != m_timelineTrackers.cend(); ++it)
+                    open.insert(it.key());
+                for (auto it = m_threadTrackers.cbegin();
+                     it != m_threadTrackers.cend(); ++it)
+                    open.insert(it.key());
                 for (const QString &gone : matrix::rust_timeline::memberListVictims(
                          m_memberListRecency, membersRoomId, counts, open)) {
                     const auto goneIt = m_rooms.find(gone);

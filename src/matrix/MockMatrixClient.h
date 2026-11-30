@@ -123,6 +123,19 @@ public:
     bool supportsThreadTimelines() const override { return true; }
     void openThread(const QString &roomId, const QString &rootEventId) override;
     void closeThread() override;
+    int maxRoomViews() const override { return 4; }
+    bool openRoomView(const QString &roomId) override;
+    void closeRoomView(const QString &roomId) override;
+    bool openThreadView(const QString &roomId, const QString &rootEventId) override;
+    void closeThreadView(const QString &roomId, const QString &rootEventId) override;
+    QStringList openRoomViews() const override { return m_openRoomViews; }
+    QStringList openThreadViewsForTest() const
+    {
+        QStringList out;
+        for (const QString &timelineId : m_openThreadTimelineIds)
+            out.append(timelineId);
+        return out;
+    }
     void setThreadRepliesInLiveTimeline(bool inLive) override
     { m_threadRepliesInLive = inLive; }
     void setUnthreadedReadReceipts(bool on) override
@@ -478,9 +491,10 @@ private:
     quint64 m_eventCounter = 0;
     quint64 m_txnCounter = 0;
 
-    // The single open mock thread timeline (composite id), rebuilt from the
-    // room timeline on open and kept in sync by sendThreadReply.
-    QString m_openThreadTimelineId;
+    // Open mock thread timelines (composite ids), rebuilt from the room
+    // timeline on open and kept in sync by sendThreadReply.
+    QSet<QString> m_openThreadTimelineIds;
+    QStringList m_openRoomViews;
     bool m_eventContextEnabled = false;
     bool m_holdEventContext = false;
     int m_contextRadius = kContextRadius;
@@ -490,7 +504,7 @@ private:
     int m_eventContextOpens = 0;
     int m_eventContextCloses = 0;
     int m_eventContextPaginates = 0;
-    void rebuildOpenThreadTimeline();
+    void rebuildOpenThreadTimelines();
     QString m_openThreadListRoom;
     QHash<QString, bool> m_threadSubscriptions;
     int m_markThreadReadCalls = 0;

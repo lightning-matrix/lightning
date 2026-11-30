@@ -5780,24 +5780,25 @@ pub(crate) fn media_persistence(
     }
 }
 
-fn media_may_be_from_encrypted_room(
+pub(crate) fn media_may_be_from_encrypted_room(
     client: &matrix_sdk::Client,
     timelines: &crate::timeline::TimelineRegistry,
     key: &str,
 ) -> bool {
-    if timelines.media_from_encrypted_room(key) {
-        return true;
+    match timelines.media_privacy(key) {
+        crate::timeline::MediaPrivacy::Private => true,
+        crate::timeline::MediaPrivacy::Public => false,
+        crate::timeline::MediaPrivacy::UnknownRoom(room_id) => {
+            let Ok(room_id) = RoomId::parse(&room_id) else {
+                return true;
+            };
+            client.get_room(&room_id).map_or(true, |room| {
+                let state = room.encryption_state();
+                state.is_encrypted() || state.is_unknown()
+            })
+        }
+        crate::timeline::MediaPrivacy::Unknown => true,
     }
-    let Some(room_id) = timelines.active_room_id() else {
-        return true;
-    };
-    let Ok(room_id) = RoomId::parse(&room_id) else {
-        return true;
-    };
-    client.get_room(&room_id).map_or(true, |room| {
-        let state = room.encryption_state();
-        state.is_encrypted() || state.is_unknown()
-    })
 }
 
 pub(crate) async fn clear_kept_media(
