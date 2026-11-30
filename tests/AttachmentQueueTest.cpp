@@ -1729,6 +1729,37 @@ private Q_SLOTS:
         QCOMPARE(client.fileSends, 1);
     }
 
+    void anAcceptedResultTakesTheTrayRowOverExactlyOnce()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        composer.setRoomId(room);
+        QTemporaryDir dir;
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("a.bin"), QByteArray(24, 'a'))));
+        auto *model = composer.attachments();
+        const QString artifact = model->entries().at(0).artifactPath;
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        const quint64 op = client.lastOpId;
+
+        // The SDK queue has the job; this result is ownership, not delivery.
+        Q_EMIT client.attachmentQueueFinished(
+            op, room, false, QString(), true, QStringLiteral("txn-accepted"));
+        QCOMPARE(model->rowCount(), 0);
+        QVERIFY2(!QFileInfo::exists(artifact),
+                 "the accepted tray row kept its artifact");
+
+        // A duplicate accepted result for the same op adds no row and resends
+        // nothing.
+        Q_EMIT client.attachmentQueueFinished(
+            op, room, true, QString(), true, QStringLiteral("txn-accepted"));
+        QCOMPARE(model->rowCount(), 0);
+        QCOMPARE(client.fileSends, 1);
+    }
+
     void failedEnqueueKeepsRetryableArtifact()
     {
         FakeClient client;
