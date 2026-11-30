@@ -776,14 +776,21 @@ void RustSdkMatrixClient::refreshMediaKeepState()
         state = QStringLiteral("kept");
     else if (opened == QLatin1String("encrypted"))
         state = QStringLiteral("keptExceptEncrypted");
-    else if (opened == QLatin1String("legacy"))
+    else if (opened == QLatin1String("migration_pending") || opened == QLatin1String("legacy"))
         state = QStringLiteral("keptExceptEncryptedPendingUpload");
-    else if (opened == QLatin1String("memory"))
+    else if (opened == QLatin1String("key_mismatch_preserved")
+             || opened == QLatin1String("unreadable_preserved")
+             || opened == QLatin1String("layout_blocked"))
+        state = QStringLiteral("notKeptStore");
+    else if (opened == QLatin1String("memory")
+             || opened == QLatin1String("temporarily_unavailable"))
         state = m_mediaKeyOutcome == QLatin1String("no-saved-account")
             ? QStringLiteral("notKeptNewSignIn")
             : (m_mediaKeyOutcome == QLatin1String("key")
                    ? QStringLiteral("notKeptStore")
                    : QStringLiteral("notKeptKeyring"));
+    else
+        state = QStringLiteral("unavailable");
     setMediaKeepState(state);
 }
 
@@ -3127,6 +3134,7 @@ void RustSdkMatrixClient::logout()
                    << "slug=" << m_signOutIdentity.slug
                    << "device_known=" << !m_signOutDeviceId.isEmpty();
     m_lifecycle.beginSignOut(m_handleGeneration);
+    clearRecentRedactions();
 
     if (m_rustHandle && !m_typingRoom.isEmpty()) {
         const QByteArray room = m_typingRoom.toUtf8();
@@ -5298,7 +5306,8 @@ void RustSdkMatrixClient::handleThreadReset(const QJsonObject &event)
     Q_EMIT paginationStateChanged(timelineId);
 }
 
-void RustSdkMatrixClient::handleThreadDiff(const QJsonObject &event)
+void RustSdkMatrixClient::handleThreadDiff(const QJsonObject &event,
+                                           quint64 accountGeneration)
 {
     const QString roomId = event.value(QStringLiteral("room_id")).toString();
     const QString rootId =
@@ -5316,9 +5325,10 @@ void RustSdkMatrixClient::handleThreadDiff(const QJsonObject &event)
     auto &mirror = m_timelines[timelineId];
     const DiffOutcome outcome =
         matrix::rust_timeline::applyTimelineDiff(mirror, event, timelineId);
-    const auto notificationFacts = qScopeGuard([this, roomId, rootId, outcome] {
-        emitDiffNotificationFacts(roomId, rootId, outcome);
-    });
+    const auto notificationFacts = qScopeGuard(
+        [this, roomId, rootId, outcome, accountGeneration] {
+            emitDiffNotificationFacts(accountGeneration, roomId, rootId, outcome);
+        });
 
     switch (outcome.kind) {
     case DiffOutcome::Appended:
@@ -5932,6 +5942,86 @@ void RustSdkMatrixClient::finishSignOut(const QString &serverResult,
             "then try again.");
         Q_EMIT localSessionCleanupFinished(false, failure);
         Q_EMIT errorOccurred(failure);
+    }
+}
+
+void RustSdkMatrixClient::handleOutboxUpdate(const QJsonObject &event,
+                                             quint64 eventGeneration)
+{
+    if (!m_lifecycle.acceptsActive(eventGeneration))
+        return;
+    const QString action = event.value(QStringLiteral("action")).toString();
+    const quint64 revision = static_cast<quint64>(
+        event.value(QStringLiteral("revision")).toDouble(0));
+    const QString health = event.value(QStringLiteral("health")).toString();
+    QVariantList rows;
+    for (const QJsonValue &value :
+         event.value(QStringLiteral("rows")).toArray()) {
+        const QJsonObject row = value.toObject();
+        QVariantMap parsed;
+        parsed.insert(QStringLiteral("roomId"),
+                      row.value(QStringLiteral("room_id")).toString());
+        parsed.insert(QStringLiteral("transactionId"),
+                      row.value(QStringLiteral("transaction_id")).toString());
+        parsed.insert(QStringLiteral("threadRoot"),
+                      row.value(QStringLiteral("thread_root")).toString());
+        parsed.insert(QStringLiteral("kind"),
+                      row.value(QStringLiteral("kind")).toString());
+        parsed.insert(QStringLiteral("preview"),
+                      row.value(QStringLiteral("preview")).toString());
+        parsed.insert(QStringLiteral("state"),
+                      row.value(QStringLiteral("state")).toString());
+        parsed.insert(QStringLiteral("retryable"),
+                      row.value(QStringLiteral("retryable")).toBool());
+        parsed.insert(QStringLiteral("cancelable"),
+                      row.value(QStringLiteral("cancelable")).toBool());
+        parsed.insert(QStringLiteral("errorCategory"),
+                      row.value(QStringLiteral("error_category")).toString());
+        const QJsonObject attachment =
+            row.value(QStringLiteral("attachment")).toObject();
+        if (!attachment.isEmpty()) {
+            parsed.insert(QStringLiteral("attachment"),
+                          QVariantMap{
+                              { QStringLiteral("mime"),
+                                attachment.value(QStringLiteral("mime"))
+                                    .toString() },
+                              { QStringLiteral("size"),
+                                static_cast<qint64>(
+                                    attachment.value(QStringLiteral("size"))
+                                        .toDouble()) },
+                              { QStringLiteral("filename"),
+                                attachment.value(QStringLiteral("filename"))
+                                    .toString() },
+                          });
+        }
+        const QJsonObject progress =
+            row.value(QStringLiteral("progress")).toObject();
+        if (!progress.isEmpty()) {
+            parsed.insert(QStringLiteral("progress"),
+                          QVariantMap{
+                              { QStringLiteral("current"),
+                                static_cast<qint64>(
+                                    progress.value(QStringLiteral("current"))
+                                        .toDouble()) },
+                              { QStringLiteral("total"),
+                                static_cast<qint64>(
+                                    progress.value(QStringLiteral("total"))
+                                        .toDouble()) },
+                          });
+        }
+        rows.append(parsed);
+    }
+
+    if (action == QLatin1String("snapshot")) {
+        Q_EMIT outboxSnapshot(revision, health, rows);
+        return;
+    }
+    const quint64 opId = static_cast<quint64>(
+        event.value(QStringLiteral("op_id")).toDouble(0));
+    Q_EMIT outboxUpdated(opId, revision, health, rows);
+    if (action == QLatin1String("retry") || action == QLatin1String("cancel")) {
+        Q_EMIT outboxActionResult(
+            opId, event.value(QStringLiteral("category")).toString());
     }
 }
 
@@ -6848,11 +6938,15 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("event_redacted")) {
-        handleEventRedacted(event);
+        handleEventRedacted(event, eventGeneration);
         return;
     }
     if (type == QLatin1String("event_decrypted")) {
         handleEventDecrypted(event);
+        return;
+    }
+    if (type == QLatin1String("outbox_update")) {
+        handleOutboxUpdate(event, eventGeneration);
         return;
     }
 
@@ -6867,14 +6961,14 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
                 static_cast<qint64>(
                     event.value(QStringLiteral("trace_sdk_ms")).toDouble()));
             synctrace::noteBridge(traceId);
-            handleTimelineDiff(event);
+            handleTimelineDiff(event, eventGeneration);
             synctrace::noteModel(traceId);
             QMetaObject::invokeMethod(this, [traceId] {
                 synctrace::noteUi(traceId);
             }, Qt::QueuedConnection);
             return;
         }
-        handleTimelineDiff(event);
+        handleTimelineDiff(event, eventGeneration);
         return;
     }
     if (type == QLatin1String("timeline_pagination")) {
@@ -6886,7 +6980,7 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("thread_diff")) {
-        handleThreadDiff(event);
+        handleThreadDiff(event, eventGeneration);
         return;
     }
     if (type == QLatin1String("thread_pagination")) {
@@ -7797,7 +7891,38 @@ void RustSdkMatrixClient::handleEventDecrypted(const QJsonObject &event)
     emitDecryptedOnce(roomId, decrypted);
 }
 
-void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event)
+bool RustSdkMatrixClient::emitRedactionSignal(quint64 accountGeneration,
+                                             const QString &roomId,
+                                             const QString &eventId)
+{
+    // A sign-out must not deliver a deletion to whichever account comes next.
+    if (!m_lifecycle.acceptsActive(accountGeneration))
+        return false;
+    if (m_redactionGeneration != accountGeneration) {
+        m_redactionGeneration = accountGeneration;
+        m_recentRedactions.clear();
+        m_recentRedactionsOrder.clear();
+    }
+    const QString key = QString::number(accountGeneration) + QChar(0x1f)
+        + roomId + QChar(0x1f) + eventId;
+    if (m_recentRedactions.contains(key))
+        return false;
+    m_recentRedactions.insert(key);
+    m_recentRedactionsOrder.append(key);
+    while (m_recentRedactionsOrder.size() > kMaxRecentRedactions)
+        m_recentRedactions.remove(m_recentRedactionsOrder.takeFirst());
+    return true;
+}
+
+void RustSdkMatrixClient::clearRecentRedactions()
+{
+    m_redactionGeneration = 0;
+    m_recentRedactions.clear();
+    m_recentRedactionsOrder.clear();
+}
+
+void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event,
+                                             quint64 accountGeneration)
 {
     const QString roomId = event.value(QStringLiteral("room_id")).toString();
     const QString redacts = event.value(QStringLiteral("redacts")).toString();
@@ -7832,11 +7957,12 @@ void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event)
         if (!found)
             m_timelines.remove(roomId);
     }
-    Q_EMIT eventRedacted(roomId, redacts);
+    if (emitRedactionSignal(accountGeneration, roomId, redacts))
+        Q_EMIT eventRedacted(roomId, redacts);
 }
 
 void RustSdkMatrixClient::emitDiffNotificationFacts(
-    const QString &roomId, const QString &threadRootId,
+    quint64 accountGeneration, const QString &roomId, const QString &threadRootId,
     const matrix::rust_timeline::DiffOutcome &outcome)
 {
     using matrix::rust_timeline::DiffOutcome;
@@ -7874,8 +8000,10 @@ void RustSdkMatrixClient::emitDiffNotificationFacts(
                           << "index=" << outcome.index;
         }
         if (outcome.becameRedacted) {
-            m_undecryptableSeen.take(outcome.items.first().eventId);
-            Q_EMIT eventRedacted(roomId, outcome.items.first().eventId);
+            const QString eventId = outcome.items.first().eventId;
+            m_undecryptableSeen.take(eventId);
+            if (emitRedactionSignal(accountGeneration, roomId, eventId))
+                Q_EMIT eventRedacted(roomId, eventId);
         } else if (outcome.becameDecrypted) {
             emitDecryptedOnce(roomId, forConsumers(outcome.items.first()));
         }
@@ -8018,7 +8146,8 @@ void RustSdkMatrixClient::reportStaleTimelineDiffs()
     m_staleDiffGeneration = 0;
 }
 
-void RustSdkMatrixClient::handleTimelineDiff(const QJsonObject &event)
+void RustSdkMatrixClient::handleTimelineDiff(const QJsonObject &event,
+                                             quint64 accountGeneration)
 {
     const QString diffOp = event.value(QStringLiteral("op")).toString();
     stalltrace::Scope stallScope(diffOp == QLatin1String("set")
@@ -8064,9 +8193,10 @@ void RustSdkMatrixClient::handleTimelineDiff(const QJsonObject &event)
     auto &mirror = m_timelines[roomId];
     const DiffOutcome outcome =
         matrix::rust_timeline::applyTimelineDiff(mirror, event, roomId);
-    const auto notificationFacts = qScopeGuard([this, roomId, outcome] {
-        emitDiffNotificationFacts(roomId, QString(), outcome);
-    });
+    const auto notificationFacts = qScopeGuard(
+        [this, roomId, outcome, accountGeneration] {
+            emitDiffNotificationFacts(accountGeneration, roomId, QString(), outcome);
+        });
 
     if (canBatchInsertion
         && (outcome.kind == DiffOutcome::Prepended
@@ -9303,6 +9433,58 @@ void RustSdkMatrixClient::requestActivitySeedPage(const QString &from, int limit
         token.constData()));
     if (!result.isEmpty())
         Q_EMIT activitySeedPageFailed(result.left(48));
+}
+
+quint64 RustSdkMatrixClient::requestOutboxSnapshot()
+{
+    if (!m_loggedIn || !m_rustHandle)
+        return 0;
+    const quint64 opId = nextOpId();
+    const QString result = takeRustString(
+        mx_rust_outbox_snapshot(m_rustHandle, opId));
+    if (!result.isEmpty()) {
+        qCWarning(lcRust) << "outbox snapshot rejected";
+        return 0;
+    }
+    return opId;
+}
+
+quint64 RustSdkMatrixClient::retryOutboxItem(const QString &roomId,
+                                             const QString &transactionId)
+{
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()
+        || transactionId.isEmpty()) {
+        return 0;
+    }
+    const quint64 opId = nextOpId();
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray txn = transactionId.toUtf8();
+    const QString result = takeRustString(mx_rust_outbox_retry(
+        m_rustHandle, room.constData(), txn.constData(), opId));
+    if (!result.isEmpty()) {
+        qCWarning(lcRust) << "outbox retry rejected";
+        return 0;
+    }
+    return opId;
+}
+
+quint64 RustSdkMatrixClient::cancelOutboxItem(const QString &roomId,
+                                              const QString &transactionId)
+{
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()
+        || transactionId.isEmpty()) {
+        return 0;
+    }
+    const quint64 opId = nextOpId();
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray txn = transactionId.toUtf8();
+    const QString result = takeRustString(mx_rust_outbox_cancel(
+        m_rustHandle, room.constData(), txn.constData(), opId));
+    if (!result.isEmpty()) {
+        qCWarning(lcRust) << "outbox cancel rejected";
+        return 0;
+    }
+    return opId;
 }
 
 void RustSdkMatrixClient::requestEditHistory(const QString &roomId,
@@ -13150,7 +13332,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             static_cast<qint64>(
                 event.value(QStringLiteral("files")).toDouble()),
             static_cast<qint64>(
-                event.value(QStringLiteral("bytes")).toDouble()));
+                event.value(QStringLiteral("bytes")).toDouble()),
+            event.value(QStringLiteral("outcome")).toString());
         return true;
     }
     if (type == QLatin1String("search_index_stats")) {
@@ -14260,7 +14443,9 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         Q_EMIT attachmentQueueFinished(
             opId(), event.value(QStringLiteral("room_id")).toString(),
             event.value(QStringLiteral("ok")).toBool(),
-            event.value(QStringLiteral("category")).toString());
+            event.value(QStringLiteral("category")).toString(),
+            event.value(QStringLiteral("accepted")).toBool(),
+            event.value(QStringLiteral("transaction_id")).toString());
         return true;
     }
 

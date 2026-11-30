@@ -140,6 +140,7 @@
 
 namespace lightning {
 class MouseNavigationFilter;
+class ResourcePolicy;
 }
 
 class MatrixClient;
@@ -347,6 +348,7 @@ class AppController : public QObject
     Q_PROPERTY(QObject* accountPrefs READ accountPrefs CONSTANT)
     Q_PROPERTY(QObject* scheduledSends READ scheduledSends CONSTANT)
     Q_PROPERTY(QObject* activity READ activity CONSTANT)
+    Q_PROPERTY(QObject* outbox READ outbox CONSTANT)
     Q_PROPERTY(QObject* mediaHistory READ mediaHistory CONSTANT)
     Q_PROPERTY(CryptoBootstrapModel* cryptoBootstrap READ cryptoBootstrap CONSTANT)
     Q_PROPERTY(QVariantList sessionDevices READ sessionDevices NOTIFY sessionDevicesChanged)
@@ -607,6 +609,7 @@ public:
     QObject *accountPrefs() const;
     QObject *scheduledSends() const;
     QObject *activity() const;
+    QObject *outbox() const;
     QObject *mediaHistory() const;
     CryptoBootstrapModel *cryptoBootstrap() const
     { return m_cryptoBootstrap.get(); }
@@ -615,7 +618,7 @@ public:
     bool sessionDevicesLoading() const { return m_sessionDevicesLoading; }
     bool sessionDevicesFailed() const { return m_sessionDevicesFailed; }
     Q_INVOKABLE void refreshSessionDevices();
-    Q_INVOKABLE bool clearStoredMedia();
+    Q_INVOKABLE quint64 clearStoredMedia();
     Q_INVOKABLE void renameSessionDevice(const QString &deviceId,
                                          const QString &name);
     QString sessionDeviceRenameError() const { return m_sessionDeviceRenameError; }
@@ -1001,7 +1004,8 @@ public:
 Q_SIGNALS:
     void idleLiveHistoryTrimmed();
     void trayShowRequested();
-    void storedMediaCleared(bool ok, qint64 files, qint64 bytes);
+    void storedMediaCleared(quint64 opId, bool ok, qint64 files, qint64 bytes,
+                            const QString &outcome);
     void mediaKeepStateChanged();
 
     void voiceOwnerChanged();
@@ -1366,11 +1370,17 @@ private:
     std::unique_ptr<class AccountPrefsController> m_accountPrefs;
     std::unique_ptr<class ScheduledSendController> m_scheduledSends;
     std::unique_ptr<class ActivityModel> m_activity;
+    std::unique_ptr<class OutboxModel> m_outbox;
     std::unique_ptr<class MediaHistoryModel> m_mediaHistory;
     bool m_activitySeeded = false;
     QTimer m_activitySeedRetryTimer;
     int m_activitySeedAttempts = 0;
     QHash<quint64, QString> m_pendingDateJumps;
+    struct MediaClearRequest {
+        QString accountUserId;
+        QString sessionDeviceId;
+    };
+    QHash<quint64, MediaClearRequest> m_mediaClearRequests;
     QTimer m_searchIndexTimer;
     // Each row of the open room stays a live delegate (~0.5 MB) until the room
     // closes, so a room left open at the live edge grows with every message.
@@ -1379,6 +1389,7 @@ private:
     // Published by TimelinePane: state a timeline reset would destroy.
     bool m_idleTrimBlocked = false;
     bool m_timelineWindowActive = true;
+    std::unique_ptr<lightning::ResourcePolicy> m_resourcePolicy;
     void armIdleLiveTrim();
     void onIdleLiveTrimTimeout();
     std::unique_ptr<CryptoBootstrapModel> m_cryptoBootstrap;

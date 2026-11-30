@@ -736,7 +736,9 @@ quint64 MockMatrixClient::appendThreadAttachment(const QString &roomId,
         emitThreadList(roomId);
 
     QTimer::singleShot(50, this, [this, opId, roomId] {
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
@@ -824,7 +826,9 @@ quint64 MockMatrixClient::appendRoomAttachment(const QString &roomId,
     Q_EMIT eventAppended(roomId, ev);
     ackAfter(150, roomId, ev.eventId);
     QTimer::singleShot(50, this, [this, opId, roomId] {
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
@@ -889,7 +893,9 @@ quint64 MockMatrixClient::prepareScheduledMedia(
     }).toJson(QJsonDocument::Compact));
     QTimer::singleShot(50, this, [this, opId, roomId, content] {
         Q_EMIT scheduledMediaPrepared(opId, roomId, true, false, content);
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
@@ -3403,6 +3409,92 @@ quint64 MockMatrixClient::sweepSearchIndex()
     return op;
 }
 
+void MockMatrixClient::setOutboxRowsForTest(const QVariantList &rows,
+                                            const QString &health)
+{
+    m_outboxRows = rows;
+    m_outboxHealth = health;
+}
+
+void MockMatrixClient::setOutboxHealthForTest(const QString &health)
+{
+    m_outboxHealth = health;
+}
+
+void MockMatrixClient::setOutboxRetryCategoryForTest(const QString &category)
+{
+    m_outboxRetryCategory = category;
+}
+
+void MockMatrixClient::setOutboxCancelCategoryForTest(const QString &category)
+{
+    m_outboxCancelCategory = category;
+}
+
+quint64 MockMatrixClient::requestOutboxSnapshot()
+{
+    ++m_outboxSnapshotRequests;
+    const quint64 op = ++m_opCounter;
+    const quint64 revision = ++m_outboxRevision;
+    const QVariantList rows = m_outboxRows;
+    const QString health = m_outboxHealth;
+    QTimer::singleShot(0, this, [this, revision, health, rows] {
+        Q_EMIT outboxSnapshot(revision, health, rows);
+    });
+    return op;
+}
+
+quint64 MockMatrixClient::retryOutboxItem(const QString &roomId,
+                                          const QString &transactionId)
+{
+    const quint64 op = ++m_opCounter;
+    m_outboxRetries.append({ roomId, transactionId });
+    const quint64 revision = ++m_outboxRevision;
+    const QVariantList rows = m_outboxRows;
+    const QString health = m_outboxHealth;
+    const QString category = m_outboxRetryCategory;
+    QTimer::singleShot(0, this, [this, op, revision, health, rows, category] {
+        Q_EMIT outboxUpdated(op, revision, health, rows);
+        Q_EMIT outboxActionResult(op, category);
+    });
+    return op;
+}
+
+quint64 MockMatrixClient::cancelOutboxItem(const QString &roomId,
+                                           const QString &transactionId)
+{
+    const quint64 op = ++m_opCounter;
+    m_outboxCancels.append({ roomId, transactionId });
+    const QString category = m_outboxCancelCategory;
+    QVariantList kept;
+    for (const QVariant &value : std::as_const(m_outboxRows)) {
+        QVariantMap row = value.toMap();
+        if (row.value(QStringLiteral("roomId")).toString() == roomId
+            && row.value(QStringLiteral("transactionId")).toString()
+                == transactionId) {
+            if (category == QLatin1String("removed"))
+                continue;
+            row.insert(QStringLiteral("state"),
+                       category == QLatin1String("too_late")
+                           ? QStringLiteral("sent")
+                           : QStringLiteral("unknown"));
+            row.insert(QStringLiteral("retryable"), false);
+            row.insert(QStringLiteral("cancelable"), false);
+            row.insert(QStringLiteral("errorCategory"), QString());
+        }
+        kept.append(row);
+    }
+    m_outboxRows = kept;
+    const quint64 revision = ++m_outboxRevision;
+    const QVariantList rows = m_outboxRows;
+    const QString health = m_outboxHealth;
+    QTimer::singleShot(0, this, [this, op, revision, health, rows, category] {
+        Q_EMIT outboxUpdated(op, revision, health, rows);
+        Q_EMIT outboxActionResult(op, category);
+    });
+    return op;
+}
+
 quint64 MockMatrixClient::deepenSearchIndex(const QString &roomId)
 {
     if (roomId.isEmpty())
@@ -3530,7 +3622,12 @@ quint64 MockMatrixClient::clearStoredMedia()
 {
     ++mediaClears;
     const quint64 op = m_aboutOp++;
-    QTimer::singleShot(0, this, [this, op] { Q_EMIT storedMediaCleared(op, true, 0, 0); });
+    mediaClearOp = op;
+    if (!deferMediaClear) {
+        QTimer::singleShot(0, this, [this, op] {
+            Q_EMIT storedMediaCleared(op, true, 0, 0, QStringLiteral("cleaned"));
+        });
+    }
     return op;
 }
 

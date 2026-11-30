@@ -10,28 +10,60 @@ pub(crate) const CACHE_DIR: &str = "cache";
 /// event_cache_store.rs `DATABASE_NAME`), the same in both places.
 pub(crate) const EVENT_CACHE_DB: &str = "matrix-sdk-event-cache.sqlite3";
 const SQLITE_SIDECARS: [&str; 3] = ["-wal", "-shm", "-journal"];
-const MOVED_DIRS: [&str; 2] = [crate::mediastore::DIR_NAME, crate::mediafiles::DIR_NAME];
+const MOVED_DIRS: [&str; 1] = [crate::mediafiles::DIR_NAME];
 const LAYOUT_FILE: &str = "lightning-store-layout";
 const LAYOUT_SPLIT: &str = "split-cache-v1";
+const LAYOUT_DURABLE: &str = "durable-media-v2";
 const CACHEDIR_TAG: &str = "CACHEDIR.TAG";
 const CACHEDIR_TAG_BODY: &str = "Signature: 8a477f597d28d172789f06886806bc55\n\
 # This file is a cache directory tag created by Lightning.\n\
 # Everything here is fetched again from the homeserver when needed.\n\
 # For information about cache directory tags see https://bford.info/cachedir/\n";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    Absent,
+    SplitV1,
+    DurableV2,
+    Unknown,
+}
+
+fn recorded_layout(store: &Path) -> Layout {
+    match fs::read_to_string(store.join(LAYOUT_FILE)) {
+        Ok(text) if text == LAYOUT_DURABLE => Layout::DurableV2,
+        Ok(text) if text == LAYOUT_SPLIT => Layout::SplitV1,
+        Ok(_) => Layout::Unknown,
+        Err(_) => Layout::Absent,
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn recorded_durable(store: &Path) -> bool {
+    recorded_layout(store) == Layout::DurableV2
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Placement {
     pub event_cache: PathBuf,
     pub media_store: PathBuf,
     pub kept_files: PathBuf,
+    pub media_blocked: bool,
 }
 
 impl Placement {
     pub(crate) fn name(&self, store: &Path) -> &'static str {
+        if self.media_blocked {
+            return "blocked";
+        }
         let cache = store.join(CACHE_DIR);
         let all = [&self.event_cache, &self.media_store, &self.kept_files];
-        if all.iter().all(|dir| **dir == cache) {
+        if self.media_store.as_path() == store
+            && self.event_cache == cache
+            && self.kept_files == cache
+        {
             "split"
+        } else if all.iter().all(|dir| **dir == cache) {
+            "cache-split"
         } else if all.iter().all(|dir| *dir == store) {
             "legacy"
         } else {
@@ -79,17 +111,28 @@ fn cache_dir_usable(store: &Path) -> bool {
 
 pub(crate) fn resolve(store: &Path) -> Placement {
     let usable = cache_dir_usable(store);
+    let cache = store.join(CACHE_DIR);
     let pick = |name: &str| {
         if present(&store.join(name)) || !usable {
             store.to_path_buf()
         } else {
-            store.join(CACHE_DIR)
+            cache.clone()
         }
+    };
+    let root_media = present(&store.join(crate::mediastore::DIR_NAME));
+    let cache_media = usable && present(&cache.join(crate::mediastore::DIR_NAME));
+    let (media_store, media_blocked) = if root_media && cache_media {
+        (store.to_path_buf(), recorded_layout(store) != Layout::DurableV2)
+    } else if root_media || !cache_media {
+        (store.to_path_buf(), false)
+    } else {
+        (cache.clone(), false)
     };
     Placement {
         event_cache: pick(EVENT_CACHE_DB),
-        media_store: pick(crate::mediastore::DIR_NAME),
+        media_store,
         kept_files: pick(crate::mediafiles::DIR_NAME),
+        media_blocked,
     }
 }
 
@@ -226,13 +269,14 @@ fn settle_database(db: &Path) -> io::Result<Settled> {
 pub(crate) enum Step {
     CacheDir,
     EventCache,
+    MediaOutOfCache,
     Dir(usize),
     Record,
 }
 
 #[cfg(test)]
 pub(crate) fn steps() -> Vec<Step> {
-    let mut all = vec![Step::CacheDir, Step::EventCache];
+    let mut all = vec![Step::CacheDir, Step::EventCache, Step::MediaOutOfCache];
     all.extend((0..MOVED_DIRS.len()).map(Step::Dir));
     all.push(Step::Record);
     all
@@ -270,6 +314,40 @@ fn migrate_event_cache(store: &Path, cache: &Path) -> io::Result<bool> {
     Ok(moved)
 }
 
+fn migrate_media_out_of_cache(
+    store: &Path,
+    cache: &Path,
+    rename_failure: bool,
+) -> io::Result<bool> {
+    let from = cache.join(crate::mediastore::DIR_NAME);
+    match fs::symlink_metadata(&from) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(err),
+        Ok(meta) if !meta.is_dir() => {
+            return Err(io::Error::other("the cached media store is not a directory"))
+        }
+        Ok(_) => {}
+    }
+    let to = store.join(crate::mediastore::DIR_NAME);
+    if present(&to) {
+        return if recorded_layout(store) == Layout::DurableV2 {
+            Ok(false)
+        } else {
+            Err(io::Error::other(
+                "both media store locations exist without a durable-layout marker",
+            ))
+        };
+    }
+    if rename_failure {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "injected media-store rename failure",
+        ));
+    }
+    fs::rename(&from, &to)?;
+    Ok(true)
+}
+
 fn migrate_dir(store: &Path, cache: &Path, name: &str) -> io::Result<bool> {
     let from = store.join(name);
     match fs::symlink_metadata(&from) {
@@ -289,12 +367,28 @@ fn migrate_dir(store: &Path, cache: &Path, name: &str) -> io::Result<bool> {
 }
 
 pub(crate) fn migrate(store: &Path) -> io::Result<usize> {
-    migrate_with(store, &mut |_| true)
+    migrate_injected(store, &mut |_| true, false)
 }
 
 pub(crate) fn migrate_with(
     store: &Path,
     proceed: &mut dyn FnMut(Step) -> bool,
+) -> io::Result<usize> {
+    migrate_injected(store, proceed, false)
+}
+
+#[cfg(test)]
+pub(crate) fn migrate_with_failed_media_rename(
+    store: &Path,
+    proceed: &mut dyn FnMut(Step) -> bool,
+) -> io::Result<usize> {
+    migrate_injected(store, proceed, true)
+}
+
+fn migrate_injected(
+    store: &Path,
+    proceed: &mut dyn FnMut(Step) -> bool,
+    media_rename_failure: bool,
 ) -> io::Result<usize> {
     let stopped = || io::Error::new(io::ErrorKind::Interrupted, "stopped");
     let cache = store.join(CACHE_DIR);
@@ -316,6 +410,16 @@ pub(crate) fn migrate_with(
         Ok(true) => moved += 1,
         Ok(false) => {}
         Err(err) => first_error = Some(err),
+    }
+    if !proceed(Step::MediaOutOfCache) {
+        return Err(stopped());
+    }
+    match migrate_media_out_of_cache(store, &cache, media_rename_failure) {
+        Ok(true) => moved += 1,
+        Ok(false) => {}
+        Err(err) => {
+            first_error.get_or_insert(err);
+        }
     }
     for (index, name) in MOVED_DIRS.iter().enumerate() {
         if !proceed(Step::Dir(index)) {
@@ -339,13 +443,8 @@ pub(crate) fn migrate_with(
     if !proceed(Step::Record) {
         return Err(stopped());
     }
-    write_atomically(&store.join(LAYOUT_FILE), LAYOUT_SPLIT)?;
+    write_atomically(&store.join(LAYOUT_FILE), LAYOUT_DURABLE)?;
     Ok(moved)
-}
-
-#[cfg(test)]
-pub(crate) fn recorded_split(store: &Path) -> bool {
-    fs::read_to_string(store.join(LAYOUT_FILE)).is_ok_and(|text| text == LAYOUT_SPLIT)
 }
 
 pub(crate) fn prepare(store: &Path, may_change: bool) -> Placement {
@@ -358,11 +457,11 @@ pub(crate) fn prepare(store: &Path, may_change: bool) -> Placement {
     match migrated {
         Some(Ok(0)) | None => {}
         Some(Ok(moved)) => eprintln!(
-            "lightning: store layout: moved {moved} cache(s) into the cache directory"
+            "lightning: store layout: moved {moved} store(s) into their current layout"
         ),
         Some(Err(err)) => eprintln!(
-            "lightning: store layout: a cache could not be moved out of the store \
-             ({:?}); each is used where it is (layout {}) and moved at a later start",
+            "lightning: store layout: a store could not be moved into its place \
+             ({:?}); each is used where it is (layout {}) and retried at a later start",
             err.kind(),
             placement.name(store)
         ),
@@ -383,6 +482,7 @@ mod tests {
     use matrix_sdk::ruma::OwnedMxcUri;
     use matrix_sdk::{SqliteEventCacheStore, SqliteMediaStore, SqliteStoreConfig};
     use matrix_sdk_base::media::store::{IgnoreMediaRetentionPolicy, MediaStore};
+    use sha2::{Digest, Sha256};
 
     struct Store(PathBuf);
 
@@ -404,8 +504,18 @@ mod tests {
         fn split(&self) -> Placement {
             Placement {
                 event_cache: self.cache(),
+                media_store: self.0.clone(),
+                kept_files: self.cache(),
+                media_blocked: false,
+            }
+        }
+
+        fn cache_split(&self) -> Placement {
+            Placement {
+                event_cache: self.cache(),
                 media_store: self.cache(),
                 kept_files: self.cache(),
+                media_blocked: false,
             }
         }
 
@@ -414,6 +524,7 @@ mod tests {
                 event_cache: self.0.clone(),
                 media_store: self.0.clone(),
                 kept_files: self.0.clone(),
+                media_blocked: false,
             }
         }
     }
@@ -428,6 +539,8 @@ mod tests {
     const MEDIA_FILE: &str = "0123abcd.media";
     const MEDIA_FILE_BYTES: &[u8] = b"kept media file bytes";
     const URI: &str = "mxc://example.org/CacheLayoutMedia";
+    const PIN_URI: &str = "mxc://example.org/CacheLayoutPinned";
+    const PIN_BYTES: &[u8] = b"pinned media bytes";
 
     fn durable_bytes(store: &Path) -> BTreeMap<String, Vec<u8>> {
         let mut all = BTreeMap::new();
@@ -442,6 +555,16 @@ mod tests {
             }
         }
         all
+    }
+
+    fn durable_digest(store: &Path) -> String {
+        let mut hasher = Sha256::new();
+        for (name, bytes) in durable_bytes(store) {
+            hasher.update(name.as_bytes());
+            hasher.update([0u8]);
+            hasher.update(bytes);
+        }
+        hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
     fn sqlite_with_row(path: &Path, table: &str, value: &str) {
@@ -493,32 +616,87 @@ mod tests {
         conn.query_row("SELECT v FROM lightning_marker", [], |row| row.get(0)).ok()
     }
 
-    fn request() -> MediaRequestParameters {
+    fn request(uri: &str) -> MediaRequestParameters {
         MediaRequestParameters {
-            source: MediaSource::Plain(OwnedMxcUri::from(URI)),
+            source: MediaSource::Plain(OwnedMxcUri::from(uri)),
             format: MediaFormat::File,
         }
     }
 
-    async fn media_fixture(parent: &Path) {
-        let dir = parent.join(crate::mediastore::DIR_NAME);
+    async fn media_store_dir(dir: &Path) {
         let media =
-            SqliteMediaStore::open_with_config(&SqliteStoreConfig::new(&dir)).await.unwrap();
+            SqliteMediaStore::open_with_config(&SqliteStoreConfig::new(dir)).await.unwrap();
         media
-            .add_media_content(&request(), b"media bytes".to_vec(), IgnoreMediaRetentionPolicy::No)
+            .add_media_content(
+                &request(URI),
+                b"media bytes".to_vec(),
+                IgnoreMediaRetentionPolicy::No,
+            )
+            .await
+            .unwrap();
+        media
+            .add_media_content(
+                &request(PIN_URI),
+                PIN_BYTES.to_vec(),
+                IgnoreMediaRetentionPolicy::Yes,
+            )
             .await
             .unwrap();
         media.close().await.unwrap();
         fs::write(dir.join("lightning-key-id"), b"0011").unwrap();
+    }
+
+    async fn media_fixture(parent: &Path) {
+        media_store_dir(&parent.join(crate::mediastore::DIR_NAME)).await;
         let files = parent.join(crate::mediafiles::DIR_NAME);
         fs::create_dir_all(&files).unwrap();
         fs::write(files.join(MEDIA_FILE), MEDIA_FILE_BYTES).unwrap();
+    }
+
+    async fn assert_media_bytes(dir: &Path) {
+        let media =
+            SqliteMediaStore::open_with_config(&SqliteStoreConfig::new(dir)).await.unwrap();
+        assert_eq!(
+            media.get_media_content(&request(URI)).await.unwrap().as_deref(),
+            Some(&b"media bytes"[..]),
+            "an unpinned media item did not survive the move"
+        );
+        assert_eq!(
+            media.get_media_content(&request(PIN_URI)).await.unwrap().as_deref(),
+            Some(PIN_BYTES),
+            "a pinned media item did not survive the move"
+        );
+        media.close().await.unwrap();
     }
 
     async fn legacy_install(store: &Path) {
         durable_fixture(store);
         crashed_event_cache(store).await;
         media_fixture(store).await;
+    }
+
+    async fn v1_install(store: &Path) {
+        legacy_install(store).await;
+        let cache = store.join(CACHE_DIR);
+        fs::create_dir_all(&cache).unwrap();
+        assert_eq!(settle_database(&store.join(EVENT_CACHE_DB)).unwrap(), Settled::Ready);
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let from = sidecar(&store.join(EVENT_CACHE_DB), suffix);
+            if present(&from) {
+                fs::rename(&from, sidecar(&cache.join(EVENT_CACHE_DB), suffix)).unwrap();
+            }
+        }
+        fs::rename(
+            store.join(crate::mediafiles::DIR_NAME),
+            cache.join(crate::mediafiles::DIR_NAME),
+        )
+        .unwrap();
+        fs::rename(
+            store.join(crate::mediastore::DIR_NAME),
+            cache.join(crate::mediastore::DIR_NAME),
+        )
+        .unwrap();
+        fs::write(store.join(LAYOUT_FILE), LAYOUT_SPLIT).unwrap();
     }
 
     fn assert_split_with_everything(store: &Store) {
@@ -537,11 +715,14 @@ mod tests {
             MEDIA_FILE_BYTES
         );
         assert_eq!(
-            fs::read(store.cache().join(crate::mediastore::DIR_NAME).join("lightning-key-id"))
-                .unwrap(),
+            fs::read(store.0.join(crate::mediastore::DIR_NAME).join("lightning-key-id")).unwrap(),
             b"0011"
         );
-        assert!(recorded_split(&store.0));
+        assert!(
+            !store.cache().join(crate::mediastore::DIR_NAME).exists(),
+            "the media store is still inside cache/"
+        );
+        assert!(recorded_durable(&store.0));
         assert!(present(&store.cache().join(CACHEDIR_TAG)));
     }
 
@@ -563,7 +744,7 @@ mod tests {
         assert!(!store.cache().join("matrix-sdk-crypto.sqlite3").exists());
         assert!(!store.cache().join("matrix-sdk-state.sqlite3").exists());
         assert_eq!(fs::read_to_string(store.cache().join(CACHEDIR_TAG)).unwrap(), CACHEDIR_TAG_BODY);
-        assert!(recorded_split(&store.0));
+        assert!(recorded_durable(&store.0));
         assert_eq!(kept_files_dir(&store.0), Some(store.cache().join(crate::mediafiles::DIR_NAME)));
         drop(config);
     }
@@ -606,6 +787,8 @@ mod tests {
         assert_eq!(placement_of(&store.0), store.split());
         assert!(!store.0.join(EVENT_CACHE_DB).exists());
         assert!(!store.0.join(crate::mediafiles::DIR_NAME).exists());
+        assert!(store.0.join(crate::mediastore::DIR_NAME).is_dir());
+        assert!(!store.cache().join(crate::mediastore::DIR_NAME).exists());
         drop(config);
         assert_eq!(
             event_marker_in(&store.cache().join(EVENT_CACHE_DB)).as_deref(),
@@ -651,7 +834,7 @@ mod tests {
             }
             let expected = match stop_at {
                 Step::CacheDir | Step::EventCache => "legacy",
-                Step::Dir(_) => "mixed",
+                Step::MediaOutOfCache | Step::Dir(_) => "mixed",
                 Step::Record => "split",
             };
             assert_eq!(half.name(&store.0), expected, "{stop_at:?}");
@@ -674,7 +857,7 @@ mod tests {
         let unguarded = prepare(&store.0, false);
         assert_eq!(unguarded.event_cache, store.0, "the stale copy in cache/ was preferred");
         assert_eq!(unguarded.kept_files, store.0);
-        assert_eq!(unguarded.media_store, store.cache());
+        assert_eq!(unguarded.media_store, store.0);
 
         assert_eq!(prepare(&store.0, true), store.split());
         assert_eq!(event_marker_in(&store.cache().join(EVENT_CACHE_DB)).as_deref(), Some("newer"));
@@ -737,9 +920,9 @@ mod tests {
             .unwrap();
         let placement = prepare(&store.0, true);
         assert_eq!(placement.event_cache, store.0);
-        assert_eq!(placement.media_store, store.cache());
+        assert_eq!(placement.media_store, store.0);
         assert_eq!(placement.kept_files, store.cache());
-        assert!(!recorded_split(&store.0));
+        assert!(!recorded_durable(&store.0));
         drop(writer);
     }
 
@@ -774,5 +957,203 @@ mod tests {
         assert_eq!(store.cache().parent(), Some(store.0.as_path()));
         fs::remove_dir_all(&store.0).unwrap();
         assert!(!store.cache().exists());
+    }
+
+    mod rel_s03 {
+        use super::*;
+
+        fn dir_bytes(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+            let mut all = BTreeMap::new();
+            for entry in fs::read_dir(dir).unwrap().flatten() {
+                if entry.file_type().unwrap().is_file() {
+                    all.insert(
+                        entry.file_name().to_string_lossy().into_owned(),
+                        fs::read(entry.path()).unwrap(),
+                    );
+                }
+            }
+            all
+        }
+
+        fn media_locations(store: &Path) -> (PathBuf, PathBuf) {
+            (
+                store.join(crate::mediastore::DIR_NAME),
+                store.join(CACHE_DIR).join(crate::mediastore::DIR_NAME),
+            )
+        }
+
+        #[test]
+        fn media_store_lives_outside_disposable_cache() {
+            let store = Store::new("rel-s03-media-placement");
+            let placement = prepare(&store.0, true);
+            let cache = store.cache();
+            let media = placement.media_store.join(crate::mediastore::DIR_NAME);
+            assert_eq!(placement.media_store, store.0);
+            assert!(
+                !media.starts_with(&cache),
+                "the media store is inside the account's cache directory: {}",
+                media.display()
+            );
+            assert!(media.starts_with(&store.0));
+            assert_eq!(placement.kept_files, cache);
+            let tag = fs::read_to_string(cache.join(CACHEDIR_TAG))
+                .expect("the cache directory has no CACHEDIR.TAG");
+            assert!(
+                tag.starts_with("Signature: 8a477f597d28d172789f06886806bc55"),
+                "the cache directory is not tagged disposable: {tag}"
+            );
+            assert_eq!(recorded_layout(&store.0), Layout::DurableV2);
+        }
+
+        #[tokio::test]
+        async fn already_migrated_install_moves_media_back_out_of_cache() {
+            let store = Store::new("rel-s03-reverse");
+            v1_install(&store.0).await;
+            let cache = store.cache();
+            let (root, cached) = media_locations(&store.0);
+            assert!(!root.exists());
+            assert!(cached.is_dir());
+            assert_eq!(resolve(&store.0), store.cache_split());
+            assert_eq!(recorded_layout(&store.0), Layout::SplitV1);
+            let durable = durable_bytes(&store.0);
+
+            assert_eq!(prepare(&store.0, true), store.split());
+            assert!(!cached.exists(), "the cache copy was left behind");
+            assert!(root.is_dir());
+            assert_eq!(recorded_layout(&store.0), Layout::DurableV2);
+            assert_media_bytes(&root).await;
+            assert_eq!(durable_bytes(&store.0), durable, "a durable store changed");
+            assert!(cache.join(EVENT_CACHE_DB).is_file());
+            assert!(cache.join(crate::mediafiles::DIR_NAME).is_dir());
+            assert_eq!(prepare(&store.0, true), store.split());
+        }
+
+        #[tokio::test]
+        async fn crash_at_each_media_move_step_is_recoverable() {
+            let all = steps();
+            assert_eq!(all.len(), 5);
+            for v1 in [false, true] {
+                for (index, stop_at) in all.iter().copied().enumerate() {
+                    let store = Store::new(&format!(
+                        "rel-s03-crash-{index}-{}",
+                        if v1 { "v1" } else { "legacy" }
+                    ));
+                    if v1 {
+                        v1_install(&store.0).await;
+                    } else {
+                        legacy_install(&store.0).await;
+                    }
+                    let durable = durable_digest(&store.0);
+                    let result = migrate_with(&store.0, &mut |step| step != stop_at);
+                    assert_eq!(
+                        result.map_err(|err| err.kind()),
+                        Err(io::ErrorKind::Interrupted),
+                        "{stop_at:?} v1={v1}"
+                    );
+                    let half = prepare(&store.0, false);
+                    assert!(!half.media_blocked, "{stop_at:?} v1={v1}");
+                    let (root, cached) = media_locations(&store.0);
+                    assert!(
+                        root.is_dir() ^ cached.is_dir(),
+                        "{stop_at:?} v1={v1}: not exactly one media store"
+                    );
+                    let chosen = if root.is_dir() { &root } else { &cached };
+                    assert_eq!(
+                        half.media_store.join(crate::mediastore::DIR_NAME).as_path(),
+                        chosen.as_path(),
+                        "{stop_at:?} v1={v1}: media opened where it is not"
+                    );
+                    assert_media_bytes(chosen).await;
+                    assert_eq!(durable_digest(&store.0), durable, "{stop_at:?} v1={v1}");
+
+                    assert_eq!(prepare(&store.0, true), store.split(), "{stop_at:?} v1={v1}");
+                    assert_split_with_everything(&store);
+                    assert!(root.is_dir(), "{stop_at:?} v1={v1}: media not moved out");
+                    assert!(!cached.exists(), "{stop_at:?} v1={v1}: cache copy left");
+                    assert_media_bytes(&root).await;
+                    assert!(recorded_durable(&store.0), "{stop_at:?} v1={v1}");
+                    assert_eq!(durable_digest(&store.0), durable, "{stop_at:?} v1={v1}");
+                }
+            }
+        }
+
+        #[tokio::test]
+        async fn both_locations_present_without_marker_preserves_both() {
+            let store = Store::new("rel-s03-both");
+            let cache = store.cache();
+            fs::create_dir_all(&cache).unwrap();
+            let (root, cached) = media_locations(&store.0);
+            media_store_dir(&root).await;
+            media_store_dir(&cached).await;
+            assert_eq!(recorded_layout(&store.0), Layout::Absent);
+            let root_before = dir_bytes(&root);
+            let cache_before = dir_bytes(&cached);
+
+            let placement = prepare(&store.0, true);
+            assert!(placement.media_blocked, "the ambiguous layout was not blocked");
+            assert_eq!(placement.name(&store.0), "blocked");
+            assert!(!recorded_durable(&store.0), "an ambiguous layout was marked durable");
+            assert_eq!(dir_bytes(&root), root_before, "the account-store copy changed");
+            assert_eq!(dir_bytes(&cached), cache_before, "the cache copy changed");
+            assert_media_bytes(&root).await;
+            assert_media_bytes(&cached).await;
+
+            let again = prepare(&store.0, true);
+            assert!(again.media_blocked, "the next start did not report the same block");
+            assert!(root.is_dir() && cached.is_dir(), "a copy was deleted");
+            assert!(!recorded_durable(&store.0));
+        }
+
+        #[tokio::test]
+        async fn rename_failure_defers() {
+            let store = Store::new("rel-s03-rename");
+            v1_install(&store.0).await;
+            let cache = store.cache();
+            let result = migrate_with_failed_media_rename(&store.0, &mut |_| true);
+            let err = result.expect_err("the media rename did not fail");
+            assert_eq!(err.kind(), io::ErrorKind::PermissionDenied, "{err:?}");
+            let (root, cached) = media_locations(&store.0);
+            assert!(cached.is_dir(), "the old media store did not stay authoritative");
+            assert!(!root.exists(), "the media store was moved despite the failure");
+            assert!(!recorded_durable(&store.0));
+
+            let deferred = prepare(&store.0, false);
+            assert_eq!(deferred.media_store, cache);
+            assert!(!deferred.media_blocked);
+            assert_media_bytes(&cached).await;
+
+            assert_eq!(prepare(&store.0, true), store.split());
+            assert!(root.is_dir());
+            assert!(!cached.exists());
+            assert!(recorded_durable(&store.0));
+            assert_media_bytes(&root).await;
+        }
+
+        #[tokio::test]
+        async fn crypto_and_state_bytes_unchanged_by_media_move() {
+            for v1 in [false, true] {
+                let store = Store::new(&format!(
+                    "rel-s03-durable-{}",
+                    if v1 { "v1" } else { "legacy" }
+                ));
+                if v1 {
+                    v1_install(&store.0).await;
+                } else {
+                    legacy_install(&store.0).await;
+                }
+                let before = durable_bytes(&store.0);
+                let digest = durable_digest(&store.0);
+                assert!(before.contains_key("matrix-sdk-crypto.sqlite3"));
+                assert!(before.contains_key("matrix-sdk-state.sqlite3"));
+
+                assert_eq!(prepare(&store.0, true), store.split(), "v1={v1}");
+                assert_eq!(durable_bytes(&store.0), before, "a durable store changed (v1={v1})");
+                assert_eq!(durable_digest(&store.0), digest, "a durable store changed (v1={v1})");
+                assert!(store.0.join("matrix-sdk-crypto.sqlite3").is_file());
+                assert!(store.0.join("matrix-sdk-state.sqlite3").is_file());
+                assert!(!store.cache().join("matrix-sdk-crypto.sqlite3").exists());
+                assert!(!store.cache().join("matrix-sdk-state.sqlite3").exists());
+            }
+        }
     }
 }

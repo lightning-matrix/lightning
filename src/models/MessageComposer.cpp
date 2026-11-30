@@ -23,7 +23,10 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLoggingCategory>
 #include <QMimeData>
+
+Q_LOGGING_CATEGORY(lcComposer, "matrix.composer")
 
 namespace {
 // The SDK advertises a four-second typing timeout and suppresses redundant
@@ -63,6 +66,14 @@ MessageComposer::MessageComposer(QObject *parent)
             for (auto &entries : m_parkedAttachments)
                 for (auto &entry : entries)
                     if (entry.posterTag == tag)
+                        return &entry;
+            return nullptr;
+        });
+    m_attachments->setTakenArtifactLookup(
+        [this](const QString &id) -> AttachmentQueueModel::Entry * {
+            for (auto &entries : m_parkedAttachments)
+                for (auto &entry : entries)
+                    if (entry.artifactId == id)
                         return &entry;
             return nullptr;
         });
@@ -216,6 +227,26 @@ void MessageComposer::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::sendsAbandoned, this, [this] {
             if (std::exchange(m_pendingPollOp, 0) != 0)
                 Q_EMIT pollCreateFinished(false);
+            // The backend handle is gone, so nothing can still read these.
+            m_imagePrep.releaseAll();
+            int pending = m_attachments->failDispatching();
+            for (auto it = m_parkedAttachments.begin();
+                 it != m_parkedAttachments.end(); ++it) {
+                for (auto &entry : it.value()) {
+                    if (entry.state != QLatin1String("dispatching"))
+                        continue;
+                    entry.state = QStringLiteral("failed");
+                    entry.error = tr("Upload failed. Retry or remove.");
+                    entry.opId = 0;
+                    entry.retryable = true;
+                    ++pending;
+                }
+            }
+            m_attachments->abandonInFlight();
+            if (pending > 0)
+                qCInfo(lcComposer) << "attachment sends abandoned"
+                                   << "pending=" << pending
+                                   << "state=failed";
         });
         connect(m_client, &MatrixClient::messageEditsRemoved, this,
                 [this](const QString &roomId, const QString &eventId, bool ok,
@@ -484,8 +515,26 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
     QVariantList media;
     bool captioned = false;
     bool captionDispatched = false;
+    const auto incomplete = [&media] {
+        return QVariantMap{
+            { QStringLiteral("ready"), false },
+            { QStringLiteral("captioned"), false },
+            { QStringLiteral("media"), media },
+        };
+    };
     // The dialog snapshot names the room; the composer may have moved since.
-    if (m_client && !m_roomId.isEmpty() && roomId == m_roomId) {
+    if (!m_client || m_roomId.isEmpty() || roomId != m_roomId)
+        return incomplete();
+    // Decide before uploading anything: a row still preparing, or one that
+    // failed, must keep the whole tray and draft for the user to finish.
+    for (const auto &entry : std::as_const(m_attachments->entries())) {
+        if (entry.sendRequested)
+            continue;
+        if (entry.artifactPending || entry.posterPending
+            || entry.state != QLatin1String("queued"))
+            return incomplete();
+    }
+    {
         const QString caption = captionBody.trimmed();
         m_preparingForSchedule = true;
         captioned = takeTextAsCaption(caption, mentionIds);
@@ -494,7 +543,7 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
             auto &entry = entries[row];
             // sendRequested: already queued behind an earlier Send.
             if (entry.state != QLatin1String("queued") || entry.posterPending
-                || entry.sendRequested)
+                || entry.artifactPending || entry.sendRequested)
                 continue;
             entry.sendRequested = true;
             entry.threadRootId = threadRootId;
@@ -523,6 +572,7 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
         m_preparingForSchedule = false;
     }
     return QVariantMap{
+        { QStringLiteral("ready"), true },
         { QStringLiteral("captioned"), captionDispatched },
         { QStringLiteral("media"), media },
     };
@@ -545,7 +595,7 @@ void MessageComposer::pumpAttachments()
             return;
         if (state != QLatin1String("queued") || !entries[row].sendRequested)
             continue;
-        if (entries[row].posterPending)
+        if (entries[row].posterPending || entries[row].artifactPending)
             return;
         dispatchAttachment(row);
         if (entries[row].state == QLatin1String("dispatching")
@@ -573,7 +623,7 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
     if (!m_client || roomId.isEmpty())
         return;
     if (entry.state != QLatin1String("queued") || !entry.sendRequested
-        || entry.posterPending)
+        || entry.posterPending || entry.artifactPending)
         return;
     // An authored accessible description travels as the caption when the
     // composer carries no text of its own; the filename is never replaced.
@@ -629,7 +679,7 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
                 entry.width, entry.height, entry.replyToEventId);
         else if (entry.isVideo)
             opId = m_client->sendThreadVideo(
-                roomId, root, entry.localPath, AttachmentQueueModel::outgoingName(entry, sendPath),
+                roomId, root, sendPath, AttachmentQueueModel::outgoingName(entry, sendPath),
                 entry.mime, caption, entry.width, entry.height,
                 entry.durationMs, entry.poster, entry.posterWidth,
                 entry.posterHeight, entry.replyToEventId);
@@ -653,7 +703,7 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
                                              entry.width, entry.height,
                                              entry.replyToEventId);
     } else if (entry.isVideo) {
-        opId = m_client->sendVideo(roomId, entry.localPath,
+        opId = m_client->sendVideo(roomId, sendPath,
                                    AttachmentQueueModel::outgoingName(entry, sendPath), entry.mime,
                                    caption, entry.width, entry.height,
                                    entry.durationMs, entry.poster,
@@ -788,10 +838,26 @@ QString MessageComposer::sendThreadRootId() const
 void MessageComposer::onAttachmentQueueFinished(quint64 opId,
                                                 const QString &roomId,
                                                 bool ok,
-                                                const QString &category)
+                                                const QString &category,
+                                                bool accepted,
+                                                const QString &transactionId)
 {
     Q_UNUSED(category);
     m_imagePrep.finished(opId);
+    m_attachments->finishOp(opId);
+    if (accepted && !transactionId.isEmpty()) {
+        for (auto &entry : m_attachments->entries()) {
+            if (entry.opId == opId)
+                entry.sdkTransactionId = transactionId;
+        }
+        for (auto it = m_parkedAttachments.begin();
+             it != m_parkedAttachments.end(); ++it) {
+            for (auto &entry : it.value()) {
+                if (entry.opId == opId)
+                    entry.sdkTransactionId = transactionId;
+            }
+        }
+    }
     if (const auto voiceIt = m_voiceOps.constFind(opId);
         voiceIt != m_voiceOps.constEnd()) {
         const VoiceOp op = voiceIt.value();
@@ -838,7 +904,8 @@ void MessageComposer::parkAttachments()
                 dispatchAttachment(row);
             // A row still preparing holds the rows behind it; pumpParked
             // sends them once it lands.
-            if (pending[row].posterPending && pending[row].sendRequested)
+            if ((pending[row].posterPending || pending[row].artifactPending)
+                && pending[row].sendRequested)
                 break;
         }
     }
@@ -859,7 +926,7 @@ void MessageComposer::pumpParked(const QString &key)
     if (it == m_parkedAttachments.end() || roomId.isEmpty())
         return;
     for (auto &entry : it.value()) {
-        if (entry.posterPending)
+        if (entry.posterPending || entry.artifactPending)
             return;
         if (entry.state != QLatin1String("queued") || !entry.sendRequested)
             continue;
@@ -890,6 +957,7 @@ bool MessageComposer::finishParkedAttachment(quint64 opId, bool ok)
                 continue;
             if (ok) {
                 m_attachments->discardEntries({entry});
+                m_attachments->finishOp(opId);
                 entries.removeAt(row);
                 if (entries.isEmpty())
                     m_parkedAttachments.erase(it);

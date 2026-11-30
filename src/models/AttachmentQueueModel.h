@@ -27,6 +27,7 @@ struct Result;
 class MatrixClient;
 class StagedImageStore;
 class VideoPosterExtractor;
+class AttachmentArtifactStore;
 
 class AttachmentQueueModel : public QAbstractListModel
 {
@@ -70,6 +71,8 @@ public:
         QString error;
         bool retryable = true;
         quint64 opId = 0;
+        // The SDK send queue's job id once it owns the payload; not delivery.
+        QString sdkTransactionId;
         bool committed = false;
         bool isVideo = false;
         bool isAudio = false;
@@ -100,6 +103,23 @@ public:
         QByteArray reviewedData;
         std::shared_ptr<QTemporaryDir> reviewedFolder;
         QString reviewedPath;
+        // Owned immutable copy of the reviewed bytes; every preparation reads
+        // this, never the user's path again.
+        QString artifactId;
+        quint64 artifactRevision = 0;
+        QString artifactPath;
+        bool artifactPending = false;
+        // Bumped for each accepted transformed output so stale results are
+        // distinguishable from the current one.
+        quint64 preparedRevision = 0;
+        QString stripSourceId;
+        quint64 stripSourceRevision = 0;
+        QString posterSourceId;
+        quint64 posterSourceRevision = 0;
+        QString inspectionSourceId;
+        quint64 inspectionSourceRevision = 0;
+        QString editSourceId;
+        quint64 editSourceRevision = 0;
     };
 
     explicit AttachmentQueueModel(QObject *parent = nullptr);
@@ -171,6 +191,11 @@ public:
     QList<Entry> takeAll();
     void restoreEntries(const QList<Entry> &entries);
     void discardEntries(const QList<Entry> &entries);
+    // A dispatching entry's artifact may still be read by the SDK: holding it
+    // past removal keeps the file alive until the send is settled.
+    void finishOp(quint64 opId);
+    void abandonInFlight();
+    int failDispatching();
 
     static QString humanSize(qint64 bytes);
     // The name a path send goes out under: the edited entry name, else the
@@ -201,6 +226,9 @@ public:
     // Where a poster or conversion lands for an entry taken out by takeAll().
     using TakenEntryLookup = std::function<Entry *(const QString &tag)>;
     void setTakenEntryLookup(TakenEntryLookup lookup) { m_takenLookup = std::move(lookup); }
+    using TakenArtifactLookup = std::function<Entry *(const QString &id)>;
+    void setTakenArtifactLookup(TakenArtifactLookup lookup) { m_takenArtifactLookup = std::move(lookup); }
+    AttachmentArtifactStore *artifactStoreForTest() { return m_artifacts.get(); }
 
 Q_SIGNALS:
     void photoInspected(quint64 request, const QVariantMap &summary);
@@ -213,6 +241,13 @@ Q_SIGNALS:
 
 private:
     void startPosterJob(int row);
+    void startArtifactCapture(int row);
+    void classifyFromArtifact(Entry &entry);
+    void onArtifactReady(const QString &id, quint64 revision, qint64 byteLength,
+                         const QByteArray &sha256);
+    void onArtifactFailed(const QString &id, const QString &category);
+    Entry *entryForArtifactId(const QString &id, int *row);
+    QString preparedSourcePath(const Entry &entry) const;
     void cancelPosterJob(const Entry &entry);
     void startStripJob(const Entry &entry);
     void finishStrip(const QString &tag, const ImageSendPrep::Prepared &result);
@@ -239,6 +274,9 @@ private:
     PosterRequestHook m_posterHook;
     PosterCancelHook m_posterCancelHook;
     TakenEntryLookup m_takenLookup;
+    TakenArtifactLookup m_takenArtifactLookup;
+    std::unique_ptr<AttachmentArtifactStore> m_artifacts;
+    QHash<quint64, QString> m_inflightArtifacts;
     Entry *entryForTag(const QString &tag, int *row);
     void notifyPrepared(int row);
     quint64 m_nextPosterTag = 1;

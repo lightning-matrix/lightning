@@ -514,6 +514,123 @@ private slots:
             item("spacesRail") && item("spacesRail")->isVisible(), 3000);
     }
 
+    void theClearMediaResultNeverCallsANoOpOrErrorSuccess()
+    {
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        m_controller->showSettings();
+        m_controller->showSettingsSection(QStringLiteral("privacy"));
+        QCoreApplication::processEvents();
+        auto *status = item("storedMediaStatusLabel");
+        QVERIFY2(status, "no clear-media status line");
+        auto *button = item("clearStoredMediaButton");
+        QVERIFY2(button, "no clear-media button");
+        auto *note = item("clearStoredMediaNote");
+        QVERIFY2(note, "no help text for the clear-media action");
+        QVERIFY2(note->property("text").toString().contains(
+                     QStringLiteral("have not been uploaded")),
+                 qPrintable(note->property("text").toString()));
+        auto *pending = item("clearStoredMediaPendingNote");
+        QVERIFY2(pending, "no protected pending-data line");
+        const QString pendingText = pending->property("text").toString();
+        QVERIFY2(pendingText.contains(QStringLiteral("Protected pending data")),
+                 qPrintable(pendingText));
+        QVERIFY2(pendingText.contains(
+                     QStringLiteral("cannot show how much space")),
+                 qPrintable(pendingText));
+
+        mock->deferMediaClear = true;
+        const struct {
+            const char *outcome;
+            bool ok;
+            qint64 files;
+            const char *says;
+            bool removedText;
+        } cases[] = {
+            {"cleaned", true, 3, "Kept media removed", true},
+            {"nothing_to_clean", true, 0, "No kept media needed removing", false},
+            {"clean_unverified", true, 0, "cannot verify how much media", false},
+            {"clean_failed", false, 0, "could not be removed", false},
+            {"policy_restore_failed", false, 0, "could not be removed", false},
+        };
+        int checked = 0;
+        for (const auto &c : cases) {
+            mock->mediaClearOp = 0;
+            QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+            const quint64 op = mock->mediaClearOp;
+            QVERIFY2(op != 0, c.outcome);
+            QCOMPARE(status->property("text").toString(), QString());
+            QTRY_COMPARE(button->property("enabled").toBool(), false);
+
+            // Another operation completing first must not finish this one.
+            Q_EMIT mock->storedMediaCleared(op + 1, c.ok, c.files, 1024,
+                                            QString::fromLatin1(c.outcome));
+            QCoreApplication::processEvents();
+            QCOMPARE(status->property("text").toString(), QString());
+            QCOMPARE(button->property("enabled").toBool(), false);
+
+            Q_EMIT mock->storedMediaCleared(op, c.ok, c.files, 1024,
+                                            QString::fromLatin1(c.outcome));
+            QTRY_VERIFY2(status->property("text").toString().contains(
+                             QString::fromLatin1(c.says)),
+                         qPrintable(QStringLiteral("%1: \"%2\"")
+                                        .arg(QString::fromLatin1(c.outcome),
+                                             status->property("text").toString())));
+            QCOMPARE(status->property("text").toString().contains(
+                         QStringLiteral("Kept media removed")),
+                     c.removedText);
+            QVERIFY2(status->property("text").toString().contains(
+                         QStringLiteral("have not been uploaded")),
+                     qPrintable(status->property("text").toString()));
+            QTRY_COMPARE(button->property("enabled").toBool(), true);
+            ++checked;
+        }
+        QCOMPARE(checked, 5);
+
+        // A completion for an account that is no longer active must not finish it.
+        const QString originalAccount = m_controller->accounts()->activeUserId();
+        QVERIFY(!originalAccount.isEmpty());
+        const QString otherAccount = QStringLiteral("@bob:mock.local");
+        m_controller->settings()->saveSession(
+            QStringLiteral("https://mock.local"), otherAccount,
+            QStringLiteral("BOBDEVICE"), QStringLiteral("bob-fixture-token"));
+        mock->mediaClearOp = 0;
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        const quint64 stale = mock->mediaClearOp;
+        QVERIFY(stale != 0);
+        m_controller->accounts()->setActiveUser(otherAccount);
+        QVERIFY(m_controller->accounts()->activeUserId() != originalAccount);
+        Q_EMIT mock->storedMediaCleared(stale, true, 0, 0,
+                                        QStringLiteral("nothing_to_clean"));
+        QCoreApplication::processEvents();
+        QCOMPARE(status->property("text").toString(), QString());
+        QTRY_COMPARE(button->property("enabled").toBool(), false);
+        m_controller->accounts()->setActiveUser(originalAccount);
+        QCOMPARE(m_controller->accounts()->activeUserId(), originalAccount);
+
+        // The next request for the restored account still completes.
+        mock->mediaClearOp = 0;
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        const quint64 fresh = mock->mediaClearOp;
+        QVERIFY(fresh != 0);
+        Q_EMIT mock->storedMediaCleared(fresh, true, 3, 1024,
+                                        QStringLiteral("cleaned"));
+        QTRY_VERIFY(status->property("text").toString().contains(
+                        QStringLiteral("Kept media removed")));
+        QTRY_COMPARE(button->property("enabled").toBool(), true);
+        m_controller->settings()->clearSessionForAccount(otherAccount);
+
+        mock->deferMediaClear = false;
+        if (auto *loader = m_window->findChild<QQuickItem *>(
+                QStringLiteral("settingsViewLoader"))) {
+            if (auto *screen = loader->property("item").value<QObject *>())
+                screen->setProperty("storedMediaStatus", QString());
+        }
+        m_controller->showSettingsSection(QStringLiteral("appearance"));
+        QCoreApplication::processEvents();
+        m_controller->showMain();
+    }
+
     void settingsTakesOverTheFullContentArea()
     {
         auto *rail = item("spacesRail");

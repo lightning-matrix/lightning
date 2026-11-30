@@ -456,17 +456,20 @@ pub(crate) async fn prepare_spoiler(
     }
 }
 
-pub(crate) async fn queue_spoiler(room: &Room, content: Value) -> Result<(), String> {
+pub(crate) async fn queue_spoiler(
+    room: &Room,
+    content: Value,
+) -> Result<Option<matrix_sdk::ruma::OwnedTransactionId>, String> {
     remember_local_spoiler(&content);
     let raw = serde_json::value::to_raw_value(&content)
         .map_err(|_| "The spoiler event could not be built.".to_owned())?;
     let queue = room.send_queue();
     queue.set_enabled(true);
-    queue
+    let handle = queue
         .send_raw(Raw::<AnyMessageLikeEventContent>::from_json(raw), "m.room.message".to_owned())
         .await
         .map_err(|_| "The spoiler event could not be queued.".to_owned())?;
-    Ok(())
+    Ok(crate::sendrecovery::handle_transaction_id(&handle))
 }
 
 #[cfg(test)]
