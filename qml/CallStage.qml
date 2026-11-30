@@ -420,20 +420,15 @@ Rectangle {
                 active: app.groupCall.mediaEncrypted
                 visible: active
                 sourceComponent: Icon {
-                    name: app.groupCall.remoteMediaBlocked
+                    name: root.hasUnidentifiedMediaBlock
                           ? "warning" : "lock"
                     size: 14
-                    color: app.groupCall.remoteMediaBlocked
+                    color: root.hasUnidentifiedMediaBlock
                            ? AppTheme.warning : AppTheme.success
                     ToolTip.visible: lockHover.hovered
                     ToolTip.delay: 400
-                    ToolTip.text: app.groupCall.remoteMediaBlocked
-                        ? (root.hasUnidentifiedMediaBlock
-                           ? root.unidentifiedMediaBlockNotice
-                           : qsTr("This call is encrypted, but media from "
-                                  + "someone here cannot be decrypted and is "
-                                  + "being dropped. You will not hear or see "
-                                  + "them."))
+                    ToolTip.text: root.hasUnidentifiedMediaBlock
+                        ? root.unidentifiedMediaBlockNotice
                         : qsTr("This call is end-to-end encrypted.")
                     HoverHandler { id: lockHover }
                 }

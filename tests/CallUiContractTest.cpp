@@ -5566,15 +5566,18 @@ Item {
         QVERIFY2(lock >= 0, "the encryption badge is gone entirely");
         const QString block = norm.mid(lock, 900);
         QVERIFY2(block.contains(QStringLiteral(
-                     "name: app.groupCall.remoteMediaBlocked ? \"warning\" : \"lock\"")),
-                 "the badge's ICON does not depend on remoteMediaBlocked, so "
-                 "it still shows a reassuring lock over a participant whose "
-                 "every frame is being dropped");
+                     "name: root.hasUnidentifiedMediaBlock ? \"warning\" : \"lock\"")),
+                 "the badge's ICON does not depend on unidentified blocked "
+                 "media, so it still shows a reassuring lock over a stream "
+                 "nobody can name");
         QVERIFY2(block.contains(QStringLiteral(
-                     "color: app.groupCall.remoteMediaBlocked ? AppTheme.warning "
+                     "color: root.hasUnidentifiedMediaBlock ? AppTheme.warning "
                      ": AppTheme.success")),
-                 "the badge's COLOUR does not depend on remoteMediaBlocked, "
-                 "so the blocked state is still drawn in the success colour");
+                 "the badge's COLOUR does not depend on unidentified blocked "
+                 "media, so the blocked state is still drawn in the success "
+                 "colour");
+        QVERIFY2(block.contains(QStringLiteral("unidentifiedMediaBlockNotice")),
+                 "the badge does not name the finite unidentified reason");
     }
 
     void everyJoinBlockTokenHasWordingOnEverySurface()
