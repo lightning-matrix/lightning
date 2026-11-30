@@ -259,7 +259,7 @@ void IdentityChangeModelTest::accountResetDropsOldWarningsUntilTheRoomReopens()
 
     client.deliver(change(kRoom, 9, 9, 1, QStringLiteral("ready"),
                           {warning(QStringLiteral("@bob:mock.local"),
-                                   QStringLiteral("pin_violation")})));
+                                   QStringLiteral("pin_violation"))}));
     QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Idle));
     QCOMPARE(model.warningCount(kRoom), 0);
 
