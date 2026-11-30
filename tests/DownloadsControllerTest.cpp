@@ -50,6 +50,10 @@ public:
                           QStringLiteral("application/octet-stream"),
                           QString());
     }
+    void fail(quint64 opId, const QString &category)
+    {
+        Q_EMIT mediaFailed(opId, QString(), 0, category);
+    }
 
     void login(const QString &, const QString &, const QString &) override {}
     void logout() override { Q_EMIT loggedOut(); }
@@ -845,6 +849,57 @@ private Q_SLOTS:
         QVERIFY(f.downloads->items().isEmpty());
         QCOMPARE(f.client.cancels.size(), 1);
         QVERIFY(QDir(dir.path()).entryList(QDir::Files).isEmpty());
+    }
+
+    void aFailedDownloadLeavesNoFile()
+    {
+        QTemporaryDir dir;
+        Fixture f(dir.path());
+        f.downloads->download(QStringLiteral("$report"),
+                              QStringLiteral("report.pdf"),
+                              QStringLiteral("application/pdf"));
+        QCOMPARE(f.client.fetches.size(), 1);
+        f.client.fail(f.client.fetches.at(0).opId,
+                      QStringLiteral("server_error"));
+        QTRY_COMPARE(f.downloads->items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("failed"));
+        QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden
+                                            | QDir::NoDotAndDotDot),
+                 QStringList());
+        QCOMPARE(f.client.fetches.size(), 1);
+    }
+
+    void aFailedDownloadIsRetriedAsAFreshFetch()
+    {
+        QTemporaryDir dir;
+        Fixture f(dir.path());
+        f.downloads->download(QStringLiteral("$report"),
+                              QStringLiteral("report.pdf"),
+                              QStringLiteral("application/pdf"));
+        QCOMPARE(f.client.fetches.size(), 1);
+        const quint64 firstOp = f.client.fetches.at(0).opId;
+        f.client.fail(firstOp, QStringLiteral("server_error"));
+        QTRY_COMPARE(f.downloads->items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("failed"));
+        const int id = f.downloads->items().value(0).toMap()
+                           .value(QStringLiteral("id")).toInt();
+
+        f.downloads->retry(id);
+        QTRY_COMPARE(f.client.fetches.size(), 2);
+        QVERIFY(f.client.fetches.at(1).opId != firstOp);
+        QCOMPARE(f.downloads->items().size(), 1);
+        QCOMPARE(f.downloads->items().value(0).toMap()
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("saving"));
+
+        f.client.succeed(f.client.fetches.at(1).opId, QByteArray("pdf"));
+        QTRY_COMPARE(f.downloads->items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
+        QCOMPARE(readFile(dir.path() + QStringLiteral("/report.pdf")),
+                 QByteArray("pdf"));
     }
 
     void clearingRetiresEveryItemOfThePreviousAccount()

@@ -9169,4 +9169,159 @@ mod member_freshness_tests {
         assert_eq!(member_refresh_backoff(50, gap), MEMBER_REFRESH_BACKOFF_MAX);
         assert_eq!(member_refresh_backoff(1, Duration::from_secs(45)), Duration::from_secs(45));
     }
+
+    fn direct_attachment_result(bridge: &crate::RustClient, op: u64) -> serde_json::Value {
+        let started = std::time::Instant::now();
+        loop {
+            let found = bridge.events.lock().unwrap().iter().find_map(|raw| {
+                let value: serde_json::Value = serde_json::from_str(raw).ok()?;
+                (value["type"] == "attachment_send_result" && value["op_id"] == json!(op))
+                    .then_some(value)
+            });
+            if let Some(value) = found {
+                return value;
+            }
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(20),
+                "no attachment_send_result for op {op}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    fn direct_attachment_jobs(
+        rt: &tokio::runtime::Runtime,
+        client: &matrix_sdk::Client,
+        room: &matrix_sdk::ruma::RoomId,
+    ) -> Vec<matrix_sdk::send_queue::LocalEcho> {
+        rt.block_on(async {
+            let (queued, _updates) = client
+                .get_room(room)
+                .expect("joined room")
+                .send_queue()
+                .subscribe()
+                .await
+                .expect("queue snapshot");
+            queued
+        })
+    }
+
+    #[test]
+    fn a_refused_direct_room_attachment_leaves_no_queued_job() {
+        use matrix_sdk::ruma::{mxc_uri, room_id};
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+
+        let room = room_id!("!direct-refused:example.org");
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        let (server, client) = rt.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            server.mock_room_state_encryption().plain().mount().await;
+            server
+                .mock_authenticated_media_config()
+                .ok_default()
+                .mount()
+                .await;
+            server
+                .mock_upload()
+                .ok(mxc_uri!("mxc://localhost/direct-refused"))
+                .expect(1)
+                .mount()
+                .await;
+            server.mock_room_send().error500().expect(1).mount().await;
+            server.sync_joined_room(&client, room).await;
+            (server, client)
+        });
+
+        let dir = std::env::temp_dir()
+            .join(format!("lightning-direct-refused-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bridge = crate::RustClient::new(dir).expect("bridge");
+        *bridge.client.lock().unwrap() = Some(client.clone());
+
+        send_attachment_bytes_to_room(
+            &bridge,
+            room.to_string(),
+            b"not an image".to_vec(),
+            "note.bin".to_owned(),
+            "application/octet-stream".to_owned(),
+            String::new(),
+            0,
+            0,
+            71,
+        )
+        .expect("a joined room accepts the call");
+
+        let result = direct_attachment_result(&bridge, 71);
+        let queued = direct_attachment_jobs(&rt, &client, room);
+        assert!(queued.is_empty(), "the direct route queued a job: {queued:?}");
+        assert_eq!(result["ok"], json!(false), "{result}");
+        assert_eq!(result["category"], json!("rejected"), "{result}");
+        drop(bridge);
+        drop(server);
+    }
+
+    #[test]
+    fn an_accepted_direct_room_attachment_leaves_no_queued_job() {
+        use matrix_sdk::ruma::{event_id, mxc_uri, room_id};
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+
+        let room = room_id!("!direct-sent:example.org");
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        let (server, client) = rt.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            server.mock_room_state_encryption().plain().mount().await;
+            server
+                .mock_authenticated_media_config()
+                .ok_default()
+                .mount()
+                .await;
+            server
+                .mock_upload()
+                .ok(mxc_uri!("mxc://localhost/direct-sent"))
+                .expect(1)
+                .mount()
+                .await;
+            server
+                .mock_room_send()
+                .ok(event_id!("$direct-sent"))
+                .expect(1)
+                .mount()
+                .await;
+            server.sync_joined_room(&client, room).await;
+            (server, client)
+        });
+
+        let dir = std::env::temp_dir()
+            .join(format!("lightning-direct-sent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bridge = crate::RustClient::new(dir).expect("bridge");
+        *bridge.client.lock().unwrap() = Some(client.clone());
+
+        send_attachment_bytes_to_room(
+            &bridge,
+            room.to_string(),
+            b"not an image".to_vec(),
+            "note.bin".to_owned(),
+            "application/octet-stream".to_owned(),
+            String::new(),
+            0,
+            0,
+            72,
+        )
+        .expect("a joined room accepts the call");
+
+        let result = direct_attachment_result(&bridge, 72);
+        let queued = direct_attachment_jobs(&rt, &client, room);
+        assert!(queued.is_empty(), "the direct route queued a job: {queued:?}");
+        let echoes = rt
+            .block_on(client.send_queue().local_echoes())
+            .expect("local echoes");
+        assert!(echoes.values().all(Vec::is_empty), "{echoes:?}");
+        assert_eq!(result["ok"], json!(true), "{result}");
+        assert_eq!(result["category"], json!(""), "{result}");
+        drop(bridge);
+        drop(server);
+    }
 }
