@@ -1,0 +1,174 @@
+#pragma once
+
+#include "ai/AiEngineRegistry.h"
+#include "ai/AiModelManager.h"
+#include "ai/AiResultStore.h"
+#include "ai/AiTypes.h"
+
+#include <QHash>
+#include <QObject>
+#include <QStringList>
+#include <QUrl>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QSet>
+
+#include <functional>
+#include <memory>
+#include <optional>
+
+namespace lightning::ai {
+
+class AiJobManager;
+class AiRuntimeFactory;
+class AiSettings;
+class ProcessRuntimeFactory;
+
+class SourcePreparer
+{
+public:
+    virtual ~SourcePreparer() = default;
+    virtual bool accepts(const QString &roomId, const QString &eventId) const = 0;
+    virtual void prepare(const QString &roomId, const QString &eventId,
+                         const QVariantMap &params,
+                         std::function<void(std::optional<JobRequest>, ErrorCode)> done) = 0;
+};
+
+class AiController : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY settingsChanged)
+    Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
+    Q_PROPERTY(QObject *modelManager READ modelManager CONSTANT)
+
+public:
+    explicit AiController(QObject *parent = nullptr,
+                          AiRuntimeFactory *runtimeFactory = nullptr);
+    ~AiController() override;
+
+    bool enabled() const;
+    void setEnabled(bool enabled);
+
+    Q_INVOKABLE bool capabilityEnabled(const QString &capability) const;
+    Q_INVOKABLE void setCapabilityEnabled(const QString &capability, bool enabled);
+
+    Q_INVOKABLE QString availability(const QString &capability) const;
+    Q_INVOKABLE QString availabilityText(const QString &capability) const;
+    Q_INVOKABLE QVariantList engines(const QString &capability) const;
+    Q_INVOKABLE void selectEngine(const QString &capability, const QString &id);
+    Q_INVOKABLE QVariantList models(const QString &capability) const;
+    Q_INVOKABLE void selectModel(const QString &capability, const QString &id);
+    Q_INVOKABLE QString selectedModel(const QString &capability) const;
+    Q_INVOKABLE int maxSelectedModels(const QString &capability) const;
+    Q_INVOKABLE QStringList selectedModels(const QString &capability) const;
+    Q_INVOKABLE bool setModelSelected(const QString &capability, const QString &id,
+                                      bool selected);
+    Q_INVOKABLE bool canRun(const QString &capability, const QString &roomId,
+                            const QString &eventId) const;
+    Q_INVOKABLE quint64 runForEvent(const QString &capability, const QString &roomId,
+                                    const QString &eventId,
+                                    const QVariantMap &params = {});
+    Q_INVOKABLE QVariantMap result(const QString &eventId,
+                                   const QString &capability) const;
+    Q_INVOKABLE void cancel(quint64 jobId);
+    Q_INVOKABLE void cancelEvent(const QString &eventId, const QString &capability);
+    Q_INVOKABLE void discard(const QString &eventId, const QString &capability);
+    Q_INVOKABLE void retry(const QString &eventId, const QString &capability);
+    Q_INVOKABLE void setLabsVisible(bool visible);
+    Q_INVOKABLE void downloadModel(const QString &modelId);
+    Q_INVOKABLE void cancelModelDownload(const QString &modelId);
+    Q_INVOKABLE void removeModel(const QString &modelId);
+    Q_INVOKABLE void importModel(const QUrl &localPath, const QString &capability);
+    Q_INVOKABLE double modelProgress(const QString &modelId) const;
+
+    quint64 submit(JobRequest request);
+    std::optional<JobResult> submitResult(quint64 jobId) const;
+    Q_INVOKABLE QVariantMap submittedResult(quint64 jobId) const;
+    void registerPreparer(Capability capability,
+                          std::unique_ptr<SourcePreparer> preparer);
+
+    AiEngineRegistry *engineRegistry() const { return m_registry; }
+    AiModelManager *modelManager() const { return m_models; }
+    AiSettings *settings() const { return m_settings; }
+    int revision() const { return m_revision; }
+    int spawnCountForTest() const;
+
+    // Lifecycle: account change, logout, app lock and source invalidation.
+    void clearAll();
+    void accountChanged();
+    void invalidateSource(const QString &roomId, const QString &eventId,
+                          bool redacted);
+
+signals:
+    void settingsChanged();
+    void revisionChanged();
+    void resultReady(quint64 jobId);
+
+private:
+    struct PendingResult
+    {
+        QString state;
+        quint64 jobId = 0;
+        QString roomId;
+        QString eventId;
+        QString accountId;
+        QStringList modelIds;
+        double progress = 0;
+        ErrorCode error = ErrorCode::None;
+        QVariantMap params;
+        QString capability;
+        quint64 attempt = 0;
+    };
+
+    struct JobIdentity
+    {
+        QString key;
+        quint64 attempt = 0;
+        quint64 generation = 0;
+    };
+
+    static QString resultKey(const QString &eventId, const QString &capability);
+    void shutdownUnusedEngines();
+    void refreshRegistry();
+    void bump();
+    std::optional<ModelInfo> selectedInfo(Capability capability) const;
+    std::optional<std::pair<EngineInfo, QString>> resolveSelection(Capability capability) const;
+    bool hasEngineFor(Capability capability) const;
+    QList<ModelInfo> installedFor(Capability capability) const;
+    bool resolveModels(const JobRequest &request, EngineInfo *engine,
+                       QStringList *paths, QStringList *ids,
+                       ErrorCode *error) const;
+    void submitRequest(const QString &key, JobRequest request, quint64 attempt,
+                       quint64 generation);
+    void onJobFinished(const JobResult &result);
+    bool attemptCurrent(const QString &key, quint64 attempt,
+                        quint64 generation) const;
+    void finishWithError(const QString &key, ErrorCode error);
+    QString availabilityFor(Capability capability) const;
+
+    std::unique_ptr<ProcessRuntimeFactory> m_ownedRuntimes;
+    AiRuntimeFactory *m_runtimes = nullptr;
+    AiSettings *m_settings = nullptr;
+    AiEngineRegistry *m_registry = nullptr;
+    AiModelManager *m_models = nullptr;
+    AiJobManager *m_jobs = nullptr;
+    mutable AiResultStore m_results;
+    QHash<Capability, std::shared_ptr<SourcePreparer>> m_preparers;
+    QHash<QString, PendingResult> m_pending;
+    QHash<quint64, JobIdentity> m_jobKeys;
+    QHash<quint64, quint64> m_submitJobs;
+    QHash<quint64, JobResult> m_submitResults;
+    QHash<quint64, JobResult> m_earlyResults;
+    QHash<Capability, std::pair<EngineInfo, QString>> m_resolveOverride;
+    QHash<QString, double> m_modelProgress;
+    quint64 m_generation = 0;
+    quint64 m_nextAttempt = 0;
+    quint64 m_nextRefusedId = 1ULL << 63;
+    int m_revision = 0;
+    bool m_labsVisible = false;
+    mutable bool m_registryScanned = false;
+    bool m_jobRequested = false;
+};
+
+} // namespace lightning::ai
+

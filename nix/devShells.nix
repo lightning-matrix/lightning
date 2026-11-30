@@ -69,6 +69,11 @@
           # Spell checking: libhunspell is dlopen'd (see LD_LIBRARY_PATH and
           # DICPATH below), so the dev build and its tests can check spelling.
           hunspell
+          # Local AI engines link into their separate runtime executables.
+          whisper-cpp
+          tesseract
+          leptonica
+          llama-cpp
         ];
 
         shellHook = ''

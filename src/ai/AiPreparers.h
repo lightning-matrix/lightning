@@ -1,0 +1,31 @@
+#pragma once
+
+#include "ai/AiTypes.h"
+
+#include <QString>
+
+#include <functional>
+#include <memory>
+
+class MatrixClient;
+class MediaBridge;
+class TimelineModel;
+
+namespace lightning::ai {
+
+class AiController;
+class SourcePreparer;
+
+struct PreparerContext
+{
+    MatrixClient *client = nullptr;
+    MediaBridge *media = nullptr;
+    std::function<TimelineModel *(const QString &roomId, const QString &eventId)> modelFor;
+    AiController *ai = nullptr;
+};
+
+// Each feature card supplies its own preparers; this file only binds the ones
+// present in the checkout.
+void registerAvailablePreparers(AiController &controller, const PreparerContext &context);
+
+} // namespace lightning::ai
