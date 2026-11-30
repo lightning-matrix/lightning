@@ -907,18 +907,18 @@ impl TimelineRegistry {
 
     #[cfg(test)]
     pub(crate) fn set_active_room_for_test(&self, room_id: &str) {
-        let mut guard = self
-            .active
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = Some(ActiveTimeline {
-            room_id: room_id.to_owned(),
-            room_gen: 0,
-            timeline: None,
-            task: None,
-            pagination_busy: Arc::new(AtomicBool::new(false)),
-            reached_start: Arc::new(AtomicBool::new(false)),
-        });
+        let Ok(mut guard) = self.views.lock() else { return };
+        guard.insert(
+            room_id.to_owned(),
+            ActiveTimeline {
+                room_id: room_id.to_owned(),
+                room_gen: 0,
+                timeline: None,
+                task: None,
+                pagination_busy: Arc::new(AtomicBool::new(false)),
+                reached_start: Arc::new(AtomicBool::new(false)),
+            },
+        );
     }
 
     #[cfg(test)]
@@ -927,18 +927,18 @@ impl TimelineRegistry {
         room_id: &str,
         timeline: Arc<Timeline>,
     ) {
-        let mut guard = self
-            .active
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = Some(ActiveTimeline {
-            room_id: room_id.to_owned(),
-            room_gen: 0,
-            timeline: Some(timeline),
-            task: None,
-            pagination_busy: Arc::new(AtomicBool::new(false)),
-            reached_start: Arc::new(AtomicBool::new(false)),
-        });
+        let Ok(mut guard) = self.views.lock() else { return };
+        guard.insert(
+            room_id.to_owned(),
+            ActiveTimeline {
+                room_id: room_id.to_owned(),
+                room_gen: 0,
+                timeline: Some(timeline),
+                task: None,
+                pagination_busy: Arc::new(AtomicBool::new(false)),
+                reached_start: Arc::new(AtomicBool::new(false)),
+            },
+        );
     }
 
     pub(crate) fn any_view_open(&self) -> bool {
@@ -3572,7 +3572,7 @@ impl TimelineRegistry {
             if backups.are_enabled().await {
                 if let Ok(room_ref) = RoomId::parse(&room_id) {
                     for session_id in &session_ids {
-                        if !registry.is_current(room_gen, lifecycle)
+                        if !registry.view_current(&room_id, room_gen, lifecycle)
                             || registry.backup_epoch() != epoch
                         {
                             break;
@@ -12164,6 +12164,7 @@ mod context_utd_tests {
                 let marked = {
                     let guard = registry.backup_download_attempts.lock().unwrap();
                     guard
+                        .marks
                         .keys()
                         .filter(|key| {
                             key.rsplit('\u{1f}')
