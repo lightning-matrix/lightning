@@ -22352,6 +22352,12 @@ mod utd_recovery_tests {
         event
     }
 
+    fn timeline_raw(
+        event: serde_json::Value,
+    ) -> Raw<matrix_sdk::ruma::events::AnyTimelineEvent> {
+        Raw::from_json_string(event.to_string()).unwrap()
+    }
+
     fn gap_bridge(client: &Client) -> super::RustClient {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -22729,7 +22735,7 @@ mod utd_recovery_tests {
             sealed(&alice, gap_message("$gap-utd", "the recovered line", 1_700_000_000_000)).await;
         server
             .mock_room_messages()
-            .ok(RoomMessagesResponseTemplate::default().events(vec![encrypted]))
+            .ok(RoomMessagesResponseTemplate::default().events(vec![timeline_raw(encrypted)]))
             .mount()
             .await;
 
@@ -22780,7 +22786,7 @@ mod utd_recovery_tests {
             sealed(&alice, gap_message("$gap-utd", "the recovered line", 1_700_000_000_000)).await;
         server
             .mock_room_messages()
-            .ok(RoomMessagesResponseTemplate::default().events(vec![encrypted]))
+            .ok(RoomMessagesResponseTemplate::default().events(vec![timeline_raw(encrypted)]))
             .mount()
             .await;
 
@@ -22863,7 +22869,7 @@ mod utd_recovery_tests {
         server
             .mock_room_messages()
             .ok(RoomMessagesResponseTemplate::default()
-                .events(vec![encrypted])
+                .events(vec![timeline_raw(encrypted)])
                 .with_delay(Duration::from_millis(200)))
             .mount()
             .await;
