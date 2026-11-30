@@ -145,4 +145,5 @@ private:
     bool m_multiView = false;
     bool m_mainScreenShown = true;
     bool m_refreshing = false;
+    bool m_suppressRefresh = false;
 };

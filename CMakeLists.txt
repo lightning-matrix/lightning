@@ -1253,6 +1253,7 @@ set(APP_QML_FILES
     qml/LeaveRoomConfirmDialog.qml
     qml/TimelinePane.qml
     qml/WorkspacePanes.qml
+    qml/PaneUnavailable.qml
     qml/SplitHandleLine.qml
     qml/RoomDelegate.qml
     # The room row context menu, shared by both navigation layouts.

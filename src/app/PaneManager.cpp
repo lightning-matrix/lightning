@@ -353,7 +353,7 @@ void PaneManager::evaluateAvailability(Entry &entry)
 
 void PaneManager::refreshAvailability()
 {
-    if (m_refreshing)
+    if (m_refreshing || m_suppressRefresh)
         return;
     m_refreshing = true;
     for (Entry &entry : m_entries)
@@ -472,6 +472,9 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
     if (next.isEmpty())
         return;
 
+    // Thread closes below emit stateChanged; rebuilding now would show a pane
+    // that is being removed.
+    m_suppressRefresh = true;
     QSet<ConversationPane *> kept;
     for (const Entry &entry : std::as_const(next))
         kept.insert(entry.pane);
@@ -551,6 +554,7 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
     }
 
     Q_EMIT countChanged();
+    m_suppressRefresh = false;
     refreshAvailability();
     if (oldFocus != m_focusedId || oldFocusedRoom != focusedRoom())
         Q_EMIT focusedPaneChanged();
@@ -731,6 +735,7 @@ QString PaneManager::paneLimitReason() const
 
 void PaneManager::clearForAccountSwitch()
 {
+    m_suppressRefresh = true;
     ConversationPane *oldFocused = focusedPane();
     releaseAllViews();
     for (Entry &entry : m_entries) {
@@ -769,6 +774,7 @@ void PaneManager::clearForAccountSwitch()
         m_attached.remove(pane);
         pane->deleteLater();
     }
+    m_suppressRefresh = false;
     Q_EMIT countChanged();
     if (oldFocused != m_primary)
         Q_EMIT focusedPaneChanged();

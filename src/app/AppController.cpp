@@ -1397,7 +1397,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         if (listed != rooms.cend() && listed->membership != RoomInfo::Left) {
             m_currentRoomListed = true;
         } else if (listed != rooms.cend()) {
-            closeCurrentRoomNoLongerIn(m_currentRoomId);
+            if (!m_panes || !m_panes->paneForRoom(m_currentRoomId))
+                closeCurrentRoomNoLongerIn(m_currentRoomId);
         } else if (m_currentRoomListed) {
             // Keyed to this opening and this account: after a switch or a
             // sign-out the next session may open the same id before its own
@@ -1412,7 +1413,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                     || m_client->currentUserId() != account)
                     return;
                 const RoomInfo info = m_client->roomInfo(gone);
-                if (info.id.isEmpty() || info.membership == RoomInfo::Left)
+                if ((info.id.isEmpty() || info.membership == RoomInfo::Left)
+                    && (!m_panes || !m_panes->paneForRoom(gone)))
                     closeCurrentRoomNoLongerIn(gone);
             });
         }
