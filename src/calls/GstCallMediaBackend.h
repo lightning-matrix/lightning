@@ -53,10 +53,10 @@ public:
     void reportStatsForTest(quintptr token, quint64 inboundAudio,
                             quint64 inboundAudioBytes, qint64 inboundLost,
                             quint64 outboundAudio, quint64 inboundOther,
-                            int iceState)
+                            int iceState, bool sampleValid = true)
     {
         handleStats(token, inboundAudio, inboundAudioBytes, inboundLost,
-                    outboundAudio, inboundOther, iceState);
+                    outboundAudio, inboundOther, iceState, sampleValid);
     }
     unsigned int microphoneRtpMtuForTest() const;
     int receivedAudioPacketsForTest() const
@@ -234,7 +234,7 @@ private:
     void handleStats(quintptr token, quint64 inboundAudio,
                             quint64 inboundAudioBytes, qint64 inboundLost,
                             quint64 outboundAudio, quint64 inboundOther,
-                            int iceState);
+                            int iceState, bool sampleValid);
     void destroySessionLocked();
     void applyIceConfigLocked();
     void flushPendingCandidatesLocked();

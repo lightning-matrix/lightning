@@ -2166,12 +2166,14 @@ void GstCallMediaBackend::requestStats()
             GstCallMediaBackend *backend = ctx->backend;
             const quintptr token = ctx->token;
             StatsTotals totals;
-            if (gst_promise_wait(promise) == GST_PROMISE_RESULT_REPLIED) {
+            const bool sampleValid =
+                gst_promise_wait(promise) == GST_PROMISE_RESULT_REPLIED;
+            if (sampleValid) {
                 if (const GstStructure *reply = gst_promise_get_reply(promise))
                     gst_structure_foreach(reply, addStat, &totals);
             }
             gst_promise_unref(promise);
-            marshal(backend, [backend, token, totals] {
+            marshal(backend, [backend, token, totals, sampleValid] {
                 int ice = -1;
                 if (backend->tokenMatchesLiveSession(token)
                     && backend->m_session.webrtc) {
@@ -2184,7 +2186,7 @@ void GstCallMediaBackend::requestStats()
                 backend->handleStats(token, totals.inboundAudio,
                                      totals.inboundAudioBytes,
                                      totals.inboundLost, totals.outboundAudio,
-                                     totals.inboundOther, ice);
+                                     totals.inboundOther, ice, sampleValid);
             });
         },
         ctx, [](gpointer data) { delete static_cast<StatsCtx *>(data); });
@@ -2195,30 +2197,35 @@ void GstCallMediaBackend::handleStats(quintptr token, quint64 inboundAudio,
                                       quint64 inboundAudioBytes,
                                       qint64 inboundLost,
                                       quint64 outboundAudio,
-                                      quint64 inboundOther, int iceState)
+                                      quint64 inboundOther, int iceState,
+                                      bool sampleValid)
 {
     if (!tokenMatchesLiveSession(token))
         return;
     const int report = m_session.statsReports++;
     const bool transportUp = iceState == GST_WEBRTC_ICE_CONNECTION_STATE_CONNECTED
         || iceState == GST_WEBRTC_ICE_CONNECTION_STATE_COMPLETED;
-    const bool inStalled = report > 0 && transportUp
-        && inboundAudio == m_session.lastInboundAudioPackets;
-    const bool outStalled = report > 0 && transportUp && !m_session.micMuted
-        && outboundAudio == m_session.lastOutboundAudioPackets;
-    m_session.lastInboundAudioPackets = inboundAudio;
-    m_session.lastOutboundAudioPackets = outboundAudio;
-    const bool stalled = inStalled || outStalled;
-    m_session.stalledStatsReports =
-        stalled ? m_session.stalledStatsReports + 1 : 0;
-    const bool warn =
-        m_session.stalledStatsReports >= kStallStatsReportsBeforeWarning;
-    if (warn != m_session.packetStallWarning) {
-        m_session.packetStallWarning = warn;
-        const QString callId = m_session.callId;
-        Q_EMIT packetStallChanged(callId, warn);
-        if (!tokenMatchesLiveSession(token))
-            return;
+    bool inStalled = false;
+    bool outStalled = false;
+    if (sampleValid) {
+        inStalled = report > 0 && transportUp
+            && inboundAudio == m_session.lastInboundAudioPackets;
+        outStalled = report > 0 && transportUp && !m_session.micMuted
+            && outboundAudio == m_session.lastOutboundAudioPackets;
+        m_session.lastInboundAudioPackets = inboundAudio;
+        m_session.lastOutboundAudioPackets = outboundAudio;
+        const bool stalled = inStalled || outStalled;
+        m_session.stalledStatsReports =
+            stalled ? m_session.stalledStatsReports + 1 : 0;
+        const bool warn =
+            m_session.stalledStatsReports >= kStallStatsReportsBeforeWarning;
+        if (warn != m_session.packetStallWarning) {
+            m_session.packetStallWarning = warn;
+            const QString callId = m_session.callId;
+            Q_EMIT packetStallChanged(callId, warn);
+            if (!tokenMatchesLiveSession(token))
+                return;
+        }
     }
     if (m_remoteVideoReceiving
         && QDateTime::currentMSecsSinceEpoch() - m_lastRemoteFrameMs.load()

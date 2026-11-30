@@ -1351,12 +1351,18 @@ private Q_SLOTS:
             static_cast<int>(GST_WEBRTC_ICE_CONNECTION_STATE_CONNECTED);
         engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
         QCOMPARE(stall.count(), 0);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, false);
+        QCOMPARE(stall.count(), 0);
         engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 0);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, false);
         QCOMPARE(stall.count(), 0);
         engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
         QCOMPARE(stall.count(), 1);
         QCOMPARE(stall.at(0).at(0).toString(), callId);
         QCOMPARE(stall.at(0).at(1).toBool(), true);
+        engine.reportStatsForTest(token, 9, 900, 0, 9, 0, connected, false);
+        QCOMPARE(stall.count(), 1);
         engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
         QCOMPARE(stall.count(), 1);
         engine.reportStatsForTest(token, 5, 100, 0, 5, 0, connected);
