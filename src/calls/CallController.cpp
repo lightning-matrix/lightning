@@ -87,7 +87,13 @@ void CallController::onTransportHealth(const QString &callId, int health)
         return;
     switch (static_cast<CallMediaBackend::TransportHealth>(health)) {
     case CallMediaBackend::TransportHealth::Connected:
-        clearDisconnectDeadline();
+        if (disconnectDeadlineReached()) {
+            m_session.disconnectDeadlineMs = 0;
+            m_disconnectTimer.stop();
+            onMediaFailed(callId, QStringLiteral("media_connection"));
+        } else {
+            clearDisconnectDeadline();
+        }
         break;
     case CallMediaBackend::TransportHealth::Disconnected:
         if (m_session.disconnectDeadlineMs == 0)
@@ -113,6 +119,12 @@ void CallController::clearDisconnectDeadline()
     m_disconnectTimer.stop();
     m_session.disconnectDeadlineMs = 0;
     setMediaConnectionWarning(false);
+}
+
+bool CallController::disconnectDeadlineReached() const
+{
+    return m_session.disconnectDeadlineMs != 0
+        && monotonicNow() >= m_session.disconnectDeadlineMs;
 }
 
 void CallController::setMediaConnectionWarning(bool warning)
@@ -1381,6 +1393,10 @@ void CallController::onMediaConnected(const QString &callId)
 {
     if (m_state != State::Connecting || callId != m_session.callId)
         return;
+    if (disconnectDeadlineReached()) {
+        onMediaFailed(callId, QStringLiteral("media_connection"));
+        return;
+    }
     m_lifetimeTimer.stop();
     clearDisconnectDeadline();
     m_session.reachedActive = true;

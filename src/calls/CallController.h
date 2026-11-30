@@ -258,6 +258,7 @@ private:
     void onTransportHealth(const QString &callId, int health);
     void beginDisconnectDeadline();
     void clearDisconnectDeadline();
+    bool disconnectDeadlineReached() const;
     void setMediaConnectionWarning(bool warning);
     qint64 monotonicNow() const;
     void onMediaOfferReady(const QString &callId, const QString &sdp);
