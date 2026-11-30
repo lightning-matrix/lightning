@@ -155,6 +155,11 @@ private Q_SLOTS:
                                  QStringLiteral("AppTheme.textScale = 1.0"));
             reset.evaluate();
         }
+        qInfo("cleanup closing root");
+        if (m_window) {
+            m_window->close();
+            QTest::qWait(150);
+        }
         qInfo("cleanup deleting root");
         delete m_root;
         m_root = nullptr;
