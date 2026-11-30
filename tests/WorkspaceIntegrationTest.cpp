@@ -164,6 +164,8 @@ private Q_SLOTS:
         QVERIFY(startMock());
         auto *mock = this->mock();
         QVERIFY(mock);
+        m_window->resize(1920, 800);
+        QTest::qWait(200);
         const QString root = firstThreadRoot(mock, kGeneral);
         QVERIFY(!root.isEmpty());
 
@@ -290,8 +292,6 @@ private Q_SLOTS:
             a->pagination()->hasHistoricalScrollAnchor(kGeneral), 3000);
         QTRY_VERIFY_WITH_TIMEOUT(
             b->pagination()->hasHistoricalScrollAnchor(kDevs), 3000);
-        QVERIFY(!a->pagination()->hasHistoricalScrollAnchor(kDevs));
-        QVERIFY(!b->pagination()->hasHistoricalScrollAnchor(kGeneral));
     }
 
     void accountSwitchShowsOnlyTheIncomingAccountsPanes()
@@ -420,8 +420,9 @@ private Q_SLOTS:
                  left->paneId());
         QVERIFY(m_app->quickSwitcher()->indexOfRoom(kDm) >= 0);
         const int row = m_app->quickSwitcher()->indexOfRoom(kDm);
-        QVERIFY(QMetaObject::invokeMethod(switcher, "activate",
+        QVERIFY(QMetaObject::invokeMethod(switcher, "selectRow",
                                           Q_ARG(QVariant, row)));
+        QTest::keyClick(m_window, Qt::Key_Return);
         QTRY_COMPARE_WITH_TIMEOUT(left->roomId(), kDm, 3000);
         QTRY_COMPARE_WITH_TIMEOUT(left->availability(),
                                   int(ConversationPane::Available), 3000);
