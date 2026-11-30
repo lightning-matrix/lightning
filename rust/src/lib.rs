@@ -14220,16 +14220,16 @@ fn spawn_preview_looks(
     }
     let now_ms = backfill.now_ms();
     let scanned = client.joined_rooms().into_iter().filter(|room| {
-        scan
-            && {
-                let latest = room.latest_event();
-                matches!(latest, matrix_sdk_base::latest_event::LatestEventValue::None)
-                    || latest_sender_ignored(room, &latest)
-            }
-            && !matches!(
-                previewbackfill::remembered(room.own_user_id(), room.room_id()),
-                Some(previewbackfill::Remembered::Message(..))
-            )
+        if !scan {
+            return false;
+        }
+        let latest = room.latest_event();
+        let remembered = previewbackfill::remembered(room.own_user_id(), room.room_id());
+        // An undecryptable newest event is never the SDK latest, so its due retry needs its own admission.
+        (matches!(latest, matrix_sdk_base::latest_event::LatestEventValue::None)
+            || latest_sender_ignored(room, &latest)
+            || matches!(remembered, Some(previewbackfill::Remembered::Undecryptable(..))))
+            && !matches!(remembered, Some(previewbackfill::Remembered::Message(..)))
     });
     let candidates: Vec<OwnedRoomId> = forced
         .iter()
@@ -22863,6 +22863,272 @@ mod ignore_preview_wiring_tests {
         assert_eq!(tasks.len(), 2, "the scan adds the blank room");
         assert!(!backfill.is_eligible(&blank, backfill.now_ms()));
         tasks.abort_all();
+        drop(run);
+    }
+}
+
+#[cfg(test)]
+mod utd_preview_relook_tests {
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+
+    use matrix_sdk::deserialized_responses::{
+        TimelineEvent, UnableToDecryptInfo, UnableToDecryptReason,
+    };
+    use matrix_sdk::linked_chunk::{ChunkIdentifier, LinkedChunkId, Position, Update};
+    use matrix_sdk::ruma::events::AnySyncTimelineEvent;
+    use matrix_sdk::ruma::serde::Raw;
+    use matrix_sdk::ruma::{
+        event_id, owned_device_id, room_id, OwnedEventId, OwnedRoomId, OwnedUserId,
+    };
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use matrix_sdk_base::event_cache::store::EventCacheStore;
+    use matrix_sdk_base::latest_event::LatestEventValue;
+    use serde_json::json;
+
+    use super::{finish_preview_look, spawn_preview_looks};
+    use crate::previewbackfill::{
+        remembered, Backfill, Outcome, Remembered, RunGuard, UNDECRYPTABLE_RELOOK_MS,
+    };
+
+    async fn client_as(server: &MatrixMockServer, user: &str) -> matrix_sdk::Client {
+        let user: OwnedUserId = user.try_into().unwrap();
+        server
+            .client_builder()
+            .logged_in_with_token("token".into(), user, owned_device_id!("DEVICE"))
+            .build()
+            .await
+    }
+
+    fn raw(value: serde_json::Value) -> Raw<AnySyncTimelineEvent> {
+        Raw::from_json_string(value.to_string()).unwrap()
+    }
+
+    fn message(ts: u64, id: &str) -> TimelineEvent {
+        TimelineEvent::from_plaintext(raw(json!({
+            "type": "m.room.message", "event_id": id, "sender": "@a:localhost",
+            "origin_server_ts": ts,
+            "content": { "msgtype": "m.text", "body": "older and readable" }
+        })))
+    }
+
+    fn utd(ts: u64, id: &str) -> TimelineEvent {
+        TimelineEvent::from_utd(
+            raw(json!({
+                "type": "m.room.encrypted", "event_id": id, "sender": "@a:localhost",
+                "origin_server_ts": ts,
+                "content": {
+                    "algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "x",
+                    "sender_key": "k", "device_id": "D", "session_id": "s"
+                }
+            })),
+            UnableToDecryptInfo {
+                session_id: Some("s".into()),
+                reason: UnableToDecryptReason::MissingMegolmSession { withheld_code: None },
+            },
+        )
+    }
+
+    async fn cache_events(client: &matrix_sdk::Client, room: &OwnedRoomId, items: Vec<TimelineEvent>) {
+        client.event_cache().subscribe().unwrap();
+        client
+            .event_cache_store()
+            .lock()
+            .await
+            .unwrap()
+            .as_clean()
+            .expect("a memory event cache lock")
+            .handle_linked_chunk_updates(
+                LinkedChunkId::Room(room),
+                vec![
+                    Update::NewItemsChunk {
+                        previous: None,
+                        new: ChunkIdentifier::new(0),
+                        next: None,
+                    },
+                    Update::PushItems {
+                        at: Position::new(ChunkIdentifier::new(0), 0),
+                        items,
+                    },
+                ],
+            )
+            .await
+            .unwrap();
+    }
+
+    fn drain(events: &Arc<Mutex<VecDeque<String>>>) -> Vec<serde_json::Value> {
+        events
+            .lock()
+            .unwrap()
+            .drain(..)
+            .map(|raw| serde_json::from_str(&raw).unwrap())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn the_sdk_latest_event_is_none_for_a_lone_undecryptable_message() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as(&server, "@utd-alone:localhost").await;
+        let id: OwnedRoomId = room_id!("!utd-alone:localhost").to_owned();
+        cache_events(&client, &id, vec![utd(200, "$utd-alone:localhost")]).await;
+        let room = server.sync_joined_room(&client, &id).await;
+
+        let mut events = client
+            .latest_events()
+            .await
+            .listen_and_subscribe_to_room(&id)
+            .await
+            .unwrap()
+            .expect("the joined room is registered");
+        for _ in 0..100 {
+            if matches!(room.latest_event(), LatestEventValue::Remote(_)) {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            matches!(events.next_now().await, LatestEventValue::None),
+            "a newest encrypted event is not an SDK latest event"
+        );
+        assert!(matches!(room.latest_event(), LatestEventValue::None));
+
+        let (cache, _drop_handles) = room.event_cache().await.unwrap();
+        let stored = cache
+            .find_event(event_id!("$utd-alone:localhost"))
+            .await
+            .unwrap()
+            .expect("the newest event is in the cache");
+        assert!(stored.kind.is_utd(), "no session key, so it stays undecryptable");
+        assert_eq!(
+            stored.raw().get_field::<String>("type").unwrap().as_deref(),
+            Some("m.room.encrypted")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_utd_newest_message_beside_an_older_preview_is_relooked_once_due() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as(&server, "@utd-older:localhost").await;
+        let id: OwnedRoomId = room_id!("!utd-older:localhost").to_owned();
+        cache_events(
+            &client,
+            &id,
+            vec![message(100, "$older:localhost"), utd(200, "$utd-older:localhost")],
+        )
+        .await;
+        let room = server.sync_joined_room(&client, &id).await;
+
+        let mut events = client
+            .latest_events()
+            .await
+            .listen_and_subscribe_to_room(&id)
+            .await
+            .unwrap()
+            .expect("the joined room is registered");
+        for _ in 0..100 {
+            if matches!(room.latest_event(), LatestEventValue::Remote(_)) {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        let latest = events.next_now().await;
+        assert!(
+            matches!(&latest, LatestEventValue::Remote(event)
+                if event.event_id() == Some(event_id!("$older:localhost").to_owned())),
+            "the SDK skips the encrypted newest event: {latest:?}"
+        );
+        assert!(
+            matches!(room.latest_event(), LatestEventValue::Remote(event)
+                if event.event_id() == Some(event_id!("$older:localhost").to_owned())),
+            "the room payload sees the older event as its latest: {:?}",
+            room.latest_event()
+        );
+
+        let run = RunGuard::new(client.user_id().unwrap().to_owned());
+        let utd_id: OwnedEventId = "$utd-older:localhost".try_into().unwrap();
+        run.remember(&id, Remembered::Undecryptable(200, Some(utd_id.clone())));
+        let mut backfill = Backfill::default();
+        assert_eq!(backfill.pick([id.clone()], 0, 0), vec![id.clone()]);
+        backfill.finish(&id, &Outcome::Undecryptable(200, Some(utd_id)), 0);
+
+        let mut tasks = tokio::task::JoinSet::new();
+        let mut forced = Vec::new();
+        backfill.set_now_ms(UNDECRYPTABLE_RELOOK_MS - 1);
+        spawn_preview_looks(&client, Some(&run), &mut backfill, &mut tasks, &mut forced, true);
+        assert!(tasks.is_empty(), "not before the relook interval");
+        backfill.set_now_ms(UNDECRYPTABLE_RELOOK_MS);
+        spawn_preview_looks(&client, Some(&run), &mut backfill, &mut tasks, &mut forced, true);
+        assert_eq!(
+            tasks.len(),
+            1,
+            "the due relook is selected even though the SDK latest is the older message"
+        );
+        tasks.abort_all();
+        drop(run);
+    }
+
+    #[tokio::test]
+    async fn an_undecryptable_preview_relooks_once_due_and_settles_only_after_decryption() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as(&server, "@utd-relook:localhost").await;
+        let id: OwnedRoomId = room_id!("!utd-relook:localhost").to_owned();
+        let room = server.sync_joined_room(&client, &id).await;
+        assert!(matches!(room.latest_event(), LatestEventValue::None));
+
+        let own: OwnedUserId = client.user_id().unwrap().to_owned();
+        let run = RunGuard::new(own.clone());
+        let utd_id: OwnedEventId = "$utd-relook:localhost".try_into().unwrap();
+        let mut backfill = Backfill::default();
+        let first = Arc::new(Mutex::new(VecDeque::new()));
+        assert_eq!(backfill.pick([id.clone()], 0, 0), vec![id.clone()]);
+        let generation = backfill.generation();
+        finish_preview_look(
+            &first,
+            Some(&run),
+            &mut backfill,
+            (id.clone(), generation, Outcome::Undecryptable(50, Some(utd_id.clone()))),
+        );
+        let sent = drain(&first);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0]["undecryptable"], true);
+        assert_eq!(sent[0]["preview"], "", "no plaintext crosses before a key arrives");
+        assert_eq!(
+            remembered(&own, &id),
+            Some(Remembered::Undecryptable(50, Some(utd_id)))
+        );
+
+        let mut tasks = tokio::task::JoinSet::new();
+        let mut forced = Vec::new();
+        backfill.set_now_ms(UNDECRYPTABLE_RELOOK_MS - 1);
+        spawn_preview_looks(&client, Some(&run), &mut backfill, &mut tasks, &mut forced, true);
+        assert!(tasks.is_empty(), "not before the interval");
+        backfill.set_now_ms(UNDECRYPTABLE_RELOOK_MS);
+        spawn_preview_looks(&client, Some(&run), &mut backfill, &mut tasks, &mut forced, true);
+        assert_eq!(tasks.len(), 1, "one due relook");
+        spawn_preview_looks(&client, Some(&run), &mut backfill, &mut tasks, &mut forced, true);
+        assert_eq!(tasks.len(), 1, "a duplicate tick starts no second look");
+        tasks.abort_all();
+        backfill.clear_in_flight();
+
+        let second = Arc::new(Mutex::new(VecDeque::new()));
+        let generation = backfill.generation();
+        finish_preview_look(
+            &second,
+            Some(&run),
+            &mut backfill,
+            (id.clone(), generation, Outcome::Found("now readable".into(), 50, None)),
+        );
+        let sent = drain(&second);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0]["preview"], "now readable");
+        assert_eq!(sent[0]["undecryptable"], false);
+        assert!(backfill.is_done(&id), "a decrypted retry retires the room");
+
+        let mut later = tokio::task::JoinSet::new();
+        backfill.set_now_ms(UNDECRYPTABLE_RELOOK_MS * 2);
+        spawn_preview_looks(&client, Some(&run), &mut backfill, &mut later, &mut forced, true);
+        assert!(later.is_empty(), "a retired room is not looked at again");
+        later.abort_all();
         drop(run);
     }
 }
