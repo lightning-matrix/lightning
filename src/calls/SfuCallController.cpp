@@ -158,6 +158,17 @@ bool containsFocusUrl(const QStringList &urls, const QString &url)
     });
 }
 
+int mediaBlockReasonRank(const QString &reason)
+{
+    if (reason == QLatin1String("missing_key"))
+        return 0;
+    if (reason == QLatin1String("authentication_failure"))
+        return 1;
+    if (reason == QLatin1String("device_trust_refused"))
+        return 2;
+    return 3;
+}
+
 QString finiteMediaBlockReason(const QString &reason)
 {
     const QString normalized = reason.trimmed().toLower();
@@ -167,8 +178,7 @@ QString finiteMediaBlockReason(const QString &reason)
         || normalized == QLatin1String("missing_key")) {
         return QStringLiteral("missing_key");
     }
-    if (normalized == QLatin1String("undecryptable")
-        || normalized == QLatin1String("authentication_failure")
+    if (normalized == QLatin1String("authentication_failure")
         || normalized == QLatin1String("auth_failed")) {
         return QStringLiteral("authentication_failure");
     }
@@ -442,8 +452,8 @@ void SfuCallController::setMediaEngine(SfuMediaEngine *engine)
     });
     connect(m_engine, &SfuMediaEngine::remoteMediaBlocked, this,
             [this](const QString &streamId, const QString &reason,
-                   quint64 generation) {
-                applyRemoteMediaBlock(streamId, reason, generation);
+                   quint64 generation, const QString &trackId) {
+                applyRemoteMediaBlock(streamId, trackId, reason, generation);
             });
     connect(m_engine, &SfuMediaEngine::remotePlaybackFailed, this,
             &SfuCallController::onRemotePlaybackFailed);
@@ -1805,8 +1815,8 @@ bool SfuCallController::join(const QString &roomId, bool withVideo)
     m_remoteTrackMuted.clear();
     m_publisherParticipants.clear();
     m_inboundRingKeys.clear();
-    if (!m_blockedMediaStreams.isEmpty()) {
-        m_blockedMediaStreams.clear();
+    if (!m_blockedMediaTracks.isEmpty()) {
+        m_blockedMediaTracks.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
     m_retiredMediaStreams.clear();
@@ -2529,8 +2539,8 @@ void SfuCallController::suspendSfuSession()
 #endif
         Q_EMIT mediaStateChanged();
     }
-    if (!m_blockedMediaStreams.isEmpty()) {
-        m_blockedMediaStreams.clear();
+    if (!m_blockedMediaTracks.isEmpty()) {
+        m_blockedMediaTracks.clear();
         Q_EMIT remoteMediaBlockedChanged();
         Q_EMIT participantsChanged();
     }
@@ -3644,6 +3654,7 @@ QString SfuCallController::unsupportedVideoCodec(const QString &trackKey) const
 }
 
 void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
+                                              const QString &trackId,
                                               const QString &reason,
                                               quint64 generation)
 {
@@ -3652,25 +3663,28 @@ void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
         || m_retiredMediaStreams.contains(streamId)) {
         return;
     }
-    const bool had = !m_blockedMediaStreams.isEmpty();
+    const QString key = trackId.isEmpty()
+        ? streamId : streamId + QChar(0x1f) + trackId;
+    const bool had = !m_blockedMediaTracks.isEmpty();
     if (reason.isEmpty()) {
-        m_blockedMediaStreams.remove(streamId);
+        m_blockedMediaTracks.remove(key);
     } else {
         QString identity = identityForStreamId(streamId);
-        const auto existing = m_blockedMediaStreams.constFind(streamId);
-        if (existing != m_blockedMediaStreams.cend()) {
+        const auto existing = m_blockedMediaTracks.constFind(key);
+        if (existing != m_blockedMediaTracks.cend()) {
             if (!existing->identity.isEmpty()) {
                 if (!identity.isEmpty() && identity != existing->identity)
                     return;
                 identity = existing->identity;
             }
         }
-        BlockedMediaStream blocked;
+        BlockedMediaTrack blocked;
+        blocked.streamId = streamId;
         blocked.identity = identity;
         blocked.reason = finiteMediaBlockReason(reason);
-        m_blockedMediaStreams.insert(streamId, blocked);
+        m_blockedMediaTracks.insert(key, blocked);
     }
-    if (had != !m_blockedMediaStreams.isEmpty())
+    if (had != !m_blockedMediaTracks.isEmpty())
         Q_EMIT remoteMediaBlockedChanged();
     Q_EMIT participantsChanged();
 }
@@ -3687,24 +3701,24 @@ bool SfuCallController::mediaBlockGenerationIsCurrent(
 
 void SfuCallController::reconcileBlockedMediaStreams()
 {
-    if (m_blockedMediaStreams.isEmpty())
+    if (m_blockedMediaTracks.isEmpty())
         return;
     const bool had = true;
-    for (auto it = m_blockedMediaStreams.begin();
-         it != m_blockedMediaStreams.end();) {
-        const QString identity = identityForStreamId(it.key());
+    for (auto it = m_blockedMediaTracks.begin();
+         it != m_blockedMediaTracks.end();) {
+        const QString identity = identityForStreamId(it->streamId);
         if (it->identity.isEmpty()) {
             if (!identity.isEmpty())
                 it->identity = identity;
             ++it;
         } else if (identity != it->identity) {
-            m_retiredMediaStreams.insert(it.key());
-            it = m_blockedMediaStreams.erase(it);
+            m_retiredMediaStreams.insert(it->streamId);
+            it = m_blockedMediaTracks.erase(it);
         } else {
             ++it;
         }
     }
-    if (had != !m_blockedMediaStreams.isEmpty()) {
+    if (had != !m_blockedMediaTracks.isEmpty()) {
         Q_EMIT remoteMediaBlockedChanged();
         Q_EMIT participantsChanged();
     }
@@ -3717,25 +3731,46 @@ bool SfuCallController::mediaBlockedFor(const QString &identity) const
 
 QString SfuCallController::mediaBlockReasonFor(const QString &identity) const
 {
-    if (identity.isEmpty() || m_blockedMediaStreams.isEmpty())
+    if (identity.isEmpty() || m_blockedMediaTracks.isEmpty())
         return {};
-    const QString streamId = streamIdForIdentity(identity);
-    if (streamId.isEmpty())
-        return {};
-    const auto it = m_blockedMediaStreams.constFind(streamId);
-    if (it == m_blockedMediaStreams.cend() || it->identity != identity)
-        return {};
-    return it->reason;
+    QString best;
+    int bestRank = 4;
+    for (const BlockedMediaTrack &blocked : m_blockedMediaTracks) {
+        if (blocked.identity != identity)
+            continue;
+        const int rank = mediaBlockReasonRank(blocked.reason);
+        if (rank < bestRank) {
+            bestRank = rank;
+            best = blocked.reason;
+        }
+    }
+    return best;
 }
 
 int SfuCallController::unidentifiedMediaBlockCount() const
 {
     int count = 0;
-    for (const BlockedMediaStream &blocked : m_blockedMediaStreams) {
+    for (const BlockedMediaTrack &blocked : m_blockedMediaTracks) {
         if (blocked.identity.isEmpty())
             ++count;
     }
     return count;
+}
+
+QString SfuCallController::unidentifiedMediaBlockReason() const
+{
+    QString best;
+    int bestRank = 4;
+    for (const BlockedMediaTrack &blocked : m_blockedMediaTracks) {
+        if (!blocked.identity.isEmpty())
+            continue;
+        const int rank = mediaBlockReasonRank(blocked.reason);
+        if (rank < bestRank) {
+            bestRank = rank;
+            best = blocked.reason;
+        }
+    }
+    return best;
 }
 
 QString SfuCallController::identityForStreamId(const QString &streamId) const
@@ -4613,8 +4648,8 @@ void SfuCallController::teardown(State finalState, const QString &error)
     m_publisherParticipants.clear();
     m_remoteTrackMuted.clear();
     m_unsupportedCodecLogged.clear();
-    if (!m_blockedMediaStreams.isEmpty()) {
-        m_blockedMediaStreams.clear();
+    if (!m_blockedMediaTracks.isEmpty()) {
+        m_blockedMediaTracks.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
     m_retiredMediaStreams.clear();
@@ -6276,9 +6311,10 @@ void SfuCallController::ingestParticipantsForTest(const QVariantList &updates)
 }
 
 void SfuCallController::ingestRemoteMediaBlockedForTest(
-    const QString &streamId, const QString &reason, quint64 generation)
+    const QString &streamId, const QString &reason, quint64 generation,
+    const QString &trackId)
 {
-    applyRemoteMediaBlock(streamId, reason, generation);
+    applyRemoteMediaBlock(streamId, trackId, reason, generation);
 }
 
 void SfuCallController::setMediaBlockGenerationForTest(quint64 generation)

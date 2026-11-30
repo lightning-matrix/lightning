@@ -702,8 +702,9 @@ public:
     QByteArray serverInjectedTrailer() const;
     void installDecryptProbeForTest(GstPad *pad, bool video,
                                     const QString &streamId,
-                                    const QString &videoCodec = QString())
-    { installDecryptProbe(pad, video, streamId, videoCodec); }
+                                    const QString &videoCodec = QString(),
+                                    const QString &trackId = QString())
+    { installDecryptProbe(pad, video, streamId, videoCodec, {}, trackId); }
     void installEncryptProbeForTest(GstPad *pad, bool video)
     { installEncryptProbe(pad, video); }
     void setEncryptionRequired(bool required);
@@ -729,7 +730,7 @@ Q_SIGNALS:
     void remotePlaybackFailed(bool failed);
 
     void remoteMediaBlocked(const QString &streamId, const QString &reason,
-                            quint64 generation);
+                            quint64 generation, const QString &trackId);
 
     void localAudioSilent(bool silent, double peakDb);
     void localAudioLevel(double peakDb);
@@ -880,7 +881,8 @@ private:
                             bool force = false);
     void installDecryptProbe(GstPad *pad, bool video, const QString &streamId,
                              const QString &videoCodec = QString(),
-                             std::shared_ptr<lightning::calls::StreamInfoStats> stats = {});
+                             std::shared_ptr<lightning::calls::StreamInfoStats> stats = {},
+                             const QString &trackId = QString());
     void noteStreamIds(const QHash<int, QString> &byMline,
                        const QHash<int, QString> &midsByMline,
                        const QHash<int, QString> &tracksByMline);

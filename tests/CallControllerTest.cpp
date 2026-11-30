@@ -858,12 +858,13 @@ struct BlockedMediaCall {
 
 bool ingestMediaBlock(SfuCallController &call, const QString &streamId,
                       const QString &reason,
-                      quint64 generation = BlockedMediaCall::kGeneration)
+                      quint64 generation = BlockedMediaCall::kGeneration,
+                      const QString &trackId = QString())
 {
     return QMetaObject::invokeMethod(
         &call, "ingestRemoteMediaBlockedForTest", Qt::DirectConnection,
         Q_ARG(QString, streamId), Q_ARG(QString, reason),
-        Q_ARG(quint64, generation));
+        Q_ARG(quint64, generation), Q_ARG(QString, trackId));
 }
 
 bool setMediaBlockGeneration(SfuCallController &call, quint64 generation)
@@ -898,6 +899,15 @@ int unidentifiedMediaBlocks(SfuCallController &call)
                               Qt::DirectConnection,
                               Q_RETURN_ARG(int, count));
     return count;
+}
+
+QString unidentifiedMediaBlockReason(SfuCallController &call)
+{
+    QString reason;
+    QMetaObject::invokeMethod(&call, "unidentifiedMediaBlockReason",
+                              Qt::DirectConnection,
+                              Q_RETURN_ARG(QString, reason));
+    return reason;
 }
 
 }
@@ -1059,6 +1069,8 @@ private Q_SLOTS:
         QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
         QVERIFY(mediaBlockReason(call, kBlockedBob).isEmpty());
         QCOMPARE(unidentifiedMediaBlocks(call), 1);
+        QCOMPARE(unidentifiedMediaBlockReason(call),
+                 QStringLiteral("missing_key"));
     }
 
     void aBlockedStreamReassignedToAnotherPeerStopsWarning()
@@ -1175,8 +1187,9 @@ private Q_SLOTS:
         };
         const ReasonCase cases[] = {
             { "no_key", "missing_key" },
-            { "undecryptable", "authentication_failure" },
+            { "authentication_failure", "authentication_failure" },
             { "device_untrusted", "device_trust_refused" },
+            { "undecryptable", "unknown" },
         };
         BlockedMediaCall fixture;
         SfuCallController &call = fixture.call;
@@ -1192,6 +1205,35 @@ private Q_SLOTS:
         QVERIFY(ingestMediaBlock(call, kBlockedAliceStream, QString()));
         QVERIFY(!call.remoteMediaBlocked());
         QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
+    }
+
+    void twoBlockedTracksOfOnePeerNeedBothToRecover()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QVERIFY2(ingestMediaBlock(call, kBlockedAliceStream,
+                                  QStringLiteral("no_key"),
+                                  BlockedMediaCall::kGeneration,
+                                  QStringLiteral("mid-audio")),
+                 "remote media-block ingestion is missing");
+        QVERIFY2(ingestMediaBlock(call, kBlockedAliceStream,
+                                  QStringLiteral("authentication_failure"),
+                                  BlockedMediaCall::kGeneration,
+                                  QStringLiteral("mid-video")),
+                 "remote media-block ingestion is missing");
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("missing_key"));
+        QVERIFY(ingestMediaBlock(call, kBlockedAliceStream, QString(),
+                                 BlockedMediaCall::kGeneration,
+                                 QStringLiteral("mid-audio")));
+        QVERIFY(call.mediaBlockedFor(kBlockedAlice));
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("authentication_failure"));
+        QVERIFY(ingestMediaBlock(call, kBlockedAliceStream, QString(),
+                                 BlockedMediaCall::kGeneration,
+                                 QStringLiteral("mid-video")));
+        QVERIFY(!call.remoteMediaBlocked());
+        QVERIFY(!call.mediaBlockedFor(kBlockedAlice));
     }
 
     void anUnrecognisedBlockReasonDoesNotReachPresentation()
