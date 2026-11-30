@@ -48,6 +48,8 @@ class CallController : public QObject
                    NOTIFY videoStateChanged)
     Q_PROPERTY(bool mediaConnectionWarning READ mediaConnectionWarning
                    NOTIFY mediaConnectionWarningChanged)
+    Q_PROPERTY(bool mediaPacketStallWarning READ mediaPacketStallWarning
+                   NOTIFY mediaPacketStallWarningChanged)
 
 public:
     enum class State { Idle, Inviting, Ringing, Connecting, Active, Ended };
@@ -130,6 +132,11 @@ public:
     {
         return sessionLive() && m_session.disconnectWarning;
     }
+    // True while the connected transport keeps reporting no audio movement.
+    bool mediaPacketStallWarning() const
+    {
+        return sessionLive() && m_session.packetStallWarning;
+    }
     Q_INVOKABLE bool setCameraOn(bool on);
     Q_INVOKABLE bool toggleCamera() { return setCameraOn(!m_cameraOn); }
     Q_INVOKABLE void attachVideoSink(bool self, QObject *sink);
@@ -182,6 +189,7 @@ Q_SIGNALS:
     void videoStateChanged();
     void stateChanged();
     void mediaConnectionWarningChanged();
+    void mediaPacketStallWarningChanged();
     void endReasonChanged();
     void cameraFailed(const QString &category);
     void mediaFailureEnded(const QString &category, bool wasActive);
@@ -231,6 +239,7 @@ private:
         qint64 ringStartedAtMs = 0;
         qint64 disconnectDeadlineMs = 0;
         bool disconnectWarning = false;
+        bool packetStallWarning = false;
         bool rtcSessionSeen = false;
         QVariantList earlyRemoteCandidates;
     };
@@ -262,10 +271,12 @@ private:
     Q_SLOT void onLifetimeExpired();
     Q_SLOT void onDisconnectDeadlineExpired();
     void onTransportHealth(const QString &callId, int health);
+    Q_SLOT void onPacketStallChanged(const QString &callId, bool stalled);
     void beginDisconnectDeadline();
     void clearDisconnectDeadline();
     bool disconnectDeadlineReached() const;
     void setMediaConnectionWarning(bool warning);
+    void setPacketStallWarning(bool warning);
     qint64 monotonicNow() const;
     void onMediaOfferReady(const QString &callId, const QString &sdp);
     void onMediaAnswerReady(const QString &callId, const QString &sdp);

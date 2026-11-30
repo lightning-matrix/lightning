@@ -1335,6 +1335,49 @@ private Q_SLOTS:
         engine.close(replacementId);
     }
 
+    void repeatedStalledStatsWarnOnceAndRecoverOnPackets()
+    {
+        const QString callId = QStringLiteral("stall-stats");
+        GstCallMediaBackend engine;
+        engine.setTestToneMode(true);
+        QSignalSpy stall(&engine, &CallMediaBackend::packetStallChanged);
+        QSignalSpy health(&engine,
+                          &CallMediaBackend::transportHealthChanged);
+        QSignalSpy failed(&engine, &CallMediaBackend::failed);
+        engine.createOffer(callId);
+        const quintptr token = engine.mediaTokenForTest();
+        QVERIFY(token != 0);
+        const int connected =
+            static_cast<int>(GST_WEBRTC_ICE_CONNECTION_STATE_CONNECTED);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 0);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 0);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 1);
+        QCOMPARE(stall.at(0).at(0).toString(), callId);
+        QCOMPARE(stall.at(0).at(1).toBool(), true);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 1);
+        engine.reportStatsForTest(token, 5, 100, 0, 5, 0, connected);
+        QCOMPARE(stall.count(), 2);
+        QCOMPARE(stall.at(1).at(1).toBool(), false);
+
+        engine.setMicrophoneMuted(callId, true);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 2);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 3);
+        QCOMPARE(stall.at(2).at(1).toBool(), true);
+        engine.reportStatsForTest(token, 3, 100, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 4);
+        QCOMPARE(stall.at(3).at(1).toBool(), false);
+        QCOMPARE(health.count(), 0);
+        QCOMPARE(failed.count(), 0);
+        engine.close(callId);
+    }
+
     void silentAudioAndAMutedMicrophoneNeverLookDisconnected()
     {
         const QString callId = QStringLiteral("silent-stats");

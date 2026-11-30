@@ -95,7 +95,14 @@ void CallController::onTransportHealth(const QString &callId, int health)
             break;
         }
         const bool wasConnecting = m_state == State::Connecting;
+        const quint64 accountGeneration = m_session.accountGeneration;
+        const quint64 callGeneration = m_session.callGeneration;
         clearDisconnectDeadline();
+        if (!sessionLive() || callId != m_session.callId
+            || m_state != State::Connecting
+            || m_session.accountGeneration != accountGeneration
+            || m_session.callGeneration != callGeneration)
+            break;
         if (wasConnecting && !m_lifetimeTimer.isActive())
             armLifetimeTimer(m_mediaConnectionTimeoutMs);
         break;
@@ -138,6 +145,21 @@ void CallController::setMediaConnectionWarning(bool warning)
         return;
     m_session.disconnectWarning = warning;
     Q_EMIT mediaConnectionWarningChanged();
+}
+
+void CallController::onPacketStallChanged(const QString &callId, bool stalled)
+{
+    if (!sessionLive() || m_session.rtc || callId != m_session.callId)
+        return;
+    setPacketStallWarning(stalled);
+}
+
+void CallController::setPacketStallWarning(bool warning)
+{
+    if (m_session.packetStallWarning == warning)
+        return;
+    m_session.packetStallWarning = warning;
+    Q_EMIT mediaPacketStallWarningChanged();
 }
 
 void CallController::onLifetimeExpired()
@@ -367,6 +389,8 @@ void CallController::setMediaBackend(CallMediaBackend *backend)
                        CallMediaBackend::TransportHealth health) {
                     onTransportHealth(callId, static_cast<int>(health));
                 });
+        connect(m_mediaBackend, &CallMediaBackend::packetStallChanged, this,
+                &CallController::onPacketStallChanged);
         connect(m_mediaBackend, &CallMediaBackend::localCandidate, this,
                 &CallController::onMediaLocalCandidate);
         connect(m_mediaBackend, &CallMediaBackend::gatheringComplete, this,
@@ -1435,8 +1459,15 @@ void CallController::onMediaConnected(const QString &callId)
         onMediaFailed(callId, QStringLiteral("media_connection"));
         return;
     }
+    const quint64 accountGeneration = m_session.accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
     m_lifetimeTimer.stop();
     clearDisconnectDeadline();
+    if (!sessionLive() || m_state != State::Connecting
+        || callId != m_session.callId
+        || m_session.accountGeneration != accountGeneration
+        || m_session.callGeneration != callGeneration)
+        return;
     m_session.reachedActive = true;
     setState(State::Active);
     applyAudioStateToBackend();
@@ -1547,7 +1578,6 @@ void CallController::rememberEnded(const QString &callId)
 void CallController::beginSession(Session &session)
 {
     m_disconnectTimer.stop();
-    setMediaConnectionWarning(false);
     session.accountGeneration = m_accountGeneration;
     session.callGeneration = ++m_callGeneration;
 }
@@ -1590,7 +1620,6 @@ void CallController::endSession(EndReason reason)
     m_disconnectTimer.stop();
     m_turnWaitTimer.stop();
     m_session.disconnectDeadlineMs = 0;
-    setMediaConnectionWarning(false);
     m_session.mediaWaitingForTurn = false;
     m_session.pendingRemoteOffer.clear();
     m_session.earlyRemoteCandidates.clear();
@@ -1613,7 +1642,6 @@ void CallController::endSession(EndReason reason)
         m_mediaBackend->close(callId);
     m_disconnectTimer.stop();
     m_session.disconnectDeadlineMs = 0;
-    setMediaConnectionWarning(false);
     setEndReason(reason);
     m_cameraOn = false;
     setState(State::Ended);
@@ -1624,6 +1652,8 @@ void CallController::endSession(EndReason reason)
     Q_EMIT callEnded(accountGeneration, callGeneration, roomId, callId,
                      direction, static_cast<int>(reason), wasActive);
     qCInfo(lcCalls) << "call ended reason=" << static_cast<int>(reason);
+    setMediaConnectionWarning(false);
+    setPacketStallWarning(false);
     m_endingSession = false;
     if (!m_deferredIncoming.isEmpty()) {
         QMetaObject::invokeMethod(

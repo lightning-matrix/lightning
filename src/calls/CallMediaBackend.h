@@ -81,6 +81,7 @@ Q_SIGNALS:
     void connected(const QString &callId);
     void transportHealthChanged(const QString &callId,
                                 TransportHealth state);
+    void packetStallChanged(const QString &callId, bool stalled);
     void negotiationReady(const QString &callId, const QString &type,
                           const QString &sdp);
     void remoteVideoChanged(const QString &callId, bool receiving);

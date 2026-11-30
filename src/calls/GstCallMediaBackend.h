@@ -179,6 +179,8 @@ private:
         bool offerDelayed = false;
         bool videoUnconfirmed = false;
         int statsReports = 0;
+        int stalledStatsReports = 0;
+        bool packetStallWarning = false;
         quint64 lastInboundAudioPackets = 0;
         quint64 lastOutboundAudioPackets = 0;
     };
