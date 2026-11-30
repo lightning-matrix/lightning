@@ -127,7 +127,8 @@ bool VoiceRecorder::ensureRecorder()
                                               | QFileDevice::WriteOwner);
                     m_finalDurationMs = m_recorder->duration();
                     if (m_finalDurationMs <= 0
-                        || !QFile::exists(m_activeFile)) {
+                        || !QFile::exists(m_activeFile)
+                        || QFileInfo(m_activeFile).size() <= 0) {
                         discardActiveFile();
                         m_state = State::Idle;
                         Q_EMIT stateChanged();
@@ -528,6 +529,16 @@ void VoiceRecorder::finishWithWaveform(const QList<int> &waveform)
     const QString file = m_activeFile;
     const QString mime = m_activeMime;
     const qint64 duration = m_finalDurationMs;
+    // A path whose writer left nothing usable must not be handed to the
+    // composer as a ready clip; an empty path is only the test fixture.
+    if (!file.isEmpty()
+        && (!QFileInfo(file).isFile() || QFileInfo(file).size() <= 0)) {
+        discardActiveFile();
+        m_state = State::Idle;
+        Q_EMIT stateChanged();
+        Q_EMIT failed(tr("Nothing was recorded."));
+        return;
+    }
     m_activeFile.clear();
     m_state = State::Idle;
     Q_EMIT stateChanged();

@@ -2,6 +2,7 @@
 #include "media/VoiceRecorder.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QMediaDevices>
 #include <QTemporaryDir>
 #include <QSignalSpy>
@@ -108,6 +109,28 @@ private Q_SLOTS:
         QVERIFY2(QFile::exists(clip),
                  "the usable part of the recording must survive the cap");
         QCOMPARE(rec.durationMs(), VoiceRecorder::kMaxDurationMs);
+    }
+
+    void anInvalidFinalizedRecordingIsDeletedInsteadOfReady()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString clip = dir.filePath(QStringLiteral("empty.ogg"));
+        QFile f(clip);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.close();
+        QVERIFY(QFileInfo(clip).size() == 0);
+
+        VoiceRecorder rec;
+        rec.setRecordingForTest("mic-1", clip, 4200);
+        QSignalSpy ready(&rec, &VoiceRecorder::ready);
+        QSignalSpy failed(&rec, &VoiceRecorder::failed);
+        QMetaObject::invokeMethod(&rec, "maxDurationReachedForTest");
+        rec.finishForTest();
+        QCOMPARE(ready.count(), 0);
+        QCOMPARE(failed.count(), 1);
+        QVERIFY2(!QFile::exists(clip),
+                 "an unusable finalized file must be deleted");
     }
 
     void anExplicitCancelStillDiscardsTheClip()
