@@ -52,6 +52,7 @@
 #include "notifications/QuietHours.h"
 #include "app/SwitchTrace.h"
 #include "accounts/RustBridgeApi.h"
+#include "accounts/SessionScheduler.h"
 #include "accounts/SessionPool.h"
 #include "accounts/StoreOwnershipRegistry.h"
 #include "spaces/SpaceManager.h"
@@ -8518,6 +8519,13 @@ void AppController::startLiveAccounts()
     if (m_client->isLoggedIn() && m_client->initialSyncDone())
         pool->noteForegroundInitialSyncDone();
     pool->start();
+    // The pool owns the only suspend-aware clock; a resume is process-wide.
+    if (auto *scheduler = pool->findChild<la::SessionScheduler *>(
+            QString(), Qt::FindDirectChildrenOnly)) {
+        connect(scheduler, &la::SessionScheduler::resumeDetected,
+                m_calls.get(),
+                &CallController::requestTransportHealthAfterResume);
+    }
     refreshLiveAccountCount();
     Q_EMIT liveAccountsActiveChanged();
 }

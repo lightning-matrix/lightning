@@ -147,6 +147,10 @@ public:
     void noteAnsweredByOtherLane(const QString &roomId);
     Q_INVOKABLE bool hangup();
 
+    // Resume from sleep: a pre-suspend observation is stale, so ask the
+    // backend now and treat no answer as unknown.
+    Q_SLOT void requestTransportHealthAfterResume();
+
     void setTurnWaitTimeoutForTest(int ms) { m_turnWaitTimer.setInterval(qMax(1, ms)); }
     void setMediaConnectionTimeoutForTest(int ms) { m_mediaConnectionTimeoutMs = qMax(1, ms); }
     void setDisconnectBudgetForTest(int ms) { m_disconnectBudgetMs = qMax(1, ms); }

@@ -101,6 +101,16 @@ void CallController::onTransportHealth(const QString &callId, int health)
     }
 }
 
+void CallController::requestTransportHealthAfterResume()
+{
+    if (!sessionLive() || m_session.rtc
+        || (m_state != State::Connecting && m_state != State::Active))
+        return;
+    beginDisconnectDeadline();
+    if (m_mediaBackend)
+        m_mediaBackend->requestTransportHealth(m_session.callId);
+}
+
 void CallController::beginDisconnectDeadline()
 {
     m_session.disconnectDeadlineMs = monotonicNow() + m_disconnectBudgetMs;
