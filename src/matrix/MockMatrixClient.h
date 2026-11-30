@@ -495,6 +495,7 @@ private:
     // timeline on open and kept in sync by sendThreadReply.
     QSet<QString> m_openThreadTimelineIds;
     QStringList m_openRoomViews;
+    QHash<QString, int> m_openRoomViewRefs;
     bool m_eventContextEnabled = false;
     bool m_holdEventContext = false;
     int m_contextRadius = kContextRadius;

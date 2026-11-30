@@ -31,6 +31,7 @@ void IdentityChangeModel::resetForAccount()
 {
     const QStringList rooms = m_rooms.keys();
     m_rooms.clear();
+    m_lastGenerations.clear();
     m_lifecycle = 0;
     for (const QString &roomId : rooms)
         Q_EMIT warningsChanged(roomId);
@@ -46,6 +47,8 @@ void IdentityChangeModel::roomViewOpened(const QString &roomId)
 
 void IdentityChangeModel::roomViewClosed(const QString &roomId)
 {
+    // The generation floor stays so the closed subscription's queued events
+    // cannot seed the record if the same room opens again.
     if (m_rooms.remove(roomId))
         Q_EMIT warningsChanged(roomId);
 }
@@ -138,53 +141,75 @@ void IdentityChangeModel::applyEvent(const QVariantMap &event)
         return;
     if (lifecycle < m_lifecycle)
         return;
+
+    QStringList resetRooms;
     if (lifecycle > m_lifecycle) {
         m_lifecycle = lifecycle;
-        for (auto &room : m_rooms) {
+        resetRooms = m_rooms.keys();
+        m_lastGenerations.clear();
+        for (auto &room : m_rooms)
             room = Room{};
-        }
     }
 
     Room &room = *it;
-    if (generation < room.generation)
-        return;
-    if (generation > room.generation) {
-        room.generation = generation;
-        room.revision = 0;
-        room.state = Loading;
-        room.failureCategory.clear();
-        room.warnings.clear();
+    bool accept = false;
+    if (generation == room.generation && room.generation != 0) {
+        accept = true;
+    } else if (room.generation == 0
+               && generation > m_lastGenerations.value(roomId)) {
+        // A queued event from the previous subscription at or below the floor
+        // is not this view's baseline.
+        if (!update) {
+            room = Room{};
+            room.generation = generation;
+            m_lastGenerations.insert(roomId, generation);
+            accept = true;
+        }
+    } else if (generation > room.generation) {
+        // The backend started a new subscription for a still-open room.
+        if (!update) {
+            room = Room{};
+            room.generation = generation;
+            m_lastGenerations.insert(roomId, generation);
+            accept = true;
+        }
     }
-    if (revision <= room.revision)
-        return;
     // An update before the initial snapshot has no baseline to update.
     if (update && room.state != Ready)
-        return;
-    room.revision = revision;
+        accept = false;
+    if (revision <= room.revision)
+        accept = false;
 
-    if (failed) {
-        const QString category =
-            event.value(QStringLiteral("category")).toString();
-        room.failureCategory =
-            isFailureCategory(category) ? category : QString();
-        room.warnings.clear();
-        room.state = Failed;
-    } else {
-        QMap<QString, QString> warnings;
-        const QVariantList entries =
-            event.value(QStringLiteral("warnings")).toList();
-        for (const QVariant &entry : entries) {
-            const QVariantMap map = entry.toMap();
-            const QString userId =
-                map.value(QStringLiteral("user_id")).toString();
-            const QString kind = map.value(QStringLiteral("kind")).toString();
-            if (userId.isEmpty() || !isWarningKind(kind))
-                continue;
-            warnings.insert(userId, kind);
+    if (accept) {
+        room.revision = revision;
+        if (failed) {
+            const QString category =
+                event.value(QStringLiteral("category")).toString();
+            room.failureCategory =
+                isFailureCategory(category) ? category : QString();
+            room.warnings.clear();
+            room.state = Failed;
+        } else {
+            QMap<QString, QString> warnings;
+            const QVariantList entries =
+                event.value(QStringLiteral("warnings")).toList();
+            for (const QVariant &entry : entries) {
+                const QVariantMap map = entry.toMap();
+                const QString userId =
+                    map.value(QStringLiteral("user_id")).toString();
+                const QString kind =
+                    map.value(QStringLiteral("kind")).toString();
+                if (userId.isEmpty() || !isWarningKind(kind))
+                    continue;
+                warnings.insert(userId, kind);
+            }
+            room.warnings = warnings;
+            room.failureCategory.clear();
+            room.state = Ready;
         }
-        room.warnings = warnings;
-        room.failureCategory.clear();
-        room.state = Ready;
+        Q_EMIT warningsChanged(roomId);
+        resetRooms.removeAll(roomId);
     }
-    Q_EMIT warningsChanged(roomId);
+    for (const QString &reset : resetRooms)
+        Q_EMIT warningsChanged(reset);
 }

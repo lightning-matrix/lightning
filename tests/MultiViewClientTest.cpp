@@ -79,6 +79,8 @@ void MultiViewClientTest::openRoomTimelineStillResetsEveryView()
     const QString view = source.mid(viewStart, viewEnd - viewStart);
     QVERIFY2(view.contains(QStringLiteral("mx_rust_timeline_view_open(")),
              qPrintable(view));
+    QVERIFY2(view.contains(QStringLiteral("++m_roomViewRefs[roomId]")),
+             "a duplicate view must still reach the ref-counted SDK open");
     QVERIFY2(!view.contains(QStringLiteral("retireRoomTimelineMirror(")),
              "opening a view must not retire another room's mirror");
 
@@ -87,6 +89,8 @@ void MultiViewClientTest::openRoomTimelineStillResetsEveryView()
         QStringLiteral("void RustSdkMatrixClient::openThread("), closeStart);
     QVERIFY(closeEnd > closeStart);
     const QString close = source.mid(closeStart, closeEnd - closeStart);
+    QVERIFY2(close.contains(QStringLiteral("m_roomViewRefs")),
+             "closing one of several views must not close the subscription");
     QVERIFY2(close.contains(QStringLiteral("mx_rust_timeline_view_close(")),
              qPrintable(close));
 }
@@ -102,6 +106,11 @@ void MultiViewClientTest::mockReportsFourAndRecordsViews()
     QCOMPARE(mock.openRoomViews().size(), 2);
     QVERIFY(mock.openRoomViews().contains(QStringLiteral("!general:mock.local")));
     QVERIFY(mock.openRoomViews().contains(QStringLiteral("!devs:mock.local")));
+
+    mock.closeRoomView(QStringLiteral("!general:mock.local"));
+    QCOMPARE(mock.openRoomViews(),
+             (QStringList{QStringLiteral("!general:mock.local"),
+                          QStringLiteral("!devs:mock.local")}));
 
     mock.closeRoomView(QStringLiteral("!general:mock.local"));
     QCOMPARE(mock.openRoomViews(),

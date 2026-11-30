@@ -63,6 +63,8 @@ private slots:
     void staleViewGenerationAndLifecycleAreIgnored();
     void removalStatesNeverBecomeTrustedWarnings();
     void duplicateVisibleViewsShareTheRoomRecord();
+    void sameRoomReopenRejectsTheOldSnapshotBeforeTheNewOne();
+    void lifecycleRolloverNotifiesEveryLoadedRoom();
     void accountResetDropsOldWarningsUntilTheRoomReopens();
     void warningsCarryOnlySafeDisplayFieldsForThatRoom();
 
@@ -229,17 +231,99 @@ void IdentityChangeModelTest::duplicateVisibleViewsShareTheRoomRecord()
     IdentityChangeModel model;
     model.setClient(&client);
 
-    model.roomViewOpened(kRoom);
-    model.roomViewOpened(kRoom);
-    client.deliver(change(kRoom, 1, 1, 1, QStringLiteral("ready"),
+    QSignalSpy ready(&client, &MatrixClient::identityWarningsChanged);
+    QVERIFY(client.openRoomView(kRoom));
+    QCOMPARE(ready.count(), 1);
+    const quint64 generation = static_cast<quint64>(
+        ready.first().first().toMap()
+            .value(QStringLiteral("view_generation"))
+            .toDouble());
+    QVERIFY(generation > 0);
+
+    QVERIFY(client.openRoomView(kRoom));
+    QCOMPARE(ready.count(), 1);
+    QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Ready));
+
+    client.deliver(change(kRoom, generation, 1, 2, QStringLiteral("update"),
                           {warning(QStringLiteral("@bob:mock.local"),
                                    QStringLiteral("pin_violation"))}));
     QCOMPARE(model.warningCount(kRoom), 1);
-    QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Ready));
 
-    model.roomViewClosed(kRoom);
+    client.closeRoomView(kRoom);
+    QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Ready));
+    QCOMPARE(model.warningCount(kRoom), 1);
+
+    client.closeRoomView(kRoom);
     QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Idle));
     QCOMPARE(model.warningCount(kRoom), 0);
+}
+
+void IdentityChangeModelTest::sameRoomReopenRejectsTheOldSnapshotBeforeTheNewOne()
+{
+    IdentityMock client;
+    IdentityChangeModel model;
+    model.setClient(&client);
+
+    client.openView(kRoom);
+    client.deliver(change(kRoom, 5, 1, 1, QStringLiteral("ready"),
+                          {warning(QStringLiteral("@bob:mock.local"),
+                                   QStringLiteral("pin_violation"))}));
+    QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Ready));
+    QCOMPARE(model.warningCount(kRoom), 1);
+
+    client.closeView(kRoom);
+    client.openView(kRoom);
+    QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Loading));
+    QCOMPARE(model.warningCount(kRoom), 0);
+
+    client.deliver(change(kRoom, 5, 1, 1, QStringLiteral("ready"),
+                          {warning(QStringLiteral("@bob:mock.local"),
+                                   QStringLiteral("pin_violation"))}));
+    client.deliver(change(kRoom, 5, 1, 2, QStringLiteral("update"),
+                          {warning(QStringLiteral("@bob:mock.local"),
+                                   QStringLiteral("pin_violation"))}));
+    client.deliver(change(kRoom, 5, 1, 3, QStringLiteral("failed"), {},
+                          {}, QStringLiteral("subscribe_failed")));
+    QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Loading));
+    QCOMPARE(model.warningCount(kRoom), 0);
+    QVERIFY(model.failureCategory(kRoom).isEmpty());
+
+    client.deliver(change(kRoom, 6, 1, 1, QStringLiteral("ready"),
+                          {warning(QStringLiteral("@carol:mock.local"),
+                                   QStringLiteral("verification_violation"))}));
+    QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Ready));
+    QCOMPARE(model.warningCount(kRoom), 1);
+    QCOMPARE(model.warningKind(kRoom, QStringLiteral("@carol:mock.local")),
+             QStringLiteral("verification_violation"));
+}
+
+void IdentityChangeModelTest::lifecycleRolloverNotifiesEveryLoadedRoom()
+{
+    IdentityMock client;
+    IdentityChangeModel model;
+    model.setClient(&client);
+    client.openView(kRoom);
+    client.openView(kOtherRoom);
+    client.deliver(change(kRoom, 1, 1, 1, QStringLiteral("ready"),
+                          {warning(QStringLiteral("@bob:mock.local"),
+                                   QStringLiteral("pin_violation"))}));
+    client.deliver(change(kOtherRoom, 2, 1, 1, QStringLiteral("ready"),
+                          {warning(QStringLiteral("@bob:mock.local"),
+                                   QStringLiteral("verification_violation"))}));
+
+    QSignalSpy spy(&model, &IdentityChangeModel::warningsChanged);
+    client.deliver(change(kRoom, 3, 2, 1, QStringLiteral("ready"), {}));
+
+    QStringList changed;
+    for (const QList<QVariant> &args : spy) {
+        changed.append(args.first().toString());
+    }
+    QVERIFY(changed.contains(kRoom));
+    QVERIFY(changed.contains(kOtherRoom));
+    QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Ready));
+    QCOMPARE(model.warningCount(kRoom), 0);
+    QCOMPARE(state(model, kOtherRoom), int(IdentityChangeModel::Loading));
+    QCOMPARE(model.warningCount(kOtherRoom), 0);
 }
 
 void IdentityChangeModelTest::accountResetDropsOldWarningsUntilTheRoomReopens()
