@@ -6348,6 +6348,10 @@ mod tests {
             let (effective, unreadable) =
                 effective_revision(original, case.original_encrypted, &candidates);
             assert!(!unreadable, "{}", case.name);
+            if want.is_none() {
+                assert!(effective.is_none(), "{}", case.name);
+                continue;
+            }
             let shown = effective.unwrap_or_else(|| original["content"].clone());
             assert_eq!(Some(&shown), want, "{}", case.name);
         }

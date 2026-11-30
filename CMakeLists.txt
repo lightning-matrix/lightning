@@ -4287,6 +4287,21 @@ if(BUILD_TESTING)
     target_link_libraries(room-export-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME room-export COMMAND room-export-test)
 
+    # The versioned adversarial event corpus is read by Rust projections and
+    # this C++ notification/preview projection from the same file.
+    qt_add_executable(derived-fixture-corpus-test
+        tests/DerivedFixtureCorpusTest.cpp
+        src/matrix/EventPreview.cpp
+        src/matrix/EventPreview.h
+        src/matrix/PreviewToken.h
+        src/matrix/PresentableName.h
+    )
+    target_include_directories(derived-fixture-corpus-test PRIVATE src)
+    target_compile_definitions(derived-fixture-corpus-test PRIVATE
+        SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(derived-fixture-corpus-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME derived-fixture-corpus COMMAND derived-fixture-corpus-test)
+
     # The HTML export: a self-contained page under a strict CSP, bodies through
     # the timeline's sanitizer, attachments embedded only when the bytes are a
     # recognised raster/AV format, SVG never, and the encrypted-room opt-in

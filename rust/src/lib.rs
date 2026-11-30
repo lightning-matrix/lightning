@@ -14993,6 +14993,13 @@ fn replacement_admitted_against(
     edit_encryption: Option<&matrix_sdk::deserialized_responses::EncryptionInfo>,
     room_plain: bool,
 ) -> bool {
+    let Ok(value) = edit.deserialize_as::<serde_json::Value>() else { return false };
+    if value.get("type").and_then(serde_json::Value::as_str) != Some("m.room.encrypted") {
+        let Some(replacement) = crate::replacement::parse(&value) else { return false };
+        if !crate::replacement::complete_message(replacement.new_content) {
+            return false;
+        }
+    }
     let Some(original) = original else { return edit_encryption.is_some() || room_plain };
     let field = |raw: &matrix_sdk::ruma::serde::Raw<_>, name: &str| {
         raw.get_field::<serde_json::Value>(name).ok().flatten()
@@ -17833,6 +17840,88 @@ mod latest_event_preview_tests {
             .expect("valid fixture event"),
         ));
         assert_eq!(latest_event_preview_text(&value), "");
+    }
+
+    #[test]
+    fn a_redaction_marker_hides_a_body_the_server_left_in_place() {
+        let value = LatestEventValue::Remote(RemoteLatestEventValue::from_plaintext(
+            Raw::from_json_string(
+                json!({
+                    "content": { "msgtype": "m.text", "body": "never meant to stay" },
+                    "type": "m.room.message",
+                    "event_id": "$preview-redacted",
+                    "origin_server_ts": 42,
+                    "sender": "@alice:example.org",
+                    "unsigned": { "redacted_because": {
+                        "type": "m.room.redaction", "event_id": "$r",
+                        "sender": "@alice:example.org", "origin_server_ts": 43,
+                        "content": { "redacts": "$preview-redacted" },
+                    }},
+                })
+                .to_string(),
+            )
+            .expect("valid fixture event"),
+        ));
+        assert_eq!(latest_event_preview_text(&value), "");
+    }
+
+    #[test]
+    fn notification_previews_match_the_shared_corpus() {
+        use super::room_preview_line;
+        use crate::derived_fixtures::{scenarios, ORIGINAL, ROOM};
+        use matrix_sdk::deserialized_responses::TimelineEvent;
+        use serde_json::Value;
+
+        let raw = |value: &Value| {
+            Raw::from_json_string(value.to_string()).expect("corpus event is raw JSON")
+        };
+        for case in scenarios() {
+            let Some(want) = &case.notification else { continue };
+            let Some(original) = &case.original else { continue };
+            let original_event = TimelineEvent::from_plaintext(raw(original));
+            let mut best: Option<(&Value, (u64, String))> = None;
+            for edit in case.edits.iter().filter(|edit| edit["room_id"] == ROOM) {
+                let Some(event_id) = edit["event_id"].as_str().filter(|id| !id.is_empty()) else {
+                    continue;
+                };
+                if edit["sender"].as_str().is_none()
+                    || edit
+                        .pointer("/content/m.relates_to/rel_type")
+                        .and_then(Value::as_str)
+                        != Some("m.replace")
+                    || edit
+                        .pointer("/content/m.relates_to/event_id")
+                        .and_then(Value::as_str)
+                        != Some(ORIGINAL)
+                {
+                    continue;
+                }
+                if !super::replacement_admitted_against(
+                    Some(&original_event),
+                    &raw(edit),
+                    None,
+                    false,
+                ) {
+                    continue;
+                }
+                let key = (
+                    edit["origin_server_ts"].as_u64().unwrap_or(0),
+                    event_id.to_owned(),
+                );
+                if best.as_ref().is_none_or(|(_, held)| key > *held) {
+                    best = Some((edit, key));
+                }
+            }
+            let latest = best.map(|(edit, _)| edit).unwrap_or(original);
+            let value =
+                LatestEventValue::Remote(RemoteLatestEventValue::from_plaintext(raw(latest)));
+            assert_eq!(
+                super::preview_english(&room_preview_line(&value, Some(&original_event), false)),
+                *want,
+                "{}",
+                case.name
+            );
+        }
     }
 
     #[test]
