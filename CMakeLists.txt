@@ -1509,6 +1509,7 @@ set(APP_QML_FILES
     qml/LocalAiResultBlock.qml
     qml/LocalAiResultLoaders.qml
     qml/LocalAiTranslationResultBar.qml
+    qml/SummaryCard.qml
     qml/TrustCard.qml
     qml/RecoveryKeyEntry.qml
     qml/CrossSigningSetupCard.qml
@@ -2127,6 +2128,17 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME summary-controller COMMAND summary-controller-test)
         set_tests_properties(summary-controller PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(summary-card-qml-test
+            tests/SummaryCardQmlTest.cpp)
+        lightning_configure_qml_test(summary-card-qml-test)
+        target_include_directories(summary-card-qml-test PRIVATE src)
+        target_compile_definitions(summary-card-qml-test PRIVATE
+            QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+        target_link_libraries(summary-card-qml-test PRIVATE Qt6::Test)
+        add_test(NAME summary-card-qml COMMAND summary-card-qml-test)
+        set_tests_properties(summary-card-qml PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(local-ai-settings-qml-test

@@ -521,6 +521,16 @@ Rectangle {
                         onTriggered: app.thread.markReadNow()
                     }
                     AppMenuItem {
+                        objectName: "summarizeThreadMenuItem"
+                        iconName: "description"
+                        text: qsTr("Summarize thread… (experimental)")
+                        visible: !!app.summaries && app.summaries.available
+                                 && app.thread.active
+                        enabled: visible
+                        onTriggered: app.summaries.summarizeThread(
+                                         app.thread.roomId, app.thread.rootEventId)
+                    }
+                    AppMenuItem {
                         objectName: "threadPlacementButtonItem"
                         iconName: placementButton.iconName
                         text: placementButton.Accessible.name
@@ -531,6 +541,25 @@ Rectangle {
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.headerDivider }
+
+        Loader {
+            id: threadSummaryCardLoader
+            objectName: "threadSummaryCardLoader"
+            Layout.fillWidth: true
+            Layout.preferredHeight: active && item ? item.implicitHeight : 0
+            active: !!app.summaries && app.summaries.available
+                    && app.summaries.state !== "idle"
+                    && app.thread.active
+                    && app.summaries.result.roomId === app.thread.roomId
+                    && (app.summaries.result.threadRootId || "")
+                       === (app.thread.rootEventId || "")
+                    && (app.thread.rootEventId || "") !== ""
+            visible: active
+            sourceComponent: SummaryCard {
+                maximumHeight: panel.height * 0.45
+                viewThreadRootId: app.thread.rootEventId || ""
+            }
+        }
 
         Item {
             Layout.fillWidth: true

@@ -155,6 +155,7 @@ constexpr const char *kComponents[] = {
     "LocalAiResultBlock",
     "LocalAiResultLoaders",
     "LocalAiTranslationResultBar",
+    "SummaryCard",
     "AccountActivityBadge",
     "AccountActivityFeed",
     "UnifiedInboxSection",
