@@ -266,11 +266,11 @@ private Q_SLOTS:
         QQuickItem *second = nullptr;
         QTRY_VERIFY((first = item(QStringLiteral("localAiUse_ts-a"))));
         QTRY_VERIFY((second = item(QStringLiteral("localAiUse_ts-b"))));
-        QVERIFY(QMetaObject::invokeMethod(second, "toggle"));
+        QVERIFY(QMetaObject::invokeMethod(second, "clicked"));
         QTRY_COMPARE(ai()->selectedModel(QStringLiteral("transcription")),
                      QStringLiteral("ts-b"));
         QCOMPARE(first->property("checked").toBool(), false);
-        QVERIFY(QMetaObject::invokeMethod(first, "toggle"));
+        QVERIFY(QMetaObject::invokeMethod(first, "clicked"));
         QTRY_COMPARE(ai()->selectedModel(QStringLiteral("transcription")),
                      QStringLiteral("ts-a"));
     }

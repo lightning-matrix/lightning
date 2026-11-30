@@ -258,16 +258,18 @@ Rectangle {
                                          : Accessible.CheckBox
                         Accessible.checked: checked
                         Accessible.name: qsTr("Use %1").arg(modelData.displayName)
-                        onToggled: {
+                        onClicked: {
                             if (!root.ai)
                                 return
-                            if (root.maximumSelected <= 1 && !checked) {
-                                checked = true
+                            if (root.maximumSelected <= 1) {
+                                root.ai.setModelSelected(root.capability,
+                                                         modelData.id, true)
                                 return
                             }
-                            if (!root.ai.setModelSelected(
-                                    root.capability, modelData.id, checked))
-                                checked = !checked
+                            const want = !root.isSelected(modelData.id)
+                            if (!root.ai.setModelSelected(root.capability,
+                                                          modelData.id, want))
+                                checked = root.isSelected(modelData.id)
                         }
                     }
                 }
