@@ -158,10 +158,10 @@ impl Registry {
 
     pub fn is_current(&self, room_id: &str, generation: u64) -> bool {
         self.inner.lock().map_or(false, |inner| {
-            inner
-                .rooms
-                .get(room_id)
-                .is_some_and(|sub| sub.generation == generation)
+            inner.rooms.get(room_id).is_some_and(|sub| {
+                sub.generation == generation
+                    && sub.epoch == self.epoch.load(Ordering::SeqCst)
+            })
         })
     }
 
@@ -306,6 +306,7 @@ pub async fn drive<S>(
     while let Some(batch) = stream.next().await {
         match registry.update(&room_id, generation, &batch) {
             Some(event) => crate::enqueue(&events, event),
+            None if registry.is_current(&room_id, generation) => {}
             None => break,
         }
     }
@@ -451,6 +452,85 @@ mod tests {
         assert_eq!(events[1]["complete"], false);
         assert_eq!(events[1]["revision"], 2);
         assert_eq!(events[1]["added"][0]["user_id"], "@bob:example.org");
+    }
+
+    #[tokio::test]
+    async fn profile_only_update_does_not_end_the_subscription() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.open("!room:example.org").unwrap();
+
+        drive_all(
+            registry.clone(),
+            events.clone(),
+            "!room:example.org",
+            generation,
+            vec![
+                vec![],
+                vec![],
+                vec![change("@bob:example.org", IdentityState::PinViolation)],
+            ],
+        )
+        .await;
+
+        let events = take(&events);
+        assert_eq!(events.len(), 2, "only the initial snapshot and the key reset");
+        assert_eq!(events[0]["state"], "ready");
+        assert_eq!(events[1]["state"], "update");
+        assert_eq!(events[1]["revision"], 2);
+        assert_eq!(events[1]["added"], serde_json::json!([
+            { "user_id": "@bob:example.org", "kind": "pin_violation" }
+        ]));
+    }
+
+    #[tokio::test]
+    async fn routine_states_keep_watching_for_a_real_key_reset() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.open("!room:example.org").unwrap();
+
+        drive_all(
+            registry.clone(),
+            events.clone(),
+            "!room:example.org",
+            generation,
+            vec![
+                vec![],
+                vec![change("@bob:example.org", IdentityState::Pinned)],
+                vec![change("@carol:example.org", IdentityState::Verified)],
+                vec![change("@carol:example.org", IdentityState::VerificationViolation)],
+                vec![change("@bob:example.org", IdentityState::Pinned)],
+                vec![change("@carol:example.org", IdentityState::Pinned)],
+                vec![change("@carol:example.org", IdentityState::VerificationViolation)],
+            ],
+        )
+        .await;
+
+        let events = take(&events);
+        assert_eq!(events.len(), 4, "routine states must not end the subscription");
+        assert_eq!(events[0]["state"], "ready");
+        assert_eq!(events[0]["revision"], 1);
+        assert_eq!(events[0]["warnings"], serde_json::json!([]));
+
+        assert_eq!(events[1]["state"], "update");
+        assert_eq!(events[1]["revision"], 2);
+        assert_eq!(events[1]["warnings"], serde_json::json!([
+            { "user_id": "@carol:example.org", "kind": "verification_violation" }
+        ]));
+        assert_eq!(events[1]["added"], serde_json::json!([
+            { "user_id": "@carol:example.org", "kind": "verification_violation" }
+        ]));
+
+        assert_eq!(events[2]["state"], "update");
+        assert_eq!(events[2]["revision"], 3);
+        assert_eq!(events[2]["removed"], serde_json::json!(["@carol:example.org"]));
+        assert_eq!(events[2]["warnings"], serde_json::json!([]));
+
+        assert_eq!(events[3]["state"], "update");
+        assert_eq!(events[3]["revision"], 4);
+        assert_eq!(events[3]["warnings"], serde_json::json!([
+            { "user_id": "@carol:example.org", "kind": "verification_violation" }
+        ]));
     }
 
     #[tokio::test]

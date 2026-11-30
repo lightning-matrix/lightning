@@ -1,4 +1,5 @@
 
+#include "crypto/IdentityChangeModel.h"
 #include "matrix/MatrixClient.h"
 #include "models/TimelineModel.h"
 
@@ -32,6 +33,32 @@ TimelineEvent makeProfileChange(const QString &eventId,
     return e;
 }
 
+QVariantMap identityWarning(const QString &userId, const QString &kind)
+{
+    QVariantMap entry;
+    entry.insert(QStringLiteral("user_id"), userId);
+    entry.insert(QStringLiteral("kind"), kind);
+    return entry;
+}
+
+QVariantMap identityEvent(const QString &roomId, quint64 generation,
+                          quint64 lifecycle, quint64 revision,
+                          const QString &state, const QVariantList &warnings,
+                          const QStringList &removed = {})
+{
+    QVariantMap event;
+    event.insert(QStringLiteral("room_id"), roomId);
+    event.insert(QStringLiteral("view_generation"), generation);
+    event.insert(QStringLiteral("lifecycle"), lifecycle);
+    event.insert(QStringLiteral("revision"), revision);
+    event.insert(QStringLiteral("state"), state);
+    event.insert(QStringLiteral("complete"), state == QLatin1String("ready"));
+    event.insert(QStringLiteral("warnings"), warnings);
+    event.insert(QStringLiteral("added"), QVariantList{});
+    event.insert(QStringLiteral("removed"), removed);
+    return event;
+}
+
 class FakeClient : public MatrixClient
 {
     Q_OBJECT
@@ -40,6 +67,11 @@ public:
 
     QList<TimelineEvent> mirror;
     QHash<QString, QString> displayNames;
+
+    void deliverIdentity(const QVariantMap &event)
+    {
+        Q_EMIT identityWarningsChanged(event);
+    }
 
     void login(const QString &, const QString &, const QString &) override {}
     void logout() override { Q_EMIT loggedOut(); }
@@ -101,6 +133,8 @@ private Q_SLOTS:
     void clearedNeverPrintsEmptyQuotes();
     void avatarOnlyStatesOnlyTheAvatar();
     void nameAndAvatarCombineInOneSentence();
+    void profileChangesNeverBecomeIdentityWarnings();
+    void keyResetWarningSurvivesProfileChangesAndDeparture();
     void nothingKnownFallsBackToUpdatedTheirProfile();
     void claimedNameChangeWithoutNamesDegradesHonestly();
     void unicodeNamesRoundTripIntact();
@@ -202,6 +236,93 @@ void ProfileActivityTest::nameAndAvatarCombineInOneSentence()
                                                      QStringLiteral("bob")),
              QStringLiteral("bob cleared their display name and changed "
                             "their avatar."));
+}
+
+void ProfileActivityTest::profileChangesNeverBecomeIdentityWarnings()
+{
+    IdentityChangeModel model;
+    model.setClient(m_client);
+    QSignalSpy warnings(m_client, &MatrixClient::identityWarningsChanged);
+
+    model.roomViewOpened(kRoom);
+    m_client->deliverIdentity(identityEvent(
+        kRoom, 1, 1, 1, QStringLiteral("ready"), {}));
+    QCOMPARE(model.loadState(kRoom), int(IdentityChangeModel::Ready));
+    QCOMPARE(warnings.count(), 1);
+
+    m_client->displayNames.insert(kActor, QStringLiteral("Bob"));
+    m_client->mirror = {
+        makeProfileChange(QStringLiteral("$p0"), QStringLiteral("changed"),
+                          QStringLiteral("Bob"), QStringLiteral("Bobby")),
+        makeProfileChange(QStringLiteral("$p1"), QStringLiteral("set"),
+                          QString(), QStringLiteral("Bobby"), true),
+    };
+    m_model->setRoomId(kRoom);
+    Q_EMIT m_client->eventAppended(kRoom, m_client->mirror.at(0));
+    Q_EMIT m_client->eventAppended(kRoom, m_client->mirror.at(1));
+    Q_EMIT m_client->membersChanged(kRoom);
+
+    QCOMPARE(model.loadState(kRoom), int(IdentityChangeModel::Ready));
+    QCOMPARE(model.warningCount(kRoom), 0);
+    QVERIFY(model.warnings(kRoom).isEmpty());
+    QCOMPARE(warnings.count(), 1);
+    QVERIFY(m_model->data(m_model->index(0), TimelineModel::BodyRole)
+                .toString()
+                .contains(QStringLiteral("Bobby")));
+}
+
+void ProfileActivityTest::keyResetWarningSurvivesProfileChangesAndDeparture()
+{
+    IdentityChangeModel model;
+    model.setClient(m_client);
+    model.roomViewOpened(kRoom);
+    m_client->displayNames.insert(kActor, QStringLiteral("Bob"));
+    m_client->deliverIdentity(identityEvent(
+        kRoom, 1, 1, 1, QStringLiteral("ready"), {}));
+
+    m_client->mirror = {
+        makeProfileChange(QStringLiteral("$p0"), QStringLiteral("changed"),
+                          QStringLiteral("Bob"), QStringLiteral("Bobby")),
+    };
+    m_model->setRoomId(kRoom);
+    Q_EMIT m_client->eventAppended(kRoom, m_client->mirror.at(0));
+    Q_EMIT m_client->membersChanged(kRoom);
+    QCOMPARE(model.warningCount(kRoom), 0);
+
+    m_client->deliverIdentity(identityEvent(
+        kRoom, 1, 1, 2, QStringLiteral("update"),
+        {identityWarning(kActor, QStringLiteral("verification_violation"))}));
+    QCOMPARE(model.warningCount(kRoom), 1);
+    QCOMPARE(model.warningKind(kRoom, kActor),
+             QStringLiteral("verification_violation"));
+
+    m_client->displayNames.insert(kActor, QStringLiteral("Bobby"));
+    m_client->mirror.append(makeProfileChange(
+        QStringLiteral("$p1"), QStringLiteral("set"), QString(),
+        QStringLiteral("Bobby"), true));
+    Q_EMIT m_client->eventAppended(kRoom, m_client->mirror.last());
+    Q_EMIT m_client->membersChanged(kRoom);
+    QCOMPARE(model.warningCount(kRoom), 1);
+    QCOMPARE(model.warningKind(kRoom, kActor),
+             QStringLiteral("verification_violation"));
+    const QVariantMap warning = model.warnings(kRoom).first().toMap();
+    QCOMPARE(warning.value(QStringLiteral("displayName")).toString(),
+             QStringLiteral("Bobby"));
+    QVERIFY(!warning.contains(QStringLiteral("trusted")));
+    QVERIFY(!warning.contains(QStringLiteral("verified")));
+
+    m_client->deliverIdentity(identityEvent(
+        kRoom, 1, 1, 3, QStringLiteral("update"), {}, {kActor}));
+    QCOMPARE(model.warningCount(kRoom), 0);
+    QVERIFY(model.warningKind(kRoom, kActor).isEmpty());
+    QVERIFY(model.warnings(kRoom).isEmpty());
+
+    m_client->deliverIdentity(identityEvent(
+        kRoom, 1, 1, 4, QStringLiteral("update"),
+        {identityWarning(kActor, QStringLiteral("verification_violation"))}));
+    QCOMPARE(model.warningCount(kRoom), 1);
+    QCOMPARE(model.warningKind(kRoom, kActor),
+             QStringLiteral("verification_violation"));
 }
 
 void ProfileActivityTest::nothingKnownFallsBackToUpdatedTheirProfile()
