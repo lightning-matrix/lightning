@@ -267,6 +267,26 @@ impl SyncNotify {
         GapResolution::NotGap
     }
 
+    /// Claim a fetched row the SDK already decrypted. False when a row for this
+    /// event was already published, so a replay cannot add a decrypted copy.
+    pub(crate) fn claim_decrypted_gap_utd(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+    ) -> bool {
+        let Ok(mut gap) = self.gap.lock() else {
+            return false;
+        };
+        if gap.delivered.contains(room_id, event_id)
+            || gap.awaiting_publish.contains(room_id, event_id)
+            || gap.replacement_owner.contains(room_id, event_id)
+        {
+            return false;
+        }
+        gap.delivered.remember(room_id, event_id, true);
+        true
+    }
+
     /// The fetch delivered the row (or its replacement); no further row is owed.
     pub(crate) fn settle_gap_utd(&self, room_id: &RoomId, event_id: &EventId) {
         if let Ok(mut gap) = self.gap.lock() {
@@ -544,6 +564,25 @@ mod tests {
         ));
         notify.settle_gap_utd(room, id);
         assert!(!notify.begin_gap_utd(room, id));
+    }
+
+    #[test]
+    fn a_decrypted_fetched_row_is_claimed_once() {
+        let notify = SyncNotify::default();
+        let room = room_id!("!r:example.org");
+        let id = event_id!("$dec:example.org");
+        assert!(notify.claim_decrypted_gap_utd(room, id));
+        assert!(
+            !notify.claim_decrypted_gap_utd(room, id),
+            "a decrypted replay is not a second row"
+        );
+        let pending = event_id!("$pending:example.org");
+        assert!(notify.begin_gap_utd(room, pending));
+        assert!(
+            !notify.claim_decrypted_gap_utd(room, pending),
+            "a row awaiting publication is not replaced by a decrypted copy"
+        );
+        notify.abandon_gap_utd(room, pending);
     }
 
     #[test]

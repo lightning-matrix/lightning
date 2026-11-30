@@ -7937,6 +7937,16 @@ async fn enqueue_unread_gap_events(
             return;
         }
 
+        // A replay can return the SDK's decrypted row instead of the encrypted
+        // one; it must not add a second copy of a row already published.
+        if !undecryptable && event["is_encrypted"].as_bool() == Some(true) {
+            if let Some(id) = event["event_id"].as_str().and_then(|id| EventId::parse(id).ok()) {
+                if !notify.claim_decrypted_gap_utd(room.room_id(), &id) {
+                    continue;
+                }
+            }
+        }
+
         if let Some(event_id) = &event_id {
             if !notify.begin_gap_utd(room.room_id(), event_id) {
                 continue;
