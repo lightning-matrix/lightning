@@ -580,6 +580,9 @@ public:
     bool clearSearchIndex() override;
     quint64 clearStoredMedia() override;
     int mediaClears = 0;
+    // When set, the clear returns its op id but leaves the completion to the test.
+    bool deferMediaClear = false;
+    quint64 mediaClearOp = 0;
     quint64 clearEventCache() override;
     quint64 requestHomeserverInfo() override;
     quint64 requestAccountDataListing(const QString &roomId) override;

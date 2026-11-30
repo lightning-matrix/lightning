@@ -57,6 +57,10 @@ Dialog {
                 message.mentionIds || [],
                 message.threadRootId || "",
                 message.replyToEventId || "")
+            // A row still preparing or failed stays with the user: do not
+            // schedule a partial message or clear the composer.
+            if (!prepared.ready)
+                return
             message.media = prepared.media
             if (prepared.captioned)
                 message.body = ""
