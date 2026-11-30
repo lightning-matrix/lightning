@@ -155,6 +155,7 @@ private Q_SLOTS:
                                  QStringLiteral("AppTheme.textScale = 1.0"));
             reset.evaluate();
         }
+        qInfo("cleanup deleting root");
         delete m_root;
         m_root = nullptr;
         m_window = nullptr;
@@ -162,8 +163,10 @@ private Q_SLOTS:
         // it exposed has gone: deleting it mid-suite tears down QML objects
         // while their context property is already stale.
         m_engine = nullptr;
+        qInfo("cleanup deleting app");
         delete m_app;
         m_app = nullptr;
+        qInfo("cleanup done");
     }
 
     void independentSendingAndDraftsAcrossThreePanes()
