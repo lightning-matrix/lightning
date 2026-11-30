@@ -2942,6 +2942,9 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
             m_revision.remove(key);
         }
     }
+    m_parked.removeIf([&eventId](const Pending &p) {
+        return cacheKeyBelongsToEvent(p.cacheKey, eventId);
+    });
     for (const QString &key : std::as_const(keys)) {
         abortFetch(key);
         m_playableWanted.remove(key);

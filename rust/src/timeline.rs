@@ -395,7 +395,7 @@ fn stored_media_uris(media: &StoredMedia) -> Vec<String> {
             MediaSource::Plain(uri) => uri,
             MediaSource::Encrypted(file) => &file.url,
         };
-        if !uri.is_empty() {
+        if !uri.as_str().is_empty() {
             let text = uri.to_string();
             if !out.contains(&text) {
                 out.push(text);
