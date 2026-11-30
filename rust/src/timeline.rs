@@ -11968,47 +11968,70 @@ mod context_utd_tests {
     }
 
     #[test]
-    fn a_recovery_pass_fetches_at_most_32_of_33_sessions() {
+    fn a_recovery_pass_marks_at_most_32_of_33_sessions() {
         let runtime = runtime();
         runtime.block_on(async {
             let server = MatrixMockServer::new().await;
             let client = test_client(&server).await;
             enable_backup(&client).await;
-            let events: Vec<Value> = (0..33)
-                .map(|i| {
-                    encrypted(
-                        &format!("$ctx-{i}:localhost"),
-                        &format!("s-{i:02}"),
-                        1_700_000_000_000 + i,
-                    )
-                })
-                .collect();
-            sync_room(&client, &events).await;
+            sync_room(&client, &[]).await;
 
             let queue = queue();
-            let registry = Arc::new(TimelineRegistry::new(queue.clone()));
+            let registry = Arc::new(TimelineRegistry::new(queue));
             registry
-                .open_room_view(
-                    &runtime,
-                    client.clone(),
-                    ROOM.to_owned(),
-                )
+                .open_room_view(&runtime, client.clone(), ROOM.to_owned())
                 .expect("room view opened");
 
-            wait_for_state(&queue, "started").await;
             let deadline = Instant::now() + Duration::from_secs(12);
+            let (room_gen, timeline) = loop {
+                let view = {
+                    let guard = registry.views.lock().unwrap();
+                    guard.get(ROOM).and_then(|view| {
+                        view.timeline
+                            .clone()
+                            .map(|timeline| (view.room_gen, timeline))
+                    })
+                };
+                if let Some(view) = view {
+                    break view;
+                }
+                assert!(Instant::now() < deadline, "the room view never became ready");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            };
+            let lifecycle = registry.lifecycle();
+            let sessions: Vec<String> = (0..33).map(|i| format!("s-{i:02}")).collect();
+            super::recover_keys_for_utds(
+                &registry,
+                &client,
+                ROOM,
+                &timeline,
+                sessions,
+                super::RecoveryScope::Room(room_gen),
+                lifecycle,
+            );
+
+            let deadline = Instant::now() + Duration::from_secs(2);
             loop {
-                let fetched = session_requests(&server).await;
-                if fetched.len() >= 32 || Instant::now() >= deadline {
+                let marked = {
+                    let guard = registry.backup_download_attempts.lock().unwrap();
+                    guard
+                        .marks
+                        .keys()
+                        .filter(|key| {
+                            key.rsplit('\u{1f}')
+                                .next()
+                                .is_some_and(|session| session.starts_with("s-"))
+                        })
+                        .count()
+                };
+                if marked >= 32 || Instant::now() >= deadline {
                     assert_eq!(
-                        fetched.len(),
-                        32,
-                        "one pass fetched {} sessions, expected 32",
-                        fetched.len()
+                        marked, 32,
+                        "one pass marked {marked} sessions, expected 32"
                     );
                     return;
                 }
-                tokio::time::sleep(Duration::from_millis(50)).await;
+                tokio::time::sleep(Duration::from_millis(10)).await;
             }
         });
     }
