@@ -22,7 +22,7 @@ time) or reopens a user path later.
 | Inspected photo | prepared copy under the media scratch root (`reviewedPath`) | owns the reviewed copy | path FFI, `AttachmentSource::File` on the copy |
 | Metadata strip on an ordinary image | temp copy produced at dispatch from `Entry::artifactPath` | strips the reviewed copy | path FFI, `AttachmentSource::File` |
 | Scheduled send | `prepare_scheduled_media` reads `Entry::artifactPath` and uploads while scheduling | reads the reviewed copy at scheduling, not at the delayed send | `mx_rust_prepare_scheduled_media` → `spoiler::prepare_spoiler` |
-| Forward, ordinary media | bytes fetched through `MediaBridge` for that operation | owns bytes | `mx_rust_room_send_attachment_bytes` (`rooms::send_attachment_bytes_to_room`, no open timeline needed); fallback `mx_rust_timeline_send_attachment_bytes` |
+| Forward, ordinary media | bytes fetched through `MediaBridge` for that operation | owns bytes | `mx_rust_room_send_attachment_bytes` (`rooms::send_attachment_bytes_to_room` → `RoomSendQueue::send_attachment`, no open timeline needed); fallback `mx_rust_timeline_send_attachment_bytes` |
 | Forward, spoiler | the same fetched bytes, sent with the spoiler flag | owns bytes | `mx_rust_send_spoiler_media` with an empty path and empty thread root, so `prepare_spoiler` uses the `Data` branch in the target room only |
 | Provider GIF | bytes returned by `GifSendController::onGifDownloadFinished` after `gifDownload` | owns bytes for that operation | `mx_rust_timeline_send_attachment_bytes` or `mx_rust_thread_send_attachment_bytes` |
 | Local or saved GIF | `GifSendController::startLocal` re-reads the app cache by id at send and validates it | bytes read at send from an app-owned cache, not a reviewed file | `mx_rust_timeline_send_attachment_bytes` or `mx_rust_thread_send_attachment_bytes` |
@@ -135,9 +135,10 @@ redaction.
 - the bounded acked text path (`mx_rust_send_text_acked` →
   `sendrecovery::enqueue_watched` / `settle_acked`).
 
-Not reaching the queue: `mx_rust_room_send_message` (`Room::send`) and
-`mx_rust_room_send_attachment_bytes` (`Room::send_attachment`) send directly;
-redactions use `Room::redact`.
+`mx_rust_room_send_attachment_bytes` reaches the queue without an open
+timeline through `RoomSendQueue::send_attachment`, on the room's send lane.
+Not reaching the queue: `mx_rust_room_send_message` (`Room::send`) sends
+directly; redactions use `Room::redact`.
 
 **Retry paths that need an open timeline.** `TimelineRegistry::retry_send` and
 `cancel_send` call `timeline_for(&room_id)` and locate the handle from the open
@@ -247,20 +248,20 @@ category, never server text or identifiers.
 
 ## Transfer routes
 
-The SDK owns every queued upload and its transaction id. "Queued" below is
-`Timeline::send_attachment(..).use_send_queue()`: the SDK media store receives
-the whole payload and the request is written to the SDK request store before
-the call returns. `attachment_send_result { ok: true }` on those routes means
-**accepted into the local queue**, not delivered; delivery is the timeline's
-`SentEvent`/remote echo. "Direct" means the call uploads and sends over the
-network without the send queue: `ok: true` there means the server accepted the
-event, and there is no durable job or queue local echo.
+The SDK owns every queued upload and its transaction id. An attachment send
+is queued: the SDK media store receives the whole payload and the request is
+written to the SDK request store before the call returns.
+`attachment_send_result { ok: true }` means **accepted into the local queue**,
+not delivered; delivery is the SDK queue's `SentEvent`/remote echo. This holds
+for timeline sends and for `rooms::send_attachment_bytes_to_room`
+(`RoomSendQueue::send_attachment`, used by forwarding and captioned pasted
+bytes, and it needs no open timeline). Spoiler and scheduled-send uploads
+still run directly before their event is queued.
 
 Ownership: a queued route's bytes move from the composer entry (path or
 `QByteArray`) into the SDK media store plus request store at enqueue, so the
-source path is no longer needed after `ok: true`. A direct route's bytes live
-only in Rust for the duration of the upload, and a failure drops them. The
-composer tray row is removed on `ok: true` in both cases.
+source path is no longer needed after `ok: true`. The composer tray row is
+removed on `ok: true`.
 
 ### Uploads
 
@@ -271,20 +272,19 @@ composer tray row is removed on `ok: true` in both cases.
 | Main-room voice | `sendVoiceMessage` → `rooms::send_voice_path` (recorder temp file reopened, removed after the result) | queued | as above | `AttachmentQueueTest` voice failure cases |
 | Thread file/image/video/voice/bytes | `sendThreadAttachment*`, `sendCaptionedAttachmentBytes` → `rooms::send_thread_*` → `timeline::send_thread_attachment` (opens a transient thread timeline if needed) | queued through the thread timeline | as above | `ThreadControllerTest`, `AttachmentOrderTest` |
 | Pasted/clipboard bytes, no caption | `sendAttachmentBytes` → `timeline::send_attachment` (`AttachmentSource::Data`) | queued | as above | `AttachmentQueueTest`, `GifSendControllerTest` (same FFI) |
-| Pasted/clipboard bytes, caption, no reply | `sendAttachmentBytesToRoom` → `mx_rust_room_send_attachment_bytes` → `rooms::send_attachment_bytes_to_room` → `room.send_attachment` | **direct**; `ok: true` = event accepted by the server; no queue job, no local echo | user retry is a new upload and a new event transaction; no SDK job to reuse | new: `rooms::member_freshness_tests::a_refused_direct_room_attachment_leaves_no_queued_job`, `an_accepted_direct_room_attachment_leaves_no_queued_job` |
+| Pasted/clipboard bytes, caption, no reply | `sendAttachmentBytesToRoom` → `mx_rust_room_send_attachment_bytes` → `rooms::send_attachment_bytes_to_room` → `RoomSendQueue::send_attachment` (no open timeline needed) | queued; `ok: true` = local echo and transaction stored | SDK keeps the transaction for transport retries; the tray Retry after a failed dispatch is a new op and upload | `AttachmentQueueTest::aClipboardImageTakesTheTextAsItsCaption`; new: `rooms::member_freshness_tests::a_room_attachment_after_a_5xx_keeps_one_transaction_and_is_accepted_once` |
 | Pasted/clipboard bytes, caption, reply target | `sendCaptionedAttachmentBytes(room, "", ..)` (`MessageComposer.cpp:599`) → `mx_rust_timeline_send_attachment_bytes` (`RustSdkMatrixClient.cpp:11224`) → `rooms::send_attachment_bytes` → `timeline::send_attachment` (`AttachmentSource::Data`, reply relation) | **queued**; `attachment_send_result` = queue acceptance; the reply relation and caption are the SDK's | SDK keeps the logical transaction across transport retries; the tray Retry after a failed dispatch is a new op and upload | `AttachmentQueueTest::aPastedImageInAReplyOrThreadIsOneCaptionedEvent` covers route selection; no failure fixture for this branch (gap — it shares the queue path above) |
-| Forward, non-spoiler | media fetched through `MediaBridge`, then `sendAttachmentBytesToRoom` (direct); backends without it use `sendAttachmentBytes` (queued) | direct on Rust; queue acceptance on mock fallback | direct: new upload/transaction per attempt | `ForwardMessageTest`; new Rust direct-route cases above |
+| Forward, non-spoiler | media fetched through `MediaBridge`, then `sendAttachmentBytesToRoom` (queued, no open timeline needed); backends without it use `sendAttachmentBytes` (queued) | queue acceptance; local echo and transaction retained | SDK keeps the transaction for transport retries | `ForwardMessageTest`; new Rust route case above |
 | Spoiler media | `sendSpoilerMedia` → `timeline::send_spoiler_media` → `spoiler::prepare_spoiler` uploads directly (encrypted in an encrypted room), then `spoiler::queue_spoiler` → `send_queue().send_raw` | hybrid: upload direct, event queued; `ok: true` = uploaded and queued, not delivered | SDK retries the event; a failed upload/queue attempt is a new op and upload | `AttachmentOrderTest` spoiler routing; new: `spoiler::tests::a_refused_spoiler_upload_reports_failure_and_queues_nothing`. Forwarded spoilers enter here from `ForwardController.cpp:616` (`sendSpoilerMedia`), not the direct forward path |
 | Scheduled send | `prepareScheduledMedia` → `rooms::prepare_scheduled_media` → `spoiler::prepare_spoiler` uploads now; the delayed event is then submitted with its transaction id | `scheduledMediaPrepared` / `attachmentQueueFinished` = uploaded and content prepared; the delay answer is the separate `scheduled_send_result` (or the local queue) | scheduling retry re-submits the prepared content; a prepare retry uploads again | `ScheduledSendTest` |
 | GIF | `gif_download` direct HTTPS (bounded size, timeout, provider hosts and redirects), then `sendAttachmentBytes` (`AttachmentSource::Data`) | download completion is `gif_download_result`; the send is queued, but `GifSendController` reports success when it gets an op id and does not observe the later `attachment_send_result` | download retry is a new download; send retry is a new op | `GifSendControllerTest`, `GifSendControllerDedupTest`; **gap:** a late send failure is not shown in the GIF picker |
 
-Queued transport failures (`5xx`, `429`, network) stay in the SDK queue and do
-not emit `attachment_send_result`; that callback only reports the enqueue
-outcome, and its `category` is always `rejected`. The direct route has neither
-a room/lifecycle field on its result nor a local echo, so a result can arrive
-after a room or account change; C++ guards with its own generation and tray
-state, but the Rust event is not dropped. Its failures also collapse to
-`category: "rejected"` with no network/permanent split.
+Queued transport failures (`5xx`, `429`, network) stay in the SDK queue and
+do not emit `attachment_send_result`; that callback only reports the enqueue
+outcome, and its `category` is always `rejected`. A failed enqueue (including
+a full or unwritable media store) emits `ok: false`, `accepted: false` and an
+empty transaction, so C++ keeps the row and never reports success. The room
+attachment result carries the lifecycle so a stale result is dropped.
 
 ### Downloads and saves
 
@@ -307,8 +307,8 @@ unimplemented UI:
 - Upload is whole-body: `Media::upload(content_type, data: Vec<u8>)`
   (`rust/patched/matrix-sdk-0.18.0-lightning/src/media.rs:200`) and
   `RoomSendQueue::send_attachment(.., data: Vec<u8>, ..)`
-  (`.../send_queue/upload.rs:199`). The direct route likewise takes one
-  `Vec<u8>` (`rust/src/rooms.rs:5544`).
+  (`.../send_queue/upload.rs:199`). `send_attachment_bytes_to_room` likewise
+  hands one `Vec<u8>` to the queue (`rust/src/rooms.rs`).
 - Download is whole-body: `Media::get_media_content(&MediaRequestParameters)`
   (`.../src/media.rs:418`) returns `Vec<u8>`; Lightning's `mediafetch` wraps
   that call and has no range parameter.
@@ -316,6 +316,5 @@ unimplemented UI:
   reports bytes of the current whole-body attempt. A reset progress value means
   a new attempt, not a resumed offset.
 
-A retry can reuse the SDK queue job and its logical transaction, or repeat a
-direct send as a new transaction, but neither direction can continue from a
-byte offset with the current SDK or wire calls.
+A retry reuses the SDK queue job and its logical transaction, but neither
+direction can continue from a byte offset with the current SDK or wire calls.
