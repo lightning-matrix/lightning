@@ -48,8 +48,25 @@ QObject *objectByName(QObject *root, const QString &name)
     return nullptr;
 }
 
+QQuickItem *itemByName(QQuickItem *root, const QString &name)
+{
+    if (!root)
+        return nullptr;
+    if (root->objectName() == name)
+        return root;
+    for (QQuickItem *child : root->childItems()) {
+        if (QQuickItem *hit = itemByName(child, name))
+            return hit;
+    }
+    return nullptr;
+}
+
 QQuickItem *itemByName(QObject *root, const QString &name)
 {
+    if (auto *item = qobject_cast<QQuickItem *>(root)) {
+        if (QQuickItem *hit = itemByName(item, name))
+            return hit;
+    }
     return qobject_cast<QQuickItem *>(objectByName(root, name));
 }
 
@@ -141,6 +158,7 @@ private:
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     std::unique_ptr<QQuickWindow> m_window;
     QQuickItem *m_root = nullptr;
+    QStringList m_warnings;
     FakeEngine m_fake;
 
     summaries::SummaryController *summaries() const
@@ -207,6 +225,11 @@ private:
                        const QVariantMap &model = {})
     {
         m_engine = std::make_unique<QQmlApplicationEngine>();
+        connect(m_engine.get(), &QQmlEngine::warnings, this,
+                [this](const QList<QQmlError> &errors) {
+                    for (const QQmlError &error : errors)
+                        m_warnings << error.toString();
+                });
         m_engine->rootContext()->setContextProperty(QStringLiteral("app"),
                                                     m_controller.get());
         if (!model.isEmpty())
@@ -378,6 +401,7 @@ private Q_SLOTS:
         m_engine.reset();
         m_controller.reset();
         m_root = nullptr;
+        m_warnings.clear();
         m_fake = FakeEngine{};
     }
 
@@ -495,11 +519,19 @@ private Q_SLOTS:
         QTRY_COMPARE(summaries()->state(), QStringLiteral("running"));
         deliverResult(QStringLiteral("- Plain < b > c [m1]\n- Second [m2][m3]\n"));
         QVERIFY(loadComponent("SummaryCard", 600, 700));
+        const bool claimsLoaded = QTest::qWaitFor([&] {
+            return itemByName(m_root, QStringLiteral("summaryClaimText_0"));
+        }, kTimeoutMs);
         QQuickItem *first =
             itemByName(m_root, QStringLiteral("summaryClaimText_0"));
         QQuickItem *second =
             itemByName(m_root, QStringLiteral("summaryClaimText_1"));
-        QVERIFY(first);
+        const QVariant cardClaims = m_root->property("claims");
+        QVERIFY2(claimsLoaded,
+                 qPrintable(QStringLiteral("claims=%1 cardState=%2 warnings=%3")
+                     .arg(cardClaims.toList().size())
+                     .arg(m_root->property("state").toString())
+                     .arg(m_warnings.join(QLatin1Char('\n')))));
         QVERIFY(second);
         const QVariantList claims = summaries()->result()
             .value(QStringLiteral("claims")).toList();
@@ -749,10 +781,18 @@ private Q_SLOTS:
         QTRY_COMPARE(m_controller->thread()->state(),
                      ThreadController::Ready);
         QVERIFY(loadComponent("ThreadPanel", 460, 720));
-        QObject *item =
-            objectByName(m_root, QStringLiteral("summarizeThreadMenuItem"));
-        QVERIFY(item);
-        QTRY_VERIFY(item->property("visible").toBool());
+        QObject *item = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (item = objectByName(m_root,
+                                 QStringLiteral("summarizeThreadMenuItem"))),
+            kTimeoutMs);
+        const bool shown = QTest::qWaitFor(
+            [&] { return item->property("visible").toBool(); }, kTimeoutMs);
+        QVERIFY2(shown,
+                 qPrintable(QStringLiteral("active=%1 available=%2 state=%3")
+                     .arg(m_controller->thread()->active())
+                     .arg(summaries()->available())
+                     .arg(summaries()->state())));
         QVERIFY(QMetaObject::invokeMethod(item, "triggered"));
         QTRY_COMPARE(m_fake.submits, 1);
         QCOMPARE(m_fake.requests.last().source.roomId, room);
