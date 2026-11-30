@@ -346,6 +346,8 @@ private Q_SLOTS:
                  QStringLiteral("held"));
         QVERIFY(!m_controller->modelManager()->isDownloading(
             QStringLiteral("mock-model")));
+        // Let the coalesced policy signal for the hold arrive before it lifts.
+        QTest::qWait(80);
 
         m_policy->setInteracting(false);
         QTRY_VERIFY(m_controller->modelManager()->isDownloading(
