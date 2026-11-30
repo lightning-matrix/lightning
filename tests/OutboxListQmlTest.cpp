@@ -377,8 +377,10 @@ private Q_SLOTS:
         QVERIFY(!blockedRetry->property("disabledReason").toString().isEmpty());
 
         auto *doneRow = rowAt(list, 2);
-        QVERIFY(!findVisualItem(doneRow, QStringLiteral("outboxRetry")));
-        QVERIFY(!findVisualItem(doneRow, QStringLiteral("outboxCancel")));
+        auto *doneRetry = findVisualItem(doneRow, QStringLiteral("outboxRetry"));
+        auto *doneCancel = findVisualItem(doneRow, QStringLiteral("outboxCancel"));
+        QVERIFY(!doneRetry || !doneRetry->isVisible());
+        QVERIFY(!doneCancel || !doneCancel->isVisible());
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 
@@ -391,23 +393,24 @@ private Q_SLOTS:
         QVERIFY(panel);
         QVERIFY(QMetaObject::invokeMethod(panel, "openPanel"));
         Fixture::settle();
-        QVERIFY(!f.window->findChild<QQuickItem *>(
-            QStringLiteral("activityFilter_unsent")));
+        QVERIFY(!findVisualItem(f.window->contentItem(),
+                                QStringLiteral("activityFilter_unsent")));
 
         f.client->setOutboxRowsForTest(QVariantList(),
                                        QStringLiteral("unavailable"));
         f.outbox->refresh();
         QTRY_COMPARE(f.outbox->health(), QStringLiteral("unavailable"));
-        QTRY_VERIFY(f.window->findChild<QQuickItem *>(
-            QStringLiteral("activityFilter_unsent")));
+        QTRY_VERIFY(panel->property("unsentAvailable").toBool());
+        QTRY_VERIFY(findVisualItem(f.window->contentItem(),
+                                   QStringLiteral("activityFilter_unsent")));
 
         f.client->setOutboxRowsForTest(
             { outboxRow(QStringLiteral("one"), QStringLiteral("queued")) },
             QStringLiteral("healthy"));
         f.outbox->refresh();
         QTRY_COMPARE(f.outbox->rowCount(), 1);
-        QVERIFY(f.window->findChild<QQuickItem *>(
-            QStringLiteral("activityFilter_unsent")));
+        QVERIFY(findVisualItem(f.window->contentItem(),
+                               QStringLiteral("activityFilter_unsent")));
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 
@@ -423,15 +426,16 @@ private Q_SLOTS:
         QVERIFY(panel);
         QVERIFY(QMetaObject::invokeMethod(panel, "openPanel"));
         Fixture::settle();
-        auto *segment = f.window->findChild<QQuickItem *>(
-            QStringLiteral("activityFilter_unsent"));
+        QVERIFY(panel->property("unsentAvailable").toBool());
+        auto *segment = findVisualItem(f.window->contentItem(),
+                                       QStringLiteral("activityFilter_unsent"));
         QVERIFY(segment);
         QVERIFY(QMetaObject::invokeMethod(segment, "clicked"));
         Fixture::settle();
-        auto *outboxList = f.window->findChild<QQuickItem *>(
-            QStringLiteral("outboxList"));
-        auto *activityList = f.window->findChild<QQuickItem *>(
-            QStringLiteral("activityList"));
+        auto *outboxList = findVisualItem(f.window->contentItem(),
+                                          QStringLiteral("outboxList"));
+        auto *activityList = findVisualItem(f.window->contentItem(),
+                                           QStringLiteral("activityList"));
         QVERIFY(outboxList);
         QVERIFY(outboxList->isVisible());
         QVERIFY(activityList);
