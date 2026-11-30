@@ -393,15 +393,35 @@ Popup {
             if (cacheKey === viewer.bridgeCacheKey)
                 viewer.bridgeFailed = true
         }
+        function onSaveFinished(ok, message, mediaKey) {
+            if (viewer.opened && viewer.current !== null
+                    && mediaKey === viewer.actionKey) {
+                viewer.saveNoticeIsCopy = false
+                saveNotice.text = message
+                saveNotice.ok = ok
+                saveNoticeTimer.restart()
+            }
+        }
+    }
+
+    // Not gated on usesBridge: an event may be redacted while its row is
+    // listed but its bytes are still arriving.
+    Connections {
+        target: app.mediaBridge
         function onEventMediaInvalidated(roomId, eventId) {
-            if (eventId.length === 0)
+            if (!viewer.opened || eventId.length === 0)
                 return
             var kept = []
             var removedBefore = 0
             var currentRemoved = false
             for (var i = 0; i < viewer.entries.length; ++i) {
                 var entry = viewer.entries[i]
-                if ((entry.eventId || "") === eventId) {
+                var key = entry.mediaKey || ""
+                var owned = (entry.eventId || "") === eventId
+                    || key === eventId
+                    || (key.length > eventId.length
+                        && key.indexOf(eventId + "#") === 0)
+                if (owned) {
                     if (i < viewer.currentIndex)
                         ++removedBefore
                     if (i === viewer.currentIndex)
@@ -424,15 +444,6 @@ Popup {
             viewer.dropPendingCopy()
             viewer.resetView()
             viewer.loadCurrent()
-        }
-        function onSaveFinished(ok, message, mediaKey) {
-            if (viewer.opened && viewer.current !== null
-                    && mediaKey === viewer.actionKey) {
-                viewer.saveNoticeIsCopy = false
-                saveNotice.text = message
-                saveNotice.ok = ok
-                saveNoticeTimer.restart()
-            }
         }
     }
 
