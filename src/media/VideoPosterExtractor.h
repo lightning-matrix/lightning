@@ -1,6 +1,9 @@
 #pragma once
 
+#include "app/WorkPermits.h"
+
 #include <QByteArray>
+#include <QHash>
 #include <QImage>
 #include <QList>
 #include <QObject>
@@ -24,7 +27,9 @@ public:
 
     void retireWithoutWaiting();
 
-    void requestPoster(const QString &tag, const QString &filePath);
+    void requestPoster(const QString &tag, const QString &filePath,
+                       bool interactive = false);
+    void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
     // Drops a queued job, or stops the active one; its result is never emitted.
     void cancel(const QString &tag);
 
@@ -39,8 +44,13 @@ Q_SIGNALS:
                      qint64 durationMs);
 
 private:
+    void cancelPermits();
+
     QThread *m_thread = nullptr;
     VideoPosterWorker *m_worker = nullptr;
+    std::shared_ptr<lightning::WorkPermits> m_permits;
+    QHash<QString, quint64> m_permitRequests;
+    QHash<QString, std::shared_ptr<lightning::WorkPermits::Permit>> m_heldPermits;
 };
 
 // The decoding half, living on the worker thread. Declared here only because

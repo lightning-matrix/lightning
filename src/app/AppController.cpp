@@ -6,6 +6,7 @@
 #include "app/LogExport.h"
 #include "app/GuiStallTracer.h"
 #include "app/MouseNavigationFilter.h"
+#include "app/ResourcePolicy.h"
 
 #include "app/RichComposerBridge.h"
 #include "app/RendererNotice.h"
@@ -2137,8 +2138,18 @@ true, ringSeconds, acceptOffered,
         }
     });
     connect(m_client.get(), &MatrixClient::storedMediaCleared, this,
-            [this](quint64, bool ok, qint64 files, qint64 bytes) {
-        Q_EMIT storedMediaCleared(ok, files, bytes);
+            [this](quint64 opId, bool ok, qint64 files, qint64 bytes,
+                   const QString &outcome) {
+        const auto request = m_mediaClearRequests.find(opId);
+        if (request == m_mediaClearRequests.end())
+            return;  // not a Settings request: AboutController tracks its own
+        const QString account = request->accountUserId;
+        const QString device = request->sessionDeviceId;
+        m_mediaClearRequests.erase(request);
+        if (!m_settings || account != m_settings->activeAccountUserId()
+            || device != m_settings->deviceId())
+            return;  // the account or session changed since the request
+        Q_EMIT storedMediaCleared(opId, ok, files, bytes, outcome);
     });
     connect(m_client.get(), &MatrixClient::mediaKeepStateChanged, this,
             &AppController::mediaKeepStateChanged);
@@ -2147,7 +2158,21 @@ true, ringSeconds, acceptOffered,
     connect(&m_searchIndexTimer, &QTimer::timeout, this, [this] {
         m_messageSearch->sweepIndex();
     });
-    const auto refreshIndexAllCallHold = [this] {
+    m_resourcePolicy = std::make_unique<lightning::ResourcePolicy>(this);
+    const auto applyResourcePolicy = [this] {
+        m_messageSearch->setIndexAllHolds(m_resourcePolicy->indexHoldBits());
+        m_mediaBridge->setAdmissionLimits(
+            m_resourcePolicy->mediaMaxConcurrent(),
+            m_resourcePolicy->mediaMaxHeavyConcurrent(),
+            m_resourcePolicy->prefetchAllowed());
+        const auto permits = m_resourcePolicy->workPermits();
+        m_mediaBridge->setWorkPermits(permits);
+        m_composer->attachments()->setWorkPermits(permits);
+        m_thread->attachments()->setWorkPermits(permits);
+    };
+    connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
+            this, applyResourcePolicy);
+    const auto refreshResourcePolicyCall = [this] {
         using CallState = CallController::State;
         const int oneToOne = m_calls ? m_calls->stateInt()
                                      : static_cast<int>(CallState::Idle);
@@ -2155,18 +2180,18 @@ true, ringSeconds, acceptOffered,
             (oneToOne != static_cast<int>(CallState::Idle)
              && oneToOne != static_cast<int>(CallState::Ended))
             || (m_groupCall && m_groupCall->active());
-        m_messageSearch->setIndexAllHold(MatrixClient::IndexAllHoldCall,
-                                         inCall);
+        m_resourcePolicy->setCallActive(inCall);
     };
     connect(m_calls.get(), &CallController::stateChanged, this,
-            refreshIndexAllCallHold);
+            refreshResourcePolicyCall);
     connect(m_groupCall.get(), &SfuCallController::stateChanged, this,
-            refreshIndexAllCallHold);
+            refreshResourcePolicyCall);
     connect(m_timelineScroll.get(),
             &TimelineScrollController::motionActiveChanged, this, [this] {
-        m_messageSearch->setIndexAllHold(MatrixClient::IndexAllHoldScroll,
-                                         m_timelineScroll->motionActive());
+        m_resourcePolicy->setInteracting(
+            m_timelineScroll->motionActive());
     });
+    applyResourcePolicy();
     m_ownDeviceKeyTimer.setInterval(
         static_cast<int>(matrix::crypto::OwnDeviceKeyWatch::kRecheckIntervalMs));
     m_ownDeviceKeyTimer.setSingleShot(false);
@@ -2179,10 +2204,10 @@ true, ringSeconds, acceptOffered,
         if (m_client && !eventId.isEmpty())
             m_client->forgetIndexedEvent(eventId);
     });
-    // Nor may a redacted voice message keep playing. Backends that signal the
-    // redaction (HTTP, mock) say so here. The Rust SDK never does: it rewrites
-    // the event in a timeline instead, so the clip is also re-checked against
-    // the open room timeline and the thread timeline whenever either changes
+    // Nor may a redacted voice message keep playing. The backend signals the
+    // redaction directly, and the Rust SDK also rewrites the open timeline's
+    // row, so the clip is re-checked against the open room timeline and the
+    // thread timeline whenever either changes
     // (a row rewritten, rows inserted, a reload) and on every room switch.
     // That covers a redaction seen live, one that landed while another room
     // was open, and a clip whose event was already redacted when its room is
@@ -3499,9 +3524,15 @@ QString AppController::mediaKeepState() const
     return m_client ? m_client->mediaKeepState() : QString();
 }
 
-bool AppController::clearStoredMedia()
+quint64 AppController::clearStoredMedia()
 {
-    return m_client && m_client->clearStoredMedia() != 0;
+    if (!m_client)
+        return 0;
+    const quint64 opId = m_client->clearStoredMedia();
+    if (opId != 0 && m_settings)
+        m_mediaClearRequests.insert(opId, {m_settings->activeAccountUserId(),
+                                           m_settings->deviceId()});
+    return opId;
 }
 
 void AppController::applyPrivacyPreferences()
@@ -5287,15 +5318,21 @@ void AppController::refreshMainWindowState()
         return;
     QQuickWindow *window = mainWindow();
     bool active = false;
+    bool hidden = false;
     if (window) {
         const QWindow::Visibility visibility = window->visibility();
+        hidden = visibility == QWindow::Hidden || !window->isVisible();
         active = notices::mainWindowCountsAsActive(
             focusBelongsToMainWindow(window, QGuiApplication::focusWindow()),
-            visibility == QWindow::Minimized,
-            visibility == QWindow::Hidden || !window->isVisible());
+            visibility == QWindow::Minimized, hidden);
+        hidden = hidden || visibility == QWindow::Minimized;
     } else if (auto *guiApp =
                    qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
         active = guiApp->applicationState() == Qt::ApplicationActive;
+    }
+    if (m_resourcePolicy) {
+        m_resourcePolicy->setWindowActive(active);
+        m_resourcePolicy->setWindowHidden(hidden);
     }
     m_readReceipts->setWindowActive(active);
 }
@@ -7357,8 +7394,12 @@ void AppController::clearCrossAccountCaches()
     m_playback->forgetResumePositions();
     resetVoicePrefetch();
     m_mediaBridge->clear();
-    if (m_downloads)
+    if (m_downloads) {
         m_downloads->clear();
+        // Cache clearing runs after the active account moved; restore the new
+        // account's interrupted downloads now, not on the next launch.
+        m_downloads->restoreForCurrentAccount();
+    }
     // MediaBridge::clear() drops in-flight requests without a terminal
     // emission, so the claim sets would otherwise strand their keys.
     m_pendingStarKeys.clear();

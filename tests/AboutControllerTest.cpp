@@ -36,7 +36,8 @@ void clearBoth(ManualClient &client, AboutController &about)
 {
     about.resetLocalCache();
     Q_EMIT client.eventCacheCleared(client.eventOp, true);
-    Q_EMIT client.storedMediaCleared(client.mediaOp, true, 3, 10LL << 20);
+    Q_EMIT client.storedMediaCleared(client.mediaOp, true, 3, 10LL << 20,
+                                          QStringLiteral("cleaned"));
 }
 
 class RefusingClient final : public MockMatrixClient
@@ -291,7 +292,8 @@ private Q_SLOTS:
         about.resetLocalCache();
         QTest::qWait(30);
         QCOMPARE(about.resetState(), QStringLiteral("running"));
-        Q_EMIT client.storedMediaCleared(client.mediaOp, true, 3, 1024);
+        Q_EMIT client.storedMediaCleared(client.mediaOp, true, 3, 1024,
+                                          QStringLiteral("cleaned"));
         QCOMPARE(about.resetState(), QStringLiteral("done"));
     }
 
@@ -457,6 +459,72 @@ private Q_SLOTS:
         QVERIFY(!about.resetSummary().contains(QStringLiteral("Disk use")));
     }
 
+    void aNoOpMediaClearIsNotReportedAsASuccessfulClear()
+    {
+        ResetClient client;
+        MessageSearchController search;
+        search.setClient(&client);
+        AboutController about;
+        about.setClient(&client);
+        about.setSearch(&search);
+
+        about.resetLocalCache();
+        QTest::qWait(30);
+        Q_EMIT client.storedMediaCleared(client.mediaOp, true, 0, 0,
+                                         QStringLiteral("nothing_to_clean"));
+        QCOMPARE(about.resetState(), QStringLiteral("done"));
+        const QString summary = about.resetSummary();
+        QVERIFY2(summary.contains(
+                     QStringLiteral("the media cache had nothing to remove")),
+                 qPrintable(summary));
+        QVERIFY2(!summary.contains(
+                     QStringLiteral("Cleared the event cache, the media cache")),
+                 qPrintable(summary));
+    }
+
+    void anUnverifiedMediaClearIsNotReportedAsCleared()
+    {
+        ResetClient client;
+        MessageSearchController search;
+        search.setClient(&client);
+        AboutController about;
+        about.setClient(&client);
+        about.setSearch(&search);
+
+        about.resetLocalCache();
+        QTest::qWait(30);
+        Q_EMIT client.storedMediaCleared(client.mediaOp, true, 0, 0,
+                                         QStringLiteral("clean_unverified"));
+        QCOMPARE(about.resetState(), QStringLiteral("done"));
+        const QString summary = about.resetSummary();
+        QVERIFY2(summary.contains(QStringLiteral("could not be verified")),
+                 qPrintable(summary));
+        QVERIFY2(!summary.contains(
+                     QStringLiteral("Cleared the event cache, the media cache")),
+                 qPrintable(summary));
+    }
+
+    void aPolicyRestoreFailureIsAnErrorNotASuccess()
+    {
+        ResetClient client;
+        MessageSearchController search;
+        search.setClient(&client);
+        AboutController about;
+        about.setClient(&client);
+        about.setSearch(&search);
+
+        about.resetLocalCache();
+        QTest::qWait(30);
+        Q_EMIT client.storedMediaCleared(client.mediaOp, false, 0, 0,
+                                         QStringLiteral("policy_restore_failed"));
+        QCOMPARE(about.resetState(), QStringLiteral("failed"));
+        const QString summary = about.resetSummary();
+        QVERIFY2(summary.contains(QStringLiteral("Could not clear: media cache")),
+                 qPrintable(summary));
+        QVERIFY2(!summary.contains(QStringLiteral("Kept media removed")),
+                 qPrintable(summary));
+    }
+
     void aPartialFailureNamesWhatFailedAndStillSaysKeysAreSafe()
     {
         ResetClient client;
@@ -468,7 +536,8 @@ private Q_SLOTS:
 
         about.resetLocalCache();
         QTest::qWait(30);
-        Q_EMIT client.storedMediaCleared(client.mediaOp, false, 0, 0);
+        Q_EMIT client.storedMediaCleared(client.mediaOp, false, 0, 0,
+                                          QStringLiteral("clean_failed"));
         QCOMPARE(about.resetState(), QStringLiteral("failed"));
         QVERIFY(about.resetSummary().contains(
             QStringLiteral("Could not clear: media cache")));
@@ -493,7 +562,8 @@ private Q_SLOTS:
         about.setSearch(&search);
         about.resetLocalCache();
         QTest::qWait(30);
-        Q_EMIT client.storedMediaCleared(client.mediaOp + 1, true, 0, 0);
+        Q_EMIT client.storedMediaCleared(client.mediaOp + 1, true, 0, 0,
+                                          QStringLiteral("cleaned"));
         QCOMPARE(about.resetState(), QStringLiteral("running"));
     }
 
