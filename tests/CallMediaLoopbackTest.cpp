@@ -1264,28 +1264,21 @@ private Q_SLOTS:
                  CallMediaBackend::TransportHealth::Connected);
         pair.caller.requestTransportHealth(QStringLiteral("other-call"));
         QCOMPARE(health.count(), 1);
+
+        pair.caller.setMicrophoneMuted(pair.callId, true);
+        pair.callee.setMicrophoneMuted(pair.callId, true);
+        QSignalSpy probe(&pair.caller,
+                         &CallMediaBackend::transportHealthProbeResult);
+        pair.caller.requestTransportHealthAfterResume(pair.callId, 77);
+        QTRY_VERIFY_WITH_TIMEOUT(probe.count() > 0, 15000);
+        QCOMPARE(probe.at(0).at(0).toString(), pair.callId);
+        QCOMPARE(probe.at(0).at(1).toULongLong(), quint64(77));
+        QCOMPARE(probe.at(0).at(2).value<CallMediaBackend::TransportHealth>(),
+                 CallMediaBackend::TransportHealth::Connected);
+
         pair.caller.close(pair.callId);
         pair.caller.requestTransportHealth(pair.callId);
         QCOMPARE(health.count(), 1);
-    }
-
-    void aFreshResumeProbeConfirmsASteadyConnectedTransportWhenMuted()
-    {
-        WiredPair pair(QStringLiteral("resume-health-probe"));
-        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
-                                  "no connection", 45000);
-        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
-        pair.caller.setMicrophoneMuted(pair.callId, true);
-        pair.callee.setMicrophoneMuted(pair.callId, true);
-
-        QSignalSpy results(&pair.caller,
-                           &CallMediaBackend::transportHealthProbeResult);
-        pair.caller.requestTransportHealthAfterResume(pair.callId, 77);
-        QTRY_VERIFY_WITH_TIMEOUT(results.count() > 0, 15000);
-        QCOMPARE(results.at(0).at(0).toString(), pair.callId);
-        QCOMPARE(results.at(0).at(1).toULongLong(), quint64(77));
-        QCOMPARE(results.at(0).at(2).value<CallMediaBackend::TransportHealth>(),
-                 CallMediaBackend::TransportHealth::Connected);
     }
 
     void anUntaggedPreWakeConnectionStateCannotAnswerTheResumeProbe()
