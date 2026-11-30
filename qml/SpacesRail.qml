@@ -1603,6 +1603,7 @@ Rectangle {
                 x: parent.width + AppTheme.spacing8
                 margins: AppTheme.spacing12
                 y: parent.height - implicitHeight
+                chooserHostActive: app.settings ? app.settings.spacesRailVisible : true
             }
             Connections {
                 target: app.demo
