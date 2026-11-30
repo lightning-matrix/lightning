@@ -10,6 +10,13 @@ class CallMediaBackend : public QObject
 public:
     using QObject::QObject;
 
+    enum class TransportHealth : quint8 {
+        Connected,
+        Disconnected,
+        Failed,
+    };
+    Q_ENUM(TransportHealth)
+
     virtual void createOffer(const QString &callId) = 0;
 
     virtual void createAnswer(const QString &callId,
@@ -58,6 +65,11 @@ public:
     virtual void attachVideoSink(bool self, QObject *sink)
     { Q_UNUSED(self); Q_UNUSED(sink); }
 
+    // A backend without a transport reports nothing; the controller treats
+    // that as unknown.
+    virtual void requestTransportHealth(const QString &callId)
+    { Q_UNUSED(callId); }
+
     virtual void close(const QString &callId) = 0;
 
 Q_SIGNALS:
@@ -67,6 +79,8 @@ Q_SIGNALS:
                         const QString &sdpMid, int sdpMLineIndex);
     void gatheringComplete(const QString &callId);
     void connected(const QString &callId);
+    void transportHealthChanged(const QString &callId,
+                                TransportHealth state);
     void negotiationReady(const QString &callId, const QString &type,
                           const QString &sdp);
     void remoteVideoChanged(const QString &callId, bool receiving);

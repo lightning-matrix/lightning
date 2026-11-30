@@ -585,6 +585,22 @@ bool registerSlowStopMic11()
         slow_stop_mic11_get_type());
     return registered;
 }
+
+class FakeMediaBackend : public CallMediaBackend
+{
+public:
+    using CallMediaBackend::CallMediaBackend;
+    void createOffer(const QString &) override {}
+    void createAnswer(const QString &, const QString &) override {}
+    void setRemoteAnswer(const QString &, const QString &) override {}
+    void addRemoteCandidate(const QString &, const QString &, const QString &,
+                            int) override {}
+    void setIceServers(const QStringList &, const QString &,
+                       const QString &) override {}
+    void close(const QString &) override {}
+    void deliverHealth(const QString &callId, TransportHealth health)
+    { Q_EMIT transportHealthChanged(callId, health); }
+};
 }
 
 struct WiredPair {
@@ -1176,6 +1192,103 @@ private Q_SLOTS:
         QVERIFY(offer.contains(QRegularExpression(
             QStringLiteral("a=ssrc:[1-9][0-9]* cname:"))));
         engine.close(QStringLiteral("muted-offer"));
+    }
+
+    void aFakeBackendDeliversEachTransportStateOnce()
+    {
+        FakeMediaBackend backend;
+        QSignalSpy health(&backend,
+                          &CallMediaBackend::transportHealthChanged);
+        const QString callId = QStringLiteral("fake-call");
+        backend.requestTransportHealth(callId);
+        QCOMPARE(health.count(), 0);
+        backend.deliverHealth(callId,
+                              CallMediaBackend::TransportHealth::Connected);
+        backend.deliverHealth(callId,
+                              CallMediaBackend::TransportHealth::Disconnected);
+        backend.deliverHealth(callId,
+                              CallMediaBackend::TransportHealth::Failed);
+        QCOMPARE(health.count(), 3);
+        const QList<CallMediaBackend::TransportHealth> expected = {
+            CallMediaBackend::TransportHealth::Connected,
+            CallMediaBackend::TransportHealth::Disconnected,
+            CallMediaBackend::TransportHealth::Failed,
+        };
+        for (int i = 0; i < health.count(); ++i) {
+            QCOMPARE(health.at(i).at(0).toString(), callId);
+            QCOMPARE(health.at(i).at(1)
+                         .value<CallMediaBackend::TransportHealth>(),
+                     expected.at(i));
+        }
+    }
+
+    void aStaleMediaTokenDeliversNoTransportHealth()
+    {
+        const QString callId = QStringLiteral("stale-health");
+        GstCallMediaBackend engine;
+        engine.setTestToneMode(true);
+        QSignalSpy health(&engine,
+                          &CallMediaBackend::transportHealthChanged);
+        engine.createOffer(callId);
+        const quintptr token = engine.mediaTokenForTest();
+        QVERIFY(token != 0);
+        const int disconnected =
+            static_cast<int>(GST_WEBRTC_PEER_CONNECTION_STATE_DISCONNECTED);
+        engine.reportConnectionStateForTest(token, disconnected);
+        QCOMPARE(health.count(), 1);
+        QCOMPARE(health.at(0).at(1).value<CallMediaBackend::TransportHealth>(),
+                 CallMediaBackend::TransportHealth::Disconnected);
+        engine.reportConnectionStateForTest(token, disconnected);
+        QCOMPARE(health.count(), 2);
+        engine.reportConnectionStateForTest(quintptr(1), disconnected);
+        QCOMPARE(health.count(), 2);
+        engine.close(callId);
+        engine.reportConnectionStateForTest(token, disconnected);
+        QCOMPARE(health.count(), 2);
+    }
+
+    void aFreshHealthRequestReportsTheLiveTransport()
+    {
+        WiredPair pair(QStringLiteral("health-request"));
+        QSignalSpy health(&pair.caller,
+                          &CallMediaBackend::transportHealthChanged);
+        pair.caller.createOffer(pair.callId);
+        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
+                                  "no connection", 45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+        health.clear();
+        pair.caller.requestTransportHealth(pair.callId);
+        QCOMPARE(health.count(), 1);
+        QCOMPARE(health.at(0).at(0).toString(), pair.callId);
+        QCOMPARE(health.at(0).at(1).value<CallMediaBackend::TransportHealth>(),
+                 CallMediaBackend::TransportHealth::Connected);
+        pair.caller.requestTransportHealth(QStringLiteral("other-call"));
+        QCOMPARE(health.count(), 1);
+        pair.caller.close(pair.callId);
+        pair.caller.requestTransportHealth(pair.callId);
+        QCOMPARE(health.count(), 1);
+    }
+
+    void silentAudioAndAMutedMicrophoneNeverLookDisconnected()
+    {
+        const QString callId = QStringLiteral("silent-stats");
+        GstCallMediaBackend engine;
+        engine.setTestToneMode(true);
+        QSignalSpy health(&engine,
+                          &CallMediaBackend::transportHealthChanged);
+        QSignalSpy failed(&engine, &CallMediaBackend::failed);
+        engine.createOffer(callId);
+        const quintptr token = engine.mediaTokenForTest();
+        QVERIFY(token != 0);
+        const int connected =
+            static_cast<int>(GST_WEBRTC_ICE_CONNECTION_STATE_CONNECTED);
+        engine.setMicrophoneMuted(callId, true);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(health.count(), 0);
+        QCOMPARE(failed.count(), 0);
+        engine.close(callId);
     }
 
     void aVp8OfferIsAnsweredWithItsVideo()

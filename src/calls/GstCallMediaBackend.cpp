@@ -2237,11 +2237,56 @@ void GstCallMediaBackend::handleStats(quintptr token, quint64 inboundAudio,
     }
 }
 
+namespace {
+bool transportHealthForState(int state,
+                             CallMediaBackend::TransportHealth *health)
+{
+    switch (static_cast<GstWebRTCPeerConnectionState>(state)) {
+    case GST_WEBRTC_PEER_CONNECTION_STATE_CONNECTED:
+        *health = CallMediaBackend::TransportHealth::Connected;
+        return true;
+    case GST_WEBRTC_PEER_CONNECTION_STATE_DISCONNECTED:
+    case GST_WEBRTC_PEER_CONNECTION_STATE_CLOSED:
+        *health = CallMediaBackend::TransportHealth::Disconnected;
+        return true;
+    case GST_WEBRTC_PEER_CONNECTION_STATE_FAILED:
+        *health = CallMediaBackend::TransportHealth::Failed;
+        return true;
+    default:
+        return false;
+    }
+}
+}
+
+void GstCallMediaBackend::reportTransportHealth(quintptr token, int state)
+{
+    if (!tokenMatchesLiveSession(token))
+        return;
+    TransportHealth health;
+    if (!transportHealthForState(state, &health))
+        return;
+    Q_EMIT transportHealthChanged(m_session.callId, health);
+}
+
+void GstCallMediaBackend::requestTransportHealth(const QString &callId)
+{
+    if (!m_sessionActive || m_session.callId != callId || !m_session.webrtc)
+        return;
+    GstWebRTCPeerConnectionState state =
+        GST_WEBRTC_PEER_CONNECTION_STATE_NEW;
+    g_object_get(m_session.webrtc, "connection-state", &state, nullptr);
+    TransportHealth health;
+    if (!transportHealthForState(static_cast<int>(state), &health))
+        health = TransportHealth::Disconnected;
+    Q_EMIT transportHealthChanged(callId, health);
+}
+
 void GstCallMediaBackend::handleConnectionState(quintptr token, int state)
 {
     if (!tokenMatchesLiveSession(token))
         return;
     qCInfo(lcCallMedia) << "call media connection state=" << state;
+    reportTransportHealth(token, state);
     switch (static_cast<GstWebRTCPeerConnectionState>(state)) {
     case GST_WEBRTC_PEER_CONNECTION_STATE_CONNECTED:
         qCInfo(lcCallMedia) << "call media connected";
