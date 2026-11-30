@@ -9978,6 +9978,207 @@ false);
         QCOMPARE(terminal.count(), 1);
     }
 
+    void aDeferredInviteAndHangupAreDrainedInArrivalOrder()
+    {
+        RecordingCallClient client;
+        FakeMediaBackend media;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QSignalSpy incoming(&calls, &CallController::incomingCallEnded);
+
+        CallSignal oldInvite = freshInvite(QStringLiteral("call-active"));
+        client.storedDescriptions.insert(oldInvite.eventId,
+                                         QStringLiteral("v=0 offer"));
+        client.emitSignal(oldInvite);
+        QVERIFY(calls.answer());
+        media.deliverAnswer(oldInvite.callId, QStringLiteral("v=0 answer"));
+        media.deliverConnected(oldInvite.callId);
+        QCOMPARE(calls.state(), CallController::State::Active);
+
+        const QString freshCallId = QStringLiteral("fresh-call");
+        int callbacks = 0;
+        const QMetaObject::Connection reentry = connect(
+            &calls, &CallController::endReasonChanged, &calls, [&] {
+                if (++callbacks != 1)
+                    return;
+                client.emitSignal(freshInvite(freshCallId));
+                client.emitSignal(peerCallSignal(
+                    CallSignal::Kind::Hangup, freshCallId,
+                    QStringLiteral("fresh-hangup")));
+            });
+
+        client.emitSignal(peerCallSignal(CallSignal::Kind::Hangup,
+                                         oldInvite.callId,
+                                         QStringLiteral("old-hangup")));
+        disconnect(reentry);
+
+        QCOMPARE(callbacks, 1);
+        QCOMPARE(terminal.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(terminal.count(), 2, 2000);
+        QCOMPARE(calls.state(), CallController::State::Ended);
+        QVERIFY(calls.activeCallId().isEmpty());
+        QCOMPARE(incoming.count(), 2);
+        int freshResults = 0;
+        for (const QList<QVariant> &row : terminal) {
+            if (row.at(3).toString() == freshCallId) {
+                ++freshResults;
+                QCOMPARE(row.at(5).toInt(),
+                         static_cast<int>(CallController::EndReason::RemoteHangup));
+            }
+        }
+        QCOMPARE(freshResults, 1);
+        const int before = terminal.count();
+        QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired",
+                                          Qt::DirectConnection));
+        QCOMPARE(terminal.count(), before);
+    }
+
+    void aDeferredRtcRingAndOwnDeviceDeclineKeepArrivalOrder()
+    {
+        RecordingCallClient client;
+        CallController calls;
+        calls.setClient(&client);
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QSignalSpy incoming(&calls, &CallController::incomingCallEnded);
+
+        QVERIFY(calls.placeCallWithOffer(QStringLiteral("!r:x"),
+                                         QStringLiteral("v=0 sdp")));
+        const QString rtcCallId = QStringLiteral("$rtc-fresh");
+        int callbacks = 0;
+        const QMetaObject::Connection reentry = connect(
+            &calls, &CallController::endReasonChanged, &calls, [&] {
+                if (++callbacks != 1)
+                    return;
+                client.emitSignal(rtcAnnouncement(
+                    QStringLiteral("!r:x"), rtcCallId,
+                    QStringLiteral("@peer:x"), QStringLiteral("ring"), true));
+                CallSignal decline;
+                decline.kind = CallSignal::Kind::RtcDecline;
+                decline.roomId = QStringLiteral("!r:x");
+                decline.eventId = QStringLiteral("$decline-1");
+                decline.sender = QStringLiteral("@me:x");
+                decline.own = true;
+                decline.targetEventId = rtcCallId;
+                client.emitSignal(decline);
+            });
+
+        QVERIFY(calls.hangup());
+        disconnect(reentry);
+
+        QCOMPARE(callbacks, 1);
+        QCOMPARE(terminal.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(terminal.count(), 2, 2000);
+        QCOMPARE(calls.state(), CallController::State::Ended);
+        QVERIFY(calls.activeCallId().isEmpty());
+        QCOMPARE(incoming.count(), 1);
+        const QList<QVariant> result = terminal.at(1);
+        QCOMPARE(result.at(3).toString(), rtcCallId);
+        QCOMPARE(result.at(4).toInt(), 2);
+        QCOMPARE(result.at(5).toInt(),
+                 static_cast<int>(CallController::EndReason::DeclinedElsewhere));
+        const int before = terminal.count();
+        QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired",
+                                          Qt::DirectConnection));
+        QCOMPARE(terminal.count(), before);
+    }
+
+    void aLogoutFromTerminalNotificationRetiresTheAccount()
+    {
+        RecordingCallClient client;
+        FakeMediaBackend media;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QSignalSpy incoming(&calls, &CallController::incomingCallEnded);
+
+        CallSignal oldInvite = freshInvite(QStringLiteral("call-active"));
+        client.storedDescriptions.insert(oldInvite.eventId,
+                                         QStringLiteral("v=0 offer"));
+        client.emitSignal(oldInvite);
+        QVERIFY(calls.answer());
+        media.deliverAnswer(oldInvite.callId, QStringLiteral("v=0 answer"));
+        media.deliverConnected(oldInvite.callId);
+        QCOMPARE(calls.state(), CallController::State::Active);
+
+        QSignalSpy started(&calls, &CallController::incomingCallStarted);
+        bool loggedOut = false;
+        const QMetaObject::Connection inviteConn = connect(
+            &calls, &CallController::endReasonChanged, &calls, [&] {
+                client.emitSignal(freshInvite(QStringLiteral("fresh-call")));
+            });
+        const QMetaObject::Connection logoutConn = connect(
+            &calls, &CallController::callEnded, &calls, [&] {
+                if (loggedOut)
+                    return;
+                loggedOut = true;
+                client.emitLoggedOut();
+            });
+
+        client.emitSignal(peerCallSignal(CallSignal::Kind::Hangup,
+                                         oldInvite.callId,
+                                         QStringLiteral("old-hangup")));
+        disconnect(inviteConn);
+        disconnect(logoutConn);
+
+        QVERIFY(loggedOut);
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(incoming.count(), 1);
+        QCOMPARE(calls.state(), CallController::State::Ended);
+        QCoreApplication::processEvents();
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(started.count(), 0);
+        QCOMPARE(calls.state(), CallController::State::Ended);
+
+        const quint64 oldAccount = terminal.at(0).at(0).toULongLong();
+        QVERIFY(calls.placeCallWithOffer(QStringLiteral("!r:x"),
+                                         QStringLiteral("v=0 sdp")));
+        QVERIFY(calls.hangup());
+        QCOMPARE(terminal.count(), 2);
+        QVERIFY(terminal.at(1).at(0).toULongLong() > oldAccount);
+    }
+
+    void aResetObserverCannotReplaceTheInstalledOutgoingCall()
+    {
+        RecordingCallClient client;
+        FakeMediaBackend media;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        QSignalSpy terminal(&calls, callEndedMethod());
+
+        QVERIFY(calls.placeCallWithOffer(QStringLiteral("!r:x"),
+                                         QStringLiteral("v=0 sdp")));
+        QVERIFY(calls.hangup());
+        QCOMPARE(terminal.count(), 1);
+
+        bool observerAccepted = true;
+        int observerCalls = 0;
+        const QMetaObject::Connection observer = connect(
+            &calls, &CallController::endReasonChanged, &calls, [&] {
+                if (++observerCalls != 1)
+                    return;
+                observerAccepted = calls.placeCallWithOffer(
+                    QStringLiteral("!r:x"), QStringLiteral("v=0 sdp"));
+            });
+
+        QVERIFY(calls.placeCallWithOffer(QStringLiteral("!r:x"),
+                                         QStringLiteral("v=0 sdp")));
+        disconnect(observer);
+        const QString survivor = calls.activeCallId();
+
+        QVERIFY(!observerAccepted);
+        QCOMPARE(observerCalls, 1);
+        QCOMPARE(calls.state(), CallController::State::Inviting);
+        QVERIFY(!survivor.isEmpty());
+
+        QVERIFY(calls.hangup());
+        QCOMPARE(terminal.count(), 2);
+        QCOMPARE(terminal.at(1).at(3).toString(), survivor);
+    }
+
     void anEndedCallCannotReportAgainOrAffectTheNextCall()
     {
         RecordingCallClient client;

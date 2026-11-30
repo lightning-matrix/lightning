@@ -244,7 +244,7 @@ private:
         QVariantList earlyRemoteCandidates;
     };
 
-    struct DeferredIncoming {
+    struct DeferredSignal {
         CallSignal signal;
         quint64 accountGeneration = 0;
     };
@@ -304,9 +304,9 @@ private:
     bool fromExpectedPeer(const CallSignal &signal) const;
     bool recentlyEnded(const QString &callId) const;
     void rememberEnded(const QString &callId);
-    void beginSession(Session &session);
-    void deferIncoming(const CallSignal &signal);
-    void dispatchDeferredIncoming();
+    bool installSession(Session &session, State state);
+    void deferSignal(const CallSignal &signal);
+    void dispatchDeferredSignals();
     void setEndReason(EndReason reason);
     void endSession(EndReason reason);
     void setState(State state);
@@ -334,7 +334,7 @@ private:
     QElapsedTimer m_monotonicClock;
     std::function<qint64()> m_testClock;
     QStringList m_recentEnded;
-    QList<DeferredIncoming> m_deferredIncoming;
+    QList<DeferredSignal> m_deferredSignals;
     QHash<quint64, QString> m_pendingOps;
     QList<quint64> m_pendingOpOrder;
     // Bounds busy auto-rejects per session, or any room member could make us
