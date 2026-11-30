@@ -10,7 +10,6 @@
 
 #include "app/GuiStallTracer.h"
 
-#include "crypto/E2eeDiagnostics.h"
 #include "matrix/MatrixClient.h"
 #include "matrix/PresentableName.h"
 #include "media/PlayableFileWriter.h"
@@ -2992,8 +2991,7 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
     if (report.failures > 0) {
         qCWarning(lcMedia) << "media eviction incomplete keys=" << report.keys
                            << "blobs=" << report.blobs
-                           << "failures=" << report.failures
-                           << "event=" << matrix::e2ee::redactId(eventId);
+                           << "failures=" << report.failures;
         const bool known = std::any_of(
             m_failedEvictions.cbegin(), m_failedEvictions.cend(),
             [&roomId, &eventId](const FailedEviction &f) {
@@ -3006,8 +3004,7 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
         }
     } else {
         qCInfo(lcMedia) << "media invalidated keys=" << report.keys
-                        << "blobs=" << report.blobs << "cached=" << dropped
-                        << "event=" << matrix::e2ee::redactId(eventId);
+                        << "blobs=" << report.blobs << "cached=" << dropped;
     }
     Q_EMIT eventMediaInvalidated(roomId, eventId);
 }
@@ -3023,14 +3020,12 @@ void MediaBridge::retryMediaEviction()
             m_client->evictEventMedia(failed.roomId, failed.eventId);
         if (report.failures > 0) {
             qCWarning(lcMedia) << "media eviction retry still failing failures="
-                               << report.failures
-                               << "event=" << matrix::e2ee::redactId(failed.eventId);
+                               << report.failures;
             if (m_failedEvictions.size() < 64)
                 m_failedEvictions.append(failed);
         } else {
             qCInfo(lcMedia) << "media eviction retry recovered blobs="
-                            << report.blobs
-                            << "event=" << matrix::e2ee::redactId(failed.eventId);
+                            << report.blobs;
         }
     }
 }

@@ -914,7 +914,7 @@ impl TimelineRegistry {
             .lock()
             .map(|mut pending| std::mem::take(&mut *pending))
             .unwrap_or_default();
-        let mut keys = 0usize;
+        let keys;
         {
             let Ok(mut sources) = self.media_sources.lock() else {
                 return (0, retry);

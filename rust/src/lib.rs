@@ -10642,8 +10642,6 @@ pub unsafe extern "C" fn mx_rust_forget_event_media(
     event_id: *const c_char,
 ) -> *mut c_char {
     ffi_string(|| {
-        use matrix_sdk_base::media::store::MediaStore;
-
         let bridge = unsafe { bridge(ptr)? };
         let _room_id = unsafe { cstr_arg(room_id) }?;
         let event_id = unsafe { cstr_arg(event_id) }?;
