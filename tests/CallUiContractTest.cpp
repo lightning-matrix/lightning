@@ -1605,7 +1605,11 @@ Item {
             Q_ARG(quint64, 1), Q_ARG(QString, QString()),
             Q_ARG(quint64, 1)));
         QVERIFY(!call->mediaEncrypted());
-        QCOMPARE(call->unidentifiedMediaBlockCount(), 1);
+        int unidentified = -1;
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "unidentifiedMediaBlockCount", Qt::DirectConnection,
+            Q_RETURN_ARG(int, unidentified)));
+        QCOMPARE(unidentified, 1);
 
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("app", &controller);
