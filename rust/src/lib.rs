@@ -5316,6 +5316,28 @@ fn open_identity_subscription(bridge: &RustClient, client: &Client, room_id: &st
         .attach(&owned_room_id, generation, handle.abort_handle());
 }
 
+/// "<lifecycle>:<generation>" for the room's open identity subscription.
+/// Called by the UI immediately after timeline_open/view_open so warning
+/// events can be bound to this subscription before its first snapshot.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_identity_warning_binding(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        if room_id.trim().is_empty() {
+            return Err("empty room id".to_owned());
+        }
+        let (lifecycle, generation) = bridge
+            .identities
+            .binding(&room_id)
+            .ok_or_else(|| "error: no identity subscription".to_owned())?;
+        Ok(format!("{}:{}", lifecycle, generation))
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_timeline_open(
     ptr: *mut c_void,

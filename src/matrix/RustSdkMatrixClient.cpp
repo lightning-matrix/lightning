@@ -101,6 +101,26 @@ QString takeRustString(char *raw)
     return out;
 }
 
+QPair<quint64, quint64> identityWarningBinding(void *handle,
+                                               const QString &roomId)
+{
+    if (!handle || roomId.isEmpty())
+        return {0, 0};
+    const QByteArray roomBytes = roomId.toUtf8();
+    const QString value = takeRustString(
+        mx_rust_identity_warning_binding(handle, roomBytes.constData()));
+    const QStringList parts = value.split(QLatin1Char(':'));
+    if (parts.size() != 2)
+        return {0, 0};
+    bool lifecycleOk = false;
+    bool generationOk = false;
+    const quint64 lifecycle = parts.at(0).toULongLong(&lifecycleOk);
+    const quint64 generation = parts.at(1).toULongLong(&generationOk);
+    if (!lifecycleOk || !generationOk)
+        return {0, 0};
+    return {lifecycle, generation};
+}
+
 QString passwordLoginFailureText(const QString &reason, const QString &message)
 {
     qCInfo(lcRust) << "password sign-in failed reason=" << reason;
@@ -512,6 +532,7 @@ void RustSdkMatrixClient::clearLocalState()
     m_pendingProbes.clear();
     m_timelineTrackers.clear();
     m_roomViewRefs.clear();
+    m_identityWarningsBindings.clear();
     m_threadTrackers.clear();
     m_contextTracker.reset();
     m_recoveryReopens.clear();
@@ -1254,6 +1275,7 @@ void RustSdkMatrixClient::releaseRustHandle()
     setMediaKeepState({});
     m_timelineTrackers.clear();
     m_roomViewRefs.clear();
+    m_identityWarningsBindings.clear();
     m_threadTrackers.clear();
     m_contextTracker.reset();
     m_recoveryReopens.clear();
@@ -3147,6 +3169,7 @@ void RustSdkMatrixClient::logout()
     }
     m_timelineTrackers.clear();
     m_roomViewRefs.clear();
+    m_identityWarningsBindings.clear();
     m_threadTrackers.clear();
     m_contextTracker.reset();
     m_recoveryReopens.clear();
@@ -4843,6 +4866,7 @@ void RustSdkMatrixClient::openRoomTimeline(const QString &roomId)
     const QStringList leaving = m_timelineTrackers.keys();
     m_timelineTrackers.clear();
     m_roomViewRefs.clear();
+    m_identityWarningsBindings.clear();
     for (const QString &oldRoom : leaving) {
         retireRoomTimelineMirror(oldRoom);
         Q_EMIT roomViewClosed(oldRoom);
@@ -4862,7 +4886,9 @@ void RustSdkMatrixClient::openRoomTimeline(const QString &roomId)
         return;
     }
     m_roomViewRefs.insert(roomId, 1);
-    Q_EMIT roomViewOpened(roomId);
+    const auto binding = identityWarningBinding(m_rustHandle, roomId);
+    m_identityWarningsBindings.insert(roomId, binding);
+    Q_EMIT roomViewOpened(roomId, binding.first, binding.second);
     Q_EMIT paginationStateChanged(roomId);
 }
 
@@ -4881,7 +4907,11 @@ bool RustSdkMatrixClient::openRoomView(const QString &roomId)
             return false;
         }
         ++m_roomViewRefs[roomId];
-        Q_EMIT roomViewOpened(roomId);
+        auto binding = identityWarningBinding(m_rustHandle, roomId);
+        if (binding.second == 0)
+            binding = m_identityWarningsBindings.value(roomId);
+        m_identityWarningsBindings.insert(roomId, binding);
+        Q_EMIT roomViewOpened(roomId, binding.first, binding.second);
         return true;
     }
     if (m_timelineTrackers.size() >= maxRoomViews())
@@ -4901,7 +4931,9 @@ bool RustSdkMatrixClient::openRoomView(const QString &roomId)
         return false;
     }
     m_roomViewRefs.insert(roomId, 1);
-    Q_EMIT roomViewOpened(roomId);
+    const auto binding = identityWarningBinding(m_rustHandle, roomId);
+    m_identityWarningsBindings.insert(roomId, binding);
+    Q_EMIT roomViewOpened(roomId, binding.first, binding.second);
     Q_EMIT paginationStateChanged(roomId);
     return true;
 }
@@ -4916,6 +4948,7 @@ void RustSdkMatrixClient::closeRoomView(const QString &roomId)
         return;
     }
     m_roomViewRefs.remove(roomId);
+    m_identityWarningsBindings.remove(roomId);
     if (m_rustHandle && m_timelineTrackers.contains(roomId)) {
         const QByteArray roomBytes = roomId.toUtf8();
         takeRustString(mx_rust_timeline_view_close(
@@ -5023,11 +5056,18 @@ bool RustSdkMatrixClient::reloadRoomTimelineAtLive(const QString &roomId)
     clearThreadTimelineState();
     const QStringList leaving = m_timelineTrackers.keys();
     const int openRefs = m_roomViewRefs.value(roomId, 1);
+    const auto binding = m_identityWarningsBindings.value(roomId);
     m_timelineTrackers.clear();
     m_roomViewRefs.clear();
     m_roomViewRefs.insert(roomId, qMax(1, openRefs));
-    for (const QString &oldRoom : leaving)
+    m_identityWarningsBindings.clear();
+    if (binding.second != 0)
+        m_identityWarningsBindings.insert(roomId, binding);
+    for (const QString &oldRoom : leaving) {
         retireRoomTimelineMirror(oldRoom);
+        if (oldRoom != roomId)
+            Q_EMIT roomViewClosed(oldRoom);
+    }
     m_timelineTrackers[roomId].request(roomId);
     m_pagination.insert(roomId, PaginationState{});
     qCInfo(lcRust) << "timeline reload at live room="
@@ -5037,9 +5077,12 @@ bool RustSdkMatrixClient::reloadRoomTimelineAtLive(const QString &roomId)
         mx_rust_timeline_reload_at_live(m_rustHandle, roomBytes.constData()));
     if (!result.isEmpty()) {
         m_timelineTrackers.remove(roomId);
+        m_roomViewRefs.remove(roomId);
+        m_identityWarningsBindings.remove(roomId);
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
+        Q_EMIT roomViewClosed(roomId);
         return false;
     }
     Q_EMIT paginationStateChanged(roomId);
@@ -5757,6 +5800,7 @@ void RustSdkMatrixClient::closeRoomTimeline()
     }
     m_timelineTrackers.clear();
     m_roomViewRefs.clear();
+    m_identityWarningsBindings.clear();
     for (const QString &room : closing) {
         retireRoomTimelineMirror(room);
         Q_EMIT roomViewClosed(room);
@@ -7131,6 +7175,14 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         const QString roomId =
             event.value(QStringLiteral("room_id")).toString();
         if (!m_timelineTrackers.contains(roomId))
+            return;
+        const auto binding = m_identityWarningsBindings.value(roomId);
+        const quint64 lifecycle = static_cast<quint64>(
+            event.value(QStringLiteral("lifecycle")).toDouble());
+        const quint64 generation = static_cast<quint64>(
+            event.value(QStringLiteral("view_generation")).toDouble());
+        if (binding.second == 0 || lifecycle != binding.first
+            || generation != binding.second)
             return;
         QVariantMap change = event.toVariantMap();
         change.remove(QStringLiteral("type"));

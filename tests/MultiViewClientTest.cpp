@@ -13,6 +13,7 @@ class MultiViewClientTest : public QObject
 private slots:
     void perViewTrackersAcceptOnlyTheirOwnGeneration();
     void openRoomTimelineStillResetsEveryView();
+    void reloadRetiresOnlyTheOtherViews();
     void mockReportsFourAndRecordsViews();
     void mockThreadViewsArePerRoot();
 
@@ -93,6 +94,32 @@ void MultiViewClientTest::openRoomTimelineStillResetsEveryView()
              "closing one of several views must not close the subscription");
     QVERIFY2(close.contains(QStringLiteral("mx_rust_timeline_view_close(")),
              qPrintable(close));
+}
+
+void MultiViewClientTest::reloadRetiresOnlyTheOtherViews()
+{
+    const QString source = sourceFile(QStringLiteral("RustSdkMatrixClient.cpp"));
+    QVERIFY2(!source.isEmpty(), "RustSdkMatrixClient.cpp not readable");
+
+    const qsizetype start = source.indexOf(
+        QStringLiteral("bool RustSdkMatrixClient::reloadRoomTimelineAtLive("));
+    QVERIFY(start >= 0);
+    const qsizetype end = source.indexOf(
+        QStringLiteral("void RustSdkMatrixClient::refuseSend("), start);
+    QVERIFY(end > start);
+    const QString reload = source.mid(start, end - start);
+    QVERIFY2(reload.contains(QStringLiteral("if (oldRoom != roomId)")),
+             "the reloaded room stays owned; the other views retire");
+    QVERIFY2(reload.contains(QStringLiteral("Q_EMIT roomViewClosed(oldRoom)")),
+             "every retired view must clear its warning state");
+    QVERIFY2(reload.contains(
+                 QStringLiteral("m_roomViewRefs.insert(roomId, qMax(1, openRefs))")),
+             "the retained view keeps its owner count");
+    QVERIFY2(reload.contains(
+                 QStringLiteral("m_identityWarningsBindings.insert(roomId, binding)")),
+             "the retained view keeps its subscription binding");
+    QVERIFY2(reload.contains(QStringLiteral("Q_EMIT roomViewClosed(roomId)")),
+             "a failed reload also retires the reloaded view");
 }
 
 void MultiViewClientTest::mockReportsFourAndRecordsViews()

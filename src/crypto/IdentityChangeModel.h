@@ -33,7 +33,8 @@ public:
     // Account/session lifetime changed: drop every room record.
     void resetForAccount();
 
-    Q_INVOKABLE void roomViewOpened(const QString &roomId);
+    Q_INVOKABLE void roomViewOpened(const QString &roomId, quint64 lifecycle,
+                                    quint64 generation);
     Q_INVOKABLE void roomViewClosed(const QString &roomId);
 
     Q_INVOKABLE int warningCount(const QString &roomId) const;
@@ -48,6 +49,7 @@ Q_SIGNALS:
 
 private:
     struct Room {
+        quint64 lifecycle = 0;
         quint64 generation = 0;
         quint64 revision = 0;
         LoadState state = Loading;
@@ -62,7 +64,4 @@ private:
     MatrixClient *m_client = nullptr;
     quint64 m_lifecycle = 0;
     QHash<QString, Room> m_rooms;
-    // Survives close so a queued snapshot from the previous subscription
-    // cannot become the new one's baseline.
-    QHash<QString, quint64> m_lastGenerations;
 };

@@ -165,6 +165,16 @@ impl Registry {
         })
     }
 
+    /// The open subscription's lifecycle and generation, so the UI can bind
+    /// before the first snapshot arrives.
+    pub fn binding(&self, room_id: &str) -> Option<(u64, u64)> {
+        let inner = self.inner.lock().ok()?;
+        inner
+            .rooms
+            .get(room_id)
+            .map(|sub| (sub.epoch, sub.generation))
+    }
+
     pub fn snapshot(
         &self,
         room_id: &str,
@@ -584,6 +594,19 @@ mod tests {
                 &[change("@bob:example.org", IdentityState::PinViolation)],
             )
             .is_none());
+    }
+
+    #[tokio::test]
+    async fn binding_is_known_as_soon_as_the_room_opens() {
+        let registry = Registry::new();
+        let generation = registry.open("!room:example.org").unwrap();
+        assert_eq!(
+            registry.binding("!room:example.org"),
+            Some((1, generation))
+        );
+
+        registry.close("!room:example.org");
+        assert_eq!(registry.binding("!room:example.org"), None);
     }
 
     #[tokio::test]

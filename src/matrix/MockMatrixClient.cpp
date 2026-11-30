@@ -973,19 +973,22 @@ bool MockMatrixClient::openRoomView(const QString &roomId)
         return false;
     if (m_openRoomViews.contains(roomId)) {
         ++m_openRoomViewRefs[roomId];
-        Q_EMIT roomViewOpened(roomId);
+        Q_EMIT roomViewOpened(roomId, quint64(1),
+                              m_openRoomViewGenerations.value(roomId));
         return true;
     }
     if (m_openRoomViews.size() >= maxRoomViews())
         return false;
     m_openRoomViews.append(roomId);
     m_openRoomViewRefs.insert(roomId, 1);
-    Q_EMIT roomViewOpened(roomId);
+    const quint64 generation =
+        mockIdentityGeneration.fetchAndAddRelaxed(1) + 1;
+    m_openRoomViewGenerations.insert(roomId, generation);
+    Q_EMIT roomViewOpened(roomId, quint64(1), generation);
     QVariantMap snapshot;
     snapshot.insert(QStringLiteral("room_id"), roomId);
     snapshot.insert(QStringLiteral("view_generation"),
-                    QVariant::fromValue(
-                        mockIdentityGeneration.fetchAndAddRelaxed(1) + 1));
+                    QVariant::fromValue(generation));
     snapshot.insert(QStringLiteral("lifecycle"), quint64(1));
     snapshot.insert(QStringLiteral("revision"), quint64(1));
     snapshot.insert(QStringLiteral("state"), QStringLiteral("ready"));
@@ -1005,6 +1008,7 @@ void MockMatrixClient::closeRoomView(const QString &roomId)
         return;
     }
     m_openRoomViewRefs.remove(roomId);
+    m_openRoomViewGenerations.remove(roomId);
     m_openRoomViews.removeAll(roomId);
     const QStringList threadIds = openThreadViewsForTest();
     for (const QString &timelineId : threadIds) {
@@ -2876,6 +2880,7 @@ void MockMatrixClient::loadDemoAccountIntoWorkingSet(const DemoAccount &acct)
     m_openThreadTimelineIds.clear();
     m_openRoomViews.clear();
     m_openRoomViewRefs.clear();
+    m_openRoomViewGenerations.clear();
     m_openThreadListRoom.clear();
     m_paginating.clear();
     m_paginationFailed.clear();

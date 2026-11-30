@@ -496,6 +496,7 @@ private:
     QSet<QString> m_openThreadTimelineIds;
     QStringList m_openRoomViews;
     QHash<QString, int> m_openRoomViewRefs;
+    QHash<QString, quint64> m_openRoomViewGenerations;
     bool m_eventContextEnabled = false;
     bool m_holdEventContext = false;
     int m_contextRadius = kContextRadius;

@@ -1282,6 +1282,7 @@ private:
     // Duplicate panes on one room share the SDK subscription until the last
     // close. The Rust registry also ref-counts view_open/view_close calls.
     QHash<QString, int> m_roomViewRefs;
+    QHash<QString, QPair<quint64, quint64>> m_identityWarningsBindings;
     quint64 m_staleDiffGeneration = 0;
     int m_staleDiffCount = 0;
     QHash<QString, matrix::rust_timeline::TimelineGenerationTracker> m_threadTrackers;

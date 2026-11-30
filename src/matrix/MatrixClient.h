@@ -1610,8 +1610,9 @@ Q_SIGNALS:
     void directPeerAvatarChanged(const QString &roomId, const QString &userId,
                                  const QString &avatarUrl);
 
-    // One per visible room; duplicate views are the same announcement.
-    void roomViewOpened(const QString &roomId);
+    // One per visible room; duplicate views repeat the same binding.
+    void roomViewOpened(const QString &roomId, quint64 lifecycle,
+                        quint64 generation);
     void roomViewClosed(const QString &roomId);
     // Room-scoped SDK identity warnings: {room_id, view_generation,
     // lifecycle, revision, state:"ready"|"update"|"failed", complete,
