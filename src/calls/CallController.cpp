@@ -38,9 +38,13 @@ QString glareWinner(const QString &a, const QString &b)
 CallController::CallController(QObject *parent)
     : QObject(parent)
 {
+    m_monotonicClock.start();
     m_lifetimeTimer.setSingleShot(true);
     connect(&m_lifetimeTimer, &QTimer::timeout, this,
             &CallController::onLifetimeExpired);
+    m_disconnectTimer.setSingleShot(true);
+    connect(&m_disconnectTimer, &QTimer::timeout, this,
+            &CallController::onDisconnectDeadlineExpired);
     m_turnWaitTimer.setSingleShot(true);
     m_turnWaitTimer.setInterval(5000);
     connect(&m_turnWaitTimer, &QTimer::timeout, this,
@@ -49,6 +53,74 @@ CallController::CallController(QObject *parent)
     m_candidateFlushTimer.setInterval(150);
     connect(&m_candidateFlushTimer, &QTimer::timeout, this,
             &CallController::flushLocalCandidates);
+}
+
+void CallController::setDisconnectClockForTest(std::function<qint64()> clock)
+{
+    m_testClock = std::move(clock);
+}
+
+qint64 CallController::monotonicNow() const
+{
+    return m_testClock ? m_testClock() : m_monotonicClock.elapsed();
+}
+
+void CallController::onDisconnectDeadlineExpired()
+{
+    if (!sessionLive() || m_session.rtc
+        || m_session.disconnectDeadlineMs == 0)
+        return;
+    const qint64 now = monotonicNow();
+    if (now < m_session.disconnectDeadlineMs) {
+        m_disconnectTimer.start(static_cast<int>(
+            qMax<qint64>(1, m_session.disconnectDeadlineMs - now)));
+        return;
+    }
+    m_session.disconnectDeadlineMs = 0;
+    onMediaFailed(m_session.callId, QStringLiteral("media_connection"));
+}
+
+void CallController::onTransportHealth(const QString &callId, int health)
+{
+    if (!sessionLive() || m_session.rtc || callId != m_session.callId
+        || (m_state != State::Connecting && m_state != State::Active))
+        return;
+    switch (static_cast<CallMediaBackend::TransportHealth>(health)) {
+    case CallMediaBackend::TransportHealth::Connected:
+        clearDisconnectDeadline();
+        break;
+    case CallMediaBackend::TransportHealth::Disconnected:
+        if (m_session.disconnectDeadlineMs == 0)
+            beginDisconnectDeadline();
+        break;
+    case CallMediaBackend::TransportHealth::Failed:
+        m_session.disconnectDeadlineMs = 0;
+        m_disconnectTimer.stop();
+        onMediaFailed(callId, QStringLiteral("media_connection"));
+        break;
+    }
+}
+
+void CallController::beginDisconnectDeadline()
+{
+    m_session.disconnectDeadlineMs = monotonicNow() + m_disconnectBudgetMs;
+    m_disconnectTimer.start(m_disconnectBudgetMs);
+    setMediaConnectionWarning(true);
+}
+
+void CallController::clearDisconnectDeadline()
+{
+    m_disconnectTimer.stop();
+    m_session.disconnectDeadlineMs = 0;
+    setMediaConnectionWarning(false);
+}
+
+void CallController::setMediaConnectionWarning(bool warning)
+{
+    if (m_session.disconnectWarning == warning)
+        return;
+    m_session.disconnectWarning = warning;
+    Q_EMIT mediaConnectionWarningChanged();
 }
 
 void CallController::onLifetimeExpired()
@@ -263,6 +335,12 @@ void CallController::setMediaBackend(CallMediaBackend *backend)
                 &CallController::onMediaConnected);
         connect(m_mediaBackend, &CallMediaBackend::failed, this,
                 &CallController::onMediaFailed);
+        connect(m_mediaBackend, &CallMediaBackend::transportHealthChanged,
+                this,
+                [this](const QString &callId,
+                       CallMediaBackend::TransportHealth health) {
+                    onTransportHealth(callId, static_cast<int>(health));
+                });
         connect(m_mediaBackend, &CallMediaBackend::localCandidate, this,
                 &CallController::onMediaLocalCandidate);
         connect(m_mediaBackend, &CallMediaBackend::gatheringComplete, this,
@@ -1304,6 +1382,7 @@ void CallController::onMediaConnected(const QString &callId)
     if (m_state != State::Connecting || callId != m_session.callId)
         return;
     m_lifetimeTimer.stop();
+    clearDisconnectDeadline();
     m_session.reachedActive = true;
     setState(State::Active);
     applyAudioStateToBackend();
@@ -1413,6 +1492,8 @@ void CallController::rememberEnded(const QString &callId)
 
 void CallController::beginSession(Session &session)
 {
+    m_disconnectTimer.stop();
+    setMediaConnectionWarning(false);
     session.accountGeneration = m_accountGeneration;
     session.callGeneration = ++m_callGeneration;
 }
@@ -1430,7 +1511,10 @@ void CallController::endSession(EndReason reason)
     if (!sessionLive())
         return;
     m_lifetimeTimer.stop();
+    m_disconnectTimer.stop();
     m_turnWaitTimer.stop();
+    m_session.disconnectDeadlineMs = 0;
+    setMediaConnectionWarning(false);
     m_session.mediaWaitingForTurn = false;
     m_session.pendingRemoteOffer.clear();
     m_session.earlyRemoteCandidates.clear();
@@ -1451,6 +1535,9 @@ void CallController::endSession(EndReason reason)
     m_gatheringComplete = false;
     if (m_mediaBackend)
         m_mediaBackend->close(callId);
+    m_disconnectTimer.stop();
+    m_session.disconnectDeadlineMs = 0;
+    setMediaConnectionWarning(false);
     setEndReason(reason);
     m_cameraOn = false;
     setState(State::Ended);
