@@ -87,6 +87,10 @@ void CallController::onTransportHealth(const QString &callId, int health)
         return;
     switch (static_cast<CallMediaBackend::TransportHealth>(health)) {
     case CallMediaBackend::TransportHealth::Connected: {
+        // A synchronous answer to the resume request is the backend's retained
+        // pre-wake state, not evidence that the transport came back.
+        if (m_resumeProbeInFlight)
+            break;
         if (disconnectDeadlineReached()) {
             m_session.disconnectDeadlineMs = 0;
             m_disconnectTimer.stop();
@@ -116,10 +120,26 @@ void CallController::requestTransportHealthAfterResume()
     if (!sessionLive() || m_session.rtc
         || (m_state != State::Connecting && m_state != State::Active))
         return;
+    const quint64 accountGeneration = m_accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
+    const QString callId = m_session.callId;
+    CallMediaBackend *const probeBackend = m_mediaBackend.data();
     if (m_session.disconnectDeadlineMs == 0)
         beginDisconnectDeadline();
-    if (m_mediaBackend)
-        m_mediaBackend->requestTransportHealth(m_session.callId);
+    // The warning is synchronous; a slot may retire or replace the call, or
+    // swap the backend, before the probe goes out.
+    if (accountGeneration != m_accountGeneration
+        || callGeneration != m_session.callGeneration
+        || callId != m_session.callId
+        || probeBackend != m_mediaBackend.data()
+        || !sessionLive() || m_session.rtc
+        || (m_state != State::Connecting && m_state != State::Active))
+        return;
+    if (!probeBackend)
+        return;
+    m_resumeProbeInFlight = true;
+    probeBackend->requestTransportHealth(callId);
+    m_resumeProbeInFlight = false;
 }
 
 void CallController::beginDisconnectDeadline()

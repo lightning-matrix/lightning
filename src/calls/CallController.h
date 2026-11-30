@@ -316,6 +316,7 @@ private:
     QTimer m_disconnectTimer;
     int m_mediaConnectionTimeoutMs = 30000;
     int m_disconnectBudgetMs = 15000;
+    bool m_resumeProbeInFlight = false;
     QElapsedTimer m_monotonicClock;
     std::function<qint64()> m_testClock;
     QStringList m_recentEnded;
