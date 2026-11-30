@@ -291,7 +291,8 @@ void PaneManager::attachPane(ConversationPane *pane)
         return;
     m_attached.insert(pane);
     if (ThreadController *thread = pane->thread()) {
-        connect(thread, &ThreadController::stateChanged, this, [this, pane] {
+        connect(thread, &ThreadController::stateChanged, this,
+                [this, pane, thread] {
             for (Entry &entry : m_entries) {
                 if (entry.pane != pane)
                     continue;
