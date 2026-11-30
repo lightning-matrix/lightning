@@ -24,8 +24,8 @@ use matrix_sdk::{
     authentication::matrix::MatrixSession,
     config::SyncSettings,
     encryption::verification::{
-        QrVerification, QrVerificationState, SasState, SasVerification, VerificationRequest,
-        VerificationRequestState,
+        CancelInfo, QrVerification, QrVerificationState, SasState, SasVerification,
+        VerificationRequest, VerificationRequestState,
     },
     notification_settings::{
         IsEncrypted, IsOneToOne, NotificationSettings, RoomNotificationMode,
@@ -35,7 +35,8 @@ use matrix_sdk::{
         api::{error::ErrorKind, FeatureFlag},
         events::{
             key::verification::{
-                request::ToDeviceKeyVerificationRequestEvent, VerificationMethod,
+                cancel::CancelCode, request::ToDeviceKeyVerificationRequestEvent,
+                VerificationMethod,
             },
             room::{
                 encrypted::{
@@ -238,6 +239,8 @@ struct RustClient {
     // shutdown_managed_tasks.
     verification_tasks: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     verification_shutdown: Arc<AtomicBool>,
+    // Latest start attempt; an older task may not report over it.
+    verification_start: Arc<std::sync::atomic::AtomicU64>,
     import_active: Arc<AtomicBool>,
     // Parked media payloads for the take/free bridge, keyed by op id, between
     // `media_ready` and `mx_rust_media_take`. Cleared on shutdown so decrypted
@@ -325,6 +328,7 @@ impl RustClient {
             active_qr: Arc::new(Mutex::new(None)),
             verification_tasks: Mutex::new(Vec::new()),
             verification_shutdown: Arc::new(AtomicBool::new(false)),
+            verification_start: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             import_active: Arc::new(AtomicBool::new(false)),
             media_results: Arc::new(Mutex::new(HashMap::new())),
             personal_background_results: Arc::new(Mutex::new(HashMap::new())),
@@ -3608,10 +3612,137 @@ pub unsafe extern "C" fn mx_rust_acknowledge_interrupted_setup(ptr: *mut c_void)
     }));
 }
 
-fn verification_sas_confirmed_event(flow_id: &str) -> serde_json::Value {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum VerificationFailureCategory {
+    OwnIdentityMissing,
+    Network,
+    CancelledRemote,
+    CancelledLocal,
+    Unsupported,
+    Mismatch,
+    Timeout,
+    Unknown,
+}
+
+impl VerificationFailureCategory {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::OwnIdentityMissing => "own_identity_missing",
+            Self::Network => "network",
+            Self::CancelledRemote => "cancelled_remote",
+            Self::CancelledLocal => "cancelled_local",
+            Self::Unsupported => "unsupported",
+            Self::Mismatch => "mismatch",
+            Self::Timeout => "timeout",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+fn classify_verification_error(err: &matrix_sdk::Error) -> VerificationFailureCategory {
+    match err {
+        matrix_sdk::Error::Http(http) => match http
+            .as_client_api_error()
+            .and_then(|error| error.error_kind())
+        {
+            Some(ErrorKind::Unrecognized | ErrorKind::NotFound) => {
+                VerificationFailureCategory::Unsupported
+            }
+            _ => VerificationFailureCategory::Network,
+        },
+        matrix_sdk::Error::Timeout => VerificationFailureCategory::Timeout,
+        _ => VerificationFailureCategory::Unknown,
+    }
+}
+
+fn classify_identity_lookup_error(
+    err: &matrix_sdk::encryption::CryptoStoreError,
+) -> VerificationFailureCategory {
+    match err {
+        matrix_sdk::encryption::CryptoStoreError::AccountUnset => {
+            VerificationFailureCategory::OwnIdentityMissing
+        }
+        matrix_sdk::encryption::CryptoStoreError::UnsupportedDatabaseVersion(..) => {
+            VerificationFailureCategory::Unsupported
+        }
+        _ => VerificationFailureCategory::Unknown,
+    }
+}
+
+fn classify_verification_request_error(
+    err: &matrix_sdk::encryption::identities::RequestVerificationError,
+) -> VerificationFailureCategory {
+    match err {
+        matrix_sdk::encryption::identities::RequestVerificationError::Sdk(inner) => {
+            classify_verification_error(inner)
+        }
+        matrix_sdk::encryption::identities::RequestVerificationError::RoomCreation(_) => {
+            VerificationFailureCategory::Unknown
+        }
+    }
+}
+
+fn classify_verification_cancel(
+    cancelled_by_us: bool,
+    code: &CancelCode,
+) -> VerificationFailureCategory {
+    match code {
+        CancelCode::KeyMismatch
+        | CancelCode::MismatchedCommitment
+        | CancelCode::MismatchedSas
+        | CancelCode::UserMismatch => VerificationFailureCategory::Mismatch,
+        CancelCode::Timeout => VerificationFailureCategory::Timeout,
+        CancelCode::UnknownMethod => VerificationFailureCategory::Unsupported,
+        CancelCode::User if !cancelled_by_us => {
+            VerificationFailureCategory::CancelledRemote
+        }
+        _ if cancelled_by_us => VerificationFailureCategory::CancelledLocal,
+        _ => VerificationFailureCategory::Unknown,
+    }
+}
+
+fn verification_cancel_category(info: &CancelInfo) -> VerificationFailureCategory {
+    classify_verification_cancel(info.cancelled_by_us(), info.cancel_code())
+}
+
+fn start_attempt_is_current(
+    attempts: &std::sync::atomic::AtomicU64,
+    attempt: u64,
+) -> bool {
+    attempts.load(Ordering::SeqCst) == attempt
+}
+
+fn verification_failure_event(
+    flow_id: &str,
+    lifecycle: u64,
+    category: VerificationFailureCategory,
+) -> serde_json::Value {
+    json!({
+        "type": "verification_failed",
+        "flow_id": flow_id,
+        "lifecycle": lifecycle,
+        "category": category.as_str(),
+    })
+}
+
+fn verification_cancelled_event(
+    flow_id: &str,
+    lifecycle: u64,
+    category: VerificationFailureCategory,
+) -> serde_json::Value {
+    json!({
+        "type": "verification_cancelled",
+        "flow_id": flow_id,
+        "lifecycle": lifecycle,
+        "category": category.as_str(),
+    })
+}
+
+fn verification_sas_confirmed_event(flow_id: &str, lifecycle: u64) -> serde_json::Value {
     json!({
         "type": "verification_sas_confirmed",
         "flow_id": flow_id,
+        "lifecycle": lifecycle,
     })
 }
 
@@ -3702,6 +3833,7 @@ enum QrOutcome {
 async fn maybe_generate_qr(
     request: &VerificationRequest,
     flow_id: &str,
+    lifecycle: u64,
     events: &Arc<Mutex<VecDeque<String>>>,
 ) -> Option<QrVerification> {
     // Only generate a code while the request is Ready. `generate_qr_code()` is
@@ -3729,6 +3861,7 @@ async fn maybe_generate_qr(
     enqueue(events, json!({
         "type": "verification_qr_ready",
         "flow_id": flow_id,
+        "lifecycle": lifecycle,
         "size": size,
         "bits_b64": bits_b64,
     }));
@@ -3739,6 +3872,7 @@ async fn drive_qr_flow(
     request: &VerificationRequest,
     qr: &QrVerification,
     flow_id: &str,
+    lifecycle: u64,
     events: &Arc<Mutex<VecDeque<String>>>,
     nudges: &RecoveryNudgeSlot,
     shutdown: &Arc<AtomicBool>,
@@ -3769,11 +3903,9 @@ async fn drive_qr_flow(
         if !qr_reached_verdict
             && (request.is_cancelled() || request.is_passive())
         {
-            enqueue(events, json!({
-                "type": "verification_cancelled",
-                "flow_id": flow_id,
-                "message": "cancelled",
-            }));
+            enqueue(events, verification_cancelled_event(
+                flow_id, lifecycle, request_cancel_category(request),
+            ));
             return QrOutcome::Finished;
         }
 
@@ -3782,16 +3914,15 @@ async fn drive_qr_flow(
                 enqueue(events, json!({
                     "type": "verification_done",
                     "flow_id": flow_id,
+                    "lifecycle": lifecycle,
                 }));
                 notify_recovery_nudge(nudges, RecoveryNudge::VerificationDone);
                 return QrOutcome::Finished;
             }
             QrVerificationState::Cancelled(info) => {
-                enqueue(events, json!({
-                    "type": "verification_cancelled",
-                    "flow_id": flow_id,
-                    "message": format!("{:?}", info.reason()),
-                }));
+                enqueue(events, verification_cancelled_event(
+                    flow_id, lifecycle, verification_cancel_category(&info),
+                ));
                 return QrOutcome::Finished;
             }
             // The peer scanned our code. Confirming is the user's decision; that human
@@ -3802,6 +3933,7 @@ async fn drive_qr_flow(
                     enqueue(events, json!({
                         "type": "verification_qr_scanned",
                         "flow_id": flow_id,
+                        "lifecycle": lifecycle,
                     }));
                 }
             }
@@ -3811,6 +3943,7 @@ async fn drive_qr_flow(
                     enqueue(events, json!({
                         "type": "verification_qr_confirmed",
                         "flow_id": flow_id,
+                        "lifecycle": lifecycle,
                     }));
                 }
             }
@@ -3820,6 +3953,7 @@ async fn drive_qr_flow(
                     enqueue(events, json!({
                         "type": "verification_qr_dismissed",
                         "flow_id": flow_id,
+                        "lifecycle": lifecycle,
                         "reason": "peer_started_sas",
                     }));
                     return QrOutcome::FallBackToSas;
@@ -3829,6 +3963,7 @@ async fn drive_qr_flow(
                     enqueue(events, json!({
                         "type": "verification_qr_dismissed",
                         "flow_id": flow_id,
+                        "lifecycle": lifecycle,
                         "reason": "not_scanned",
                     }));
                     return QrOutcome::FallBackToSas;
@@ -3844,11 +3979,9 @@ async fn drive_qr_flow(
                 std::time::Duration::from_secs(VERIFICATION_CANCEL_TIMEOUT_SECS),
             )
             .await;
-            enqueue(events, json!({
-                "type": "verification_failed",
-                "flow_id": flow_id,
-                "message": "Timed out waiting for QR verification to complete.",
-            }));
+            enqueue(events, verification_failure_event(
+                flow_id, lifecycle, VerificationFailureCategory::Timeout,
+            ));
             return QrOutcome::Finished;
         }
     }
@@ -3859,22 +3992,26 @@ async fn drive_ready_request(
     client: &Client,
     request: &VerificationRequest,
     flow_id: &str,
+    lifecycle: u64,
     events: &Arc<Mutex<VecDeque<String>>>,
     sas_slot: &KeyedFlowSlot<SasVerification>,
     qr_slot: &KeyedFlowSlot<QrVerification>,
     nudges: &RecoveryNudgeSlot,
     shutdown: &Arc<AtomicBool>,
 ) {
-    if let Some(qr) = maybe_generate_qr(request, flow_id, events).await {
+    if let Some(qr) = maybe_generate_qr(request, flow_id, lifecycle, events).await {
         if let Ok(mut guard) = qr_slot.lock() {
             *guard = Some((flow_id.to_owned(), qr.clone()));
         }
-        match drive_qr_flow(request, &qr, flow_id, events, nudges, shutdown).await {
+        match drive_qr_flow(request, &qr, flow_id, lifecycle, events, nudges, shutdown).await {
             QrOutcome::Finished | QrOutcome::ShuttingDown => return,
             QrOutcome::FallBackToSas => release_keyed_slot(qr_slot, flow_id),
         }
     }
-    drive_sas_flow(client, request, flow_id, events, sas_slot, nudges, shutdown).await;
+    drive_sas_flow(
+        client, request, flow_id, lifecycle, events, sas_slot, nudges, shutdown,
+    )
+    .await;
 }
 
 async fn cancel_flow_best_effort(
@@ -3947,24 +4084,24 @@ impl FlowLiveness for QrVerification {
 enum PendingRequest {
     Waiting,
     Answered,
-    Cancelled(String),
+    Cancelled(VerificationFailureCategory),
 }
 
 trait PendingRequestView: FlowIdentity {
     fn pending(&self) -> PendingRequest;
 }
 
-fn request_cancel_message(request: &VerificationRequest) -> String {
+fn request_cancel_category(request: &VerificationRequest) -> VerificationFailureCategory {
     match request.state() {
-        VerificationRequestState::Cancelled(info) => format!("{:?}", info.reason()),
-        _ => "cancelled".to_owned(),
+        VerificationRequestState::Cancelled(info) => verification_cancel_category(&info),
+        _ => VerificationFailureCategory::Unknown,
     }
 }
 
 impl PendingRequestView for VerificationRequest {
     fn pending(&self) -> PendingRequest {
         if self.is_cancelled() || self.is_passive() {
-            PendingRequest::Cancelled(request_cancel_message(self))
+            PendingRequest::Cancelled(request_cancel_category(self))
         } else if matches!(self.state(), VerificationRequestState::Requested { .. }) {
             PendingRequest::Waiting
         } else {
@@ -3976,7 +4113,7 @@ impl PendingRequestView for VerificationRequest {
 fn pending_request_step<R: PendingRequestView>(
     slot: &Mutex<Option<R>>,
     flow_id: &str,
-) -> (bool, Option<String>) {
+) -> (bool, Option<VerificationFailureCategory>) {
     let Ok(mut guard) = slot.lock() else { return (false, None) };
     let state = match guard.as_ref() {
         Some(request) if request.flow_key() == flow_id => request.pending(),
@@ -3985,12 +4122,12 @@ fn pending_request_step<R: PendingRequestView>(
     match state {
         PendingRequest::Waiting => (true, None),
         PendingRequest::Answered => (false, None),
-        PendingRequest::Cancelled(message) => {
+        PendingRequest::Cancelled(category) => {
             // Noted BEFORE the slot is cleared, under its lock: an Accept that
             // finds the slot empty afterwards also finds the note.
             note_pending_cancelled(flow_id);
             *guard = None;
-            (false, Some(message))
+            (false, Some(category))
         }
     }
 }
@@ -4032,11 +4169,11 @@ async fn watch_pending_request(
     while tokio::time::Instant::now() < deadline {
         tokio::time::sleep(poll).await;
         let (keep_watching, cancelled) = pending_request_step(&slot, &flow_id);
-        if let Some(message) = cancelled {
+        if let Some(category) = cancelled {
             enqueue(&events, json!({
                 "type": "verification_cancelled",
                 "flow_id": flow_id,
-                "message": message,
+                "category": category.as_str(),
             }));
         }
         if !keep_watching {
@@ -4164,18 +4301,15 @@ async fn drive_sas_flow(
     client: &Client,
     request: &VerificationRequest,
     flow_id: &str,
+    lifecycle: u64,
     events: &Arc<Mutex<VecDeque<String>>>,
     sas_slot: &Arc<Mutex<Option<(String, SasVerification)>>>,
     nudges: &RecoveryNudgeSlot,
     shutdown: &Arc<AtomicBool>,
 ) {
     let poll = std::time::Duration::from_millis(VERIFICATION_POLL_MS);
-    let fail = |message: String| {
-        enqueue(events, json!({
-            "type": "verification_failed",
-            "flow_id": flow_id,
-            "message": message,
-        }));
+    let fail = |category: VerificationFailureCategory| {
+        enqueue(events, verification_failure_event(flow_id, lifecycle, category));
     };
 
     // Someone must send `m.key.verification.start`; matrix-sdk does not, and
@@ -4219,26 +4353,24 @@ async fn drive_sas_flow(
                 found
             }
             Err(err) => {
-                fail(format_matrix_error("SAS start failed", err));
+                fail(classify_verification_error(&err));
                 return;
             }
         },
     };
     let Some(mut sas) = sas else {
         if request.is_cancelled() || request.is_passive() {
-            enqueue(events, json!({
-                "type": "verification_cancelled",
-                "flow_id": flow_id,
-                "message": request_cancel_message(request),
-            }));
+            enqueue(events, verification_cancelled_event(
+                flow_id, lifecycle, request_cancel_category(request),
+            ));
         } else {
-            fail("Timed out waiting for SAS handshake.".to_owned());
+            fail(VerificationFailureCategory::Timeout);
         }
         return;
     };
 
     if let Err(err) = sas.accept().await {
-        fail(format_matrix_error("SAS accept failed", err));
+        fail(classify_verification_error(&err));
         return;
     }
     if let Ok(mut guard) = sas_slot.lock() {
@@ -4247,6 +4379,7 @@ async fn drive_sas_flow(
     enqueue(events, json!({
         "type": "verification_sas_started",
         "flow_id": flow_id,
+        "lifecycle": lifecycle,
     }));
 
     let mut emitted_emojis = false;
@@ -4290,6 +4423,7 @@ async fn drive_sas_flow(
                     enqueue(events, json!({
                         "type": "verification_sas_ready",
                         "flow_id": flow_id,
+                        "lifecycle": lifecycle,
                         "emojis": emoji_list,
                         "decimals": dec,
                     }));
@@ -4299,21 +4433,20 @@ async fn drive_sas_flow(
                     enqueue(events, json!({
                         "type": "verification_done",
                         "flow_id": flow_id,
+                        "lifecycle": lifecycle,
                     }));
                     notify_recovery_nudge(nudges, RecoveryNudge::VerificationDone);
                     return;
                 }
                 SasState::Cancelled(info) => {
-                    enqueue(events, json!({
-                        "type": "verification_cancelled",
-                        "flow_id": flow_id,
-                        "message": format!("{:?}", info.reason()),
-                    }));
+                    enqueue(events, verification_cancelled_event(
+                        flow_id, lifecycle, verification_cancel_category(&info),
+                    ));
                     return;
                 }
                 SasState::Confirmed if !emitted_confirmed => {
                     emitted_confirmed = true;
-                    enqueue(events, verification_sas_confirmed_event(flow_id));
+                    enqueue(events, verification_sas_confirmed_event(flow_id, lifecycle));
                     false
                 }
                 _ => false,
@@ -4321,12 +4454,12 @@ async fn drive_sas_flow(
         };
         if needs_accept {
             if let Err(err) = sas.accept().await {
-                fail(format_matrix_error("SAS accept failed", err));
+                fail(classify_verification_error(&err));
                 return;
             }
         }
     }
-    fail("Timed out waiting for SAS completion.".to_owned());
+    fail(VerificationFailureCategory::Timeout);
 }
 
 #[no_mangle]
@@ -4355,6 +4488,7 @@ pub unsafe extern "C" fn mx_rust_accept_verification(
             );
             return Ok("error: Rust SDK session is not logged in.".to_owned());
         };
+        let lifecycle = bridge.timelines.lifecycle();
         let events = Arc::clone(&bridge.events);
         let sas_slot = Arc::clone(&bridge.active_sas);
         let qr_slot = Arc::clone(&bridge.active_qr);
@@ -4370,11 +4504,9 @@ pub unsafe extern "C" fn mx_rust_accept_verification(
             );
 
             if request.is_cancelled() || request.is_passive() {
-                enqueue(&events, json!({
-                    "type": "verification_cancelled",
-                    "flow_id": flow_id,
-                    "message": request_cancel_message(&request),
-                }));
+                enqueue(&events, verification_cancelled_event(
+                    &flow_id, lifecycle, request_cancel_category(&request),
+                ));
                 return;
             }
             // Advertise our own method list rather than `accept()`'s SDK default, so a
@@ -4383,21 +4515,19 @@ pub unsafe extern "C" fn mx_rust_accept_verification(
                 .accept_with_methods(advertised_verification_methods())
                 .await
             {
-                enqueue(&events, json!({
-                    "type": "verification_failed",
-                    "flow_id": flow_id,
-                    "message": format_matrix_error(
-                        "Matrix Rust SDK verification accept failed", err),
-                }));
+                enqueue(&events, verification_failure_event(
+                    &flow_id, lifecycle, classify_verification_error(&err),
+                ));
                 return;
             }
             enqueue(&events, json!({
                 "type": "verification_ready",
                 "flow_id": flow_id,
+                "lifecycle": lifecycle,
             }));
 
             drive_ready_request(
-                &client, &request, &flow_id, &events, &sas_slot, &qr_slot,
+                &client, &request, &flow_id, lifecycle, &events, &sas_slot, &qr_slot,
                 &nudges, &shutdown,
             )
             .await;
@@ -4409,7 +4539,6 @@ pub unsafe extern "C" fn mx_rust_accept_verification(
 fn ffi_sas_action(
     ptr: *mut c_void,
     flow_id: *const c_char,
-    label: &'static str,
     action: fn(SasVerification)
         -> std::pin::Pin<Box<dyn std::future::Future<Output = matrix_sdk::Result<()>> + Send>>,
 ) -> *mut c_char {
@@ -4426,14 +4555,13 @@ fn ffi_sas_action(
         if stored_flow != flow_id {
             return Ok("error: SAS verification flow id mismatch.".to_owned());
         }
+        let lifecycle = bridge.timelines.lifecycle();
         let events = Arc::clone(&bridge.events);
         bridge.spawn_verification_task(async move {
             if let Err(err) = action(sas.clone()).await {
-                enqueue(&events, json!({
-                    "type": "verification_failed",
-                    "flow_id": stored_flow,
-                    "message": format_matrix_error(label, err),
-                }));
+                enqueue(&events, verification_failure_event(
+                    &stored_flow, lifecycle, classify_verification_error(&err),
+                ));
             }
         });
         Ok(String::new())
@@ -4445,7 +4573,7 @@ pub unsafe extern "C" fn mx_rust_confirm_verification(
     ptr: *mut c_void,
     flow_id: *const c_char,
 ) -> *mut c_char {
-    ffi_sas_action(ptr, flow_id, "verification_confirm", |sas| Box::pin(async move {
+    ffi_sas_action(ptr, flow_id, |sas| Box::pin(async move {
         sas.confirm().await
     }))
 }
@@ -4455,7 +4583,7 @@ pub unsafe extern "C" fn mx_rust_mismatch_verification(
     ptr: *mut c_void,
     flow_id: *const c_char,
 ) -> *mut c_char {
-    ffi_sas_action(ptr, flow_id, "verification_mismatch", |sas| Box::pin(async move {
+    ffi_sas_action(ptr, flow_id, |sas| Box::pin(async move {
         sas.mismatch().await
     }))
 }
@@ -4484,14 +4612,13 @@ pub unsafe extern "C" fn mx_rust_confirm_qr_verification(
         if !matches!(qr.state(), QrVerificationState::Scanned) {
             return Ok("error: the code has not been scanned yet.".to_owned());
         }
+        let lifecycle = bridge.timelines.lifecycle();
         let events = Arc::clone(&bridge.events);
         bridge.spawn_verification_task(async move {
             if let Err(err) = qr.confirm().await {
-                enqueue(&events, json!({
-                    "type": "verification_failed",
-                    "flow_id": stored_flow,
-                    "message": format_matrix_error("verification_qr_confirm", err),
-                }));
+                enqueue(&events, verification_failure_event(
+                    &stored_flow, lifecycle, classify_verification_error(&err),
+                ));
             }
         });
         Ok(String::new())
@@ -4509,6 +4636,7 @@ pub unsafe extern "C" fn mx_rust_cancel_verification(
         let sas_entry = bridge.active_sas.lock().ok().and_then(|g| g.clone());
         let qr_entry = bridge.active_qr.lock().ok().and_then(|g| g.clone());
         let request = bridge.active_request.lock().ok().and_then(|g| g.clone());
+        let lifecycle = bridge.timelines.lifecycle();
         let events = Arc::clone(&bridge.events);
         let sas_slot = Arc::clone(&bridge.active_sas);
         let qr_slot = Arc::clone(&bridge.active_qr);
@@ -4540,11 +4668,10 @@ pub unsafe extern "C" fn mx_rust_cancel_verification(
                 }
             }
             if cancelled {
-                enqueue(&events, json!({
-                    "type": "verification_cancelled",
-                    "flow_id": flow_id,
-                    "message": "cancelled",
-                }));
+                enqueue(&events, verification_cancelled_event(
+                    &flow_id, lifecycle,
+                    VerificationFailureCategory::CancelledLocal,
+                ));
             }
             release_flow_slots(&request_slot, &sas_slot, &qr_slot, &flow_id);
         });
@@ -4567,6 +4694,10 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
             return Ok("error: A verification is already in progress.".to_owned());
         }
 
+        let lifecycle = bridge.timelines.lifecycle();
+        let attempt =
+            bridge.verification_start.fetch_add(1, Ordering::SeqCst) + 1;
+        let start_attempt = Arc::clone(&bridge.verification_start);
         let events = Arc::clone(&bridge.events);
         let request_slot = Arc::clone(&bridge.active_request);
         let sas_slot = Arc::clone(&bridge.active_sas);
@@ -4574,12 +4705,13 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
         let nudges = Arc::clone(&bridge.recovery_nudges);
         let shutdown = Arc::clone(&bridge.verification_shutdown);
         bridge.spawn_verification_task(async move {
+            let fail = |category: VerificationFailureCategory| {
+                if start_attempt_is_current(&start_attempt, attempt) {
+                    enqueue(&events, verification_failure_event("", lifecycle, category));
+                }
+            };
             let Some(user_id) = client.user_id().map(|u| u.to_owned()) else {
-                enqueue(&events, json!({
-                    "type": "verification_failed",
-                    "flow_id": "",
-                    "message": "Rust SDK client has no user id yet.",
-                }));
+                fail(VerificationFailureCategory::OwnIdentityMissing);
                 return;
             };
 
@@ -4589,31 +4721,17 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
                 Ok(None) => match client.encryption().request_user_identity(&user_id).await {
                     Ok(id) => id,
                     Err(err) => {
-                        enqueue(&events, json!({
-                            "type": "verification_failed",
-                            "flow_id": "",
-                            "message": format_matrix_error(
-                                "own identity lookup failed", err),
-                        }));
+                        fail(classify_verification_error(&err));
                         return;
                     }
                 },
                 Err(err) => {
-                    enqueue(&events, json!({
-                        "type": "verification_failed",
-                        "flow_id": "",
-                        "message": format_matrix_error(
-                            "own identity lookup failed", err),
-                    }));
+                    fail(classify_identity_lookup_error(&err));
                     return;
                 }
             };
             let Some(identity) = identity else {
-                enqueue(&events, json!({
-                    "type": "verification_failed",
-                    "flow_id": "",
-                    "message": "This Matrix account has no cross-signing identity. Sign in with a session that has cross-signing set up first.",
-                }));
+                fail(VerificationFailureCategory::OwnIdentityMissing);
                 return;
             };
 
@@ -4623,12 +4741,7 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
             {
                 Ok(r) => r,
                 Err(err) => {
-                    enqueue(&events, json!({
-                        "type": "verification_failed",
-                        "flow_id": "",
-                        "message": format_matrix_error(
-                            "verification request send failed", err),
-                    }));
+                    fail(classify_verification_request_error(&err));
                     return;
                 }
             };
@@ -4655,11 +4768,7 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
             };
             if !claimed {
                 let _ = request.cancel().await;
-                enqueue(&events, json!({
-                    "type": "verification_failed",
-                    "flow_id": "",
-                    "message": "Another verification started first. Finish or cancel it, then try again.",
-                }));
+                fail(VerificationFailureCategory::Unknown);
                 return;
             }
             let _slots = FlowSlotGuard::new(
@@ -4672,6 +4781,7 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
             enqueue(&events, json!({
                 "type": "verification_request_started",
                 "flow_id": flow_id.clone(),
+                "lifecycle": lifecycle,
                 "other_user_id": other_user,
                 "is_self_verification": is_self,
             }));
@@ -4706,25 +4816,27 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
                 if !was_cancelled && !request.is_done() {
                     let _ = request.cancel().await;
                 }
-                enqueue(&events, json!({
-                    "type": "verification_cancelled",
-                    "flow_id": flow_id,
-                    "message": if was_cancelled {
-                        "cancelled"
-                    } else {
-                        "timed_out_waiting_for_peer"
-                    },
-                }));
+                let category = if was_cancelled {
+                    request_cancel_category(&request)
+                } else {
+                    VerificationFailureCategory::Timeout
+                };
+                if start_attempt_is_current(&start_attempt, attempt) {
+                    enqueue(&events, verification_cancelled_event(
+                        &flow_id, lifecycle, category,
+                    ));
+                }
                 return;
             }
 
             enqueue(&events, json!({
                 "type": "verification_ready",
                 "flow_id": flow_id.clone(),
+                "lifecycle": lifecycle,
             }));
 
             drive_ready_request(
-                &client, &request, &flow_id, &events, &sas_slot, &qr_slot,
+                &client, &request, &flow_id, lifecycle, &events, &sas_slot, &qr_slot,
                 &nudges, &shutdown,
             )
             .await;
@@ -12135,7 +12247,9 @@ fn install_event_handlers(
                 if let Ok(mut g) = slot.lock() {
                     *g = Some(request);
                 }
-                tokio::spawn(watch_pending_request(Arc::clone(&slot), Arc::clone(&events), watched_flow));
+                tokio::spawn(watch_pending_request(
+                    Arc::clone(&slot), Arc::clone(&events), watched_flow,
+                ));
             }
         },
     );
@@ -12155,7 +12269,9 @@ fn install_event_handlers(
                             "type": "verification_cancelled",
                             "flow_id": ev.content.transaction_id.to_string(),
                             "other_user_id": ev.sender.to_string(),
-                            "message": ev.content.code.as_str(),
+                            "category": classify_verification_cancel(
+                                false, &ev.content.code,
+                            ).as_str(),
                         }),
                     );
                 }
@@ -16968,12 +17084,13 @@ mod tests {
     }
 
     #[test]
-    fn sas_confirmed_event_shape_is_flow_id_only() {
-        let event = super::verification_sas_confirmed_event("flow-abc123");
+    fn sas_confirmed_event_carries_flow_and_lifecycle() {
+        let event = super::verification_sas_confirmed_event("flow-abc123", 7);
         let obj = event.as_object().expect("json object");
-        assert_eq!(obj.len(), 2);
+        assert_eq!(obj.len(), 3);
         assert_eq!(obj["type"], "verification_sas_confirmed");
         assert_eq!(obj["flow_id"], "flow-abc123");
+        assert_eq!(obj["lifecycle"], 7);
     }
 
     mod flow_slots {
@@ -17068,10 +17185,12 @@ mod tests {
             assert_eq!(pending_request_step(&waiting, "flow-a"), (true, None));
             assert!(waiting.lock().unwrap().is_some());
 
-            let cancelled = slot(PendingRequest::Cancelled("\"The user cancelled the verification.\"".to_owned()));
+            let cancelled = slot(PendingRequest::Cancelled(
+                crate::VerificationFailureCategory::CancelledRemote,
+            ));
             assert_eq!(
                 pending_request_step(&cancelled, "flow-a"),
-                (false, Some("\"The user cancelled the verification.\"".to_owned()))
+                (false, Some(crate::VerificationFailureCategory::CancelledRemote))
             );
             assert!(cancelled.lock().unwrap().is_none(), "a cancelled request keeps the slot");
             assert_eq!(crate::accept_without_request_reply("flow-a"), "");
@@ -17084,7 +17203,9 @@ mod tests {
             assert_eq!(pending_request_step(&answered, "flow-a"), (false, None));
             assert!(answered.lock().unwrap().is_some());
 
-            let newer = slot(PendingRequest::Cancelled("x".to_owned()));
+            let newer = slot(PendingRequest::Cancelled(
+                crate::VerificationFailureCategory::Unknown,
+            ));
             assert_eq!(pending_request_step(&newer, "flow-old"), (false, None));
             assert!(newer.lock().unwrap().is_some());
 
@@ -22892,4 +23013,164 @@ pub unsafe extern "C" fn mx_rust_space_community(
         let payload = unsafe { cstr_arg(payload_json) }?;
         community::dispatch(bridge, room_id, action, payload, op_id).map(|_| String::new())
     })
+}
+
+#[cfg(test)]
+mod verification_failure_categories {
+    use std::ffi::{c_char, c_void, CStr};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{Duration, Instant};
+
+    use super::{
+        classify_verification_cancel, classify_verification_error, start_attempt_is_current,
+        verification_cancelled_event, verification_failure_event,
+        VerificationFailureCategory,
+    };
+    use matrix_sdk::ruma::events::key::verification::cancel::CancelCode;
+
+    fn http_error() -> matrix_sdk::Error {
+        use matrix_sdk::ruma::api::error::IntoHttpError;
+        matrix_sdk::Error::Http(Box::new(matrix_sdk::HttpError::IntoHttp(
+            IntoHttpError::NoUnstablePath,
+        )))
+    }
+
+    fn secret_error(secret: &str) -> matrix_sdk::Error {
+        matrix_sdk::Error::UnknownError(Box::new(std::io::Error::new(
+            std::io::ErrorKind::Other,
+            secret.to_owned(),
+        )))
+    }
+
+    #[test]
+    fn start_errors_map_to_stable_categories() {
+        let cases = [
+            (http_error(), VerificationFailureCategory::Network),
+            (matrix_sdk::Error::Timeout, VerificationFailureCategory::Timeout),
+            (secret_error("SECRET_SENTINEL"), VerificationFailureCategory::Unknown),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(classify_verification_error(&error), expected);
+        }
+    }
+
+    #[test]
+    fn cancel_direction_and_code_map_to_stable_categories() {
+        let cases = [
+            (false, CancelCode::User, VerificationFailureCategory::CancelledRemote),
+            (true, CancelCode::User, VerificationFailureCategory::CancelledLocal),
+            (false, CancelCode::Timeout, VerificationFailureCategory::Timeout),
+            (false, CancelCode::MismatchedSas, VerificationFailureCategory::Mismatch),
+            (false, CancelCode::KeyMismatch, VerificationFailureCategory::Mismatch),
+            (false, CancelCode::UnknownMethod, VerificationFailureCategory::Unsupported),
+            (false, CancelCode::UnexpectedMessage, VerificationFailureCategory::Unknown),
+            (true, CancelCode::MismatchedSas, VerificationFailureCategory::Mismatch),
+        ];
+        for (by_us, code, expected) in cases {
+            assert_eq!(
+                classify_verification_cancel(by_us, &code),
+                expected,
+                "code={code:?} by_us={by_us}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unknown_error_never_carries_its_prose_into_the_event() {
+        let secret = "SECRET_SENTINEL_error_text_must_not_escape";
+        let event = verification_failure_event(
+            "flow-category",
+            11,
+            classify_verification_error(&secret_error(secret)),
+        );
+        let serialized = serde_json::to_string(&event).expect("serialize");
+        assert!(!serialized.contains(secret), "raw SDK text leaked: {serialized}");
+        assert_eq!(event["category"], "unknown");
+    }
+
+    #[test]
+    fn failure_and_cancel_events_carry_flow_and_lifecycle_only() {
+        let failure = verification_failure_event(
+            "flow-7",
+            42,
+            VerificationFailureCategory::Network,
+        );
+        let failure = failure.as_object().expect("object");
+        assert_eq!(failure.len(), 4);
+        assert_eq!(failure["type"], "verification_failed");
+        assert_eq!(failure["flow_id"], "flow-7");
+        assert_eq!(failure["lifecycle"], 42);
+        assert_eq!(failure["category"], "network");
+        assert!(!failure.contains_key("message"));
+
+        let cancelled = verification_cancelled_event(
+            "flow-8",
+            43,
+            VerificationFailureCategory::CancelledLocal,
+        );
+        let cancelled = cancelled.as_object().expect("object");
+        assert_eq!(cancelled.len(), 4);
+        assert_eq!(cancelled["type"], "verification_cancelled");
+        assert_eq!(cancelled["flow_id"], "flow-8");
+        assert_eq!(cancelled["lifecycle"], 43);
+        assert_eq!(cancelled["category"], "cancelled_local");
+        assert!(!cancelled.contains_key("message"));
+    }
+
+    #[test]
+    fn a_stale_start_attempt_cannot_replace_the_current_one() {
+        let attempts = AtomicU64::new(0);
+        let first = attempts.fetch_add(1, Ordering::SeqCst) + 1;
+        let second = attempts.fetch_add(1, Ordering::SeqCst) + 1;
+        assert_eq!((first, second), (1, 2));
+        assert!(!start_attempt_is_current(&attempts, first));
+        assert!(start_attempt_is_current(&attempts, second));
+    }
+
+    unsafe fn take(ptr: *mut c_char) -> String {
+        if ptr.is_null() {
+            return String::new();
+        }
+        let text = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
+        unsafe { super::mx_rust_free_cstring(ptr) };
+        text
+    }
+
+    #[test]
+    fn an_unauthenticated_start_reports_own_identity_missing() {
+        let bridge = super::RustClient::new(std::path::PathBuf::new()).expect("bridge");
+        let client = bridge.runtime.block_on(async {
+            matrix_sdk::Client::builder()
+                .homeserver_url("http://127.0.0.1:1")
+                .build()
+                .await
+                .expect("client")
+        });
+        *bridge.client.lock().expect("client slot") = Some(client);
+        let ptr = &bridge as *const super::RustClient as *mut c_void;
+        let reply = unsafe { take(super::mx_rust_start_own_verification(ptr)) };
+        assert!(reply.is_empty(), "start dispatch: {reply}");
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut failure = None;
+        while Instant::now() < deadline {
+            let raw = unsafe { take(super::mx_rust_poll_event(ptr)) };
+            if raw.is_empty() {
+                std::thread::sleep(Duration::from_millis(10));
+                continue;
+            }
+            let event: serde_json::Value = serde_json::from_str(&raw).expect("json");
+            if event["type"] == "verification_failed" {
+                failure = Some(event);
+                break;
+            }
+        }
+        let failure = failure.expect("verification failure event");
+        assert_eq!(failure["category"], "own_identity_missing", "{failure}");
+        assert_eq!(failure["flow_id"], "");
+        assert!(
+            !failure.as_object().expect("object").contains_key("message"),
+            "raw SDK prose leaked: {failure}"
+        );
+    }
 }
