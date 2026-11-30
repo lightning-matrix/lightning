@@ -34,6 +34,7 @@ public:
     static constexpr int kDefaultCoalesceMs = 40;
 
     explicit ResourcePolicy(QObject *parent = nullptr);
+    ~ResourcePolicy() override;
 
     void setWindowActive(bool active);
     void setWindowHidden(bool hidden);

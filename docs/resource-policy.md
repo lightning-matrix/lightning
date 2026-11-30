@@ -106,3 +106,27 @@ during a call. Batch OCR/transcription, model downloads and speculative
 inference, if added later, are deferrable and must consult
 `optionalPrepPermits()`/`prefetchAllowed()` instead of starting another
 process per item.
+
+## Measurement
+
+`resource-workload` (ctest, offscreen, deterministic single-thread pool) runs
+the same script twice: 12 optional previews and one user Save As with no hold,
+then with the interaction or call hold. The assertions are ordering and counts,
+not wall-clock targets. The save is admitted while optional work is held, every
+preview completes after the hold ends, rapid window/focus toggles keep the
+permit limit equal to `optionalPrepPermits()`, and destroying the policy
+invalidates outstanding permits with no queued dispatch afterwards. The trace
+counter test checks requests/queued/completed and the GUI stall counters without
+any ms bound. Offscreen timings from this test are not hardware evidence.
+
+Set `LIGHTNING_RESOURCE_TRACE=1` for a counted summary every 10 s and at policy
+shutdown in the `lightning.resourcetrace` category: optional requests, queued and
+completed, last/max queue latency in ms, plus `GuiStallTracer` stall count and
+last stall duration. Combine it with `LIGHTNING_GUI_STALL_TRACE` for per-stall
+warnings. The summary contains counts and durations only, no keys, paths or ids.
+
+Not measured here: responsiveness on real hardware while resizing or scrolling
+during a real call, thousands of warm-cache previews, and real network latency
+for previews or Save As. Those need a fixed machine and a before/after run.
+Current evidence does not require a shared process-wide scheduler; that remains
+TBD.

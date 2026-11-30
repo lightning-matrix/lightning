@@ -1,4 +1,5 @@
 #include "GuiStallTracer.h"
+#include "app/ResourceTrace.h"
 
 #include <QCoreApplication>
 #include <QHash>
@@ -91,6 +92,7 @@ void watchdogLoop(qint64 thresholdNs)
             g_lastStallCategory.store(categoryAtStall,
                                       std::memory_order_relaxed);
             g_stallCount.fetch_add(1, std::memory_order_relaxed);
+            resourcetrace::noteGuiStall(stallMs);
             qCWarning(lcGuiStall)
                 << "GUI stall" << stallMs << "ms category="
                 << (categoryAtStall ? categoryAtStall : "unattributed");
