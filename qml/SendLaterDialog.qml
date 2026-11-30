@@ -20,11 +20,13 @@ Dialog {
     property var message: ({})
     property string choice: "30m"
     property string editingId: ""
+    property string scheduleError: ""
 
     function openFor(snapshot) {
         message = snapshot || ({})
         choice = "30m"
         editingId = ""
+        scheduleError = ""
         // Date and time come from ONE instant (now + 1 h): taking the date
         // from now and the time from now + 1 h opened a PAST time after 23:00.
         var suggested = new Date(Date.now() + 60 * 60 * 1000)
@@ -57,6 +59,11 @@ Dialog {
                 message.mentionIds || [],
                 message.threadRootId || "",
                 message.replyToEventId || "")
+            if (prepared.error && prepared.error.length > 0) {
+                root.scheduleError = prepared.error
+                return
+            }
+            root.scheduleError = ""
             message.media = prepared.media
             if (prepared.captioned)
                 message.body = ""
@@ -213,6 +220,15 @@ Dialog {
                 text: qsTr("Pick a date and time in the future.")
                 color: AppTheme.stormDanger
                 font.pixelSize: AppTheme.textMeta
+            }
+            Label {
+                objectName: "sendLaterError"
+                Layout.fillWidth: true
+                visible: root.scheduleError.length > 0
+                text: root.scheduleError
+                color: AppTheme.stormDanger
+                font.pixelSize: AppTheme.textMeta
+                wrapMode: Text.WordWrap
             }
             Label {
                 Layout.fillWidth: true

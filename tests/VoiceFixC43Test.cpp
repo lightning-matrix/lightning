@@ -8,6 +8,36 @@
 #include <QSignalSpy>
 #include <QtTest/QtTest>
 
+// A valid finalized recording: 0.1 s of 16 kHz mono 16-bit silence.
+QByteArray validWav()
+{
+    const QByteArray data(1600 * 2, '\0');
+    QByteArray wav;
+    const auto put16 = [&wav](quint16 v) {
+        wav.append(char(v & 0xFF));
+        wav.append(char((v >> 8) & 0xFF));
+    };
+    const auto put32 = [&wav](quint32 v) {
+        for (int shift = 0; shift < 32; shift += 8)
+            wav.append(char((v >> shift) & 0xFF));
+    };
+    wav += QByteArrayLiteral("RIFF");
+    put32(36 + quint32(data.size()));
+    wav += QByteArrayLiteral("WAVE");
+    wav += QByteArrayLiteral("fmt ");
+    put32(16);
+    put16(1);
+    put16(1);
+    put32(16000);
+    put32(32000);
+    put16(2);
+    put16(16);
+    wav += QByteArrayLiteral("data");
+    put32(quint32(data.size()));
+    wav += data;
+    return wav;
+}
+
 class VoiceFixC43Test : public QObject
 {
     Q_OBJECT
@@ -86,7 +116,7 @@ private Q_SLOTS:
         const QString clip = dir.filePath(QStringLiteral("clip.ogg"));
         QFile f(clip);
         QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write("OggS-captured");
+        f.write(validWav());
         f.close();
 
         VoiceRecorder rec;
@@ -120,6 +150,29 @@ private Q_SLOTS:
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.close();
         QVERIFY(QFileInfo(clip).size() == 0);
+
+        VoiceRecorder rec;
+        rec.setRecordingForTest("mic-1", clip, 4200);
+        QSignalSpy ready(&rec, &VoiceRecorder::ready);
+        QSignalSpy failed(&rec, &VoiceRecorder::failed);
+        QMetaObject::invokeMethod(&rec, "maxDurationReachedForTest");
+        rec.finishForTest();
+        QCOMPARE(ready.count(), 0);
+        QCOMPARE(failed.count(), 1);
+        QVERIFY2(!QFile::exists(clip),
+                 "an unusable finalized file must be deleted");
+    }
+
+    void aNonEmptyCorruptFinalizedRecordingIsRefused()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString clip = dir.filePath(QStringLiteral("corrupt.ogg"));
+        QFile f(clip);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QByteArrayLiteral("this is not audio at all"));
+        f.close();
+        QVERIFY(QFileInfo(clip).size() > 0);
 
         VoiceRecorder rec;
         rec.setRecordingForTest("mic-1", clip, 4200);

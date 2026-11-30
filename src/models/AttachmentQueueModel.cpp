@@ -38,6 +38,12 @@
 #ifdef Q_OS_UNIX
 #include <sys/stat.h>
 #endif
+#ifdef Q_OS_WIN
+#include <cstdint>
+#include <io.h>
+#include <string>
+#include <windows.h>
+#endif
 
 #if defined(HAVE_QT_DBUS) && defined(Q_OS_LINUX)
 #include <QDBusConnection>
@@ -140,6 +146,21 @@ FileIdentity fileIdentity(const QString &path)
     struct stat st;
     if (::stat(QFile::encodeName(path).constData(), &st) == 0)
         return {quint64(st.st_dev), quint64(st.st_ino)};
+#elif defined(Q_OS_WIN)
+    const std::wstring wide = path.toStdWString();
+    HANDLE handle = ::CreateFileW(
+        wide.c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return {};
+    BY_HANDLE_FILE_INFORMATION info{};
+    FileIdentity out;
+    if (::GetFileInformationByHandle(handle, &info))
+        out = {quint64(info.dwVolumeSerialNumber),
+               (quint64(info.nFileIndexHigh) << 32) | info.nFileIndexLow};
+    ::CloseHandle(handle);
+    return out;
 #else
     Q_UNUSED(path)
 #endif
@@ -1441,6 +1462,38 @@ bool openedFileMatches(QFile &file, const SourceFingerprint &expected)
         return false;
     return true;
 }
+#elif defined(Q_OS_WIN)
+bool openedFileMatches(QFile &file, const SourceFingerprint &expected)
+{
+    const intptr_t fd = file.handle();
+    if (fd < 0)
+        return false;
+    HANDLE handle = reinterpret_cast<HANDLE>(::_get_osfhandle(int(fd)));
+    if (handle == INVALID_HANDLE_VALUE || !handle)
+        return false;
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!::GetFileInformationByHandle(handle, &info))
+        return false;
+    const quint64 size =
+        (quint64(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
+    if (qint64(size) != expected.size)
+        return false;
+    if (expected.modified >= 0) {
+        const quint64 ticks =
+            (quint64(info.ftLastWriteTime.dwHighDateTime) << 32)
+            | info.ftLastWriteTime.dwLowDateTime;
+        const qint64 modified = qint64(ticks / 10000000ULL) - 11644473600LL;
+        if (modified != expected.modified)
+            return false;
+    }
+    const quint64 device = info.dwVolumeSerialNumber;
+    const quint64 inode =
+        (quint64(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+    if (expected.inode != 0
+        && (device != expected.device || inode != expected.inode))
+        return false;
+    return true;
+}
 #else
 bool openedFileMatches(QFile &file, const SourceFingerprint &expected)
 {
@@ -1578,6 +1631,10 @@ QVariantMap AttachmentQueueModel::sizeVariants(int row)
         map.insert(QStringLiteral("attachmentId"),
                    QVariant::fromValue(attachmentId));
         map.insert(QStringLiteral("rendition"), rendition);
+        map.insert(QStringLiteral("originalWidth"),
+                   entry.keptOriginal ? entry.originalWidth : entry.width);
+        map.insert(QStringLiteral("originalHeight"),
+                   entry.keptOriginal ? entry.originalHeight : entry.height);
         return map;
     };
     if (entry.animated)
@@ -1640,6 +1697,10 @@ void AttachmentQueueModel::finishSizeVariants(int request, quint64 attachmentId,
         identified.insert(QStringLiteral("attachmentId"),
                           QVariant::fromValue(attachmentId));
         identified.insert(QStringLiteral("rendition"), rendition);
+        identified.insert(QStringLiteral("originalWidth"),
+                          entry.keptOriginal ? entry.originalWidth : entry.width);
+        identified.insert(QStringLiteral("originalHeight"),
+                          entry.keptOriginal ? entry.originalHeight : entry.height);
         Q_EMIT sizeVariantsReady(request, identified);
         return;
     }
@@ -1812,14 +1873,30 @@ QVariantMap AttachmentQueueModel::applySizeVariant(int row,
         return {{QStringLiteral("error"),
                  tr("This image cannot be prepared yet.")}};
     if (variant == QLatin1String("original")) {
+        const bool wasPending = entry.variantApplyRequest != 0;
         entry.variantApplyRequest = 0;
         entry.variantTag.clear();
-        if (!entry.keptOriginal)
-            return {};
-        if (!restorePreVariant(entry))
-            return {{QStringLiteral("error"),
-                     tr("The original file is no longer available.")}};
+        if (entry.keptOriginal && !restorePreVariant(entry)) {
+            // The copy the user chose to keep is gone; a queued Send must not
+            // fall back to the rendition it asked to discard.
+            const QString message =
+                tr("The original file is no longer available.");
+            if (entry.sendRequested) {
+                entry.state = QStringLiteral("failed");
+                entry.error = message;
+                entry.sendRequested = false;
+                entry.retryable = true;
+                notifyPrepared(row);
+            } else {
+                updateEntry(row);
+            }
+            return {{QStringLiteral("error"), message}};
+        }
         updateEntry(row);
+        // Selecting Original settles a preparing choice: resume the Send on
+        // the explicitly chosen source so later queued rows can progress.
+        if (wasPending && entry.sendRequested)
+            notifyPrepared(row);
         return {};
     }
     const SizeVariantSpec *spec = nullptr;

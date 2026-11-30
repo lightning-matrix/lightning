@@ -2290,7 +2290,8 @@ Rectangle {
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 500
                                     onClicked: threadSizeVariantMenu.openFor(
-                                                   index, threadSizeButton)
+                                                   index, model.previewSource,
+                                                   threadSizeButton)
                                 }
                                 IconButton {
                                     objectName: "threadSpoilerToggle"
@@ -3209,6 +3210,7 @@ Rectangle {
     property int sizeVariantApplyRequest: 0
     property var sizeVariantAttachmentId: 0
     property string sizeVariantRendition: ""
+    property var sizeVariantCounts: ({})
     Timer {
         id: threadNoticeTimer
         interval: 6000
@@ -3223,9 +3225,19 @@ Rectangle {
     }
     AppMenu {
         id: threadSizeVariantMenu
+        objectName: "threadSizeVariantMenu"
         property int row: -1
-        function openFor(index, button) {
+        property string previewSource: ""
+        property var counts: ({})
+        property string previewVariant: "original"
+        function openFor(index, source, button) {
+            sizeVariantRequest = 0
             row = index
+            previewSource = source || ""
+            counts = ({})
+            previewVariant = "original"
+            previewImage.source = previewSource
+            previewLabel.text = ""
             var v = app.thread.attachments.sizeVariants(index)
             sizeVariantAttachmentId = v.attachmentId || 0
             sizeVariantRendition = v.rendition || ""
@@ -3237,6 +3249,12 @@ Rectangle {
             }
             showCounts(v, button)
         }
+        function sizeText(name, label, width, height) {
+            if (width > 0 && height > 0)
+                return qsTr("%1 (%2, %3×%4)")
+                    .arg(name).arg(label || "").arg(width).arg(height)
+            return qsTr("%1 (%2)").arg(name).arg(label || "")
+        }
         function showCounts(v, button) {
             panel.attachmentNotice = ""
             if (!v || v.available !== true) {
@@ -3246,20 +3264,35 @@ Rectangle {
                 }
                 return
             }
-            originalItem.text =
-                qsTr("Original (%1)").arg(v.originalLabel || "")
+            counts = v
+            originalItem.text = sizeText(qsTr("Original"), v.originalLabel,
+                                         v.originalWidth, v.originalHeight)
             balancedItem.visible = !!v.balanced
-            balancedItem.text =
-                qsTr("Balanced (%1)").arg(v.balanced ? v.balanced.label : "")
+            balancedItem.text = v.balanced
+                ? sizeText(qsTr("Balanced"), v.balanced.label,
+                           v.balanced.width, v.balanced.height) : ""
             balancedItem.enabled = !!v.balanced && v.balanced.over !== true
             smallerItem.visible = !!v.smaller
-            smallerItem.text =
-                qsTr("Smaller (%1)").arg(v.smaller ? v.smaller.label : "")
+            smallerItem.text = v.smaller
+                ? sizeText(qsTr("Smaller"), v.smaller.label,
+                           v.smaller.width, v.smaller.height) : ""
             smallerItem.enabled = !!v.smaller && v.smaller.over !== true
+            previewChoice("original")
             if (button)
                 popup(button, 0, button.height + AppTheme.spacing4)
             else
                 popup()
+        }
+        function previewChoice(variant) {
+            if (!counts || counts.available !== true)
+                return
+            var d = variant === "original"
+                ? { width: counts.originalWidth, height: counts.originalHeight }
+                : (counts[variant] || {})
+            previewVariant = variant
+            previewImage.source = previewSource
+            previewLabel.text = (d.width > 0 && d.height > 0)
+                ? qsTr("Preview %1 × %2").arg(d.width).arg(d.height) : ""
         }
         function applyChoice(variant) {
             var result =
@@ -3276,30 +3309,64 @@ Rectangle {
                 threadNoticeTimer.restart()
             }
         }
+        MenuItem {
+            objectName: "threadSizePreview"
+            enabled: false
+            implicitHeight: AppTheme.scaled(48)
+            contentItem: RowLayout {
+                spacing: AppTheme.spacing8
+                Image {
+                    id: previewImage
+                    Layout.preferredWidth: AppTheme.scaled(40)
+                    Layout.preferredHeight: AppTheme.scaled(40)
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    cache: false
+                    sourceSize.width: AppTheme.scaled(40)
+                    sourceSize.height: AppTheme.scaled(40)
+                }
+                Label {
+                    id: previewLabel
+                    objectName: "threadSizePreviewLabel"
+                    Layout.fillWidth: true
+                    color: AppTheme.stormTextMuted
+                    font.pixelSize: AppTheme.textMeta
+                    elide: Label.ElideRight
+                }
+            }
+        }
         AppMenuItem {
             id: originalItem
+            objectName: "threadSizeOriginalItem"
             iconName: "image"
+            onHoveredChanged: if (hovered) threadSizeVariantMenu.previewChoice("original")
             onTriggered: threadSizeVariantMenu.applyChoice("original")
         }
         AppMenuItem {
             id: balancedItem
+            objectName: "threadSizeBalancedItem"
             iconName: "fit_screen"
+            onHoveredChanged: if (hovered) threadSizeVariantMenu.previewChoice("balanced")
             onTriggered: threadSizeVariantMenu.applyChoice("balanced")
         }
         AppMenuItem {
             id: smallerItem
+            objectName: "threadSizeSmallerItem"
             iconName: "fit_screen"
+            onHoveredChanged: if (hovered) threadSizeVariantMenu.previewChoice("smaller")
             onTriggered: threadSizeVariantMenu.applyChoice("smaller")
         }
     }
     Connections {
         target: app.thread.attachments
         function onSizeVariantsReady(request, variants) {
-            if (request !== panel.sizeVariantRequest)
+            if (request === 0 || request !== panel.sizeVariantRequest)
+                return
+            if ((variants.attachmentId || 0) !== panel.sizeVariantAttachmentId
+                || (variants.rendition || "") !== panel.sizeVariantRendition)
                 return
             panel.sizeVariantRequest = 0
-            panel.sizeVariantAttachmentId = variants.attachmentId || 0
-            panel.sizeVariantRendition = variants.rendition || ""
+            panel.sizeVariantCounts = variants
             threadSizeVariantMenu.showCounts(variants, null)
         }
         function onSizeVariantApplied(request, error) {

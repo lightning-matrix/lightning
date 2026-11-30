@@ -505,6 +505,20 @@ QByteArray largeJpegWithGps()
     return bytes;
 }
 
+// largeJpegWithGps() with one padding-comment byte changed: same length and
+// decodable, but not the admitted bytes or inode.
+QByteArray largeJpegWithMarker(char marker)
+{
+    QByteArray bytes = largeJpegWithGps();
+    for (int i = 2; i + 5 < bytes.size(); ++i) {
+        if (uchar(bytes.at(i)) == 0xFF && uchar(bytes.at(i + 1)) == 0xFE) {
+            bytes[i + 4] = marker;
+            break;
+        }
+    }
+    return bytes;
+}
+
 quint32 pngCrc(const QByteArray &bytes)
 {
     quint32 crc = 0xFFFFFFFFu;
@@ -3678,17 +3692,139 @@ private Q_SLOTS:
                 QStringLiteral("!room:example.org"), QStringLiteral("later"),
                 {});
             QVERIFY(prepared.value(QStringLiteral("media")).toList().isEmpty());
-            QCOMPARE(queue->entries().first().state,
-                     QStringLiteral("failed"));
-            QVERIFY2(queue->entries().first().error.contains(
-                         QStringLiteral("still being prepared")),
-                     qPrintable(queue->entries().first().error));
+            QVERIFY2(prepared.value(QStringLiteral("error")).toString().contains(
+                         QStringLiteral("still preparing")),
+                     qPrintable(prepared.value(QStringLiteral("error")).toString()));
+            // Refused before any row was captioned or dispatched: the tray is
+            // untouched and a retry can still schedule it.
+            QCOMPARE(queue->entries().first().state, QStringLiteral("queued"));
+            QVERIFY(!queue->entries().first().sendRequested);
+            QCOMPARE(queue->entries().first().caption, QString());
             QCOMPARE(client.fileSends, 0);
             QVERIFY(client.scheduledCaptions.isEmpty());
             hold.release();
         }
         settlePool();
         QCOMPARE(client.fileSends, 0);
+    }
+
+    // A Send queued while the chosen copy prepares must resume on the source
+    // the user then explicitly picked, without adopting the stale worker.
+    void aSendWhileARenditionIsPreparingResumesOnTheSelectedOriginal()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        composer.setRoomId(room);
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        QTemporaryDir dir;
+        const QString big = writeFile(dir, QStringLiteral("photo.jpg"),
+                                      largeJpegWithGps());
+        const QString small = writeFile(dir, QStringLiteral("note.txt"),
+                                        QByteArrayLiteral("note"));
+        composer.addAttachment(QUrl::fromLocalFile(big));
+        composer.addAttachment(QUrl::fromLocalFile(small));
+        auto *queue = composer.attachments();
+
+        QVariantMap pending;
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            pending = applySizeVariantForTest(queue, 0,
+                                              QStringLiteral("balanced"));
+            QVERIFY(pending.value(QStringLiteral("pending")).toBool());
+            composer.send();
+            QCOMPARE(client.fileSends, 0);
+
+            const QVariantMap original =
+                applySizeVariantForTest(queue, 0, QStringLiteral("original"));
+            QVERIFY2(original.value(QStringLiteral("error")).toString().isEmpty(),
+                     qPrintable(original.value(QStringLiteral("error")).toString()));
+            QCOMPARE(client.fileSends, 1);
+            QCOMPARE(client.lastFilePath, big);
+            QVERIFY(queue->entries().at(0).sendRequested);
+            QCOMPARE(queue->entries().at(0).state,
+                     QStringLiteral("dispatching"));
+            QCOMPARE(queue->entries().at(0).localPath, big);
+            QVERIFY(!queue->entries().at(0).converted);
+            hold.release();
+        }
+        settlePool();
+        // The stale worker lands after the choice is settled: no adoption and
+        // no second upload of the original under a rendition.
+        QCOMPARE(queue->entries().at(0).localPath, big);
+        QVERIFY(!queue->entries().at(0).converted);
+        QCOMPARE(client.fileSends, 1);
+
+        // Later queued sends progress once the first upload lands.
+        Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {});
+        QTRY_COMPARE_WITH_TIMEOUT(client.fileSends, 2, 30000);
+        QCOMPARE(client.lastFilePath, small);
+    }
+
+    // Same size and mtime with a new identity: ordinary send and queued
+    // rendition preparation must both refuse it, using the opened source.
+    void aSameStatReplacementIsRefusedThroughTheOpenedSource()
+    {
+        QTemporaryDir root;
+        QTemporaryDir dir;
+        QVERIFY(root.isValid() && dir.isValid());
+        lightning::portable::setMediaScratchRootOverrideForTest(root.path());
+        const auto restore = qScopeGuard(
+            [] { lightning::portable::setMediaScratchRootOverrideForTest({}); });
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        auto *queue = composer.attachments();
+
+        // Ordinary send.
+        const QByteArray first = largeJpegWithMarker('a');
+        const QByteArray second = largeJpegWithMarker('b');
+        QCOMPARE(first.size(), second.size());
+        const QString path = writeFile(dir, QStringLiteral("photo.jpg"), first);
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        QVERIFY(replaceWithSameStatFile(dir, path, second));
+        composer.send();
+        QCOMPARE(client.fileSends, 0);
+        QCOMPARE(queue->entries().first().state, QStringLiteral("failed"));
+        QVERIFY(queue->entries().first().error.contains(
+            QStringLiteral("changed since it was attached")));
+        queue->removeAt(0);
+
+        // Queued rendition preparation.
+        const QString prep = writeFile(dir, QStringLiteral("prep.jpg"), first);
+        composer.addAttachment(QUrl::fromLocalFile(prep));
+        QSignalSpy applied(queue, SIGNAL(sizeVariantApplied(int, QString)));
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            const QVariantMap pending = applySizeVariantForTest(
+                queue, 0, QStringLiteral("balanced"));
+            QVERIFY(pending.value(QStringLiteral("pending")).toBool());
+            QVERIFY(replaceWithSameStatFile(dir, prep, second));
+            hold.release();
+        }
+        settlePool();
+        QCOMPARE(applied.count(), 1);
+        QVERIFY(!applied.at(0).at(1).toString().isEmpty());
+        QCOMPARE(queue->entries().first().localPath, prep);
+        QVERIFY(!queue->entries().first().converted);
+        // The admitted bytes are gone, so a send refuses instead of uploading
+        // the replacement.
+        composer.send();
+        QCOMPARE(client.fileSends, 0);
+        QCOMPARE(queue->entries().first().state, QStringLiteral("failed"));
+
+        // Unchanged control.
+        const QString clean = writeFile(dir, QStringLiteral("clean.jpg"),
+                                        largeJpegWithMarker('c'));
+        composer.addAttachment(QUrl::fromLocalFile(clean));
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.lastFilePath, clean);
     }
 
     void animatedImagesHaveNoSizeVariantsAndTheUploadLimitIsRespected()

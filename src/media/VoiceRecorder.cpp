@@ -45,6 +45,32 @@ const EncoderProfile *resolveProfile()
     }
     return nullptr;
 }
+
+// A finalized file can be non-empty and still be unusable (a truncated or
+// corrupt writer). A recording whose waveform decoder failed is different:
+// its container is valid and it is still sent without a waveform.
+bool hasPlayableAudioHeader(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray head = file.read(64);
+    if (head.size() < 4)
+        return false;
+    if (head.startsWith("OggS") || head.startsWith("fLaC")
+        || head.startsWith("ID3"))
+        return true;
+    if (head.startsWith("RIFF") && head.mid(8, 4) == QByteArrayLiteral("WAVE"))
+        return true;
+    if (head.size() >= 12 && head.mid(4, 4) == QByteArrayLiteral("ftyp"))
+        return true;
+    if (head.startsWith(QByteArrayLiteral("\x1A\x45\xDF\xA3")))
+        return true;
+    const auto u8 = [&head](qsizetype i) {
+        return static_cast<unsigned char>(head.at(i));
+    };
+    return u8(0) == 0xFF && (u8(1) & 0xE0) == 0xE0;
+}
 }
 
 VoiceRecorder::VoiceRecorder(QObject *parent)
@@ -537,6 +563,13 @@ void VoiceRecorder::finishWithWaveform(const QList<int> &waveform)
         m_state = State::Idle;
         Q_EMIT stateChanged();
         Q_EMIT failed(tr("Nothing was recorded."));
+        return;
+    }
+    if (!file.isEmpty() && !hasPlayableAudioHeader(file)) {
+        discardActiveFile();
+        m_state = State::Idle;
+        Q_EMIT stateChanged();
+        Q_EMIT failed(tr("Recording failed."));
         return;
     }
     m_activeFile.clear();

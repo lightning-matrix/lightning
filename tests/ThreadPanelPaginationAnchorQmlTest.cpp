@@ -19,7 +19,9 @@
 #include <QRegularExpression>
 #include <QPointingDevice>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
+#include <QThreadPool>
 
 #include "app/AppController.h"
 #include "app/SettingsManager.h"
@@ -34,6 +36,91 @@ namespace {
 constexpr int kSignalTimeoutMs = 2000;
 const QString kGeneral = QStringLiteral("!general:mock.local");
 }
+
+QString writeTempFile(const QTemporaryDir &dir, const QString &name,
+                       const QByteArray &content)
+{
+    const QString path = dir.filePath(name);
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return {};
+    file.write(content);
+    file.close();
+    return path;
+}
+
+QByteArray gradientJpeg(int width, int height, int quality)
+{
+    QImage image(width, height, QImage::Format_RGB32);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+            image.setPixel(x, y, qRgb(x * 7 % 256, y * 11 % 256,
+                                      (x + y) % 256));
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "JPG", quality);
+    return bytes;
+}
+
+QByteArray noisyJpeg(int width, int height)
+{
+    QImage image(width, height, QImage::Format_RGB32);
+    quint32 state = 0x9E3779B9u;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            image.setPixel(x, y, qRgb(state & 0xFF, (state >> 8) & 0xFF,
+                                      (state >> 16) & 0xFF));
+        }
+    }
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "JPG", 95);
+    return bytes;
+}
+
+void settleEvents()
+{
+    QCoreApplication::processEvents();
+    QTest::qWait(20);
+}
+
+class PoolHold
+{
+public:
+    PoolHold()
+        : m_threads(QThreadPool::globalInstance()->maxThreadCount())
+    {
+        for (int i = 0; i < m_threads; ++i)
+            QThreadPool::globalInstance()->start([this] {
+                m_started.release();
+                m_gate.acquire();
+            });
+        m_held = m_started.tryAcquire(m_threads, 10000);
+    }
+    ~PoolHold() { release(); }
+    bool held() const { return m_held; }
+    void release()
+    {
+        if (m_released)
+            return;
+        m_released = true;
+        m_gate.release(m_threads);
+        QThreadPool::globalInstance()->waitForDone();
+        QCoreApplication::processEvents();
+    }
+
+private:
+    int m_threads;
+    QSemaphore m_started;
+    QSemaphore m_gate;
+    bool m_held = false;
+    bool m_released = false;
+};
 
 class ThreadPanelPaginationAnchorQmlTest : public QObject
 {
@@ -1292,6 +1379,87 @@ private Q_SLOTS:
         QTest::mouseClick(&window, Qt::LeftButton, {}, centre.toPoint());
         QTRY_VERIFY(!controller.settings()->property("threadRootCollapsed").toBool());
         QTRY_VERIFY(body->isVisible());
+    }
+
+    // The thread composer shares the size-menu contract: a late count for A
+    // must not replace the menu opened for B, and dimensions come from B.
+    void aLateSizeCountDoesNotHijackTheThreadMenu()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        const QString rootId = firstThreadRootId(*mock, kGeneral);
+        QVERIFY(!rootId.isEmpty());
+        controller.thread()->openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString a = writeTempFile(dir, QStringLiteral("large.jpg"),
+                                        noisyJpeg(1600, 1200));
+        const QString b = writeTempFile(dir, QStringLiteral("small.jpg"),
+                                        gradientJpeg(1200, 900, 95));
+        controller.thread()->addAttachment(QUrl::fromLocalFile(a));
+        controller.thread()->addAttachment(QUrl::fromLocalFile(b));
+        auto *queue = controller.thread()->attachments();
+        QTRY_COMPARE(queue->rowCount(), 2);
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+                [&warnings](const QList<QQmlError> &errors) {
+                    for (const auto &e : errors)
+                        warnings << e.toString();
+                });
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("ThreadPanel"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(kSignalTimeoutMs));
+        auto *root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(400, 700);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QCoreApplication::processEvents();
+
+        auto *menu = root->findChild<QObject *>(
+            QStringLiteral("threadSizeVariantMenu"));
+        auto *balanced = root->findChild<QObject *>(
+            QStringLiteral("threadSizeBalancedItem"));
+        QVERIFY(menu && balanced);
+
+        QString bText;
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            QVERIFY(QMetaObject::invokeMethod(
+                menu, "openFor", Q_ARG(QVariant, 0), Q_ARG(QVariant, QString()),
+                Q_ARG(QVariant, QVariant())));
+            QVERIFY(QMetaObject::invokeMethod(
+                menu, "openFor", Q_ARG(QVariant, 1), Q_ARG(QVariant, QString()),
+                Q_ARG(QVariant, QVariant())));
+            bText = balanced->property("text").toString();
+            QVERIFY2(bText.contains(QStringLiteral("1200×900")),
+                     qPrintable(bText));
+            hold.release();
+        }
+        settleEvents();
+        QCOMPARE(balanced->property("text").toString(), bText);
+        QVERIFY(QMetaObject::invokeMethod(
+            menu, "applyChoice", Q_ARG(QVariant, QStringLiteral("balanced"))));
+        QCOMPARE(queue->entries().at(0).localPath, a);
+        QVERIFY2(queue->entries().at(1).localPath != b,
+                 "Apply did not stay on the attachment the menu showed");
+        QCOMPARE(queue->entries().at(1).width, 1200);
+        QCOMPARE(queue->entries().at(1).height, 900);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
     }
 
 private:

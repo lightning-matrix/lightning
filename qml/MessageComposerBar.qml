@@ -60,6 +60,7 @@ Item {
     property int sizeVariantApplyRequest: 0
     property var sizeVariantAttachmentId: 0
     property string sizeVariantRendition: ""
+    property var sizeVariantCounts: ({})
     function startVoiceMessage() {
             if (!app.startVoiceRecording("room")) {
                 root.attachmentNotice =
@@ -1296,9 +1297,21 @@ Item {
     }
     AppMenu {
         id: sizeVariantMenu
+        objectName: "composerSizeVariantMenu"
         property int row: -1
-        function openFor(index, button) {
+        property string previewSource: ""
+        property var counts: ({})
+        property string previewVariant: "original"
+        function openFor(index, source, button) {
+            // Every open invalidates an older count still on a worker, even
+            // when this one answers synchronously or is unavailable.
+            sizeVariantRequest = 0
             row = index
+            previewSource = source || ""
+            counts = ({})
+            previewVariant = "original"
+            sizePreviewImage.source = previewSource
+            sizePreviewLabel.text = ""
             var v = app.composer.attachments.sizeVariants(index)
             sizeVariantAttachmentId = v.attachmentId || 0
             sizeVariantRendition = v.rendition || ""
@@ -1310,6 +1323,12 @@ Item {
             }
             showCounts(v, button)
         }
+        function sizeText(name, label, width, height) {
+            if (width > 0 && height > 0)
+                return qsTr("%1 (%2, %3×%4)")
+                    .arg(name).arg(label || "").arg(width).arg(height)
+            return qsTr("%1 (%2)").arg(name).arg(label || "")
+        }
         function showCounts(v, button) {
             root.attachmentNotice = ""
             if (!v || v.available !== true) {
@@ -1319,20 +1338,35 @@ Item {
                 }
                 return
             }
-            originalItem.text =
-                qsTr("Original (%1)").arg(v.originalLabel || "")
+            counts = v
+            originalItem.text = sizeText(qsTr("Original"), v.originalLabel,
+                                         v.originalWidth, v.originalHeight)
             balancedItem.visible = !!v.balanced
-            balancedItem.text =
-                qsTr("Balanced (%1)").arg(v.balanced ? v.balanced.label : "")
+            balancedItem.text = v.balanced
+                ? sizeText(qsTr("Balanced"), v.balanced.label,
+                           v.balanced.width, v.balanced.height) : ""
             balancedItem.enabled = !!v.balanced && v.balanced.over !== true
             smallerItem.visible = !!v.smaller
-            smallerItem.text =
-                qsTr("Smaller (%1)").arg(v.smaller ? v.smaller.label : "")
+            smallerItem.text = v.smaller
+                ? sizeText(qsTr("Smaller"), v.smaller.label,
+                           v.smaller.width, v.smaller.height) : ""
             smallerItem.enabled = !!v.smaller && v.smaller.over !== true
+            previewChoice("original")
             if (button)
                 popup(button, 0, button.height + AppTheme.spacing4)
             else
                 popup()
+        }
+        function previewChoice(variant) {
+            if (!counts || counts.available !== true)
+                return
+            var d = variant === "original"
+                ? { width: counts.originalWidth, height: counts.originalHeight }
+                : (counts[variant] || {})
+            previewVariant = variant
+            sizePreviewImage.source = previewSource
+            sizePreviewLabel.text = (d.width > 0 && d.height > 0)
+                ? qsTr("Preview %1 × %2").arg(d.width).arg(d.height) : ""
         }
         function applyChoice(variant) {
             var result =
@@ -1349,30 +1383,64 @@ Item {
                 noticeTimer.restart()
             }
         }
+        MenuItem {
+            objectName: "composerSizePreview"
+            enabled: false
+            implicitHeight: AppTheme.scaled(48)
+            contentItem: RowLayout {
+                spacing: AppTheme.spacing8
+                Image {
+                    id: sizePreviewImage
+                    Layout.preferredWidth: AppTheme.scaled(40)
+                    Layout.preferredHeight: AppTheme.scaled(40)
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    cache: false
+                    sourceSize.width: AppTheme.scaled(40)
+                    sourceSize.height: AppTheme.scaled(40)
+                }
+                Label {
+                    id: sizePreviewLabel
+                    objectName: "composerSizePreviewLabel"
+                    Layout.fillWidth: true
+                    color: AppTheme.stormTextMuted
+                    font.pixelSize: AppTheme.textMeta
+                    elide: Label.ElideRight
+                }
+            }
+        }
         AppMenuItem {
             id: originalItem
+            objectName: "composerSizeOriginalItem"
             iconName: "image"
+            onHoveredChanged: if (hovered) sizeVariantMenu.previewChoice("original")
             onTriggered: sizeVariantMenu.applyChoice("original")
         }
         AppMenuItem {
             id: balancedItem
+            objectName: "composerSizeBalancedItem"
             iconName: "fit_screen"
+            onHoveredChanged: if (hovered) sizeVariantMenu.previewChoice("balanced")
             onTriggered: sizeVariantMenu.applyChoice("balanced")
         }
         AppMenuItem {
             id: smallerItem
+            objectName: "composerSizeSmallerItem"
             iconName: "fit_screen"
+            onHoveredChanged: if (hovered) sizeVariantMenu.previewChoice("smaller")
             onTriggered: sizeVariantMenu.applyChoice("smaller")
         }
     }
     Connections {
         target: app.composer.attachments
         function onSizeVariantsReady(request, variants) {
-            if (request !== root.sizeVariantRequest)
+            if (request === 0 || request !== root.sizeVariantRequest)
+                return
+            if ((variants.attachmentId || 0) !== root.sizeVariantAttachmentId
+                || (variants.rendition || "") !== root.sizeVariantRendition)
                 return
             root.sizeVariantRequest = 0
-            root.sizeVariantAttachmentId = variants.attachmentId || 0
-            root.sizeVariantRendition = variants.rendition || ""
+            root.sizeVariantCounts = variants
             sizeVariantMenu.showCounts(variants, null)
         }
         function onSizeVariantApplied(request, error) {
@@ -1905,7 +1973,8 @@ Item {
                             ToolTip.text: Accessible.name
                             ToolTip.visible: hovered
                             ToolTip.delay: 500
-                            onClicked: sizeVariantMenu.openFor(index, composerSizeButton)
+                            onClicked: sizeVariantMenu.openFor(index, model.previewSource,
+                                                   composerSizeButton)
                         }
                         IconButton {
                             objectName: "composerSpoilerToggle"

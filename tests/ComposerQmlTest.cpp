@@ -11,6 +11,7 @@
 
 #include <QBuffer>
 #include <QFile>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QTemporaryDir>
@@ -19,7 +20,9 @@
 #include <QImage>
 #include <QMimeData>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
+#include <QThreadPool>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -93,6 +96,76 @@ QByteArray rotatedJpeg()
     app1.append(char((payload.size() + 2) & 0xff));
     return plain.left(2) + app1 + payload + plain.mid(2);
 }
+
+QByteArray gradientJpeg(int width, int height, int quality)
+{
+    QImage image(width, height, QImage::Format_RGB32);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+            image.setPixel(x, y, qRgb(x * 7 % 256, y * 11 % 256,
+                                      (x + y) % 256));
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "JPG", quality);
+    return bytes;
+}
+
+// A photo-sized photo is over the 1 MiB background threshold, so its size
+// counts and rendition preparation run on a worker.
+QByteArray noisyJpeg(int width, int height)
+{
+    QImage image(width, height, QImage::Format_RGB32);
+    quint32 state = 0x12345678u;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            image.setPixel(x, y, qRgb(state & 0xFF, (state >> 8) & 0xFF,
+                                      (state >> 16) & 0xFF));
+        }
+    }
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "JPG", 95);
+    return bytes;
+}
+
+// Holds every global thread-pool thread so a background job stays pending.
+class PoolHold
+{
+public:
+    PoolHold()
+        : m_threads(QThreadPool::globalInstance()->maxThreadCount())
+    {
+        for (int i = 0; i < m_threads; ++i)
+            QThreadPool::globalInstance()->start([this] {
+                m_started.release();
+                m_gate.acquire();
+            });
+        m_held = m_started.tryAcquire(m_threads, 10000);
+    }
+    ~PoolHold() { release(); }
+    bool held() const { return m_held; }
+    void release()
+    {
+        if (m_released)
+            return;
+        m_released = true;
+        m_gate.release(m_threads);
+        QThreadPool::globalInstance()->waitForDone();
+        QCoreApplication::processEvents();
+    }
+
+private:
+    int m_threads;
+    QSemaphore m_started;
+    QSemaphore m_gate;
+    bool m_held = false;
+    bool m_released = false;
+};
 
 QString writeFile(const QTemporaryDir &dir, const QString &name,
                   const QByteArray &content)
@@ -1748,6 +1821,162 @@ private slots:
         for (const QString &id : ids)
             QMetaObject::invokeMethod(scheduler, "cancel", Q_ARG(QString, id));
         QTest::qWait(30);
+        m_controller->setCurrentRoomId(previousRoom);
+    }
+
+    // Scheduling is atomic: while a chosen copy prepares, the dialog refuses
+    // the action without touching the text or tray, and a later retry
+    // schedules every intended attachment.
+    void sendLaterRefusesWhileAChosenRenditionIsPreparingAndRetries()
+    {
+        const QString previousRoom = m_controller->currentRoomId();
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        QTest::qWait(30);
+        auto *composer = m_controller->composer();
+        composer->setImageMetadataMode(QStringLiteral("keep"));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString txt = writeFile(dir, QStringLiteral("ready.txt"),
+                                      QByteArrayLiteral("ready"));
+        const QString photo = writeFile(dir, QStringLiteral("photo.jpg"),
+                                        noisyJpeg(1600, 1200));
+        QVERIFY(QFileInfo(photo).size() > 1024 * 1024);
+        composer->setText(QStringLiteral("later text"));
+        composer->addAttachment(QUrl::fromLocalFile(txt));
+        composer->addAttachment(QUrl::fromLocalFile(photo));
+        auto *queue = composer->attachments();
+        QTRY_COMPARE(queue->rowCount(), 2);
+
+        auto *bar = item("composerBar");
+        QVERIFY(bar);
+        auto *dialog = m_root->findChild<QObject *>(QStringLiteral("sendLaterDialog"));
+        QVERIFY(dialog);
+
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            QVariantMap pending;
+            QVERIFY(QMetaObject::invokeMethod(
+                queue, "applySizeVariant", Q_RETURN_ARG(QVariantMap, pending),
+                Q_ARG(int, 1), Q_ARG(QString, QStringLiteral("balanced"))));
+            QVERIFY(pending.value(QStringLiteral("pending")).toBool());
+
+            QVERIFY(QMetaObject::invokeMethod(bar, "openSendLater"));
+            QTRY_VERIFY(dialog->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(dialog, "submit"));
+
+            QVERIFY2(dialog->property("visible").toBool(),
+                     "a refused schedule must leave the dialog open");
+            QVERIFY(!dialog->property("scheduleError").toString().isEmpty());
+            QCOMPARE(composer->text(), QStringLiteral("later text"));
+            QCOMPARE(queue->rowCount(), 2);
+            for (const auto &entry : queue->entries()) {
+                QCOMPARE(entry.state, QStringLiteral("queued"));
+                QVERIFY(!entry.sendRequested);
+            }
+            const auto roomPending = [this] {
+                int count = 0;
+                for (const QVariant &v : m_controller->scheduledSends()
+                                              ->property("pending").toList()) {
+                    if (v.toMap().value(QStringLiteral("roomId")).toString()
+                        == QLatin1String("!general:mock.local"))
+                        ++count;
+                }
+                return count;
+            };
+            QCOMPARE(roomPending(), 0);
+            hold.release();
+        }
+        QTRY_VERIFY(queue->entries().at(1).converted);
+        settleEvents();
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "submit"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(!composer->hasAttachments());
+
+        QSet<QString> media;
+        auto *scheduler = m_controller->scheduledSends();
+        QStringList ids;
+        for (const QVariant &v : scheduler->property("pending").toList()) {
+            const QVariantMap e = v.toMap();
+            if (e.value(QStringLiteral("roomId")).toString()
+                != QLatin1String("!general:mock.local"))
+                continue;
+            ids << e.value(QStringLiteral("id")).toString();
+            const QString name = e.value(QStringLiteral("media")).toString();
+            if (!name.isEmpty())
+                media.insert(name);
+        }
+        QStringList names(media.begin(), media.end());
+        names.sort();
+        QCOMPARE(names, QStringList({ QStringLiteral("photo.jpg"),
+                                      QStringLiteral("ready.txt") }));
+        for (const QString &id : ids)
+            QMetaObject::invokeMethod(scheduler, "cancel", Q_ARG(QString, id));
+        m_controller->setCurrentRoomId(previousRoom);
+    }
+
+    // A late count for A must not replace the menu opened for B, and the menu
+    // shows dimensions and a preview that agree with what Apply sends.
+    void aLateSizeCountForAnotherAttachmentDoesNotHijackTheMenu()
+    {
+        const QString previousRoom = m_controller->currentRoomId();
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        QTest::qWait(30);
+        auto *composer = m_controller->composer();
+        composer->setImageMetadataMode(QStringLiteral("keep"));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString a = writeFile(dir, QStringLiteral("large.jpg"),
+                                    noisyJpeg(1600, 1200));
+        const QString b = writeFile(dir, QStringLiteral("small.jpg"),
+                                    gradientJpeg(1200, 900, 95));
+        composer->addAttachment(QUrl::fromLocalFile(a));
+        composer->addAttachment(QUrl::fromLocalFile(b));
+        auto *queue = composer->attachments();
+        QTRY_COMPARE(queue->rowCount(), 2);
+
+        auto *menu = m_root->findChild<QObject *>(
+            QStringLiteral("composerSizeVariantMenu"));
+        auto *balanced = m_root->findChild<QObject *>(
+            QStringLiteral("composerSizeBalancedItem"));
+        auto *previewLabel = m_root->findChild<QObject *>(
+            QStringLiteral("composerSizePreviewLabel"));
+        QVERIFY(menu && balanced && previewLabel);
+
+        QString bText;
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            QVERIFY(QMetaObject::invokeMethod(
+                menu, "openFor", Q_ARG(QVariant, 0), Q_ARG(QVariant, QString()),
+                Q_ARG(QVariant, QVariant())));
+            QVERIFY(menu->property("counts").toMap().isEmpty());
+            QVERIFY(QMetaObject::invokeMethod(
+                menu, "openFor", Q_ARG(QVariant, 1), Q_ARG(QVariant, QString()),
+                Q_ARG(QVariant, QVariant())));
+            bText = balanced->property("text").toString();
+            QVERIFY2(bText.contains(QStringLiteral("1200×900")),
+                     qPrintable(bText));
+            hold.release();
+        }
+        settleEvents();
+        QCOMPARE(balanced->property("text").toString(), bText);
+        QCOMPARE(menu->property("counts").toMap()
+                     .value(QStringLiteral("originalWidth")).toInt(), 1200);
+
+        QVERIFY(QMetaObject::invokeMethod(menu, "previewChoice",
+                                          Q_ARG(QVariant, QStringLiteral("balanced"))));
+        QVERIFY2(previewLabel->property("text").toString()
+                     .contains(QStringLiteral("1200 × 900")),
+                 qPrintable(previewLabel->property("text").toString()));
+        QVERIFY(QMetaObject::invokeMethod(menu, "applyChoice",
+                                          Q_ARG(QVariant, QStringLiteral("balanced"))));
+        QCOMPARE(queue->entries().at(0).localPath, a);
+        QVERIFY2(queue->entries().at(1).localPath != b,
+                 "Apply did not stay on the attachment the menu showed");
+        QCOMPARE(queue->entries().at(1).width, 1200);
+        QCOMPARE(queue->entries().at(1).height, 900);
         m_controller->setCurrentRoomId(previousRoom);
     }
 

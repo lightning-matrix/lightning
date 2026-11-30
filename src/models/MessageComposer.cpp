@@ -437,25 +437,31 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
     bool captionDispatched = false;
     // The dialog snapshot names the room; the composer may have moved since.
     if (m_client && !m_roomId.isEmpty() && roomId == m_roomId) {
+        auto &entries = m_attachments->entries();
+        // Scheduling is atomic: a chosen copy still preparing refuses the
+        // whole action before any row is captioned or dispatched, so the
+        // caller keeps its text and tray intact and can retry.
+        for (const auto &entry : std::as_const(entries)) {
+            if (entry.state == QLatin1String("queued")
+                && entry.variantApplyRequest != 0) {
+                return QVariantMap{
+                    { QStringLiteral("error"), tr(
+                        "An attachment is still preparing a smaller copy. "
+                        "Wait for it to finish, then schedule again.") },
+                    { QStringLiteral("media"), QVariantList{} },
+                    { QStringLiteral("captioned"), false },
+                };
+            }
+        }
         const QString caption = captionBody.trimmed();
         m_preparingForSchedule = true;
         captioned = takeTextAsCaption(caption, mentionIds);
-        auto &entries = m_attachments->entries();
         for (int row = 0; row < entries.size(); ++row) {
             auto &entry = entries[row];
             // sendRequested: already queued behind an earlier Send.
             if (entry.state != QLatin1String("queued") || entry.posterPending
                 || entry.sendRequested)
                 continue;
-            if (entry.variantApplyRequest != 0) {
-                entry.state = QStringLiteral("failed");
-                entry.error = tr("The smaller copy is still being prepared. "
-                                 "Wait for it to finish, then schedule the "
-                                 "message.");
-                entry.sendRequested = false;
-                m_attachments->updateEntry(row);
-                continue;
-            }
             entry.sendRequested = true;
             entry.threadRootId = threadRootId;
             entry.replyToEventId = replyToEventId;
