@@ -113,7 +113,7 @@ impl OutgoingSource {
         let transaction_id = config
             .txn_id
             .clone()
-            .unwrap_or_else(|| TransactionId::new().to_owned());
+            .unwrap_or_else(TransactionId::new);
         config.txn_id = Some(transaction_id.clone());
         let source = self.resolve().await?;
         unwedge_send_queue(timeline);
