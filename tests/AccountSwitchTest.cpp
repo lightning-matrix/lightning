@@ -7,6 +7,7 @@
 #include "app/AccountAvatarStore.h"
 #include "app/AppController.h"
 #include "app/SettingsManager.h"
+#include "matrix/CallSignal.h"
 #include "matrix/MatrixClient.h"
 #include "auth/AccountManager.h"
 #include "auth/AuthManager.h"
@@ -22,6 +23,7 @@
 #include "storage/InsecureFallbackSecretStore.h"
 #include "storage/SecretStore.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -1408,6 +1410,54 @@ private Q_SLOTS:
                  "all on this machine");
         QVERIFY2(folder.toLocalFile() != QStringLiteral("/"),
                  "the file dialog default folder is the filesystem root");
+    }
+
+    void oneIndexHoldAndReleasePerCallTransition()
+    {
+        AppController app(AppController::MockBackend);
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        auto *calls = app.calls();
+        QVERIFY(calls);
+        mock->indexAllHold = 0;
+        mock->indexAllHoldCalls = 0;
+
+        const auto start = [&](const QString &id) {
+            const int before = mock->indexAllHoldCalls;
+            CallSignal invite;
+            invite.kind = CallSignal::Kind::Invite;
+            invite.roomId = QStringLiteral("!call:mock.local");
+            invite.eventId = QStringLiteral("$invite-") + id;
+            invite.sender = QStringLiteral("@peer:mock.local");
+            invite.callId = id;
+            invite.partyId = QStringLiteral("peer-party");
+            invite.lifetimeMs = 60000;
+            invite.originServerTs = QDateTime::currentMSecsSinceEpoch();
+            invite.version = QStringLiteral("1");
+            invite.sessionType = QStringLiteral("offer");
+            invite.hasDescription = true;
+            mock->emitCallSignalForTest(invite);
+            QTRY_COMPARE(calls->stateInt(),
+                         int(CallController::State::Ringing));
+            QTRY_COMPARE(mock->indexAllHold,
+                         unsigned(MatrixClient::IndexAllHoldCall));
+            QCOMPARE(mock->indexAllHoldCalls, before + 1);
+            QTest::qWait(80);
+            QCOMPARE(mock->indexAllHoldCalls, before + 1);
+        };
+        const auto end = [&] {
+            const int before = mock->indexAllHoldCalls;
+            QVERIFY(calls->rejectIncoming());
+            QTRY_COMPARE(mock->indexAllHold, 0u);
+            QCOMPARE(mock->indexAllHoldCalls, before + 1);
+            QTest::qWait(80);
+            QCOMPARE(mock->indexAllHoldCalls, before + 1);
+        };
+
+        start(QStringLiteral("call-1"));
+        end();
+        start(QStringLiteral("call-2"));
+        end();
     }
 
 private:
