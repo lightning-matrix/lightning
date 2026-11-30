@@ -1271,6 +1271,7 @@ private:
     void noteKeyringBackend(const QString &userId) const;
     mutable QSet<QString> m_keyringBackendChangeLogged;
     void forgetTokenPresence() const;
+    void forgetTokenPresenceFor(const QString &userId) const;
     mutable QMutex m_tokenPresentMutex;
     mutable QSet<QString> m_tokenPresent;
     QString keyringBackendForStore(const QString &userId) const;
@@ -1281,6 +1282,8 @@ private:
     LegacyAdoption adoptLegacyKeyringSession(
         const QString &userId, QHash<QString, QString> *legacyOut) const;
     QString readAccountSecret(const QString &userId, const char *key) const;
+    QString readAccountSecretFromStore(const QString &userId,
+                                       const char *key) const;
     QVariant appearanceValue(const char *globalKey,
                              const QVariant &fallback) const;
     void setAppearanceValue(const char *globalKey, const QVariant &value);

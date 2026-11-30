@@ -692,6 +692,15 @@ void SettingsManager::forgetTokenPresence() const
     m_tokenPresent.clear();
 }
 
+void SettingsManager::forgetTokenPresenceFor(const QString &userId) const
+{
+    const QString uid = userId.trimmed();
+    if (uid.isEmpty())
+        return;
+    const QMutexLocker lock(&m_tokenPresentMutex);
+    m_tokenPresent.remove(uid);
+}
+
 QString SettingsManager::accessTokenFor(const QString &userId) const
 {
     const QString uid = userId.trimmed();
@@ -1117,7 +1126,7 @@ bool SettingsManager::declineAdoptedKeyringItems(const QString &userId,
         return false;
     markKeyringItems(slug, kKeyringItemsDeclined);
     const bool cleared = m_secretStore->clearAccountSecrets(uid);
-    forgetTokenPresence();
+    forgetTokenPresenceFor(uid);
     if (!cleared)
         qCWarning(lcSettings) << "keyring: could not remove this install's copy "
                                  "of another install's sign-in"
@@ -1245,6 +1254,25 @@ SettingsManager::LegacyAdoption SettingsManager::adoptLegacyKeyringSession(
 
 QString SettingsManager::readAccountSecret(const QString &userId,
                                            const char *key) const
+{
+    const QString uid = userId.trimmed();
+    if (uid.isEmpty() || !m_secretStore)
+        return {};
+    const QString value = readAccountSecretFromStore(uid, key);
+    // A remembered presence must not outlive a read the backend could not
+    // answer (lock/unavailable) or a readable store that no longer holds the
+    // token. Only this account is dropped: another account's keyring route may
+    // still answer.
+    if (m_secretStore->lastReadFailed()
+        || (value.isEmpty()
+            && QLatin1String(key) == QLatin1String(kSecretAccessToken))) {
+        forgetTokenPresenceFor(uid);
+    }
+    return value;
+}
+
+QString SettingsManager::readAccountSecretFromStore(const QString &userId,
+                                                    const char *key) const
 {
     if (!m_secretStore)
         return {};
@@ -5986,7 +6014,8 @@ bool SettingsManager::clearSessionForAccount(const QString &uid,
         }
         secretsCleared = m_secretStore->clearAccountSecrets(recordUserId)
                          && sharedCopyCleared;
-        forgetTokenPresence();
+        forgetTokenPresenceFor(recordUserId);
+        forgetTokenPresenceFor(target);
         m_keyringBackendBeingCleared = {};
         if (!secretsCleared) {
             qCWarning(lcSettings)
