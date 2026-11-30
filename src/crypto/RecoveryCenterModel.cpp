@@ -216,6 +216,54 @@ void RecoveryCenterModel::refresh()
     m_refreshTimer.start(m_refreshTimeoutMs);
 }
 
+void RecoveryCenterModel::appendSetupRows(QVector<Row> &rows,
+                                          const QDateTime &healthObserved,
+                                          const QDateTime &progressObserved) const
+{
+    const bool interrupted = m_backup && m_backup->setupInterrupted();
+    const bool ready = m_health && m_health->cryptoReady();
+    const bool required = ready && m_health->recoveryRequired();
+    if (!interrupted && !required)
+        return;
+
+    if (interrupted && !ready) {
+        rows.append(row(
+            QStringLiteral("setupStateUnknown"), Severity::Warning,
+            (m_health && m_health->cryptoError()) ? Knowledge::Unknown
+                                                  : Knowledge::Checking,
+            tr("Recovery setup state is not known yet"),
+            tr("An earlier recovery setup did not finish, and Lightning has "
+               "not yet read what it left on your account. Check again before "
+               "changing anything."),
+            QStringLiteral("refresh"), progressObserved));
+        return;
+    }
+
+    if (interrupted && m_health->recoveryAvailable()) {
+        rows.append(row(
+            QStringLiteral("keyNotAcknowledged"), Severity::Warning,
+            Knowledge::Known, tr("A recovery key may not have been saved"),
+            tr("Recovery is set up on this account, but a previous setup was "
+               "interrupted before its new recovery key was shown. Lightning "
+               "cannot display that key now. Show the setup again to create a "
+               "recovery key you hold."),
+            QStringLiteral("openBackupSetup"), healthObserved));
+        return;
+    }
+
+    const QString guidance =
+        interrupted ? m_backup->setupInterruptedGuidance() : QString();
+    rows.append(row(
+        QStringLiteral("setupIncomplete"), Severity::Warning, Knowledge::Known,
+        tr("Recovery setup is incomplete"),
+        guidance.isEmpty()
+            ? tr("A previous recovery setup may have been partly applied. "
+                 "Lightning does not reset or reconcile it automatically; "
+                 "check the recovery controls.")
+            : guidance,
+        QStringLiteral("openBackupSetup"), healthObserved));
+}
+
 void RecoveryCenterModel::rebuild()
 {
     QVector<Row> rows;
@@ -377,24 +425,9 @@ void RecoveryCenterModel::rebuild()
             break;
         }
         }
-
-        const bool setupInterrupted =
-            m_backup && m_backup->setupInterrupted();
-        if (m_health->recoveryRequired() || setupInterrupted) {
-            const QString guidance =
-                setupInterrupted ? m_backup->setupInterruptedGuidance()
-                                 : QString();
-            rows.append(row(
-                QStringLiteral("setupIncomplete"), Severity::Warning,
-                Knowledge::Known, tr("Recovery setup is incomplete"),
-                guidance.isEmpty()
-                    ? tr("A previous recovery setup may have been partly "
-                         "applied. Lightning does not reset or reconcile it "
-                         "automatically; check the recovery controls.")
-                    : guidance,
-                QStringLiteral("openBackupSetup"), healthObserved));
-        }
     }
+
+    appendSetupRows(rows, healthObserved, progressObserved);
 
     if (m_credentialsUnavailable) {
         rows.append(row(

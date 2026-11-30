@@ -89,6 +89,8 @@ private:
     static QString knowledgeName(Knowledge knowledge);
 
     void rebuild();
+    void appendSetupRows(QVector<Row> &rows, const QDateTime &healthObserved,
+                         const QDateTime &progressObserved) const;
     void publish(const QVector<Row> &rows);
     void abortRefresh();
     void onHealthChanged();
