@@ -103,10 +103,16 @@ pub(crate) struct PendingUtds {
 }
 
 impl PendingUtds {
-    pub(crate) fn remember(&mut self, room_id: &RoomId, event_id: &EventId, backlog: bool) {
+    /// False when the event was already pending.
+    pub(crate) fn remember(
+        &mut self,
+        room_id: &RoomId,
+        event_id: &EventId,
+        backlog: bool,
+    ) -> bool {
         let key = (room_id.to_owned(), event_id.to_owned());
         if self.entries.insert(key.clone(), backlog).is_some() {
-            return;
+            return false;
         }
         self.order.push_back(key);
         while self.order.len() > MAX_PENDING_UTDS {
@@ -114,6 +120,7 @@ impl PendingUtds {
                 self.entries.remove(&oldest);
             }
         }
+        true
     }
 
     pub(crate) fn take(&mut self, room_id: &RoomId, event_id: &EventId) -> Option<bool> {
@@ -136,10 +143,17 @@ pub(crate) struct SyncNotify {
 }
 
 impl SyncNotify {
-    pub(crate) fn remember_utd(&self, room_id: &RoomId, event_id: &EventId, backlog: bool) {
-        if let Ok(mut pending) = self.pending_utds.lock() {
-            pending.remember(room_id, event_id, backlog);
-        }
+    /// False when the event was already pending.
+    pub(crate) fn remember_utd(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+        backlog: bool,
+    ) -> bool {
+        self.pending_utds
+            .lock()
+            .map(|mut pending| pending.remember(room_id, event_id, backlog))
+            .unwrap_or(false)
     }
 
     pub(crate) fn take_utd(&self, room_id: &RoomId, event_id: &EventId) -> Option<bool> {
