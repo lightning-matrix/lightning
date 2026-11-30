@@ -349,12 +349,10 @@ Item {
         QQuickItem *body = itemByName(m_root, QStringLiteral("messageBody"));
         if (!body)
             return nullptr;
-        if (!QMetaObject::invokeMethod(
-                m_root, "openContextMenu",
-                Q_ARG(QVariant, body->width() / 2),
-                Q_ARG(QVariant, body->height() / 2),
-                Q_ARG(QVariant, false)))
-            return nullptr;
+        QTest::mouseClick(m_window.get(), Qt::RightButton, Qt::NoModifier,
+                          body->mapToScene(
+                              QPointF(body->width() / 2, body->height() / 2))
+                              .toPoint());
         QQuickItem *menu = nullptr;
         QTest::qWaitFor([&] {
             menu = itemByName(m_root, QStringLiteral("messageContextMenu"));
