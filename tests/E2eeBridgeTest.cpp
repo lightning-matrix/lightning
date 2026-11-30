@@ -111,6 +111,77 @@ private Q_SLOTS:
         QCOMPARE(decryptedId, eventId);
     }
 
+    void aFetchedUtdReplacementDoesNotHideAnUnrelatedHighlightGap()
+    {
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        QString gapRoom;
+        int gapCount = 0;
+        QObject::connect(&client, &RustSdkMatrixClient::roomHighlightsUnnotified,
+                         [&](const QString &room, int count) {
+                             gapRoom = room;
+                             gapCount += count;
+                         });
+        const QString room = QStringLiteral("!gap:example.org");
+        const auto list = [&](int highlights) {
+            const QJsonObject info{
+                { QStringLiteral("id"), room },
+                { QStringLiteral("name"), QStringLiteral("r") },
+                { QStringLiteral("membership"), QStringLiteral("joined") },
+                { QStringLiteral("unread_count"), highlights },
+                { QStringLiteral("highlight_count"), highlights },
+                { QStringLiteral("encrypted"), false },
+                { QStringLiteral("encryption_known"), true },
+            };
+            client.handleRustEventForTest(QJsonObject{
+                { QStringLiteral("type"), QStringLiteral("room_snapshot") },
+                { QStringLiteral("rooms"), QJsonArray{ info } },
+            });
+        };
+        list(0);
+        client.handleRustEventForTest(QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("initial_sync_done") },
+        });
+        QVERIFY(client.initialSyncDone());
+
+        list(1);
+        const QString eventId = QStringLiteral("$fetched");
+        const QJsonObject utd{
+            { QStringLiteral("event_id"), eventId },
+            { QStringLiteral("sender"), QStringLiteral("@them:example.org") },
+            { QStringLiteral("body"), QString() },
+            { QStringLiteral("msgtype"), QStringLiteral("encrypted") },
+            { QStringLiteral("timestamp_ms"), 1000 },
+            { QStringLiteral("is_encrypted"), true },
+            { QStringLiteral("is_decrypted"), false },
+            { QStringLiteral("undecryptable"), true },
+            { QStringLiteral("error_kind"), QStringLiteral("no_key") },
+            { QStringLiteral("decrypted"), false },
+            { QStringLiteral("backlog"), true },
+            { QStringLiteral("fetched"), true },
+        };
+        client.handleRustEventForTest(QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("timeline_event") },
+            { QStringLiteral("room_id"), room },
+            { QStringLiteral("event"), utd },
+        });
+        QJsonObject plain = utd;
+        plain.insert(QStringLiteral("body"), QStringLiteral("recovered"));
+        plain.insert(QStringLiteral("msgtype"), QStringLiteral("text"));
+        plain.insert(QStringLiteral("is_decrypted"), true);
+        plain.insert(QStringLiteral("undecryptable"), false);
+        plain.insert(QStringLiteral("decrypted"), true);
+        client.handleRustEventForTest(QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("event_decrypted") },
+            { QStringLiteral("lifecycle"), 1 },
+            { QStringLiteral("room_id"), room },
+            { QStringLiteral("event"), plain },
+        });
+
+        QTRY_COMPARE_WITH_TIMEOUT(gapCount, 1, 5000);
+        QCOMPARE(gapRoom, room);
+    }
+
     void aWrongRecoveryKeyIsReportedInOurWordsNotTheSdks()
     {
         SettingsManager settings;

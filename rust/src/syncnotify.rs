@@ -140,6 +140,10 @@ impl PendingUtds {
 pub(crate) struct SyncNotify {
     pub(crate) catchup: CatchupClock,
     pending_utds: Mutex<PendingUtds>,
+    // Events the SDK decrypted before the gap fetch registered them.
+    early_resolved: Mutex<PendingUtds>,
+    // Fetched placeholder rows already emitted, so a replay cannot publish another.
+    published_gap_utds: Mutex<PendingUtds>,
 }
 
 impl SyncNotify {
@@ -160,9 +164,41 @@ impl SyncNotify {
         self.pending_utds.lock().ok()?.take(room_id, event_id)
     }
 
+    pub(crate) fn note_resolved_before_registration(&self, room_id: &RoomId, event_id: &EventId) {
+        if let Ok(mut early) = self.early_resolved.lock() {
+            early.remember(room_id, event_id, true);
+        }
+    }
+
+    pub(crate) fn take_resolved_before_registration(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+    ) -> bool {
+        self.early_resolved
+            .lock()
+            .ok()
+            .and_then(|mut early| early.take(room_id, event_id))
+            .is_some()
+    }
+
+    /// False when this fetched event already has a placeholder row.
+    pub(crate) fn claim_gap_utd(&self, room_id: &RoomId, event_id: &EventId) -> bool {
+        self.published_gap_utds
+            .lock()
+            .map(|mut published| published.remember(room_id, event_id, true))
+            .unwrap_or(false)
+    }
+
     pub(crate) fn reset(&self) {
         if let Ok(mut pending) = self.pending_utds.lock() {
             *pending = PendingUtds::default();
+        }
+        if let Ok(mut early) = self.early_resolved.lock() {
+            *early = PendingUtds::default();
+        }
+        if let Ok(mut published) = self.published_gap_utds.lock() {
+            *published = PendingUtds::default();
         }
         self.catchup.begin(0);
     }

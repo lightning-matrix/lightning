@@ -7467,6 +7467,7 @@ void RustSdkMatrixClient::resetNotificationProducerState()
 {
     m_startupGaps.clear();
     m_undecryptableSeen.clear();
+    m_fetchedUtds.clear();
     m_highlightsNotified.clear();
     m_highlightGaps.reset();
     m_highlightGapTimer.stop();
@@ -7635,8 +7636,10 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
             Q_EMIT roomUpdated(roomId);
         }
         timelineEvent.senderDisplayName = displayNameFor(roomId, timelineEvent.sender);
-        if (timelineEvent.undecryptable)
+        if (timelineEvent.undecryptable) {
             m_undecryptableSeen.insert(eventId, timelineEvent.backlog);
+            m_fetchedUtds.insert(eventId, true);
+        }
         if (highlightsMe(timelineEvent) && !timelineEvent.undecryptable
             && !m_highlightsNotified.contains(eventId)
             && m_highlightGaps.countEvidence(roomId, QDateTime::currentMSecsSinceEpoch()))
@@ -7759,11 +7762,14 @@ void RustSdkMatrixClient::emitDecryptedOnce(const QString &roomId,
                                             TimelineEvent event)
 {
     bool wasBacklog = false;
+    bool wasFetched = false;
+    m_fetchedUtds.take(event.eventId, &wasFetched);
     if (roomId.isEmpty() || !m_undecryptableSeen.take(event.eventId, &wasBacklog))
         return;
     event.roomId = roomId;
     event.backlog = event.backlog || wasBacklog;
-    noteNotifiedEvent(roomId, event);
+    if (!wasFetched)
+        noteNotifiedEvent(roomId, event);
     qCDebug(lcE2ee) << "late-decryption announced"
                     << "room=" << matrix::e2ee::redactId(roomId)
                     << "event=" << matrix::e2ee::redactId(event.eventId)
@@ -7806,6 +7812,7 @@ void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event)
     if (roomId.isEmpty() || redacts.isEmpty())
         return;
     m_undecryptableSeen.take(redacts);
+    m_fetchedUtds.take(redacts);
 
     const bool liveTimeline = m_timelineTracker.activeRoom() == roomId
         || m_timelineTracker.requestedRoom() == roomId;
@@ -7877,6 +7884,7 @@ void RustSdkMatrixClient::emitDiffNotificationFacts(
         }
         if (outcome.becameRedacted) {
             m_undecryptableSeen.take(outcome.items.first().eventId);
+            m_fetchedUtds.take(outcome.items.first().eventId);
             Q_EMIT eventRedacted(roomId, outcome.items.first().eventId);
         } else if (outcome.becameDecrypted) {
             emitDecryptedOnce(roomId, forConsumers(outcome.items.first()));

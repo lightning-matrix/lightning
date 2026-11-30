@@ -2072,13 +2072,21 @@ async fn run_crypto_bootstrap_observer(
                             for event_id in &resolved {
                                 let Some(backlog) = sync_notify.take_utd(&room_id, event_id)
                                 else {
+                                    // A gap fetch may still be paging this event in.
+                                    sync_notify.note_resolved_before_registration(
+                                        &room_id, event_id,
+                                    );
                                     continue;
                                 };
+                                sync_notify.take_resolved_before_registration(
+                                    &room_id, event_id,
+                                );
                                 let Some(event) = decrypted_event_json(
                                     &room, event_id, backlog, &decrypted_verdicts,
                                 )
                                 .await
                                 else {
+                                    sync_notify.remember_utd(&room_id, event_id, backlog);
                                     continue;
                                 };
                                 trace_remote_edit(
@@ -7898,6 +7906,7 @@ async fn enqueue_unread_gap_events(
     since_ms: u64,
     events: &Arc<Mutex<VecDeque<String>>>,
     notify: &syncnotify::SyncNotify,
+    lifecycle: u64,
     current: impl Fn() -> bool + Send + Sync,
 ) {
     let verdicts = push_verdict::SyncVerdicts::default();
@@ -7905,24 +7914,95 @@ async fn enqueue_unread_gap_events(
         let Some(mut event) = held_event_json(room, &held, true, &verdicts).await else {
             continue;
         };
+        let undecryptable = event["undecryptable"].as_bool() == Some(true);
+        let event_id = undecryptable
+            .then(|| event["event_id"].as_str().and_then(|id| EventId::parse(id).ok()))
+            .flatten();
         event["fetched"] = true.into();
         if !current() {
             return;
         }
-        if event["undecryptable"].as_bool() == Some(true) {
-            let Some(event_id) = event["event_id"].as_str().and_then(|id| EventId::parse(id).ok())
-            else {
+
+        if let Some(event_id) = &event_id {
+            // Paging saves each page before the whole fetch ends, so the SDK
+            // may already have decrypted this row.
+            let decrypted = decrypted_event_json(room, event_id, true, &verdicts).await;
+            if !current() {
+                return;
+            }
+            if let Some(mut decrypted) = decrypted {
+                if !notify.claim_gap_utd(room.room_id(), event_id) {
+                    continue;
+                }
+                let pending = notify.take_utd(room.room_id(), event_id);
+                notify.take_resolved_before_registration(room.room_id(), event_id);
+                if pending.is_some() {
+                    // A live placeholder is already in the model; replace it once.
+                    decrypted["backlog"] = pending.unwrap_or(true).into();
+                    trace_remote_edit(
+                        "late-decrypted",
+                        event_id.as_str(),
+                        decrypted["replaces_event_id"].as_str().unwrap_or_default(),
+                        true,
+                    );
+                    enqueue(events, json!({
+                        "type": "event_decrypted",
+                        "lifecycle": lifecycle,
+                        "room_id": room.room_id().to_string(),
+                        "event": decrypted,
+                    }));
+                } else {
+                    decrypted["fetched"] = true.into();
+                    enqueue(events, json!({
+                        "type": "timeline_event",
+                        "room_id": room.room_id().to_string(),
+                        "event": decrypted,
+                    }));
+                }
                 continue;
-            };
-            if !notify.remember_utd(room.room_id(), &event_id, true) {
+            }
+            if !notify.remember_utd(room.room_id(), event_id, true) {
+                continue;
+            }
+            if !notify.claim_gap_utd(room.room_id(), event_id) {
+                notify.take_utd(room.room_id(), event_id);
                 continue;
             }
         }
+
         enqueue(events, json!({
             "type": "timeline_event",
             "room_id": room.room_id().to_string(),
             "event": event,
         }));
+
+        if let Some(event_id) = &event_id {
+            if notify.take_resolved_before_registration(room.room_id(), event_id)
+                && notify.take_utd(room.room_id(), event_id).is_some()
+            {
+                let Some(decrypted) =
+                    decrypted_event_json(room, event_id, true, &verdicts).await
+                else {
+                    notify.remember_utd(room.room_id(), event_id, true);
+                    continue;
+                };
+                if !current() {
+                    return;
+                }
+                trace_remote_edit(
+                    "late-decrypted",
+                    event_id.as_str(),
+                    decrypted["replaces_event_id"].as_str().unwrap_or_default(),
+                    true,
+                );
+                enqueue(events, json!({
+                    "type": "event_decrypted",
+                    "lifecycle": lifecycle,
+                    "room_id": room.room_id().to_string(),
+                    "event": decrypted,
+                }));
+            }
+        }
     }
     if current() {
         enqueue(events, json!({ "type": "unread_fetch_done", "room_id": room.room_id().to_string() }));
@@ -7944,6 +8024,7 @@ fn fetch_unread_events(bridge: &RustClient, room_id: OwnedRoomId) -> Result<(), 
             0,
             &events,
             &notify,
+            lifecycle,
             move || timelines.lifecycle_current(lifecycle),
         )
         .await;
@@ -8036,6 +8117,7 @@ fn spawn_unread_gap_watch(
         events,
         client.subscribe_to_all_room_updates(),
         Arc::clone(notify),
+        lifecycle,
         move || alive.lifecycle_current(lifecycle),
     )
 }
@@ -8045,6 +8127,7 @@ fn spawn_unread_gap_watch_on(
     events: &Arc<Mutex<VecDeque<String>>>,
     mut updates: tokio::sync::broadcast::Receiver<matrix_sdk::sync::RoomUpdates>,
     notify: Arc<syncnotify::SyncNotify>,
+    lifecycle: u64,
     current: impl Fn() -> bool + Send + Sync + 'static,
 ) -> tokio::task::JoinHandle<()> {
     use tokio::sync::broadcast::error::RecvError;
@@ -8056,7 +8139,15 @@ fn spawn_unread_gap_watch_on(
     let worker = tokio::spawn(async move {
         while let Some(gap) = queued.recv().await {
             enqueue(&events, json!({ "type": "room_gap", "room_id": gap.room.room_id().to_string() }));
-            enqueue_unread_gap_events(&gap.room, gap.since_ms, &events, &notify, &current).await;
+            enqueue_unread_gap_events(
+                &gap.room,
+                gap.since_ms,
+                &events,
+                &notify,
+                lifecycle,
+                &current,
+            )
+            .await;
         }
     });
     tokio::spawn(async move {
@@ -22902,6 +22993,121 @@ mod utd_recovery_tests {
             None,
             "a stale gap response left a pending row for the next lifecycle"
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_key_import_during_the_gap_fetch_keeps_one_decrypted_delivery() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as_built(&server).await;
+        client.event_cache().subscribe().expect("event cache");
+        sync_encrypted_room(&client).await;
+        let alice = OlmMachine::new(user_id!("@alice:localhost"), device_id!("GAPDEVICE")).await;
+        alice
+            .share_room_key(
+                gap_room(),
+                std::iter::empty(),
+                EncryptionSettings::default(),
+            )
+            .await
+            .expect("room key");
+        let encrypted =
+            sealed(&alice, gap_message("$race-utd", "the recovered line", 1_700_000_000_000))
+                .await;
+        server
+            .mock_room_messages()
+            .match_limit(30)
+            .ok(RoomMessagesResponseTemplate::default()
+                .events(vec![timeline_raw(encrypted)])
+                .end_token("page-2"))
+            .mount()
+            .await;
+        server
+            .mock_room_messages()
+            .match_from("page-2")
+            .match_limit(85)
+            .ok(RoomMessagesResponseTemplate::default()
+                .events(Vec::<Raw<matrix_sdk::ruma::events::AnyTimelineEvent>>::new())
+                .with_delay(Duration::from_millis(2000)))
+            .mount()
+            .await;
+
+        let bridge = gap_bridge(&client);
+        let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+        let observer = tokio::spawn(super::run_crypto_bootstrap_observer(
+            client.clone(),
+            Arc::clone(&bridge.events),
+            Arc::clone(&bridge.timelines),
+            7,
+            Arc::new(Mutex::new(None)),
+            Arc::clone(&bridge.sync_notify),
+            cancel_rx,
+        ));
+        super::fetch_unread_events(&bridge, gap_room().to_owned()).expect("fetch queued");
+
+        let room = client.get_room(gap_room()).expect("room");
+        let cache_id = event_id!("$race-utd");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let (cache, _handles) = room.event_cache().await.expect("cache");
+            match cache.find_event(cache_id).await.expect("lookup") {
+                Some(event) if event.encryption_info().is_none() => break,
+                _ if Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                _ => panic!("page 1 never reached the cache while page 2 was paused"),
+            }
+        }
+
+        let keys = alice.store().export_room_keys(|_| true).await.expect("export");
+        {
+            let machine = client.olm_machine_for_testing().await;
+            machine
+                .as_ref()
+                .expect("olm machine")
+                .store()
+                .import_exported_room_keys(keys, |_, _| {})
+                .await
+                .expect("import");
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let resolved = emitted(&bridge.events, "crypto_bootstrap");
+            if resolved
+                .iter()
+                .any(|event| event["kind"] == "utds_resolved")
+            {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the paused page did not let the SDK resolve the cached event: {resolved:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        wait_emitted(&bridge.events, "unread_fetch_done", 1).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        let rows: Vec<serde_json::Value> = emitted(&bridge.events, "timeline_event")
+            .into_iter()
+            .filter(|event| event["event"]["event_id"] == "$race-utd")
+            .collect();
+        assert_eq!(rows.len(), 1, "the fetch delivered the row twice: {rows:?}");
+        assert_eq!(rows[0]["event"]["body"], "the recovered line");
+        assert_eq!(rows[0]["event"]["undecryptable"], false);
+        assert_eq!(rows[0]["event"]["is_decrypted"], true);
+        assert_eq!(rows[0]["event"]["fetched"], true);
+        assert!(
+            emitted(&bridge.events, "event_decrypted").is_empty(),
+            "the race produced a second replacement"
+        );
+        assert_eq!(
+            bridge.sync_notify.take_utd(gap_room(), cache_id),
+            None,
+            "the resolved event stayed pending"
+        );
+
+        let _ = cancel_tx.send(());
+        let _ = tokio::time::timeout(Duration::from_secs(2), observer).await;
     }
 }
 
