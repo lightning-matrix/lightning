@@ -86,15 +86,19 @@ void CallController::onTransportHealth(const QString &callId, int health)
         || (m_state != State::Connecting && m_state != State::Active))
         return;
     switch (static_cast<CallMediaBackend::TransportHealth>(health)) {
-    case CallMediaBackend::TransportHealth::Connected:
+    case CallMediaBackend::TransportHealth::Connected: {
         if (disconnectDeadlineReached()) {
             m_session.disconnectDeadlineMs = 0;
             m_disconnectTimer.stop();
             onMediaFailed(callId, QStringLiteral("media_connection"));
-        } else {
-            clearDisconnectDeadline();
+            break;
         }
+        const bool wasConnecting = m_state == State::Connecting;
+        clearDisconnectDeadline();
+        if (wasConnecting && !m_lifetimeTimer.isActive())
+            armLifetimeTimer(m_mediaConnectionTimeoutMs);
         break;
+    }
     case CallMediaBackend::TransportHealth::Disconnected:
         if (m_session.disconnectDeadlineMs == 0)
             beginDisconnectDeadline();
@@ -140,6 +144,15 @@ void CallController::onLifetimeExpired()
     if (!sessionLive())
         return;
     if (m_state == State::Connecting) {
+        if (m_session.disconnectDeadlineMs != 0) {
+            if (disconnectDeadlineReached()) {
+                m_session.disconnectDeadlineMs = 0;
+                m_disconnectTimer.stop();
+                onMediaFailed(m_session.callId,
+                              QStringLiteral("media_connection"));
+            }
+            return;
+        }
         onMediaFailed(m_session.callId, QStringLiteral("connection_timeout"));
         return;
     }
