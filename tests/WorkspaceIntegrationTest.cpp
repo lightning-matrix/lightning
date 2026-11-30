@@ -16,6 +16,9 @@
 #include "threads/ThreadController.h"
 
 #include <QAccessible>
+#include <csignal>
+#include <execinfo.h>
+#include <unistd.h>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -366,6 +369,7 @@ private Q_SLOTS:
         QCOMPARE(p1->availability(), int(ConversationPane::Loading));
         QCOMPARE(mock->openRoomViews().count(kDevs), 0);
         QVERIFY(buildScene());
+        qInfo("unavailable stage 1 built");
 
         mock->setInitialSyncDoneForTest(true);
         QTRY_COMPARE_WITH_TIMEOUT(p2->availability(),
@@ -385,6 +389,7 @@ private Q_SLOTS:
                  QStringLiteral("You left this room."));
         QVERIFY(visibleItem(QStringLiteral("paneUnavailableChoose")));
         QVERIFY(visibleItem(QStringLiteral("paneUnavailableRemove")));
+        qInfo("unavailable stage 2 placeholder");
 
         mock->setRoomMembershipForTest(kDevs, RoomInfo::Joined);
         QTRY_COMPARE_WITH_TIMEOUT(p2->availability(),
@@ -392,16 +397,19 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(mock->openRoomViews().contains(kDevs), 3000);
         QTRY_VERIFY_WITH_TIMEOUT(!visibleItem(QStringLiteral("paneUnavailable")),
                                  3000);
+        qInfo("unavailable stage 3 rejoined");
 
         mock->setRoomMembershipForTest(kDevs, RoomInfo::Left);
         QTRY_COMPARE_WITH_TIMEOUT(p2->availability(),
                                   int(ConversationPane::Unavailable), 3000);
         QQuickItem *remove = visibleItem(QStringLiteral("paneUnavailableRemove"));
         QVERIFY(remove);
+        qInfo("unavailable stage 4 removing");
         QMetaObject::invokeMethod(remove, "click");
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
         QVERIFY(!m_app->panes()->paneForRoom(kDevs));
         QTRY_COMPARE_WITH_TIMEOUT(mock->openRoomViews().count(kDevs), 0, 3000);
+        qInfo("unavailable stage 5 removed");
     }
 
     void choosingAnotherConversationRetargetsAnUnavailablePane()
@@ -418,6 +426,7 @@ private Q_SLOTS:
                                   int(ConversationPane::Unavailable), 3000);
         QQuickItem *choose = visibleItem(QStringLiteral("paneUnavailableChoose"));
         QVERIFY(choose);
+        qInfo("retarget stage 1 clicking choose");
         QMetaObject::invokeMethod(choose, "click");
         QObject *switcher = m_root->findChild<QObject *>(
             QStringLiteral("quickSwitcher"));
@@ -429,8 +438,10 @@ private Q_SLOTS:
         const int row = m_app->quickSwitcher()->indexOfRoom(kDm);
         QVERIFY(QMetaObject::invokeMethod(switcher, "selectRow",
                                           Q_ARG(QVariant, row)));
+        qInfo("retarget stage 2 pressing Enter");
         QTest::keyClick(m_window, Qt::Key_Return);
         QTRY_COMPARE_WITH_TIMEOUT(left->roomId(), kDm, 3000);
+        qInfo("retarget stage 3 retargeted");
         QTRY_COMPARE_WITH_TIMEOUT(left->availability(),
                                   int(ConversationPane::Available), 3000);
         QTRY_VERIFY_WITH_TIMEOUT(mock->openRoomViews().contains(kDm), 3000);
@@ -697,8 +708,18 @@ private:
     QQuickWindow *m_window = nullptr;
 };
 
+static void crashHandler(int sig)
+{
+    void *frames[40];
+    const int n = backtrace(frames, 40);
+    backtrace_symbols_fd(frames, n, 2);
+    _exit(128 + sig);
+}
+
 int main(int argc, char *argv[])
 {
+    std::signal(SIGSEGV, crashHandler);
+    std::signal(SIGABRT, crashHandler);
     QGuiApplication app(argc, argv);
     WorkspaceIntegrationTest test;
     return QTest::qExec(&test, argc, argv);
