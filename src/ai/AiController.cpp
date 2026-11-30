@@ -348,7 +348,7 @@ void AiController::pauseModelDownload(const QString &modelId)
     it->requiresRetry = true;
     // v1 has no byte-range resume: the owned .part staging is removed and the
     // interrupted file set must be restarted explicitly.
-    m_models->cancelModelDownload(modelId);
+    m_models->cancelDownload(modelId);
     releaseModelAdmission(modelId);
     m_modelProgress.remove(modelId);
     bump();
