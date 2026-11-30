@@ -402,9 +402,16 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
         QVERIFY(!m_app->panes()->paneForRoom(kDevs));
         QTRY_COMPARE_WITH_TIMEOUT(mock->openRoomViews().count(kDevs), 0, 3000);
+    }
 
-        m_app->workspaces()->openInNewPane(kDevs);
-        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+    void choosingAnotherConversationRetargetsAnUnavailablePane()
+    {
+        QVERIFY(startMock(workspaceJson(QStringLiteral("p2"),
+                                        { { kGeneral, QString() },
+                                          { kDevs, QString() } })));
+        auto *mock = this->mock();
+        QVERIFY(mock);
+        mock->setRoomMembershipForTest(kDevs, RoomInfo::Left);
         ConversationPane *left = m_app->panes()->paneForRoom(kDevs);
         QVERIFY(left);
         QTRY_COMPARE_WITH_TIMEOUT(left->availability(),

@@ -212,7 +212,7 @@ Item {
                     paneItem && paneItem.currentRoomTitle
                         ? paneItem.currentRoomTitle : qsTr("Room")
 
-                onActiveFocusChanged: if (activeFocus) {
+                onActiveFocusChanged: if (activeFocus && slot.pane) {
                     app.panes.focusPane(slot.paneId)
                     if (slot.pane.availability === ConversationPane.Unavailable)
                         paneItem.focusComposer()
