@@ -6,6 +6,7 @@
 #include "app/LogExport.h"
 #include "app/GuiStallTracer.h"
 #include "app/MouseNavigationFilter.h"
+#include "app/ResourcePolicy.h"
 
 #include "app/RichComposerBridge.h"
 #include "app/RendererNotice.h"
@@ -2143,7 +2144,17 @@ true, ringSeconds, acceptOffered,
     connect(&m_searchIndexTimer, &QTimer::timeout, this, [this] {
         m_messageSearch->sweepIndex();
     });
-    const auto refreshIndexAllCallHold = [this] {
+    m_resourcePolicy = std::make_unique<lightning::ResourcePolicy>(this);
+    const auto applyResourcePolicy = [this] {
+        m_messageSearch->setIndexAllHolds(m_resourcePolicy->indexHoldBits());
+        m_mediaBridge->setAdmissionLimits(
+            m_resourcePolicy->mediaMaxConcurrent(),
+            m_resourcePolicy->mediaMaxHeavyConcurrent(),
+            m_resourcePolicy->prefetchAllowed());
+    };
+    connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
+            this, applyResourcePolicy);
+    const auto refreshResourcePolicyCall = [this] {
         using CallState = CallController::State;
         const int oneToOne = m_calls ? m_calls->stateInt()
                                      : static_cast<int>(CallState::Idle);
@@ -2151,18 +2162,18 @@ true, ringSeconds, acceptOffered,
             (oneToOne != static_cast<int>(CallState::Idle)
              && oneToOne != static_cast<int>(CallState::Ended))
             || (m_groupCall && m_groupCall->active());
-        m_messageSearch->setIndexAllHold(MatrixClient::IndexAllHoldCall,
-                                         inCall);
+        m_resourcePolicy->setCallActive(inCall);
     };
     connect(m_calls.get(), &CallController::stateChanged, this,
-            refreshIndexAllCallHold);
+            refreshResourcePolicyCall);
     connect(m_groupCall.get(), &SfuCallController::stateChanged, this,
-            refreshIndexAllCallHold);
+            refreshResourcePolicyCall);
     connect(m_timelineScroll.get(),
             &TimelineScrollController::motionActiveChanged, this, [this] {
-        m_messageSearch->setIndexAllHold(MatrixClient::IndexAllHoldScroll,
-                                         m_timelineScroll->motionActive());
+        m_resourcePolicy->setInteracting(
+            m_timelineScroll->motionActive());
     });
+    applyResourcePolicy();
     m_ownDeviceKeyTimer.setInterval(
         static_cast<int>(matrix::crypto::OwnDeviceKeyWatch::kRecheckIntervalMs));
     m_ownDeviceKeyTimer.setSingleShot(false);
@@ -5223,15 +5234,21 @@ void AppController::refreshMainWindowState()
         return;
     QQuickWindow *window = mainWindow();
     bool active = false;
+    bool hidden = false;
     if (window) {
         const QWindow::Visibility visibility = window->visibility();
+        hidden = visibility == QWindow::Hidden || !window->isVisible();
         active = notices::mainWindowCountsAsActive(
             focusBelongsToMainWindow(window, QGuiApplication::focusWindow()),
-            visibility == QWindow::Minimized,
-            visibility == QWindow::Hidden || !window->isVisible());
+            visibility == QWindow::Minimized, hidden);
+        hidden = hidden || visibility == QWindow::Minimized;
     } else if (auto *guiApp =
                    qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
         active = guiApp->applicationState() == Qt::ApplicationActive;
+    }
+    if (m_resourcePolicy) {
+        m_resourcePolicy->setWindowActive(active);
+        m_resourcePolicy->setWindowHidden(hidden);
     }
     m_readReceipts->setWindowActive(active);
 }
