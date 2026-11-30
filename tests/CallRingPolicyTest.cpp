@@ -161,12 +161,12 @@ private Q_SLOTS:
         QVERIFY(!refused.at(0).at(0).toString().isEmpty());
     }
 
-    void aLegacyCallGetsResumeHealthWithoutTheBackgroundPool()
+    void aLegacyCallGetsResumeHealthWithNoBackgroundAccount()
     {
         AppController controller(AppController::MockBackend);
         QVERIFY(login(controller));
-        QVERIFY2(!controller.liveAccountsActive(),
-                 "this case must run without the background pool");
+        QVERIFY2(controller.settings()->keepRunningUserIds().isEmpty(),
+                 "this case must run without an active background account");
         auto *scheduler =
             controller.findChild<lightning::accounts::SessionScheduler *>(
                 QString(), Qt::FindDirectChildrenOnly);
