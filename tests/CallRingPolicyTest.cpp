@@ -6,6 +6,7 @@
 
 #include <QSignalSpy>
 
+#include "accounts/SessionScheduler.h"
 #include "app/AppController.h"
 #include "app/ModerationController.h"
 #include "app/SettingsManager.h"
@@ -40,6 +41,51 @@ CallSignal invite(const QString &callId,
     s.hasDescription = true;
     return s;
 }
+
+CallSignal answer(const QString &callId)
+{
+    CallSignal s;
+    s.kind = CallSignal::Kind::Answer;
+    s.roomId = kRoom;
+    s.eventId = QStringLiteral("$answer-") + callId;
+    s.sender = QStringLiteral("@peer:mock.local");
+    s.callId = callId;
+    s.partyId = QStringLiteral("peer-party");
+    return s;
+}
+
+class SignalingClient : public MockMatrixClient
+{
+public:
+    using MockMatrixClient::MockMatrixClient;
+    bool supportsCallSignaling() const override { return true; }
+};
+
+class RecordingMediaEngine : public CallMediaBackend
+{
+public:
+    using CallMediaBackend::CallMediaBackend;
+
+    void createOffer(const QString &) override {}
+    void createAnswer(const QString &, const QString &) override {}
+    void setRemoteAnswer(const QString &, const QString &) override {}
+    void addRemoteCandidate(const QString &, const QString &, const QString &,
+                            int) override {}
+    void setIceServers(const QStringList &, const QString &,
+                       const QString &) override {}
+    void close(const QString &) override {}
+    void requestTransportHealth(const QString &callId) override
+    {
+        healthRequests.append(callId);
+    }
+    void deliverConnected(const QString &callId) { Q_EMIT connected(callId); }
+    void deliverTransportHealth(const QString &callId, TransportHealth health)
+    {
+        Q_EMIT transportHealthChanged(callId, health);
+    }
+
+    QStringList healthRequests;
+};
 }
 
 class CallRingPolicyTest : public QObject
@@ -113,6 +159,49 @@ private Q_SLOTS:
         QVERIFY(!controller.startCall(QStringLiteral("!general:mock.local")));
         QCOMPARE(refused.count(), 1);
         QVERIFY(!refused.at(0).at(0).toString().isEmpty());
+    }
+
+    void aLegacyCallGetsResumeHealthWithoutTheBackgroundPool()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        QVERIFY2(!controller.liveAccountsActive(),
+                 "this case must run without the background pool");
+        auto *scheduler =
+            controller.findChild<lightning::accounts::SessionScheduler *>(
+                QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(scheduler);
+        QVERIFY(!scheduler->probeRunning());
+
+        SignalingClient terminal;
+        RecordingMediaEngine engine;
+        controller.calls()->setClient(&terminal);
+        controller.calls()->setMediaBackend(&engine);
+        QVERIFY(controller.calls()->placeCallWithOffer(
+            kRoom, QStringLiteral("v=0 sdp")));
+        const QString callId = controller.calls()->activeCallId();
+        QVERIFY(!callId.isEmpty());
+        terminal.emitCallSignalForTest(answer(callId));
+        QCOMPARE(controller.calls()->state(),
+                 CallController::State::Connecting);
+        engine.deliverConnected(callId);
+        QCOMPARE(controller.calls()->state(), CallController::State::Active);
+        QVERIFY(scheduler->probeRunning());
+
+        Q_EMIT scheduler->resumeDetected();
+        QCOMPARE(engine.healthRequests, QStringList{callId});
+        QVERIFY(controller.calls()->mediaConnectionWarning());
+        engine.deliverTransportHealth(
+            callId, CallMediaBackend::TransportHealth::Connected);
+        QVERIFY(!controller.calls()->mediaConnectionWarning());
+
+        QVERIFY(terminal.detachSession());
+        QCOMPARE(controller.calls()->state(), CallController::State::Ended);
+        QVERIFY(!scheduler->probeRunning());
+        Q_EMIT scheduler->resumeDetected();
+        QCOMPARE(engine.healthRequests, QStringList{callId});
+        controller.calls()->setClient(nullptr);
+        controller.calls()->setMediaBackend(nullptr);
     }
 
     void theChosenCallFormatDecidesTheLaneWhereTheRoomCanUseIt()

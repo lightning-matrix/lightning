@@ -484,6 +484,27 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             m_client->requestActivitySeed(60);
     });
     m_calls        = std::make_unique<CallController>(this);
+    {
+        // The pool may be off or idle; only a live legacy call needs resume
+        // detection, so this scheduler probes just for that interval.
+        auto *callResumeScheduler =
+            new lightning::accounts::SessionScheduler({}, {}, this);
+        connect(callResumeScheduler,
+                &lightning::accounts::SessionScheduler::resumeDetected,
+                m_calls.get(),
+                &CallController::requestTransportHealthAfterResume);
+        connect(m_calls.get(), &CallController::stateChanged, this,
+                [this, callResumeScheduler] {
+                    const CallController::State state = m_calls->state();
+                    const bool eligible = !m_calls->rtcSession()
+                        && (state == CallController::State::Connecting
+                            || state == CallController::State::Active);
+                    if (eligible && !callResumeScheduler->probeRunning())
+                        callResumeScheduler->startProbe();
+                    else if (!eligible && callResumeScheduler->probeRunning())
+                        callResumeScheduler->stopProbe();
+                });
+    }
     m_rtc          = std::make_unique<RtcController>(this);
     m_groupCall    = std::make_unique<SfuCallController>(this);
     m_callDevices  = std::make_unique<CallDeviceController>(this);
@@ -8519,13 +8540,6 @@ void AppController::startLiveAccounts()
     if (m_client->isLoggedIn() && m_client->initialSyncDone())
         pool->noteForegroundInitialSyncDone();
     pool->start();
-    // The pool owns the only suspend-aware clock; a resume is process-wide.
-    if (auto *scheduler = pool->findChild<la::SessionScheduler *>(
-            QString(), Qt::FindDirectChildrenOnly)) {
-        connect(scheduler, &la::SessionScheduler::resumeDetected,
-                m_calls.get(),
-                &CallController::requestTransportHealthAfterResume);
-    }
     refreshLiveAccountCount();
     Q_EMIT liveAccountsActiveChanged();
 }

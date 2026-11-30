@@ -106,7 +106,8 @@ void CallController::requestTransportHealthAfterResume()
     if (!sessionLive() || m_session.rtc
         || (m_state != State::Connecting && m_state != State::Active))
         return;
-    beginDisconnectDeadline();
+    if (m_session.disconnectDeadlineMs == 0)
+        beginDisconnectDeadline();
     if (m_mediaBackend)
         m_mediaBackend->requestTransportHealth(m_session.callId);
 }

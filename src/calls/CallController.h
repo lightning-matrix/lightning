@@ -85,6 +85,7 @@ public:
     {
         return m_state == State::Ringing && m_session.rtc;
     }
+    bool rtcSession() const { return sessionLive() && m_session.rtc; }
     EndReason endReason() const { return m_endReason; }
     int endReasonInt() const { return static_cast<int>(m_endReason); }
     QString activeRoomId() const;
