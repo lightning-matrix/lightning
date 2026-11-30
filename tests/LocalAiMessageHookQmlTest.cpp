@@ -363,9 +363,12 @@ private Q_SLOTS:
         }()));
         QCOMPARE(accessibleName(segments, QStringLiteral("Accessible.description")),
                  QStringLiteral("Uncertain"));
-        auto *firstSegment = block->findChild<QQuickItem *>(
-            QStringLiteral("localAiSegment_0"));
-        QVERIFY(firstSegment);
+        QQuickItem *firstSegment = nullptr;
+        QTRY_VERIFY((firstSegment = [&]() -> QQuickItem * {
+            QQmlExpression expression(qmlContext(repeater), repeater,
+                                      QStringLiteral("itemAt(0)"));
+            return expression.evaluate().value<QQuickItem *>();
+        }()));
         const QFont uncertainFont = segments->property("font").value<QFont>();
         const QFont plainFont = firstSegment->property("font").value<QFont>();
         QVERIFY(uncertainFont.italic());
