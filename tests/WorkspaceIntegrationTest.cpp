@@ -158,7 +158,9 @@ private Q_SLOTS:
         delete m_root;
         m_root = nullptr;
         m_window = nullptr;
-        delete m_engine;
+        // The engine stays parented to the test object, after the controller
+        // it exposed has gone: deleting it mid-suite tears down QML objects
+        // while their context property is already stale.
         m_engine = nullptr;
         delete m_app;
         m_app = nullptr;
@@ -262,7 +264,6 @@ private Q_SLOTS:
 
             delete m_root;
             m_root = nullptr;
-            delete m_engine;
             m_engine = nullptr;
             delete m_app;
             m_app = nullptr;
