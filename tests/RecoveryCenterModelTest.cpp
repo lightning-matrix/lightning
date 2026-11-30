@@ -552,7 +552,7 @@ private Q_SLOTS:
         QCOMPARE(row.value(QString::fromLatin1(kActionId)).toString(),
                  QStringLiteral("openBackupSetup"));
         QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
-        QVERIFY(row.value(QString::fromLatin1(kExplanation)).toString()
+        QVERIFY(row.value(QString::fromLatin1(kLabel)).toString()
                     .contains(QStringLiteral("saved")));
     }
 
@@ -617,6 +617,7 @@ private Q_SLOTS:
         Q_EMIT f.client.backupActionFinished(
             f.client.lastOp, QStringLiteral("enable"), true,
             QStringLiteral("NEW-RECOVERY-KEY"), QString());
+        f.model.refresh();
         f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
                           10, 10);
 
