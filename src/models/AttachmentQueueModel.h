@@ -9,6 +9,7 @@
 #include <QUrl>
 #include <QVariantList>
 
+#include "app/WorkPermits.h"
 #include "media/ImageSendPrep.h"
 #include "media/FolderArchive.h"
 
@@ -33,9 +34,6 @@ class StagedImageStore;
 class VideoPosterExtractor;
 class AttachmentArtifactStore;
 
-namespace lightning {
-class WorkPermits;
-}
 
 class AttachmentQueueModel : public QAbstractListModel
 {
