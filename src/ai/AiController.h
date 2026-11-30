@@ -6,6 +6,7 @@
 #include "ai/AiTypes.h"
 
 #include <QHash>
+#include <QList>
 #include <QObject>
 #include <QStringList>
 #include <QUrl>
@@ -16,6 +17,10 @@
 #include <functional>
 #include <memory>
 #include <optional>
+
+namespace lightning {
+class ResourcePolicy;
+}
 
 namespace lightning::ai {
 
@@ -43,11 +48,14 @@ class AiController : public QObject
 
 public:
     explicit AiController(QObject *parent = nullptr,
-                          AiRuntimeFactory *runtimeFactory = nullptr);
+                          AiRuntimeFactory *runtimeFactory = nullptr,
+                          lightning::ResourcePolicy *policy = nullptr);
     ~AiController() override;
 
     bool enabled() const;
     void setEnabled(bool enabled);
+    void setAccount(const QString &accountId);
+    QString accountId() const { return m_accountId; }
 
     Q_INVOKABLE bool capabilityEnabled(const QString &capability) const;
     Q_INVOKABLE void setCapabilityEnabled(const QString &capability, bool enabled);
@@ -68,6 +76,11 @@ public:
     Q_INVOKABLE quint64 runForEvent(const QString &capability, const QString &roomId,
                                     const QString &eventId,
                                     const QVariantMap &params = {});
+    Q_INVOKABLE quint64 runForEventWithOrigin(const QString &capability,
+                                              const QString &roomId,
+                                              const QString &eventId,
+                                              const QVariantMap &params,
+                                              const QString &origin);
     Q_INVOKABLE QVariantMap result(const QString &eventId,
                                    const QString &capability) const;
     Q_INVOKABLE void cancel(quint64 jobId);
@@ -80,6 +93,7 @@ public:
     Q_INVOKABLE void removeModel(const QString &modelId);
     Q_INVOKABLE void importModel(const QUrl &localPath, const QString &capability);
     Q_INVOKABLE double modelProgress(const QString &modelId) const;
+    Q_INVOKABLE QString modelAdmissionState(const QString &modelId) const;
 
     quint64 submit(JobRequest request);
     std::optional<JobResult> submitResult(quint64 jobId) const;
@@ -118,6 +132,31 @@ private:
         QVariantMap params;
         QString capability;
         quint64 attempt = 0;
+        WorkOrigin origin = WorkOrigin::UserMessage;
+    };
+
+    struct ModelAdmission
+    {
+        quint64 jobId = 0;
+        quint64 generation = 0;
+        QString accountId;
+        QString state;
+        QString reason;
+        bool requiresRetry = false;
+        bool granted = false;
+    };
+
+    struct PrepareDescriptor
+    {
+        QString key;
+        QString capability;
+        QString roomId;
+        QString eventId;
+        QVariantMap params;
+        quint64 attempt = 0;
+        quint64 generation = 0;
+        WorkOrigin origin = WorkOrigin::UserMessage;
+        quint64 admissionId = 0;
     };
 
     struct JobIdentity
@@ -140,6 +179,13 @@ private:
                        ErrorCode *error) const;
     void submitRequest(const QString &key, JobRequest request, quint64 attempt,
                        quint64 generation);
+    void startPreparation(const PrepareDescriptor &descriptor);
+    void drainDescriptors();
+    void drainModelAdmissions();
+    void pauseModelDownload(const QString &modelId);
+    void releaseModelAdmission(const QString &modelId);
+    void requestModelDownload(const QString &modelId);
+    quint64 nowMs() const;
     void onJobFinished(const JobResult &result);
     bool attemptCurrent(const QString &key, quint64 attempt,
                         quint64 generation) const;
@@ -161,9 +207,16 @@ private:
     QHash<quint64, JobResult> m_earlyResults;
     QHash<Capability, std::pair<EngineInfo, QString>> m_resolveOverride;
     QHash<QString, double> m_modelProgress;
-    quint64 m_generation = 0;
+    QHash<QString, ModelAdmission> m_modelAdmissions;
+    QList<PrepareDescriptor> m_descriptors;
+    lightning::ResourcePolicy *m_policy = nullptr;
+    QString m_accountId;
+    quint64 m_generation = 1;
     quint64 m_nextAttempt = 0;
     quint64 m_nextRefusedId = 1ULL << 63;
+    quint64 m_nextDescriptorId = 1ULL << 62;
+    quint64 m_nextModelJobId = 1ULL << 61;
+    quint64 m_descriptorAttempts = 0;
     int m_revision = 0;
     bool m_labsVisible = false;
     mutable bool m_registryScanned = false;

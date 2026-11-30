@@ -4,11 +4,13 @@
 #include "ai/AiLog.h"
 #include "ai/AiRuntimeClient.h"
 #include "ai/AiSettings.h"
+#include "app/ResourcePolicy.h"
 
 #include <QJsonArray>
 #include <QTimer>
 
 #include <algorithm>
+#include <chrono>
 
 namespace lightning::ai {
 
@@ -36,10 +38,67 @@ bool isUncertain(const Segment &segment)
     return segment.confidence >= 0.0 && segment.confidence < 0.6;
 }
 
+std::optional<WorkOrigin> originFromId(const QString &id)
+{
+    if (id == QLatin1String("user_message"))
+        return WorkOrigin::UserMessage;
+    if (id == QLatin1String("dictation"))
+        return WorkOrigin::Dictation;
+    if (id == QLatin1String("call_captions"))
+        return WorkOrigin::CallCaptions;
+    if (id == QLatin1String("deferrable_work"))
+        return WorkOrigin::DeferrableWork;
+    if (id == QLatin1String("model_download"))
+        return WorkOrigin::ModelDownload;
+    return std::nullopt;
+}
+
+WorkOrigin defaultOrigin(Capability capability)
+{
+    return capability == Capability::Dictation ? WorkOrigin::Dictation
+                                               : WorkOrigin::UserMessage;
+}
+
+QString originIdFor(WorkOrigin origin)
+{
+    switch (origin) {
+    case WorkOrigin::UserMessage:
+        return QStringLiteral("user_message");
+    case WorkOrigin::Dictation:
+        return QStringLiteral("dictation");
+    case WorkOrigin::CallCaptions:
+        return QStringLiteral("call_captions");
+    case WorkOrigin::DeferrableWork:
+        return QStringLiteral("deferrable_work");
+    case WorkOrigin::ModelDownload:
+        return QStringLiteral("model_download");
+    }
+    return QStringLiteral("user_message");
+}
+
+ErrorCode refusalFor(lightning::AiAdmissionReason reason)
+{
+    switch (reason) {
+    case lightning::AiAdmissionReason::FeatureDisabled:
+        return ErrorCode::FeatureDisabled;
+    case lightning::AiAdmissionReason::CallActive:
+        return ErrorCode::CallActive;
+    case lightning::AiAdmissionReason::InvalidSource:
+        return ErrorCode::SourceUnavailable;
+    case lightning::AiAdmissionReason::InvalidOrigin:
+    case lightning::AiAdmissionReason::InvalidRequest:
+        return ErrorCode::EngineFailed;
+    default:
+        return ErrorCode::Busy;
+    }
+}
+
 } // namespace
 
-AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory)
+AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
+                           lightning::ResourcePolicy *policy)
     : QObject(parent)
+    , m_policy(policy)
 {
     if (!runtimeFactory) {
         m_ownedRuntimes = std::make_unique<ProcessRuntimeFactory>(this);
@@ -57,7 +116,15 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory)
                 return m_resolveOverride.value(capability);
             return resolveSelection(capability);
         },
-        this);
+        m_policy, this);
+    if (m_policy) {
+        m_policy->setAiEnabled(m_settings->enabled());
+        connect(m_policy, &lightning::ResourcePolicy::changed, this, [this] {
+            drainDescriptors();
+            drainModelAdmissions();
+            m_jobs->recheckAdmissions();
+        });
+    }
     m_models->setInUseChecker([this](const QString &id) {
         for (auto it = m_pending.constBegin(); it != m_pending.constEnd(); ++it) {
             if (it->state == QLatin1String("queued")
@@ -70,6 +137,8 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory)
     });
 
     connect(m_settings, &AiSettings::changed, this, [this] {
+        if (m_policy)
+            m_policy->setAiEnabled(m_settings->enabled());
         if (!m_settings->enabled()) {
             clearAll();
         } else {
@@ -114,8 +183,16 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory)
                 bump();
             });
     connect(m_models, &AiModelManager::downloadFinished, this,
-            [this](const QString &id, bool, const QString &, const QString &) {
+            [this](const QString &id, bool ok, const QString &, const QString &) {
                 m_modelProgress.remove(id);
+                auto it = m_modelAdmissions.find(id);
+                if (it != m_modelAdmissions.end()) {
+                    releaseModelAdmission(id);
+                    if (ok || it->state != QLatin1String("paused")
+                        && it->state != QLatin1String("held")) {
+                        m_modelAdmissions.erase(it);
+                    }
+                }
                 bump();
             });
     connect(m_models, &AiModelManager::importFinished, this,
@@ -124,6 +201,18 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory)
             });
     connect(m_jobs, &AiJobManager::jobFinished, this,
             [this](const JobResult &result) { onJobFinished(result); });
+    connect(m_jobs, &AiJobManager::jobStarted, this, [this](quint64 jobId) {
+        const auto identity = m_jobKeys.constFind(jobId);
+        if (identity == m_jobKeys.constEnd())
+            return;
+        auto it = m_pending.find(identity->key);
+        if (it == m_pending.end() || it->attempt != identity->attempt
+            || identity->generation != m_generation)
+            return;
+        it->state = QStringLiteral("running");
+        it->progress = 0;
+        bump();
+    });
     connect(m_jobs, &AiJobManager::jobProgress, this,
             [this](quint64 jobId, double fraction) {
                 const auto identity = m_jobKeys.constFind(jobId);
@@ -139,6 +228,21 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory)
 }
 
 AiController::~AiController() = default;
+
+quint64 AiController::nowMs() const
+{
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch())
+        .count();
+}
+
+void AiController::setAccount(const QString &accountId)
+{
+    if (m_accountId == accountId)
+        return;
+    clearAll();
+    m_accountId = accountId;
+}
 
 int AiController::spawnCountForTest() const
 {
@@ -169,13 +273,143 @@ void AiController::setCapabilityEnabled(const QString &capability, bool enabled)
     m_settings->setCapabilityEnabled(*cap, enabled);
 }
 
+void AiController::requestModelDownload(const QString &modelId)
+{
+    if (modelId.isEmpty())
+        return;
+    const auto existing = m_modelAdmissions.constFind(modelId);
+    if (existing != m_modelAdmissions.constEnd()
+        && existing->state != QLatin1String("paused")
+        && existing->state != QLatin1String("failed")) {
+        return;
+    }
+    if (existing != m_modelAdmissions.constEnd())
+        releaseModelAdmission(modelId);
+
+    if (!m_policy) {
+        m_models->startDownload(modelId);
+        return;
+    }
+
+    // Model transfers are optional: they never take the heavyweight inference
+    // slot, and they do not reserve the prepared-byte budget (a real model is
+    // larger than that budget).
+    ModelAdmission admission;
+    admission.jobId = ++m_nextModelJobId;
+    admission.generation = m_generation;
+    admission.accountId = m_accountId;
+
+    AiWorkRequest request;
+    request.origin = WorkOrigin::ModelDownload;
+    request.accountId = admission.accountId;
+    request.sessionGeneration = admission.generation;
+    request.jobId = admission.jobId;
+    request.preparedBytes = 0;
+    const AiAdmission decision = m_policy->requestAiWork(request, nowMs());
+    admission.state = decision.state == AiAdmissionState::Admit
+        ? QStringLiteral("downloading")
+        : decision.state == AiAdmissionState::Hold
+            ? QStringLiteral("held")
+            : QStringLiteral("paused");
+    admission.reason = aiAdmissionReasonId(decision.reason);
+    admission.requiresRetry = decision.requiresRetry;
+    admission.granted = decision.state == AiAdmissionState::Admit;
+    m_modelAdmissions.insert(modelId, admission);
+
+    if (decision.state != AiAdmissionState::Admit) {
+        bump();
+        return;
+    }
+    if (!m_models->startDownload(modelId)) {
+        releaseModelAdmission(modelId);
+        m_modelAdmissions.remove(modelId);
+    }
+    bump();
+}
+
+void AiController::releaseModelAdmission(const QString &modelId)
+{
+    auto it = m_modelAdmissions.find(modelId);
+    if (it == m_modelAdmissions.end() || !it->granted || !m_policy)
+        return;
+    it->granted = false;
+    m_policy->releaseAiWork(it->jobId, it->accountId, it->generation, nowMs());
+}
+
+void AiController::pauseModelDownload(const QString &modelId)
+{
+    auto it = m_modelAdmissions.find(modelId);
+    if (it == m_modelAdmissions.end()
+        || it->state != QLatin1String("downloading")) {
+        return;
+    }
+    it->state = QStringLiteral("paused");
+    it->reason = QStringLiteral("interaction_active");
+    it->requiresRetry = true;
+    // v1 has no byte-range resume: the owned .part staging is removed and the
+    // interrupted file set must be restarted explicitly.
+    m_models->cancelModelDownload(modelId);
+    releaseModelAdmission(modelId);
+    m_modelProgress.remove(modelId);
+    bump();
+}
+
+void AiController::drainModelAdmissions()
+{
+    if (!m_policy)
+        return;
+    const bool held = m_policy->holds() != 0;
+    const QStringList ids = m_modelAdmissions.keys();
+    for (const QString &id : ids) {
+        auto it = m_modelAdmissions.find(id);
+        if (it == m_modelAdmissions.end())
+            continue;
+        if (it->state == QLatin1String("downloading")) {
+            if (held)
+                pauseModelDownload(id);
+            continue;
+        }
+        if (it->state != QLatin1String("held"))
+            continue;
+
+        AiWorkRequest request;
+        request.origin = WorkOrigin::ModelDownload;
+        request.accountId = it->accountId;
+        request.sessionGeneration = it->generation;
+        request.jobId = it->jobId;
+        request.preparedBytes = 0;
+        const AiAdmission decision = m_policy->requestAiWork(request, nowMs());
+        it->reason = aiAdmissionReasonId(decision.reason);
+        it->requiresRetry = decision.requiresRetry;
+        if (decision.state == AiAdmissionState::Admit) {
+            it->state = QStringLiteral("downloading");
+            it->granted = true;
+            if (!m_models->startDownload(id)) {
+                it->granted = false;
+                m_modelAdmissions.remove(id);
+            }
+        } else if (decision.state == AiAdmissionState::Busy) {
+            it->state = QStringLiteral("paused");
+        }
+        bump();
+    }
+}
+
+QString AiController::modelAdmissionState(const QString &modelId) const
+{
+    const auto it = m_modelAdmissions.constFind(modelId);
+    return it == m_modelAdmissions.constEnd() ? QString() : it->state;
+}
+
 void AiController::downloadModel(const QString &modelId)
 {
-    m_models->startDownload(modelId);
+    requestModelDownload(modelId);
 }
 
 void AiController::cancelModelDownload(const QString &modelId)
 {
+    releaseModelAdmission(modelId);
+    m_modelAdmissions.remove(modelId);
     m_models->cancelDownload(modelId);
     m_modelProgress.remove(modelId);
     bump();
@@ -417,14 +651,26 @@ QVariantList AiController::models(const QString &capability) const
         map.insert(QStringLiteral("minEngineVersion"), info.minEngineVersion);
         map.insert(QStringLiteral("imported"), info.imported);
         map.insert(QStringLiteral("recommended"), info.recommended);
-        map.insert(QStringLiteral("state"),
-                   info.state == ModelInfo::State::Installed
-                       ? QStringLiteral("installed")
-                       : info.state == ModelInfo::State::Downloading
-                         ? QStringLiteral("downloading")
-                         : info.state == ModelInfo::State::Failed
-                           ? QStringLiteral("failed")
-                           : QStringLiteral("available"));
+        QString state = info.state == ModelInfo::State::Installed
+            ? QStringLiteral("installed")
+            : info.state == ModelInfo::State::Downloading
+                ? QStringLiteral("downloading")
+                : info.state == ModelInfo::State::Failed
+                    ? QStringLiteral("failed")
+                    : QStringLiteral("available");
+        const auto admission = m_modelAdmissions.constFind(info.id);
+        if (admission != m_modelAdmissions.constEnd()) {
+            map.insert(QStringLiteral("downloadState"), admission->state);
+            map.insert(QStringLiteral("downloadReason"), admission->reason);
+            map.insert(QStringLiteral("downloadRequiresRetry"),
+                       admission->requiresRetry);
+            if (admission->state == QLatin1String("paused"))
+                state = QStringLiteral("failed");
+            else if (admission->state == QLatin1String("held")
+                     || admission->state == QLatin1String("downloading"))
+                state = QStringLiteral("downloading");
+        }
+        map.insert(QStringLiteral("state"), state);
         map.insert(QStringLiteral("compatibility"), info.compatibility);
         result.append(map);
     }
@@ -537,7 +783,23 @@ quint64 AiController::runForEvent(const QString &capability, const QString &room
                                   const QString &eventId, const QVariantMap &params)
 {
     const auto cap = capabilityFromId(capability);
-    if (!cap || roomId.isEmpty() || eventId.isEmpty())
+    if (!cap)
+        return 0;
+    return runForEventWithOrigin(
+        capability, roomId, eventId, params,
+        defaultOrigin(*cap) == WorkOrigin::Dictation
+            ? QStringLiteral("dictation") : QStringLiteral("user_message"));
+}
+
+quint64 AiController::runForEventWithOrigin(const QString &capability,
+                                            const QString &roomId,
+                                            const QString &eventId,
+                                            const QVariantMap &params,
+                                            const QString &origin)
+{
+    const auto cap = capabilityFromId(capability);
+    const auto workOrigin = originFromId(origin);
+    if (!cap || !workOrigin || roomId.isEmpty() || eventId.isEmpty())
         return 0;
     const auto preparer = m_preparers.constFind(*cap);
     if (preparer == m_preparers.constEnd() || !preparer.value()
@@ -553,6 +815,10 @@ quint64 AiController::runForEvent(const QString &capability, const QString &room
     const auto existing = m_pending.find(key);
     if (existing != m_pending.end() && existing->jobId != 0)
         m_jobs->cancel(existing->jobId);
+    for (int i = m_descriptors.size() - 1; i >= 0; --i) {
+        if (m_descriptors.at(i).key == key)
+            m_descriptors.removeAt(i);
+    }
 
     PendingResult pending;
     pending.state = QStringLiteral("queued");
@@ -561,16 +827,99 @@ quint64 AiController::runForEvent(const QString &capability, const QString &room
     pending.params = params;
     pending.capability = capability;
     pending.attempt = ++m_nextAttempt;
+    pending.origin = *workOrigin;
     m_pending.insert(key, pending);
     bump();
 
-    const quint64 generation = m_generation;
-    const quint64 attempt = pending.attempt;
-    const QString room = roomId;
-    const QString event = eventId;
+    PrepareDescriptor descriptor;
+    descriptor.key = key;
+    descriptor.capability = capability;
+    descriptor.roomId = roomId;
+    descriptor.eventId = eventId;
+    descriptor.params = params;
+    descriptor.attempt = pending.attempt;
+    descriptor.generation = m_generation;
+    descriptor.origin = *workOrigin;
+
+    if (!m_policy || m_accountId.isEmpty()) {
+        startPreparation(descriptor);
+        return 0;
+    }
+
+    descriptor.admissionId = ++m_nextDescriptorId;
+    AiWorkRequest request;
+    request.origin = *workOrigin;
+    request.accountId = m_accountId;
+    request.sessionGeneration = m_generation;
+    request.jobId = descriptor.admissionId;
+    const AiAdmission decision = m_policy->requestAiWork(request, nowMs());
+    if (decision.state == AiAdmissionState::Admit) {
+        m_policy->releaseAiWork(descriptor.admissionId, m_accountId,
+                                m_generation, nowMs());
+        startPreparation(descriptor);
+        return 0;
+    }
+    if (decision.state == AiAdmissionState::Hold) {
+        m_descriptors.append(descriptor);
+        return 0;
+    }
+    finishWithError(key, refusalFor(decision.reason));
+    return 0;
+}
+
+void AiController::drainDescriptors()
+{
+    if (!m_policy || m_descriptors.isEmpty())
+        return;
+    const QList<PrepareDescriptor> descriptors = m_descriptors;
+    const auto removeDescriptor = [this](quint64 admissionId) {
+        for (int i = m_descriptors.size() - 1; i >= 0; --i) {
+            if (m_descriptors.at(i).admissionId == admissionId)
+                m_descriptors.removeAt(i);
+        }
+    };
+    for (const PrepareDescriptor &descriptor : descriptors) {
+        if (!attemptCurrent(descriptor.key, descriptor.attempt,
+                            descriptor.generation)) {
+            removeDescriptor(descriptor.admissionId);
+            continue;
+        }
+        AiWorkRequest request;
+        request.origin = descriptor.origin;
+        request.accountId = m_accountId;
+        request.sessionGeneration = descriptor.generation;
+        request.jobId = descriptor.admissionId;
+        const AiAdmission decision = m_policy->requestAiWork(request, nowMs());
+        if (decision.state == AiAdmissionState::Admit) {
+            m_policy->releaseAiWork(descriptor.admissionId, m_accountId,
+                                    descriptor.generation, nowMs());
+            removeDescriptor(descriptor.admissionId);
+            startPreparation(descriptor);
+        } else if (decision.state == AiAdmissionState::Busy) {
+            removeDescriptor(descriptor.admissionId);
+            finishWithError(descriptor.key, refusalFor(decision.reason));
+        }
+    }
+}
+
+void AiController::startPreparation(const PrepareDescriptor &descriptor)
+{
+    const auto cap = capabilityFromId(descriptor.capability);
+    if (!cap)
+        return;
+    const auto preparer = m_preparers.constFind(*cap);
+    if (preparer == m_preparers.constEnd() || !preparer.value())
+        return;
+
+    const QString key = descriptor.key;
+    const QString room = descriptor.roomId;
+    const QString event = descriptor.eventId;
+    const quint64 generation = descriptor.generation;
+    const quint64 attempt = descriptor.attempt;
+    const WorkOrigin origin = descriptor.origin;
     preparer.value()->prepare(
-        roomId, eventId, params,
-        [this, key, room, event, generation, attempt](
+        room, event, descriptor.params,
+        [this, key, room, event, generation, attempt, origin](
             std::optional<JobRequest> request, ErrorCode error) {
             if (!attemptCurrent(key, attempt, generation))
                 return;
@@ -580,6 +929,7 @@ quint64 AiController::runForEvent(const QString &capability, const QString &room
                                         : error);
                 return;
             }
+            request->origin = origin;
             request->source.roomId = request->source.roomId.isEmpty()
                 ? room : request->source.roomId;
             if (request->source.eventIds.isEmpty())
@@ -591,7 +941,6 @@ quint64 AiController::runForEvent(const QString &capability, const QString &room
                 submitRequest(key, request, attempt, generation);
             });
         });
-    return 0;
 }
 
 bool AiController::resolveModels(const JobRequest &request, EngineInfo *engine,
@@ -678,6 +1027,8 @@ void AiController::submitRequest(const QString &key, JobRequest request,
     }
 
     request.source.sessionGeneration = generation;
+    if (request.source.accountId.isEmpty())
+        request.source.accountId = m_accountId;
     if (request.source.eventIds.isEmpty())
         request.source.eventIds = {pendingIt->eventId};
     request.params.insert(QStringLiteral("models"),
@@ -717,7 +1068,8 @@ void AiController::submitRequest(const QString &key, JobRequest request,
     if (pendingIt == m_pending.end())
         return;
     pendingIt->jobId = jobId;
-    pendingIt->state = QStringLiteral("running");
+    pendingIt->state = m_jobs->isAdmitted(jobId)
+        ? QStringLiteral("running") : QStringLiteral("queued");
     pendingIt->progress = 0;
     pendingIt->accountId = request.source.accountId;
     pendingIt->modelIds = ids;
@@ -858,6 +1210,10 @@ void AiController::cancel(quint64 jobId)
 void AiController::cancelEvent(const QString &eventId, const QString &capability)
 {
     const QString key = resultKey(eventId, capability);
+    for (int i = m_descriptors.size() - 1; i >= 0; --i) {
+        if (m_descriptors.at(i).key == key)
+            m_descriptors.removeAt(i);
+    }
     auto it = m_pending.find(key);
     if (it == m_pending.end())
         return;
@@ -885,6 +1241,10 @@ void AiController::cancelEvent(const QString &eventId, const QString &capability
 void AiController::discard(const QString &eventId, const QString &capability)
 {
     const QString key = resultKey(eventId, capability);
+    for (int i = m_descriptors.size() - 1; i >= 0; --i) {
+        if (m_descriptors.at(i).key == key)
+            m_descriptors.removeAt(i);
+    }
     auto it = m_pending.find(key);
     if (it == m_pending.end())
         return;
@@ -918,6 +1278,7 @@ void AiController::retry(const QString &eventId, const QString &capability)
     const QString room = it->roomId;
     const QString cap = it->capability;
     const QVariantMap params = it->params;
+    const QString origin = originIdFor(it->origin);
     const quint64 jobId = it->jobId;
     for (auto job = m_jobKeys.begin(); job != m_jobKeys.end();) {
         if (job->key == key)
@@ -928,7 +1289,7 @@ void AiController::retry(const QString &eventId, const QString &capability)
     m_pending.remove(key);
     if (jobId != 0)
         m_jobs->cancel(jobId);
-    runForEvent(cap, room, eventId, params);
+    runForEventWithOrigin(cap, room, eventId, params, origin);
 }
 
 quint64 AiController::submit(JobRequest request)
@@ -957,6 +1318,8 @@ quint64 AiController::submit(JobRequest request)
     }
 
     request.source.sessionGeneration = m_generation;
+    if (request.source.accountId.isEmpty())
+        request.source.accountId = m_accountId;
     request.params.insert(QStringLiteral("models"),
                           QJsonArray::fromStringList(paths));
     m_resolveOverride.insert(request.capability,
@@ -1005,9 +1368,19 @@ QVariantMap AiController::submittedResult(quint64 jobId) const
 
 void AiController::clearAll()
 {
+    const quint64 retiredGeneration = m_generation;
+    const QString retiredAccount = m_accountId;
     ++m_generation;
+    m_descriptors.clear();
+    const QStringList models = m_modelAdmissions.keys();
+    for (const QString &id : models)
+        m_models->cancelDownload(id);
+    m_modelAdmissions.clear();
+    m_modelProgress.clear();
     if (m_jobs)
         m_jobs->cancelAll();
+    if (m_policy && !retiredAccount.isEmpty())
+        m_policy->retireAiSession(retiredAccount, retiredGeneration);
     m_results.clearAll();
     m_pending.clear();
     m_jobKeys.clear();
@@ -1027,6 +1400,11 @@ void AiController::accountChanged()
 void AiController::invalidateSource(const QString &roomId, const QString &eventId,
                                     bool redacted)
 {
+    for (int i = m_descriptors.size() - 1; i >= 0; --i) {
+        const PrepareDescriptor &descriptor = m_descriptors.at(i);
+        if (descriptor.roomId == roomId && descriptor.eventId == eventId)
+            m_descriptors.removeAt(i);
+    }
     m_jobs->invalidateEvent(roomId, eventId);
     m_results.removeEvent(roomId, eventId);
 

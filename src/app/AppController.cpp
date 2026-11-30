@@ -4100,7 +4100,10 @@ QObject *AppController::ai()
 {
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     if (!m_ai) {
-        m_ai = std::make_unique<lightning::ai::AiController>(this);
+        m_ai = std::make_unique<lightning::ai::AiController>(
+            this, nullptr, m_resourcePolicy.get());
+        if (m_settings)
+            m_ai->setAccount(m_settings->activeAccountUserId());
 
         lightning::ai::PreparerContext context;
         context.client = m_client.get();
@@ -6989,6 +6992,10 @@ void AppController::onLoginSucceeded()
     m_sessionAccountRoot = accountRootFor(uid);
     adoptLegacyAccountFiles(uid, m_sessionAccountRoot);
     refreshTrayAccountLabel();
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_ai)
+        m_ai->setAccount(uid);
+#endif
     if (accountChanged) {
         clearCrossAccountCaches();
         setCurrentRoomId(QString{});
