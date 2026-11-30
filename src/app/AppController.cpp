@@ -7306,8 +7306,12 @@ void AppController::clearCrossAccountCaches()
     m_playback->forgetResumePositions();
     resetVoicePrefetch();
     m_mediaBridge->clear();
-    if (m_downloads)
+    if (m_downloads) {
         m_downloads->clear();
+        // Cache clearing runs after the active account moved; restore the new
+        // account's interrupted downloads now, not on the next launch.
+        m_downloads->restoreForCurrentAccount();
+    }
     // MediaBridge::clear() drops in-flight requests without a terminal
     // emission, so the claim sets would otherwise strand their keys.
     m_pendingStarKeys.clear();

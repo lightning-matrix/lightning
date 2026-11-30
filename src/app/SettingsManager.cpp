@@ -1715,7 +1715,20 @@ void SettingsManager::setAppearanceValue(const char *globalKey,
 QVariant SettingsManager::accountScopedValue(const char *globalKey,
                                              const QVariant &fallback) const
 {
-    const QString slug = slugForSavedAccount(activeAccountUserId());
+    return accountScopedValueFor(activeAccountUserId(), globalKey, fallback);
+}
+
+void SettingsManager::setAccountScopedValue(const char *globalKey,
+                                            const QVariant &value)
+{
+    setAccountScopedValueFor(activeAccountUserId(), globalKey, value);
+}
+
+QVariant SettingsManager::accountScopedValueFor(const QString &userId,
+                                                const char *globalKey,
+                                                const QVariant &fallback) const
+{
+    const QString slug = slugForSavedAccount(userId);
     if (!slug.isEmpty()) {
         const QString key = accountKey(slug, globalKey);
         if (m_store->contains(key))
@@ -1724,10 +1737,11 @@ QVariant SettingsManager::accountScopedValue(const char *globalKey,
     return m_store->value(QLatin1String(globalKey), fallback);
 }
 
-void SettingsManager::setAccountScopedValue(const char *globalKey,
-                                            const QVariant &value)
+void SettingsManager::setAccountScopedValueFor(const QString &userId,
+                                               const char *globalKey,
+                                               const QVariant &value)
 {
-    const QString slug = slugForSavedAccount(activeAccountUserId());
+    const QString slug = slugForSavedAccount(userId);
     if (slug.isEmpty()) {
         m_store->setValue(QLatin1String(globalKey), value);
         return;
