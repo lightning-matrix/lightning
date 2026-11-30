@@ -20,6 +20,7 @@ ResourcePolicy::ResourcePolicy(QObject *parent)
     });
     m_current = compute();
     m_emitted = m_current;
+    m_workPermits->setOptionalLimit(m_current.optionalPrepPermits);
 }
 
 void ResourcePolicy::setWindowActive(bool active)
@@ -129,6 +130,7 @@ void ResourcePolicy::refresh()
     if (next == m_current)
         return;
     m_current = next;
+    m_workPermits->setOptionalLimit(m_current.optionalPrepPermits);
     if (next == m_emitted) {
         m_pending = false;
         m_coalesce->stop();
