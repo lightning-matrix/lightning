@@ -200,6 +200,8 @@ int opusPayloadTypeFromSdp(const QString &sdp)
 }
 
 constexpr int kDefaultVp8PayloadType = 96;
+// Two consecutive unchanged counters are a stall observation, not a blip.
+constexpr int kStallStatsReportsBeforeWarning = 2;
 
 int vp8PayloadTypeFromSdp(const QString &sdp)
 {
@@ -2207,6 +2209,18 @@ void GstCallMediaBackend::handleStats(quintptr token, quint64 inboundAudio,
         && outboundAudio == m_session.lastOutboundAudioPackets;
     m_session.lastInboundAudioPackets = inboundAudio;
     m_session.lastOutboundAudioPackets = outboundAudio;
+    const bool stalled = inStalled || outStalled;
+    m_session.stalledStatsReports =
+        stalled ? m_session.stalledStatsReports + 1 : 0;
+    const bool warn =
+        m_session.stalledStatsReports >= kStallStatsReportsBeforeWarning;
+    if (warn != m_session.packetStallWarning) {
+        m_session.packetStallWarning = warn;
+        const QString callId = m_session.callId;
+        Q_EMIT packetStallChanged(callId, warn);
+        if (!tokenMatchesLiveSession(token))
+            return;
+    }
     if (m_remoteVideoReceiving
         && QDateTime::currentMSecsSinceEpoch() - m_lastRemoteFrameMs.load()
             > kRemoteVideoStallMs) {

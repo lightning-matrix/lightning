@@ -2,6 +2,7 @@
 
 #include <QElapsedTimer>
 #include <QHash>
+#include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QtQml/qqmlregistration.h>
@@ -47,6 +48,8 @@ class CallController : public QObject
                    NOTIFY videoStateChanged)
     Q_PROPERTY(bool mediaConnectionWarning READ mediaConnectionWarning
                    NOTIFY mediaConnectionWarningChanged)
+    Q_PROPERTY(bool mediaPacketStallWarning READ mediaPacketStallWarning
+                   NOTIFY mediaPacketStallWarningChanged)
 
 public:
     enum class State { Idle, Inviting, Ringing, Connecting, Active, Ended };
@@ -130,6 +133,11 @@ public:
     {
         return sessionLive() && m_session.disconnectWarning;
     }
+    // True while the connected transport keeps reporting no audio movement.
+    bool mediaPacketStallWarning() const
+    {
+        return sessionLive() && m_session.packetStallWarning;
+    }
     Q_INVOKABLE bool setCameraOn(bool on);
     Q_INVOKABLE bool toggleCamera() { return setCameraOn(!m_cameraOn); }
     Q_INVOKABLE void attachVideoSink(bool self, QObject *sink);
@@ -186,6 +194,7 @@ Q_SIGNALS:
     void videoStateChanged();
     void stateChanged();
     void mediaConnectionWarningChanged();
+    void mediaPacketStallWarningChanged();
     void endReasonChanged();
     void cameraFailed(const QString &category);
     void mediaFailureEnded(const QString &category, bool wasActive);
@@ -235,8 +244,14 @@ private:
         qint64 ringStartedAtMs = 0;
         qint64 disconnectDeadlineMs = 0;
         bool disconnectWarning = false;
+        bool packetStallWarning = false;
         bool rtcSessionSeen = false;
         QVariantList earlyRemoteCandidates;
+    };
+
+    struct DeferredIncoming {
+        CallSignal signal;
+        quint64 accountGeneration = 0;
     };
 
     void onCallSignal(const CallSignal &signal);
@@ -264,10 +279,12 @@ private:
     void onTransportHealthProbe(const QString &callId, quint64 probeId,
                                 int health);
     void applyTransportHealth(const QString &callId, int health, bool fresh);
+    Q_SLOT void onPacketStallChanged(const QString &callId, bool stalled);
     void beginDisconnectDeadline();
     void clearDisconnectDeadline();
     bool disconnectDeadlineReached() const;
     void setMediaConnectionWarning(bool warning);
+    void setPacketStallWarning(bool warning);
     qint64 monotonicNow() const;
     void onMediaOfferReady(const QString &callId, const QString &sdp);
     void onMediaAnswerReady(const QString &callId, const QString &sdp);
@@ -296,6 +313,8 @@ private:
     bool recentlyEnded(const QString &callId) const;
     void rememberEnded(const QString &callId);
     void beginSession(Session &session);
+    void deferIncoming(const CallSignal &signal);
+    void dispatchDeferredIncoming();
     void setEndReason(EndReason reason);
     void endSession(EndReason reason);
     void setState(State state);
@@ -311,6 +330,7 @@ private:
     QPointer<CallMediaBackend> m_mediaBackend;
     State m_state = State::Idle;
     EndReason m_endReason = EndReason::None;
+    bool m_endingSession = false;
     quint64 m_accountGeneration = 0;
     quint64 m_callGeneration = 0;
     Session m_session;
@@ -324,6 +344,7 @@ private:
     QElapsedTimer m_monotonicClock;
     std::function<qint64()> m_testClock;
     QStringList m_recentEnded;
+    QList<DeferredIncoming> m_deferredIncoming;
     QHash<quint64, QString> m_pendingOps;
     QList<quint64> m_pendingOpOrder;
     // Bounds busy auto-rejects per session, or any room member could make us

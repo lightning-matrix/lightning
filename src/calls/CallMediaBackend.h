@@ -94,6 +94,7 @@ Q_SIGNALS:
                                 TransportHealth state);
     void transportHealthProbeResult(const QString &callId, quint64 probeId,
                                     TransportHealth state);
+    void packetStallChanged(const QString &callId, bool stalled);
     void negotiationReady(const QString &callId, const QString &type,
                           const QString &sdp);
     void remoteVideoChanged(const QString &callId, bool receiving);
