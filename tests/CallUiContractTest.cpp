@@ -2212,6 +2212,7 @@ Item {
         // The mock backend cannot place a legacy call; previewMode is the
         // component's existing visibility override.
         bar->setProperty("previewMode", true);
+        QTest::qWait(250);
         settle(10);
         QCOMPARE(bar->property("visible").toBool(), true);
         QVERIFY(bar->implicitHeight() > 0);
@@ -2230,7 +2231,10 @@ Item {
             bar->mapToItem(pane, QPointF(0, bar->height()));
         const QPointF infoTop = infoPanel->mapToItem(pane, QPointF(0, 0));
         QVERIFY2(infoTop.y() + 0.5 >= barBottom.y(),
-                 "the full-width side pane starts above the hosted call bar");
+                 qPrintable(QStringLiteral("bar y=%1 h=%2 bottom=%3 "
+                                           "infoTop=%4")
+                            .arg(bar->y()).arg(bar->height())
+                            .arg(barBottom.y()).arg(infoTop.y())));
         back->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(back->hasActiveFocus());
 

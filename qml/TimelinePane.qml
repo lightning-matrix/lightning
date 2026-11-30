@@ -1145,6 +1145,7 @@ Rectangle {
             placement: "otherRoom"
             compact: true
             Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
         }
 
         RowLayout {
