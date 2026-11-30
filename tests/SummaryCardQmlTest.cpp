@@ -433,17 +433,31 @@ private Q_SLOTS:
         m_window.reset();
         m_engine.reset();
         QVERIFY(loadTimelinePane(room, roomEvents()));
-        QQuickItem *unread =
-            itemByName(m_root, QStringLiteral("summarizeUnreadMenuItem"));
-        QVERIFY(unread);
+        QObject *roomMenu =
+            objectByName(m_root, QStringLiteral("roomHeaderOverflowMenu"));
+        QVERIFY(roomMenu);
+        QVERIFY(QMetaObject::invokeMethod(roomMenu, "open"));
+        QTRY_VERIFY(roomMenu->property("opened").toBool());
+        QObject *unread = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (unread = objectByName(m_root,
+                                   QStringLiteral("summarizeUnreadMenuItem"))),
+            kTimeoutMs);
         QVERIFY(!unread->property("visible").toBool());
 
         m_window.reset();
         m_engine.reset();
         QVERIFY(loadComponent("ThreadPanel", 460, 720));
-        QQuickItem *threadItem =
-            itemByName(m_root, QStringLiteral("summarizeThreadMenuItem"));
-        QVERIFY(threadItem);
+        QObject *threadMenu =
+            objectByName(m_root, QStringLiteral("threadHeaderOverflowMenu"));
+        QVERIFY(threadMenu);
+        QVERIFY(QMetaObject::invokeMethod(threadMenu, "open"));
+        QTRY_VERIFY(threadMenu->property("opened").toBool());
+        QObject *threadItem = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (threadItem = objectByName(m_root,
+                                       QStringLiteral("summarizeThreadMenuItem"))),
+            kTimeoutMs);
         QVERIFY(!threadItem->property("visible").toBool());
     }
 
@@ -781,6 +795,11 @@ private Q_SLOTS:
         QTRY_COMPARE(m_controller->thread()->state(),
                      ThreadController::Ready);
         QVERIFY(loadComponent("ThreadPanel", 460, 720));
+        QObject *threadMenu =
+            objectByName(m_root, QStringLiteral("threadHeaderOverflowMenu"));
+        QVERIFY(threadMenu);
+        QVERIFY(QMetaObject::invokeMethod(threadMenu, "open"));
+        QTRY_VERIFY(threadMenu->property("opened").toBool());
         QObject *item = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(
             (item = objectByName(m_root,
