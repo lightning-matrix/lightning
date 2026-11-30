@@ -59,6 +59,58 @@ private Q_SLOTS:
         QCOMPARE(trusted.value(QStringLiteral("SIGNEDONLY")), false);
     }
 
+    void aFetchedUndecryptableRowIsReplacedOnceAfterItsKeyArrives()
+    {
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        int decrypted = 0;
+        QString decryptedId;
+        QObject::connect(&client, &RustSdkMatrixClient::eventDecrypted,
+                         [&](const QString &, const TimelineEvent &event) {
+                             ++decrypted;
+                             decryptedId = event.eventId;
+                         });
+        const QString room = QStringLiteral("!gap:example.org");
+        const QString eventId = QStringLiteral("$gap");
+        const QJsonObject row{
+            { QStringLiteral("event_id"), eventId },
+            { QStringLiteral("sender"), QStringLiteral("@them:example.org") },
+            { QStringLiteral("body"), QString() },
+            { QStringLiteral("msgtype"), QStringLiteral("encrypted") },
+            { QStringLiteral("timestamp_ms"), 1000 },
+            { QStringLiteral("is_encrypted"), true },
+            { QStringLiteral("is_decrypted"), false },
+            { QStringLiteral("undecryptable"), true },
+            { QStringLiteral("error_kind"), QStringLiteral("no_key") },
+            { QStringLiteral("decrypted"), false },
+            { QStringLiteral("backlog"), true },
+            { QStringLiteral("fetched"), true },
+        };
+        client.handleRustEventForTest(QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("timeline_event") },
+            { QStringLiteral("room_id"), room },
+            { QStringLiteral("event"), row },
+        });
+        QCOMPARE(decrypted, 0);
+
+        QJsonObject plain = row;
+        plain.insert(QStringLiteral("body"), QStringLiteral("the recovered line"));
+        plain.insert(QStringLiteral("msgtype"), QStringLiteral("text"));
+        plain.insert(QStringLiteral("is_decrypted"), true);
+        plain.insert(QStringLiteral("undecryptable"), false);
+        plain.insert(QStringLiteral("decrypted"), true);
+        const QJsonObject event{
+            { QStringLiteral("type"), QStringLiteral("event_decrypted") },
+            { QStringLiteral("lifecycle"), 1 },
+            { QStringLiteral("room_id"), room },
+            { QStringLiteral("event"), plain },
+        };
+        client.handleRustEventForTest(event);
+        client.handleRustEventForTest(event);
+        QCOMPARE(decrypted, 1);
+        QCOMPARE(decryptedId, eventId);
+    }
+
     void aWrongRecoveryKeyIsReportedInOurWordsNotTheSdks()
     {
         SettingsManager settings;

@@ -7635,6 +7635,8 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
             Q_EMIT roomUpdated(roomId);
         }
         timelineEvent.senderDisplayName = displayNameFor(roomId, timelineEvent.sender);
+        if (timelineEvent.undecryptable)
+            m_undecryptableSeen.insert(eventId, timelineEvent.backlog);
         if (highlightsMe(timelineEvent) && !timelineEvent.undecryptable
             && !m_highlightsNotified.contains(eventId)
             && m_highlightGaps.countEvidence(roomId, QDateTime::currentMSecsSinceEpoch()))
