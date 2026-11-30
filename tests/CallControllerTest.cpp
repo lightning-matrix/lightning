@@ -9862,6 +9862,118 @@ false);
         QCOMPARE(result.at(6).toBool(), false);
     }
 
+    void aReentrantHangupFromTheEndReasonDoesNotEndAgain()
+    {
+        RecordingCallClient client;
+        FakeMediaBackend media;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QSignalSpy incoming(&calls, &CallController::incomingCallEnded);
+
+        QVERIFY(calls.placeCallWithOffer(QStringLiteral("!r:x"),
+                                         QStringLiteral("v=0 sdp")));
+        QVERIFY(calls.hangup());
+        QCOMPARE(terminal.count(), 1);
+        const quint64 account = terminal.at(0).at(0).toULongLong();
+        const quint64 firstGeneration = terminal.at(0).at(1).toULongLong();
+        terminal.clear();
+        client.sent.clear();
+
+        CallSignal invite = freshInvite(QStringLiteral("call-active"));
+        client.storedDescriptions.insert(invite.eventId,
+                                         QStringLiteral("v=0 offer"));
+        client.emitSignal(invite);
+        QVERIFY(calls.answer());
+        media.deliverAnswer(invite.callId, QStringLiteral("v=0 answer"));
+        QCOMPARE(calls.state(), CallController::State::Connecting);
+        media.deliverConnected(invite.callId);
+        QCOMPARE(calls.state(), CallController::State::Active);
+
+        int attempts = 0;
+        bool secondHangup = true;
+        const QMetaObject::Connection reentry = connect(
+            &calls, &CallController::endReasonChanged, &calls, [&] {
+                if (++attempts != 1)
+                    return;
+                secondHangup = calls.hangup();
+            });
+
+        client.emitSignal(peerCallSignal(CallSignal::Kind::Hangup,
+                                         invite.callId,
+                                         QStringLiteral("remote-hangup")));
+        disconnect(reentry);
+
+        QCOMPARE(attempts, 1);
+        QVERIFY(!secondHangup);
+        QCOMPARE(calls.state(), CallController::State::Ended);
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(incoming.count(), 1);
+        const QList<QVariant> result = terminal.at(0);
+        QCOMPARE(result.at(0).toULongLong(), account);
+        QCOMPARE(result.at(1).toULongLong(), firstGeneration + 1);
+        QCOMPARE(result.at(3).toString(), invite.callId);
+        QCOMPARE(result.at(5).toInt(),
+                 static_cast<int>(CallController::EndReason::RemoteHangup));
+        QCOMPARE(result.at(6).toBool(), true);
+        QCOMPARE(incoming.at(0).at(2).toInt(),
+                 static_cast<int>(CallController::EndReason::RemoteHangup));
+        for (const auto &event : client.sent)
+            QVERIFY(event.kind != QLatin1String("hangup"));
+    }
+
+    void aFreshInviteDuringTerminalTeardownIsDeliveredAfterIt()
+    {
+        RecordingCallClient client;
+        FakeMediaBackend media;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QSignalSpy incoming(&calls, &CallController::incomingCallEnded);
+
+        CallSignal oldInvite = freshInvite(QStringLiteral("call-active"));
+        client.storedDescriptions.insert(oldInvite.eventId,
+                                         QStringLiteral("v=0 offer"));
+        client.emitSignal(oldInvite);
+        QVERIFY(calls.answer());
+        media.deliverAnswer(oldInvite.callId, QStringLiteral("v=0 answer"));
+        QCOMPARE(calls.state(), CallController::State::Connecting);
+        media.deliverConnected(oldInvite.callId);
+        QCOMPARE(calls.state(), CallController::State::Active);
+
+        QSignalSpy started(&calls, &CallController::incomingCallStarted);
+        const QString freshCallId = QStringLiteral("fresh-call");
+        int callbacks = 0;
+        const QMetaObject::Connection reentry = connect(
+            &calls, &CallController::endReasonChanged, &calls, [&] {
+                if (++callbacks != 1)
+                    return;
+                client.emitSignal(freshInvite(freshCallId));
+            });
+
+        client.emitSignal(peerCallSignal(CallSignal::Kind::Hangup,
+                                         oldInvite.callId,
+                                         QStringLiteral("remote-hangup")));
+        disconnect(reentry);
+
+        QCOMPARE(callbacks, 1);
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(incoming.count(), 1);
+        QCOMPARE(terminal.at(0).at(5).toInt(),
+                 static_cast<int>(CallController::EndReason::RemoteHangup));
+        QVERIFY2(!(started.count() > 0
+                   && calls.state() == CallController::State::Ended),
+                 "a fresh invite was announced but the controller stayed Ended");
+        QTRY_COMPARE_WITH_TIMEOUT(calls.state(), CallController::State::Ringing,
+                                  2000);
+        QCOMPARE(calls.activeCallId(), freshCallId);
+        QCOMPARE(started.count(), 1);
+        QCOMPARE(started.at(0).at(1).toString(), freshCallId);
+        QCOMPARE(terminal.count(), 1);
+    }
+
     void anEndedCallCannotReportAgainOrAffectTheNextCall()
     {
         RecordingCallClient client;
