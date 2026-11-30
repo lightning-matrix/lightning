@@ -1575,6 +1575,63 @@ Item {
                 != nullptr);
     }
 
+    void theUnidentifiedWarningShowsWithoutOutboundEncryption()
+    {
+        AppController controller(AppController::MockBackend);
+        QSignalSpy loginSpy(controller.auth(), &AuthManager::loginSucceeded);
+        controller.auth()->login(QStringLiteral("https://mock.local"),
+                                 QStringLiteral("alice"),
+                                 QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+
+        SfuCallController *call = controller.groupCall();
+        QVERIFY(call);
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "setMediaEncryptedForTest", Qt::DirectConnection,
+            Q_ARG(bool, false)));
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "setMediaBlockGenerationForTest", Qt::DirectConnection,
+            Q_ARG(quint64, 1)));
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "setMediaProbeSequenceForTest", Qt::DirectConnection,
+            Q_ARG(quint64, 0)));
+        call->setMembershipForTest(QStringLiteral("!warning:mock.local"),
+                                   QString());
+        call->setCallStateForTest(SfuCallController::State::Connected);
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "ingestRemoteMediaBlockedForTest", Qt::DirectConnection,
+            Q_ARG(QString, QStringLiteral("PA_unknown")),
+            Q_ARG(QString, QStringLiteral("no_key")),
+            Q_ARG(quint64, 1), Q_ARG(QString, QString()),
+            Q_ARG(quint64, 1)));
+        QVERIFY(!call->mediaEncrypted());
+        QCOMPARE(call->unidentifiedMediaBlockCount(), 1);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine,
+                              &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("CallStage"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(5000));
+        auto *root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY2(root != nullptr, "CallStage must instantiate");
+        auto *warning = root->findChild<QObject *>(
+            QStringLiteral("callStageUnidentifiedMediaBlock"));
+        QVERIFY2(warning != nullptr, "the unidentified warning is gone");
+        QVERIFY2(warning->property("visible").toBool(),
+                 "a positive unidentified count with outbound encryption off "
+                 "must still show the receive warning");
+        auto *lock = root->findChild<QObject *>(
+            QStringLiteral("callStageEncryptionBadge"));
+        QVERIFY(lock != nullptr);
+        QVERIFY2(!lock->property("visible").toBool(),
+                 "the encryption lock claimed encryption while outbound "
+                 "media was not encrypted");
+    }
+
     void theControlDockStaysInsideTheStageAtEveryWidth()
     {
         AppController controller(AppController::MockBackend);
@@ -5575,26 +5632,27 @@ Item {
                  "the idle flag outlives the state it belongs to");
     }
 
-    void theEncryptionBadgeStopsReassuringWhenMediaIsBeingDropped()
+    void theUnidentifiedWarningIsIndependentOfOutboundEncryption()
     {
         const QString norm = normalized(read(QStringLiteral(QML_DIR "/CallStage.qml")));
         QVERIFY(!norm.isEmpty());
-        const int lock = norm.indexOf(QStringLiteral("app.groupCall.mediaEncrypted"));
-        QVERIFY2(lock >= 0, "the encryption badge is gone entirely");
-        const QString block = norm.mid(lock, 900);
-        QVERIFY2(block.contains(QStringLiteral(
-                     "name: root.hasUnidentifiedMediaBlock ? \"warning\" : \"lock\"")),
-                 "the badge's ICON does not depend on unidentified blocked "
-                 "media, so it still shows a reassuring lock over a stream "
-                 "nobody can name");
-        QVERIFY2(block.contains(QStringLiteral(
-                     "color: root.hasUnidentifiedMediaBlock ? AppTheme.warning "
-                     ": AppTheme.success")),
-                 "the badge's COLOUR does not depend on unidentified blocked "
-                 "media, so the blocked state is still drawn in the success "
-                 "colour");
-        QVERIFY2(block.contains(QStringLiteral("unidentifiedMediaBlockNotice")),
-                 "the badge does not name the finite unidentified reason");
+        QVERIFY2(norm.contains(QStringLiteral(
+                     "objectName: \"callStageUnidentifiedMediaBlock\"")),
+                 "the unidentified receive warning is gone");
+        QVERIFY2(norm.contains(QStringLiteral(
+                     "active: root.hasUnidentifiedMediaBlock")),
+                 "the receive warning is not driven by the unidentified count");
+        QVERIFY2(norm.contains(QStringLiteral("unidentifiedMediaBlockNotice")),
+                 "the warning does not name the finite unidentified reason");
+        QVERIFY2(norm.contains(QStringLiteral(
+                     "objectName: \"callStageEncryptionBadge\"")),
+                 "the encryption badge is gone");
+        QVERIFY2(norm.contains(QStringLiteral(
+                     "active: app.groupCall.mediaEncrypted")),
+                 "the lock is no longer conditional on outbound encryption");
+        QVERIFY2(norm.contains(QStringLiteral(
+                     "This call is end-to-end encrypted.")),
+                 "the lock lost its encryption claim");
     }
 
     void everyJoinBlockTokenHasWordingOnEverySurface()

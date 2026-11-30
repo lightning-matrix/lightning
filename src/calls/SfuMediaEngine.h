@@ -242,6 +242,7 @@ public:
     bool active() const { return m_active; }
     /// start()/stop() bump this; a queued producer carries its own value.
     quint64 sessionGeneration() const { return m_generation.load(); }
+    quint64 probeSequence() const { return m_nextProbeId.load(); }
     QVariantList streamInfoStats();
     void resetStreamInfoBaselines();
     void requestStreamInfoRtpStats();

@@ -615,6 +615,8 @@ private Q_SLOTS:
                                          const QString &trackId,
                                          quint64 probeId);
     void setMediaBlockGenerationForTest(quint64 generation);
+    void setMediaProbeSequenceForTest(quint64 sequence);
+    void setMediaEncryptedForTest(bool encrypted);
     void onSfuSpeakers(const QVariantList &speakers);
     void mergeSpeakers(const QVariantList &speakers);
     void onSfuConnectionQuality(const QVariantList &updates);
@@ -909,7 +911,7 @@ private:
         QString reason;
     };
     QHash<QString, BlockedMediaTrack> m_blockedMediaTracks;
-    QSet<QString> m_retiredMediaStreams;
+    QHash<QString, quint64> m_retiredProbeLimits;
     QHash<QString, QString> m_streamOwners;
     void applyRemoteMediaBlock(const QString &streamId, const QString &trackId,
                                const QString &reason, quint64 generation,
@@ -917,6 +919,8 @@ private:
     bool mediaBlockGenerationIsCurrent(quint64 generation) const;
     void reconcileBlockedMediaStreams();
     void noteParticipantStreamOwners();
+    quint64 mediaProbeSequence() const;
+    quint64 m_mediaProbeSequenceForTest = 0;
     QString identityForStreamId(const QString &streamId) const;
     quint64 m_mediaBlockGenerationForTest = 0;
     QSet<QString> m_unsupportedCodecLogged;

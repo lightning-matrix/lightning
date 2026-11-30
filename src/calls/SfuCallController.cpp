@@ -1821,7 +1821,7 @@ bool SfuCallController::join(const QString &roomId, bool withVideo)
         m_blockedMediaTracks.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
-    m_retiredMediaStreams.clear();
+    m_retiredProbeLimits.clear();
     m_streamOwners.clear();
     if (m_microphoneSilent) {
         m_microphoneSilent = false;
@@ -2547,7 +2547,7 @@ void SfuCallController::suspendSfuSession()
         Q_EMIT remoteMediaBlockedChanged();
         Q_EMIT participantsChanged();
     }
-    m_retiredMediaStreams.clear();
+    m_retiredProbeLimits.clear();
     m_streamOwners.clear();
     resetMicrophoneLevel();
 }
@@ -3664,8 +3664,12 @@ void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
                                               quint64 probeId)
 {
     if (!sfuSessionLive() || streamId.isEmpty()
-        || !mediaBlockGenerationIsCurrent(generation)
-        || m_retiredMediaStreams.contains(streamId)) {
+        || !mediaBlockGenerationIsCurrent(generation)) {
+        return;
+    }
+    const auto retired = m_retiredProbeLimits.constFind(streamId);
+    if (retired != m_retiredProbeLimits.cend()
+        && (probeId == 0 || probeId <= retired.value())) {
         return;
     }
     const QString key = probeId != 0
@@ -3726,9 +3730,18 @@ void SfuCallController::noteParticipantStreamOwners()
     for (auto it = m_streamOwners.cbegin(); it != m_streamOwners.cend();
          ++it) {
         if (current.value(it.key()) != it.value())
-            m_retiredMediaStreams.insert(it.key());
+            m_retiredProbeLimits.insert(it.key(), mediaProbeSequence());
     }
     m_streamOwners = current;
+}
+
+quint64 SfuCallController::mediaProbeSequence() const
+{
+#ifdef HAVE_LIGHTNING_WEBRTC
+    return m_engine.isNull() ? 0 : m_engine->probeSequence();
+#else
+    return m_mediaProbeSequenceForTest;
+#endif
 }
 
 void SfuCallController::reconcileBlockedMediaStreams()
@@ -3749,7 +3762,7 @@ void SfuCallController::reconcileBlockedMediaStreams()
             }
             ++it;
         } else if (identity != it->identity) {
-            m_retiredMediaStreams.insert(it->streamId);
+            m_retiredProbeLimits.insert(it->streamId, mediaProbeSequence());
             it = m_blockedMediaTracks.erase(it);
             changed = true;
         } else {
@@ -4696,7 +4709,7 @@ void SfuCallController::teardown(State finalState, const QString &error)
         m_blockedMediaTracks.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
-    m_retiredMediaStreams.clear();
+    m_retiredProbeLimits.clear();
     m_streamOwners.clear();
     if (m_microphoneSilent) {
         m_microphoneSilent = false;
@@ -6366,6 +6379,19 @@ void SfuCallController::ingestRemoteMediaBlockedForTest(
 void SfuCallController::setMediaBlockGenerationForTest(quint64 generation)
 {
     m_mediaBlockGenerationForTest = generation;
+}
+
+void SfuCallController::setMediaProbeSequenceForTest(quint64 sequence)
+{
+    m_mediaProbeSequenceForTest = sequence;
+}
+
+void SfuCallController::setMediaEncryptedForTest(bool encrypted)
+{
+    if (m_mediaEncrypted == encrypted)
+        return;
+    m_mediaEncrypted = encrypted;
+    Q_EMIT mediaStateChanged();
 }
 
 void SfuCallController::setMembershipForTest(const QString &roomId,

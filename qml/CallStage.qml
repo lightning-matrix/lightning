@@ -49,22 +49,20 @@ Rectangle {
     readonly property string unidentifiedMediaBlockNotice: {
         var reason = app.groupCall.unidentifiedMediaBlockReason
         if (reason === "missing_key") {
-            return qsTr("This call is encrypted, but an unidentified "
-                        + "participant's call key hasn't reached this "
-                        + "device. Their media is being dropped.")
+            return qsTr("Media from an unidentified participant is being "
+                        + "dropped because their call key hasn't reached "
+                        + "this device.")
         }
         if (reason === "authentication_failure") {
-            return qsTr("This call is encrypted, but media from an "
-                        + "unidentified participant can't be decrypted with "
-                        + "the key this device has.")
+            return qsTr("Media from an unidentified participant can't be "
+                        + "decrypted with the key this device has.")
         }
         if (reason === "device_trust_refused") {
-            return qsTr("This call is encrypted, but media from an "
-                        + "unidentified participant is blocked because their "
-                        + "device isn't trusted for this call.")
+            return qsTr("Media from an unidentified participant is blocked "
+                        + "because their device isn't trusted for this call.")
         }
-        return qsTr("This call is encrypted, but media from an unidentified "
-                    + "participant can't be decrypted and is being dropped.")
+        return qsTr("Media from an unidentified participant can't be "
+                    + "decrypted and is being dropped.")
     }
 
     // Number of live cameras. A JS scan isn't a binding, so the model's change
@@ -417,19 +415,31 @@ Rectangle {
                 }
             }
             Loader {
-                active: app.groupCall.mediaEncrypted
+                objectName: "callStageUnidentifiedMediaBlock"
+                active: root.hasUnidentifiedMediaBlock
                 visible: active
                 sourceComponent: Icon {
-                    name: root.hasUnidentifiedMediaBlock
-                          ? "warning" : "lock"
+                    name: "warning"
                     size: 14
-                    color: root.hasUnidentifiedMediaBlock
-                           ? AppTheme.warning : AppTheme.success
+                    color: AppTheme.warning
+                    ToolTip.visible: warningHover.hovered
+                    ToolTip.delay: 400
+                    ToolTip.text: root.unidentifiedMediaBlockNotice
+                    HoverHandler { id: warningHover }
+                }
+            }
+            Loader {
+                objectName: "callStageEncryptionBadge"
+                active: app.groupCall.mediaEncrypted
+                        && !root.hasUnidentifiedMediaBlock
+                visible: active
+                sourceComponent: Icon {
+                    name: "lock"
+                    size: 14
+                    color: AppTheme.success
                     ToolTip.visible: lockHover.hovered
                     ToolTip.delay: 400
-                    ToolTip.text: root.hasUnidentifiedMediaBlock
-                        ? root.unidentifiedMediaBlockNotice
-                        : qsTr("This call is end-to-end encrypted.")
+                    ToolTip.text: qsTr("This call is end-to-end encrypted.")
                     HoverHandler { id: lockHover }
                 }
             }
