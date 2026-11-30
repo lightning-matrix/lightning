@@ -5945,6 +5945,86 @@ void RustSdkMatrixClient::finishSignOut(const QString &serverResult,
     }
 }
 
+void RustSdkMatrixClient::handleOutboxUpdate(const QJsonObject &event,
+                                             quint64 eventGeneration)
+{
+    if (!m_lifecycle.acceptsActive(eventGeneration))
+        return;
+    const QString action = event.value(QStringLiteral("action")).toString();
+    const quint64 revision = static_cast<quint64>(
+        event.value(QStringLiteral("revision")).toDouble(0));
+    const QString health = event.value(QStringLiteral("health")).toString();
+    QVariantList rows;
+    for (const QJsonValue &value :
+         event.value(QStringLiteral("rows")).toArray()) {
+        const QJsonObject row = value.toObject();
+        QVariantMap parsed;
+        parsed.insert(QStringLiteral("roomId"),
+                      row.value(QStringLiteral("room_id")).toString());
+        parsed.insert(QStringLiteral("transactionId"),
+                      row.value(QStringLiteral("transaction_id")).toString());
+        parsed.insert(QStringLiteral("threadRoot"),
+                      row.value(QStringLiteral("thread_root")).toString());
+        parsed.insert(QStringLiteral("kind"),
+                      row.value(QStringLiteral("kind")).toString());
+        parsed.insert(QStringLiteral("preview"),
+                      row.value(QStringLiteral("preview")).toString());
+        parsed.insert(QStringLiteral("state"),
+                      row.value(QStringLiteral("state")).toString());
+        parsed.insert(QStringLiteral("retryable"),
+                      row.value(QStringLiteral("retryable")).toBool());
+        parsed.insert(QStringLiteral("cancelable"),
+                      row.value(QStringLiteral("cancelable")).toBool());
+        parsed.insert(QStringLiteral("errorCategory"),
+                      row.value(QStringLiteral("error_category")).toString());
+        const QJsonObject attachment =
+            row.value(QStringLiteral("attachment")).toObject();
+        if (!attachment.isEmpty()) {
+            parsed.insert(QStringLiteral("attachment"),
+                          QVariantMap{
+                              { QStringLiteral("mime"),
+                                attachment.value(QStringLiteral("mime"))
+                                    .toString() },
+                              { QStringLiteral("size"),
+                                static_cast<qint64>(
+                                    attachment.value(QStringLiteral("size"))
+                                        .toDouble()) },
+                              { QStringLiteral("filename"),
+                                attachment.value(QStringLiteral("filename"))
+                                    .toString() },
+                          });
+        }
+        const QJsonObject progress =
+            row.value(QStringLiteral("progress")).toObject();
+        if (!progress.isEmpty()) {
+            parsed.insert(QStringLiteral("progress"),
+                          QVariantMap{
+                              { QStringLiteral("current"),
+                                static_cast<qint64>(
+                                    progress.value(QStringLiteral("current"))
+                                        .toDouble()) },
+                              { QStringLiteral("total"),
+                                static_cast<qint64>(
+                                    progress.value(QStringLiteral("total"))
+                                        .toDouble()) },
+                          });
+        }
+        rows.append(parsed);
+    }
+
+    if (action == QLatin1String("snapshot")) {
+        Q_EMIT outboxSnapshot(revision, health, rows);
+        return;
+    }
+    const quint64 opId = static_cast<quint64>(
+        event.value(QStringLiteral("op_id")).toDouble(0));
+    Q_EMIT outboxUpdated(opId, revision, health, rows);
+    if (action == QLatin1String("retry") || action == QLatin1String("cancel")) {
+        Q_EMIT outboxActionResult(
+            opId, event.value(QStringLiteral("category")).toString());
+    }
+}
+
 void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
                                           quint64 eventGeneration)
 {
@@ -6863,6 +6943,10 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     }
     if (type == QLatin1String("event_decrypted")) {
         handleEventDecrypted(event);
+        return;
+    }
+    if (type == QLatin1String("outbox_update")) {
+        handleOutboxUpdate(event, eventGeneration);
         return;
     }
 
@@ -9349,6 +9433,58 @@ void RustSdkMatrixClient::requestActivitySeedPage(const QString &from, int limit
         token.constData()));
     if (!result.isEmpty())
         Q_EMIT activitySeedPageFailed(result.left(48));
+}
+
+quint64 RustSdkMatrixClient::requestOutboxSnapshot()
+{
+    if (!m_loggedIn || !m_rustHandle)
+        return 0;
+    const quint64 opId = nextOpId();
+    const QString result = takeRustString(
+        mx_rust_outbox_snapshot(m_rustHandle, opId));
+    if (!result.isEmpty()) {
+        qCWarning(lcRust) << "outbox snapshot rejected";
+        return 0;
+    }
+    return opId;
+}
+
+quint64 RustSdkMatrixClient::retryOutboxItem(const QString &roomId,
+                                             const QString &transactionId)
+{
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()
+        || transactionId.isEmpty()) {
+        return 0;
+    }
+    const quint64 opId = nextOpId();
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray txn = transactionId.toUtf8();
+    const QString result = takeRustString(mx_rust_outbox_retry(
+        m_rustHandle, room.constData(), txn.constData(), opId));
+    if (!result.isEmpty()) {
+        qCWarning(lcRust) << "outbox retry rejected";
+        return 0;
+    }
+    return opId;
+}
+
+quint64 RustSdkMatrixClient::cancelOutboxItem(const QString &roomId,
+                                              const QString &transactionId)
+{
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()
+        || transactionId.isEmpty()) {
+        return 0;
+    }
+    const quint64 opId = nextOpId();
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray txn = transactionId.toUtf8();
+    const QString result = takeRustString(mx_rust_outbox_cancel(
+        m_rustHandle, room.constData(), txn.constData(), opId));
+    if (!result.isEmpty()) {
+        qCWarning(lcRust) << "outbox cancel rejected";
+        return 0;
+    }
+    return opId;
 }
 
 void RustSdkMatrixClient::requestEditHistory(const QString &roomId,

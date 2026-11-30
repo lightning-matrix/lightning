@@ -520,6 +520,11 @@ public:
                             const QString &transactionId) override;
     void requestActivitySeed(int limit) override;
     void requestActivitySeedPage(const QString &from, int limit) override;
+    quint64 requestOutboxSnapshot() override;
+    quint64 retryOutboxItem(const QString &roomId,
+                            const QString &transactionId) override;
+    quint64 cancelOutboxItem(const QString &roomId,
+                             const QString &transactionId) override;
     void requestEditHistory(const QString &roomId, const QString &eventId) override;
     quint64 requestEventSource(const QString &roomId, const QString &eventId) override;
     quint64 eventAtTimestamp(const QString &roomId, qint64 timestampMs) override;
@@ -1072,6 +1077,7 @@ private:
     void resetRoomListDrainState();
     void armPaginationPoll(quint64 chain, int ticksLeft, int quietTicks);
     void handleRustEvent(const QJsonObject &event, quint64 eventGeneration);
+    void handleOutboxUpdate(const QJsonObject &event, quint64 eventGeneration);
 
     int drainEventsForTest(QList<QByteArray> events)
     {

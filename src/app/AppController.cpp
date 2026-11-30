@@ -22,6 +22,7 @@
 #include "models/ScheduledSendController.h"
 #include "models/ActivityModel.h"
 #include "models/MediaHistoryModel.h"
+#include "models/OutboxModel.h"
 
 #include <algorithm>
 
@@ -445,6 +446,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_scheduledSends = std::make_unique<ScheduledSendController>(this);
     m_widgets = std::make_unique<WidgetController>(this);
     m_activity = std::make_unique<ActivityModel>(this);
+    m_outbox = std::make_unique<OutboxModel>(this);
     m_mediaHistory = std::make_unique<MediaHistoryModel>(this);
     connect(AppLocale::instance(), &AppLocale::changed,
             m_mediaHistory.get(), &MediaHistoryModel::retranslate);
@@ -1959,6 +1961,11 @@ true, ringSeconds, acceptOffered,
             [this](const QString &roomId, const QString &eventId,
                    const QString &threadRootId) {
         routeNotificationOpen(roomId, eventId, threadRootId);
+    });
+    m_outbox->setClient(m_client.get());
+    connect(m_outbox.get(), &OutboxModel::openConversationRequested, this,
+            [this](const QString &roomId, const QString &threadRootId) {
+        routeNotificationOpen(roomId, QString(), threadRootId);
     });
     connect(m_savedMessages.get(), &SavedMessagesController::openRequested, this,
             [this](const QString &roomId, const QString &eventId,
@@ -4089,6 +4096,7 @@ QObject *AppController::backup() const { return m_backup.get(); }
 QObject *AppController::accountPrefs() const { return m_accountPrefs.get(); }
 QObject *AppController::scheduledSends() const { return m_scheduledSends.get(); }
 QObject *AppController::activity() const { return m_activity.get(); }
+QObject *AppController::outbox() const { return m_outbox.get(); }
 
 QObject *AppController::mediaHistory() const
 {
@@ -7333,6 +7341,7 @@ void AppController::clearCrossAccountCaches()
     m_inviteNotices.clear();
     m_inviteNoticeTimer.stop();
     m_activity->clear();
+    m_outbox->clear();
     if (m_spaces)
         m_spaces->abandonPendingChildOps();
     resetSessionNotificationState();

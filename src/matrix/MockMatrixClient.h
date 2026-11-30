@@ -499,6 +499,14 @@ private:
     QStringList m_decryptionRetryRooms;
     void emitThreadList(const QString &roomId);
     quint64 m_opCounter = 0;
+    QVariantList m_outboxRows;
+    QString m_outboxHealth = QStringLiteral("unavailable");
+    QString m_outboxRetryCategory = QStringLiteral("retried");
+    QString m_outboxCancelCategory = QStringLiteral("removed");
+    QList<QPair<QString, QString>> m_outboxRetries;
+    QList<QPair<QString, QString>> m_outboxCancels;
+    int m_outboxSnapshotRequests = 0;
+    quint64 m_outboxRevision = 0;
     QHash<QString, QVariantMap> m_ownPermissionsForTest;
     int m_ownPermissionRequests = 0;
     QHash<QString, QStringList> m_pinnedEventsForRoom;
@@ -574,6 +582,23 @@ public:
                         int limit, int offset) override;
     quint64 searchIndexStats() override;
     quint64 sweepSearchIndex() override;
+    // Test-only minimal outbox fixture; it makes no protocol claims.
+    quint64 requestOutboxSnapshot() override;
+    quint64 retryOutboxItem(const QString &roomId,
+                            const QString &transactionId) override;
+    quint64 cancelOutboxItem(const QString &roomId,
+                             const QString &transactionId) override;
+    void setOutboxRowsForTest(const QVariantList &rows,
+                              const QString &health = QStringLiteral("healthy"));
+    void setOutboxHealthForTest(const QString &health);
+    void setOutboxRetryCategoryForTest(const QString &category);
+    void setOutboxCancelCategoryForTest(const QString &category);
+    QList<QPair<QString, QString>> outboxRetriesForTest() const
+    { return m_outboxRetries; }
+    QList<QPair<QString, QString>> outboxCancelsForTest() const
+    { return m_outboxCancels; }
+    int outboxSnapshotRequestsForTest() const
+    { return m_outboxSnapshotRequests; }
     quint64 deepenSearchIndex(const QString &roomId) override;
     void forgetIndexedEvent(const QString &eventId) override;
     void forgetIndexedRoom(const QString &roomId) override;

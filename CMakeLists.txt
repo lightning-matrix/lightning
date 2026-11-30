@@ -1009,6 +1009,8 @@ set(APP_SOURCES
     src/models/ScheduledSendController.cpp
     src/models/ActivityModel.h
     src/models/ActivityModel.cpp
+    src/models/OutboxModel.h
+    src/models/OutboxModel.cpp
     src/models/MediaHistoryModel.cpp
     src/crypto/CryptoBootstrapModel.h
     src/crypto/CryptoBootstrapModel.cpp
@@ -2419,6 +2421,19 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Qml Qt6::Test)
     add_test(NAME account-activity-model COMMAND account-activity-model-test)
     set_tests_properties(account-activity-model PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The active account's SDK outbox: row identity by session generation and
+    # (room, transaction), the action result categories, and storage health
+    # that keeps the last known rows instead of claiming an empty queue.
+    qt_add_executable(outbox-model-test
+        tests/OutboxModelTest.cpp
+    )
+    target_include_directories(outbox-model-test PRIVATE src)
+    target_link_libraries(outbox-model-test PRIVATE
+        lightning-app-testlib Qt6::Test)
+    add_test(NAME outbox-model COMMAND outbox-model-test)
+    set_tests_properties(outbox-model PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Live accounts (Labs): the unified inbox rows, their account gate and

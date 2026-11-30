@@ -348,6 +348,7 @@ class AppController : public QObject
     Q_PROPERTY(QObject* accountPrefs READ accountPrefs CONSTANT)
     Q_PROPERTY(QObject* scheduledSends READ scheduledSends CONSTANT)
     Q_PROPERTY(QObject* activity READ activity CONSTANT)
+    Q_PROPERTY(QObject* outbox READ outbox CONSTANT)
     Q_PROPERTY(QObject* mediaHistory READ mediaHistory CONSTANT)
     Q_PROPERTY(CryptoBootstrapModel* cryptoBootstrap READ cryptoBootstrap CONSTANT)
     Q_PROPERTY(QVariantList sessionDevices READ sessionDevices NOTIFY sessionDevicesChanged)
@@ -608,6 +609,7 @@ public:
     QObject *accountPrefs() const;
     QObject *scheduledSends() const;
     QObject *activity() const;
+    QObject *outbox() const;
     QObject *mediaHistory() const;
     CryptoBootstrapModel *cryptoBootstrap() const
     { return m_cryptoBootstrap.get(); }
@@ -1368,6 +1370,7 @@ private:
     std::unique_ptr<class AccountPrefsController> m_accountPrefs;
     std::unique_ptr<class ScheduledSendController> m_scheduledSends;
     std::unique_ptr<class ActivityModel> m_activity;
+    std::unique_ptr<class OutboxModel> m_outbox;
     std::unique_ptr<class MediaHistoryModel> m_mediaHistory;
     bool m_activitySeeded = false;
     QTimer m_activitySeedRetryTimer;
