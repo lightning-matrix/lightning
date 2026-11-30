@@ -753,6 +753,10 @@ set(APP_SOURCES
     src/matrix/TimelineEvent.h
     src/summaries/SummarySource.h
     src/summaries/SummarySource.cpp
+    src/summaries/SummaryPrompt.h
+    src/summaries/SummaryPrompt.cpp
+    src/summaries/SummaryParser.h
+    src/summaries/SummaryParser.cpp
 
     src/storage/AppDataPaths.h
     src/storage/AppDataPaths.cpp
@@ -3552,6 +3556,26 @@ if(BUILD_TESTING)
     target_link_libraries(summary-source-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME summary-source COMMAND summary-source-test)
     set_tests_properties(summary-source PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(summary-prompt-test
+        tests/SummaryPromptTest.cpp
+        src/summaries/SummaryPrompt.cpp
+    )
+    target_include_directories(summary-prompt-test PRIVATE src)
+    target_link_libraries(summary-prompt-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME summary-prompt COMMAND summary-prompt-test)
+    set_tests_properties(summary-prompt PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(summary-parser-test
+        tests/SummaryParserTest.cpp
+        src/summaries/SummaryParser.cpp
+    )
+    target_include_directories(summary-parser-test PRIVATE src)
+    target_link_libraries(summary-parser-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME summary-parser COMMAND summary-parser-test)
+    set_tests_properties(summary-parser PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Room-state and membership sentences worded in the UI language from the
