@@ -5600,32 +5600,17 @@ pub(crate) fn send_attachment_bytes_to_room(
         &require_client(bridge)?,
         &room_id,
     )?;
-    let events = Arc::clone(&bridge.events);
-    bridge.spawn_room_action(async move {
-        let mut config = attachment::AttachmentConfig::new()
-            .caption(crate::timeline::caption_content(&caption))
-            .mentions(Some(matrix_sdk::ruma::events::Mentions::new()));
-        if let Some(info) = info {
-            config = config.info(info);
-        }
-        let result = room
-            .send_attachment(filename, &content_type, bytes, config)
-            .await;
-        enqueue(
-            &events,
-            json!({
-                "type": "attachment_send_result",
-                "op_id": op_id,
-                "room_id": room_id,
-                "ok": result.is_ok(),
-                // A direct send: no SDK queue job and no local echo.
-                "accepted": false,
-                "transaction_id": "",
-                "category": if result.is_ok() { "" } else { "rejected" },
-            }),
-        );
-    });
-    Ok(())
+    bridge.timelines.send_room_attachment_bytes(
+        &bridge.runtime,
+        room,
+        room_id,
+        bytes,
+        filename,
+        content_type,
+        Some(caption),
+        info,
+        op_id,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
