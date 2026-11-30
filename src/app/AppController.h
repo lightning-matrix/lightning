@@ -147,6 +147,9 @@ class MatrixClient;
 namespace lightning::ai {
 class AiController;
 }
+namespace summaries {
+class SummaryController;
+}
 class MprisServer;
 class NotificationManager;
 namespace lightning::accounts {
@@ -417,6 +420,7 @@ class AppController : public QObject
                    CONSTANT)
     Q_PROPERTY(VoiceRecorder* voiceRecorder READ voiceRecorder CONSTANT)
     Q_PROPERTY(QObject *ai READ ai CONSTANT)
+    Q_PROPERTY(QObject *summaries READ summaries CONSTANT)
     Q_PROPERTY(QString voiceOwner READ voiceOwner NOTIFY voiceOwnerChanged)
     Q_PROPERTY(MediaPlaybackController* playback READ playback CONSTANT)
     Q_PROPERTY(VoicePlaybackController* voicePlayback READ voicePlayback
@@ -742,6 +746,7 @@ public:
         return m_voiceRecorder.get();
     }
     QObject *ai();
+    QObject *summaries();
     QString voiceOwner() const { return m_voiceOwner; }
     Q_INVOKABLE bool startVoiceRecording(const QString &owner);
     Q_INVOKABLE bool voiceRecordingBusy() const;
@@ -1475,6 +1480,7 @@ private:
     std::unique_ptr<VoiceRecorder> m_voiceRecorder;
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     std::unique_ptr<lightning::ai::AiController> m_ai;
+    std::unique_ptr<summaries::SummaryController> m_summaries;
 #endif
     QString m_voiceOwner;
     void retryFailedNotificationModes();

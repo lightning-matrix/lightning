@@ -1217,6 +1217,8 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/AiController.cpp
         src/ai/AiPreparers.h
         src/ai/AiPreparers.cpp
+        src/summaries/SummaryController.h
+        src/summaries/SummaryController.cpp
     )
 endif()
 
@@ -2116,6 +2118,15 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME ai-controller COMMAND ai-controller-test)
         set_tests_properties(ai-controller PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(summary-controller-test
+            tests/SummaryControllerTest.cpp)
+        target_include_directories(summary-controller-test PRIVATE src)
+        target_link_libraries(summary-controller-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME summary-controller COMMAND summary-controller-test)
+        set_tests_properties(summary-controller PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(local-ai-settings-qml-test
