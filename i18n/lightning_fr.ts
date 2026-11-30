@@ -333,7 +333,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Connecté</translation>
     </message>
     <message>
-        <location line="+252"/>
+        <location line="+275"/>
         <source>Accounts</source>
         <translation>Comptes</translation>
     </message>
@@ -343,7 +343,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Chiffrement prêt. Ouvrez Sécurité et récupération.</translation>
     </message>
     <message>
-        <location line="+102"/>
+        <location line="+226"/>
         <source>Add</source>
         <translation>Ajouter</translation>
     </message>
@@ -354,17 +354,17 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     </message>
     <message>
         <location line="+7"/>
-        <location line="+274"/>
+        <location line="+284"/>
         <source>Sign out</source>
         <translation>Se déconnecter</translation>
     </message>
     <message>
-        <location line="-325"/>
+        <location line="-335"/>
         <source>Edit status…</source>
         <translation>Modifier le statut…</translation>
     </message>
     <message>
-        <location line="-78"/>
+        <location line="-202"/>
         <source>Encrypted</source>
         <translation>Chiffré</translation>
     </message>
@@ -390,12 +390,12 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     </message>
     <message>
         <location line="+10"/>
-        <location line="+84"/>
+        <location line="+208"/>
         <source>Security and recovery</source>
         <translation>Sécurité et récupération</translation>
     </message>
     <message>
-        <location line="-82"/>
+        <location line="-206"/>
         <source>This device isn&apos;t verified yet. Verify it so your other sessions trust it.</source>
         <translation>Cet appareil n&apos;est pas encore vérifié. Vérifiez-le pour que vos autres sessions lui fassent confiance.</translation>
     </message>
@@ -405,7 +405,32 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Certaines étapes de sécurité ne sont pas encore terminées. Ouvrez Sécurité et récupération pour les finir.</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+56"/>
+        <source>Workspaces</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+57"/>
+        <source>New workspace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Rename workspace…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Duplicate workspace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Delete workspace…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+29"/>
         <source>Set a status…</source>
         <translation>Définir un statut…</translation>
     </message>
@@ -420,7 +445,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Nom et photo</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+69"/>
         <source>Remove account?</source>
         <translation>Supprimer le compte ?</translation>
     </message>
@@ -1104,7 +1129,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+7579"/>
+        <location filename="../src/app/AppController.cpp" line="+7854"/>
         <source>Room invitation</source>
         <translation>Invitation au salon</translation>
     </message>
@@ -1225,7 +1250,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Appel entrant</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-5791"/>
+        <location filename="../src/app/AppController.cpp" line="-6050"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>La déconnexion a été annulée car le compte a changé. Rien n&apos;a été réinitialisé.</translation>
     </message>
@@ -1245,7 +1270,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Vous avez manqué un appel vocal dans %1</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+703"/>
+        <location filename="../src/app/AppController.cpp" line="+704"/>
         <source>The room was created, but adding it to the Space failed.</source>
         <translation>Le salon a été créé, mais son ajout à l&apos;espace a échoué.</translation>
     </message>
@@ -1277,13 +1302,13 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+4339"/>
-        <location line="+972"/>
+        <location line="+4597"/>
+        <location line="+977"/>
         <source>Not connected</source>
         <translation>Non connecté</translation>
     </message>
     <message>
-        <location line="-5352"/>
+        <location line="-5615"/>
         <source>Connecting…</source>
         <translation>Connexion…</translation>
     </message>
@@ -1344,34 +1369,34 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3136"/>
+        <location line="+3374"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning n&apos;a pas pu lire le fichier sélectionné.</translation>
     </message>
     <message>
-        <location line="-3142"/>
+        <location line="-3380"/>
         <source>A room-key import is already in progress.</source>
         <translation>Un import de clés de salon est déjà en cours.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4134"/>
+        <location line="+4392"/>
         <source>Not signed in.</source>
         <translation>Non connecté.</translation>
     </message>
     <message>
-        <location line="-4132"/>
+        <location line="-4390"/>
         <source>Room-key import failed.</source>
         <translation>L&apos;import des clés de salon a échoué.</translation>
     </message>
     <message>
-        <location line="+1618"/>
+        <location line="+1847"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>L’image est trop grande — %1×%1 au maximum.</translation>
     </message>
     <message>
-        <location line="+676"/>
+        <location line="+683"/>
         <source>Enter a size limit from 1 to 2000 MB.</source>
         <translation>Saisissez une limite de taille entre 1 et 2000 Mo.</translation>
     </message>
@@ -1386,18 +1411,18 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Utilisez des dates réelles au format YYYY-MM-DD, avec « Du » pas après « Au ».</translation>
     </message>
     <message>
-        <location line="-4934"/>
-        <location line="+2829"/>
+        <location line="-5174"/>
+        <location line="+2835"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-2828"/>
+        <location line="-2834"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>Ceci est une notification de test. Si vous pouvez la lire, les notifications du bureau fonctionnent.</translation>
     </message>
     <message>
-        <location line="+442"/>
+        <location line="+445"/>
         <source>New mentions</source>
         <translation>Nouvelles mentions</translation>
     </message>
@@ -1407,7 +1432,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Appel lancé</translation>
     </message>
     <message>
-        <location line="+965"/>
+        <location line="+966"/>
         <source>Joined the space</source>
         <translation>Vous avez rejoint l&apos;espace</translation>
     </message>
@@ -1417,12 +1442,12 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Vous avez rejoint %1</translation>
     </message>
     <message>
-        <location line="+858"/>
+        <location line="+860"/>
         <source>That notification was for a different account, so nothing was sent. Switch back to that account and try again.</source>
         <translation>Cette notification concernait un autre compte, elle n&apos;a donc pas été envoyée. Revenez sur ce compte et réessayez.</translation>
     </message>
     <message>
-        <location line="+674"/>
+        <location line="+819"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>Les appels ne sont pas disponibles tant que ce compte utilise un proxy.</translation>
     </message>
@@ -1488,14 +1513,14 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     </message>
     <message>
         <location line="+8"/>
-        <location line="+1869"/>
+        <location line="+1960"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation>Cette version ne comporte pas de backend Rust SDK.</translation>
     </message>
     <message>
-        <location line="-1820"/>
+        <location line="-1829"/>
         <source>Choose a local image file.</source>
         <translation>Choisissez un fichier image local.</translation>
     </message>
@@ -1534,12 +1559,12 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>L&apos;icône n&apos;a pas pu être enregistrée.</translation>
     </message>
     <message>
-        <location line="+430"/>
+        <location line="+431"/>
         <source>You are no longer in that room, so it cannot be opened.</source>
         <translation>Vous n&apos;êtes plus dans ce salon, il ne peut donc pas être ouvert.</translation>
     </message>
     <message>
-        <location line="+219"/>
+        <location line="+225"/>
         <location line="+48"/>
         <source>No room is open.</source>
         <translation>Aucun salon n&apos;est ouvert.</translation>
@@ -1586,7 +1611,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Les demandes de clés ne sont disponibles que sur le backend Rust.</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+78"/>
         <source>Renaming sessions is not available here.</source>
         <translation>Le renommage des sessions n&apos;est pas disponible ici.</translation>
     </message>
@@ -1623,15 +1648,15 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Effacer les données locales de cet appareil ne résoudrait pas ce problème et détruirait des clés de chiffrement dont vous avez encore besoin.</translation>
     </message>
     <message>
-        <location line="+530"/>
-        <location line="+962"/>
+        <location line="+550"/>
+        <location line="+967"/>
         <location line="+755"/>
         <location line="+15"/>
         <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
         <translation>La suppression n&apos;a pas abouti : les données du compte sont encore utilisées. Rien n&apos;a été supprimé.</translation>
     </message>
     <message>
-        <location line="-1535"/>
+        <location line="-1540"/>
         <source>This backend cannot change your display name.</source>
         <translation>Ce backend ne peut pas modifier votre nom affiché.</translation>
     </message>
@@ -1658,12 +1683,12 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     </message>
     <message>
         <location line="+148"/>
-        <location line="+729"/>
+        <location line="+734"/>
         <source>That account is not signed in on this device.</source>
         <translation>Ce compte n&apos;est pas connecté sur cet appareil.</translation>
     </message>
     <message>
-        <location line="-706"/>
+        <location line="-711"/>
         <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
         <translation>La connexion de ce compte a expiré. Reconnectez-vous.</translation>
     </message>
@@ -1673,7 +1698,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Votre trousseau système ne renvoie plus la connexion enregistrée de ce compte. Rien n&apos;a été supprimé : reconnectez-vous à ce compte pour continuer sur cet appareil.</translation>
     </message>
     <message>
-        <location line="+465"/>
+        <location line="+470"/>
         <location line="+738"/>
         <source>This account can&apos;t be removed while the system keyring can&apos;t be read: its saved sign-in is there and would be left behind. Unlock the keyring, or start it, and try again.</source>
         <translation>Ce compte ne peut pas être supprimé tant que le trousseau système est illisible : sa connexion enregistrée y est encore et serait laissée derrière. Déverrouillez le trousseau, ou démarrez-le, puis réessayez.</translation>
@@ -1716,15 +1741,15 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2341"/>
+        <location filename="../src/app/AppController.cpp" line="-2366"/>
         <location line="+25"/>
-        <location line="+561"/>
+        <location line="+581"/>
         <location line="+454"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning ne peut pas lire les connexions enregistrées sur cet appareil pour le moment : le trousseau système est verrouillé ou indisponible. Déverrouillez-le et réessayez.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+36"/>
+        <location filename="../src/app/AppController.cpp" line="+41"/>
         <source>Could not switch accounts right now. If a sign-out is in progress, try again in a moment.</source>
         <translation>Impossible de changer de compte pour le moment. Si une déconnexion est en cours, réessayez dans un instant.</translation>
     </message>
@@ -2159,7 +2184,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
 <context>
     <name>AttachmentReviewDialogs</name>
     <message>
-        <location filename="../qml/AttachmentReviewDialogs.qml" line="+20"/>
+        <location filename="../qml/AttachmentReviewDialogs.qml" line="+21"/>
         <source>Photo metadata</source>
         <translation>Métadonnées de la photo</translation>
     </message>
@@ -5504,24 +5529,24 @@ Orientation EXIF : %4</translation>
 <context>
     <name>ContextView</name>
     <message>
-        <location filename="../qml/ContextView.qml" line="+322"/>
+        <location filename="../qml/ContextView.qml" line="+323"/>
         <source>Viewing an older message</source>
         <translation>Vous consultez un message plus ancien</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+236"/>
+        <location line="+237"/>
         <source>Jump to latest</source>
         <translation>Aller au plus récent</translation>
     </message>
     <message>
-        <location line="-229"/>
+        <location line="-230"/>
         <location line="+1"/>
         <source>Dismiss</source>
         <translation>Ignorer</translation>
     </message>
     <message>
-        <location line="+197"/>
+        <location line="+198"/>
         <location line="+28"/>
         <source>Could not load. Try again</source>
         <translation>Chargement impossible. Réessayez</translation>
@@ -5891,7 +5916,7 @@ Orientation EXIF : %4</translation>
 <context>
     <name>CreatePollDialog</name>
     <message>
-        <location filename="../qml/CreatePollDialog.qml" line="+124"/>
+        <location filename="../qml/CreatePollDialog.qml" line="+125"/>
         <source>Discard this poll draft?</source>
         <translation>Abandonner ce brouillon de sondage ?</translation>
     </message>
@@ -11026,7 +11051,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>ImageViewerOverlay</name>
     <message>
-        <location filename="../qml/ImageViewerOverlay.qml" line="+48"/>
+        <location filename="../qml/ImageViewerOverlay.qml" line="+49"/>
         <source>Copied</source>
         <translation type="unfinished">Copié</translation>
     </message>
@@ -12832,12 +12857,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+640"/>
+        <location filename="../qml/MainScreen.qml" line="+678"/>
         <source>Resize room list</source>
         <translation>Redimensionner la liste des salons</translation>
     </message>
     <message>
-        <location line="+218"/>
+        <location line="+213"/>
         <source>Signing out…</source>
         <translation>Déconnexion…</translation>
     </message>
@@ -13514,7 +13539,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>MemberProfilePopover</name>
     <message>
-        <location filename="../qml/MemberProfilePopover.qml" line="+527"/>
+        <location filename="../qml/MemberProfilePopover.qml" line="+529"/>
         <source>Profile for %1</source>
         <translation>Profil de %1</translation>
     </message>
@@ -14021,7 +14046,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+798"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+806"/>
         <location line="+33"/>
         <source>Add link</source>
         <translation>Ajouter un lien</translation>
@@ -14145,7 +14170,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Créer un événement…</translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+202"/>
         <source>Continue in new room</source>
         <translation>Continuer dans le nouveau salon</translation>
     </message>
@@ -14442,7 +14467,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Enregistrer un message vocal</translation>
     </message>
     <message>
-        <location line="-3319"/>
+        <location line="-3323"/>
         <source>A recording is already in progress.</source>
         <translation>Un enregistrement est déjà en cours.</translation>
     </message>
@@ -14462,7 +14487,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>L&apos;enregistrement vocal est indisponible.</translation>
     </message>
     <message>
-        <location line="+3036"/>
+        <location line="+3040"/>
         <location line="+1"/>
         <source>More</source>
         <translation>Plus</translation>
@@ -14574,7 +14599,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="+1285"/>
+        <location filename="../qml/MessageDelegate.qml" line="+1286"/>
         <source>Today</source>
         <translation>Aujourd&apos;hui</translation>
     </message>
@@ -15916,18 +15941,18 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <location line="+33"/>
         <location line="+28"/>
         <location line="+46"/>
-        <location line="+831"/>
+        <location line="+910"/>
         <location line="+26"/>
         <source>Unknown room: %1</source>
         <translation>Salon inconnu : %1</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-208"/>
         <source>Cannot edit: original message not found.</source>
         <translation>Modification impossible : message d&apos;origine introuvable.</translation>
     </message>
     <message>
-        <location line="+182"/>
+        <location line="+191"/>
         <source>Image</source>
         <translation>Image</translation>
     </message>
@@ -15942,7 +15967,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Message plus ancien n° %1 (page %2)</translation>
     </message>
     <message>
-        <location line="+1540"/>
+        <location line="+1541"/>
         <source>You joined the room.</source>
         <translation>Vous avez rejoint le salon.</translation>
     </message>
@@ -17821,7 +17846,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>PaginationController</name>
     <message>
-        <location filename="../src/models/PaginationController.h" line="+91"/>
+        <location filename="../src/models/PaginationController.h" line="+96"/>
         <source>Original message is unavailable.</source>
         <translation>Le message d&apos;origine est indisponible.</translation>
     </message>
@@ -17834,6 +17859,65 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <location line="+6"/>
         <source>Your earlier place is too far back to restore.</source>
         <translation>Votre position précédente est trop loin en arrière pour être restaurée.</translation>
+    </message>
+</context>
+<context>
+    <name>PaneManager</name>
+    <message>
+        <location filename="../src/app/PaneManager.cpp" line="+714"/>
+        <source>Side-by-side panes need the Matrix SDK backend.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>A workspace can show up to %n panes.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>PaneUnavailable</name>
+    <message>
+        <location filename="../qml/PaneUnavailable.qml" line="+25"/>
+        <source>You left this room.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>You were banned from this room.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>You have an invitation to this room; join it first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This thread could not be loaded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This room is not known to this account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>This conversation is not available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <source>Choose another conversation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Remove pane</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -18713,7 +18797,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>QuickSwitcher</name>
     <message>
-        <location filename="../qml/QuickSwitcher.qml" line="+107"/>
+        <location filename="../qml/QuickSwitcher.qml" line="+116"/>
         <source>Open Settings</source>
         <translation>Ouvrir les paramètres</translation>
     </message>
@@ -18783,7 +18867,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Couleurs et dégradés, dans Apparence</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+122"/>
         <source>Account</source>
         <translation>Compte</translation>
     </message>
@@ -18795,13 +18879,13 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Apparence</translation>
     </message>
     <message>
-        <location line="-162"/>
-        <location line="+107"/>
+        <location line="-277"/>
+        <location line="+222"/>
         <source>Layout</source>
         <translation>Disposition</translation>
     </message>
     <message>
-        <location line="-129"/>
+        <location line="-244"/>
         <source>Saved messages</source>
         <translation>Messages enregistrés</translation>
     </message>
@@ -18879,7 +18963,52 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Aller au message d&apos;origine</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+75"/>
+        <source>New workspace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Rename workspace…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Duplicate workspace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Delete workspace…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Switch to workspace: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Open current room in new pane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Close pane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Focus next pane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Focus previous pane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <source>Chat</source>
         <translation>Discussion</translation>
     </message>
@@ -18949,7 +19078,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Thème : %1</translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+137"/>
         <source>Try %1</source>
         <translation>Essayez %1</translation>
     </message>
@@ -19012,7 +19141,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Accéder à un salon, une personne ou un espace…</translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+116"/>
         <source>Actions</source>
         <translation>Actions</translation>
     </message>
@@ -19083,6 +19212,11 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <location line="+14"/>
         <source>sections</source>
         <translation>sections</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Open in new pane</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+17"/>
@@ -19332,7 +19466,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>RemoveRecentMessagesDialog</name>
     <message>
-        <location filename="../qml/RemoveRecentMessagesDialog.qml" line="+16"/>
+        <location filename="../qml/RemoveRecentMessagesDialog.qml" line="+17"/>
         <source>Remove recent messages</source>
         <translation>Supprimer les messages récents</translation>
     </message>
@@ -19444,7 +19578,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Sélectionnez une salon</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+8"/>
+        <source>Open in new pane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
         <source>Remove from favourites</source>
         <translation>Retirer des favoris</translation>
     </message>
@@ -22476,7 +22615,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
 <context>
     <name>RoomListModel</name>
     <message>
-        <location filename="../src/models/RoomListModel.cpp" line="+212"/>
+        <location filename="../src/models/RoomListModel.cpp" line="+213"/>
         <source>%1 contact</source>
         <extracomment>A bridged chat partner with no usable name yet; %1 is the network, e.g. &quot;WhatsApp contact&quot;.</extracomment>
         <translation>Contact %1</translation>
@@ -22685,7 +22824,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
 <context>
     <name>RoomUpgradeController</name>
     <message>
-        <location filename="../src/app/RoomUpgradeController.cpp" line="+195"/>
+        <location filename="../src/app/RoomUpgradeController.cpp" line="+196"/>
         <source>You are not a member of the new room, and it cannot be joined from here.</source>
         <translation>Vous n&apos;êtes pas membre du nouveau salon et il ne peut pas être rejoint d&apos;ici.</translation>
     </message>
@@ -23330,12 +23469,12 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <location line="+7"/>
         <location line="+10"/>
         <location line="+50"/>
-        <location line="+2833"/>
+        <location line="+2939"/>
         <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
         <translation>Lightning n&apos;a pas pu réinitialiser complètement la session locale de ce compte. Vérifiez les journaux de l&apos;application et les permissions du système de fichiers, puis réessayez.</translation>
     </message>
     <message>
-        <location line="-2847"/>
+        <location line="-2953"/>
         <source>Local Lightning session rebuilt. The previous encryption store was moved aside, not deleted, and is still in this account&apos;s data directory. You can sign in again.</source>
         <translation>Session Lightning locale reconstruite. Le magasin de chiffrement précédent a été mis de côté, pas supprimé, et se trouve toujours dans le dossier de données de ce compte. Vous pouvez vous reconnecter.</translation>
     </message>
@@ -23348,7 +23487,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <location line="+191"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+4811"/>
+        <location line="+4919"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+47"/>
@@ -23357,15 +23496,15 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>Non connecté.</translation>
     </message>
     <message>
-        <location line="-5167"/>
+        <location line="-5275"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+4974"/>
+        <location line="+5082"/>
         <source>Unknown room: %1</source>
         <translation>Salon inconnu : %1</translation>
     </message>
     <message>
-        <location line="-5169"/>
+        <location line="-5277"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -23373,18 +23512,18 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
     </message>
     <message>
         <location line="+817"/>
-        <location line="+2726"/>
+        <location line="+2832"/>
         <location line="+72"/>
         <source>The sticker could not be sent.</source>
         <translation>L&apos;autocollant n&apos;a pas pu être envoyé.</translation>
     </message>
     <message>
-        <location line="-1473"/>
+        <location line="-1472"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning ne peut pas encore envoyer cela.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+8"/>
         <source>This room is still loading. Try that again in a moment.</source>
         <translation>Ce salon est encore en cours de chargement. Réessayez dans un instant.</translation>
     </message>
@@ -23471,7 +23610,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>L&apos;action sur le sondage n&apos;a pas pu être effectuée.</translation>
     </message>
     <message>
-        <location line="-6693"/>
+        <location line="-6799"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Les données de ce compte sont encore utilisées par une session en arrière-plan. Patientez un instant et réessayez.</translation>
     </message>
@@ -23501,7 +23640,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>Saisissez votre mot de passe.</translation>
     </message>
     <message>
-        <location line="+5822"/>
+        <location line="+5928"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>Le message n&apos;a pas pu être envoyé. Vous pouvez réessayer depuis l&apos;action Réessayer du message.</translation>
     </message>
@@ -23532,13 +23671,13 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
     </message>
     <message>
         <location filename="../src/accounts/BackgroundSessionHost.cpp" line="+487"/>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+314"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+313"/>
         <location line="+36"/>
         <source>[unable to decrypt yet]</source>
         <translation>[déchiffrement impossible pour l&apos;instant]</translation>
     </message>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+572"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+575"/>
         <source>Rust SDK send failed.</source>
         <translation>Échec de l&apos;envoi via le Rust SDK.</translation>
     </message>
@@ -24527,7 +24666,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
 <context>
     <name>SendLaterDialog</name>
     <message>
-        <location filename="../qml/SendLaterDialog.qml" line="+143"/>
+        <location filename="../qml/SendLaterDialog.qml" line="+144"/>
         <source>Send later</source>
         <translation>Envoyer plus tard</translation>
     </message>
@@ -31154,12 +31293,12 @@ Remarque : importer des clés ne vérifie pas cette session.</translation>
 <context>
     <name>ShortcutRegistry</name>
     <message>
-        <location filename="../src/app/ShortcutRegistry.cpp" line="+480"/>
+        <location filename="../src/app/ShortcutRegistry.cpp" line="+481"/>
         <source>Dialogs</source>
         <translation>Boîtes de dialogue</translation>
     </message>
     <message>
-        <location line="+86"/>
+        <location line="+98"/>
         <source>Select the previous item or Settings section</source>
         <translation>Sélectionner l’élément ou la section des paramètres précédent</translation>
     </message>
@@ -31254,7 +31393,7 @@ Remarque : importer des clés ne vérifie pas cette session.</translation>
         <translation>Tant que la chronologie a le focus, « %1 » s’exécute à la place.</translation>
     </message>
     <message>
-        <location line="-810"/>
+        <location line="-823"/>
         <source>Application</source>
         <translation>Demande</translation>
     </message>
@@ -31267,6 +31406,11 @@ Remarque : importer des clés ne vérifie pas cette session.</translation>
         <location line="+1"/>
         <source>View</source>
         <translation>Voir</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Panes</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
@@ -31409,7 +31553,27 @@ Remarque : importer des clés ne vérifie pas cette session.</translation>
         <translation>Ouvrir la racine du fil actuel dans son salon</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+3"/>
+        <source>Focus the next pane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Focus the previous pane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Close the focused pane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Open the current conversation in a new pane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+28"/>
         <source>Show or hide the conversation list</source>
         <translation>Afficher ou masquer la liste des conversations</translation>
     </message>
@@ -31880,12 +32044,12 @@ Remarque : importer des clés ne vérifie pas cette session.</translation>
         <translation>Lorsque %1, %2 sert plutôt à %3.</translation>
     </message>
     <message>
-        <location line="-842"/>
+        <location line="-854"/>
         <source>Settings navigation</source>
         <translation>Navigation dans les paramètres</translation>
     </message>
     <message>
-        <location line="+95"/>
+        <location line="+107"/>
         <source>Open the previous Settings page</source>
         <translation>Ouvrir la page de paramètres précédente</translation>
     </message>
@@ -36923,7 +37087,7 @@ Audience proposée
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="+773"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+780"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>Les pièces jointes ne sont pas prises en charge par ce backend.</translation>
@@ -36970,13 +37134,13 @@ Audience proposée
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+472"/>
+        <location filename="../qml/ThreadPanel.qml" line="+494"/>
         <location line="+48"/>
         <source>Mark this thread read</source>
         <translation>Marquer ce fil comme lu</translation>
     </message>
     <message>
-        <location line="+1422"/>
+        <location line="+1430"/>
         <source>Jump to the newest reply</source>
         <translation>Aller à la réponse la plus récente</translation>
     </message>
@@ -36989,7 +37153,7 @@ Audience proposée
         </translation>
     </message>
     <message>
-        <location line="-1902"/>
+        <location line="-1931"/>
         <source>This room has been replaced.</source>
         <translation>Ce salon a été remplacé.</translation>
     </message>
@@ -36999,12 +37163,12 @@ Audience proposée
         <translation>Vous n&apos;avez pas la permission d&apos;écrire dans ce salon.</translation>
     </message>
     <message>
-        <location line="+185"/>
+        <location line="+192"/>
         <source>Yesterday</source>
         <translation>Hier</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+184"/>
         <location line="+1"/>
         <source>Back to the room</source>
         <translation>Retour au salon</translation>
@@ -37025,7 +37189,7 @@ Audience proposée
         <translation>Fils</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+38"/>
         <source>Unfollow</source>
         <translation>Ne plus suivre</translation>
     </message>
@@ -37055,12 +37219,12 @@ Audience proposée
         <translation>Afficher le fil dans la vue principale</translation>
     </message>
     <message>
-        <location line="-99"/>
+        <location line="-113"/>
         <source>Close thread</source>
         <translation>Fermer le fil</translation>
     </message>
     <message>
-        <location line="+162"/>
+        <location line="+183"/>
         <source>Loading threads…</source>
         <translation>Chargement des fils…</translation>
     </message>
@@ -37120,7 +37284,7 @@ Audience proposée
         <translation>Ouvrir dans le salon</translation>
     </message>
     <message>
-        <location line="-816"/>
+        <location line="-837"/>
         <source>Message deleted</source>
         <translation>Message supprimé</translation>
     </message>
@@ -37135,12 +37299,18 @@ Audience proposée
         <translation type="unfinished">Copié</translation>
     </message>
     <message>
-        <location line="+327"/>
+        <location line="+285"/>
+        <location line="+90"/>
+        <source>Open in new pane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-34"/>
         <source>More actions</source>
         <translation>Plus d’actions</translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+79"/>
         <source>No threads match this filter.</source>
         <translation>Aucun fil ne correspond à ce filtre.</translation>
     </message>
@@ -37272,7 +37442,7 @@ Audience proposée
         <translation>Aucune réponse pour l&apos;instant. Démarrez la conversation ci-dessous.</translation>
     </message>
     <message>
-        <location line="+608"/>
+        <location line="+609"/>
         <source>Loading older replies…</source>
         <translation>Chargement des réponses plus anciennes…</translation>
     </message>
@@ -37349,12 +37519,12 @@ Audience proposée
     </message>
     <message>
         <location line="+1"/>
-        <location line="+803"/>
+        <location line="+804"/>
         <source>Attach files</source>
         <translation>Joindre des fichiers</translation>
     </message>
     <message>
-        <location line="-802"/>
+        <location line="-803"/>
         <source>Attach</source>
         <translation>Joindre</translation>
     </message>
@@ -37384,7 +37554,7 @@ Audience proposée
         <translation>Développer la boîte de message</translation>
     </message>
     <message>
-        <location line="+97"/>
+        <location line="+98"/>
         <source>The microphone was disconnected. The recording was kept — review it below.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37399,7 +37569,7 @@ Audience proposée
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-835"/>
+        <location line="-836"/>
         <location line="+189"/>
         <source>Press Enter again to send it as a message.</source>
         <translation>Appuyez à nouveau sur Enter pour l&apos;envoyer comme message.</translation>
@@ -37709,7 +37879,7 @@ Audience proposée
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+851"/>
+        <location filename="../qml/TimelinePane.qml" line="+875"/>
         <source>Seen by 1 person</source>
         <translation>Vu par 1 personne</translation>
     </message>
@@ -37728,13 +37898,14 @@ Audience proposée
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
-        <location filename="../qml/TimelinePane.qml" line="+300"/>
-        <location line="+5477"/>
+        <location filename="../qml/TimelinePane.qml" line="+304"/>
+        <location line="+5573"/>
         <source>Space</source>
         <translation>Espace</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5476"/>
+        <location filename="../qml/TimelinePane.qml" line="-6407"/>
+        <location line="+835"/>
         <source>Home</source>
         <translation>Accueil</translation>
     </message>
@@ -37754,7 +37925,17 @@ Audience proposée
         <translation>Salon public</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+47"/>
+        <source>Pane %1 of %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Pane %1 of %2, %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+70"/>
         <location line="+2"/>
         <source>Start a voice call</source>
         <translation>Démarrer un appel vocal</translation>
@@ -37774,12 +37955,12 @@ Audience proposée
     </message>
     <message>
         <location line="+20"/>
-        <location line="+287"/>
+        <location line="+325"/>
         <source>Show thread replies</source>
         <translation>Afficher les réponses des fils</translation>
     </message>
     <message>
-        <location line="-286"/>
+        <location line="-324"/>
         <source>Hide thread replies</source>
         <translation>Masquer les réponses des fils</translation>
     </message>
@@ -37836,12 +38017,12 @@ Audience proposée
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+3920"/>
+        <location line="+3974"/>
         <source>Room information</source>
         <translation>Informations du salon</translation>
     </message>
     <message>
-        <location line="-3909"/>
+        <location line="-3963"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Autres actions du salon</translation>
@@ -37860,6 +38041,21 @@ Audience proposée
         <location line="+24"/>
         <source>Chat background…</source>
         <translation>Arrière-plan de discussion…</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Close pane</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Move pane left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Move pane right</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+56"/>
@@ -38067,7 +38263,7 @@ Audience proposée
         <translation>La recherche n&apos;a pas pu aboutir.</translation>
     </message>
     <message>
-        <location line="+2796"/>
+        <location line="+2812"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
@@ -38149,7 +38345,7 @@ Audience proposée
         <translation>Revenir au message le plus récent</translation>
     </message>
     <message numerus="yes">
-        <location line="+274"/>
+        <location line="+276"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>%n message sélectionné</numerusform>
@@ -38172,7 +38368,7 @@ Audience proposée
         <translation>Transférer…</translation>
     </message>
     <message>
-        <location line="+455"/>
+        <location line="+458"/>
         <source>Room added — waiting for the server to confirm.</source>
         <translation>Salon ajouté — en attente de confirmation du serveur.</translation>
     </message>
@@ -38457,8 +38653,9 @@ Audience proposée
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-6790"/>
-        <location line="+6967"/>
+        <location filename="../qml/TimelinePane.qml" line="-6902"/>
+        <location line="+5"/>
+        <location line="+7074"/>
         <source>Room</source>
         <translation>Salon</translation>
     </message>
@@ -38517,21 +38714,21 @@ Audience proposée
         <translation>Les salons continuent d&apos;exister et vous y restez — ils quittent seulement la liste de cet espace.</translation>
     </message>
     <message>
-        <location line="-1470"/>
-        <location line="+209"/>
-        <location line="+1275"/>
+        <location line="-1475"/>
+        <location line="+211"/>
+        <location line="+1278"/>
         <location line="+77"/>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
     <message>
-        <location line="-6076"/>
+        <location line="-6172"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Voir le profil</translation>
     </message>
     <message>
-        <location line="+5296"/>
+        <location line="+5392"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -38608,7 +38805,7 @@ Audience proposée
         <translation>Déposez des fichiers pour les joindre</translation>
     </message>
     <message>
-        <location line="-5529"/>
+        <location line="-5550"/>
         <source>Join space</source>
         <translation>Rejoindre l&apos;espace</translation>
     </message>
@@ -39908,7 +40105,7 @@ Audience proposée
 <context>
     <name>VoicePlayerLogic</name>
     <message>
-        <location filename="../qml/VoicePlayerLogic.qml" line="+26"/>
+        <location filename="../qml/VoicePlayerLogic.qml" line="+27"/>
         <location line="+9"/>
         <location line="+47"/>
         <source>Voice message</source>
@@ -40196,6 +40393,74 @@ Audience proposée
         <location line="+6"/>
         <source>Open in browser</source>
         <translation>Ouvrir dans le navigateur</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceDeleteDialog</name>
+    <message>
+        <location filename="../qml/WorkspaceDeleteDialog.qml" line="+12"/>
+        <source>Delete workspace…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Delete workspace “%1”? Its panes are closed; the rooms are not affected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Annuler</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Delete</source>
+        <translation type="unfinished">Supprimer</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNameDialog</name>
+    <message>
+        <location filename="../qml/WorkspaceNameDialog.qml" line="+11"/>
+        <location line="+22"/>
+        <source>Workspace name</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>WorkspacePanes</name>
+    <message>
+        <location filename="../qml/WorkspacePanes.qml" line="+165"/>
+        <source>Resize panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Room</source>
+        <translation type="unfinished">Salon</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>%1, pane %2 of %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceSet</name>
+    <message>
+        <location filename="../src/app/WorkspaceSet.cpp" line="+51"/>
+        <source>Default</source>
+        <translation type="unfinished">Par défaut</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Workspace %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>%1 copy</source>
+        <translation type="unfinished">Copie de %1</translation>
     </message>
 </context>
 <context>

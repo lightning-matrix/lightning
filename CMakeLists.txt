@@ -7169,6 +7169,19 @@ if(BUILD_TESTING)
     set_tests_properties(workspace-panes-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
 
+    # End-to-end workspace state: sending, restart, account switching,
+    # unavailable targets, narrow mode and per-pane thread placement.
+    qt_add_executable(workspace-integration-test
+        tests/WorkspaceIntegrationTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(workspace-integration-test)
+    target_link_libraries(workspace-integration-test PRIVATE Qt6::Test)
+    target_include_directories(workspace-integration-test PRIVATE src tests)
+    add_test(NAME workspace-integration COMMAND workspace-integration-test)
+    set_tests_properties(workspace-integration PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
+
     # Small windows (a quarter of a screen): every Settings section and the
     # composer-anchored pickers stay inside the surface that holds them, on
     # the real Main window at the application's floor.

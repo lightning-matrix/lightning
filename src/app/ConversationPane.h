@@ -31,6 +31,9 @@ class ConversationPane : public QObject
     Q_PROPERTY(QString roomId READ roomId NOTIFY targetChanged)
     Q_PROPERTY(QString threadRootId READ threadRootId NOTIFY targetChanged)
     Q_PROPERTY(bool visible READ isVisible NOTIFY visibleChanged)
+    Q_PROPERTY(int availability READ availability NOTIFY availabilityChanged)
+    Q_PROPERTY(QString unavailableReason READ unavailableReason
+                   NOTIFY availabilityChanged)
     Q_PROPERTY(TimelineModel* timeline READ timeline CONSTANT)
     Q_PROPERTY(QAbstractItemModel* timelineView READ timelineView CONSTANT)
     Q_PROPERTY(MessageComposer* composer READ composer CONSTANT)
@@ -48,6 +51,9 @@ class ConversationPane : public QObject
                    CONSTANT)
 
 public:
+    enum Availability { Loading, Available, Unavailable };
+    Q_ENUM(Availability)
+
     explicit ConversationPane(QObject *parent = nullptr);
 
     // Pane-local effects of opening a room; the focus-global ones stay in
@@ -56,12 +62,15 @@ public:
     // Set by PaneManager before the pane is exposed; QML sees it as CONSTANT.
     void setPaneId(const QString &paneId) { m_paneId = paneId; }
     void setVisible(bool visible);
+    void setAvailability(int availability, const QString &reason = {});
     void advanceComposerGeneration();
 
     QString paneId() const { return m_paneId; }
     QString roomId() const { return m_roomId; }
     QString threadRootId() const { return m_threadRootId; }
     bool isVisible() const { return m_visible; }
+    int availability() const { return m_availability; }
+    QString unavailableReason() const { return m_unavailableReason; }
     // Never reused, so a captured value identifies this pane's current source.
     quint64 composerGeneration() const { return m_composerGeneration; }
 
@@ -86,11 +95,14 @@ public:
 Q_SIGNALS:
     void targetChanged();
     void visibleChanged();
+    void availabilityChanged();
 
 private:
     QString m_paneId = QStringLiteral("p1");
     QString m_roomId;
     bool m_visible = true;
+    int m_availability = Available;
+    QString m_unavailableReason;
     QString m_threadRootId;
     quint64 m_composerGeneration = 0;
     // Destruction runs newest first: the scroll controllers and thread close

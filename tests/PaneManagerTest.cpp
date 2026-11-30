@@ -678,6 +678,75 @@ private Q_SLOTS:
             app.settings()->workspacesJson(kAlice).contains("\"v\":1"), 4000);
     }
 
+    void availabilityIsLoadingUntilInitialSync()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        ConversationPane *a = app.panes()->paneForRoom(kRoomA);
+        ConversationPane *b = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(a && b);
+        QCOMPARE(a->availability(), int(ConversationPane::Available));
+        QCOMPARE(b->availability(), int(ConversationPane::Available));
+
+        mock->setInitialSyncDoneForTest(false);
+        QTRY_COMPARE_WITH_TIMEOUT(a->availability(),
+                                  int(ConversationPane::Loading), 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(b->availability(),
+                                  int(ConversationPane::Loading), 3000);
+        QVERIFY(mock->openRoomViews().isEmpty());
+
+        mock->setInitialSyncDoneForTest(true);
+        QTRY_COMPARE_WITH_TIMEOUT(a->availability(),
+                                  int(ConversationPane::Available), 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(b->availability(),
+                                  int(ConversationPane::Available), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(mock->openRoomViews().contains(kRoomA), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(mock->openRoomViews().contains(kRoomB), 3000);
+        QCOMPARE(mock->openRoomViews().size(), 2);
+    }
+
+    void anUnavailablePaneNeverOpensAViewOrSendsReceipts()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        ConversationPane *a = app.panes()->paneForRoom(kRoomA);
+        ConversationPane *b = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(a && b);
+        QCOMPARE(mock->openRoomViews().size(), 2);
+
+        mock->resetReceiptCountersForTest();
+        QSignalSpy receipts(b->readReceipts(),
+                            &ReadReceiptCoordinator::receiptSent);
+        mock->setRoomMembershipForTest(kRoomB, RoomInfo::Left);
+        QTRY_COMPARE_WITH_TIMEOUT(b->availability(),
+                                  int(ConversationPane::Unavailable), 3000);
+        QCOMPARE(b->unavailableReason(), QStringLiteral("left"));
+        QTRY_COMPARE_WITH_TIMEOUT(mock->openRoomViews().count(kRoomB), 0, 3000);
+        QCOMPARE(mock->openRoomViews().size(), 1);
+        QVERIFY(mock->openRoomViews().contains(kRoomA));
+        QVERIFY(b->timeline()->roomId().isEmpty());
+
+        b->readReceipts()->setWindowActive(true);
+        b->readReceipts()->setNearBottom(true);
+        b->readReceipts()->reevaluate();
+        QTest::qWait(200);
+        QCOMPARE(receipts.count(), 0);
+        QCOMPARE(mock->readReceiptsSentForTest(), 0);
+        QVERIFY(!b->readReceipts()->timelineVisible());
+    }
+
 private:
     bool signIn(AppController &app, const QString &userId)
     {

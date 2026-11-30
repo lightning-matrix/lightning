@@ -12,6 +12,7 @@ Item {
     signal searchAllRoomsRequested(string query)
     signal discoverRoomsRequested()
     signal discoverAddressRequested()
+    signal replacePaneRequested(string paneId)
 
     readonly property int paneCount: app.panes ? app.panes.count : 0
     readonly property int narrowPaneThreshold: AppTheme.scaled(360)
@@ -129,7 +130,7 @@ Item {
     }
 
     function savePaneSizes() {
-        if (paneRepeater.count <= 1)
+        if (paneRepeater.count <= 1 || narrowPanes)
             return
         var total = 0
         var widths = []
@@ -159,6 +160,7 @@ Item {
             id: paneHandle
             objectName: "paneSplitHandle"
             implicitWidth: 1
+            visible: !root.narrowPanes
             Accessible.role: Accessible.Separator
             Accessible.name: qsTr("Resize panes")
             containmentMask: Item {
@@ -210,8 +212,11 @@ Item {
                     paneItem && paneItem.currentRoomTitle
                         ? paneItem.currentRoomTitle : qsTr("Room")
 
-                onActiveFocusChanged: if (activeFocus)
+                onActiveFocusChanged: if (activeFocus) {
                     app.panes.focusPane(slot.paneId)
+                    if (slot.pane.availability === ConversationPane.Unavailable)
+                        paneItem.focusComposer()
+                }
 
                 Accessible.role: Accessible.Pane
                 Accessible.name: qsTr("%1, pane %2 of %3")
@@ -232,6 +237,9 @@ Item {
                     objectName: slot.focused ? "timelinePane" : ""
                     anchors.fill: parent
                     pane: slot.pane
+                    narrowPaneSwitcher: root.narrowPanes
+                    onReplacePaneRequested:
+                        (paneId) => root.replacePaneRequested(paneId)
                     onNewConversationRequested:
                         (mode, options) => root.newConversationRequested(mode, options)
                     onSearchAllRoomsRequested:

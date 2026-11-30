@@ -119,12 +119,21 @@ public:
     void setRoomSuccessorForTest(const QString &roomId,
                                  const QString &successorRoomId);
     QString lastSentBodyForTest() const { return m_lastSentBody; }
+    int roomTextSendsForTest() const { return m_roomTextSends; }
     QStringList lastMentionIdsForTest() const { return m_lastMentionIds; }
     bool supportsThreadTimelines() const override { return true; }
     void openThread(const QString &roomId, const QString &rootEventId) override;
     void closeThread() override;
     int maxRoomViews() const override { return m_maxRoomViewsForTest; }
     void setMaxRoomViewsForTest(int count) { m_maxRoomViewsForTest = count; }
+    bool initialSyncDone() const override { return m_initialSyncDone; }
+    void setInitialSyncDoneForTest(bool done)
+    {
+        if (m_initialSyncDone == done)
+            return;
+        m_initialSyncDone = done;
+        Q_EMIT initialSyncDoneChanged();
+    }
     bool openRoomView(const QString &roomId) override;
     void closeRoomView(const QString &roomId) override;
     bool openThreadView(const QString &roomId, const QString &rootEventId) override;
@@ -330,6 +339,15 @@ public:
                         const QString &key) override;
     void sendTyping(const QString &roomId, bool isTyping, int timeoutMs) override;
     void sendReadReceipt(const QString &roomId, const QString &eventId) override;
+    void setFullyReadMarker(const QString &roomId,
+                            const QString &eventId) override;
+    int readReceiptsSentForTest() const { return m_readReceiptsSent; }
+    int fullyReadMarkersForTest() const { return m_fullyReadMarkers; }
+    void resetReceiptCountersForTest()
+    {
+        m_readReceiptsSent = 0;
+        m_fullyReadMarkers = 0;
+    }
     void sendImage(const QString &roomId, const QString &localPath) override;
     void sendFile(const QString &roomId, const QString &localPath) override;
 
@@ -501,6 +519,9 @@ private:
     QSet<QString> m_openThreadTimelineIds;
     QStringList m_openRoomViews;
     int m_maxRoomViewsForTest = 4;
+    bool m_initialSyncDone = true;
+    int m_readReceiptsSent = 0;
+    int m_fullyReadMarkers = 0;
     bool m_eventContextEnabled = false;
     bool m_holdEventContext = false;
     int m_contextRadius = kContextRadius;

@@ -26,6 +26,9 @@ Popup {
     property bool commandMode: false
     property string commandScope: "actions"
     property bool _pendingCommandMode: false
+    // Set by a pane placeholder: the chosen result replaces that pane's
+    // target instead of opening a new pane.
+    property string replacePaneId: ""
 
     function openCommandMode() {
         switcher._pendingCommandMode = true
@@ -51,6 +54,7 @@ Popup {
         app.quickSwitcher.reset()
         commandMode = false
         commandScope = "actions"
+        replacePaneId = ""
         if (switcher._labsRowsHeld)
             switcher.refreshLabsAccountRows()
         // A filtered-away opener may no longer be focusable. Wait until Qt
@@ -69,6 +73,11 @@ Popup {
         if (row < 0 || row >= app.quickSwitcher.count) return
         var r = app.quickSwitcher.resultAt(row)
         if (!r.roomId) return
+        if (switcher.replacePaneId !== "" && !r.link && !r.isSpace) {
+            app.workspaces.replacePaneTarget(switcher.replacePaneId, r.roomId, "")
+            switcher.close()
+            return
+        }
         if (r.link) {
             // An event target or a room we are not in: the link flow previews
             // it and only an explicit Join joins.
@@ -898,8 +907,8 @@ Popup {
                 Keys.onPressed: (event) => {
                     if (switcher.handleDialogKey(event))
                         return
-                    if (!switcher.commandMode && app.workspaces
-                            && app.workspaces.canOpenPane
+                    if (!switcher.commandMode && switcher.replacePaneId === ""
+                            && app.workspaces && app.workspaces.canOpenPane
                             && (event.modifiers & Qt.ControlModifier)
                             && (event.key === Qt.Key_Return
                                 || event.key === Qt.Key_Enter)) {

@@ -1,0 +1,696 @@
+#include "support/LabsAppHarness.h"
+
+#include "app/AppController.h"
+#include "app/ConversationPane.h"
+#include "app/PaneManager.h"
+#include "app/SettingsManager.h"
+#include "app/WorkspaceController.h"
+#include "auth/AuthManager.h"
+#include "i18n/LocalizationManager.h"
+#include "matrix/MockMatrixClient.h"
+#include "models/MessageComposer.h"
+#include "models/PaginationController.h"
+#include "models/QuickSwitcherModel.h"
+#include "models/ReadReceiptCoordinator.h"
+#include "models/TimelineModel.h"
+#include "threads/ThreadController.h"
+
+#include <QAccessible>
+#include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQmlExpression>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace labstest;
+
+namespace {
+
+const QString kGeneral = QStringLiteral("!general:mock.local");
+const QString kDevs = QStringLiteral("!devs:mock.local");
+const QString kDm = QStringLiteral("!dm-bob:mock.local");
+const QString kMockUser = QStringLiteral("@alice:mock.local");
+
+const char *kScene = R"QML(
+import QtQuick
+import QtQuick.Controls
+import MatrixClient
+
+ApplicationWindow {
+    id: win
+    width: 1280
+    height: 800
+    visible: true
+    color: AppTheme.background
+    LayoutMirroring.enabled: app.localization.rightToLeft
+    LayoutMirroring.childrenInherit: true
+
+    MainScreen {
+        objectName: "mainScreen"
+        anchors.fill: parent
+    }
+    AccountMenu {
+        id: testAccountMenu
+        objectName: "testAccountMenu"
+    }
+}
+)QML";
+
+QString firstThreadRoot(MockMatrixClient *mock, const QString &roomId)
+{
+    for (const TimelineEvent &event : mock->timeline(roomId)) {
+        if (!event.threadRootId.isEmpty())
+            return event.threadRootId;
+    }
+    return {};
+}
+
+QStringList modelBodies(TimelineModel *model)
+{
+    QStringList out;
+    if (!model)
+        return out;
+    for (int row = 0; row < model->rowCount(); ++row)
+        out << model->index(row, 0).data(TimelineModel::BodyRole).toString();
+    return out;
+}
+
+QStringList paneBodies(ConversationPane *pane)
+{
+    return modelBodies(pane ? pane->timeline() : nullptr);
+}
+
+QByteArray workspaceJson(const QString &focus,
+                         const QList<QPair<QString, QString>> &panes)
+{
+    QJsonArray rows;
+    double size = 1.0 / panes.size();
+    for (int i = 0; i < panes.size(); ++i) {
+        QJsonObject pane{
+            { QStringLiteral("id"), QStringLiteral("p%1").arg(i + 1) },
+            { QStringLiteral("room"), panes.at(i).first },
+            { QStringLiteral("thread"), panes.at(i).second },
+            { QStringLiteral("threadPanel"), false },
+            { QStringLiteral("size"), size },
+        };
+        rows.append(pane);
+    }
+    QJsonObject workspace{
+        { QStringLiteral("id"), QStringLiteral("w1") },
+        { QStringLiteral("name"), QStringLiteral("Default") },
+        { QStringLiteral("focus"), focus },
+        { QStringLiteral("panes"), rows },
+    };
+    QJsonObject root{
+        { QStringLiteral("v"), 1 },
+        { QStringLiteral("active"), QStringLiteral("w1") },
+        { QStringLiteral("workspaces"), QJsonArray{ workspace } },
+    };
+    return QJsonDocument(root).toJson(QJsonDocument::Compact);
+}
+
+}
+
+class WorkspaceIntegrationTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        QVERIFY(m_configHome.isValid());
+        QVERIFY(m_dataHome.isValid());
+        isolateSettings(m_configHome.path(), m_dataHome.path(),
+                        "workspace-integration-test");
+    }
+
+    void init()
+    {
+        clearSettings();
+        QDir(m_dataHome.path()).removeRecursively();
+        QDir().mkpath(m_dataHome.path());
+        QSettings settings;
+        settings.clear();
+        settings.sync();
+    }
+
+    void cleanup()
+    {
+        if (m_root) {
+            QQmlExpression reset(qmlContext(m_root), nullptr,
+                                 QStringLiteral("AppTheme.textScale = 1.0"));
+            reset.evaluate();
+        }
+        delete m_root;
+        m_root = nullptr;
+        m_window = nullptr;
+        delete m_engine;
+        m_engine = nullptr;
+        delete m_app;
+        m_app = nullptr;
+    }
+
+    void independentSendingAndDraftsAcrossThreePanes()
+    {
+        QVERIFY(startMock());
+        auto *mock = this->mock();
+        QVERIFY(mock);
+        const QString root = firstThreadRoot(mock, kGeneral);
+        QVERIFY(!root.isEmpty());
+
+        m_app->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE(m_app->panes()->rowCount(), 1);
+        m_app->workspaces()->openInNewPane(kDevs);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        m_app->workspaces()->openInNewPane(kGeneral, root);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 3, 3000);
+
+        ConversationPane *a = m_app->panes()->paneForRoom(kGeneral);
+        ConversationPane *b = m_app->panes()->paneForRoom(kDevs);
+        ConversationPane *t = nullptr;
+        for (ConversationPane *pane : m_app->panes()->panes()) {
+            if (pane != a && pane->roomId() == kGeneral
+                && pane->threadRootId() == root)
+                t = pane;
+        }
+        QVERIFY(a && b && t);
+        QCOMPARE(a->paneId(), QStringLiteral("p1"));
+        QCOMPARE(b->paneId(), QStringLiteral("p2"));
+        QCOMPARE(t->paneId(), QStringLiteral("p3"));
+        QCOMPARE(t->thread()->state(), ThreadController::Ready);
+
+        QVERIFY(m_app->panes()->focusPane(a->paneId()));
+        a->composer()->setText(QStringLiteral("draft for A"));
+        QVERIFY(m_app->panes()->focusPane(b->paneId()));
+        b->composer()->setText(QStringLiteral("draft for B"));
+        QVERIFY(m_app->panes()->focusPane(t->paneId()));
+        t->thread()->setText(QStringLiteral("draft for T"));
+
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !m_app->settings()->roomDraft(kGeneral).isEmpty(), 2500);
+        QCOMPARE(b->composer()->text(), QStringLiteral("draft for B"));
+        QTest::qWait(1200);
+        QVERIFY(m_app->settings()->roomDraft(kDevs).isEmpty());
+
+        QVERIFY(m_app->panes()->focusPane(b->paneId()));
+        const int sendsBefore = mock->roomTextSendsForTest();
+        b->composer()->setText(QStringLiteral("sent from B"));
+        b->composer()->send();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            paneBodies(b).contains(QStringLiteral("sent from B")), 3000);
+        QCOMPARE(mock->roomTextSendsForTest() - sendsBefore, 1);
+        QCOMPARE(mock->lastSentBodyForTest(), QStringLiteral("sent from B"));
+        QCOMPARE(paneBodies(b).count(QStringLiteral("sent from B")), 1);
+        QVERIFY(!paneBodies(a).contains(QStringLiteral("sent from B")));
+        QVERIFY(!modelBodies(t->thread()->model())
+                     .contains(QStringLiteral("sent from B")));
+        QCOMPARE(a->composer()->text(), QStringLiteral("draft for A"));
+        QCOMPARE(t->thread()->text(), QStringLiteral("draft for T"));
+    }
+
+    void restartRestoresOrderTargetsSizesFocusAndAnchorsWithoutReceipts()
+    {
+        QByteArray anchors[2];
+        QString focusedId;
+        double firstSize = 0;
+        double secondSize = 0;
+        {
+            QVERIFY(startMock());
+            auto *mock = this->mock();
+            QVERIFY(mock);
+            m_app->setCurrentRoomId(kGeneral);
+            QTRY_COMPARE(m_app->panes()->rowCount(), 1);
+            m_app->workspaces()->openInNewPane(kDevs);
+            QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+            ConversationPane *a = m_app->panes()->paneForRoom(kGeneral);
+            ConversationPane *b = m_app->panes()->paneForRoom(kDevs);
+            QVERIFY(a && b);
+
+            const QString eventA = mock->timeline(kGeneral).first().eventId;
+            const QString eventB = mock->timeline(kDevs).first().eventId;
+            a->pagination()->saveScrollAnchor(kGeneral, eventA, 20, false);
+            b->pagination()->saveScrollAnchor(kDevs, eventB, 40, false);
+            a->pagination()->saveSelection(kGeneral, eventA);
+            b->pagination()->saveSelection(kDevs, eventB);
+            for (ConversationPane *pane : m_app->panes()->panes())
+                pane->pagination()->flushAnchors();
+
+            m_app->workspaces()->setPaneSizes({ 0.7, 0.3 });
+            QVERIFY(m_app->panes()->focusPane(a->paneId()));
+            focusedId = m_app->panes()->focusedPaneId();
+            m_app->workspaces()->flushNow();
+            firstSize = m_app->panes()->index(0, 0)
+                            .data(PaneManager::SizeRole).toDouble();
+            secondSize = m_app->panes()->index(1, 0)
+                             .data(PaneManager::SizeRole).toDouble();
+
+            delete m_root;
+            m_root = nullptr;
+            delete m_engine;
+            m_engine = nullptr;
+            delete m_app;
+            m_app = nullptr;
+            m_window = nullptr;
+        }
+
+        QVERIFY(startMock({}, true, false));
+        auto *mock = this->mock();
+        QVERIFY(mock);
+        mock->resetReceiptCountersForTest();
+        QVERIFY(signInMock());
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 5000);
+        QCOMPARE(mock->readReceiptsSentForTest(), 0);
+        QCOMPARE(mock->fullyReadMarkersForTest(), 0);
+
+        QCOMPARE(m_app->panes()->focusedPaneId(), focusedId);
+        QCOMPARE(m_app->panes()->paneIdAt(0), QStringLiteral("p1"));
+        QCOMPARE(m_app->panes()->paneIdAt(1), QStringLiteral("p2"));
+        QCOMPARE(m_app->panes()->panes().at(0)->roomId(), kGeneral);
+        QCOMPARE(m_app->panes()->panes().at(1)->roomId(), kDevs);
+        QVERIFY(qAbs(m_app->panes()->index(0, 0)
+                         .data(PaneManager::SizeRole).toDouble()
+                     - firstSize) < 0.02);
+        QVERIFY(qAbs(m_app->panes()->index(1, 0)
+                         .data(PaneManager::SizeRole).toDouble()
+                     - secondSize) < 0.02);
+
+        ConversationPane *a = m_app->panes()->paneForRoom(kGeneral);
+        ConversationPane *b = m_app->panes()->paneForRoom(kDevs);
+        QVERIFY(a && b);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            a->pagination()->hasHistoricalScrollAnchor(kGeneral), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            b->pagination()->hasHistoricalScrollAnchor(kDevs), 3000);
+        QVERIFY(!a->pagination()->hasHistoricalScrollAnchor(kDevs));
+        QVERIFY(!b->pagination()->hasHistoricalScrollAnchor(kGeneral));
+    }
+
+    void accountSwitchShowsOnlyTheIncomingAccountsPanes()
+    {
+        m_app = new AppController(AppController::MockBackend, false,
+                                  inMemoryKeyring());
+        auto *settings = m_app->settings();
+        settings->saveSession(kHsOne, kAlice, QStringLiteral("ALICEDEV"),
+                              QStringLiteral("alice-token"));
+        settings->saveSession(kHsTwo, kBob, QStringLiteral("BOBDEV"),
+                              QStringLiteral("bob-token"));
+        QVERIFY(signInAccount(kAlice));
+        QVERIFY(buildScene());
+        m_app->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE(m_app->panes()->rowCount(), 1);
+        m_app->workspaces()->openInNewPane(kDevs);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        ConversationPane *a = m_app->panes()->paneForRoom(kGeneral);
+        ConversationPane *b = m_app->panes()->paneForRoom(kDevs);
+        QVERIFY(a && b);
+        a->composer()->setText(QStringLiteral("alice draft"));
+        b->composer()->setText(QStringLiteral("alice second draft"));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !m_app->settings()->roomDraft(kGeneral).isEmpty(), 2500);
+        const PaneSourceRef aliceSource =
+            m_app->panes()->captureSource(a->paneId());
+        QVERIFY(m_app->panes()->isCurrent(aliceSource));
+
+        m_app->switchToAccount(kBob);
+        QTRY_VERIFY_WITH_TIMEOUT(!m_app->accountSwitching(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->auth()->currentUserId(), kBob, 5000);
+        QTest::qWait(100);
+        QCOMPARE(m_app->panes()->rowCount(), 1);
+        QVERIFY(!m_app->panes()->paneForRoom(kGeneral));
+        QVERIFY(!m_app->panes()->paneForRoom(kDevs));
+        QVERIFY(m_app->focusedPane()->roomId() != kGeneral);
+        QVERIFY(m_app->focusedPane()->roomId() != kDevs);
+        QVERIFY(m_app->focusedPane()->composer()->text().isEmpty());
+        QVERIFY(!m_app->panes()->isCurrent(aliceSource));
+        QVERIFY(m_app->settings()->roomDraft(kGeneral).isEmpty());
+        QVERIFY(m_app->settings()->roomDraft(kDevs).isEmpty());
+
+        m_app->switchToAccount(kAlice);
+        QTRY_VERIFY_WITH_TIMEOUT(!m_app->accountSwitching(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->auth()->currentUserId(), kAlice, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 5000);
+        ConversationPane *restoredA =
+            m_app->panes()->paneForRoom(kGeneral);
+        QVERIFY(restoredA);
+        QVERIFY(m_app->panes()->paneForRoom(kDevs));
+        QVERIFY(!m_app->panes()->isCurrent(aliceSource));
+        QTRY_COMPARE_WITH_TIMEOUT(restoredA->composer()->text(),
+                                  QStringLiteral("alice draft"), 3000);
+    }
+
+    void unavailableRoomShowsAPlaceholderAndRejoinOrRetargetRecovers()
+    {
+        // The saved workspace names one joined room and one left room.
+        QVERIFY(startMock(workspaceJson(QStringLiteral("p1"),
+                                        { { kGeneral, QString() },
+                                          { kDevs, QString() } }),
+                          false));
+        auto *mock = this->mock();
+        QVERIFY(mock);
+        QVERIFY(mock->rooms().size() > 0);
+        mock->setRoomMembershipForTest(kDevs, RoomInfo::Left);
+
+        ConversationPane *p1 = m_app->panes()->paneForId(QStringLiteral("p1"));
+        ConversationPane *p2 = m_app->panes()->paneForId(QStringLiteral("p2"));
+        QVERIFY(p1 && p2);
+        QCOMPARE(p2->availability(), int(ConversationPane::Loading));
+        QCOMPARE(p1->availability(), int(ConversationPane::Loading));
+        QCOMPARE(mock->openRoomViews().count(kDevs), 0);
+        QVERIFY(buildScene());
+
+        mock->setInitialSyncDoneForTest(true);
+        QTRY_COMPARE_WITH_TIMEOUT(p2->availability(),
+                                  int(ConversationPane::Unavailable), 3000);
+        QCOMPARE(p2->unavailableReason(), QStringLiteral("left"));
+        QTRY_COMPARE_WITH_TIMEOUT(p1->availability(),
+                                  int(ConversationPane::Available), 3000);
+        QCOMPARE(mock->openRoomViews().count(kDevs), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(visibleItem(QStringLiteral("paneUnavailable")),
+                                 3000);
+        QQuickItem *title = visibleItem(QStringLiteral("paneUnavailableTitle"));
+        QQuickItem *reason = visibleItem(QStringLiteral("paneUnavailableReason"));
+        QVERIFY(title && reason);
+        QCOMPARE(title->property("text").toString(),
+                 QStringLiteral("This conversation is not available"));
+        QCOMPARE(reason->property("text").toString(),
+                 QStringLiteral("You left this room."));
+        QVERIFY(visibleItem(QStringLiteral("paneUnavailableChoose")));
+        QVERIFY(visibleItem(QStringLiteral("paneUnavailableRemove")));
+
+        mock->setRoomMembershipForTest(kDevs, RoomInfo::Joined);
+        QTRY_COMPARE_WITH_TIMEOUT(p2->availability(),
+                                  int(ConversationPane::Available), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(mock->openRoomViews().contains(kDevs), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(!visibleItem(QStringLiteral("paneUnavailable")),
+                                 3000);
+
+        mock->setRoomMembershipForTest(kDevs, RoomInfo::Left);
+        QTRY_COMPARE_WITH_TIMEOUT(p2->availability(),
+                                  int(ConversationPane::Unavailable), 3000);
+        QQuickItem *remove = visibleItem(QStringLiteral("paneUnavailableRemove"));
+        QVERIFY(remove);
+        QMetaObject::invokeMethod(remove, "click");
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
+        QVERIFY(!m_app->panes()->paneForRoom(kDevs));
+        QTRY_COMPARE_WITH_TIMEOUT(mock->openRoomViews().count(kDevs), 0, 3000);
+
+        m_app->workspaces()->openInNewPane(kDevs);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        ConversationPane *left = m_app->panes()->paneForRoom(kDevs);
+        QVERIFY(left);
+        QTRY_COMPARE_WITH_TIMEOUT(left->availability(),
+                                  int(ConversationPane::Unavailable), 3000);
+        QQuickItem *choose = visibleItem(QStringLiteral("paneUnavailableChoose"));
+        QVERIFY(choose);
+        QMetaObject::invokeMethod(choose, "click");
+        QObject *switcher = m_root->findChild<QObject *>(
+            QStringLiteral("quickSwitcher"));
+        QVERIFY(switcher);
+        QTRY_VERIFY(switcher->property("opened").toBool());
+        QCOMPARE(switcher->property("replacePaneId").toString(),
+                 left->paneId());
+        QVERIFY(m_app->quickSwitcher()->indexOfRoom(kDm) >= 0);
+        const int row = m_app->quickSwitcher()->indexOfRoom(kDm);
+        QVERIFY(QMetaObject::invokeMethod(switcher, "activate",
+                                          Q_ARG(QVariant, row)));
+        QTRY_COMPARE_WITH_TIMEOUT(left->roomId(), kDm, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(left->availability(),
+                                  int(ConversationPane::Available), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(mock->openRoomViews().contains(kDm), 3000);
+    }
+
+    void responsiveNarrowModeKeepsTheFocusAndTheSavedSizes()
+    {
+        QVERIFY(startMock());
+        m_app->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE(m_app->panes()->rowCount(), 1);
+        m_app->workspaces()->openInNewPane(kDevs);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        m_app->workspaces()->openInNewPane(kDm);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 3, 3000);
+        auto *mock = this->mock();
+        QVERIFY(mock);
+        QVERIFY(m_app->panes()->focusPane(QStringLiteral("p1")));
+        QTRY_COMPARE(m_app->focusedPane()->paneId(), QStringLiteral("p1"));
+
+        m_window->resize(1920, 800);
+        QTest::qWait(300);
+        QCOMPARE(visiblePaneCount(), 3);
+        QCOMPARE(mock->openRoomViews().size(), 3);
+        QVERIFY(!visibleItem(QStringLiteral("paneSwitcherButton")));
+
+        QVariant sizesBefore = paneSizes();
+        m_window->resize(640, 360);
+        QTest::qWait(350);
+        QCOMPARE(visiblePaneCount(), 1);
+        QCOMPARE(m_app->panes()->focusedPaneId(), QStringLiteral("p1"));
+        QCOMPARE(mock->openRoomViews().size(), 1);
+        QVERIFY(mock->openRoomViews().contains(kGeneral));
+        QQuickItem *switcher = visibleItem(QStringLiteral("paneSwitcherButton"));
+        QVERIFY(switcher);
+        QCOMPARE(switcher->property("text").toString(),
+                 QStringLiteral("Pane 1 of 3"));
+        QAccessibleInterface *iface =
+            QAccessible::queryAccessibleInterface(switcher);
+        QVERIFY(iface);
+        QCOMPARE(iface->role(), QAccessible::Button);
+        QVERIFY(iface->text(QAccessible::Name).contains(
+            QStringLiteral("General")));
+
+        m_window->resize(1920, 800);
+        QTest::qWait(350);
+        QCOMPARE(visiblePaneCount(), 3);
+        QCOMPARE(mock->openRoomViews().size(), 3);
+        compareSizes(paneSizes(), sizesBefore);
+
+        QQmlExpression scale(qmlContext(m_root), nullptr,
+                             QStringLiteral("AppTheme.textScale = 1.5"));
+        QVERIFY(scale.evaluate().toBool());
+        m_app->localization()->setLanguage(QStringLiteral("ar"));
+        QTRY_VERIFY(m_app->localization()->rightToLeft());
+        m_window->resize(2400, 800);
+        QTest::qWait(400);
+        QCOMPARE(visiblePaneCount(), 3);
+        m_window->resize(640, 360);
+        QTest::qWait(400);
+        QCOMPARE(visiblePaneCount(), 1);
+        QCOMPARE(mock->openRoomViews().size(), 1);
+        switcher = visibleItem(QStringLiteral("paneSwitcherButton"));
+        QVERIFY(switcher);
+        QCOMPARE(switcher->property("text").toString(),
+                 QStringLiteral("Pane 1 of 3"));
+        compareSizes(paneSizes(), sizesBefore);
+        m_window->resize(2400, 800);
+        QTest::qWait(400);
+        QCOMPARE(visiblePaneCount(), 3);
+        compareSizes(paneSizes(), sizesBefore);
+    }
+
+    void threadPaneUsesTheMainPlacementEvenWhenThreadsAreSide()
+    {
+        QVERIFY(startMock());
+        auto *mock = this->mock();
+        QVERIFY(mock);
+        const QString root = firstThreadRoot(mock, kGeneral);
+        QVERIFY(!root.isEmpty());
+        m_app->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE(m_app->panes()->rowCount(), 1);
+        m_app->settings()->setThreadPlacement(1);
+        m_app->workspaces()->openInNewPane(kGeneral, root);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        ConversationPane *threadPane = nullptr;
+        for (ConversationPane *pane : m_app->panes()->panes()) {
+            if (pane->threadRootId() == root)
+                threadPane = pane;
+        }
+        QVERIFY(threadPane);
+        QTRY_COMPARE_WITH_TIMEOUT(threadPane->thread()->state(),
+                                  ThreadController::Ready, 3000);
+        QCOMPARE(m_app->settings()->threadPlacement(), 1);
+
+        QQuickItem *paneItem = timelineItem(threadPane->paneId());
+        QVERIFY(paneItem);
+        QTRY_VERIFY_WITH_TIMEOUT(paneItem->property("threadInMainView").toBool(),
+                                 3000);
+        QQuickItem *panel = findItem(paneItem, QStringLiteral("threadPanel"));
+        QVERIFY(panel);
+        QTRY_VERIFY_WITH_TIMEOUT(panel->isVisible(), 3000);
+        QVERIFY(panel->width() > paneItem->width() * 0.7);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !threadPane->readReceipts()->timelineVisible(), 3000);
+    }
+
+private:
+    MockMatrixClient *mock() const
+    {
+        return m_app ? m_app->findChild<MockMatrixClient *>() : nullptr;
+    }
+
+    bool buildScene()
+    {
+        m_engine = new QQmlEngine(this);
+        m_engine->rootContext()->setContextProperty(QStringLiteral("app"),
+                                                    m_app);
+        QQmlComponent component(m_engine);
+        component.setData(QByteArray(kScene),
+                          QUrl(QStringLiteral("workspaceintegration.qml")));
+        m_root = component.create();
+        if (!m_root) {
+            qWarning() << component.errorString();
+            return false;
+        }
+        component.setParent(m_root);
+        m_window = qobject_cast<QQuickWindow *>(m_root);
+        if (!m_window || !QTest::qWaitForWindowExposed(m_window))
+            return false;
+        QTest::qWait(150);
+        return true;
+    }
+
+    bool startMock(const QByteArray &workspace = {}, bool initialSyncDone = true,
+                   bool autoSignIn = true)
+    {
+        m_app = new AppController(AppController::MockBackend, false,
+                                  inMemoryKeyring());
+        m_app->setAnchorPersistenceForTest(true);
+        auto *client = mock();
+        if (!client)
+            return false;
+        client->setInitialSyncDoneForTest(initialSyncDone);
+        if (!workspace.isEmpty()) {
+            m_app->settings()->saveSession(QStringLiteral("https://mock.local"),
+                                           kMockUser,
+                                           QStringLiteral("MOCKDEV"),
+                                           QStringLiteral("test-token"));
+            if (!m_app->settings()->setWorkspacesJson(kMockUser, workspace))
+                return false;
+        }
+        return autoSignIn ? signInMock() : true;
+    }
+
+    bool signInMock()
+    {
+        QSignalSpy spy(m_app->auth(), &AuthManager::loginSucceeded);
+        m_app->auth()->login(QStringLiteral("https://mock.local"),
+                             QStringLiteral("alice"),
+                             QStringLiteral("unused"));
+        if (!spy.wait(5000))
+            return false;
+        if (!m_engine && !buildScene())
+            return false;
+        return true;
+    }
+
+    bool signInAccount(const QString &userId)
+    {
+        m_app->switchToAccount(userId);
+        return QTest::qWaitFor([this, userId] {
+            return !m_app->accountSwitching()
+                && m_app->auth()->currentUserId() == userId;
+        }, 5000);
+    }
+
+    static QQuickItem *findItem(QQuickItem *parent, const QString &name)
+    {
+        if (!parent)
+            return nullptr;
+        if (parent->objectName() == name)
+            return parent;
+        for (QQuickItem *child : parent->childItems()) {
+            if (QQuickItem *hit = findItem(child, name))
+                return hit;
+        }
+        return nullptr;
+    }
+
+    QQuickItem *visibleItem(const QString &name) const
+    {
+        return m_window ? findVisible(m_window->contentItem(), name) : nullptr;
+    }
+
+    static QQuickItem *findVisible(QQuickItem *parent, const QString &name)
+    {
+        if (!parent || !parent->isVisible())
+            return nullptr;
+        if (parent->objectName() == name)
+            return parent;
+        for (QQuickItem *child : parent->childItems()) {
+            if (QQuickItem *hit = findVisible(child, name))
+                return hit;
+        }
+        return nullptr;
+    }
+
+    static void collectPaneSlots(QQuickItem *parent, QList<QQuickItem *> &out)
+    {
+        if (!parent)
+            return;
+        if (parent->objectName().startsWith(QStringLiteral("paneSlot_")))
+            out.append(parent);
+        for (QQuickItem *child : parent->childItems())
+            collectPaneSlots(child, out);
+    }
+
+    int visiblePaneCount() const
+    {
+        QList<QQuickItem *> slots;
+        QQuickItem *row = m_window->contentItem();
+        collectPaneSlots(row, slots);
+        int count = 0;
+        for (QQuickItem *slot : slots) {
+            if (slot->isVisible() && slot->width() > 0)
+                ++count;
+        }
+        return count;
+    }
+
+    QQuickItem *timelineItem(const QString &paneId) const
+    {
+        QQuickItem *slot = findItem(m_window->contentItem(),
+                                    QStringLiteral("paneSlot_") + paneId);
+        return slot ? slot->property("timeline").value<QQuickItem *>() : nullptr;
+    }
+
+    QVariant paneSizes()
+    {
+        QVariant sizes;
+        QMetaObject::invokeMethod(findItem(m_window->contentItem(),
+                                           QStringLiteral("workspacePanes")),
+                                  "paneSizes", Q_RETURN_ARG(QVariant, sizes));
+        return sizes;
+    }
+
+    static void compareSizes(const QVariant &actual, const QVariant &expected)
+    {
+        const QList<QVariant> a = actual.toList();
+        const QList<QVariant> e = expected.toList();
+        QCOMPARE(a.size(), e.size());
+        for (int i = 0; i < a.size(); ++i)
+            QVERIFY(qAbs(a.at(i).toDouble() - e.at(i).toDouble()) < 0.001);
+    }
+
+    QTemporaryDir m_configHome;
+    QTemporaryDir m_dataHome;
+    AppController *m_app = nullptr;
+    QQmlEngine *m_engine = nullptr;
+    QObject *m_root = nullptr;
+    QQuickWindow *m_window = nullptr;
+};
+
+int main(int argc, char *argv[])
+{
+    QGuiApplication app(argc, argv);
+    WorkspaceIntegrationTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "WorkspaceIntegrationTest.moc"

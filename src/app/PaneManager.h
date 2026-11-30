@@ -4,6 +4,7 @@
 
 #include <QAbstractListModel>
 #include <QHash>
+#include <QSet>
 #include <QStringList>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -88,6 +89,7 @@ public:
     void setPaneTarget(const QString &paneId, const QString &room,
                        const QString &threadRoot);
     void setThreadPanel(const QString &paneId, const QString &root, bool open);
+    void refreshAvailability();
     Q_INVOKABLE void setRenderedPanes(const QStringList &paneIds);
     void setMainScreenShown(bool shown);
     void setPaneAtLatest(const QString &paneId, bool atLatest);
@@ -114,9 +116,12 @@ private:
         bool rendered = true;
         bool visible = false;
         bool atLatest = false;
+        bool threadFailed = false;
         QString threadRoot;
     };
 
+    void attachPane(ConversationPane *pane);
+    void evaluateAvailability(Entry &entry);
     void rebuildVisibility();
     void rebuildBackendViews();
     void syncThread(Entry &entry);
@@ -135,7 +140,9 @@ private:
     std::function<QString()> m_accountUserId;
     std::function<quint64()> m_accountGeneration;
     QString m_focusedId;
+    QSet<ConversationPane *> m_attached;
     QHash<QString, int> m_roomRefs;
     bool m_multiView = false;
     bool m_mainScreenShown = true;
+    bool m_refreshing = false;
 };

@@ -187,6 +187,7 @@ QString membershipName(RoomInfo::Membership membership)
     case RoomInfo::Invited: return QStringLiteral("invited");
     case RoomInfo::Knocked: return QStringLiteral("knocked");
     case RoomInfo::Left: return QStringLiteral("left");
+    case RoomInfo::Banned: return QStringLiteral("banned");
     case RoomInfo::Joined: return QStringLiteral("joined");
     }
     return QStringLiteral("joined");

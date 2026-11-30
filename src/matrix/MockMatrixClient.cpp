@@ -1351,6 +1351,7 @@ void MockMatrixClient::sendReadReceipt(const QString &roomId, const QString &eve
 {
     if (roomId.isEmpty() || eventId.isEmpty())
         return;
+    ++m_readReceiptsSent;
     // Answer like a homeserver that accepted it: later, through the event
     // loop, never inside the call. ReadReceiptCoordinator announces a receipt
     // (receiptSent: the Activity bell, notification withdrawal) only on this
@@ -1360,6 +1361,14 @@ void MockMatrixClient::sendReadReceipt(const QString &roomId, const QString &eve
         this,
         [this, roomId, eventId] { Q_EMIT readReceiptAccepted(roomId, eventId); },
         Qt::QueuedConnection);
+}
+
+void MockMatrixClient::setFullyReadMarker(const QString &roomId,
+                                          const QString &eventId)
+{
+    Q_UNUSED(roomId);
+    Q_UNUSED(eventId);
+    ++m_fullyReadMarkers;
 }
 
 void MockMatrixClient::sendImage(const QString &roomId, const QString &localPath)

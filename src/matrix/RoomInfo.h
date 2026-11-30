@@ -19,6 +19,7 @@ struct RoomInfo {
         Invited,
         Knocked,
         Left,
+        Banned,
     };
 
     QString id;

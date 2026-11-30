@@ -672,6 +672,43 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   `appearanceValue`, which mirrors into a shared global fallback) and clears
   on verification, so it can never silence a later unverified session
 
+### Workspaces and side-by-side panes
+
+- **Model.** An account has 1-12 named workspaces; a workspace is an ordered
+  row of 1-4 horizontal panes with relative sizes and one focused pane. A pane
+  targets a room or a room+thread root. No grid, nesting or cross-account
+  panes. One pane keeps today's single-room chrome exactly.
+- **Uniqueness and focus.** A target appears at most once per workspace; a
+  room pane's open thread panel counts as that thread. Opening a shown target
+  focuses its pane. `app.currentRoomId` and every `app.timeline`/`composer`/
+  `pagination` alias follow the focused pane, and a dialog or delayed send
+  captures its own pane and is refused after a retarget, close or account
+  switch.
+- **Visibility and reading.** Only visible, rendered panes of the active
+  workspace hold a backend view and model. Hidden panes send no receipts and
+  flush the leave-time fully-read marker. Visible unfocused panes follow the
+  normal window-active/near-bottom rule; notifications are suppressed only for
+  rooms visible at latest.
+- **Persistence.** One `accounts/<slug>/workspaces` QSettings value holds the
+  JSON record (v1) and is written debounced; invalid panes drop individually,
+  a newer or damaged file loads the default and is not overwritten until the
+  user edits. Workspaces belong to one account: switching flushes and closes
+  the outgoing panes before loading the incoming account's.
+- **Unavailable targets.** Decided after initial sync: Loading before. A room
+  the account has not joined (left, banned, invited, unknown) or a thread that
+  failed shows a placeholder with the reason, "Choose another conversation"
+  (quick switcher in replace-pane mode) and "Remove pane" when another pane
+  exists. Entries are never dropped automatically; rejoining recovers in place.
+- **Narrow windows.** Narrow when the pane area is below
+  `paneCount × AppTheme.scaled(360)`: only the focused pane is rendered, with
+  an accessible "Pane N of M" switcher in its header, while Ctrl+F6 /
+  Ctrl+Shift+F6 cycle. Widening restores the saved sizes and all panes; narrow
+  mode never writes sizes.
+- **Stays single (focused pane only).** Event context, the thread list, room
+  info/search panels, pinned messages, room upgrade, calls/RTC, sticker
+  activity, quick-switcher history and back/forward history.
+- **Live: NOT TESTED.**
+
 ### Timeline and media
 
 - **Pinned messages** (`m.room.pinned_events`). Lightning invents NO storage

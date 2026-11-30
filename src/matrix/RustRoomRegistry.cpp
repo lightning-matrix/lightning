@@ -108,7 +108,9 @@ RoomInfo roomInfoFromJson(const QJsonObject &obj, const RoomInfo &previous)
         QStringLiteral("joined"));
     room.membership = membership == QLatin1String("invited") ? RoomInfo::Invited
         : membership == QLatin1String("knocked") ? RoomInfo::Knocked
-        : membership == QLatin1String("left") ? RoomInfo::Left : RoomInfo::Joined;
+        : membership == QLatin1String("left") ? RoomInfo::Left
+        : membership == QLatin1String("banned") ? RoomInfo::Banned
+        : RoomInfo::Joined;
     return room;
 }
 

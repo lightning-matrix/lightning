@@ -2443,7 +2443,7 @@ true, ringSeconds, acceptOffered,
     primaryPane()->pagination()->setAnchorFileResolver([this](const QString &userId) {
         return matrix::app_data::scrollPositionsFile(accountRootFor(userId));
     });
-    primaryPane()->pagination()->setAnchorPersistence(m_backend == RustBackend);
+    primaryPane()->pagination()->setAnchorPersistence(anchorPersistenceEnabled());
     primaryPane()->pagination()->setContextOpener([this](const QString &eventId,
                                           qreal restoreOffset) {
         return m_eventContext->open(m_currentRoomId, eventId, restoreOffset);
@@ -3539,6 +3539,13 @@ WorkspaceController *AppController::workspaces() const
     return m_workspaces.get();
 }
 
+void AppController::setAnchorPersistenceForTest(bool on)
+{
+    m_anchorPersistenceForTest = on;
+    if (m_primaryAnchorStore)
+        m_primaryAnchorStore->setPersistence(anchorPersistenceEnabled());
+}
+
 ConversationPane *AppController::createExtraPane(const QString &paneId)
 {
     auto *pane = new ConversationPane(this);
@@ -3636,7 +3643,7 @@ void AppController::wireExtraPane(ConversationPane *pane)
     pagination->setAnchorStore(m_primaryAnchorStore.get());
     pagination->setClient(m_client.get());
     pagination->setTimelineModel(timeline);
-    pagination->setAnchorPersistence(m_backend == RustBackend);
+    pagination->setAnchorPersistence(anchorPersistenceEnabled());
     pagination->setAnchorFileResolver([this](const QString &userId) {
         return matrix::app_data::scrollPositionsFile(accountRootFor(userId));
     });
@@ -4884,7 +4891,7 @@ ConversationPane *AppController::createDetachedPaneForTest()
     pane->pagination()->setAnchorStore(m_primaryAnchorStore.get());
     pane->pagination()->setClient(m_client.get());
     pane->pagination()->setTimelineModel(timeline);
-    pane->pagination()->setAnchorPersistence(m_backend == RustBackend);
+    pane->pagination()->setAnchorPersistence(anchorPersistenceEnabled());
     pane->readReceipts()->setClient(m_client.get());
     pane->readReceipts()->setTimelineModel(timeline);
     pane->pinned()->setClient(m_client.get());
@@ -4914,7 +4921,8 @@ void AppController::onFocusedPaneChanged()
     applyFocusedPaneGlobals();
 #ifdef ENABLE_RUST_SDK_BACKEND
     if (m_backend == RustBackend && m_currentScreen == MainScreen && m_panes
-        && m_panes->visiblePaneCount() <= 1 && !m_currentRoomId.isEmpty()) {
+        && m_panes->visiblePaneCount() <= 1 && !m_currentRoomId.isEmpty()
+        && pane && pane->availability() == ConversationPane::Available) {
         if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get());
             rust && !rust->openRoomViews().contains(m_currentRoomId))
             rust->openRoomTimeline(m_currentRoomId);
