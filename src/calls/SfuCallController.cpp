@@ -2867,9 +2867,8 @@ void SfuCallController::onSfuParticipants(const QVariantList &updates)
                 it = m_publisherParticipants.erase(it);
         }
     }
-    const bool setChanged = mergeParticipants(updates);
-    if (setChanged)
-        reconcileBlockedMediaStreams();
+    mergeParticipants(updates);
+    reconcileBlockedMediaStreams();
     distributeKeyIfNeeded();
     syncMicMuteToSfu();
     applyVideoState();

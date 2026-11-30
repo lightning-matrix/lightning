@@ -1094,6 +1094,20 @@ private Q_SLOTS:
         QVERIFY(!call.mediaBlockedFor(kBlockedBob));
     }
 
+    void aStreamChangeWithoutAnIdentityChangeDropsTheOldBlock()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QVERIFY2(ingestMediaBlock(call, kBlockedAliceStream,
+                                  QStringLiteral("no_key")),
+                 "remote media-block ingestion is missing");
+        QVERIFY(deliverSfuParticipants(
+            call, { sfuParticipant(kBlockedAlice,
+                                   QStringLiteral("PA_ALICE_NEW"), {}) }));
+        QVERIFY(!call.remoteMediaBlocked());
+        QVERIFY(!call.mediaBlockedFor(kBlockedAlice));
+    }
+
     void aBlockedStreamThatLeavesTheCallStopsWarning()
     {
         BlockedMediaCall fixture;
