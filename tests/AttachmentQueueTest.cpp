@@ -440,16 +440,19 @@ QImage renderedUpright(QByteArray bytes)
 
 bool isRed(QRgb c) { return qRed(c) > 200 && qBlue(c) < 60; }
 
-// Replaces `path` with different bytes of the same length and mtime on a new
-// inode, which only a stable file identity can notice.
-bool replaceWithSameStatFile(const QTemporaryDir &dir, const QString &path)
+// Replaces `path` with `replacement` under the same length and mtime on a new
+// inode: only a stable file identity can notice.
+bool replaceWithSameStatFile(const QTemporaryDir &dir, const QString &path,
+                             const QByteArray &replacement)
 {
     const QFileInfo before(path);
+    if (replacement.size() != before.size())
+        return false;
     const QString other = dir.filePath(QStringLiteral("replacement.bin"));
     QFile out(other);
     if (!out.open(QIODevice::WriteOnly))
         return false;
-    out.write(QByteArray(int(before.size()), 'b'));
+    out.write(replacement);
     out.close();
     if (!out.open(QIODevice::ReadWrite))
         return false;
@@ -457,6 +460,20 @@ bool replaceWithSameStatFile(const QTemporaryDir &dir, const QString &path)
                                          QFileDevice::FileModificationTime);
     out.close();
     return stamped && QFile::remove(path) && QFile::rename(other, path);
+}
+
+// Two JPEGs that differ only in a comment segment, so their length matches and
+// both stay decodable.
+QByteArray jpegWithTaggedComment(int width, int height, int quality, char tag)
+{
+    QByteArray jpeg = gradientJpeg(width, height, quality);
+    const QByteArray payload(64, tag);
+    QByteArray segment("\xFF\xFE", 2);
+    segment.append(char((payload.size() + 2) >> 8));
+    segment.append(char((payload.size() + 2) & 0xFF));
+    segment += payload;
+    jpeg.insert(2, segment);
+    return jpeg;
 }
 
 QByteArray readAll(const QString &path)
@@ -3373,13 +3390,16 @@ private Q_SLOTS:
         composer.setClient(&client);
         composer.setRoomId(QStringLiteral("!room:example.org"));
         QTemporaryDir dir;
-        const QString path = writeFile(dir, QStringLiteral("photo.jpg"),
-                                       gradientJpeg(640, 480, 95));
+        const QByteArray first = jpegWithTaggedComment(640, 480, 95, 'a');
+        const QByteArray second = jpegWithTaggedComment(640, 480, 95, 'b');
+        QCOMPARE(first.size(), second.size());
+        QVERIFY(first != second);
+        const QString path = writeFile(dir, QStringLiteral("photo.jpg"), first);
         composer.addAttachment(QUrl::fromLocalFile(path));
         auto *queue = composer.attachments();
         const qint64 admittedSize = QFileInfo(path).size();
         const QDateTime admittedTime = QFileInfo(path).lastModified();
-        QVERIFY(replaceWithSameStatFile(dir, path));
+        QVERIFY(replaceWithSameStatFile(dir, path, second));
         QCOMPARE(QFileInfo(path).size(), admittedSize);
         QCOMPARE(QFileInfo(path).lastModified(), admittedTime);
 
@@ -3405,11 +3425,13 @@ private Q_SLOTS:
         composer.setClient(&client);
         composer.setRoomId(QStringLiteral("!room:example.org"));
         QTemporaryDir dir;
-        const QString path = writeFile(dir, QStringLiteral("photo.jpg"),
-                                       gradientJpeg(640, 480, 95));
+        const QByteArray first = jpegWithTaggedComment(640, 480, 95, 'a');
+        const QByteArray second = jpegWithTaggedComment(640, 480, 95, 'b');
+        QCOMPARE(first.size(), second.size());
+        const QString path = writeFile(dir, QStringLiteral("photo.jpg"), first);
         composer.addAttachment(QUrl::fromLocalFile(path));
         auto *queue = composer.attachments();
-        QVERIFY(replaceWithSameStatFile(dir, path));
+        QVERIFY(replaceWithSameStatFile(dir, path, second));
 
         composer.send();
         QCOMPARE(client.fileSends, 0);
