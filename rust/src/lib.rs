@@ -3505,6 +3505,31 @@ pub unsafe extern "C" fn mx_rust_probe_encrypted_send(
     })
 }
 
+/// The backend's verdict on a recovery attempt. Only a usable backup frees the
+/// account's exhausted attempt records.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum BackupRecoveryOutcome {
+    UsableBackup,
+    NoUsableBackup,
+    Failed,
+}
+
+/// A usable backup frees every exhausted room but fetches only the open one;
+/// every other outcome leaves the counters alone and downloads nothing.
+async fn apply_backup_recovery_outcome(
+    timelines: &Arc<timeline::TimelineRegistry>,
+    client: &Client,
+    outcome: BackupRecoveryOutcome,
+) {
+    if outcome != BackupRecoveryOutcome::UsableBackup {
+        return;
+    }
+    timelines.reset_backup_attempts();
+    if let Some(room_id) = timelines.active_room_id() {
+        timelines.download_backup_keys_for_room(client, &room_id).await;
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_recover_from_backup(
     ptr: *mut c_void,
@@ -3536,16 +3561,16 @@ pub unsafe extern "C" fn mx_rust_recover_from_backup(
                 Ok(_) => {
                     let backup_usable = encryption.backups().are_enabled().await;
                     let identity_held = own_session_cross_signed(&client).await;
-                    if backup_usable {
-                        for room_id in timelines.open_room_ids() {
-                            timelines.clear_backup_attempt(&room_id);
-                            timelines
-                                .download_backup_keys_for_room(
-                                    &client, &room_id,
-                                )
-                                .await;
-                        }
-                    }
+                    apply_backup_recovery_outcome(
+                        &timelines,
+                        &client,
+                        if backup_usable {
+                            BackupRecoveryOutcome::UsableBackup
+                        } else {
+                            BackupRecoveryOutcome::NoUsableBackup
+                        },
+                    )
+                    .await;
                     enqueue(
                         &events,
                         json!({
@@ -3559,6 +3584,10 @@ pub unsafe extern "C" fn mx_rust_recover_from_backup(
                 Err(err) => {
                     let category = recovery::classify_recover_error(&err);
                     let session_verified = own_session_cross_signed(&client).await;
+                    apply_backup_recovery_outcome(
+                        &timelines, &client, BackupRecoveryOutcome::Failed,
+                    )
+                    .await;
                     enqueue(
                         &events,
                         json!({
@@ -22344,7 +22373,10 @@ mod warm_room_expiry_tests {
 
 #[cfg(test)]
 mod utd_recovery_tests {
-    use super::encryption_settings;
+    use super::{
+        apply_backup_recovery_outcome, encryption_settings, BackupRecoveryOutcome,
+    };
+    use crate::timeline::{BackupOutcome, TimelineRegistry};
     use matrix_sdk::encryption::BackupDownloadStrategy;
     use matrix_sdk::ruma::api::client::keys::get_keys;
     use matrix_sdk::ruma::api::client::sync::sync_events::v5;
@@ -22358,6 +22390,7 @@ mod utd_recovery_tests {
     use matrix_sdk_base::crypto::types::requests::AnyOutgoingRequest;
     use matrix_sdk_base::crypto::{LocalTrust, OlmMachine};
     use matrix_sdk_base::RequestedRequiredStates;
+    use matrix_sdk_ui::timeline::{Timeline, TimelineBuilder, TimelineFocus};
     use serde_json::json;
     use std::collections::BTreeMap;
     use std::sync::{Arc, Mutex};
@@ -22578,6 +22611,85 @@ mod utd_recovery_tests {
             backup.enable_backup_v1(public).await.expect("backup enabled");
         }
         assert!(client.encryption().backups().are_enabled().await);
+    }
+
+    async fn client_with_explicit_backup_downloads(
+        server: &MatrixMockServer,
+    ) -> Client {
+        let mut settings = encryption_settings();
+        settings.backup_download_strategy = BackupDownloadStrategy::Manual;
+        let client = server
+            .client_builder()
+            .on_builder(|builder| builder.with_encryption_settings(settings))
+            .build()
+            .await;
+        client.encryption().wait_for_e2ee_initialization_tasks().await;
+        client
+    }
+
+    fn undecryptable_event_with_session(session_id: &str) -> serde_json::Value {
+        let mut event = undecryptable_event();
+        event["event_id"] =
+            json!(format!("$utd-{session_id}:morpheus.localhost"));
+        event["content"]["session_id"] = json!(session_id);
+        event
+    }
+
+    async fn timeline_with_utd_sessions(
+        client: &Client,
+        sessions: &[&str],
+    ) -> Arc<Timeline> {
+        let room = room_id!("!DovneieKSTkdHKpIXy:morpheus.localhost");
+        client.event_cache().subscribe().expect("event cache");
+        let mut response = v5::Response::new("pos-utd".to_owned());
+        let mut entry = v5::response::Room::default();
+        entry.required_state = vec![Raw::from_json_string(
+            json!({
+                "type": "m.room.encryption", "state_key": "",
+                "event_id": "$encryption", "origin_server_ts": 1698579035000u64,
+                "sender": "@example2:morpheus.localhost",
+                "content": { "algorithm": "m.megolm.v1.aes-sha2" }
+            })
+            .to_string(),
+        )
+        .unwrap()];
+        entry.timeline = sessions
+            .iter()
+            .map(|session| {
+                Raw::from_json_string(
+                    undecryptable_event_with_session(session).to_string(),
+                )
+                .unwrap()
+            })
+            .collect();
+        response.rooms.insert(room.to_owned(), entry);
+        client
+            .process_sliding_sync_test_helper(
+                &response, &RequestedRequiredStates::default(),
+            )
+            .await
+            .expect("sync processed");
+        let room = client.get_room(room).expect("room known");
+        let timeline = Arc::new(
+            TimelineBuilder::new(&room)
+                .with_focus(TimelineFocus::Live { hide_threaded_events: true })
+                .build()
+                .await
+                .expect("timeline"),
+        );
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let ids =
+                crate::timeline::utd_session_ids_for_test(&timeline).await;
+            if sessions.iter().all(|session| ids.iter().any(|id| id == session)) {
+                return timeline;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the timeline never exposed the UTD sessions: {ids:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
     }
 
     async fn add_own_device(client: &Client, trusted: bool) {
@@ -22992,6 +23104,328 @@ mod utd_recovery_tests {
             bridge.sync_notify.take_utd(gap_room(), event_id!("$stale-utd")),
             None,
             "a stale gap response left a pending row for the next lifecycle"
+        );
+    }
+
+    fn exhaust_backup_budget(registry: &TimelineRegistry, epoch: u64, key: &str) {
+        let mut at = Instant::now();
+        assert!(
+            registry.mark_backup_attempt_in(epoch, key, at),
+            "fixture: the first try for {key} must be allowed"
+        );
+        loop {
+            registry.record_backup_outcome_in(epoch, key, BackupOutcome::Definitive);
+            at += Duration::from_secs(3600);
+            if !registry.mark_backup_attempt_in(epoch, key, at) {
+                return;
+            }
+        }
+    }
+
+    async fn key_fetches_ending(server: &MatrixMockServer, suffix: &str) -> usize {
+        server
+            .server()
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .filter(|request| {
+                let path = request.url.path();
+                request.method.as_str() == "GET"
+                    && path.contains("/room_keys/keys/")
+                    && path.ends_with(suffix)
+            })
+            .count()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_usable_recovery_frees_every_exhausted_room_but_fetches_only_the_open_one() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as_built(&server).await;
+        enable_backup(&client).await;
+
+        let events: crate::EventQueueRef =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let registry = std::sync::Arc::new(TimelineRegistry::new(events));
+        let active = "!active:aaa.localhost";
+        let other = "!other:bbb.localhost";
+        registry.set_active_room_for_test(active);
+        let epoch = registry.backup_epoch();
+        exhaust_backup_budget(&registry, epoch, active);
+        exhaust_backup_budget(&registry, epoch, other);
+        let far_future = Instant::now() + Duration::from_secs(86_400);
+        assert!(
+            !registry.mark_backup_attempt_in(epoch, other, far_future),
+            "fixture: both rooms start exhausted"
+        );
+
+        apply_backup_recovery_outcome(
+            &registry, &client, BackupRecoveryOutcome::UsableBackup,
+        )
+        .await;
+
+        assert_eq!(
+            key_fetches_ending(&server, "aaa.localhost").await, 2,
+            "the open room gets one whole-room request plus its one bounded retry"
+        );
+        assert_eq!(
+            key_fetches_ending(&server, "bbb.localhost").await, 0,
+            "recovering must not download every exhausted room"
+        );
+
+        registry.download_backup_keys_for_room(&client, other).await;
+        assert_eq!(
+            key_fetches_ending(&server, "bbb.localhost").await, 2,
+            "an exhausted room retries when it is next opened"
+        );
+        assert_eq!(
+            key_fetches_ending(&server, "aaa.localhost").await, 2,
+            "the room opened during recovery is not fetched again"
+        );
+    }
+
+    #[test]
+    fn an_old_pass_cannot_poison_a_room_in_the_new_recovery_epoch() {
+        let events: crate::EventQueueRef =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let registry = TimelineRegistry::new(events);
+        let active = "!active:aaa.localhost";
+        let other = "!other:bbb.localhost";
+        let old_epoch = registry.backup_epoch();
+        exhaust_backup_budget(&registry, old_epoch, active);
+        exhaust_backup_budget(&registry, old_epoch, other);
+
+        registry.reset_backup_attempts();
+        let new_epoch = registry.backup_epoch();
+        let later = Instant::now() + Duration::from_secs(86_400);
+
+        let stale = format!("{other}\u{1f}OLDPASS");
+        assert!(
+            !registry.mark_backup_attempt_in(old_epoch, &stale, Instant::now()),
+            "a pre-reset pass must not start new work in the new epoch"
+        );
+        registry.record_backup_outcome_in(
+            old_epoch, other, BackupOutcome::PermanentRefusal,
+        );
+        registry.record_backup_outcome_in(
+            old_epoch, &stale, BackupOutcome::PermanentRefusal,
+        );
+        assert!(
+            registry.mark_backup_attempt_in(new_epoch, other, later),
+            "a pre-reset pass must not leave the other room exhausted"
+        );
+
+        let fresh = format!("{active}\u{1f}NEW");
+        assert!(registry.mark_backup_attempt_in(new_epoch, &fresh, Instant::now()));
+        registry.clear_backup_attempt_in(old_epoch, active);
+        registry.record_backup_outcome_in(
+            new_epoch, &fresh, BackupOutcome::PermanentRefusal,
+        );
+        assert!(
+            !registry.mark_backup_attempt_in(new_epoch, &fresh, later),
+            "a pre-reset pass cleared a mark recorded in the new epoch"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_failed_or_keyless_recovery_keeps_every_counter_and_downloads_nothing() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as_built(&server).await;
+        enable_backup(&client).await;
+
+        let events: crate::EventQueueRef =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let registry = std::sync::Arc::new(TimelineRegistry::new(events));
+        let active = "!active:aaa.localhost";
+        let other = "!other:bbb.localhost";
+        registry.set_active_room_for_test(active);
+        let epoch = registry.backup_epoch();
+        exhaust_backup_budget(&registry, epoch, active);
+        exhaust_backup_budget(&registry, epoch, other);
+        let later = Instant::now() + Duration::from_secs(86_400);
+
+        for outcome in [
+            BackupRecoveryOutcome::Failed,
+            BackupRecoveryOutcome::NoUsableBackup,
+        ] {
+            apply_backup_recovery_outcome(&registry, &client, outcome).await;
+            let current = registry.backup_epoch();
+            assert!(
+                !registry.mark_backup_attempt_in(current, active, later),
+                "{outcome:?}: the open room's exhausted budget must survive"
+            );
+            assert!(
+                !registry.mark_backup_attempt_in(current, other, later),
+                "{outcome:?}: another room's exhausted budget must survive"
+            );
+            assert_eq!(
+                key_fetches_ending(&server, "aaa.localhost").await, 0,
+                "{outcome:?}: an unusable recovery must not download the open room"
+            );
+            assert_eq!(
+                key_fetches_ending(&server, "bbb.localhost").await, 0,
+                "{outcome:?}: an unusable recovery must not download other rooms"
+            );
+        }
+    }
+
+    const STALE_SESSION_A: &str =
+        "OLDPASSSESSIONAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const STALE_SESSION_B: &str =
+        "OLDPASSSESSIONBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+
+    #[test]
+    fn a_manual_retry_admitted_before_a_reset_fetches_nothing_in_the_new_epoch() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let room = "!DovneieKSTkdHKpIXy:morpheus.localhost";
+        let (server, client, timeline) = runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = client_with_explicit_backup_downloads(&server).await;
+            let timeline = timeline_with_utd_sessions(
+                &client, &[STALE_SESSION_A, STALE_SESSION_B],
+            )
+            .await;
+            enable_backup(&client).await;
+            (server, client, timeline)
+        });
+        let events: crate::EventQueueRef =
+            Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let registry = Arc::new(TimelineRegistry::new(events));
+        registry.set_active_timeline_for_test(room, timeline);
+        runtime.block_on(async {
+            registry
+                .retry_visible_decryption(
+                    &runtime, client.clone(), room.to_owned(),
+                )
+                .expect("live timeline");
+            apply_backup_recovery_outcome(
+                &registry, &client, BackupRecoveryOutcome::UsableBackup,
+            )
+            .await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert_eq!(
+                key_fetches_ending(&server, STALE_SESSION_A).await, 0,
+                "a retry admitted before the reset must not fetch in the new epoch"
+            );
+            assert_eq!(
+                key_fetches_ending(&server, STALE_SESSION_B).await, 0,
+                "a retry admitted before the reset must not fetch in the new epoch"
+            );
+
+            registry
+                .retry_visible_decryption(
+                    &runtime, client.clone(), room.to_owned(),
+                )
+                .expect("live timeline");
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while key_fetches_ending(&server, STALE_SESSION_A).await == 0
+                || key_fetches_ending(&server, STALE_SESSION_B).await == 0
+            {
+                assert!(
+                    Instant::now() < deadline,
+                    "a current retry must download each session"
+                );
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            assert_eq!(
+                key_fetches_ending(&server, STALE_SESSION_A).await, 1,
+                "a current retry fetches each session once"
+            );
+            assert_eq!(
+                key_fetches_ending(&server, STALE_SESSION_B).await, 1,
+                "a current retry fetches each session once"
+            );
+        });
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_automatic_pass_in_its_grace_cannot_fetch_after_a_recovery_reset() {
+        let server = MatrixMockServer::new().await;
+        let client = client_with_explicit_backup_downloads(&server).await;
+        let timeline =
+            timeline_with_utd_sessions(&client, &[STALE_SESSION_A]).await;
+        enable_backup(&client).await;
+        let events: crate::EventQueueRef =
+            Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let registry = Arc::new(TimelineRegistry::new(events));
+        let room = "!DovneieKSTkdHKpIXy:morpheus.localhost";
+        registry.set_active_room_for_test("!active:aaa.localhost");
+        let key = format!("{room}\u{1f}{STALE_SESSION_A}");
+        crate::timeline::recover_keys_for_utds_for_test(
+            &registry, &client, room, &timeline,
+            vec![STALE_SESSION_A.to_owned()],
+        );
+        let deadline = Instant::now() + Duration::from_millis(1_500);
+        while !registry.backup_attempt_recorded(&key) {
+            assert!(
+                Instant::now() < deadline,
+                "fixture: the automatic pass never entered its grace period"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        apply_backup_recovery_outcome(
+            &registry, &client, BackupRecoveryOutcome::UsableBackup,
+        )
+        .await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
+        assert_eq!(
+            key_fetches_ending(&server, STALE_SESSION_A).await, 0,
+            "a pass in its grace period must not fetch after the reset"
+        );
+        assert!(
+            registry.mark_backup_attempt_in(
+                registry.backup_epoch(), &key, Instant::now(),
+            ),
+            "the superseded pass must not mark the new epoch"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_whole_room_pass_in_backoff_does_not_retry_after_a_reset() {
+        let server = MatrixMockServer::new().await;
+        let client = client_with_explicit_backup_downloads(&server).await;
+        enable_backup(&client).await;
+        let events: crate::EventQueueRef =
+            Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let registry = Arc::new(TimelineRegistry::new(events));
+        registry.set_active_room_for_test("!active:aaa.localhost");
+        let old = "!stale:bbb.localhost";
+        let pass = {
+            let registry = Arc::clone(&registry);
+            let client = client.clone();
+            let old = old.to_owned();
+            tokio::spawn(async move {
+                registry.download_backup_keys_for_room(&client, &old).await;
+            })
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while key_fetches_ending(&server, "bbb.localhost").await == 0 {
+            assert!(
+                Instant::now() < deadline,
+                "the first whole-room request never arrived"
+            );
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+
+        apply_backup_recovery_outcome(
+            &registry, &client, BackupRecoveryOutcome::UsableBackup,
+        )
+        .await;
+        pass.await.expect("pass task");
+        assert_eq!(
+            key_fetches_ending(&server, "bbb.localhost").await, 1,
+            "the old room must not retry in the new epoch"
+        );
+
+        registry.download_backup_keys_for_room(&client, old).await;
+        assert_eq!(
+            key_fetches_ending(&server, "bbb.localhost").await, 3,
+            "an explicit open gets a fresh pass and its one bounded retry"
         );
     }
 }
