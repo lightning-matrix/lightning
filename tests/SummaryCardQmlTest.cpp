@@ -35,14 +35,14 @@ namespace {
 
 constexpr int kTimeoutMs = 5000;
 
-QQuickItem *itemByName(QQuickItem *root, const QString &name)
+QObject *objectByName(QObject *root, const QString &name)
 {
     if (!root)
         return nullptr;
     if (root->objectName() == name)
         return root;
-    for (QQuickItem *child : root->childItems()) {
-        if (QQuickItem *hit = itemByName(child, name))
+    for (QObject *child : root->children()) {
+        if (QObject *hit = objectByName(child, name))
             return hit;
     }
     return nullptr;
@@ -50,7 +50,7 @@ QQuickItem *itemByName(QQuickItem *root, const QString &name)
 
 QQuickItem *itemByName(QObject *root, const QString &name)
 {
-    return itemByName(qobject_cast<QQuickItem *>(root), name);
+    return qobject_cast<QQuickItem *>(objectByName(root, name));
 }
 
 QList<QQuickItem *> buttonsUnder(QQuickItem *root)
@@ -344,7 +344,7 @@ Item {
         return view;
     }
 
-    QQuickItem *openMessageMenu()
+    QObject *openMessageMenu()
     {
         QQuickItem *body = itemByName(m_root, QStringLiteral("messageBody"));
         if (!body)
@@ -353,9 +353,9 @@ Item {
                           body->mapToScene(
                               QPointF(body->width() / 2, body->height() / 2))
                               .toPoint());
-        QQuickItem *menu = nullptr;
+        QObject *menu = nullptr;
         QTest::qWaitFor([&] {
-            menu = itemByName(m_root, QStringLiteral("messageContextMenu"));
+            menu = objectByName(m_root, QStringLiteral("messageContextMenu"));
             return menu && menu->property("opened").toBool();
         }, kTimeoutMs);
         return menu;
@@ -397,11 +397,11 @@ private Q_SLOTS:
         QVERIFY(view);
         view->setParent(m_root);
         m_root->setProperty("timelineView", QVariant::fromValue(view));
-        QQuickItem *menu = openMessageMenu();
+        QObject *menu = openMessageMenu();
         QVERIFY(menu);
         for (const char *name : { "summarizeSelectionMenuItem",
                                   "summarizeFromHereMenuItem" }) {
-            QQuickItem *item = itemByName(menu, QString::fromLatin1(name));
+            QObject *item = objectByName(menu, QString::fromLatin1(name));
             QVERIFY2(item, name);
             QVERIFY2(!item->property("visible").toBool(), name);
         }
@@ -436,12 +436,12 @@ private Q_SLOTS:
         QVERIFY(view);
         view->setParent(m_root);
         m_root->setProperty("timelineView", QVariant::fromValue(view));
-        QQuickItem *menu = openMessageMenu();
+        QObject *menu = openMessageMenu();
         QVERIFY(menu);
-        QQuickItem *selection =
-            itemByName(menu, QStringLiteral("summarizeSelectionMenuItem"));
-        QQuickItem *fromHere =
-            itemByName(menu, QStringLiteral("summarizeFromHereMenuItem"));
+        QObject *selection =
+            objectByName(menu, QStringLiteral("summarizeSelectionMenuItem"));
+        QObject *fromHere =
+            objectByName(menu, QStringLiteral("summarizeFromHereMenuItem"));
         QVERIFY(selection);
         QVERIFY(fromHere);
         QVERIFY(!selection->property("visible").toBool());
@@ -749,8 +749,8 @@ private Q_SLOTS:
         QTRY_COMPARE(m_controller->thread()->state(),
                      ThreadController::Ready);
         QVERIFY(loadComponent("ThreadPanel", 460, 720));
-        QQuickItem *item =
-            itemByName(m_root, QStringLiteral("summarizeThreadMenuItem"));
+        QObject *item =
+            objectByName(m_root, QStringLiteral("summarizeThreadMenuItem"));
         QVERIFY(item);
         QTRY_VERIFY(item->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(item, "triggered"));
