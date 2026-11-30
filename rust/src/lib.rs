@@ -22358,7 +22358,7 @@ mod utd_recovery_tests {
         Raw::from_json_string(event.to_string()).unwrap()
     }
 
-    fn gap_bridge(client: &Client) -> super::RustClient {
+    fn gap_bridge(client: &Client) -> std::mem::ManuallyDrop<super::RustClient> {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let dir = std::env::temp_dir().join(format!(
@@ -22369,7 +22369,8 @@ mod utd_recovery_tests {
         std::fs::create_dir_all(&dir).expect("temp dir");
         let bridge = super::RustClient::new(dir).expect("bridge");
         *bridge.client.lock().expect("client slot") = Some(client.clone());
-        bridge
+        // Its drop block_on()s, which a test runtime forbids.
+        std::mem::ManuallyDrop::new(bridge)
     }
 
     fn emitted(events: &crate::EventQueueRef, kind: &str) -> Vec<serde_json::Value> {
