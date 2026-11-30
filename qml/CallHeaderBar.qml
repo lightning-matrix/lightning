@@ -61,6 +61,8 @@ Rectangle {
         var room = app.roomList.findRoom(app.calls.activeRoomId);
         return room && room.name ? room.name : "";
     }
+    readonly property real otherRoomLabelWidth:
+        Math.max(80, Math.min(280, root.width - 180))
 
     readonly property bool micMuted: groupLive ? app.groupCall.microphoneMuted
                                                : app.calls.microphoneMuted
@@ -169,15 +171,26 @@ Rectangle {
             Text {
                 id: formatLabel
                 objectName: "callBarFormatLabel"
-                visible: !root.narrow
+                visible: !root.narrow || root.otherRoomBar
                 text: root.formatText
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                Layout.preferredWidth: root.otherRoomBar
+                                        ? root.otherRoomLabelWidth : -1
+                Layout.maximumWidth: root.otherRoomBar
+                                     ? root.otherRoomLabelWidth
+                                     : Number.POSITIVE_INFINITY
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
                 HoverHandler { id: formatHover }
-                ToolTip.text: root.otherRoomBar ? root.otherRoomLabel
-                                                : root.formatTooltip
-                ToolTip.visible: formatHover.hovered
-                ToolTip.delay: 500
+                PlainToolTip {
+                    objectName: "callBarFormatTooltip"
+                    parent: formatLabel
+                    text: root.otherRoomBar ? root.otherRoomLabel
+                                            : root.formatTooltip
+                    visible: formatHover.hovered
+                    delay: 500
+                }
             }
         }
 

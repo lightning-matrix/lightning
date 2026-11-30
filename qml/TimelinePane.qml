@@ -1135,9 +1135,22 @@ Rectangle {
         }
     }
 
-    RowLayout {
+    ColumnLayout {
         anchors.fill: parent
         spacing: 0
+
+        CallHeaderBar {
+            id: otherRoomCallHeaderBar
+            objectName: "otherRoomCallHeaderBar"
+            placement: "otherRoom"
+            compact: true
+            Layout.fillWidth: true
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
 
     ColumnLayout {
         id: roomColumn
@@ -1806,14 +1819,6 @@ Rectangle {
             objectName: "timelineCallHeaderBar"
             Layout.fillWidth: true
             onParticipantsRequested: root.infoOpen = !root.infoOpen
-        }
-
-        CallHeaderBar {
-            id: otherRoomCallHeaderBar
-            objectName: "otherRoomCallHeaderBar"
-            placement: "otherRoom"
-            compact: true
-            Layout.fillWidth: true
         }
 
         Loader {
@@ -7460,6 +7465,7 @@ Rectangle {
             }
         }
     }
+    }
 
     readonly property bool voiceDockShown: app.voicePlayback.active
         && app.settings.voicePlayerDocked && roomColumn.visible
@@ -7527,19 +7533,22 @@ Rectangle {
         avoid: voiceCardProxy
     }
     readonly property rect chatSafeArea: {
-        if (!roomColumn.visible)
-            return Qt.rect(0, AppTheme.headerBandHeight, root.width,
-                           Math.max(0, root.height
-                                       - AppTheme.headerBandHeight - 96))
-        var top = roomColumn.y + roomHeaderBand.height + 1
+        if (!roomColumn.visible) {
+            var top = AppTheme.headerBandHeight
+                      + (otherRoomCallHeaderBar.visible
+                         ? otherRoomCallHeaderBar.height : 0)
+            return Qt.rect(0, top, root.width,
+                           Math.max(0, root.height - top - 96))
+        }
+        var rowTop = otherRoomCallHeaderBar.height
+        var top = rowTop + roomColumn.y + roomHeaderBand.height + 1
             + (timelineCallHeaderBar.visible
                ? timelineCallHeaderBar.height : 0)
-            + (otherRoomCallHeaderBar.visible
-               ? otherRoomCallHeaderBar.height : 0)
             + (legacyCallVideoHost.visible ? legacyCallVideoHost.height : 0)
             + (callStageHost.visible ? callStageHost.height : 0)
             + (voiceDock.visible ? voiceDock.height : 0)
-        var bottom = roomColumn.y + timelineArea.y + timelineArea.height
+        var bottom = rowTop + roomColumn.y + timelineArea.y
+                     + timelineArea.height
         if (saveResult.text.length > 0)
             bottom -= saveResult.implicitHeight + AppTheme.spacing8
         if (jumpToLatestButton.visible)
