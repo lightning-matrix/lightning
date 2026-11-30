@@ -259,6 +259,9 @@ impl SyncNotify {
             return GapResolution::Deferred;
         }
         if gap.replacement_owner.take(room_id, event_id).is_some() {
+            // Claim it now: a fetch replaying during the observer's cache read
+            // must not publish a second row.
+            gap.delivered.remember(room_id, event_id, true);
             return GapResolution::Owner;
         }
         GapResolution::NotGap
