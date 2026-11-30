@@ -571,11 +571,15 @@ void MessageSearchController::resumeIndexAllIfPending()
 
 void MessageSearchController::setIndexAllHold(unsigned reason, bool held)
 {
-    const unsigned next = held ? (m_indexAllHold | reason)
-                               : (m_indexAllHold & ~reason);
-    if (next == m_indexAllHold)
+    setIndexAllHolds(held ? (m_indexAllHold | reason)
+                          : (m_indexAllHold & ~reason));
+}
+
+void MessageSearchController::setIndexAllHolds(unsigned bits)
+{
+    if (bits == m_indexAllHold)
         return;
-    m_indexAllHold = next;
+    m_indexAllHold = bits;
     if (m_client)
         m_client->setIndexAllHold(m_indexAllHold);
 }

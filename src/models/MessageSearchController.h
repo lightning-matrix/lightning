@@ -194,6 +194,7 @@ public:
     Q_INVOKABLE void refreshIndexAllStatus();
     void resumeIndexAllIfPending();
     void setIndexAllHold(unsigned reason, bool held);
+    void setIndexAllHolds(unsigned bits);
     unsigned indexAllHold() const { return m_indexAllHold; }
     /// Arm the one-time offer: only after a sign-in the user just made here
     /// (never a restored session), only when this account has never answered

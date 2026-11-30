@@ -580,6 +580,9 @@ public:
     bool clearSearchIndex() override;
     quint64 clearStoredMedia() override;
     int mediaClears = 0;
+    // When set, the clear returns its op id but leaves the completion to the test.
+    bool deferMediaClear = false;
+    quint64 mediaClearOp = 0;
     quint64 clearEventCache() override;
     quint64 requestHomeserverInfo() override;
     quint64 requestAccountDataListing(const QString &roomId) override;
@@ -595,11 +598,16 @@ public:
     quint64 pauseIndexAll() override;
     quint64 cancelIndexAll() override;
     quint64 requestIndexAllStatus() override;
-    void setIndexAllHold(unsigned bits) override { indexAllHold = bits; }
+    void setIndexAllHold(unsigned bits) override
+    {
+        indexAllHold = bits;
+        ++indexAllHoldCalls;
+    }
     QList<bool> indexAllStarts;
     int indexAllPauses = 0;
     int indexAllCancels = 0;
     unsigned indexAllHold = 0;
+    int indexAllHoldCalls = 0;
     /// A run the mock considers interrupted and resumable.
     bool mockIndexAllPending = false;
     static constexpr int kMockMinQueryChars = 3;

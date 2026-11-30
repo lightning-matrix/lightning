@@ -547,6 +547,8 @@ set(APP_SOURCES
     src/app/AppController.h
     src/app/NotificationNotices.h
     src/app/AppController.cpp
+    src/app/ResourcePolicy.h
+    src/app/ResourcePolicy.cpp
     src/app/RoomHistory.h
     src/app/RoomHistory.cpp
     src/app/MouseNavigationFilter.h
@@ -827,6 +829,8 @@ set(APP_SOURCES
     src/models/EmojiCatalog.cpp
     src/models/AttachmentQueueModel.h
     src/models/AttachmentQueueModel.cpp
+    src/media/AttachmentArtifact.h
+    src/media/AttachmentArtifact.cpp
     src/models/UserSearchModel.h
     src/models/UserSearchModel.cpp
     src/models/RoomDirectorySearchModel.h
@@ -971,6 +975,8 @@ set(APP_SOURCES
     src/backdrop/ChatBackdropController.cpp
     src/media/StagedImageStore.h
     src/media/StagedImageStore.cpp
+    src/media/AttachmentArtifact.h
+    src/media/AttachmentArtifact.cpp
     src/media/StagedImageProvider.h
     src/media/StagedImageProvider.cpp
     src/media/ImageCropper.h
@@ -2518,6 +2524,20 @@ if(BUILD_TESTING)
     target_link_libraries(allocator-policy-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME allocator-policy COMMAND allocator-policy-test)
 
+    # Admission limits for optional work: idle defaults track MediaBridge's
+    # ceilings, call/interaction lower only deferrable work, holds overlap.
+    qt_add_executable(resource-policy-test
+        tests/ResourcePolicyTest.cpp
+        src/app/ResourcePolicy.h
+        src/app/ResourcePolicy.cpp
+    )
+    target_include_directories(resource-policy-test PRIVATE src)
+    target_link_libraries(resource-policy-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME resource-policy COMMAND resource-policy-test)
+    set_tests_properties(resource-policy PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     qt_add_executable(log-color-test
         tests/LogColorTest.cpp
     )
@@ -3817,6 +3837,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The queue owns send-side video poster extraction; the suite installs
@@ -3863,6 +3885,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The queue owns send-side video poster extraction; the suite installs
@@ -3876,6 +3900,20 @@ if(BUILD_TESTING)
     target_link_libraries(attachment-order-test PRIVATE
         Qt6::Core Qt6::Gui Qt6::Multimedia Qt6::Test)
     add_test(NAME attachment-order COMMAND attachment-order-test)
+
+    # Immutable attachment artifacts: bounded worker copies, cancellation,
+    # revision lifetimes and per-account lookup.
+    qt_add_executable(attachment-artifact-test
+        tests/AttachmentArtifactTest.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(attachment-artifact-test PRIVATE src)
+    target_link_libraries(attachment-artifact-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME attachment-artifact COMMAND attachment-artifact-test)
+    set_tests_properties(attachment-artifact PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Poster extraction runs on its own thread: the first QVideoSink in a
     # process costs ~1 s of Qt Multimedia initialisation. This suite does
@@ -4570,6 +4608,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         src/media/VideoPosterExtractor.h
@@ -5477,6 +5517,8 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The poster hook keeps this suite free of a real media backend.
@@ -5536,6 +5578,8 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/ImageSendPrep.h
         src/media/ImageSendPrep.cpp
         src/media/ImageMetadata.h
