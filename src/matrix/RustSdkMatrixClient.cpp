@@ -13808,12 +13808,46 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             const QJsonObject d = v.toObject();
             devices.append(QVariantMap{
                 {QStringLiteral("deviceId"), d.value(QStringLiteral("device_id")).toString()},
-                {QStringLiteral("name"), d.value(QStringLiteral("name")).toString()}});
+                {QStringLiteral("name"), d.value(QStringLiteral("name")).toString()},
+                {QStringLiteral("known"), d.value(QStringLiteral("known")).toBool(false)},
+                {QStringLiteral("isCurrent"),
+                 d.value(QStringLiteral("is_current")).toBool(false)},
+                {QStringLiteral("verified"),
+                 d.value(QStringLiteral("verified")).toBool(false)},
+                {QStringLiteral("crossSigned"),
+                 d.value(QStringLiteral("cross_signed")).toBool(false)},
+                {QStringLiteral("verifiedWithCrossSigning"),
+                 d.value(QStringLiteral("verified_with_cross_signing")).toBool(false)}});
+        }
+        const QJsonObject identityJson =
+            event.value(QStringLiteral("identity")).toObject();
+        const bool identityKnown =
+            identityJson.value(QStringLiteral("known")).toBool(false);
+        QVariantMap identity{{QStringLiteral("known"), identityKnown}};
+        // A missing identity stays unknown: the trust keys exist only when
+        // the SDK actually returned one.
+        if (identityKnown) {
+            identity.insert(QStringLiteral("verified"),
+                            identityJson.value(QStringLiteral("verified")).toBool(false));
+            identity.insert(
+                QStringLiteral("previouslyVerified"),
+                identityJson.value(QStringLiteral("previously_verified")).toBool(false));
+            identity.insert(
+                QStringLiteral("verificationViolation"),
+                identityJson.value(QStringLiteral("verification_violation"))
+                    .toBool(false));
         }
         Q_EMIT userClientsListed(
             opId(), QVariantMap{
                 {QStringLiteral("ok"), event.value(QStringLiteral("ok")).toBool()},
                 {QStringLiteral("userId"), event.value(QStringLiteral("user_id")).toString()},
+                {QStringLiteral("accountUserId"),
+                 event.value(QStringLiteral("account_user_id")).toString()},
+                {QStringLiteral("isOwnUser"),
+                 event.value(QStringLiteral("is_own_user")).toBool(false)},
+                {QStringLiteral("identityQuery"),
+                 event.value(QStringLiteral("identity_query")).toString()},
+                {QStringLiteral("identity"), identity},
                 {QStringLiteral("devices"), devices}});
         return true;
     }

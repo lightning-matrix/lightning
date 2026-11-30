@@ -431,7 +431,13 @@ void AboutController::onUserClients(quint64 opId, const QVariantMap &result)
         userId, QVariantMap{
             {QStringLiteral("state"), result.value(QStringLiteral("ok")).toBool()
                  ? QStringLiteral("ready") : QStringLiteral("failed")},
-            {QStringLiteral("devices"), result.value(QStringLiteral("devices"))}});
+            {QStringLiteral("devices"), result.value(QStringLiteral("devices"))},
+            {QStringLiteral("identity"), result.value(QStringLiteral("identity"))},
+            {QStringLiteral("isOwnUser"), result.value(QStringLiteral("isOwnUser"))},
+            {QStringLiteral("accountUserId"),
+             result.value(QStringLiteral("accountUserId"))},
+            {QStringLiteral("identityQuery"),
+             result.value(QStringLiteral("identityQuery"))}});
     ++m_clientsRevision;
     Q_EMIT userClientsChanged();
 }

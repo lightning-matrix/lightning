@@ -48,6 +48,19 @@ public:
     bool clearSearchIndex() override { return false; }
 };
 
+/// Answers user-clients requests only when the test emits the result.
+class QuietUserClientsClient final : public MockMatrixClient
+{
+    Q_OBJECT
+public:
+    quint64 requestUserClients(const QString &userId) override
+    {
+        asked.append(userId);
+        return 777;
+    }
+    QStringList asked;
+};
+
 QString readSource(const QString &relative)
 {
     QFile file(QStringLiteral(REPO_ROOT "/") + relative);
@@ -191,6 +204,50 @@ private Q_SLOTS:
         QCOMPARE(about.userClients(user).value(QStringLiteral("devices")).toList().size(), 2);
         about.requestUserClients(user);
         QCOMPARE(client.userClientRequests.size(), 2);
+    }
+
+    void userClientIdentityFactsAreKeptForTheProfile()
+    {
+        QuietUserClientsClient client;
+        AboutController about;
+        about.setClient(&client);
+        const QString user = QStringLiteral("@friend:mock.local");
+        about.requestUserClients(user);
+        QCOMPARE(client.asked.size(), 1);
+        QCOMPARE(client.asked.at(0), user);
+        QCOMPARE(about.userClients(user).value(QStringLiteral("state")).toString(),
+                 QStringLiteral("loading"));
+
+        Q_EMIT client.userClientsListed(
+            777, QVariantMap{
+                     { QStringLiteral("ok"), true },
+                     { QStringLiteral("userId"), user },
+                     { QStringLiteral("accountUserId"), QStringLiteral("@me:mock.local") },
+                     { QStringLiteral("isOwnUser"), false },
+                     { QStringLiteral("identityQuery"), QStringLiteral("ready") },
+                     { QStringLiteral("identity"), QVariantMap{
+                           { QStringLiteral("known"), true },
+                           { QStringLiteral("verified"), true },
+                           { QStringLiteral("previouslyVerified"), false },
+                           { QStringLiteral("verificationViolation"), false },
+                       } },
+                     { QStringLiteral("devices"), QVariantList{} },
+                 });
+
+        const QVariantMap row = about.userClients(user);
+        QCOMPARE(row.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("ready"));
+        QCOMPARE(row.value(QStringLiteral("accountUserId")).toString(),
+                 QStringLiteral("@me:mock.local"));
+        QCOMPARE(row.value(QStringLiteral("isOwnUser")).toBool(), false);
+        QVERIFY2(row.contains(QStringLiteral("identity")),
+                 "the profile trust section reads this");
+        const QVariantMap identity =
+            row.value(QStringLiteral("identity")).toMap();
+        QCOMPARE(identity.value(QStringLiteral("known")).toBool(), true);
+        QCOMPARE(identity.value(QStringLiteral("verified")).toBool(), true);
+        QCOMPARE(identity.value(QStringLiteral("verificationViolation")).toBool(),
+                 false);
     }
 
     void aFailedHomeserverAnswerSaysWhy()
