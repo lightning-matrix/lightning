@@ -452,8 +452,10 @@ void SfuCallController::setMediaEngine(SfuMediaEngine *engine)
     });
     connect(m_engine, &SfuMediaEngine::remoteMediaBlocked, this,
             [this](const QString &streamId, const QString &reason,
-                   quint64 generation, const QString &trackId) {
-                applyRemoteMediaBlock(streamId, trackId, reason, generation);
+                   quint64 generation, const QString &trackId,
+                   quint64 probeId) {
+                applyRemoteMediaBlock(streamId, trackId, reason, generation,
+                                      probeId);
             });
     connect(m_engine, &SfuMediaEngine::remotePlaybackFailed, this,
             &SfuCallController::onRemotePlaybackFailed);
@@ -1820,6 +1822,7 @@ bool SfuCallController::join(const QString &roomId, bool withVideo)
         Q_EMIT remoteMediaBlockedChanged();
     }
     m_retiredMediaStreams.clear();
+    m_streamOwners.clear();
     if (m_microphoneSilent) {
         m_microphoneSilent = false;
         Q_EMIT microphoneSilentChanged();
@@ -2545,6 +2548,7 @@ void SfuCallController::suspendSfuSession()
         Q_EMIT participantsChanged();
     }
     m_retiredMediaStreams.clear();
+    m_streamOwners.clear();
     resetMicrophoneLevel();
 }
 
@@ -2989,6 +2993,7 @@ bool SfuCallController::mergeParticipants(const QVariantList &updates)
             merged.append(it.value());
     }
     m_participants = merged;
+    noteParticipantStreamOwners();
     noteParticipantIdentities();
     rebuildModels();
     Q_EMIT participantsChanged();
@@ -3655,15 +3660,18 @@ QString SfuCallController::unsupportedVideoCodec(const QString &trackKey) const
 void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
                                               const QString &trackId,
                                               const QString &reason,
-                                              quint64 generation)
+                                              quint64 generation,
+                                              quint64 probeId)
 {
     if (!sfuSessionLive() || streamId.isEmpty()
         || !mediaBlockGenerationIsCurrent(generation)
         || m_retiredMediaStreams.contains(streamId)) {
         return;
     }
-    const QString key = trackId.isEmpty()
-        ? streamId : streamId + QChar(0x1f) + trackId;
+    const QString key = probeId != 0
+        ? QStringLiteral("%1:%2").arg(generation).arg(probeId)
+        : trackId.isEmpty() ? streamId
+                            : streamId + QChar(0x1f) + trackId;
     bool stateChanged = false;
     if (reason.isEmpty()) {
         stateChanged = m_blockedMediaTracks.remove(key) > 0;
@@ -3702,6 +3710,25 @@ bool SfuCallController::mediaBlockGenerationIsCurrent(
 #else
     return generation == m_mediaBlockGenerationForTest;
 #endif
+}
+
+void SfuCallController::noteParticipantStreamOwners()
+{
+    QHash<QString, QString> current;
+    for (const QVariant &row : std::as_const(m_participants)) {
+        const QVariantMap participant = row.toMap();
+        const QString sid = participant.value(QStringLiteral("sid")).toString();
+        const QString identity =
+            participant.value(QStringLiteral("identity")).toString();
+        if (!sid.isEmpty() && !identity.isEmpty())
+            current.insert(sid, identity);
+    }
+    for (auto it = m_streamOwners.cbegin(); it != m_streamOwners.cend();
+         ++it) {
+        if (current.value(it.key()) != it.value())
+            m_retiredMediaStreams.insert(it.key());
+    }
+    m_streamOwners = current;
 }
 
 void SfuCallController::reconcileBlockedMediaStreams()
@@ -4670,6 +4697,7 @@ void SfuCallController::teardown(State finalState, const QString &error)
         Q_EMIT remoteMediaBlockedChanged();
     }
     m_retiredMediaStreams.clear();
+    m_streamOwners.clear();
     if (m_microphoneSilent) {
         m_microphoneSilent = false;
         Q_EMIT microphoneSilentChanged();
@@ -6330,9 +6358,9 @@ void SfuCallController::ingestParticipantsForTest(const QVariantList &updates)
 
 void SfuCallController::ingestRemoteMediaBlockedForTest(
     const QString &streamId, const QString &reason, quint64 generation,
-    const QString &trackId)
+    const QString &trackId, quint64 probeId)
 {
-    applyRemoteMediaBlock(streamId, trackId, reason, generation);
+    applyRemoteMediaBlock(streamId, trackId, reason, generation, probeId);
 }
 
 void SfuCallController::setMediaBlockGenerationForTest(quint64 generation)

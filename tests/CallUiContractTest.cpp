@@ -5166,6 +5166,13 @@ Item {
         identity: "PA_clean"
         displayName: "Clean"
     }
+    CallParticipantTile {
+        objectName: "trustTile"
+        y: 120; width: 160; height: 100
+        identity: "PA_trust"
+        displayName: "Untrusted"
+        mediaBlockReason: "device_trust_refused"
+    }
 }
 )"), QUrl(QStringLiteral("qrc:/callmediablocktest.qml")));
         QVERIFY2(component.errors().isEmpty(),
@@ -5192,6 +5199,16 @@ Item {
         QVERIFY2(clean->findChild<QQuickItem *>(
                      QStringLiteral("callTileMediaBlocked")) == nullptr,
                  "a peer whose media is fine showed a media warning");
+        auto *trust = outer->findChild<QQuickItem *>(
+            QStringLiteral("trustTile"));
+        QVERIFY(trust);
+        auto *trustBadge = trust->findChild<QQuickItem *>(
+            QStringLiteral("callTileMediaBlocked"));
+        QVERIFY2(trustBadge != nullptr,
+                 "the trust-refusal reason never reached the tile");
+        QVERIFY2(trustBadge->property("tooltip").toString().contains(
+                     QStringLiteral("isn't trusted")),
+                 qPrintable(trustBadge->property("tooltip").toString()));
     }
 
     void aLateBackupCodecClearsTheNoticeAtTheSameParticipantCount()

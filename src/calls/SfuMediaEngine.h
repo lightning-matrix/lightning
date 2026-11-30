@@ -730,7 +730,8 @@ Q_SIGNALS:
     void remotePlaybackFailed(bool failed);
 
     void remoteMediaBlocked(const QString &streamId, const QString &reason,
-                            quint64 generation, const QString &trackId);
+                            quint64 generation, const QString &trackId,
+                            quint64 probeId);
 
     void localAudioSilent(bool silent, double peakDb);
     void localAudioLevel(double peakDb);
@@ -919,6 +920,7 @@ private:
     int m_echoEngageAttempts = 0;
     std::atomic<bool> m_autoGain{true};
     std::atomic<quint64> m_generation{0};
+    std::atomic<quint64> m_nextProbeId{0};
     std::atomic<bool> m_outputMuted{false};
     bool m_microphoneMuted = false;
     bool m_waitingForPinnedMic = false;

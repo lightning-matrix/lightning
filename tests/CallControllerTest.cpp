@@ -868,12 +868,14 @@ struct BlockedMediaCall {
 bool ingestMediaBlock(SfuCallController &call, const QString &streamId,
                       const QString &reason,
                       quint64 generation = BlockedMediaCall::kGeneration,
-                      const QString &trackId = QString())
+                      const QString &trackId = QString(),
+                      quint64 probeId = 0)
 {
     return QMetaObject::invokeMethod(
         &call, "ingestRemoteMediaBlockedForTest", Qt::DirectConnection,
         Q_ARG(QString, streamId), Q_ARG(QString, reason),
-        Q_ARG(quint64, generation), Q_ARG(QString, trackId));
+        Q_ARG(quint64, generation), Q_ARG(QString, trackId),
+        Q_ARG(quint64, probeId));
 }
 
 bool setMediaBlockGeneration(SfuCallController &call, quint64 generation)
@@ -1115,6 +1117,34 @@ private Q_SLOTS:
                                    QStringLiteral("PA_ALICE_NEW"), {}) }));
         QVERIFY(!call.remoteMediaBlocked());
         QVERIFY(!call.mediaBlockedFor(kBlockedAlice));
+    }
+
+    void aRemapBeforeTheFirstBlockRetiresTheOldInstance()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QVariantMap gone = sfuParticipant(kBlockedAlice, QString(), {});
+        gone.insert(QStringLiteral("state"), QStringLiteral("disconnected"));
+        QVERIFY(deliverSfuParticipants(
+            call, { gone, sfuParticipant(kBlockedAlice,
+                                         QStringLiteral("PA_ALICE_NEW"), {}) }));
+        QVERIFY(ingestMediaBlock(call, kBlockedAliceStream,
+                                 QStringLiteral("no_key"),
+                                 BlockedMediaCall::kGeneration,
+                                 QStringLiteral("mid-audio"), 1));
+        QVERIFY(!call.remoteMediaBlocked());
+        QVERIFY(!call.mediaBlockedFor(kBlockedAlice));
+        QVERIFY(ingestMediaBlock(call, QStringLiteral("PA_ALICE_NEW"),
+                                 QStringLiteral("no_key"),
+                                 BlockedMediaCall::kGeneration,
+                                 QStringLiteral("mid-audio"), 2));
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("missing_key"));
+        QVERIFY(ingestMediaBlock(call, kBlockedAliceStream, QString(),
+                                 BlockedMediaCall::kGeneration,
+                                 QStringLiteral("mid-audio"), 1));
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("missing_key"));
     }
 
     void aBlockedStreamThatLeavesTheCallStopsWarning()
