@@ -2200,10 +2200,14 @@ Item {
         settle(10);
         auto *roomColumn = pane->findChild<QQuickItem *>(
             QStringLiteral("roomColumn"));
+        auto *infoPanel = pane->findChild<QQuickItem *>(
+            QStringLiteral("roomInfoPanel"));
         auto *bar = pane->findChild<QQuickItem *>(
             QStringLiteral("otherRoomCallHeaderBar"));
-        QVERIFY(roomColumn != nullptr && bar != nullptr);
+        QVERIFY(roomColumn != nullptr && infoPanel != nullptr
+                && bar != nullptr);
         QCOMPARE(roomColumn->property("visible").toBool(), false);
+        QVERIFY(infoPanel->isVisible());
 
         // The mock backend cannot place a legacy call; previewMode is the
         // component's existing visibility override.
@@ -2224,8 +2228,8 @@ Item {
         QVERIFY(hangUp->isVisible());
         const QPointF barBottom =
             bar->mapToItem(pane, QPointF(0, bar->height()));
-        const QPointF columnTop = roomColumn->mapToItem(pane, QPointF(0, 0));
-        QVERIFY2(columnTop.y() + 0.5 >= barBottom.y(),
+        const QPointF infoTop = infoPanel->mapToItem(pane, QPointF(0, 0));
+        QVERIFY2(infoTop.y() + 0.5 >= barBottom.y(),
                  "the full-width side pane starts above the hosted call bar");
         back->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(back->hasActiveFocus());
