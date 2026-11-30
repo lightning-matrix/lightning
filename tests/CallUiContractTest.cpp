@@ -141,6 +141,151 @@ private:
     VolumeGroupCall *m_call = nullptr;
 };
 
+class OtherRoomCall : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(int state READ stateInt NOTIFY changed)
+    Q_PROPERTY(QString activeRoomId READ activeRoomId NOTIFY changed)
+    Q_PROPERTY(bool microphoneMuted READ microphoneMuted NOTIFY changed)
+    Q_PROPERTY(bool deafened READ deafened NOTIFY changed)
+    Q_PROPERTY(bool muteControlAvailable READ muteControlAvailable CONSTANT)
+    Q_PROPERTY(bool videoSupported READ videoSupported CONSTANT)
+    Q_PROPERTY(bool videoCall READ videoCall NOTIFY changed)
+    Q_PROPERTY(bool cameraOn READ cameraOn NOTIFY changed)
+public:
+    using QObject::QObject;
+
+    int stateInt() const { return static_cast<int>(m_state); }
+    void setState(CallController::State state)
+    {
+        if (m_state == state)
+            return;
+        m_state = state;
+        Q_EMIT changed();
+    }
+    QString activeRoomId() const { return m_roomId; }
+    void setActiveRoomId(const QString &roomId)
+    {
+        if (m_roomId == roomId)
+            return;
+        m_roomId = roomId;
+        Q_EMIT changed();
+    }
+    bool microphoneMuted() const { return false; }
+    bool deafened() const { return false; }
+    bool muteControlAvailable() const { return true; }
+    bool videoSupported() const { return false; }
+    bool videoCall() const { return false; }
+    bool cameraOn() const { return false; }
+
+    Q_INVOKABLE void toggleMicrophoneMuted() { ++micToggles; }
+    Q_INVOKABLE void toggleDeafened() { ++deafenToggles; }
+    Q_INVOKABLE void toggleCamera() { ++cameraToggles; }
+    Q_INVOKABLE void hangup() { ++hangups; }
+
+    int hangups = 0;
+    int micToggles = 0;
+    int deafenToggles = 0;
+    int cameraToggles = 0;
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    CallController::State m_state = CallController::State::Idle;
+    QString m_roomId;
+};
+
+class OtherRoomGroupCall : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool active READ active CONSTANT)
+    Q_PROPERTY(QString roomId READ roomId CONSTANT)
+public:
+    using QObject::QObject;
+    bool active() const { return false; }
+    QString roomId() const { return {}; }
+};
+
+class OtherRoomDevices : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool preferredMicrophoneMissing READ missing CONSTANT)
+    Q_PROPERTY(bool preferredMicrophoneUnusable READ unusable CONSTANT)
+public:
+    using QObject::QObject;
+    bool missing() const { return false; }
+    bool unusable() const { return false; }
+};
+
+class OtherRoomList : public QObject
+{
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    Q_INVOKABLE QVariantMap findRoom(const QString &roomId) const
+    {
+        if (!m_names.contains(roomId))
+            return {};
+        return { { QStringLiteral("name"), m_names.value(roomId) } };
+    }
+    void setName(const QString &roomId, const QString &name)
+    {
+        m_names.insert(roomId, name);
+    }
+private:
+    QHash<QString, QString> m_names;
+};
+
+class OtherRoomApp : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QObject *calls READ calls CONSTANT)
+    Q_PROPERTY(QObject *groupCall READ groupCall CONSTANT)
+    Q_PROPERTY(QObject *callDevices READ callDevices CONSTANT)
+    Q_PROPERTY(QObject *roomList READ roomList CONSTANT)
+    Q_PROPERTY(QString currentRoomId READ currentRoomId NOTIFY changed)
+public:
+    explicit OtherRoomApp(QObject *parent = nullptr)
+        : QObject(parent), m_calls(new OtherRoomCall(this)),
+          m_groupCall(new OtherRoomGroupCall(this)),
+          m_devices(new OtherRoomDevices(this)),
+          m_roomList(new OtherRoomList(this))
+    {
+    }
+
+    QObject *calls() const { return m_calls; }
+    QObject *groupCall() const { return m_groupCall; }
+    QObject *callDevices() const { return m_devices; }
+    QObject *roomList() const { return m_roomList; }
+    OtherRoomCall *call() const { return m_calls; }
+    OtherRoomList *rooms() const { return m_roomList; }
+    QString currentRoomId() const { return m_currentRoomId; }
+    void setCurrentRoomId(const QString &roomId)
+    {
+        if (m_currentRoomId == roomId)
+            return;
+        m_currentRoomId = roomId;
+        Q_EMIT changed();
+    }
+    Q_INVOKABLE void openRoom(const QString &roomId)
+    {
+        openedRooms.append(roomId);
+    }
+
+    QStringList openedRooms;
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    OtherRoomCall *m_calls = nullptr;
+    OtherRoomGroupCall *m_groupCall = nullptr;
+    OtherRoomDevices *m_devices = nullptr;
+    OtherRoomList *m_roomList = nullptr;
+    QString m_currentRoomId;
+};
+
 class StubMediaBackend : public CallMediaBackend
 {
 public:
@@ -1904,6 +2049,83 @@ Item {
 
         QCOMPARE(root->property("callRoomId").toString(),
                  QStringLiteral("!general:mock.local"));
+    }
+
+    void otherRoomCallBarReturnsToTheLiveCallOnly()
+    {
+        OtherRoomApp fake;
+        fake.setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        fake.rooms()->setName(QStringLiteral("!devices:mock.local"),
+                              QStringLiteral("Devices"));
+        fake.call()->setActiveRoomId(QStringLiteral("!devices:mock.local"));
+        fake.call()->setState(CallController::State::Active);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &fake);
+        QQmlComponent component(&engine);
+        component.loadFromModule(QStringLiteral("MatrixClient"),
+                                 QStringLiteral("CallHeaderBar"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> holder(component.create());
+        auto *bar = qobject_cast<QQuickItem *>(holder.get());
+        QVERIFY(bar != nullptr);
+
+        QQuickWindow window;
+        window.resize(700, 120);
+        bar->setParentItem(window.contentItem());
+        bar->setWidth(700);
+        bar->setProperty("placement", "otherRoom");
+        bar->setProperty("compact", true);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        settle(6);
+
+        QCOMPARE(bar->property("visible").toBool(), true);
+        QVERIFY(bar->implicitHeight() > 0);
+        QCOMPARE(bar->property("otherRoomLabel").toString(),
+                 QStringLiteral("Devices"));
+
+        auto *back = bar->findChild<QQuickItem *>(
+            QStringLiteral("callBarReturnButton"));
+        auto *hangUp = bar->findChild<QQuickItem *>(
+            QStringLiteral("callBarHangUpButton"));
+        QVERIFY(back != nullptr && hangUp != nullptr);
+        QVERIFY(back->isVisible());
+        QVERIFY(hangUp->isVisible());
+
+        clickCentre(&window, back);
+        QCOMPARE(fake.openedRooms.size(), 1);
+        QCOMPARE(fake.openedRooms.first(),
+                 fake.call()->activeRoomId());
+        clickCentre(&window, back);
+        QCOMPARE(fake.openedRooms.size(), 2);
+
+        clickCentre(&window, hangUp);
+        QCOMPARE(fake.call()->hangups, 1);
+        clickCentre(&window, hangUp);
+        QCOMPARE(fake.call()->hangups, 2);
+
+        fake.setCurrentRoomId(QStringLiteral("!devices:mock.local"));
+        settle(6);
+        QCOMPARE(bar->property("visible").toBool(), false);
+        QCOMPARE(bar->property("height").toDouble(), 0.0);
+
+        fake.setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        fake.call()->setState(CallController::State::Idle);
+        fake.call()->setActiveRoomId(QString());
+        settle(6);
+        QCOMPARE(bar->property("visible").toBool(), false);
+        QCOMPARE(bar->property("height").toDouble(), 0.0);
+
+        fake.call()->setState(CallController::State::Connecting);
+        fake.call()->setActiveRoomId(QStringLiteral("!devices:mock.local"));
+        settle(6);
+        QCOMPARE(bar->property("visible").toBool(), true);
+        fake.call()->setActiveRoomId(QStringLiteral("!other:mock.local"));
+        settle(6);
+        clickCentre(&window, back);
+        QCOMPARE(fake.openedRooms.size(), 3);
+        QCOMPARE(fake.openedRooms.last(), QStringLiteral("!other:mock.local"));
     }
 
     void promptInstantiatesAndReactsToARealRing()

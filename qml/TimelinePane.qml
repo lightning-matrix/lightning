@@ -402,7 +402,8 @@ Rectangle {
                        Math.max(64, root.height * 0.6))
             : Math.min(220, Math.max(64, root.height * 0.45))
         var ceiling = Math.max(floor, root.height * 0.75)
-        var reserve = roomHeaderBand.height + timelineCallHeaderBar.height + 9
+        var reserve = roomHeaderBand.height + timelineCallHeaderBar.height
+                      + otherRoomCallHeaderBar.height + 9
                       + (messageComposer.visible ? messageComposer.height : 0)
                       + 64
         var room = Math.max(64, root.height - reserve)
@@ -1805,6 +1806,14 @@ Rectangle {
             objectName: "timelineCallHeaderBar"
             Layout.fillWidth: true
             onParticipantsRequested: root.infoOpen = !root.infoOpen
+        }
+
+        CallHeaderBar {
+            id: otherRoomCallHeaderBar
+            objectName: "otherRoomCallHeaderBar"
+            placement: "otherRoom"
+            compact: true
+            Layout.fillWidth: true
         }
 
         Loader {
@@ -7525,6 +7534,8 @@ Rectangle {
         var top = roomColumn.y + roomHeaderBand.height + 1
             + (timelineCallHeaderBar.visible
                ? timelineCallHeaderBar.height : 0)
+            + (otherRoomCallHeaderBar.visible
+               ? otherRoomCallHeaderBar.height : 0)
             + (legacyCallVideoHost.visible ? legacyCallVideoHost.height : 0)
             + (callStageHost.visible ? callStageHost.height : 0)
             + (voiceDock.visible ? voiceDock.height : 0)
