@@ -333,7 +333,9 @@ async fn a_limited_sync_reports_a_gap_only_when_it_may_hide_unread_events() {
     let server = MatrixMockServer::new().await;
     let client = plain_room(&server).await;
     let events: Queue = Arc::new(Mutex::new(VecDeque::new()));
-    let watch = spawn_unread_gap_watch(&client, &events);
+    let notify = Arc::new(syncnotify::SyncNotify::default());
+    let timelines = Arc::new(timeline::TimelineRegistry::new(Arc::clone(&events)));
+    let watch = spawn_unread_gap_watch(&client, &events, &notify, &timelines);
     let gaps = || -> Vec<String> {
         events
             .lock()
@@ -377,7 +379,8 @@ async fn a_forged_mention_edit_inside_the_gap_is_not_fetched_as_evidence() {
 
     let events: Queue = Arc::new(Mutex::new(VecDeque::new()));
     let room = client.get_room(room()).unwrap();
-    enqueue_unread_gap_events(&room, 0, &events, || true).await;
+    let notify = syncnotify::SyncNotify::default();
+    enqueue_unread_gap_events(&room, 0, &events, &notify, || true).await;
     let rows: Vec<serde_json::Value> =
         events.lock().unwrap().iter().map(|raw| serde_json::from_str(raw).unwrap()).collect();
     assert!(!rows.iter().any(|row| row.to_string().contains("FORGED")), "{rows:?}");
@@ -431,7 +434,8 @@ async fn dropped_room_updates_sweep_the_rooms_that_hold_unread_events() {
         updates.send(matrix_sdk::sync::RoomUpdates::default()).unwrap();
     }
     let events: Queue = Arc::new(Mutex::new(VecDeque::new()));
-    let watch = spawn_unread_gap_watch_on(&client, &events, receiver);
+    let notify = Arc::new(syncnotify::SyncNotify::default());
+    let watch = spawn_unread_gap_watch_on(&client, &events, receiver, notify, || true);
     let rows = || -> Vec<serde_json::Value> {
         events.lock().unwrap().iter().map(|raw| serde_json::from_str(raw).unwrap()).collect()
     };

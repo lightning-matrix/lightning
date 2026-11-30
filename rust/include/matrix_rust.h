@@ -577,6 +577,12 @@ void mx_rust_timeline_set_show_hidden_events(int on);
  * the inline thread style shows the room with every thread reply visible. */
 char *mx_rust_set_unthreaded_receipts(void *client, int on);
 char *mx_rust_timeline_close(void *client);
+/* Multi-view timelines (up to 4 room views). view_open adds one view without
+ * disturbing the others; view_close closes that room's view, its thread views,
+ * and the context/thread list if they belong to it. Both keep the existing
+ * timeline_open/close semantics. "error: view_limit" when the cap is reached. */
+char *mx_rust_timeline_view_open(void *client, const char *room_id);
+char *mx_rust_timeline_view_close(void *client, const char *room_id);
 char *mx_rust_timeline_paginate_back(void *client,
                                      const char *room_id,
                                      unsigned short count);
@@ -620,6 +626,14 @@ char *mx_rust_thread_open(void *client,
                           const char *room_id,
                           const char *root_event_id);
 char *mx_rust_thread_close(void *client);
+/* Multi-view thread timelines (up to 4). view_open adds one view without
+ * disturbing the others; view_close closes it. "error: view_limit" at cap. */
+char *mx_rust_thread_view_open(void *client,
+                               const char *room_id,
+                               const char *root_event_id);
+char *mx_rust_thread_view_close(void *client,
+                                const char *room_id,
+                                const char *root_event_id);
 char *mx_rust_thread_paginate_back(void *client,
                                    const char *room_id,
                                    const char *root_event_id,
