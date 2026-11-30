@@ -23010,7 +23010,8 @@ mod utd_recovery_tests {
         assert_eq!(
             fetched_rows(&bridge).len(),
             1,
-            "a decrypted replay duplicated the fetched row"
+            "a decrypted replay duplicated the fetched row: {:?}",
+            fetched_rows(&bridge)
         );
         assert_eq!(
             fetched_rows(&bridge)[0]["event"]["undecryptable"],
