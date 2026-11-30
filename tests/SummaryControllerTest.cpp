@@ -471,7 +471,7 @@ void SummaryControllerTest::dismissDropsLateResult()
 void SummaryControllerTest::noReadOrSendSideEffects()
 {
     Fixture f;
-    const int sends = f.client.roomTextSends;
+    const int sends = f.client.property("roomTextSends").toInt();
     const int receipts = f.client.receipts;
     const int roomReads = f.client.roomReads;
     const int threadReads = f.client.markThreadReadCallsForTest();
@@ -484,7 +484,7 @@ void SummaryControllerTest::noReadOrSendSideEffects()
     f.controller.regenerate();
     f.deliver(QStringLiteral("- Again [m1]\n"));
 
-    QCOMPARE(f.client.roomTextSends, sends);
+    QCOMPARE(f.client.property("roomTextSends").toInt(), sends);
     QCOMPARE(f.client.receipts, receipts);
     QCOMPARE(f.client.roomReads, roomReads);
     QCOMPARE(f.client.markThreadReadCallsForTest(), threadReads);
