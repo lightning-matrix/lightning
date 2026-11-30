@@ -6952,6 +6952,9 @@ Item {
                                                  AppTheme.scaled(180))
                                     clip: true
                                     spacing: AppTheme.spacingXS
+                                    ScrollBar.vertical:
+                                        AppScrollBar { policy: ScrollBar.AsNeeded }
+                                    SmoothWheelArea {}
                                     model: app.mediaVisibility.hiddenKeys
                                     delegate: RowLayout {
                                         required property string modelData
