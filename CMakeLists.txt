@@ -457,6 +457,10 @@ include(cmake/ThirdPartyRnnoise.cmake)
 # Vendored DeepFilterNet (third_party/deepfilternet): option, cargo feature
 # arguments, C++ wrapper. Must precede the Rust block and the noise block.
 include(cmake/ThirdPartyDeepFilterNet.cmake)
+
+# Experimental local AI: runtime protocol/SDK, the mock runtime and the
+# lightning_add_ai_runtime() helper feature cards use.
+include(cmake/LightningAiRuntimes.cmake)
 if(LIGHTNING_TEST_LOOPBACK_FOCI)
     list(APPEND LIGHTNING_CARGO_FEATURE_ARGS --features test-loopback-foci)
 endif()
@@ -1180,6 +1184,24 @@ if(HAVE_LIGHTNING_WEBRTC)
         src/calls/ShareAudioSources.cpp
         # Microphone noise suppression; see LIGHTNING_NOISE_SOURCES above.
         ${LIGHTNING_NOISE_SOURCES})
+endif()
+
+if(LIGHTNING_ENABLE_LOCAL_AI)
+    list(APPEND APP_SOURCES
+        src/ai/AiTypes.h
+        src/ai/AiTypes.cpp
+        src/ai/AiLog.h
+        src/ai/runtime/AiFrame.h
+        src/ai/runtime/AiFrame.cpp
+        src/ai/AiRuntimeClient.h
+        src/ai/AiRuntimeClient.cpp
+        src/ai/AiEngineRegistry.h
+        src/ai/AiEngineRegistry.cpp
+        src/ai/AiJobManager.h
+        src/ai/AiJobManager.cpp
+        src/ai/AiResultStore.h
+        src/ai/AiResultStore.cpp
+    )
 endif()
 
 set(APP_LIB_SOURCES ${APP_SOURCES})
@@ -1959,6 +1981,50 @@ if(BUILD_TESTING)
     # to nothing; they link lightning-app-testlib instead.
     set(APP_LIB_SOURCES "")
 
+    if(LIGHTNING_ENABLE_LOCAL_AI)
+        qt_add_executable(ai-frame-test tests/AiFrameTest.cpp)
+        target_include_directories(ai-frame-test PRIVATE src)
+        target_link_libraries(ai-frame-test PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-frame COMMAND ai-frame-test)
+        set_tests_properties(ai-frame PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-runtime-client-test tests/AiRuntimeClientTest.cpp)
+        target_include_directories(ai-runtime-client-test PRIVATE src)
+        target_compile_definitions(ai-runtime-client-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(ai-runtime-client-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_dependencies(ai-runtime-client-test lightning-ai-mock)
+        add_test(NAME ai-runtime-client COMMAND ai-runtime-client-test)
+        set_tests_properties(ai-runtime-client PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-job-manager-test tests/AiJobManagerTest.cpp)
+        target_include_directories(ai-job-manager-test PRIVATE src)
+        target_link_libraries(ai-job-manager-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-job-manager COMMAND ai-job-manager-test)
+        set_tests_properties(ai-job-manager PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-result-store-test tests/AiResultStoreTest.cpp)
+        target_include_directories(ai-result-store-test PRIVATE src)
+        target_link_libraries(ai-result-store-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-result-store COMMAND ai-result-store-test)
+        set_tests_properties(ai-result-store PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-engine-registry-test tests/AiEngineRegistryTest.cpp)
+        target_include_directories(ai-engine-registry-test PRIVATE src)
+        target_link_libraries(ai-engine-registry-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-engine-registry COMMAND ai-engine-registry-test)
+        set_tests_properties(ai-engine-registry PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
+
     # SignPath Foundation code-signing prerequisites kept in this repository
     # (policy documents, version consistency, no committed secrets).
     add_test(NAME signpath-compliance
@@ -2517,6 +2583,33 @@ if(BUILD_TESTING)
     target_include_directories(allocator-policy-test PRIVATE src)
     target_link_libraries(allocator-policy-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME allocator-policy COMMAND allocator-policy-test)
+
+    # Admission limits for optional work: idle defaults track MediaBridge's
+    # ceilings, call/interaction lower only deferrable work, holds overlap.
+    qt_add_executable(resource-policy-test
+        tests/ResourcePolicyTest.cpp
+        src/app/ResourcePolicy.h
+        src/app/ResourcePolicy.cpp
+    )
+    target_include_directories(resource-policy-test PRIVATE src)
+    target_link_libraries(resource-policy-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME resource-policy COMMAND resource-policy-test)
+    set_tests_properties(resource-policy PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(ai-admission-policy-test
+        tests/AiAdmissionPolicyTest.cpp
+        src/app/ResourcePolicy.h
+        src/app/ResourcePolicy.cpp
+        src/ai/AiTypes.h
+    )
+    target_include_directories(ai-admission-policy-test PRIVATE src)
+    target_link_libraries(ai-admission-policy-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME ai-admission-policy COMMAND ai-admission-policy-test)
+    set_tests_properties(ai-admission-policy PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(log-color-test
         tests/LogColorTest.cpp

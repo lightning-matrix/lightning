@@ -81,6 +81,9 @@ public:
     }
     static constexpr int kMaxMotionSlots = 24;
     static constexpr int kMotionIntentReserve = 4;
+    // The admission ceilings ResourcePolicy's idle defaults must match.
+    static constexpr int maxConcurrent() { return kMaxConcurrent; }
+    static constexpr int maxHeavyConcurrent() { return kMaxHeavyConcurrent; }
     // fetchMxcThumbnail(mxc, 0, kMotionProbeHeight) asks Rust for the original
     // under the motion-probe size class (rust/src/rooms.rs mxc_fetch_cap).
     static constexpr int kMotionProbeHeight = 1;
