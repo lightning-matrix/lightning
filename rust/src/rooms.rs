@@ -9309,7 +9309,6 @@ mod member_freshness_tests {
 
     #[test]
     fn a_room_attachment_after_a_5xx_keeps_one_transaction_and_is_accepted_once() {
-        use matrix_sdk::config::RequestConfig;
         use matrix_sdk::ruma::{event_id, mxc_uri, room_id};
         use matrix_sdk::send_queue::RoomSendQueueUpdate;
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
@@ -9318,13 +9317,7 @@ mod member_freshness_tests {
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         let (server, client, mut updates) = rt.block_on(async {
             let server = MatrixMockServer::new().await;
-            // The direct route is gone; a disabled-retry client keeps its old
-            // single-attempt failure distinguishable from the queue's retry.
-            let client = server
-                .client_builder()
-                .request_config(RequestConfig::new().disable_retry())
-                .build()
-                .await;
+            let client = server.client_builder().build().await;
             server.mock_room_state_encryption().plain().mount().await;
             server
                 .mock_authenticated_media_config()
