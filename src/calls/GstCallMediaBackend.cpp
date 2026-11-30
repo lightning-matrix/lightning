@@ -2265,20 +2265,24 @@ void GstCallMediaBackend::reportTransportHealth(quintptr token, int state)
     TransportHealth health;
     if (!transportHealthForState(state, &health))
         return;
-    Q_EMIT transportHealthChanged(m_session.callId, health);
+    // A health slot may close or replace the session before the emit returns.
+    const QString callId = m_session.callId;
+    Q_EMIT transportHealthChanged(callId, health);
 }
 
 void GstCallMediaBackend::requestTransportHealth(const QString &callId)
 {
     if (!m_sessionActive || m_session.callId != callId || !m_session.webrtc)
         return;
+    // The caller's string can change while the health observers run.
+    const QString liveCallId = m_session.callId;
     GstWebRTCPeerConnectionState state =
         GST_WEBRTC_PEER_CONNECTION_STATE_NEW;
     g_object_get(m_session.webrtc, "connection-state", &state, nullptr);
     TransportHealth health;
     if (!transportHealthForState(static_cast<int>(state), &health))
         health = TransportHealth::Disconnected;
-    Q_EMIT transportHealthChanged(callId, health);
+    Q_EMIT transportHealthChanged(liveCallId, health);
 }
 
 void GstCallMediaBackend::handleConnectionState(quintptr token, int state)
@@ -2287,6 +2291,9 @@ void GstCallMediaBackend::handleConnectionState(quintptr token, int state)
         return;
     qCInfo(lcCallMedia) << "call media connection state=" << state;
     reportTransportHealth(token, state);
+    // Its observers may have closed or replaced this session.
+    if (!tokenMatchesLiveSession(token))
+        return;
     switch (static_cast<GstWebRTCPeerConnectionState>(state)) {
     case GST_WEBRTC_PEER_CONNECTION_STATE_CONNECTED:
         qCInfo(lcCallMedia) << "call media connected";
