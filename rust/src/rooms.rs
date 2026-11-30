@@ -5618,6 +5618,9 @@ pub(crate) fn send_attachment_bytes_to_room(
                 "op_id": op_id,
                 "room_id": room_id,
                 "ok": result.is_ok(),
+                // A direct send: no SDK queue job and no local echo.
+                "accepted": false,
+                "transaction_id": "",
                 "category": if result.is_ok() { "" } else { "rejected" },
             }),
         );
