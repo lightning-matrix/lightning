@@ -1,6 +1,7 @@
 #include "media/ImageMetadata.h"
 #include "matrix/RoomUnreadRule.h"
 #include "app/SettingsManager.h"
+#include "WorkspaceSet.h"
 
 #include "i18n/TimeLocale.h"
 
@@ -182,6 +183,7 @@ constexpr auto kAccountSyncToken    = "syncToken";
 constexpr auto kAccountStoreSlug    = "storeSlug";
 constexpr auto kAccountIndexAllOffer = "indexAllOffer";
 constexpr auto kAccountLastRoom = "lastRoom";
+constexpr auto kAccountWorkspaces = "workspaces";
 constexpr auto kAccountKeepRunning  = "keepRunning";
 constexpr auto kAccountLastLiveAt   = "lastLiveAt";
 constexpr auto kAccountNetworkRoute = "networkRoute";
@@ -663,6 +665,31 @@ void SettingsManager::setLastOpenedRoom(const QString &userId,
     else
         m_store->setValue(key, roomId);
     m_store->sync();
+}
+
+QByteArray SettingsManager::workspacesJson(const QString &userId) const
+{
+    const QString slug = slugForSavedAccount(userId);
+    if (slug.isEmpty())
+        return {};
+    return m_store->value(accountKey(slug, kAccountWorkspaces)).toByteArray();
+}
+
+bool SettingsManager::setWorkspacesJson(const QString &userId,
+                                        const QByteArray &json)
+{
+    const QString slug = slugForSavedAccount(userId);
+    if (slug.isEmpty() || json.size() > lightning::WorkspaceSet::kMaxJsonBytes)
+        return false;
+    const QString key = accountKey(slug, kAccountWorkspaces);
+    if (m_store->value(key).toByteArray() == json)
+        return true;
+    if (json.isEmpty())
+        m_store->remove(key);
+    else
+        m_store->setValue(key, json);
+    m_store->sync();
+    return true;
 }
 
 QVariantMap SettingsManager::accountRecord(const QString &userId) const

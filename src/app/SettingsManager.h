@@ -2,6 +2,7 @@
 
 #include "storage/AppDataPaths.h"
 
+#include <QByteArray>
 #include <QHash>
 #include <QMutex>
 #include <QObject>
@@ -991,6 +992,8 @@ public:
     void setIndexAllOfferAnswer(const QString &userId, const QString &answer);
     QString lastOpenedRoom(const QString &userId) const;
     void setLastOpenedRoom(const QString &userId, const QString &roomId);
+    QByteArray workspacesJson(const QString &userId) const;
+    bool setWorkspacesJson(const QString &userId, const QByteArray &json);
     QString accessTokenFor(const QString &userId) const;
     // Presence only, remembered once a read found a token: UI refreshes call
     // this on every accountsChanged and each keyring read can be a hardware

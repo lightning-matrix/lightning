@@ -6,6 +6,7 @@ import MatrixClient
 
 Popup {
     id: root
+    property ConversationPane pane: app.focusedPane
     modal: false
     dim: false
     width: 340
@@ -94,16 +95,16 @@ Popup {
     readonly property string badgeRole: liveRole.length > 0 ? liveRole : role
 
     readonly property bool canRedactOthers:
-        !!app.openRoomPermissions
-        && app.openRoomPermissions.roomId === app.currentRoomId
-        && app.openRoomPermissions.redactKnown === true
-            ? app.openRoomPermissions.canRedactOthers === true
-            : (!!app.roomInfo && app.roomInfo.roomId === app.currentRoomId
+        !!pane.openRoomPermissions
+        && pane.openRoomPermissions.roomId === pane.roomId
+        && pane.openRoomPermissions.redactKnown === true
+            ? pane.openRoomPermissions.canRedactOthers === true
+            : (!!app.roomInfo && app.roomInfo.roomId === pane.roomId
                && app.roomInfo.canRedactOthers === true)
     function canRemoveRecentFor(uid) {
         return !!uid && uid.length > 0 && root.canRedactOthers
-            && !!app.timeline && app.timeline.roomId === app.currentRoomId
-            && uid !== app.timeline.ownUserId()
+            && !!pane.timeline && pane.timeline.roomId === pane.roomId
+            && uid !== pane.timeline.ownUserId()
             && !app.bulkRedaction.running
     }
     function openRemoveRecent(member) {
@@ -113,12 +114,13 @@ Popup {
     // Overlay.overlay has no window yet: share the card's parent instead.
     RemoveRecentMessagesDialog {
         id: removeRecentDialog
+        pane: root.pane
         parent: root.parent
     }
 
     function _refreshModeration() {
         var scoped = root.roomScoped && app.roomInfo
-                     && app.roomInfo.roomId === app.currentRoomId
+                     && app.roomInfo.roomId === pane.roomId
                      && userId.length > 0
         showKick = scoped ? app.roomInfo.canModerate(userId, "kick") : false
         showBan = scoped ? app.roomInfo.canModerate(userId, "ban") : false
@@ -184,7 +186,7 @@ Popup {
             return
         if (!app.roomInfo)
             return
-        var row = app.roomInfo.memberFor(userId, app.currentRoomId)
+        var row = app.roomInfo.memberFor(userId, pane.roomId)
         if (!row || !row.userId)
             return
         // The caller's name can be a row's, older than the roster's.
@@ -244,9 +246,9 @@ Popup {
         inviteBackChecked = true
         policyReason = ""
         policyMatched = false
-        if (roomScoped && app.roomInfo && app.currentRoomId.length > 0
-            && app.roomInfo.roomId !== app.currentRoomId)
-            app.roomInfo.roomId = app.currentRoomId
+        if (roomScoped && app.roomInfo && pane.roomId.length > 0
+            && app.roomInfo.roomId !== pane.roomId)
+            app.roomInfo.roomId = pane.roomId
         _refreshModeration()
         _refreshIgnored()
         _refreshMuted()

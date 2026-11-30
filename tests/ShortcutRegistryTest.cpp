@@ -49,6 +49,8 @@ bool paletteOnly(const QString &id)
         QStringLiteral("composer.toggleHeight"),
         QStringLiteral("timeline.jumpToLatestAndCompose"),
         QStringLiteral("call.toggleCamera"),
+        QStringLiteral("pane.close"),
+        QStringLiteral("pane.openInNew"),
     };
     return ids.contains(id);
 }
@@ -1744,6 +1746,54 @@ private Q_SLOTS:
                  QStringLiteral("composer.bold"));
         QVERIFY(registry.editorActionForKey(Qt::Key_B, Qt::ControlModifier)
                     .isEmpty());
+    }
+
+    void paneActionsAreRegisteredRebindableAndConflictFree()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        const QStringList ids = {
+            QStringLiteral("pane.focusNext"),
+            QStringLiteral("pane.focusPrevious"),
+            QStringLiteral("pane.close"),
+            QStringLiteral("pane.openInNew"),
+        };
+        for (const QString &id : ids) {
+            QVERIFY2(!roleFor(registry, id, ShortcutRegistry::DescriptionRole)
+                          .isEmpty(), qPrintable(id));
+            QCOMPARE(roleFor(registry, id, ShortcutRegistry::ContextRole),
+                     QString::number(int(ShortcutRegistry::GlobalContext)));
+        }
+        QCOMPARE(registry.defaultSequenceFor(QStringLiteral("pane.focusNext")),
+                 QStringLiteral("Ctrl+F6"));
+        QCOMPARE(registry.defaultSequenceFor(QStringLiteral("pane.focusPrevious")),
+                 QStringLiteral("Ctrl+Shift+F6"));
+        QCOMPARE(registry.defaultSequenceFor(QStringLiteral("pane.close")),
+                 QString());
+        QCOMPARE(registry.defaultSequenceFor(QStringLiteral("pane.openInNew")),
+                 QString());
+        QCOMPARE(registry.conflictCount(), 0);
+
+        QCOMPARE(registry.setBinding(QStringLiteral("pane.focusNext"),
+                                     QStringLiteral("Ctrl+F7")), QString());
+        QCOMPARE(registry.sequenceFor(QStringLiteral("pane.focusNext")),
+                 QStringLiteral("Ctrl+F7"));
+        QVERIFY(!registry.validationError(QStringLiteral("pane.focusPrevious"),
+                                          QStringLiteral("Ctrl+F7")).isEmpty());
+        QCOMPARE(registry.setBinding(QStringLiteral("pane.close"),
+                                     QStringLiteral("Ctrl+Alt+F6")), QString());
+        QCOMPARE(registry.sequenceFor(QStringLiteral("pane.close")),
+                 QStringLiteral("Ctrl+Alt+F6"));
+        QCOMPARE(registry.setBinding(QStringLiteral("pane.openInNew"),
+                                     QStringLiteral("Ctrl+Meta+F6")), QString());
+        QCOMPARE(registry.sequenceFor(QStringLiteral("pane.openInNew")),
+                 QStringLiteral("Ctrl+Meta+F6"));
+        QCOMPARE(registry.conflictCount(), 0);
+
+        registry.resetAll();
+        QCOMPARE(registry.sequenceFor(QStringLiteral("pane.focusNext")),
+                 QStringLiteral("Ctrl+F6"));
+        QCOMPARE(registry.sequenceFor(QStringLiteral("pane.close")), QString());
     }
 
 private:

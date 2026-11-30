@@ -137,7 +137,7 @@ private Q_SLOTS:
             QVERIFY(!admit());
         };
 
-        client.m_timelineTracker.request(room);
+        client.m_timelineTrackers[room].request(room);
         exhaust();
         QTRY_COMPARE_WITH_TIMEOUT(reopened, 1, 2000);
         QTest::qWait(120);
@@ -146,12 +146,12 @@ private Q_SLOTS:
 
         client.m_recoveryReopens.clear();
         exhaust();
-        client.m_timelineTracker.request(QStringLiteral("!other:example.org"));
+        client.m_timelineTrackers[QStringLiteral("!other:example.org")].request(QStringLiteral("!other:example.org"));
         QTRY_COMPARE_WITH_TIMEOUT(asked, 2, 2000);
         QTest::qWait(120);
         QCOMPARE(reopened, 1);
 
-        client.m_timelineTracker.request(room);
+        client.m_timelineTrackers[room].request(room);
         client.m_recoveryReopens.clear();
         exhaust();
         client.m_recoveryReopens.clear();

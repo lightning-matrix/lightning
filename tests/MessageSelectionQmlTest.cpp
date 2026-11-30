@@ -489,8 +489,8 @@ ApplicationWindow {
         const QString thread = source(QStringLiteral("ThreadPanel.qml"));
         const QString row = source(QStringLiteral("MessageDelegate.qml"));
         const QString bar = source(QStringLiteral("BulkRedactionBar.qml"));
-        QVERIFY(room.contains(QStringLiteral("timelineModel: app.timeline")));
-        QVERIFY(thread.contains(QStringLiteral("timelineModel: app.thread.model")));
+        QVERIFY(room.contains(QStringLiteral("timelineModel: pane.timeline")));
+        QVERIFY(thread.contains(QStringLiteral("timelineModel: pane.thread.model")));
         QVERIFY(thread.contains(QStringLiteral("case \"timeline.deleteMessage\"")));
         QVERIFY(row.contains(QStringLiteral("root.timelineModel.canRedactEvent(")));
         QVERIFY(row.contains(QStringLiteral("toggleFromPointer(")));
@@ -569,7 +569,7 @@ ApplicationWindow {
         }
         QVERIFY(row.contains(QStringLiteral("replyInThread(root.menuEventId)")));
         QVERIFY(row.contains(QStringLiteral("openReactionPickerFor(root.menuEventId")));
-        QVERIFY(row.contains(QStringLiteral("app.pinned.canTogglePin(root.menuEventId")));
+        QVERIFY(row.contains(QStringLiteral("pane.pinned.canTogglePin(root.menuEventId")));
         QVERIFY(row.contains(QStringLiteral("root.timelineModel.canEditEvent(root.menuEventId)")));
         QVERIFY(row.contains(QStringLiteral("openEventSource(root.menuEventId)")));
     }

@@ -14343,6 +14343,82 @@ private Q_SLOTS:
         }
     }
 
+    void aTimelinePaneBoundToASecondPaneShowsAndSendsToItsOwnRoom()
+    {
+        AppController controller(AppController::MockBackend);
+        const QString roomA = loginAndRoomIdAt(controller, 0);
+        QVERIFY(!roomA.isEmpty());
+        auto *rooms = controller.roomList();
+        QVERIFY(rooms->rowCount() > 1);
+        const QString roomB = rooms
+            ->data(rooms->index(1, 0), RoomListModel::RoomIdRole)
+            .toString();
+        QVERIFY(!roomB.isEmpty());
+        QVERIFY(roomA != roomB);
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+
+        controller.setCurrentRoomId(roomA);
+        mock->resetTimelineForTest(
+            roomA, textFixture(roomA, 3, QStringLiteral("paneA"),
+                               QStringLiteral("alpha")), 0);
+        ConversationPane *detached = controller.createDetachedPaneForTest();
+        QVERIFY(detached != nullptr);
+        QVERIFY(detached != controller.focusedPane());
+        detached->setTarget(roomB);
+        mock->resetTimelineForTest(
+            roomB, textFixture(roomB, 7, QStringLiteral("paneB"),
+                               QStringLiteral("beta")), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(detached->timeline()->rowCount() > 3, 5000);
+        QCOMPARE(detached->timeline()->roomId(), roomB);
+        QCOMPARE(controller.currentRoomId(), roomA);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(
+            "import QtQuick\n"
+            "import MatrixClient\n"
+            "TimelinePane {}\n"), QUrl(QStringLiteral("qrc:/test/PaneTimelinePane.qml")));
+        QObject *created = component.createWithInitialProperties(
+            { { QStringLiteral("pane"),
+                QVariant::fromValue<QObject *>(detached) } },
+            engine.rootContext());
+        QVERIFY2(created != nullptr, qPrintable(component.errorString()));
+        auto *root = qobject_cast<QQuickItem *>(created);
+        QVERIFY(root != nullptr);
+        QCOMPARE(root->property("pane").value<QObject *>(),
+                 static_cast<QObject *>(detached));
+        QQuickWindow window;
+        window.resize(900, 620);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QTest::qWaitForWindowExposed(&window, 2000);
+
+        auto *timeline = root->findChild<QQuickItem *>(
+            QStringLiteral("timelineListView"));
+        QVERIFY(timeline != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            timeline->property("presentationReady").toBool(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(timeline->property("count").toInt(),
+                                  detached->timeline()->rowCount(), 5000);
+        QCOMPARE(detached->timeline()->roomId(), roomB);
+        QCOMPARE(controller.currentRoomId(), roomA);
+
+        auto *composer = root->findChild<QQuickItem *>(
+            QStringLiteral("messageComposer"));
+        QVERIFY(composer != nullptr);
+        auto *input = composer->findChild<QQuickItem *>(
+            QStringLiteral("composerInput"));
+        QVERIFY(input != nullptr);
+        const QString focusedBefore = controller.composer()->text();
+        const QString draft = QStringLiteral("typed for the second pane");
+        input->setProperty("text", draft);
+        QTRY_COMPARE(detached->composer()->text(), draft);
+        QCOMPARE(controller.composer()->text(), focusedBefore);
+        QCOMPARE(controller.currentRoomId(), roomA);
+    }
 };
 
 int main(int argc, char *argv[])

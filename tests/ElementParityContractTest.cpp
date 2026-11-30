@@ -233,11 +233,11 @@ private Q_SLOTS:
         QVERIFY(fn >= 0);
         const QString scope = pane.mid(fn, 600);
         QVERIFY(scope.contains(
-            QStringLiteral("app.timelineView.clearWindow()")));
+            QStringLiteral("pane.timelineView.clearWindow()")));
         QVERIFY(pane.contains(
             QStringLiteral("if (rowWindowSkip > 0) return false")));
         QVERIFY(pane.contains(QStringLiteral(
-            "app.timeline.count - 1 - rowWindowSkip - row")));
+            "pane.timeline.count - 1 - rowWindowSkip - row")));
     }
 
     void receiptPopoverCarriesElementLook()

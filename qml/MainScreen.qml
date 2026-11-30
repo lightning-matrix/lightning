@@ -54,7 +54,8 @@ Item {
     }
     function focusRegion(region) {
         if (!region || !region.visible) return false
-        if (region === timelinePane && timelinePane.focusComposer())
+        if (typeof region.focusComposer === "function"
+                && region.focusComposer())
             return true
         var target = shellRoot._firstTabStop(region)
         if (!target) return false
@@ -76,8 +77,11 @@ Item {
         function onRegionCycleRequested(backward) { shellRoot.cycleRegions(backward) }
     }
     function cycleRegions(backward) {
-        var regions = [spacesRail, roomsPanel, timelinePane,
-                       shellRoot._promptRegion()].filter(
+        var paneRegions = timelinePane.paneRegions
+        if (paneRegions === undefined)
+            paneRegions = [timelinePane]
+        var regions = [spacesRail, roomsPanel].concat(paneRegions)
+            .concat([shellRoot._promptRegion()]).filter(
             r => r && r.visible && r.width > 0)
         if (regions.length === 0) return false
         var focused = Window.activeFocusItem
@@ -272,6 +276,7 @@ Item {
     }
     QuickSwitcher {
         id: quickSwitcher
+        objectName: "quickSwitcher"
         onDiscoverRequested: (startMode) => roomsPanel.openDiscover(startMode)
         onGlobalSearchRequested: (query) => messageSearchDialog.openDialog(query)
         onSavedMessagesRequested: savedMessagesPanel.openPanel()
@@ -313,6 +318,39 @@ Item {
         }
         enabled: app.loggedIn && !quickSwitcher.visible
         onActivated: app.settings.layoutPreset = app.settings.layoutPreset === 1 ? 0 : 1
+    }
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("pane.focusNext")]
+        }
+        enabled: app.loggedIn && app.panes.count > 1 && !quickSwitcher.visible
+        onActivated: timelinePane.focusNextPane()
+    }
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("pane.focusPrevious")]
+        }
+        enabled: app.loggedIn && app.panes.count > 1 && !quickSwitcher.visible
+        onActivated: timelinePane.focusPreviousPane()
+    }
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("pane.close")]
+        }
+        enabled: app.loggedIn && app.panes.count > 1 && !quickSwitcher.visible
+        onActivated: app.workspaces.closePane(app.panes.focusedPaneId)
+    }
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("pane.openInNew")]
+        }
+        enabled: app.loggedIn && app.workspaces.canOpenPane
+                 && app.currentRoomId !== "" && !quickSwitcher.visible
+        onActivated: app.workspaces.openInNewPane(app.currentRoomId, "")
     }
     Shortcut {
         sequences: {
@@ -703,20 +741,12 @@ Item {
                 height: splitHandle.height
             }
 
-            Rectangle {
+            SplitHandleLine {
                 anchors.fill: parent
-                color: splitHandle.SplitHandle.pressed ? AppTheme.accent
-                     : splitHandle.SplitHandle.hovered ? AppTheme.borderStrong
-                                                       : AppTheme.border
-                Behavior on color { ColorAnimation { duration: 90 } }
-            }
-            Rectangle {
-                objectName: "roomListDividerFocusRing"
-                visible: splitHandle.activeFocus
-                x: -1
-                width: 3
-                height: parent.height
-                color: AppTheme.focusRing
+                pressed: splitHandle.SplitHandle.pressed
+                hovered: splitHandle.SplitHandle.hovered
+                focused: splitHandle.activeFocus
+                focusRingObjectName: "roomListDividerFocusRing"
             }
         }
 
@@ -812,10 +842,9 @@ Item {
             }
         }
 
-        TimelinePane {
+        WorkspacePanes {
             id: timelinePane
-            objectName: "timelinePane"
-            SplitView.fillWidth:  true
+            SplitView.fillWidth: true
             SplitView.minimumWidth: 320
             onNewConversationRequested:
                 (mode, options) => roomsPanel.startConversation(mode, options)

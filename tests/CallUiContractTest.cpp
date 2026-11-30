@@ -412,9 +412,9 @@ private Q_SLOTS:
         QVERIFY(button >= 0);
         const QString scope = norm.mid(button, 2000);
         QVERIFY(scope.contains(
-            QStringLiteral("app.canStartCall(app.currentRoomId)")));
+            QStringLiteral("app.canStartCall(pane.roomId)")));
         QVERIFY(scope.contains(QStringLiteral(
-            "onClicked: app.startCall(app.currentRoomId, false)")));
+            "onClicked: app.startCall(pane.roomId, false)")));
         QVERIFY(scope.contains(QStringLiteral("!app.groupCall.active")));
         QVERIFY(scope.contains(QStringLiteral("enabled: true")));
         QVERIFY2(!norm.contains(QStringLiteral("Voice calls are coming soon")),
@@ -2501,7 +2501,7 @@ Item {
         QVERIFY2(pane.contains(QStringLiteral(
                      "readonly property bool callStageOwnsColumn: "
                      "app.groupCall.active && app.groupCall.roomId === "
-                     "app.currentRoomId")),
+                     "pane.roomId")),
                  "TimelinePane has no single call-stage ownership condition");
         QVERIFY2(pane.contains(QStringLiteral("active: root.callStageOwnsColumn")),
                  "the call stage host does not read the ownership condition");
@@ -2515,7 +2515,7 @@ Item {
         QVERIFY2(!pane.contains(QStringLiteral("visible: !root.callStageOwnsColumn")),
                  "the timeline still stands down for the call");
         QVERIFY2(!pane.contains(QStringLiteral(
-                     "visible: app.currentRoomId !== \"\" && "
+                     "visible: pane.roomId !== \"\" && "
                      "!root.callStageOwnsColumn")),
                  "the composer still stands down for the call");
     }
@@ -4723,7 +4723,7 @@ Item {
 
         const QString vis =
             QStringLiteral("property bool available: app.callGateRevision >= 0"
-                           " && app.currentRoomId !== \"\""
+                           " && pane.roomId !== \"\""
                            " && app.canStartCall");
         const int from = button.indexOf(vis);
         QVERIFY2(from >= 0,
@@ -4783,12 +4783,15 @@ Item {
                  "canStartCall(), so while that is false it is never bound");
 
         for (const QString &clause : std::as_const(clauses)) {
-            QVERIFY2(gate.contains(clause),
+            QString focusClause = clause;
+            focusClause.replace(QStringLiteral("pane.roomId"),
+                                QStringLiteral("app.currentRoomId"));
+            QVERIFY2(gate.contains(focusClause),
                      qPrintable(QStringLiteral(
                                     "the call.startCall shortcut is missing "
                                     "'%1', which the call button gates on — "
                                     "the key can act where the button refuses")
-                                    .arg(clause)));
+                                    .arg(focusClause)));
         }
     }
 

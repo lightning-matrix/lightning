@@ -5,6 +5,7 @@ import MatrixClient
 
 Popup {
     id: viewer
+    property ConversationPane pane: app.focusedPane
 
     // Sender-chosen filename -> hardened, percent-encoded leaf (see
     // TimelinePane.suggestedSaveUrl).
@@ -183,7 +184,7 @@ Popup {
             }], 0)
             return
         }
-        var list = app.timeline.imageEntries()
+        var list = pane.timeline.imageEntries()
         var found = -1
         for (var i = 0; i < list.length; ++i) {
             if ((mediaKey.length > 0 && list[i].mediaKey === mediaKey)

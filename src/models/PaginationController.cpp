@@ -3,15 +3,10 @@
 #include <QtNumeric>
 
 #include "matrix/MatrixClient.h"
+#include "models/ScrollAnchorStore.h"
 #include "models/TimelineModel.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QLoggingCategory>
-#include <QSaveFile>
 #include <QTimer>
 
 #include <utility>
@@ -21,15 +16,13 @@ Q_LOGGING_CATEGORY(lcPagination, "lightning.timeline.pagination")
 PaginationController::PaginationController(QObject *parent)
     : QObject(parent)
 {
+    m_ownAnchorStore = std::make_unique<ScrollAnchorStore>(this);
+    m_anchorStore = m_ownAnchorStore.get();
     m_autoRetryTimer.setSingleShot(true);
     m_completionSettleTimer.setSingleShot(true);
     m_requestWatchdogTimer.setSingleShot(true);
     m_highlightTimer.setSingleShot(true);
     m_navigationMessageTimer.setSingleShot(true);
-    m_anchorSaveTimer.setSingleShot(true);
-    m_anchorSaveTimer.setInterval(2000);
-    connect(&m_anchorSaveTimer, &QTimer::timeout, this,
-            &PaginationController::flushAnchors);
     connect(&m_highlightTimer, &QTimer::timeout, this, [this] {
         m_highlightedEventId.clear();
         Q_EMIT navigationChanged();
@@ -85,77 +78,41 @@ void PaginationController::setClient(MatrixClient *client)
 
 PaginationController::~PaginationController()
 {
-    flushAnchors();
+    m_anchorStore->flush();
 }
 
-void PaginationController::loadAnchors(const QString &userId)
+void PaginationController::setAnchorStore(ScrollAnchorStore *store)
 {
-    if (!m_anchorFile || !m_anchorsPersist || userId.isEmpty()
-        || m_anchorsLoaded.contains(userId))
+    if (store == m_anchorStore)
         return;
-    m_anchorsLoaded.insert(userId);
-    m_anchorsForgotten.remove(userId);
-    QFile file(m_anchorFile(userId));
-    if (file.fileName().isEmpty() || !file.open(QIODevice::ReadOnly))
+    if (store) {
+        m_ownAnchorStore.reset();
+        m_anchorStore = store;
         return;
-    const QJsonObject rooms = QJsonDocument::fromJson(file.read(1 << 20))
-                                  .object().value(QLatin1String("rooms")).toObject();
-    for (auto it = rooms.constBegin(); it != rooms.constEnd(); ++it) {
-        if (m_scrollAnchors.size() >= kMaxScrollAnchors)
-            break;
-        const QJsonObject entry = it.value().toObject();
-        const QString eventId = entry.value(QLatin1String("e")).toString();
-        const QString key = userId + QChar(0x1f) + it.key();
-        if (eventId.isEmpty() || m_scrollAnchors.contains(key))
-            continue;
-        m_scrollAnchors.insert(key, { eventId,
-                                      entry.value(QLatin1String("o")).toDouble(),
-                                      false,
-                                      entry.value(QLatin1String("r")).toInt(-1) });
     }
+    m_ownAnchorStore = std::make_unique<ScrollAnchorStore>(this);
+    m_anchorStore = m_ownAnchorStore.get();
+}
+
+void PaginationController::setAnchorFileResolver(AnchorFileResolver resolver)
+{
+    m_anchorStore->setAnchorFileResolver(std::move(resolver));
+}
+
+void PaginationController::setAnchorPersistence(bool on)
+{
+    m_anchorStore->setPersistence(on);
 }
 
 void PaginationController::flushAnchors()
 {
-    m_anchorSaveTimer.stop();
-    const QSet<QString> dirty = std::exchange(m_anchorsDirty, {});
-    if (!m_anchorFile)
-        return;
-    for (const QString &userId : dirty) {
-        const QString path = m_anchorFile(userId);
-        if (path.isEmpty() || m_anchorsForgotten.contains(userId))
-            continue;
-        const QString prefix = userId + QChar(0x1f);
-        QJsonObject rooms;
-        for (auto it = m_scrollAnchors.constBegin();
-             it != m_scrollAnchors.constEnd(); ++it) {
-            if (!it.key().startsWith(prefix) || it->followingLatest
-                || it->eventId.isEmpty())
-                continue;
-            rooms.insert(it.key().mid(prefix.size()),
-                         QJsonObject{ { QLatin1String("e"), it->eventId },
-                                      { QLatin1String("o"), it->pixelOffset },
-                                      { QLatin1String("r"), it->rowsFromNewest } });
-        }
-        if (rooms.isEmpty()) {
-            QFile::remove(path);
-            continue;
-        }
-        QDir().mkpath(QFileInfo(path).absolutePath());
-        QSaveFile out(path);
-        if (!out.open(QIODevice::WriteOnly))
-            continue;
-        out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-        out.write(QJsonDocument(QJsonObject{ { QLatin1String("rooms"), rooms } })
-                      .toJson(QJsonDocument::Compact));
-        out.commit();
-    }
+    m_anchorStore->flush();
 }
 
 void PaginationController::setRoomId(const QString &roomId)
 {
     if (m_client)
-        loadAnchors(m_client->currentUserId());
+        m_anchorStore->load(m_client->currentUserId());
     if (m_roomId == roomId)
         return;
     m_roomId = roomId;
@@ -418,29 +375,22 @@ void PaginationController::saveScrollAnchor(const QString &roomId,
     const QString key = accountId.isEmpty()
         ? navigationKey(roomId) : accountId + QChar(0x1f) + roomId;
     const QString account = key.section(QChar(0x1f), 0, 0);
-    if (m_anchorsForgotten.contains(account))
+    if (m_anchorStore->isForgotten(account))
         return;
-    loadAnchors(account);
-    if (m_scrollAnchors.size() >= kMaxScrollAnchors
-        && !m_scrollAnchors.contains(key))
-        m_scrollAnchors.erase(m_scrollAnchors.begin());
+    m_anchorStore->load(account);
     int rowsFromNewest = -1;
     const int row = (m_timelineModel && roomId == m_roomId && !eventId.isEmpty())
         ? m_timelineModel->rowForStableId(eventId) : -1;
     if (row >= 0) {
         rowsFromNewest = m_timelineModel->rowCount() - 1 - row;
     } else {
-        const auto known = m_scrollAnchors.constFind(key);
-        if (known != m_scrollAnchors.cend() && known->eventId == eventId)
+        const auto &anchors = m_anchorStore->anchors();
+        const auto known = anchors.constFind(key);
+        if (known != anchors.cend() && known->eventId == eventId)
             rowsFromNewest = known->rowsFromNewest;
     }
-    m_scrollAnchors.insert(key, { eventId, pixelOffset, followingLatest,
-                                  rowsFromNewest });
-    if (m_anchorFile && m_anchorsPersist && !account.isEmpty()) {
-        m_anchorsDirty.insert(account);
-        if (!m_anchorSaveTimer.isActive())
-            m_anchorSaveTimer.start();
-    }
+    m_anchorStore->save(key, { eventId, pixelOffset, followingLatest,
+                               rowsFromNewest });
 }
 
 void PaginationController::saveFollowingLatest(const QString &roomId)
@@ -457,8 +407,8 @@ void PaginationController::cancelNavigation()
 
 bool PaginationController::hasHistoricalScrollAnchor(const QString &roomId) const
 {
-    const auto it = m_scrollAnchors.constFind(navigationKey(roomId));
-    return it != m_scrollAnchors.cend() && !it->followingLatest
+    const auto it = m_anchorStore->anchors().constFind(navigationKey(roomId));
+    return it != m_anchorStore->anchors().cend() && !it->followingLatest
         && !it->eventId.isEmpty();
 }
 
@@ -517,17 +467,9 @@ void PaginationController::forgetAccount(const QString &userId)
                 ++it;
         }
     };
-    drop(m_scrollAnchors);
     drop(m_savedSelections);
     drop(m_selectionOnScreen);
-    m_anchorsDirty.remove(userId);
-    m_anchorsLoaded.remove(userId);
-    if (m_anchorFile && !userId.isEmpty()) {
-        m_anchorsForgotten.insert(userId);
-        const QString path = m_anchorFile(userId);
-        if (!path.isEmpty())
-            QFile::remove(path);
-    }
+    m_anchorStore->forgetAccount(userId);
 }
 
 bool PaginationController::hasHistoricalReturn(const QString &roomId,
@@ -560,9 +502,9 @@ void PaginationController::restoreConversation(const QString &roomId,
         restoreScrollAnchor(roomId);
         return;
     }
-    const auto anchor = m_scrollAnchors.constFind(navigationKey(roomId));
+    const auto anchor = m_anchorStore->anchors().constFind(navigationKey(roomId));
     const qreal offset =
-        (anchor != m_scrollAnchors.cend() && !anchor->followingLatest
+        (anchor != m_anchorStore->anchors().cend() && !anchor->followingLatest
          && anchor->eventId == selection)
             ? anchor->pixelOffset : qQNaN();
     const int row = m_timelineModel
@@ -589,8 +531,8 @@ void PaginationController::restoreScrollAnchor(const QString &roomId)
 {
     if (roomId.isEmpty() || roomId != m_roomId)
         return;
-    const auto it = m_scrollAnchors.constFind(navigationKey(roomId));
-    if (it == m_scrollAnchors.cend() || it->followingLatest
+    const auto it = m_anchorStore->anchors().constFind(navigationKey(roomId));
+    if (it == m_anchorStore->anchors().cend() || it->followingLatest
         || it->eventId.isEmpty()) {
         Q_EMIT restoreLatestRequested();
         return;
@@ -1012,8 +954,8 @@ void PaginationController::locateNavigationTarget(int row)
     if (!highlight && m_restoreIsSelection) {
         offset = m_restoreOffset;
     } else if (!highlight) {
-        const auto it = m_scrollAnchors.constFind(navigationKey(m_roomId));
-        if (it != m_scrollAnchors.cend())
+        const auto it = m_anchorStore->anchors().constFind(navigationKey(m_roomId));
+        if (it != m_anchorStore->anchors().cend())
             offset = it->pixelOffset;
     }
     m_restoreIsSelection = false;
@@ -1033,8 +975,8 @@ bool PaginationController::restoreThroughContext()
 {
     if (!m_contextOpener)
         return false;
-    const auto anchor = m_scrollAnchors.constFind(navigationKey(m_roomId));
-    if (anchor == m_scrollAnchors.cend()
+    const auto anchor = m_anchorStore->anchors().constFind(navigationKey(m_roomId));
+    if (anchor == m_anchorStore->anchors().cend()
         || anchor->eventId != m_navigationEventId)
         return false;
     const QString eventId = m_navigationEventId;

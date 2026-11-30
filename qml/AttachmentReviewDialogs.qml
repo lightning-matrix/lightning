@@ -5,14 +5,15 @@ import MatrixClient
 
 Item {
     id: root
+    property ConversationPane pane: app.focusedPane
     signal archiveStaged()
     function chooseFolder() {
-        folderPicker.room = app.currentRoomId
+        folderPicker.room = pane.roomId
         folderPicker.open()
     }
     function inspect(row) {
         photoDialog.summary = ({})
-        photoDialog.request = app.composer.attachments.inspectPhoto(row, app.composer.imageMetadataMode)
+        photoDialog.request = pane.composer.attachments.inspectPhoto(row, pane.composer.imageMetadataMode)
         if (photoDialog.request) photoDialog.open()
     }
     AppDialog {
@@ -24,7 +25,7 @@ Item {
         property var request: 0
         property var summary: ({})
         Connections {
-            target: app.composer.attachments
+            target: pane.composer.attachments
             ignoreUnknownSignals: true
             function onPhotoInspected(request, result) {
                 if (photoDialog.request === request) photoDialog.summary = result
@@ -32,7 +33,7 @@ Item {
             function onModelAboutToBeReset() { photoDialog.close() }
         }
         Connections {
-            target: app.composer
+            target: pane.composer
             ignoreUnknownSignals: true
             function onImageMetadataModeChanged() { photoDialog.close() }
         }
@@ -59,7 +60,7 @@ Item {
         title: qsTr("Choose a folder to archive")
         currentFolder: app.defaultFileDialogFolder()
         onAccepted: {
-            if (room !== app.currentRoomId || !app.composer.attachmentsSupported)
+            if (room !== pane.roomId || !pane.composer.attachmentsSupported)
                 return
             archiveDialog.files = []
             archiveDialog.omissions = []
@@ -68,7 +69,7 @@ Item {
             archiveDialog.errorText = ""
             archiveDialog.busy = true
             archiveDialog.open()
-            app.composer.attachments.reviewFolder(selectedFile)
+            pane.composer.attachments.reviewFolder(selectedFile)
         }
     }
     AppDialog {
@@ -84,16 +85,16 @@ Item {
         property bool busy: false
         property string errorText: ""
         property bool reviewFailed: false
-        onClosed: app.composer.attachments.cancelFolderReview()
+        onClosed: pane.composer.attachments.cancelFolderReview()
         Connections {
-            target: app
-            function onCurrentRoomIdChanged() {
+            target: pane
+            function onTargetChanged() {
                 folderPicker.room = ""
                 archiveDialog.close()
             }
         }
         Connections {
-            target: app.composer.attachments
+            target: pane.composer.attachments
             ignoreUnknownSignals: true
             function onFolderReviewed(files, omissions, error) {
                 archiveDialog.files = files
@@ -173,7 +174,7 @@ Item {
                              && archiveDialog.selected.length > 0
                     onClicked: {
                         archiveDialog.busy = true
-                        app.composer.attachments.createFolderArchive(archiveDialog.selected)
+                        pane.composer.attachments.createFolderArchive(archiveDialog.selected)
                     }
                 }
             }

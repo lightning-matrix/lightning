@@ -5,11 +5,12 @@ import MatrixClient
 
 Dialog {
     id: root
+    property ConversationPane pane: app.focusedPane
     objectName: "createPollDialog"
 
     readonly property int maxAnswers: 20
-    // app.composer for the room, app.thread for the open thread.
-    property var target: app.composer
+    // pane.composer for the room, pane.thread for the open thread.
+    property var target: pane.composer
     property var answerModel: ListModel {}
     property int answerRevision: 0
     function bumpAnswerRevision() { answerRevision = answerRevision + 1 }
@@ -159,8 +160,8 @@ Dialog {
     onClosed: resetAll()
 
     Connections {
-        target: app
-        function onCurrentRoomIdChanged() {
+        target: pane
+        function onTargetChanged() {
             if (root.visible) root.close()
         }
     }

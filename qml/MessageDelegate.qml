@@ -5,6 +5,7 @@ import MatrixClient
 
 Item {
     id: root
+    property ConversationPane pane: app.focusedPane
     // Not clipped: rows size to their content exactly, and a clip would cut off
     // the hover action bar on a row shorter than it.
     clip: false
@@ -70,14 +71,14 @@ Item {
         && root.menuEventId !== ""
         && root.timelineModel.copyTextForEvent(root.menuEventId).length > 0
     readonly property bool canRedactOthers:
-        !!app.openRoomPermissions
-        && app.openRoomPermissions.roomId === app.currentRoomId
-        && app.openRoomPermissions.redactKnown === true
-            ? app.openRoomPermissions.canRedactOthers === true
-            : (!!app.roomInfo && app.roomInfo.roomId === app.currentRoomId
+        !!pane.openRoomPermissions
+        && pane.openRoomPermissions.roomId === pane.roomId
+        && pane.openRoomPermissions.redactKnown === true
+            ? pane.openRoomPermissions.canRedactOthers === true
+            : (!!app.roomInfo && app.roomInfo.roomId === pane.roomId
                && app.roomInfo.canRedactOthers === true)
     function postForbiddenFor(eventId) {
-        var perms = app.openRoomPermissions
+        var perms = pane.openRoomPermissions
         return !!perms && perms.canSendMessages === false
             && perms.roomId === root.timelineModel.realRoomIdForEvent(eventId || "")
     }
@@ -258,7 +259,7 @@ Item {
     }
     readonly property var timelineModel:
         root.timelineView && root.timelineView.timelineModel
-        ? root.timelineView.timelineModel : app.timeline
+        ? root.timelineView.timelineModel : pane.timeline
     function canCancelSendAt(viewRow) {
         return root.timelineModel !== null
             && typeof root.timelineModel.canCancelSend === "function"
@@ -290,7 +291,7 @@ Item {
     }
     function showThread(rootId) {
         if (rootId && rootId.length > 0)
-            app.showThread(app.currentRoomId, rootId)
+            app.showThread(pane.roomId, rootId)
     }
     readonly property var stateActivityEntries: model.stateGroupEntries || []
     readonly property bool showsIdentity: model.showSenderIdentity === true
@@ -712,7 +713,7 @@ Item {
                 root.timelineView.scheduleHeightLayout()
         }
     }
-    readonly property string previewRoomId: app.currentRoomId || ""
+    readonly property string previewRoomId: pane.roomId || ""
     readonly property string previewOwnerKey:
         previewRoomId.length > 0 && actionKey.length > 0
         ? previewRoomId + "\u001f" + actionKey : ""
@@ -905,11 +906,11 @@ Item {
         var details = root.timelineModel.messageDetails(eventId)
         if (!details.eventId) return
         if (root.inThreadPanel) {
-            app.thread.beginReply(eventId)
+            pane.thread.beginReply(eventId)
             return
         }
         var previewText = root.timelineModel.replyPreviewForEvent(eventId)
-        app.composer.beginReply(eventId, details.senderName || details.senderId,
+        pane.composer.beginReply(eventId, details.senderName || details.senderId,
                                 (previewText || "").substring(0, 320),
                                 root.timelineModel.mediaKeyForEvent(eventId),
                                 root.threadInline ? (details.threadRootId || "")
@@ -963,7 +964,7 @@ Item {
         if (!root.replyEligible
                 || root.timelineModel.messagePermalink(id).length === 0)
             return false
-        var perms = app.openRoomPermissions
+        var perms = pane.openRoomPermissions
         if (perms && perms.canSendMessages === false
                 && perms.roomId === root.timelineModel.realRoomIdForEvent(id))
             return false
@@ -2209,7 +2210,7 @@ Item {
                         Layout.maximumWidth: root.contentInnerCap
                         sourceComponent: Component {
                             RoomCard {
-                                roomId: app.currentRoomId
+                                roomId: pane.roomId
                                 eventId: model.eventId || ""
                                 kind: model.cardKind || ""
                                 readOnly: root.readOnlyView
@@ -2249,7 +2250,7 @@ Item {
                             var fb = model.formattedBody
                             var html = (fb && fb.length > 0)
                                 ? fb
-                                : app.timeline.markDateTimeChips(
+                                : pane.timeline.markDateTimeChips(
                                       app.linkPreviews.linkifiedBody(
                                           model.body || ""),
                                       app.settings.clockTimeFormat,
@@ -2871,7 +2872,7 @@ Item {
                                     model.isThreadRoot === true
                                         ? root.eventIdForActions() : ""
                                 readonly property string roomId:
-                                    typeof app !== "undefined" ? app.currentRoomId : ""
+                                    typeof app !== "undefined" ? pane.roomId : ""
 
                                 function refreshParticipants() {
                                     participants = (rootId !== "" && roomId !== "")
@@ -3092,8 +3093,8 @@ Item {
                     IconButton {
                         id: threadStartButton
                         objectName: "messageThreadReplyButton"
-                        visible: !root.inThreadPanel && !!app.thread
-                                 && app.thread.supported && !root.postForbidden
+                        visible: !root.inThreadPanel && !!pane.thread
+                                 && pane.thread.supported && !root.postForbidden
                         implicitWidth: 28; implicitHeight: 28
                         radius: AppTheme.radiusControl
                         iconName: "forum"
@@ -3133,7 +3134,7 @@ Item {
                         }
                         onClicked: {
                             var id = root.eventIdForActions()
-                            app.composer.beginEdit(
+                            pane.composer.beginEdit(
                                 id,
                                 root.timelineModel.visibleTextForEvent(id),
                                 root.timelineModel.sanitizedHtmlForEvent(id),
@@ -3970,7 +3971,7 @@ Item {
         } else {
             const details = root.timelineModel.messageDetails(root.menuEventId)
             const threadRootId = root.inThreadPanel
-                  ? app.thread.rootEventId : (details.threadRootId || "")
+                  ? pane.thread.rootEventId : (details.threadRootId || "")
             app.savedMessages.save(roomId, root.menuEventId, threadRootId)
         }
     }
@@ -3986,7 +3987,7 @@ Item {
             return true
         case "timeline.editMessage":
             if (root.timelineModel.canEditEvent(root.menuEventId))
-                app.composer.beginEdit(root.menuEventId,
+                pane.composer.beginEdit(root.menuEventId,
                     root.timelineModel.visibleTextForEvent(root.menuEventId),
                     root.timelineModel.sanitizedHtmlForEvent(root.menuEventId),
                     root.timelineModel.roomId)
@@ -3997,12 +3998,12 @@ Item {
                 openReactionPickerFor(root.menuEventId, bubbleRow, true)
             return true
         case "timeline.pinMessage":
-            if (!root.inThreadPanel && app.pinned) {
-                if (app.pinned.canTogglePin(root.menuEventId, false))
-                    app.pinned.unpin(root.menuEventId)
+            if (!root.inThreadPanel && pane.pinned) {
+                if (pane.pinned.canTogglePin(root.menuEventId, false))
+                    pane.pinned.unpin(root.menuEventId)
                 else if (model.redacted !== true
-                         && app.pinned.canTogglePin(root.menuEventId, true))
-                    app.pinned.pin(root.menuEventId)
+                         && pane.pinned.canTogglePin(root.menuEventId, true))
+                    pane.pinned.pin(root.menuEventId)
             }
             return true
         case "timeline.forwardMessage": beginForward(); return true
@@ -4292,7 +4293,7 @@ Item {
                 text: qsTr("Open in room")
                 visible: root.inThreadPanel
                 enabled: root.menuEventId !== ""
-                onTriggered: app.pagination.jumpToEvent(
+                onTriggered: pane.pagination.jumpToEvent(
                     root.menuEventId)
             }
             AppMenuItem {
@@ -4303,7 +4304,7 @@ Item {
                 accel: moreMenu.menuKeys.edit
                 enabled: root.timelineModel.canEditEvent(root.menuEventId)
                 visible: enabled
-                onTriggered: app.composer.beginEdit(
+                onTriggered: pane.composer.beginEdit(
                     root.menuEventId,
                     root.timelineModel.visibleTextForEvent(root.menuEventId),
                     root.timelineModel.sanitizedHtmlForEvent(root.menuEventId),
@@ -4313,19 +4314,19 @@ Item {
             AppMenuItem {
                 iconName: "push_pin"
                 text: qsTr("Pin message")
-                visible: !root.inThreadPanel && app.pinned
+                visible: !root.inThreadPanel && pane.pinned
                          && model.redacted !== true
-                         && app.pinned.revision >= 0
-                         && app.pinned.canTogglePin(root.menuEventId, true)
-                onTriggered: app.pinned.pin(root.menuEventId)
+                         && pane.pinned.revision >= 0
+                         && pane.pinned.canTogglePin(root.menuEventId, true)
+                onTriggered: pane.pinned.pin(root.menuEventId)
             }
             AppMenuItem {
                 iconName: "close"
                 text: qsTr("Unpin message")
-                visible: !root.inThreadPanel && app.pinned
-                         && app.pinned.revision >= 0
-                         && app.pinned.canTogglePin(root.menuEventId, false)
-                onTriggered: app.pinned.unpin(root.menuEventId)
+                visible: !root.inThreadPanel && pane.pinned
+                         && pane.pinned.revision >= 0
+                         && pane.pinned.canTogglePin(root.menuEventId, false)
+                onTriggered: pane.pinned.unpin(root.menuEventId)
             }
             AppMenuItem {
                 id: saveMenuItem
@@ -4363,7 +4364,7 @@ Item {
                 function remindAt(preset) {
                     const details = root.timelineModel.messageDetails(root.menuEventId)
                     const threadRootId = root.inThreadPanel
-                          ? app.thread.rootEventId : (details.threadRootId || "")
+                          ? pane.thread.rootEventId : (details.threadRootId || "")
                     app.reminders.remind(targetRoom, root.menuEventId, threadRootId,
                                          app.reminders.presetTime(preset))
                 }
@@ -4401,7 +4402,7 @@ Item {
                 function markAs(state) {
                     const details = root.timelineModel.messageDetails(root.menuEventId)
                     const threadRootId = root.inThreadPanel
-                          ? app.thread.rootEventId : (details.threadRootId || "")
+                          ? pane.thread.rootEventId : (details.threadRootId || "")
                     app.followUps.setState(remindMenuItem.targetRoom, root.menuEventId,
                                            threadRootId, state)
                 }
@@ -4525,10 +4526,10 @@ Item {
                          && app.stickers.available
                          && (app.stickers.revision >= 0)
                          && app.stickers.canSaveToRoom(
-                                app.currentRoomId, model.mediaMxc || "")
+                                pane.roomId, model.mediaMxc || "")
                 enabled: visible
                 onTriggered: app.stickers.saveStickerToRoom(
-                    app.currentRoomId, model.mediaMxc || "",
+                    pane.roomId, model.mediaMxc || "",
                     model.body || "", model.mediaMimetype || "",
                     model.mediaWidth || 0, model.mediaHeight || 0,
                     model.mediaSize || 0)
@@ -4623,7 +4624,7 @@ Item {
                          && !root.roomEncrypted
                          && !!app.backdrops
                 enabled: visible && root.menuEventId !== ""
-                onTriggered: app.backdrops.useMessageImage(app.currentRoomId,
+                onTriggered: app.backdrops.useMessageImage(pane.roomId,
                                                            model.mediaKey || "")
             }
             AppMenuSeparator { }
@@ -4682,7 +4683,7 @@ Item {
                 text: qsTr("Remove edits")
                 enabled: model.edited === true
                          && root.timelineModel.canEditEvent(root.menuEventId)
-                         && app.composer.canRemoveEdits()
+                         && pane.composer.canRemoveEdits()
                 visible: enabled
                 onTriggered: {
                     var id = root.menuEventId
@@ -4692,7 +4693,7 @@ Item {
                              + "so the message returns to its original text. "
                              + "It cannot be undone."),
                         qsTr("Remove edits"),
-                        function() { app.composer.removeEdits(id) })
+                        function() { pane.composer.removeEdits(id) })
                 }
             }
             AppMenuItem {
@@ -4705,13 +4706,13 @@ Item {
                 onTriggered: {
                     var id = root.menuEventId
                     var rootId = root.inThreadPanel
-                                 ? (app.thread.rootEventId || "") : ""
+                                 ? (pane.thread.rootEventId || "") : ""
                     root.confirmDestructive(
                         qsTr("End poll?"),
                         qsTr("This closes voting and publishes the result. "
                              + "A poll cannot be reopened."),
                         qsTr("End poll"),
-                        function() { app.composer.endPoll(id, rootId) })
+                        function() { pane.composer.endPoll(id, rootId) })
                 }
             }
             AppMenuSeparator {
@@ -4888,8 +4889,8 @@ Item {
     }
 
     Connections {
-        target: app
-        function onCurrentRoomIdChanged() {
+        target: pane
+        function onTargetChanged() {
             if (root.moreMenuItem) root.moreMenuItem.close()
             if (root.detailsDialogItem) root.detailsDialogItem.close()
             root.menuEventId = ""
@@ -7090,7 +7091,7 @@ Item {
             inBubble: root.bubbleMode
             mediaKey: model.mediaKey || ""
             eventId: model.eventId || root.actionKey
-            roomId: typeof app !== "undefined" ? app.currentRoomId : ""
+            roomId: typeof app !== "undefined" ? pane.roomId : ""
             senderName: model.senderDisplayName || model.sender || ""
             senderId: model.sender || ""
             senderAvatarMxc: model.senderAvatarMxc || ""
@@ -7509,9 +7510,9 @@ Item {
                 Math.max(1, model.pollMaxSelections || 1)
             readonly property bool multiSelect: maxSelections > 1
             readonly property bool canVote:
-                !pollEnded && !root.readOnlyView && app.composer.pollsSupported()
+                !pollEnded && !root.readOnlyView && pane.composer.pollsSupported()
             readonly property string pollThreadRoot:
-                root.inThreadPanel ? (app.thread.rootEventId || "") : ""
+                root.inThreadPanel ? (pane.thread.rootEventId || "") : ""
             readonly property int totalVotes: {
                 var sum = 0
                 for (var i = 0; i < pollAnswers.length; ++i)
@@ -7573,7 +7574,7 @@ Item {
                 }
                 pendingSelection = selection
                 pendingExpiry.restart()
-                app.composer.votePoll(eventId, selection, pollThreadRoot)
+                pane.composer.votePoll(eventId, selection, pollThreadRoot)
             }
 
             implicitWidth: 420

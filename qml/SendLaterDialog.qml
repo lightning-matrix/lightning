@@ -5,6 +5,7 @@ import MatrixClient
 
 Dialog {
     id: root
+    property ConversationPane pane: app.focusedPane
     objectName: "sendLaterDialog"
     modal: true
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
@@ -37,7 +38,7 @@ Dialog {
     readonly property bool hasMessage: !!message
                                        && ((!!message.body && message.body.length > 0)
                                            || message.withAttachments === true)
-    readonly property string roomId: hasMessage ? message.roomId : app.currentRoomId
+    readonly property string roomId: hasMessage ? message.roomId : pane.roomId
 
     function submit() {
         if (!root.hasMessage || root.customInvalid)
@@ -48,10 +49,10 @@ Dialog {
         var message = root.message
         if (message.withAttachments === true) {
             // Checked before anything uploads: past this point nothing is refused.
-            if (!root.scheduler.hasRoomFor(app.composer.attachments.rowCount() + 1))
+            if (!root.scheduler.hasRoomFor(pane.composer.attachments.rowCount() + 1))
                 return
             message = Object.assign({}, root.message)
-            var prepared = app.composer.prepareAttachmentsForSchedule(
+            var prepared = pane.composer.prepareAttachmentsForSchedule(
                 message.roomId,
                 message.captionable === true ? message.body : "",
                 message.mentionIds || [],
@@ -63,7 +64,7 @@ Dialog {
         }
         var id = root.scheduler.schedule(message, at)
         if (id.length > 0) {
-            app.composer.clear()
+            pane.composer.clear()
             root.close()
         }
     }

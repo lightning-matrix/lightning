@@ -355,7 +355,7 @@ private Q_SLOTS:
         const int budget = body.indexOf(
             QStringLiteral("viewportFillRetries >= maxViewportFillRetries"));
         const int request = body.indexOf(
-            QStringLiteral("app.pagination.requestViewportFill()"));
+            QStringLiteral("pane.pagination.requestViewportFill()"));
         QVERIFY2(budget >= 0, "the fill budget check is gone");
         QVERIFY2(request >= 0, "nothing requests a viewport fill");
         QVERIFY2(budget < request,
@@ -383,7 +383,7 @@ private Q_SLOTS:
         QVERIFY2(body.contains(QStringLiteral("maxEmptyFillPages")),
                  "a run of filtered history has no bound of its own");
 
-        const int busyGuard = body.indexOf(QStringLiteral("app.pagination.busy"));
+        const int busyGuard = body.indexOf(QStringLiteral("pane.pagination.busy"));
         QVERIFY2(busyGuard >= 0,
                  "calls made while a page is in flight still spend the fill "
                  "budget, so redundant geometry signals exhaust it before any "
@@ -438,7 +438,7 @@ private Q_SLOTS:
         QVERIFY(!pane.isEmpty());
         QVERIFY(pane.contains(QStringLiteral("id: chatDropArea")));
         QVERIFY(pane.contains(QStringLiteral(
-            "app.composer.addDroppedAttachments(drop.hasUrls ? drop.urls : [], key)")));
+            "pane.composer.addDroppedAttachments(drop.hasUrls ? drop.urls : [], key)")));
         QVERIFY(pane.contains(QStringLiteral("messageComposer.focusStagedAttachmentSend()")));
         QVERIFY(pane.contains(QStringLiteral(
             "keys: [\"text/uri-list\", \"application/vnd.portal.filetransfer\",")));
@@ -456,7 +456,7 @@ private Q_SLOTS:
         QVERIFY(composer.contains(QStringLiteral("isGifChip")));
         QVERIFY(composer.contains(QStringLiteral("isVideoChip")));
         QVERIFY(composer.contains(QStringLiteral(
-            "onClicked: app.composer.attachments.removeAt(index)")));
+            "onClicked: pane.composer.attachments.removeAt(index)")));
         QVERIFY(composer.contains(QStringLiteral(
             "MediaPlayer.LoadedMedia")));
     }
@@ -599,19 +599,19 @@ private Q_SLOTS:
     {
         const QString pane = read(QStringLiteral("TimelinePane.qml"));
         QVERIFY(!pane.isEmpty());
-        QVERIFY(pane.contains(QStringLiteral("app.pagination.presentationState")));
+        QVERIFY(pane.contains(QStringLiteral("pane.pagination.presentationState")));
         QVERIFY(pane.contains(QStringLiteral("PaginationController.Hidden ? 0 : 32")));
         QVERIFY(!pane.contains(QStringLiteral("header: Item {")));
         QVERIFY(pane.contains(QStringLiteral("objectName: \"paginationHeader\"")));
         QVERIFY(pane.contains(QStringLiteral("anchors.top: parent.top")));
-        QVERIFY(pane.contains(QStringLiteral("app.pagination.restoreConversation(")));
+        QVERIFY(pane.contains(QStringLiteral("pane.pagination.restoreConversation(")));
         QVERIFY(pane.contains(QStringLiteral("saveScrollAnchor(")));
         QVERIFY(pane.contains(QStringLiteral("eventIdAtViewRow(row)")));
 
         const QString delegate = read(QStringLiteral("MessageDelegate.qml"));
         QVERIFY(!delegate.contains(
-            QStringLiteral("app.pagination.jumpToEvent(model.replyToEventId")));
-        QVERIFY(!delegate.contains(QStringLiteral("app.pagination.highlightedEventId")));
+            QStringLiteral("pane.pagination.jumpToEvent(model.replyToEventId")));
+        QVERIFY(!delegate.contains(QStringLiteral("pane.pagination.highlightedEventId")));
         QVERIFY(delegate.contains(QStringLiteral("navigateToEvent(")));
         QVERIFY(delegate.contains(QStringLiteral("navigationHighlightEventId")));
         QVERIFY(pane.contains(QStringLiteral("navigateToEvent")));
@@ -621,7 +621,7 @@ private Q_SLOTS:
         QVERIFY(threadPanel.contains(QStringLiteral("navigationHighlightEventId")));
         QVERIFY(pane.contains(QStringLiteral("viewportFillCheckScheduled")));
         QVERIFY(pane.contains(QStringLiteral("Qt.callLater(function()")));
-        QVERIFY(pane.contains(QStringLiteral("app.pagination.requestViewportFill()")));
+        QVERIFY(pane.contains(QStringLiteral("pane.pagination.requestViewportFill()")));
         QVERIFY(pane.contains(QStringLiteral("function checkNearTopEdge(")));
         QVERIFY(pane.contains(QStringLiteral("nearTopArmed")));
 
@@ -703,9 +703,9 @@ private Q_SLOTS:
         const QString picker = read(QStringLiteral("GifPicker.qml"));
         QVERIFY(!picker.isEmpty());
         QVERIFY(room.contains(QStringLiteral(
-            "app.gifSend.sendToRoom(app.currentRoomId, result,")));
+            "app.gifSend.sendToRoom(pane.roomId, result,")));
         QVERIFY(thread.contains(QStringLiteral("app.gifSend.sendToThread(")));
-        QVERIFY(thread.contains(QStringLiteral("app.thread.rootEventId")));
+        QVERIFY(thread.contains(QStringLiteral("pane.thread.rootEventId")));
         QVERIFY(!picker.contains(QStringLiteral("sendToRoom")));
         QVERIFY(!picker.contains(QStringLiteral("sendTextMessage")));
     }
@@ -777,7 +777,7 @@ private Q_SLOTS:
         QVERIFY(delegate.contains(QStringLiteral(
             "onActivated: root.showThread(")));
         QVERIFY(delegate.contains(QStringLiteral(
-            "app.showThread(app.currentRoomId, rootId)")));
+            "app.showThread(pane.roomId, rootId)")));
         QVERIFY(!delegate.contains(QStringLiteral("reply(s) in thread")));
         QVERIFY(!delegate.contains(QStringLiteral("· in thread")));
 
@@ -1098,7 +1098,7 @@ private Q_SLOTS:
         QVERIFY(at > 0);
         const QString block = pane.mid(at, 500);
         QVERIFY(block.contains(QStringLiteral("app.reloadCurrentRoomTimeline()")));
-        QVERIFY(block.contains(QStringLiteral("app.thread.reopen()")));
+        QVERIFY(block.contains(QStringLiteral("pane.thread.reopen()")));
         QVERIFY(pane.mid(pane.lastIndexOf(QStringLiteral("target:"), at), 40)
                     .contains(QStringLiteral("app.about")));
     }
@@ -1335,8 +1335,8 @@ private Q_SLOTS:
         QVERIFY(delegate.contains(
             QStringLiteral("openReactionPickerFor(root.eventIdForActions()")));
         QVERIFY(!delegate.contains(QStringLiteral("id: reactionPicker")));
-        QVERIFY(delegate.contains(QStringLiteral("app.composer.beginReply")));
-        QVERIFY(delegate.contains(QStringLiteral("app.composer.beginEdit")));
+        QVERIFY(delegate.contains(QStringLiteral("pane.composer.beginReply")));
+        QVERIFY(delegate.contains(QStringLiteral("pane.composer.beginEdit")));
         QVERIFY(delegate.contains(QStringLiteral("acceptedButtons: Qt.RightButton")));
         QVERIFY(delegate.contains(QStringLiteral("Qt.Key_Menu")));
         QVERIFY(delegate.contains(QStringLiteral("id: moreMenu")));
@@ -1823,7 +1823,7 @@ private Q_SLOTS:
         const int handlerAt = pane.indexOf(QStringLiteral("onActivated: {"),
                                            shortcutAt);
         const int editAt = pane.indexOf(
-            QStringLiteral("else if (app.composer.isEditing)"), handlerAt);
+            QStringLiteral("else if (pane.composer.isEditing)"), handlerAt);
         const int infoAt = pane.indexOf(
             QStringLiteral("else if (root.infoOpen)"), handlerAt);
         QVERIFY2(editAt > handlerAt && editAt < infoAt,
@@ -1838,11 +1838,11 @@ private Q_SLOTS:
             "function editLastOwnThreadMessage()")));
         QCOMPARE(panel.count(QStringLiteral(
                      "panel.editLastOwnThreadMessage()")), 2);
-        QVERIFY(panel.contains(QStringLiteral("app.thread.model")));
+        QVERIFY(panel.contains(QStringLiteral("pane.thread.model")));
         const int fn = panel.indexOf(QStringLiteral(
             "function editLastOwnThreadMessage()"));
         QVERIFY(panel.mid(fn, 600).contains(QStringLiteral(
-            "app.composer.text.length > 0")));
+            "pane.composer.text.length > 0")));
     }
 
     void theComposerCaretStopsBlinkingWhenIdle()

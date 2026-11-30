@@ -11,7 +11,10 @@
 #include <QTimer>
 #include <QtQmlIntegration/qqmlintegration.h>
 
+#include <memory>
+
 class MatrixClient;
+class ScrollAnchorStore;
 class TimelineModel;
 struct TimelineEvent;
 
@@ -77,13 +80,15 @@ public:
     explicit PaginationController(QObject *parent = nullptr);
     ~PaginationController() override;
 
+    // Saved positions live in one store shared by every pane's controller.
+    // Without one, the controller keeps a private store.
+    void setAnchorStore(ScrollAnchorStore *store);
     // Where an account keeps its saved positions (room id, event id, offset;
     // no content). Unset, positions live in memory only.
     using AnchorFileResolver = std::function<QString(const QString &userId)>;
-    void setAnchorFileResolver(AnchorFileResolver resolver)
-    { m_anchorFile = std::move(resolver); }
+    void setAnchorFileResolver(AnchorFileResolver resolver);
     // Off, nothing is written or read, but forgetAccount still deletes the file.
-    void setAnchorPersistence(bool on) { m_anchorsPersist = on; }
+    void setAnchorPersistence(bool on);
     void flushAnchors();
 
     static QString unavailableTargetMessage()
@@ -207,13 +212,6 @@ private:
     enum class Reason { None, ViewportFill, AutomaticRetry, NearTop, Retry,
                         Navigation };
     enum class NavigationPurpose { None, Reply, Restore };
-    struct ScrollAnchor {
-        QString eventId;
-        qreal pixelOffset = 0;
-        bool followingLatest = true;
-        // Rows between the anchor and the newest row when saved; -1 unknown.
-        int rowsFromNewest = -1;
-    };
     static const char *reasonName(Reason reason);
 
     void request(Reason reason);
@@ -290,15 +288,8 @@ private:
     QTimer m_highlightTimer;
     QTimer m_navigationMessageTimer;
     QString navigationKey(const QString &roomId) const;
-    QHash<QString, ScrollAnchor> m_scrollAnchors;
-    void loadAnchors(const QString &userId);
-    AnchorFileResolver m_anchorFile;
-    bool m_anchorsPersist = true;
-    QSet<QString> m_anchorsLoaded;
-    QSet<QString> m_anchorsDirty;
-    // A late save must not put a signed-out account's file back.
-    QSet<QString> m_anchorsForgotten;
-    QTimer m_anchorSaveTimer;
+    ScrollAnchorStore *m_anchorStore = nullptr;
+    std::unique_ptr<ScrollAnchorStore> m_ownAnchorStore;
     QHash<QString, QString> m_savedSelections;
     QHash<QString, bool> m_selectionOnScreen;
     bool selectionWasOnScreen(const QString &roomId) const;

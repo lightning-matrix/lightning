@@ -5788,16 +5788,23 @@ fn media_may_be_from_encrypted_room(
     if timelines.media_from_encrypted_room(key) {
         return true;
     }
-    let Some(room_id) = timelines.active_room_id() else {
+    let rooms = timelines.open_room_ids();
+    if rooms.is_empty() {
         return true;
-    };
-    let Ok(room_id) = RoomId::parse(&room_id) else {
-        return true;
-    };
-    client.get_room(&room_id).map_or(true, |room| {
+    }
+    for room_id in rooms {
+        let Ok(room_id) = RoomId::parse(&room_id) else {
+            return true;
+        };
+        let Some(room) = client.get_room(&room_id) else {
+            return true;
+        };
         let state = room.encryption_state();
-        state.is_encrypted() || state.is_unknown()
-    })
+        if state.is_encrypted() || state.is_unknown() {
+            return true;
+        }
+    }
+    false
 }
 
 pub(crate) async fn clear_kept_media(

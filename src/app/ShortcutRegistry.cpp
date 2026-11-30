@@ -472,6 +472,7 @@ void ShortcutRegistry::buildTables()
     const QString appCat = tr("Application");
     const QString navCat = tr("Navigation");
     const QString viewCat = tr("View");
+    const QString paneCat = tr("Panes");
     const QString roomCat = tr("Conversation");
     const QString composerCat = tr("Message box");
     const QString composeCat = tr("Message formatting");
@@ -561,6 +562,18 @@ void ShortcutRegistry::buildTables()
           {}, GlobalContext },
         { QStringLiteral("thread.openRootInRoom"), navCat,
           tr("Open the current thread root in its room"), {}, GlobalContext },
+
+        { QStringLiteral("pane.focusNext"), paneCat,
+          tr("Focus the next pane"), QStringLiteral("Ctrl+F6"),
+          GlobalContext },
+        { QStringLiteral("pane.focusPrevious"), paneCat,
+          tr("Focus the previous pane"), QStringLiteral("Ctrl+Shift+F6"),
+          GlobalContext },
+        { QStringLiteral("pane.close"), paneCat,
+          tr("Close the focused pane"), {}, GlobalContext },
+        { QStringLiteral("pane.openInNew"), paneCat,
+          tr("Open the current conversation in a new pane"), {},
+          GlobalContext },
 
         { QStringLiteral("dialog.previousItem"), dialogCat,
           tr("Select the previous item or Settings section"),

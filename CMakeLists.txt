@@ -592,6 +592,8 @@ set(APP_SOURCES
     src/models/AccountListModel.cpp
     src/app/ConversationController.h
     src/app/ConversationController.cpp
+    src/app/ConversationPane.h
+    src/app/ConversationPane.cpp
     src/app/CustomAppIcon.h
     src/app/CustomAppIcon.cpp
     src/app/CustomThemeStore.h
@@ -651,6 +653,12 @@ set(APP_SOURCES
     src/app/BulkRedactionController.cpp
     src/app/DraftStore.h
     src/app/DraftStore.cpp
+    src/app/WorkspaceSet.h
+    src/app/WorkspaceSet.cpp
+    src/app/PaneManager.h
+    src/app/PaneManager.cpp
+    src/app/WorkspaceController.h
+    src/app/WorkspaceController.cpp
     src/app/RichComposerBridge.h
     src/app/RichComposerBridge.cpp
     src/app/SessionDiagnostics.h
@@ -837,6 +845,8 @@ set(APP_SOURCES
     src/models/UserLookup.cpp
     src/models/PaginationController.h
     src/models/PaginationController.cpp
+    src/models/ScrollAnchorStore.h
+    src/models/ScrollAnchorStore.cpp
     src/models/RoomExport.cpp
     src/models/RoomExportHtml.h
     src/models/RoomExportHtml.cpp
@@ -1242,6 +1252,8 @@ set(APP_QML_FILES
     # The one leave-room confirmation, shared by the room list and the info panel.
     qml/LeaveRoomConfirmDialog.qml
     qml/TimelinePane.qml
+    qml/WorkspacePanes.qml
+    qml/SplitHandleLine.qml
     qml/RoomDelegate.qml
     # The room row context menu, shared by both navigation layouts.
     qml/RoomActionsMenu.qml
@@ -1361,6 +1373,8 @@ set(APP_QML_FILES
     qml/AddWidgetDialog.qml
     qml/QrLoginDialog.qml
     qml/QuickSwitcher.qml
+    qml/WorkspaceNameDialog.qml
+    qml/WorkspaceDeleteDialog.qml
     qml/ImageViewerOverlay.qml
     qml/AccountMenu.qml
     qml/MemberProfilePopover.qml
@@ -1622,7 +1636,7 @@ function(_lightning_configure_qml_module target _scope)
     endif()
     # qmltyperegistrar probes each QML_ELEMENT header as <HeaderName.h>, so
     # every directory holding a registered type must be on the include path.
-    target_include_directories(${target} ${_scope} src/models src/threads src/crypto src/gif src/update src/calls src/theme src/stickers src/privacy src/i18n)
+    target_include_directories(${target} ${_scope} src/app src/models src/threads src/crypto src/gif src/update src/calls src/theme src/stickers src/privacy src/i18n)
     # Build-only GIF key header (may be keyless); include path only, no values.
     target_include_directories(${target} ${_scope} "${LIGHTNING_GENERATED_DIR}")
 
@@ -3408,6 +3422,8 @@ if(BUILD_TESTING)
     # merge base.
     foreach(_t removal-order:RemovalOrderTest revocation:RevocationTest
                quit-parallel:QuitParallelTest cross-account-open:CrossAccountOpenTest
+               conversation-pane:ConversationPaneTest
+               pane-manager:PaneManagerTest
                flag-off-parity:FlagOffParityTest)
         string(REPLACE ":" ";" _p "${_t}")
         list(GET _p 0 _name)
@@ -3522,6 +3538,21 @@ if(BUILD_TESTING)
     target_include_directories(rust-timeline-ingest-test PRIVATE src)
     target_link_libraries(rust-timeline-ingest-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME rust-timeline-ingest COMMAND rust-timeline-ingest-test)
+
+    # Multi-view timelines: per-view generation trackers and the mock backend's
+    # 4-view / per-root thread-view bookkeeping. No network, both trees.
+    qt_add_executable(multi-view-client-test
+        tests/MultiViewClientTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(multi-view-client-test)
+    target_link_libraries(multi-view-client-test PRIVATE Qt6::Test)
+    target_include_directories(multi-view-client-test PRIVATE src tests)
+    target_compile_definitions(multi-view-client-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME multi-view-client COMMAND multi-view-client-test)
+    set_tests_properties(multi-view-client PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
 
     # TimelineModel diff application (insert/replace/remove/truncate/reset,
     # local-echo reconciliation, invalid-index self-heal).
@@ -4609,6 +4640,17 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Gui Qt6::Multimedia Qt6::Qml Qt6::Test)
     add_test(NAME draft-store COMMAND draft-store-test)
 
+    # Workspaces: the pure pane layout model and its JSON form.
+    qt_add_executable(workspace-set-test
+        tests/WorkspaceSetTest.cpp
+        src/app/WorkspaceSet.h
+        src/app/WorkspaceSet.cpp
+    )
+    target_include_directories(workspace-set-test PRIVATE src)
+    target_link_libraries(workspace-set-test PRIVATE
+        Qt6::Core Qt6::Test)
+    add_test(NAME workspace-set COMMAND workspace-set-test)
+
     # Opt-in GUI stall heartbeat (LIGHTNING_GUI_STALL_TRACE).
     qt_add_executable(gui-stall-trace-test
         tests/GuiStallTraceTest.cpp
@@ -5149,6 +5191,7 @@ if(BUILD_TESTING)
     # ...and the source contracts, which read QML/C++ as text.
     foreach(_t
             app-shell-contract:AppShellContractTest
+            pane-local-qml-contract:PaneLocalQmlContractTest
             discover-join-dialog-contract:DiscoverJoinDialogContractTest
             qr-login-dialog-contract:QrLoginDialogContractTest
             quick-switcher-keyboard-source:QuickSwitcherKeyboardSourceTest
@@ -5520,6 +5563,8 @@ if(BUILD_TESTING)
         src/models/ContextController.cpp
         src/models/PaginationController.h
         src/models/PaginationController.cpp
+        src/models/ScrollAnchorStore.h
+        src/models/ScrollAnchorStore.cpp
         src/models/SlashCommands.h
         src/models/SlashCommands.cpp
         src/threads/ThreadManager.h
@@ -6414,6 +6459,8 @@ if(BUILD_TESTING)
         tests/PaginationControllerTest.cpp
         src/models/PaginationController.h
         src/models/PaginationController.cpp
+        src/models/ScrollAnchorStore.h
+        src/models/ScrollAnchorStore.cpp
         src/models/TimelineModel.h
         src/models/TimelineModel.cpp
         src/profile/UserProfileResolver.h
@@ -7109,6 +7156,18 @@ if(BUILD_TESTING)
     add_test(NAME narrow-shell-layout COMMAND narrow-shell-layout-test)
     set_tests_properties(narrow-shell-layout PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Workspace pane row, focus, resize, reordering and the workspace controls
+    # on a real AppController (mock backend).
+    qt_add_executable(workspace-panes-qml-test
+        tests/WorkspacePanesQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(workspace-panes-qml-test)
+    target_link_libraries(workspace-panes-qml-test PRIVATE Qt6::Test)
+    add_test(NAME workspace-panes-qml COMMAND workspace-panes-qml-test)
+    set_tests_properties(workspace-panes-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
 
     # Small windows (a quarter of a screen): every Settings section and the
     # composer-anchored pickers stay inside the surface that holds them, on
