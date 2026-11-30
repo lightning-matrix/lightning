@@ -547,13 +547,17 @@ Rectangle {
             objectName: "threadSummaryCardLoader"
             Layout.fillWidth: true
             Layout.preferredHeight: active && item ? item.implicitHeight : 0
-            active: !!app.summaries && app.summaries.available
-                    && app.summaries.state !== "idle"
+            active: {
+                if (!app.summaries)
+                    return false
+                var revision = app.summaries.revision
+                return app.summaries.available && app.summaries.state !== "idle"
                     && app.thread.active
                     && app.summaries.result.roomId === app.thread.roomId
                     && (app.summaries.result.threadRootId || "")
                        === (app.thread.rootEventId || "")
                     && (app.thread.rootEventId || "") !== ""
+            }
             visible: active
             sourceComponent: SummaryCard {
                 maximumHeight: panel.height * 0.45

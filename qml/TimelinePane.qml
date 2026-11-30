@@ -2467,10 +2467,14 @@ Rectangle {
             objectName: "roomSummaryCardLoader"
             Layout.fillWidth: true
             Layout.preferredHeight: active && item ? item.implicitHeight : 0
-            active: !!app.summaries && app.summaries.available
-                    && app.summaries.state !== "idle"
+            active: {
+                if (!app.summaries)
+                    return false
+                var revision = app.summaries.revision
+                return app.summaries.available && app.summaries.state !== "idle"
                     && app.summaries.result.roomId === app.currentRoomId
                     && (app.summaries.result.threadRootId || "") === ""
+            }
             visible: active
             sourceComponent: SummaryCard {
                 maximumHeight: root.height * 0.45
