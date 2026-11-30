@@ -330,8 +330,9 @@ private Q_SLOTS:
 
     void modelTransferWaitsForHoldsAndRestartsWithExplicitRetry()
     {
-        writeModel();
         makeController();
+        m_controller->modelManager()->setFreeSpaceFunctionForTest(
+            [](const QString &) { return qint64(16) * 1024 * 1024 * 1024; });
         m_controller->setEnabled(true);
         m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
         m_controller->setAccount(QStringLiteral("@a:example.org"));
