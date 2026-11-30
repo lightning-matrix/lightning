@@ -168,6 +168,11 @@ private Q_SLOTS:
         // it exposed has gone: deleting it mid-suite tears down QML objects
         // while their context property is already stale.
         m_engine = nullptr;
+        for (int i = 0; i < 4; ++i) {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QCoreApplication::processEvents();
+            QTest::qWait(50);
+        }
         qInfo("cleanup deleting app");
         delete m_app;
         m_app = nullptr;
