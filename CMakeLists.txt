@@ -2153,6 +2153,18 @@ if(BUILD_TESTING)
         set_tests_properties(local-ai-thread-panel-qml PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        qt_add_executable(local-ai-ocr-qml-test
+            tests/LocalAiOcrQmlTest.cpp)
+        lightning_configure_qml_test(local-ai-ocr-qml-test)
+        target_include_directories(local-ai-ocr-qml-test PRIVATE src)
+        target_compile_definitions(local-ai-ocr-qml-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(local-ai-ocr-qml-test PRIVATE Qt6::Test)
+        add_dependencies(local-ai-ocr-qml-test lightning-ai-mock)
+        add_test(NAME local-ai-ocr-qml COMMAND local-ai-ocr-qml-test)
+        set_tests_properties(local-ai-ocr-qml PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         if(TARGET lightning-ai-tesseract-backend)
             qt_add_executable(ai-runtime-tesseract-test
                 tests/TesseractRuntimeTest.cpp)
