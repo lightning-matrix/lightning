@@ -35,6 +35,10 @@
 #include <QThreadPool>
 #include <QTimer>
 
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#endif
+
 #if defined(HAVE_QT_DBUS) && defined(Q_OS_LINUX)
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -123,6 +127,41 @@ QString pathShape(const QString &path)
                      || path.startsWith(QLatin1String("\\\\"))
                  ? QStringLiteral("yes")
                  : QStringLiteral("no"));
+}
+
+struct FileIdentity {
+    quint64 device = 0;
+    quint64 inode = 0;
+};
+
+FileIdentity fileIdentity(const QString &path)
+{
+#ifdef Q_OS_UNIX
+    struct stat st;
+    if (::stat(QFile::encodeName(path).constData(), &st) == 0)
+        return {quint64(st.st_dev), quint64(st.st_ino)};
+#else
+    Q_UNUSED(path)
+#endif
+    return {};
+}
+
+// The admitted file's stat, and its identity where the platform has one.
+bool sourceFileChanged(const AttachmentQueueModel::Entry &entry,
+                       const QString &path)
+{
+    const QFileInfo info(path);
+    if (!info.isFile())
+        return true;
+    if (info.size() != entry.sourceSizeBytes
+        || info.lastModified() != entry.sourceModified)
+        return true;
+    if (entry.sourceInode != 0) {
+        const FileIdentity now = fileIdentity(path);
+        if (now.device != entry.sourceDevice || now.inode != entry.sourceInode)
+            return true;
+    }
+    return false;
 }
 
 const char kPortalFileTransfer[] = "application/vnd.portal.filetransfer";
@@ -422,6 +461,9 @@ QString AttachmentQueueModel::addFile(const QUrl &fileUrl)
     entry.sizeBytes = info.size();
     entry.sourceSizeBytes = info.size();
     entry.sourceModified = info.lastModified();
+    const FileIdentity identity = fileIdentity(path);
+    entry.sourceDevice = identity.device;
+    entry.sourceInode = identity.inode;
 
     entry.mime = detectMime(path);
     qCDebug(lcAttach) << "attachment classified mime=" << entry.mime;
@@ -529,11 +571,7 @@ bool AttachmentQueueModel::sourceChangedSinceAttach(const Entry &entry) const
 {
     if (entry.converted || entry.localPath.isEmpty())
         return false;
-    const QFileInfo info(entry.localPath);
-    if (!info.isFile())
-        return true;
-    return info.size() != entry.sourceSizeBytes
-        || info.lastModified() != entry.sourceModified;
+    return sourceFileChanged(entry, entry.localPath);
 }
 
 AttachmentQueueModel::SendImage AttachmentQueueModel::prepareImageForSend(
@@ -1372,9 +1410,7 @@ bool variantSourceChanged(const AttachmentQueueModel::Entry &entry)
                                           : entry.converted;
     if (owned)
         return false;
-    const QFileInfo info(source);
-    return !info.isFile() || info.size() != entry.sourceSizeBytes
-        || info.lastModified() != entry.sourceModified;
+    return sourceFileChanged(entry, source);
 }
 
 QVariantMap buildSizeVariant(const QString &path, const QByteArray &bytes,
@@ -1519,7 +1555,7 @@ void AttachmentQueueModel::adoptVariantRendition(Entry &entry,
     entry.state = QStringLiteral("queued");
     entry.error.clear();
     entry.retryable = true;
-    entry.sendRequested = false;
+    // A send already requested keeps going; a size choice must not cancel it.
 }
 
 bool AttachmentQueueModel::restorePreVariant(Entry &entry)
@@ -1551,7 +1587,6 @@ bool AttachmentQueueModel::restorePreVariant(Entry &entry)
     entry.state = QStringLiteral("queued");
     entry.error.clear();
     entry.retryable = true;
-    entry.sendRequested = false;
     return true;
 }
 

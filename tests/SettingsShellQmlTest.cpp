@@ -2996,6 +2996,20 @@ private slots:
         QCoreApplication::processEvents();
     }
 
+    // The hidden-images card lists the stored keys with a per-image Show
+    // action, so a full list can be pruned without loading any thumbnails.
+    void theHiddenImagesCardListsKeysWithAShowAction()
+    {
+        QFile file(QStringLiteral(QML_DIR) + QStringLiteral("/SettingsScreen.qml"));
+        QVERIFY2(file.open(QIODevice::ReadOnly | QIODevice::Text),
+                 "SettingsScreen.qml is not readable");
+        const QString source = QString::fromUtf8(file.readAll());
+        QVERIFY2(source.contains(QStringLiteral("app.mediaVisibility.hiddenKeys")),
+                 "the hidden-images card does not list the stored keys");
+        QVERIFY2(source.contains(QStringLiteral("app.mediaVisibility.show(")),
+                 "the hidden-images card offers no per-image Show action");
+    }
+
     // Every wrapping paragraph in SettingsScreen.qml sets body leading. A
     // Label is body copy when it sets `wrapMode`, unless it opts out with
     // `maximumLineCount: 1`, a monospace font, or a `// not-body-copy:` marker

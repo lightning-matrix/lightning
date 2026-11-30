@@ -6942,6 +6942,41 @@ Item {
                                     text: qsTr("You can hide up to %1 images. Show an image to free a slot.")
                                         .arg(app.mediaVisibility.capacity)
                                 }
+                                ListView {
+                                    id: hiddenMediaList
+                                    objectName: "hiddenMediaList"
+                                    visible: app.mediaVisibility.hiddenCount > 0
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight:
+                                        Math.min(contentHeight,
+                                                 AppTheme.scaled(180))
+                                    clip: true
+                                    spacing: AppTheme.spacingXS
+                                    model: app.mediaVisibility.hiddenKeys
+                                    delegate: RowLayout {
+                                        required property string modelData
+                                        width: hiddenMediaList.width
+                                        spacing: AppTheme.spacingXS
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: modelData
+                                            textFormat: Text.PlainText
+                                            elide: Label.ElideMiddle
+                                            color: AppTheme.stormTextSecondary
+                                            font.pixelSize:
+                                                AppTheme.settingsHintSize
+                                        }
+                                        AppButton {
+                                            storm: true
+                                            text: qsTr("Show")
+                                            Accessible.name:
+                                                qsTr("Show this hidden image")
+                                            onClicked:
+                                                app.mediaVisibility.show(
+                                                    modelData)
+                                        }
+                                    }
+                                }
                                 AppButton {
                                     objectName: "showAllHiddenMediaButton"
                                     storm: true

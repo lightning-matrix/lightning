@@ -80,6 +80,10 @@ public:
         // must not be sent silently under the reviewed preview.
         qint64 sourceSizeBytes = 0;
         QDateTime sourceModified;
+        // Its stable identity where the platform has one (Unix dev/ino), so a
+        // replacement with the same size and mtime is still caught.
+        quint64 sourceDevice = 0;
+        quint64 sourceInode = 0;
         QString posterTag;
         QByteArray poster;
         int posterWidth = 0;

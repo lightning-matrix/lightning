@@ -18,6 +18,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QFile>
 #include <QImage>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -1550,6 +1551,69 @@ private Q_SLOTS:
         QCOMPARE(client.threadAttachmentCallsForTest(), 1);
         QCOMPARE(client.lastAttachmentCaptionForTest(), QStringLiteral("pasted"));
         QCOMPARE(client.threadTextSendsForTest(), textSends);
+    }
+
+    // A file replaced after the tray admitted it must not be uploaded under
+    // the preview the user reviewed.
+    void aThreadAttachmentChangedSinceAttachIsNotUploaded()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        const QString rootId = firstThreadRootId(client, kGeneral);
+        controller.openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("shot.png"));
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(QImage(8, 8, QImage::Format_RGB32).save(&file, "PNG"));
+        }
+        controller.addAttachment(QUrl::fromLocalFile(path));
+        QCOMPARE(controller.attachments()->rowCount(), 1);
+
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QVERIFY(QImage(32, 32, QImage::Format_RGB32).save(&file, "PNG"));
+        }
+
+        controller.sendText(QString{});
+        QCOMPARE(client.threadAttachmentCallsForTest(), 0);
+        QCOMPARE(controller.attachments()->rowCount(), 1);
+        const auto &entry = controller.attachments()->entries().first();
+        QCOMPARE(entry.state, QStringLiteral("failed"));
+        QVERIFY2(entry.error.contains(QStringLiteral("changed since it was "
+                                                     "attached")),
+                 qPrintable(entry.error));
+    }
+
+    void anUnchangedThreadAttachmentStillUploads()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        const QString rootId = firstThreadRootId(client, kGeneral);
+        controller.openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("shot.png"));
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(QImage(8, 8, QImage::Format_RGB32).save(&file, "PNG"));
+        }
+        controller.addAttachment(QUrl::fromLocalFile(path));
+        controller.sendText(QString{});
+        QCOMPARE(client.threadAttachmentCallsForTest(), 1);
     }
 
     void threadAttachmentSendsIntoThread()

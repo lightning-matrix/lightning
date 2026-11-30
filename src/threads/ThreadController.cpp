@@ -928,6 +928,12 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
                          "Settings, Privacy.");
         return;
     }
+    if (prepared == AttachmentQueueModel::SendImage::Stale) {
+        entry.state = QStringLiteral("failed");
+        entry.error = tr("The file changed since it was attached. Remove it "
+                         "and attach the current version again.");
+        return;
+    }
     if (entry.spoiler) {
         opId = entry.isSvg ? 0 : m_client->sendSpoilerMedia(
             roomId, rootEventId,

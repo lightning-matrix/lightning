@@ -440,6 +440,25 @@ QImage renderedUpright(QByteArray bytes)
 
 bool isRed(QRgb c) { return qRed(c) > 200 && qBlue(c) < 60; }
 
+// Replaces `path` with different bytes of the same length and mtime on a new
+// inode, which only a stable file identity can notice.
+bool replaceWithSameStatFile(const QTemporaryDir &dir, const QString &path)
+{
+    const QFileInfo before(path);
+    const QString other = dir.filePath(QStringLiteral("replacement.bin"));
+    QFile out(other);
+    if (!out.open(QIODevice::WriteOnly))
+        return false;
+    out.write(QByteArray(int(before.size()), 'b'));
+    out.close();
+    if (!out.open(QIODevice::ReadWrite))
+        return false;
+    const bool stamped = out.setFileTime(before.lastModified(),
+                                         QFileDevice::FileModificationTime);
+    out.close();
+    return stamped && QFile::remove(path) && QFile::rename(other, path);
+}
+
 QByteArray readAll(const QString &path)
 {
     QFile f(path);
@@ -3343,6 +3362,106 @@ private Q_SLOTS:
         const QImage uploaded = renderedUpright(readAll(client.lastFilePath));
         QVERIFY2(!uploaded.isNull(), "the uploaded rendition did not decode");
         QCOMPARE(uploaded.size(), QSize(400, 1200));
+    }
+
+    // Same size and mtime, different inode: only the admitted identity can
+    // tell that the reviewed file is gone.
+    void aSameStatReplacementIsNotOfferedAsASizeChoice()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("photo.jpg"),
+                                       gradientJpeg(640, 480, 95));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+        const qint64 admittedSize = QFileInfo(path).size();
+        const QDateTime admittedTime = QFileInfo(path).lastModified();
+        QVERIFY(replaceWithSameStatFile(dir, path));
+        QCOMPARE(QFileInfo(path).size(), admittedSize);
+        QCOMPARE(QFileInfo(path).lastModified(), admittedTime);
+
+        QVariantMap counts;
+        QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                          Q_RETURN_ARG(QVariantMap, counts),
+                                          Q_ARG(int, 0)));
+        QCOMPARE(counts.value(QStringLiteral("available")).toBool(), false);
+        QVERIFY2(!counts.value(QStringLiteral("error")).toString().isEmpty(),
+                 "a same-stat replacement was offered without a reason");
+
+        const QVariantMap applied =
+            applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QVERIFY(!applied.value(QStringLiteral("error")).toString().isEmpty());
+        QCOMPARE(queue->entries().first().localPath, path);
+        QCOMPARE(queue->entries().first().converted, false);
+    }
+
+    void aSameStatReplacementIsNotSent()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("photo.jpg"),
+                                       gradientJpeg(640, 480, 95));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+        QVERIFY(replaceWithSameStatFile(dir, path));
+
+        composer.send();
+        QCOMPARE(client.fileSends, 0);
+        QCOMPARE(queue->entries().first().state, QStringLiteral("failed"));
+        QVERIFY(queue->entries().first().error.contains(
+            QStringLiteral("changed since it was attached")));
+
+        // Control: an untouched file still uploads.
+        const QString clean = writeFile(dir, QStringLiteral("clean.jpg"),
+                                        gradientJpeg(640, 480, 95));
+        composer.addAttachment(QUrl::fromLocalFile(clean));
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.lastFilePath, clean);
+    }
+
+    // A size choice is a change of what will be sent, not a reason to drop a
+    // send the user already requested.
+    void aSizeChoiceDoesNotCancelAnAlreadyRequestedSend()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QString first = writeFile(dir, QStringLiteral("a.jpg"),
+                                        gradientJpeg(640, 480, 95));
+        const QString second = writeFile(dir, QStringLiteral("b.jpg"),
+                                         gradientJpeg(640, 480, 95));
+        composer.addAttachment(QUrl::fromLocalFile(first));
+        composer.addAttachment(QUrl::fromLocalFile(second));
+        auto *queue = composer.attachments();
+
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.lastFilePath, first);
+        QVERIFY(queue->entries().at(1).sendRequested);
+
+        const QVariantMap applied =
+            applySizeVariantForTest(queue, 1, QStringLiteral("smaller"));
+        QVERIFY2(applied.value(QStringLiteral("error")).toString().isEmpty(),
+                 qPrintable(applied.value(QStringLiteral("error")).toString()));
+        QVERIFY(!applied.value(QStringLiteral("pending")).toBool());
+        QVERIFY2(queue->entries().at(1).sendRequested,
+                 "a size choice cancelled the requested send");
+        const QString rendition = queue->entries().at(1).localPath;
+        QVERIFY(rendition != second);
+
+        Q_EMIT client.attachmentQueueFinished(
+            client.lastOpId, QStringLiteral("!room:example.org"), true, {});
+        QCOMPARE(client.fileSends, 2);
+        QCOMPARE(client.lastFilePath, rendition);
     }
 
     void animatedImagesHaveNoSizeVariantsAndTheUploadLimitIsRespected()

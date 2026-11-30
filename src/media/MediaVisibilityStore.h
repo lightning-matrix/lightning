@@ -13,6 +13,8 @@ class MediaVisibilityStore : public QObject
 
     Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY hiddenCountChanged)
 
+    Q_PROPERTY(QStringList hiddenKeys READ hiddenKeys NOTIFY hiddenCountChanged)
+
     Q_PROPERTY(int capacity READ capacity CONSTANT)
 
 public:
@@ -32,6 +34,8 @@ public:
 
     int capacity() const { return kMaxHidden; }
     int hiddenCount() const { return int(m_hidden.size()); }
+    // Oldest first; keys only, so a management view never needs a thumbnail.
+    QStringList hiddenKeys() const { return m_order; }
 
     static constexpr int kMaxHidden = 4096;
 
