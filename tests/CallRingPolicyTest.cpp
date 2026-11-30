@@ -59,6 +59,19 @@ class SignalingClient : public MockMatrixClient
 public:
     using MockMatrixClient::MockMatrixClient;
     bool supportsCallSignaling() const override { return true; }
+    quint64 callInvite(const QString &roomId, const QString &callId,
+                       const QString &partyId, const QString &offerType,
+                       const QString &offerSdp, quint64 lifetimeMs,
+                       const QString &invitee,
+                       const QString &streamMetadataJson) override
+    {
+        Q_UNUSED(roomId); Q_UNUSED(callId); Q_UNUSED(partyId);
+        Q_UNUSED(offerType); Q_UNUSED(offerSdp); Q_UNUSED(lifetimeMs);
+        Q_UNUSED(invitee); Q_UNUSED(streamMetadataJson);
+        return ++opCounter;
+    }
+
+    quint64 opCounter = 0;
 };
 
 class RecordingMediaEngine : public CallMediaBackend
