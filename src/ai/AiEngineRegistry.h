@@ -33,6 +33,7 @@ public:
     explicit AiEngineRegistry(AiRuntimeFactory *factory, QObject *parent = nullptr);
 
     QList<EngineInfo> engines(Capability capability) const;
+    QList<EngineInfo> allEngines() const { return m_engines.values(); }
     std::optional<EngineInfo> engine(const QString &id) const;
     void refresh();
     void ensureHello(const QString &engineId,

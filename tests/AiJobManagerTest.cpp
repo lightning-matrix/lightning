@@ -29,6 +29,14 @@ public:
     void hello() override { emit helloFinished(true, QJsonObject{{QStringLiteral("protocol"), 1}}); }
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &, Capability, int) override { return 0; }
+    quint64 loadModels(const QStringList &paths, Capability, int) override
+    {
+        ++loads;
+        loadedSets.append(paths);
+        const quint64 id = ++m_nextLoad;
+        emit loadFinished(id, true, QString());
+        return id;
+    }
     void run(quint64 jobId, const JobRequest &request) override
     {
         runs.append(qMakePair(jobId, request));
@@ -51,7 +59,12 @@ public:
 
     QList<QPair<quint64, JobRequest>> runs;
     QList<quint64> cancels;
+    QList<QStringList> loadedSets;
+    int loads = 0;
     bool emitOnCancel = false;
+
+private:
+    quint64 m_nextLoad = 0;
 };
 
 class AiFakeFactory : public AiRuntimeFactory

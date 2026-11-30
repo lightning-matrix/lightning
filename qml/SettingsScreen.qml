@@ -763,6 +763,27 @@ Item {
                          + "in live keep running switch"),
           section: "labs", breadcrumb: qsTr("Labs"),
           anchor: "labsConcurrentAccountsSwitch" },
+        { title: qsTr("Local AI"),
+          keywords: QT_TR_NOOP("local ai offline on device transcription ocr "
+                         + "translation dictation model download import"),
+          section: "labs", breadcrumb: qsTr("Labs"),
+          anchor: "localAiMasterSwitch" },
+        { title: qsTr("Transcribe voice messages"),
+          keywords: QT_TR_NOOP("transcription voice message audio speech whisper"),
+          section: "labs", breadcrumb: qsTr("Labs · Local AI"),
+          anchor: "localAiMasterSwitch" },
+        { title: qsTr("Extract text from images"),
+          keywords: QT_TR_NOOP("ocr image text tesseract extract"),
+          section: "labs", breadcrumb: qsTr("Labs · Local AI"),
+          anchor: "localAiMasterSwitch" },
+        { title: qsTr("Translate messages"),
+          keywords: QT_TR_NOOP("translation translate language bergamot"),
+          section: "labs", breadcrumb: qsTr("Labs · Local AI"),
+          anchor: "localAiMasterSwitch" },
+        { title: qsTr("Dictation"),
+          keywords: QT_TR_NOOP("dictation speech to text microphone voice typing"),
+          section: "labs", breadcrumb: qsTr("Labs · Local AI"),
+          anchor: "localAiMasterSwitch" },
         { title: qsTr("Game activity"),
           keywords: QT_TR_NOOP("playing game status steam presence activity"),
           section: "labs", breadcrumb: qsTr("Labs"),
@@ -11030,6 +11051,7 @@ Item {
                                 }
                             }
                         }
+                        LocalAiSettings {}
                         SettingsGroupLabel {
                             objectName: "gameActivityHeading"
                             text: qsTr("Game activity")
