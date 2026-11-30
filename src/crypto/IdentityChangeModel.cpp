@@ -153,26 +153,23 @@ void IdentityChangeModel::applyEvent(const QVariantMap &event)
 
     Room &room = *it;
     bool accept = false;
-    if (generation == room.generation && room.generation != 0) {
-        accept = true;
-    } else if (room.generation == 0
-               && generation > m_lastGenerations.value(roomId)) {
+    if (room.generation == 0) {
         // A queued event from the previous subscription at or below the floor
         // is not this view's baseline.
-        if (!update) {
+        if (generation > m_lastGenerations.value(roomId) && !update) {
             room = Room{};
             room.generation = generation;
             m_lastGenerations.insert(roomId, generation);
             accept = true;
         }
-    } else if (generation > room.generation) {
+    } else if (generation == room.generation) {
+        accept = true;
+    } else if (generation > room.generation && !update) {
         // The backend started a new subscription for a still-open room.
-        if (!update) {
-            room = Room{};
-            room.generation = generation;
-            m_lastGenerations.insert(roomId, generation);
-            accept = true;
-        }
+        room = Room{};
+        room.generation = generation;
+        m_lastGenerations.insert(roomId, generation);
+        accept = true;
     }
     // An update before the initial snapshot has no baseline to update.
     if (update && room.state != Ready)
