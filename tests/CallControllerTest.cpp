@@ -423,6 +423,19 @@ public:
         if (healthProbeResponse)
             healthProbeResponse(callId);
     }
+    void requestTransportHealthAfterResume(const QString &callId,
+                                           quint64 probeId) override
+    {
+        healthRequests.append(callId);
+        lastProbeId = probeId;
+        if (healthProbeResponse)
+            healthProbeResponse(callId);
+    }
+    void deliverProbeResult(const QString &callId, quint64 probeId,
+                            TransportHealth health)
+    {
+        Q_EMIT transportHealthProbeResult(callId, probeId, health);
+    }
     void deliverCameraFailure(const QString &callId)
     {
         Q_EMIT cameraFailed(callId, QStringLiteral("camera_failed"));
@@ -477,6 +490,7 @@ public:
     QStringList remoteAnswers;
     QStringList healthRequests;
     std::function<void(const QString &)> healthProbeResponse;
+    quint64 lastProbeId = 0;
     QStringList closed;
     QString lastRemoteOffer;
     QString lastRemoteAnswer;
@@ -10443,8 +10457,9 @@ false);
         QCOMPARE(media.healthRequests, QStringList{callId});
         QVERIFY(calls.mediaConnectionWarning());
 
-        media.deliverTransportHealth(
-            callId, CallMediaBackend::TransportHealth::Connected);
+        media.deliverProbeResult(
+            callId, media.lastProbeId,
+            CallMediaBackend::TransportHealth::Connected);
         QVERIFY(!calls.mediaConnectionWarning());
         now += 15000;
         QVERIFY(QMetaObject::invokeMethod(&calls, "onDisconnectDeadlineExpired",
@@ -10642,6 +10657,42 @@ false);
         QVERIFY(calls.mediaConnectionWarning());
 
         now = 8500000 + 15000;
+        QVERIFY(QMetaObject::invokeMethod(&calls, "onDisconnectDeadlineExpired",
+                                          Qt::DirectConnection));
+        QCOMPARE(calls.state(), CallController::State::Ended);
+        QCOMPARE(calls.endReason(), CallController::EndReason::MediaFailed);
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(failed.count(), 1);
+    }
+
+    void aPreWakeConnectedSampleDoesNotAnswerTheResumeProbe()
+    {
+        RecordingCallClient client;
+        FakeMediaBackend media;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        qint64 now = 8750000;
+        calls.setDisconnectBudgetForTest(15000);
+        calls.setDisconnectClockForTest([&now] { return now; });
+        QVERIFY(calls.placeCallWithOffer(QStringLiteral("!r:x"),
+                                         QStringLiteral("v=0 sdp")));
+        const QString callId = calls.activeCallId();
+        client.emitSignal(peerCallSignal(CallSignal::Kind::Answer, callId,
+                                         QStringLiteral("answer")));
+        media.deliverConnected(callId);
+        QCOMPARE(calls.state(), CallController::State::Active);
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QSignalSpy failed(&calls, &CallController::mediaFailureEnded);
+
+        QMetaObject::invokeMethod(&calls, "requestTransportHealthAfterResume",
+                                  Qt::DirectConnection);
+        QCOMPARE(media.healthRequests, QStringList{callId});
+        media.deliverTransportHealth(
+            callId, CallMediaBackend::TransportHealth::Connected);
+        QVERIFY(calls.mediaConnectionWarning());
+
+        now += 15000;
         QVERIFY(QMetaObject::invokeMethod(&calls, "onDisconnectDeadlineExpired",
                                           Qt::DirectConnection));
         QCOMPARE(calls.state(), CallController::State::Ended);

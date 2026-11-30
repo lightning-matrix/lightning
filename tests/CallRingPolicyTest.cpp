@@ -91,13 +91,25 @@ public:
     {
         healthRequests.append(callId);
     }
+    void requestTransportHealthAfterResume(const QString &callId,
+                                           quint64 probeId) override
+    {
+        healthRequests.append(callId);
+        lastProbeId = probeId;
+    }
     void deliverConnected(const QString &callId) { Q_EMIT connected(callId); }
     void deliverTransportHealth(const QString &callId, TransportHealth health)
     {
         Q_EMIT transportHealthChanged(callId, health);
     }
+    void deliverProbeResult(const QString &callId, quint64 probeId,
+                            TransportHealth health)
+    {
+        Q_EMIT transportHealthProbeResult(callId, probeId, health);
+    }
 
     QStringList healthRequests;
+    quint64 lastProbeId = 0;
 };
 }
 
@@ -204,8 +216,9 @@ private Q_SLOTS:
         Q_EMIT scheduler->resumeDetected();
         QCOMPARE(engine.healthRequests, QStringList{callId});
         QVERIFY(controller.calls()->mediaConnectionWarning());
-        engine.deliverTransportHealth(
-            callId, CallMediaBackend::TransportHealth::Connected);
+        engine.deliverProbeResult(
+            callId, engine.lastProbeId,
+            CallMediaBackend::TransportHealth::Connected);
         QVERIFY(!controller.calls()->mediaConnectionWarning());
 
         QVERIFY(terminal.detachSession());

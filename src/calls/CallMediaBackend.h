@@ -70,6 +70,17 @@ public:
     virtual void requestTransportHealth(const QString &callId)
     { Q_UNUSED(callId); }
 
+    // After wake, the current connection-state property can still repeat the
+    // pre-wake value. A backend with a real transport must observe it again
+    // and report that observation, tagged with probeId, on
+    // transportHealthProbeResult.
+    virtual void requestTransportHealthAfterResume(const QString &callId,
+                                                   quint64 probeId)
+    {
+        Q_UNUSED(probeId);
+        requestTransportHealth(callId);
+    }
+
     virtual void close(const QString &callId) = 0;
 
 Q_SIGNALS:
@@ -81,6 +92,8 @@ Q_SIGNALS:
     void connected(const QString &callId);
     void transportHealthChanged(const QString &callId,
                                 TransportHealth state);
+    void transportHealthProbeResult(const QString &callId, quint64 probeId,
+                                    TransportHealth state);
     void negotiationReady(const QString &callId, const QString &type,
                           const QString &sdp);
     void remoteVideoChanged(const QString &callId, bool receiving);

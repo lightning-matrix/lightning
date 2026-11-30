@@ -1269,6 +1269,51 @@ private Q_SLOTS:
         QCOMPARE(health.count(), 1);
     }
 
+    void aFreshResumeProbeConfirmsASteadyConnectedTransportWhenMuted()
+    {
+        WiredPair pair(QStringLiteral("resume-health-probe"));
+        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
+                                  "no connection", 45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+        pair.caller.setMicrophoneMuted(pair.callId, true);
+        pair.callee.setMicrophoneMuted(pair.callId, true);
+
+        QSignalSpy results(&pair.caller,
+                           &CallMediaBackend::transportHealthProbeResult);
+        pair.caller.requestTransportHealthAfterResume(pair.callId, 77);
+        QTRY_VERIFY_WITH_TIMEOUT(results.count() > 0, 15000);
+        QCOMPARE(results.at(0).at(0).toString(), pair.callId);
+        QCOMPARE(results.at(0).at(1).toULongLong(), quint64(77));
+        QCOMPARE(results.at(0).at(2).value<CallMediaBackend::TransportHealth>(),
+                 CallMediaBackend::TransportHealth::Connected);
+    }
+
+    void anUntaggedPreWakeConnectionStateCannotAnswerTheResumeProbe()
+    {
+        using Health = CallMediaBackend::TransportHealth;
+        const QString callId = QStringLiteral("stale-resume-health");
+        GstCallMediaBackend engine;
+        engine.setTestToneMode(true);
+        engine.createOffer(callId);
+        const quintptr token = engine.mediaTokenForTest();
+        QVERIFY(token != 0);
+        QSignalSpy results(&engine,
+                           &CallMediaBackend::transportHealthProbeResult);
+        engine.requestTransportHealthAfterResume(callId, 91);
+        engine.reportConnectionStateForTest(
+            token,
+            static_cast<int>(GST_WEBRTC_PEER_CONNECTION_STATE_CONNECTED));
+        QCOMPARE(results.count(), 0);
+        engine.reportConnectionStateForTest(
+            token,
+            static_cast<int>(GST_WEBRTC_PEER_CONNECTION_STATE_CONNECTED), 91);
+        QCOMPARE(results.count(), 1);
+        QCOMPARE(results.at(0).at(0).toString(), callId);
+        QCOMPARE(results.at(0).at(1).toULongLong(), quint64(91));
+        QCOMPARE(results.at(0).at(2).value<Health>(), Health::Connected);
+        engine.close(callId);
+    }
+
     void aFreshProbeKeepsTheMatchedIdWhenItsObserverMutatesTheArgument()
     {
         using Health = CallMediaBackend::TransportHealth;

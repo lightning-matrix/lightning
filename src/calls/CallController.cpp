@@ -82,16 +82,31 @@ void CallController::onDisconnectDeadlineExpired()
 
 void CallController::onTransportHealth(const QString &callId, int health)
 {
+    applyTransportHealth(callId, health, false);
+}
+
+void CallController::onTransportHealthProbe(const QString &callId,
+                                            quint64 probeId, int health)
+{
+    if (probeId == 0 || probeId != m_resumeProbeId)
+        return;
+    applyTransportHealth(callId, health, true);
+}
+
+void CallController::applyTransportHealth(const QString &callId, int health,
+                                          bool fresh)
+{
     if (!sessionLive() || m_session.rtc || callId != m_session.callId
         || (m_state != State::Connecting && m_state != State::Active))
         return;
     switch (static_cast<CallMediaBackend::TransportHealth>(health)) {
     case CallMediaBackend::TransportHealth::Connected: {
-        // A synchronous answer to the resume request is the backend's retained
-        // pre-wake state, not evidence that the transport came back.
-        if (m_resumeProbeInFlight)
+        // While a resume probe is pending, only its tagged result may confirm
+        // recovery; an untagged sample can be the pre-wake value.
+        if (!fresh && m_resumeProbeId != 0)
             break;
         if (disconnectDeadlineReached()) {
+            m_resumeProbeId = 0;
             m_session.disconnectDeadlineMs = 0;
             m_disconnectTimer.stop();
             onMediaFailed(callId, QStringLiteral("media_connection"));
@@ -99,6 +114,8 @@ void CallController::onTransportHealth(const QString &callId, int health)
         }
         const bool wasConnecting = m_state == State::Connecting;
         clearDisconnectDeadline();
+        if (fresh)
+            m_resumeProbeId = 0;
         if (wasConnecting && !m_lifetimeTimer.isActive())
             armLifetimeTimer(m_mediaConnectionTimeoutMs);
         break;
@@ -108,6 +125,7 @@ void CallController::onTransportHealth(const QString &callId, int health)
             beginDisconnectDeadline();
         break;
     case CallMediaBackend::TransportHealth::Failed:
+        m_resumeProbeId = 0;
         m_session.disconnectDeadlineMs = 0;
         m_disconnectTimer.stop();
         onMediaFailed(callId, QStringLiteral("media_connection"));
@@ -137,9 +155,9 @@ void CallController::requestTransportHealthAfterResume()
         return;
     if (!probeBackend)
         return;
-    m_resumeProbeInFlight = true;
-    probeBackend->requestTransportHealth(callId);
-    m_resumeProbeInFlight = false;
+    const quint64 probeId = ++m_resumeProbeSeq;
+    m_resumeProbeId = probeId;
+    probeBackend->requestTransportHealthAfterResume(callId, probeId);
 }
 
 void CallController::beginDisconnectDeadline()
@@ -396,6 +414,13 @@ void CallController::setMediaBackend(CallMediaBackend *backend)
                 [this](const QString &callId,
                        CallMediaBackend::TransportHealth health) {
                     onTransportHealth(callId, static_cast<int>(health));
+                });
+        connect(m_mediaBackend, &CallMediaBackend::transportHealthProbeResult,
+                this,
+                [this](const QString &callId, quint64 probeId,
+                       CallMediaBackend::TransportHealth health) {
+                    onTransportHealthProbe(callId, probeId,
+                                           static_cast<int>(health));
                 });
         connect(m_mediaBackend, &CallMediaBackend::localCandidate, this,
                 &CallController::onMediaLocalCandidate);
@@ -1062,6 +1087,7 @@ void CallController::onLoggedOut()
     if (m_mediaBackend)
         m_mediaBackend->setIceServers({}, {}, {});
     resetAudioIntent();
+    m_resumeProbeId = 0;
     if (sessionLive())
         endSession(EndReason::SessionLost);
     else {
@@ -1553,6 +1579,7 @@ void CallController::rememberEnded(const QString &callId)
 void CallController::beginSession(Session &session)
 {
     m_disconnectTimer.stop();
+    m_resumeProbeId = 0;
     setMediaConnectionWarning(false);
     session.accountGeneration = m_accountGeneration;
     session.callGeneration = ++m_callGeneration;
@@ -1573,6 +1600,7 @@ void CallController::endSession(EndReason reason)
     m_lifetimeTimer.stop();
     m_disconnectTimer.stop();
     m_turnWaitTimer.stop();
+    m_resumeProbeId = 0;
     m_session.disconnectDeadlineMs = 0;
     setMediaConnectionWarning(false);
     m_session.mediaWaitingForTurn = false;

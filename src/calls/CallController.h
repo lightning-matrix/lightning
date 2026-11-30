@@ -261,6 +261,9 @@ private:
     Q_SLOT void onLifetimeExpired();
     Q_SLOT void onDisconnectDeadlineExpired();
     void onTransportHealth(const QString &callId, int health);
+    void onTransportHealthProbe(const QString &callId, quint64 probeId,
+                                int health);
+    void applyTransportHealth(const QString &callId, int health, bool fresh);
     void beginDisconnectDeadline();
     void clearDisconnectDeadline();
     bool disconnectDeadlineReached() const;
@@ -316,7 +319,8 @@ private:
     QTimer m_disconnectTimer;
     int m_mediaConnectionTimeoutMs = 30000;
     int m_disconnectBudgetMs = 15000;
-    bool m_resumeProbeInFlight = false;
+    quint64 m_resumeProbeSeq = 0;
+    quint64 m_resumeProbeId = 0;
     QElapsedTimer m_monotonicClock;
     std::function<qint64()> m_testClock;
     QStringList m_recentEnded;

@@ -48,8 +48,9 @@ public:
     void failCameraForTest();
     quintptr mediaTokenForTest() const
     { return reinterpret_cast<quintptr>(m_session.webrtc); }
-    void reportConnectionStateForTest(quintptr token, int state)
-    { handleConnectionState(token, state); }
+    void reportConnectionStateForTest(quintptr token, int state,
+                                      quint64 probeId = 0)
+    { handleConnectionState(token, state, probeId); }
     void reportStatsForTest(quintptr token, quint64 inboundAudio,
                             quint64 inboundAudioBytes, qint64 inboundLost,
                             quint64 outboundAudio, quint64 inboundOther,
@@ -139,6 +140,8 @@ public:
     QString localStreamId() const override { return m_session.streamId; }
     void attachVideoSink(bool self, QObject *sink) override;
     void requestTransportHealth(const QString &callId) override;
+    void requestTransportHealthAfterResume(const QString &callId,
+                                           quint64 probeId) override;
     void close(const QString &callId) override;
 Q_SIGNALS:
     void cameraAccessNeeded(const QString &callId);
@@ -243,8 +246,11 @@ private:
     Q_SLOT void handleIceCandidate(quintptr token, int mlineIndex,
                                    const QString &candidate);
     Q_SLOT void handleGatheringComplete(quintptr token);
-    Q_SLOT void handleConnectionState(quintptr token, int state);
-    void reportTransportHealth(quintptr token, int state);
+    void handleConnectionState(quintptr token, int state,
+                               quint64 probeId = 0);
+    void reportTransportHealth(quintptr token, int state, quint64 probeId);
+    void requestHealthProbe(quint64 probeId);
+    void handleHealthProbe(quintptr token, quint64 probeId, int iceState);
     Q_SLOT void handleCameraLost(quintptr token, const QString &category);
     Q_SLOT void handleFailure(quintptr token, const QString &category);
     bool tokenMatchesLiveSession(quintptr token) const;
@@ -269,6 +275,7 @@ private:
     // atomic because pad-added cannot marshal without the track going audible
     // first.
     std::atomic<bool> m_outputMuted{false};
+    std::atomic<quint64> m_wakeProbeId{0};
     std::atomic<int> m_receivedAudioPackets{0};
     std::atomic<int> m_drainedPads{0};
     std::atomic<int> m_receivedPeakMilli{0};
