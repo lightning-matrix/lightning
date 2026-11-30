@@ -8576,6 +8576,7 @@ pub unsafe extern "C" fn mx_rust_local_search(
                 "msgtype": hit.msgtype,
                 "timestamp_ms": hit.ts,
                 "filename": hit.filename,
+                "edit_id": hit.edit_id,
             }))
             .collect();
         enqueue(&bridge.events, json!({

@@ -2175,10 +2175,10 @@ true, ringSeconds, acceptOffered,
         if (m_client && !eventId.isEmpty())
             m_client->forgetIndexedEvent(eventId);
     });
-    // Nor may a redacted voice message keep playing. Backends that signal the
-    // redaction (HTTP, mock) say so here. The Rust SDK never does: it rewrites
-    // the event in a timeline instead, so the clip is also re-checked against
-    // the open room timeline and the thread timeline whenever either changes
+    // Nor may a redacted voice message keep playing. The backend signals the
+    // redaction directly, and the Rust SDK also rewrites the open timeline's
+    // row, so the clip is re-checked against the open room timeline and the
+    // thread timeline whenever either changes
     // (a row rewritten, rows inserted, a reload) and on every room switch.
     // That covers a redaction seen live, one that landed while another room
     // was open, and a clip whose event was already redacted when its room is

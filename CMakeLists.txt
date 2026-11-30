@@ -5963,6 +5963,17 @@ if(BUILD_TESTING)
         set_tests_properties(notification-producer PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        # One redaction, one eventRedacted: direct and timeline-diff paths,
+        # duplicates, a signing-out session and a rejected request.
+        qt_add_executable(redaction-signal-test
+            tests/RedactionSignalTest.cpp
+        )
+        lightning_configure_qml_test(redaction-signal-test)
+        target_include_directories(redaction-signal-test PRIVATE src tests)
+        add_test(NAME redaction-signal COMMAND redaction-signal-test)
+        set_tests_properties(redaction-signal PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         # A call must never downgrade an encrypted room to cleartext on a stale
         # room-list read. Pure unit test.
         qt_add_executable(call-encryption-state-test
