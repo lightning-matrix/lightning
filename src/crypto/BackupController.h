@@ -27,6 +27,8 @@ class BackupController : public QObject
     Q_PROPERTY(qint64 backedUp READ backedUp NOTIFY progressChanged)
     Q_PROPERTY(qint64 total READ total NOTIFY progressChanged)
     Q_PROPERTY(bool progressAnswered READ progressAnswered NOTIFY progressChanged)
+    Q_PROPERTY(bool setupInterrupted READ setupInterrupted
+                   NOTIFY setupInterruptedChanged)
 
 public:
     explicit BackupController(QObject *parent = nullptr);
@@ -47,6 +49,9 @@ public:
     qint64 backedUp() const { return m_backedUp; }
     qint64 total() const { return m_total; }
     bool progressAnswered() const { return m_progressAnswered; }
+    bool setupInterrupted() const { return m_setupInterrupted; }
+    // The translated guidance for an interrupted setup, or an empty string.
+    QString setupInterruptedGuidance() const;
 
     // The only approval pages Lightning opens: https, or http on a loopback
     // host (a local test server). Anything else from the server is refused.
@@ -72,9 +77,11 @@ Q_SIGNALS:
     void stateChanged();
     void progressChanged();
     void cryptoHealthStale();
+    void setupInterruptedChanged();
 
 private:
     void clearAuth();
+    void setSetupInterrupted(bool interrupted);
     void requestCancel(const QString &reason);
     QString failureText(const QString &category) const;
     MatrixClient *m_client = nullptr;
@@ -89,6 +96,7 @@ private:
     QString m_cancelReason;
     QString m_notice;
     QString m_recoveryKey;
+    bool m_setupInterrupted = false;
     bool m_setupInterruptedPending = false;
     void showSetupInterrupted();
     QString m_backupState;

@@ -2386,6 +2386,51 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.size(), 8);
     }
 
+    void heldPrefetchWaitsForVisibleMedia()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        constexpr qint64 mb = 1024 * 1024;
+        bridge.setAdmissionLimits(1, 1, false);
+
+        bridge.prefetchPlayable(QStringLiteral("$ahead"), mb);
+        QCOMPARE(client.fetches.size(), 0);
+        QCOMPARE(bridge.queuedCountForTest(), 1);
+
+        bridge.mediaSource(QStringLiteral("$shown"), QStringLiteral("full"));
+        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$shown"));
+
+        client.succeed(client.fetches.first().opId, QByteArray("img"));
+        QCOMPARE(client.fetches.size(), 1);
+
+        bridge.setAdmissionLimits(1, 1, true);
+        QCOMPARE(client.fetches.size(), 2);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$ahead"));
+    }
+
+    void stalledThumbnailsLeaveOneInteractiveSlot()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        for (int i = 0; i < 8; ++i)
+            bridge.mediaSource(QStringLiteral("$thumb%1").arg(i),
+                               QStringLiteral("thumb"));
+        QCOMPARE(client.fetches.size(), 8);
+        QCOMPARE(bridge.inflightCountForTest(), 8);
+
+        bridge.mediaSource(QStringLiteral("$visible"), QStringLiteral("full"));
+        QCOMPARE(client.fetches.size(), 9);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$visible"));
+        QCOMPARE(bridge.inflightCountForTest(), 9);
+
+        bridge.mediaSource(QStringLiteral("$visible2"), QStringLiteral("full"));
+        QCOMPARE(client.fetches.size(), 9);
+        QCOMPARE(bridge.queuedCountForTest(), 1);
+    }
+
     void starvedSpeculativeEventuallyDispatches()
     {
         FakeClient client;
