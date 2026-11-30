@@ -991,6 +991,8 @@ set(APP_SOURCES
     src/crypto/CryptoManager.cpp
     src/crypto/CryptoHealthModel.h
     src/crypto/CryptoHealthModel.cpp
+    src/crypto/IdentityChangeModel.h
+    src/crypto/IdentityChangeModel.cpp
     src/crypto/BackupController.h
     src/crypto/BackupController.cpp
     src/crypto/SignOutKeyRisk.h
@@ -5592,6 +5594,27 @@ if(BUILD_TESTING)
     target_link_libraries(crypto-health-model-test PRIVATE
         Qt6::Core Qt6::Qml Qt6::Test)
     add_test(NAME crypto-health-model COMMAND crypto-health-model-test)
+
+    # Room-scoped identity warnings: ready/loading/failed, ordered revisions,
+    # view/lifecycle isolation, removal is not trust, duplicate views.
+    qt_add_executable(identity-change-model-test
+        tests/IdentityChangeModelTest.cpp
+        src/crypto/IdentityChangeModel.h
+        src/crypto/IdentityChangeModel.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+        src/matrix/MockMatrixClient.h
+        src/matrix/MockMatrixClient.cpp
+        src/matrix/MediaHelpers.h
+        src/matrix/MediaHelpers.cpp
+        src/app/SettingsManager.cpp
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(identity-change-model-test PRIVATE src)
+    target_link_libraries(identity-change-model-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
+    add_test(NAME identity-change-model COMMAND identity-change-model-test)
 
     # "This device can never decrypt" policy: the tri-state latch (Unknown is
     # neither fault nor clearance) and the /keys/query re-check rate limit.

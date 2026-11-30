@@ -1610,6 +1610,17 @@ Q_SIGNALS:
     void directPeerAvatarChanged(const QString &roomId, const QString &userId,
                                  const QString &avatarUrl);
 
+    // One per visible room; duplicate views are the same announcement.
+    void roomViewOpened(const QString &roomId);
+    void roomViewClosed(const QString &roomId);
+    // Room-scoped SDK identity warnings: {room_id, view_generation,
+    // lifecycle, revision, state:"ready"|"update"|"failed", complete,
+    // warnings:[{user_id, kind}], added, removed, category}. kind is
+    // pin_violation or verification_violation only; Pinned/Verified/leave
+    // remove an entry and are never a trust value. "ready" with an empty
+    // warnings list is the completed initial snapshot.
+    void identityWarningsChanged(const QVariantMap &event);
+
     void roomNotificationModeChanged(const QString &roomId, int mode,
                                      bool userDefined);
     void roomNotificationModeWriteFailed(const QString &roomId);

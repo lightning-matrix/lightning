@@ -4839,8 +4839,10 @@ void RustSdkMatrixClient::openRoomTimeline(const QString &roomId)
     clearContextTimelineState();
     const QStringList leaving = m_timelineTrackers.keys();
     m_timelineTrackers.clear();
-    for (const QString &oldRoom : leaving)
+    for (const QString &oldRoom : leaving) {
         retireRoomTimelineMirror(oldRoom);
+        Q_EMIT roomViewClosed(oldRoom);
+    }
     m_timelineTrackers[roomId].request(roomId);
     m_pagination.insert(roomId, PaginationState{});
     qCInfo(lcRust) << "timeline open room="
@@ -4855,6 +4857,7 @@ void RustSdkMatrixClient::openRoomTimeline(const QString &roomId)
                                  : result);
         return;
     }
+    Q_EMIT roomViewOpened(roomId);
     Q_EMIT paginationStateChanged(roomId);
 }
 
@@ -4862,8 +4865,10 @@ bool RustSdkMatrixClient::openRoomView(const QString &roomId)
 {
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty())
         return false;
-    if (m_timelineTrackers.contains(roomId))
+    if (m_timelineTrackers.contains(roomId)) {
+        Q_EMIT roomViewOpened(roomId);
         return true;
+    }
     if (m_timelineTrackers.size() >= maxRoomViews())
         return false;
     m_timelineTrackers[roomId].request(roomId);
@@ -4881,6 +4886,7 @@ bool RustSdkMatrixClient::openRoomView(const QString &roomId)
                                  : result);
         return false;
     }
+    Q_EMIT roomViewOpened(roomId);
     Q_EMIT paginationStateChanged(roomId);
     return true;
 }
@@ -4914,6 +4920,7 @@ void RustSdkMatrixClient::closeRoomView(const QString &roomId)
         clearContextTimelineState();
     if (m_threadListRoom == roomId)
         closeThreadList();
+    Q_EMIT roomViewClosed(roomId);
 }
 
 QStringList RustSdkMatrixClient::openRoomViews() const
@@ -7091,6 +7098,12 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             m_ownIdentityKeyMismatchLogged = false;
         }
         Q_EMIT ownDeviceIdentityKeyChecked(established, agrees);
+        return;
+    }
+    if (type == QLatin1String("identity_warnings")) {
+        QVariantMap change = event.toVariantMap();
+        change.remove(QStringLiteral("type"));
+        Q_EMIT identityWarningsChanged(change);
         return;
     }
     if (type == QLatin1String("crypto_health")) {
