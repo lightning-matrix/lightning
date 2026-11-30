@@ -108,3 +108,5 @@ private:
     QTimer *m_admissionTimer = nullptr;
     bool m_scheduling = false;
 };
+
+} // namespace lightning::ai
