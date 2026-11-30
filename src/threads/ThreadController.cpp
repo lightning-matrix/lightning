@@ -42,7 +42,7 @@ ThreadController::ThreadController(QObject *parent)
         [this](const QString &tag) -> AttachmentQueueModel::Entry * {
             for (auto &entries : m_parkedAttachments)
                 for (auto &entry : entries)
-                    if (entry.posterTag == tag)
+                    if (entry.posterTag == tag || entry.variantTag == tag)
                         return &entry;
             return nullptr;
         });
@@ -886,11 +886,12 @@ void ThreadController::pumpAttachments()
             return;
         if (state != QLatin1String("queued") || !entries[row].sendRequested)
             continue;
-        if (entries[row].posterPending)
+        if (entries[row].posterPending || entries[row].variantApplyRequest != 0)
             return;
         dispatchAttachment(row);
         if (entries[row].state == QLatin1String("dispatching")
-            || entries[row].posterPending)
+            || entries[row].posterPending
+            || entries[row].variantApplyRequest != 0)
             return;
     }
 }
@@ -908,7 +909,7 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
 {
     if (!m_client || roomId.isEmpty() || rootEventId.isEmpty()
         || entry.state != QLatin1String("queued") || !entry.sendRequested
-        || entry.posterPending)
+        || entry.posterPending || entry.variantApplyRequest != 0)
         return;
     quint64 opId = 0;
     // The same metadata policy as the room composer, at this send path's own
@@ -1106,10 +1107,11 @@ void ThreadController::pumpParked(const QString &key)
             return;
         if (entry.state != QLatin1String("queued") || !entry.sendRequested)
             continue;
-        if (entry.posterPending)
+        if (entry.posterPending || entry.variantApplyRequest != 0)
             return;
         dispatchEntry(entry, roomId, rootEventId);
-        if (entry.state == QLatin1String("dispatching") || entry.posterPending)
+        if (entry.state == QLatin1String("dispatching") || entry.posterPending
+            || entry.variantApplyRequest != 0)
             return;
     }
 }

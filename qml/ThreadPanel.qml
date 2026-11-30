@@ -3207,6 +3207,8 @@ Rectangle {
     property string attachmentNotice: ""
     property int sizeVariantRequest: 0
     property int sizeVariantApplyRequest: 0
+    property var sizeVariantAttachmentId: 0
+    property string sizeVariantRendition: ""
     Timer {
         id: threadNoticeTimer
         interval: 6000
@@ -3225,6 +3227,8 @@ Rectangle {
         function openFor(index, button) {
             row = index
             var v = app.thread.attachments.sizeVariants(index)
+            sizeVariantAttachmentId = v.attachmentId || 0
+            sizeVariantRendition = v.rendition || ""
             if (v.pending === true) {
                 sizeVariantRequest = v.request
                 panel.attachmentNotice = qsTr("Preparing the size choices…")
@@ -3259,7 +3263,8 @@ Rectangle {
         }
         function applyChoice(variant) {
             var result =
-                app.thread.attachments.applySizeVariant(row, variant)
+                app.thread.attachments.applySizeVariantById(
+                    sizeVariantAttachmentId, variant, sizeVariantRendition)
             if (result.pending === true) {
                 sizeVariantApplyRequest = result.request
                 panel.attachmentNotice = qsTr("Preparing the new copy…")
@@ -3293,6 +3298,8 @@ Rectangle {
             if (request !== panel.sizeVariantRequest)
                 return
             panel.sizeVariantRequest = 0
+            panel.sizeVariantAttachmentId = variants.attachmentId || 0
+            panel.sizeVariantRendition = variants.rendition || ""
             threadSizeVariantMenu.showCounts(variants, null)
         }
         function onSizeVariantApplied(request, error) {

@@ -48,6 +48,7 @@ public:
         RetryableRole,
         SpoilerRole,
         SpoilerAllowedRole,
+        AttachmentIdRole,
     };
 
     struct Entry {
@@ -76,6 +77,12 @@ public:
         bool isSvg = false;
         bool posterPending = false;
         bool sendRequested = false;
+        // Stable across tray mutations; the size menu binds its async result
+        // to this rather than the row index it was opened at.
+        quint64 attachmentId = 0;
+        // A variant job may finish after the entry is parked; the taken-entry
+        // lookup finds it by this tag.
+        QString variantTag;
         // The user file's stat at admission: a file that changed since then
         // must not be sent silently under the reviewed preview.
         qint64 sourceSizeBytes = 0;
@@ -180,6 +187,11 @@ public:
     // {pending, request} and sizeVariantsReady / sizeVariantApplied deliver.
     Q_INVOKABLE QVariantMap sizeVariants(int row);
     Q_INVOKABLE QVariantMap applySizeVariant(int row, const QString &variant);
+    // The menu's stable form: resolves the attachment by id and refuses when
+    // the reviewed rendition is no longer the one the counts were made from.
+    Q_INVOKABLE QVariantMap applySizeVariantById(quint64 attachmentId,
+                                                 const QString &variant,
+                                                 const QString &rendition);
 
     bool isEmpty() const { return m_entries.isEmpty(); }
     QList<Entry> &entries() { return m_entries; }
@@ -240,8 +252,13 @@ private:
     QVariantMap finishImageEdit(Entry &entry, const QString &error,
                                 const QString &path, const QSize &size,
                                 bool animated);
-    void finishSizeVariants(int request, const QVariantMap &variants);
-    void finishSizeVariantApply(int request, const QVariantMap &result,
+    void finishSizeVariants(int request, quint64 attachmentId,
+                            const QString &rendition,
+                            const QVariantMap &variants);
+    void finishSizeVariantApply(int request, const QString &tag,
+                                const QVariantMap &result,
+                                quint64 expectedId,
+                                const QString &expectedRendition,
                                 const QString &expectedPath,
                                 qint64 expectedBytes);
     void adoptVariantRendition(Entry &entry, const QString &path,
@@ -268,6 +285,7 @@ private:
     Entry *entryForTag(const QString &tag, int *row);
     void notifyPrepared(int row);
     quint64 m_nextPosterTag = 1;
+    quint64 m_nextAttachmentId = 1;
     std::unique_ptr<QTemporaryDir> m_convertedDir;
     quint64 m_nextConverted = 1;
     QHash<QString, std::shared_ptr<std::atomic<bool>>> m_stripJobs;

@@ -62,7 +62,7 @@ MessageComposer::MessageComposer(QObject *parent)
         [this](const QString &tag) -> AttachmentQueueModel::Entry * {
             for (auto &entries : m_parkedAttachments)
                 for (auto &entry : entries)
-                    if (entry.posterTag == tag)
+                    if (entry.posterTag == tag || entry.variantTag == tag)
                         return &entry;
             return nullptr;
         });
@@ -372,7 +372,9 @@ bool MessageComposer::takeTextAsCaption(const QString &body,
         // sendRequested: already queued behind an earlier Send, so not this
         // message's; a schedule also leaves a poster-pending row behind.
         if (entry.state != QLatin1String("queued") || entry.sendRequested
-            || entry.isSvg || (m_preparingForSchedule && entry.posterPending))
+            || entry.isSvg
+            || (m_preparingForSchedule
+                && (entry.posterPending || entry.variantApplyRequest != 0)))
             continue;
         // File, spoiler and scheduled sends take a caption with any relation.
         // Raw bytes need the captioned bytes send for a reply or a thread; the
@@ -445,6 +447,15 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
             if (entry.state != QLatin1String("queued") || entry.posterPending
                 || entry.sendRequested)
                 continue;
+            if (entry.variantApplyRequest != 0) {
+                entry.state = QStringLiteral("failed");
+                entry.error = tr("The smaller copy is still being prepared. "
+                                 "Wait for it to finish, then schedule the "
+                                 "message.");
+                entry.sendRequested = false;
+                m_attachments->updateEntry(row);
+                continue;
+            }
             entry.sendRequested = true;
             entry.threadRootId = threadRootId;
             entry.replyToEventId = replyToEventId;
@@ -492,11 +503,12 @@ void MessageComposer::pumpAttachments()
             return;
         if (state != QLatin1String("queued") || !entries[row].sendRequested)
             continue;
-        if (entries[row].posterPending)
+        if (entries[row].posterPending || entries[row].variantApplyRequest != 0)
             return;
         dispatchAttachment(row);
         if (entries[row].state == QLatin1String("dispatching")
-            || entries[row].posterPending)
+            || entries[row].posterPending
+            || entries[row].variantApplyRequest != 0)
             return;
     }
 }
@@ -520,7 +532,7 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
     if (!m_client || roomId.isEmpty())
         return;
     if (entry.state != QLatin1String("queued") || !entry.sendRequested
-        || entry.posterPending)
+        || entry.posterPending || entry.variantApplyRequest != 0)
         return;
     const QString caption = entry.caption;
     quint64 opId = 0;
@@ -784,7 +796,9 @@ void MessageComposer::parkAttachments()
                 dispatchAttachment(row);
             // A row still preparing holds the rows behind it; pumpParked
             // sends them once it lands.
-            if (pending[row].posterPending && pending[row].sendRequested)
+            if ((pending[row].posterPending
+                 || pending[row].variantApplyRequest != 0)
+                && pending[row].sendRequested)
                 break;
         }
     }
@@ -805,12 +819,12 @@ void MessageComposer::pumpParked(const QString &key)
     if (it == m_parkedAttachments.end() || roomId.isEmpty())
         return;
     for (auto &entry : it.value()) {
-        if (entry.posterPending)
+        if (entry.posterPending || entry.variantApplyRequest != 0)
             return;
         if (entry.state != QLatin1String("queued") || !entry.sendRequested)
             continue;
         dispatchEntry(entry, roomId);
-        if (entry.posterPending)
+        if (entry.posterPending || entry.variantApplyRequest != 0)
             return;
     }
 }

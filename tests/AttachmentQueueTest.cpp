@@ -3486,6 +3486,211 @@ private Q_SLOTS:
         QCOMPARE(client.lastFilePath, rendition);
     }
 
+    // The menu must keep referring to the attachment it was opened for, even
+    // when removing another row renumbers the tray while counts are computed.
+    void aCountRequestForOneAttachmentSurvivesRemovingAnother()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        QTemporaryDir dir;
+        const QString a = writeFile(dir, QStringLiteral("a.jpg"),
+                                    largeJpegWithGps());
+        const QString b = writeFile(dir, QStringLiteral("b.jpg"),
+                                    largeJpegWithGps());
+        const QString c = writeFile(dir, QStringLiteral("c.jpg"),
+                                    gradientJpeg(640, 480, 95));
+        composer.addAttachment(QUrl::fromLocalFile(a));
+        composer.addAttachment(QUrl::fromLocalFile(b));
+        composer.addAttachment(QUrl::fromLocalFile(c));
+        auto *queue = composer.attachments();
+        const qint64 cBytes = QFileInfo(c).size();
+
+        QVariantMap counts;
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                              Q_RETURN_ARG(QVariantMap, counts),
+                                              Q_ARG(int, 1)));
+            QVERIFY(counts.value(QStringLiteral("pending")).toBool());
+            const quint64 bId = counts.value(QStringLiteral("attachmentId"))
+                                    .toULongLong();
+            const QString bRendition =
+                counts.value(QStringLiteral("rendition")).toString();
+            queue->removeAt(0);
+            QCOMPARE(queue->rowCount(), 2);
+            QCOMPARE(queue->entries().at(0).fileName, QStringLiteral("b.jpg"));
+            QVariantMap applied;
+            if (!QMetaObject::invokeMethod(
+                    queue, "applySizeVariantById",
+                    Q_RETURN_ARG(QVariantMap, applied), Q_ARG(quint64, bId),
+                    Q_ARG(QString, QStringLiteral("balanced")),
+                    Q_ARG(QString, bRendition))) {
+                // Old tree: the menu only held the row it was opened at.
+                applied = applySizeVariantForTest(queue, 1,
+                                                  QStringLiteral("balanced"));
+            }
+            QVERIFY2(applied.value(QStringLiteral("error")).toString().isEmpty(),
+                     qPrintable(applied.value(QStringLiteral("error"))
+                                    .toString()));
+            hold.release();
+        }
+        settlePool();
+        QCOMPARE(queue->rowCount(), 2);
+        QCOMPARE(queue->entries().at(0).fileName, QStringLiteral("b.jpg"));
+        QVERIFY2(queue->entries().at(0).localPath != b,
+                 "the choice did not reach the attachment it was made for");
+        QVERIFY(queue->entries().at(0).sizeBytes < QFileInfo(b).size());
+        QCOMPARE(queue->entries().at(1).localPath, c);
+        QCOMPARE(queue->entries().at(1).sizeBytes, cBytes);
+    }
+
+    // A file swapped in while a rendition job waits must not become the
+    // upload; the admitted bytes are gone, so a queued Send fails honestly.
+    void aSourceReplacedWhileARenditionIsPreparingIsRefusedAndNotUploaded()
+    {
+        QTemporaryDir root;
+        QTemporaryDir dir;
+        QVERIFY(root.isValid() && dir.isValid());
+        lightning::portable::setMediaScratchRootOverrideForTest(root.path());
+        const auto restore = qScopeGuard(
+            [] { lightning::portable::setMediaScratchRootOverrideForTest({}); });
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        const QString path = writeFile(dir, QStringLiteral("camera.jpg"),
+                                       largeJpegWithGps());
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+        QSignalSpy applied(queue, SIGNAL(sizeVariantApplied(int, QString)));
+
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            const QVariantMap pending = applySizeVariantForTest(
+                queue, 0, QStringLiteral("balanced"));
+            QVERIFY(pending.value(QStringLiteral("pending")).toBool());
+            composer.send();
+            QCOMPARE(client.fileSends, 0);
+            QVERIFY(QFile::remove(path));
+            const QString replaced =
+                writeFile(dir, QStringLiteral("camera.jpg"),
+                          gradientJpeg(1200, 800, 80));
+            QVERIFY(!replaced.isEmpty());
+        }
+        settlePool();
+
+        QCOMPARE(client.fileSends, 0);
+        QCOMPARE(queue->rowCount(), 1);
+        const auto &entry = queue->entries().first();
+        QCOMPARE(entry.state, QStringLiteral("failed"));
+        QVERIFY2(entry.error.contains(QStringLiteral("changed")),
+                 qPrintable(entry.error));
+        QCOMPARE(entry.localPath, path);
+        QVERIFY(!entry.keptOriginal);
+        QCOMPARE(applied.count(), 1);
+        QVERIFY(!applied.at(0).at(1).toString().isEmpty());
+    }
+
+    // A Send queued behind an earlier upload must wait for the chosen copy and
+    // never fall back to the larger original.
+    void aSendWaitsForTheChosenRenditionAndNeverUploadsTheOriginal()
+    {
+        QTemporaryDir root;
+        QTemporaryDir dir;
+        QVERIFY(root.isValid() && dir.isValid());
+        lightning::portable::setMediaScratchRootOverrideForTest(root.path());
+        const auto restore = qScopeGuard(
+            [] { lightning::portable::setMediaScratchRootOverrideForTest({}); });
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        composer.setRoomId(room);
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        const QString first = writeFile(dir, QStringLiteral("first.jpg"),
+                                        gradientJpeg(640, 480, 95));
+        const QString second = writeFile(dir, QStringLiteral("second.jpg"),
+                                         largeJpegWithGps());
+        composer.addAttachment(QUrl::fromLocalFile(first));
+        composer.addAttachment(QUrl::fromLocalFile(second));
+        auto *queue = composer.attachments();
+
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            const QVariantMap pending = applySizeVariantForTest(
+                queue, 1, QStringLiteral("balanced"));
+            QVERIFY(pending.value(QStringLiteral("pending")).toBool());
+            composer.send();
+            QCOMPARE(client.fileSends, 1);
+            QCOMPARE(client.lastFilePath, first);
+
+            // The earlier upload finishes while the chosen copy is still on
+            // the blocked worker: the second row must not leave as original.
+            Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true,
+                                                  {});
+            QCOMPARE(client.fileSends, 1);
+            QVERIFY(!client.sent.contains(room + QLatin1Char('|') + second));
+            hold.release();
+        }
+        settlePool();
+
+        QCOMPARE(client.fileSends, 2);
+        QCOMPARE(queue->rowCount(), 1);
+        const auto &entry = queue->entries().first();
+        QCOMPARE(entry.fileName, QStringLiteral("second.jpg"));
+        const QString rendition = entry.localPath;
+        QVERIFY2(rendition != second,
+                 "the original was uploaded instead of the chosen copy");
+        QCOMPARE(client.lastFilePath, rendition);
+        QCOMPARE(readAll(rendition).size(), int(entry.sizeBytes));
+        QVERIFY(entry.sizeBytes < QFileInfo(second).size());
+    }
+
+    // Scheduling is synchronous, so a chosen copy still preparing cannot be
+    // awaited: surface that instead of scheduling the original or dropping it.
+    void aScheduledSendFailsHonestlyWhileTheChosenRenditionIsPreparing()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("camera.jpg"),
+                                       largeJpegWithGps());
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            const QVariantMap pending = applySizeVariantForTest(
+                queue, 0, QStringLiteral("balanced"));
+            QVERIFY(pending.value(QStringLiteral("pending")).toBool());
+            const QVariantMap prepared = composer.prepareAttachmentsForSchedule(
+                QStringLiteral("!room:example.org"), QStringLiteral("later"),
+                {});
+            QVERIFY(prepared.value(QStringLiteral("media")).toList().isEmpty());
+            QCOMPARE(queue->entries().first().state,
+                     QStringLiteral("failed"));
+            QVERIFY2(queue->entries().first().error.contains(
+                         QStringLiteral("still being prepared")),
+                     qPrintable(queue->entries().first().error));
+            QCOMPARE(client.fileSends, 0);
+            QVERIFY(client.scheduledCaptions.isEmpty());
+            hold.release();
+        }
+        settlePool();
+        QCOMPARE(client.fileSends, 0);
+    }
+
     void animatedImagesHaveNoSizeVariantsAndTheUploadLimitIsRespected()
     {
         FakeClient client;

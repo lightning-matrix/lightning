@@ -58,6 +58,8 @@ Item {
     property var formatFlags: ({})
     property int sizeVariantRequest: 0
     property int sizeVariantApplyRequest: 0
+    property var sizeVariantAttachmentId: 0
+    property string sizeVariantRendition: ""
     function startVoiceMessage() {
             if (!app.startVoiceRecording("room")) {
                 root.attachmentNotice =
@@ -1298,6 +1300,8 @@ Item {
         function openFor(index, button) {
             row = index
             var v = app.composer.attachments.sizeVariants(index)
+            sizeVariantAttachmentId = v.attachmentId || 0
+            sizeVariantRendition = v.rendition || ""
             if (v.pending === true) {
                 sizeVariantRequest = v.request
                 root.attachmentNotice = qsTr("Preparing the size choices…")
@@ -1332,7 +1336,8 @@ Item {
         }
         function applyChoice(variant) {
             var result =
-                app.composer.attachments.applySizeVariant(row, variant)
+                app.composer.attachments.applySizeVariantById(
+                    sizeVariantAttachmentId, variant, sizeVariantRendition)
             if (result.pending === true) {
                 sizeVariantApplyRequest = result.request
                 root.attachmentNotice = qsTr("Preparing the new copy…")
@@ -1366,6 +1371,8 @@ Item {
             if (request !== root.sizeVariantRequest)
                 return
             root.sizeVariantRequest = 0
+            root.sizeVariantAttachmentId = variants.attachmentId || 0
+            root.sizeVariantRendition = variants.rendition || ""
             sizeVariantMenu.showCounts(variants, null)
         }
         function onSizeVariantApplied(request, error) {
