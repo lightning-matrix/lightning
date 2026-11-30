@@ -552,6 +552,15 @@ int participantRowFor(const CallParticipantModel *model,
     return model->indexOfIdentity(identity);
 }
 
+QVariant participantRoleNamed(const CallParticipantModel *model, int row,
+                              const QByteArray &name)
+{
+    const int role = model->roleNames().key(name, -1);
+    if (role < 0 || row < 0)
+        return {};
+    return model->data(model->index(row, 0), role);
+}
+
 /// Reaction emoji by their UTF-8 bytes. `QStringLiteral` would turn `\xF0`
 /// into the UTF-16 unit U+00F0, silently testing the wrong string;
 /// `QString::fromUtf8` gives the bytes that go on the wire.
@@ -1248,6 +1257,114 @@ private Q_SLOTS:
                                  QStringLiteral("mid-video")));
         QVERIFY(!call.remoteMediaBlocked());
         QVERIFY(!call.mediaBlockedFor(kBlockedAlice));
+    }
+
+    void onlyTheAffectedParticipantPresentationWarns()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QVERIFY2(ingestMediaBlock(call, kBlockedAliceStream,
+                                  QStringLiteral("no_key")),
+                 "remote media-block ingestion is missing");
+        auto *model = call.participantModel();
+        const int alice = participantRowFor(model, kBlockedAlice);
+        const int bob = participantRowFor(model, kBlockedBob);
+        QVERIFY(alice >= 0 && bob >= 0);
+        QCOMPARE(participantRoleNamed(model, alice, "mediaBlockReason")
+                     .toString(),
+                 QStringLiteral("missing_key"));
+        QVERIFY(participantRoleNamed(model, bob, "mediaBlockReason")
+                    .toString().isEmpty());
+        QVERIFY(ingestMediaBlock(call, kBlockedAliceStream, QString()));
+        QVERIFY(participantRoleNamed(model, alice, "mediaBlockReason")
+                    .toString().isEmpty());
+    }
+
+    void anAdditionalUnidentifiedBlockNotifiesTheExposedStatus()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QVERIFY2(ingestMediaBlock(call, QStringLiteral("PA_UNKNOWN_A"),
+                                  QStringLiteral("no_key")),
+                 "remote media-block ingestion is missing");
+        QSignalSpy blockedChanged(&call,
+                                  &SfuCallController::remoteMediaBlockedChanged);
+        QSignalSpy participantsChanged(&call,
+                                       &SfuCallController::participantsChanged);
+        QVERIFY(ingestMediaBlock(call, QStringLiteral("PA_UNKNOWN_B"),
+                                 QStringLiteral("authentication_failure")));
+        QVERIFY(blockedChanged.count() > 0);
+        QVERIFY(participantsChanged.count() > 0);
+        QCOMPARE(unidentifiedMediaBlocks(call), 2);
+        QCOMPARE(unidentifiedMediaBlockReason(call),
+                 QStringLiteral("missing_key"));
+    }
+
+    void aChangedUnidentifiedReasonNotifies()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QVERIFY2(ingestMediaBlock(call, QStringLiteral("PA_UNKNOWN"),
+                                  QStringLiteral("no_key")),
+                 "remote media-block ingestion is missing");
+        QSignalSpy blockedChanged(&call,
+                                  &SfuCallController::remoteMediaBlockedChanged);
+        QVERIFY(ingestMediaBlock(call, QStringLiteral("PA_UNKNOWN"),
+                                 QStringLiteral("authentication_failure")));
+        QVERIFY(blockedChanged.count() > 0);
+        QCOMPARE(unidentifiedMediaBlocks(call), 1);
+        QCOMPARE(unidentifiedMediaBlockReason(call),
+                 QStringLiteral("authentication_failure"));
+    }
+
+    void aNewlyResolvedPeerNotifiesAndMovesTheWarning()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QVERIFY2(ingestMediaBlock(call, QStringLiteral("PA_ALICE_NEW"),
+                                  QStringLiteral("no_key")),
+                 "remote media-block ingestion is missing");
+        QSignalSpy blockedChanged(&call,
+                                  &SfuCallController::remoteMediaBlockedChanged);
+        QSignalSpy participantsChanged(&call,
+                                       &SfuCallController::participantsChanged);
+        QCOMPARE(unidentifiedMediaBlocks(call), 1);
+        QVERIFY(deliverSfuParticipants(
+            call, { sfuParticipant(kBlockedAlice,
+                                   QStringLiteral("PA_ALICE_NEW"), {}) }));
+        QVERIFY(blockedChanged.count() > 0);
+        QVERIFY(participantsChanged.count() > 0);
+        QCOMPARE(unidentifiedMediaBlocks(call), 0);
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("missing_key"));
+        auto *model = call.participantModel();
+        const int alice = participantRowFor(model, kBlockedAlice);
+        QVERIFY(alice >= 0);
+        QCOMPARE(participantRoleNamed(model, alice, "mediaBlockReason")
+                     .toString(),
+                 QStringLiteral("missing_key"));
+    }
+
+    void aChangedPeerReasonNotifiesAndUpdatesPresentation()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QVERIFY2(ingestMediaBlock(call, kBlockedAliceStream,
+                                  QStringLiteral("no_key")),
+                 "remote media-block ingestion is missing");
+        QSignalSpy blockedChanged(&call,
+                                  &SfuCallController::remoteMediaBlockedChanged);
+        QVERIFY(ingestMediaBlock(call, kBlockedAliceStream,
+                                 QStringLiteral("authentication_failure")));
+        QVERIFY(blockedChanged.count() > 0);
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("authentication_failure"));
+        auto *model = call.participantModel();
+        const int alice = participantRowFor(model, kBlockedAlice);
+        QVERIFY(alice >= 0);
+        QCOMPARE(participantRoleNamed(model, alice, "mediaBlockReason")
+                     .toString(),
+                 QStringLiteral("authentication_failure"));
     }
 
     void anUnrecognisedBlockReasonDoesNotReachPresentation()

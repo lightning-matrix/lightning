@@ -3664,9 +3664,9 @@ void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
     }
     const QString key = trackId.isEmpty()
         ? streamId : streamId + QChar(0x1f) + trackId;
-    const bool had = !m_blockedMediaTracks.isEmpty();
+    bool stateChanged = false;
     if (reason.isEmpty()) {
-        m_blockedMediaTracks.remove(key);
+        stateChanged = m_blockedMediaTracks.remove(key) > 0;
     } else {
         QString identity = identityForStreamId(streamId);
         const auto existing = m_blockedMediaTracks.constFind(key);
@@ -3681,11 +3681,17 @@ void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
         blocked.streamId = streamId;
         blocked.identity = identity;
         blocked.reason = finiteMediaBlockReason(reason);
-        m_blockedMediaTracks.insert(key, blocked);
+        stateChanged = existing == m_blockedMediaTracks.cend()
+            || existing->identity != blocked.identity
+            || existing->reason != blocked.reason;
+        if (stateChanged)
+            m_blockedMediaTracks.insert(key, blocked);
     }
-    if (had != !m_blockedMediaTracks.isEmpty())
-        Q_EMIT remoteMediaBlockedChanged();
+    if (!stateChanged)
+        return;
+    Q_EMIT remoteMediaBlockedChanged();
     Q_EMIT participantsChanged();
+    rebuildModels();
 }
 
 bool SfuCallController::mediaBlockGenerationIsCurrent(
@@ -3703,23 +3709,35 @@ void SfuCallController::reconcileBlockedMediaStreams()
     if (m_blockedMediaTracks.isEmpty())
         return;
     const bool had = true;
+    const int unidentifiedBefore = unidentifiedMediaBlockCount();
+    const QString unidentifiedReasonBefore = unidentifiedMediaBlockReason();
+    bool changed = false;
     for (auto it = m_blockedMediaTracks.begin();
          it != m_blockedMediaTracks.end();) {
         const QString identity = identityForStreamId(it->streamId);
         if (it->identity.isEmpty()) {
-            if (!identity.isEmpty())
+            if (!identity.isEmpty()) {
                 it->identity = identity;
+                changed = true;
+            }
             ++it;
         } else if (identity != it->identity) {
             m_retiredMediaStreams.insert(it->streamId);
             it = m_blockedMediaTracks.erase(it);
+            changed = true;
         } else {
             ++it;
         }
     }
-    if (had != !m_blockedMediaTracks.isEmpty()) {
+    if (had != !m_blockedMediaTracks.isEmpty()
+        || unidentifiedBefore != unidentifiedMediaBlockCount()
+        || unidentifiedReasonBefore != unidentifiedMediaBlockReason()) {
+        changed = true;
+    }
+    if (changed) {
         Q_EMIT remoteMediaBlockedChanged();
         Q_EMIT participantsChanged();
+        rebuildModels();
     }
 }
 
@@ -6188,6 +6206,7 @@ void SfuCallController::rebuildModels()
             trackKeyForSource(identity, QStringLiteral("camera"));
         row.screenTrackKey =
             trackKeyForSource(identity, QStringLiteral("screen_share"));
+        row.mediaBlockReason = mediaBlockReasonFor(identity);
         if (!row.local) {
             for (const QString &key : {row.cameraTrackKey, row.screenTrackKey}) {
                 const QString codec = unsupportedVideoCodec(key);

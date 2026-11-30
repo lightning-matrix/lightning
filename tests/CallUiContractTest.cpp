@@ -5133,6 +5133,67 @@ Item {
         QVERIFY(badge("plainCamera") == nullptr);
     }
 
+    void onlyTheAffectedTileWarnsAboutBlockedMedia()
+    {
+        AppController controller(AppController::MockBackend);
+        QSignalSpy loginSpy(controller.auth(), &AuthManager::loginSucceeded);
+        controller.auth()->login(QStringLiteral("https://mock.local"),
+                                 QStringLiteral("alice"),
+                                 QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQuickWindow window;
+        window.resize(500, 260);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 500
+    height: 260
+    CallParticipantTile {
+        objectName: "blockedTile"
+        width: 160; height: 100
+        identity: "PA_blocked"
+        displayName: "Blocked"
+        mediaBlockReason: "missing_key"
+    }
+    CallParticipantTile {
+        objectName: "cleanTile"
+        x: 180; width: 160; height: 100
+        identity: "PA_clean"
+        displayName: "Clean"
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/callmediablocktest.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY2(outer != nullptr, "the fixture must instantiate");
+        outer->setParentItem(window.contentItem());
+        window.show();
+        settle();
+
+        auto *blocked = outer->findChild<QQuickItem *>(
+            QStringLiteral("blockedTile"));
+        auto *clean = outer->findChild<QQuickItem *>(
+            QStringLiteral("cleanTile"));
+        QVERIFY(blocked && clean);
+        auto *badge = blocked->findChild<QQuickItem *>(
+            QStringLiteral("callTileMediaBlocked"));
+        QVERIFY2(badge != nullptr,
+                 "the affected participant's tile has no media warning");
+        const QString tooltip = badge->property("tooltip").toString();
+        QVERIFY2(tooltip.contains(QStringLiteral("call key hasn't reached")),
+                 qPrintable(tooltip));
+        QVERIFY2(clean->findChild<QQuickItem *>(
+                     QStringLiteral("callTileMediaBlocked")) == nullptr,
+                 "a peer whose media is fine showed a media warning");
+    }
+
     void aLateBackupCodecClearsTheNoticeAtTheSameParticipantCount()
     {
 #ifndef HAVE_LIGHTNING_WEBRTC
