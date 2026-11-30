@@ -10,6 +10,8 @@
 #include "threads/ThreadController.h"
 
 #include <QCryptographicHash>
+
+#include <algorithm>
 #include <QJsonObject>
 #include <QLoggingCategory>
 #include <QVariantList>
@@ -284,10 +286,16 @@ SourceSet SummaryController::extract(const Request &request,
                                      TimelineModel *model) const
 {
     ExtractOptions options;
+    const QList<TimelineEvent> &events = model->events();
+    const bool rootLoaded =
+        std::any_of(events.cbegin(), events.cend(),
+                    [&request](const TimelineEvent &event) {
+                        return event.eventId == request.rootEventId;
+                    });
     options.atTimelineStart =
         request.threadRootId.isEmpty()
             ? (m_pagination && m_pagination->reachedStart())
-            : (model->eventForId(request.rootEventId) != nullptr);
+            : rootLoaded;
     const TextFor textFor = [model](const TimelineEvent &event) {
         return model->copyTextForEvent(event.eventId);
     };
@@ -307,8 +315,7 @@ SourceSet SummaryController::extract(const Request &request,
         const bool hasUnread = room.value(QStringLiteral("unreadCount")).toInt()
             > 0;
         return unreadSource(model->events(), readMarker, hasUnread,
-                            request.roomId, request.threadRootId, options,
-                            textFor);
+                            request.roomId, options, textFor);
     }
     case ScopeKind::Thread:
         return threadSource(model->events(), request.roomId,
