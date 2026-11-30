@@ -504,7 +504,8 @@ private Q_SLOTS:
         QVERIFY(!root.isEmpty());
         m_app->setCurrentRoomId(kGeneral);
         QTRY_COMPARE(m_app->panes()->rowCount(), 1);
-        m_app->settings()->setThreadPlacement(1);
+        m_app->settings()->setThreadPlacement(
+            SettingsManager::kThreadPlacementSide);
         m_app->workspaces()->openInNewPane(kGeneral, root);
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
         ConversationPane *threadPane = nullptr;
@@ -515,7 +516,8 @@ private Q_SLOTS:
         QVERIFY(threadPane);
         QTRY_COMPARE_WITH_TIMEOUT(threadPane->thread()->state(),
                                   ThreadController::Ready, 3000);
-        QCOMPARE(m_app->settings()->threadPlacement(), 1);
+        QCOMPARE(m_app->settings()->threadPlacement(),
+                 SettingsManager::kThreadPlacementSide);
 
         QQuickItem *paneItem = timelineItem(threadPane->paneId());
         QVERIFY(paneItem);
@@ -566,14 +568,15 @@ private:
         if (!client)
             return false;
         client->setInitialSyncDoneForTest(initialSyncDone);
-        if (!workspace.isEmpty()) {
+        if (!m_app->settings()->hasSavedAccount(kMockUser)) {
             m_app->settings()->saveSession(QStringLiteral("https://mock.local"),
                                            kMockUser,
                                            QStringLiteral("MOCKDEV"),
                                            QStringLiteral("test-token"));
-            if (!m_app->settings()->setWorkspacesJson(kMockUser, workspace))
-                return false;
         }
+        if (!workspace.isEmpty()
+            && !m_app->settings()->setWorkspacesJson(kMockUser, workspace))
+            return false;
         return autoSignIn ? signInMock() : true;
     }
 
