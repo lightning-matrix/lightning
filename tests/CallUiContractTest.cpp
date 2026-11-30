@@ -2245,6 +2245,80 @@ Item {
         QCOMPARE(pane->property("infoOpen").toBool(), true);
     }
 
+    void otherRoomCallBarKeepsTheChatSafeAreaAligned()
+    {
+        AppController controller(AppController::MockBackend);
+        QSignalSpy loginSpy(controller.auth(),
+                            &AuthManager::loginSucceeded);
+        controller.auth()->login(QStringLiteral("https://mock.local"),
+                                 QStringLiteral("alice"),
+                                 QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+        controller.openRoom(QStringLiteral("!general:mock.local"));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent component(&engine);
+        component.loadFromModule(QStringLiteral("MatrixClient"),
+                                 QStringLiteral("TimelinePane"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> holder(component.create());
+        auto *pane = qobject_cast<QQuickItem *>(holder.get());
+        QVERIFY(pane != nullptr);
+
+        QQuickWindow window;
+        window.resize(900, 700);
+        pane->setParentItem(window.contentItem());
+        pane->setWidth(900);
+        pane->setHeight(700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        settle(10);
+
+        auto *bar = pane->findChild<QQuickItem *>(
+            QStringLiteral("otherRoomCallHeaderBar"));
+        auto *row = pane->findChild<QQuickItem *>(
+            QStringLiteral("timelineRow"));
+        auto *header = pane->findChild<QQuickItem *>(
+            QStringLiteral("roomHeaderBand"));
+        QVERIFY(bar != nullptr && row != nullptr && header != nullptr);
+        QCOMPARE(bar->property("visible").toBool(), false);
+        const auto safeArea = [pane] {
+            return pane->property("chatSafeArea").toRectF();
+        };
+        const auto expectedTop = [pane, header] {
+            return header->mapToItem(
+                pane, QPointF(0, header->height())).y() + 1.0;
+        };
+        const QRectF before = safeArea();
+        QVERIFY(qAbs(row->y()) < 0.5);
+        QVERIFY2(qAbs(before.top() - expectedTop()) < 0.5,
+                 qPrintable(QStringLiteral("before: safe %1 expected %2")
+                            .arg(before.top()).arg(expectedTop())));
+
+        bar->setProperty("previewMode", true);
+        QTest::qWait(250);
+        settle(10);
+        QCOMPARE(bar->property("visible").toBool(), true);
+        QVERIFY(row->y() > 0.5);
+        const QRectF shown = safeArea();
+        QVERIFY(shown.top() > before.top() + 0.5);
+        QVERIFY2(qAbs(shown.top() - expectedTop()) < 0.5,
+                 qPrintable(QStringLiteral("shown: safe %1 expected %2")
+                            .arg(shown.top()).arg(expectedTop())));
+
+        bar->setProperty("previewMode", false);
+        QTest::qWait(250);
+        settle(10);
+        QCOMPARE(bar->property("visible").toBool(), false);
+        QVERIFY(qAbs(row->y()) < 0.5);
+        const QRectF after = safeArea();
+        QVERIFY(qAbs(after.top() - before.top()) < 0.5);
+        QVERIFY2(qAbs(after.top() - expectedTop()) < 0.5,
+                 qPrintable(QStringLiteral("after: safe %1 expected %2")
+                            .arg(after.top()).arg(expectedTop())));
+    }
+
     void promptInstantiatesAndReactsToARealRing()
     {
         AppController controller(AppController::MockBackend);

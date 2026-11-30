@@ -403,7 +403,9 @@ Rectangle {
             : Math.min(220, Math.max(64, root.height * 0.45))
         var ceiling = Math.max(floor, root.height * 0.75)
         var reserve = roomHeaderBand.height + timelineCallHeaderBar.height
-                      + otherRoomCallHeaderBar.height + 9
+                      + (otherRoomCallHeaderBar.visible
+                         ? otherRoomCallHeaderBar.height : 0)
+                      + 9
                       + (messageComposer.visible ? messageComposer.height : 0)
                       + 64
         var room = Math.max(64, root.height - reserve)
@@ -1149,6 +1151,8 @@ Rectangle {
         }
 
         RowLayout {
+            id: timelineRow
+            objectName: "timelineRow"
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
@@ -7535,13 +7539,11 @@ Rectangle {
     }
     readonly property rect chatSafeArea: {
         if (!roomColumn.visible) {
-            var top = AppTheme.headerBandHeight
-                      + (otherRoomCallHeaderBar.visible
-                         ? otherRoomCallHeaderBar.height : 0)
+            var top = timelineRow.y + AppTheme.headerBandHeight
             return Qt.rect(0, top, root.width,
                            Math.max(0, root.height - top - 96))
         }
-        var rowTop = otherRoomCallHeaderBar.height
+        var rowTop = timelineRow.y
         var top = rowTop + roomColumn.y + roomHeaderBand.height + 1
             + (timelineCallHeaderBar.visible
                ? timelineCallHeaderBar.height : 0)
