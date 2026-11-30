@@ -1784,7 +1784,8 @@ Q_SIGNALS:
     void roomProfileResult(quint64 opId, const QString &roomId,
                            const QString &field, bool ok,
                            const QString &error);
-    void storedMediaCleared(quint64 opId, bool ok, qint64 files, qint64 bytes);
+    void storedMediaCleared(quint64 opId, bool ok, qint64 files, qint64 bytes,
+                            const QString &outcome);
     void mediaKeepStateChanged();
     void searchIndexStatsReceived(quint64 opId, qint64 messages, qint64 rooms);
     void searchIndexSwept(quint64 opId, int rooms, int written,

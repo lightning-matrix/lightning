@@ -51,6 +51,7 @@ Item {
     property bool showRecoveryDiagnostics: false
     property bool storedMediaClearing: false
     property string storedMediaStatus: ""
+    property var storedMediaClearOp: 0
 
     // FontManager, or null. `fonts` is a context property from main.cpp that
     // several suites do not install, and `visible: false` does not stop
@@ -7097,6 +7098,20 @@ Item {
                                                + "keeping media you open; Clear "
                                                + "removes what is already kept.")
                                 }
+                                Label {
+                                    objectName: "clearStoredMediaNote"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("Clearing removes media you have "
+                                               + "downloaded, so it downloads "
+                                               + "again when you open it. "
+                                               + "Attachments that have not "
+                                               + "been uploaded yet are kept.")
+                                }
                                 AppButton {
                                     objectName: "clearStoredMediaButton"
                                     storm: true
@@ -7105,8 +7120,10 @@ Item {
                                     enabled: !root.storedMediaClearing
                                     onClicked: {
                                         root.storedMediaStatus = ""
-                                        root.storedMediaClearing =
+                                        root.storedMediaClearOp =
                                             app.clearStoredMedia()
+                                        root.storedMediaClearing =
+                                            root.storedMediaClearOp !== 0
                                         if (!root.storedMediaClearing)
                                             root.storedMediaStatus = qsTr(
                                                 "Nothing was cleared: no account "
@@ -7124,23 +7141,59 @@ Item {
                                     font.pixelSize: AppTheme.settingsHintSize
                                     text: root.storedMediaStatus
                                 }
+                                Label {
+                                    objectName: "clearStoredMediaPendingNote"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("Protected pending data: "
+                                               + "attachments that have not been "
+                                               + "uploaded yet are kept. This "
+                                               + "screen cannot show how much "
+                                               + "space they use.")
+                                }
                                 Connections {
                                     target: app
-                                    function onStoredMediaCleared(ok, files, bytes) {
+                                    function onStoredMediaCleared(opId, ok, files, bytes, outcome) {
+                                        if (opId !== root.storedMediaClearOp)
+                                            return
+                                        root.storedMediaClearOp = 0
                                         root.storedMediaClearing = false
-                                        if (!ok)
+                                        if (!ok || outcome === "clean_failed"
+                                                || outcome === "policy_restore_failed")
                                             root.storedMediaStatus = qsTr(
                                                 "Some kept media could not be "
-                                                + "removed. Try again.")
+                                                + "removed. Try again. "
+                                                + "Attachments that have not been "
+                                                + "uploaded were kept.")
+                                        else if (outcome === "nothing_to_clean")
+                                            root.storedMediaStatus = qsTr(
+                                                "No kept media needed removing. "
+                                                + "Attachments that have not been "
+                                                + "uploaded were kept.")
+                                        else if (outcome === "clean_unverified")
+                                            root.storedMediaStatus = qsTr(
+                                                "Cleaning finished. This build "
+                                                + "cannot verify how much media "
+                                                + "was removed. Attachments that "
+                                                + "have not been uploaded were "
+                                                + "kept.")
                                         else if (files > 0)
                                             root.storedMediaStatus = qsTr(
                                                 "Kept media removed, including "
-                                                + "%1 of large files.")
+                                                + "%1 of large files. "
+                                                + "Attachments that have not been "
+                                                + "uploaded were kept.")
                                                 .arg(root.formatBytes(bytes))
                                         else
                                             root.storedMediaStatus = qsTr(
                                                 "Kept media removed. It downloads "
-                                                + "again when you open it.")
+                                                + "again when you open it. "
+                                                + "Attachments that have not been "
+                                                + "uploaded were kept.")
                                     }
                                 }
 

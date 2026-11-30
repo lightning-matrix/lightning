@@ -2133,8 +2133,18 @@ true, ringSeconds, acceptOffered,
         }
     });
     connect(m_client.get(), &MatrixClient::storedMediaCleared, this,
-            [this](quint64, bool ok, qint64 files, qint64 bytes) {
-        Q_EMIT storedMediaCleared(ok, files, bytes);
+            [this](quint64 opId, bool ok, qint64 files, qint64 bytes,
+                   const QString &outcome) {
+        const auto request = m_mediaClearRequests.find(opId);
+        if (request == m_mediaClearRequests.end())
+            return;  // not a Settings request: AboutController tracks its own
+        const QString account = request->accountUserId;
+        const QString device = request->sessionDeviceId;
+        m_mediaClearRequests.erase(request);
+        if (!m_settings || account != m_settings->activeAccountUserId()
+            || device != m_settings->deviceId())
+            return;  // the account or session changed since the request
+        Q_EMIT storedMediaCleared(opId, ok, files, bytes, outcome);
     });
     connect(m_client.get(), &MatrixClient::mediaKeepStateChanged, this,
             &AppController::mediaKeepStateChanged);
@@ -2175,10 +2185,10 @@ true, ringSeconds, acceptOffered,
         if (m_client && !eventId.isEmpty())
             m_client->forgetIndexedEvent(eventId);
     });
-    // Nor may a redacted voice message keep playing. Backends that signal the
-    // redaction (HTTP, mock) say so here. The Rust SDK never does: it rewrites
-    // the event in a timeline instead, so the clip is also re-checked against
-    // the open room timeline and the thread timeline whenever either changes
+    // Nor may a redacted voice message keep playing. The backend signals the
+    // redaction directly, and the Rust SDK also rewrites the open timeline's
+    // row, so the clip is re-checked against the open room timeline and the
+    // thread timeline whenever either changes
     // (a row rewritten, rows inserted, a reload) and on every room switch.
     // That covers a redaction seen live, one that landed while another room
     // was open, and a clip whose event was already redacted when its room is
@@ -3489,9 +3499,15 @@ QString AppController::mediaKeepState() const
     return m_client ? m_client->mediaKeepState() : QString();
 }
 
-bool AppController::clearStoredMedia()
+quint64 AppController::clearStoredMedia()
 {
-    return m_client && m_client->clearStoredMedia() != 0;
+    if (!m_client)
+        return 0;
+    const quint64 opId = m_client->clearStoredMedia();
+    if (opId != 0 && m_settings)
+        m_mediaClearRequests.insert(opId, {m_settings->activeAccountUserId(),
+                                           m_settings->deviceId()});
+    return opId;
 }
 
 void AppController::applyPrivacyPreferences()

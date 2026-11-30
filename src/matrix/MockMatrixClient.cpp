@@ -3530,7 +3530,12 @@ quint64 MockMatrixClient::clearStoredMedia()
 {
     ++mediaClears;
     const quint64 op = m_aboutOp++;
-    QTimer::singleShot(0, this, [this, op] { Q_EMIT storedMediaCleared(op, true, 0, 0); });
+    mediaClearOp = op;
+    if (!deferMediaClear) {
+        QTimer::singleShot(0, this, [this, op] {
+            Q_EMIT storedMediaCleared(op, true, 0, 0, QStringLiteral("cleaned"));
+        });
+    }
     return op;
 }
 

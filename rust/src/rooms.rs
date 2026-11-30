@@ -5800,32 +5800,130 @@ fn media_may_be_from_encrypted_room(
     })
 }
 
+/// What a normal cache clear did, with only the removals it can prove.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClearOutcome {
+    Cleaned,
+    NothingToClean,
+    /// The SDK store was cleaned, but it reports no eviction count.
+    CleanUnverified,
+    CleanFailed,
+    PolicyRestoreFailed,
+}
+
+impl ClearOutcome {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            ClearOutcome::Cleaned => "cleaned",
+            ClearOutcome::NothingToClean => "nothing_to_clean",
+            ClearOutcome::CleanUnverified => "clean_unverified",
+            ClearOutcome::CleanFailed => "clean_failed",
+            ClearOutcome::PolicyRestoreFailed => "policy_restore_failed",
+        }
+    }
+
+    pub(crate) fn ok(self) -> bool {
+        matches!(
+            self,
+            ClearOutcome::Cleaned
+                | ClearOutcome::NothingToClean
+                | ClearOutcome::CleanUnverified
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ClearReport {
+    pub outcome: ClearOutcome,
+    pub files: u64,
+    pub bytes: u64,
+}
+
+/// The SDK media-store calls `clear_kept_media` makes, so a test can fail one.
+#[matrix_sdk::async_trait]
+pub(crate) trait MediaCacheClear {
+    async fn set_retention_policy(
+        &self,
+        policy: matrix_sdk::media::MediaRetentionPolicy,
+    ) -> bool;
+    async fn clean(&self) -> bool;
+}
+
+#[matrix_sdk::async_trait]
+impl MediaCacheClear for matrix_sdk::Media {
+    async fn set_retention_policy(
+        &self,
+        policy: matrix_sdk::media::MediaRetentionPolicy,
+    ) -> bool {
+        matrix_sdk::Media::set_media_retention_policy(self, policy)
+            .await
+            .is_ok()
+    }
+
+    async fn clean(&self) -> bool {
+        matrix_sdk::Media::clean(self).await.is_ok()
+    }
+}
+
+async fn clear_kept_files(store_path: &std::path::Path) -> (u64, u64, bool) {
+    let Some(dir) = crate::cachelayout::kept_files_dir(store_path) else {
+        return (0, 0, true);
+    };
+    match tokio::task::spawn_blocking(move || crate::mediafiles::clear(&dir)).await {
+        Ok(Ok(counts)) => (counts.0, counts.1, true),
+        _ => (0, 0, false),
+    }
+}
+
 pub(crate) async fn clear_kept_media(
     client: &matrix_sdk::Client,
-    kept_dir: Option<std::path::PathBuf>,
-) -> Option<(u64, u64)> {
-    let files = match kept_dir {
-        Some(dir) => tokio::task::spawn_blocking(move || crate::mediafiles::clear(&dir))
-            .await
-            .ok()
-            .and_then(|result| result.ok()),
-        None => Some((0, 0)),
+    store_path: &std::path::Path,
+) -> ClearReport {
+    // A store on disk can hold rows this clear evicted, but the SDK exposes no
+    // count, so only the kept-file removals can be verified. An unopened store
+    // still counts as on disk: then the clear cannot be a proven no-op either.
+    let media_on_disk = if store_path.as_os_str().is_empty() {
+        false
+    } else if crate::mediastore::active(store_path)
+        != crate::mediastore::Active::Memory
+    {
+        true
+    } else {
+        let path = store_path.to_path_buf();
+        tokio::task::spawn_blocking(move || {
+            crate::aboutinfo::media_store_disk_bytes(&path)
+        })
+        .await
+        .unwrap_or(0) > 0
     };
-    let media = client.media();
+    let (files, bytes, kept_ok) = clear_kept_files(store_path).await;
+    clear_media(&client.media(), files, bytes, kept_ok, media_on_disk).await
+}
+
+async fn clear_media<M: MediaCacheClear>(
+    media: &M,
+    files: u64,
+    bytes: u64,
+    kept_ok: bool,
+    media_on_disk: bool,
+) -> ClearReport {
     let empty = matrix_sdk::media::MediaRetentionPolicy::new()
         .with_max_cache_size(Some(0))
         .with_max_file_size(Some(0));
-    let cleaned = media.set_media_retention_policy(empty).await.is_ok()
-        && media.clean().await.is_ok();
-    let restored = media
-        .set_media_retention_policy(media_retention_policy())
-        .await
-        .is_ok();
-    if cleaned && restored {
-        files
+    let clean_ok = media.set_retention_policy(empty).await && media.clean().await;
+    let restored = media.set_retention_policy(media_retention_policy()).await;
+    let outcome = if !kept_ok || !clean_ok {
+        ClearOutcome::CleanFailed
+    } else if !restored {
+        ClearOutcome::PolicyRestoreFailed
+    } else if files > 0 {
+        ClearOutcome::Cleaned
+    } else if media_on_disk {
+        ClearOutcome::CleanUnverified
     } else {
-        None
-    }
+        ClearOutcome::NothingToClean
+    };
+    ClearReport { outcome, files, bytes }
 }
 
 fn emit_media_failed(
@@ -9168,5 +9266,307 @@ mod member_freshness_tests {
         assert_eq!(member_refresh_backoff(3, gap), Duration::from_secs(120));
         assert_eq!(member_refresh_backoff(50, gap), MEMBER_REFRESH_BACKOFF_MAX);
         assert_eq!(member_refresh_backoff(1, Duration::from_secs(45)), Duration::from_secs(45));
+    }
+}
+
+#[cfg(test)]
+mod rel_s04 {
+    use super::*;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use matrix_sdk::attachment::{AttachmentConfig, Thumbnail};
+    use matrix_sdk::cross_process_lock::CrossProcessLockConfig;
+    use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
+    use matrix_sdk::ruma::events::room::message::MessageType;
+    use matrix_sdk::ruma::events::room::MediaSource;
+    use matrix_sdk::ruma::events::AnyMessageLikeEventContent;
+    use matrix_sdk::ruma::{room_id, OwnedTransactionId, UInt};
+    use matrix_sdk::send_queue::LocalEchoContent;
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use matrix_sdk_base::media::store::{IgnoreMediaRetentionPolicy, MediaStore};
+
+    struct Store(PathBuf);
+
+    impl Store {
+        fn new(tag: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "lightning-rooms-{tag}-{}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("test store dir");
+            Store(path)
+        }
+    }
+
+    impl Drop for Store {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const KEY: [u8; 32] = [0x5C; 32];
+    const OWNER: usize = 40_004;
+
+    async fn open_client(server: &MatrixMockServer, store: &Path) -> matrix_sdk::Client {
+        crate::mediastore::set_key(
+            OWNER,
+            store,
+            Some(crate::mediastore::KeyBytes(KEY)),
+            true,
+        );
+        let (config, probe) = crate::mediastore::open_account_stores_with(
+            store,
+            CrossProcessLockConfig::SingleProcess,
+            false,
+        )
+        .await
+        .expect("open the account stores");
+        drop(probe);
+        server
+            .client_builder()
+            .on_builder(move |builder| builder.store_config(config))
+            .build()
+            .await
+    }
+
+    fn request(source: &MediaSource) -> MediaRequestParameters {
+        MediaRequestParameters { source: source.clone(), format: MediaFormat::File }
+    }
+
+    async fn store_bytes(
+        client: &matrix_sdk::Client,
+        source: &MediaSource,
+    ) -> Option<Vec<u8>> {
+        client
+            .media_store()
+            .lock()
+            .await
+            .ok()?
+            .get_media_content(&request(source))
+            .await
+            .ok()
+            .flatten()
+    }
+
+    async fn queued_attachment(
+        client: &matrix_sdk::Client,
+        room: &RoomId,
+    ) -> (OwnedTransactionId, MediaSource, MediaSource) {
+        let echoes = client.send_queue().local_echoes().await.expect("local echoes");
+        let list = echoes
+            .iter()
+            .find(|(queued_room, _)| queued_room.as_str() == room.as_str())
+            .map(|(_, list)| list)
+            .expect("the room keeps an unsent request");
+        let echo = list.first().expect("a local echo");
+        let LocalEchoContent::Event { serialized_event, .. } = &echo.content else {
+            panic!("the unsent request is not an event");
+        };
+        let AnyMessageLikeEventContent::RoomMessage(message) =
+            serialized_event.deserialize().expect("the queued content deserializes")
+        else {
+            panic!("the queued event is not a room message");
+        };
+        let MessageType::Image(image) = &message.msgtype else {
+            panic!("the queued attachment is not an image");
+        };
+        let thumbnail = image
+            .info
+            .as_ref()
+            .and_then(|info| info.thumbnail_source.clone())
+            .expect("the queued attachment has a thumbnail");
+        (echo.transaction_id.clone(), image.source.clone(), thumbnail)
+    }
+
+    /// A real send-queue attachment (file plus thumbnail) is pinned by the SDK
+    /// and must survive the normal clear and a restart; an evictable row must not.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn clear_kept_media_preserves_queued_attachment_and_thumbnail() {
+        let store = Store::new("rel-s04-pin");
+        let server = MatrixMockServer::new().await;
+        let client = open_client(&server, &store.0).await;
+        let room_id = room_id!("!rel-s04:localhost");
+        let room = server.sync_joined_room(&client, room_id).await;
+        server.mock_room_state_encryption().plain().mount().await;
+
+        let queue = room.send_queue();
+        queue.set_enabled(false);
+        let thumbnail = Thumbnail {
+            data: vec![9u8, 9, 9, 9],
+            content_type: mime::IMAGE_PNG,
+            width: UInt::from(2u32),
+            height: UInt::from(2u32),
+            size: UInt::from(4u32),
+        };
+        queue
+            .send_attachment(
+                "queued.png",
+                mime::IMAGE_PNG,
+                b"queued attachment bytes".to_vec(),
+                AttachmentConfig::new().thumbnail(Some(thumbnail)),
+            )
+            .await
+            .expect("the attachment is queued");
+
+        let (transaction_id, file, thumbnail) =
+            queued_attachment(&client, room_id).await;
+        assert_eq!(
+            store_bytes(&client, &file).await.as_deref(),
+            Some(&b"queued attachment bytes"[..])
+        );
+        assert_eq!(store_bytes(&client, &thumbnail).await, Some(vec![9u8, 9, 9, 9]));
+
+        let received = MediaSource::Plain(
+            OwnedMxcUri::from("mxc://example.org/DownloadedEarlier"),
+        );
+        let downloaded = vec![7u8; 64 * 1024];
+        client
+            .media_store()
+            .lock()
+            .await
+            .unwrap()
+            .add_media_content(
+                &request(&received),
+                downloaded.clone(),
+                IgnoreMediaRetentionPolicy::No,
+            )
+            .await
+            .unwrap();
+        assert_eq!(store_bytes(&client, &received).await, Some(downloaded));
+
+        let report = clear_kept_media(&client, &store.0).await;
+        assert_eq!(
+            report.outcome,
+            ClearOutcome::CleanUnverified,
+            "a persisted store without verified removals reported {:?}",
+            report.outcome
+        );
+        assert_eq!(
+            store_bytes(&client, &received).await,
+            None,
+            "the clear did not evict an unpinned row, so it proves nothing about pins"
+        );
+        assert_eq!(
+            store_bytes(&client, &file).await.as_deref(),
+            Some(&b"queued attachment bytes"[..]),
+            "the clear dropped the attachment the send queue pinned"
+        );
+        assert_eq!(
+            store_bytes(&client, &thumbnail).await,
+            Some(vec![9u8, 9, 9, 9]),
+            "the clear dropped the pinned thumbnail"
+        );
+
+        // Simulated restart: close the media store and reopen it from disk.
+        // The send-queue transaction is read back from the state store, which
+        // local_echoes() queries each time, as a restarted client would.
+        drop(room);
+        client.media_store().close().await.expect("close the media store");
+        client.media_store().reopen().await.expect("reopen the media store");
+        let (after_txn, after_file, after_thumbnail) =
+            queued_attachment(&client, room_id).await;
+        assert_eq!(after_txn, transaction_id, "the send-queue transaction changed");
+        assert_eq!(after_file, file, "the attachment was re-keyed");
+        assert_eq!(after_thumbnail, thumbnail, "the thumbnail was re-keyed");
+        assert_eq!(
+            store_bytes(&client, &after_file).await.as_deref(),
+            Some(&b"queued attachment bytes"[..]),
+            "the attachment did not survive the restart"
+        );
+        assert_eq!(
+            store_bytes(&client, &after_thumbnail).await,
+            Some(vec![9u8, 9, 9, 9]),
+            "the thumbnail did not survive the restart"
+        );
+
+        // The first clear freed pages without vacuuming; a store with only
+        // pinned rows must not be called either cleaned or a proven no-op.
+        let again = clear_kept_media(&client, &store.0).await;
+        assert_eq!(
+            again.outcome,
+            ClearOutcome::CleanUnverified,
+            "a store with free pages and only pinned media reported {:?}",
+            again.outcome
+        );
+        assert_ne!(again.outcome, ClearOutcome::Cleaned);
+        assert_ne!(again.outcome, ClearOutcome::NothingToClean);
+        assert_eq!(
+            store_bytes(&client, &after_file).await.as_deref(),
+            Some(&b"queued attachment bytes"[..]),
+            "the second clear dropped the pinned attachment"
+        );
+        assert_eq!(
+            store_bytes(&client, &after_thumbnail).await,
+            Some(vec![9u8, 9, 9, 9]),
+            "the second clear dropped the pinned thumbnail"
+        );
+        crate::mediastore::forget(OWNER, &store.0);
+    }
+
+    struct FakeMedia {
+        clean_ok: bool,
+        restore_ok: bool,
+        sets: AtomicUsize,
+    }
+
+    #[matrix_sdk::async_trait]
+    impl MediaCacheClear for FakeMedia {
+        async fn set_retention_policy(
+            &self,
+            _policy: matrix_sdk::media::MediaRetentionPolicy,
+        ) -> bool {
+            self.sets.fetch_add(1, Ordering::SeqCst) == 0 || self.restore_ok
+        }
+
+        async fn clean(&self) -> bool {
+            self.clean_ok
+        }
+    }
+
+    /// A no-op and both failure kinds must be distinguishable, and a clear that
+    /// removed nothing must not read as cleaned.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn clear_reports_nothing_to_clean_and_failures_distinctly() {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+
+        let nothing = clear_kept_media(&client, Path::new("")).await;
+        assert_eq!(nothing.outcome, ClearOutcome::NothingToClean);
+        assert_eq!(nothing.files, 0);
+
+        let kept = Store::new("rel-s04-kept");
+        let dir = crate::cachelayout::kept_files_dir(&kept.0).expect("a kept directory");
+        crate::mediafiles::write(&dir, "mxc://example.org/Large", b"large").unwrap();
+        let cleaned = clear_kept_media(&client, &kept.0).await;
+        assert_eq!(cleaned.outcome, ClearOutcome::Cleaned);
+        assert_eq!((cleaned.files, cleaned.bytes), (1, 5));
+
+        let unverified = FakeMedia {
+            clean_ok: true,
+            restore_ok: true,
+            sets: AtomicUsize::new(0),
+        };
+        let report = clear_media(&unverified, 0, 0, true, true).await;
+        assert_eq!(report.outcome, ClearOutcome::CleanUnverified);
+        assert_ne!(report.outcome, ClearOutcome::Cleaned);
+        assert_ne!(report.outcome, ClearOutcome::NothingToClean);
+
+        let clean_failed = FakeMedia {
+            clean_ok: false,
+            restore_ok: true,
+            sets: AtomicUsize::new(0),
+        };
+        let report = clear_media(&clean_failed, 0, 0, true, false).await;
+        assert_eq!(report.outcome, ClearOutcome::CleanFailed);
+
+        let restore_failed = FakeMedia {
+            clean_ok: true,
+            restore_ok: false,
+            sets: AtomicUsize::new(0),
+        };
+        let report = clear_media(&restore_failed, 0, 0, true, false).await;
+        assert_eq!(report.outcome, ClearOutcome::PolicyRestoreFailed);
     }
 }
