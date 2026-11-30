@@ -921,6 +921,7 @@ private:
     void noteParticipantStreamOwners();
     quint64 mediaProbeSequence() const;
     quint64 m_mediaProbeSequenceForTest = 0;
+    bool m_mediaBlockTestGeneration = false;
     QString identityForStreamId(const QString &streamId) const;
     quint64 m_mediaBlockGenerationForTest = 0;
     QSet<QString> m_unsupportedCodecLogged;

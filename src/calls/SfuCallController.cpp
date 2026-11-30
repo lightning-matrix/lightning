@@ -3709,6 +3709,8 @@ void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
 bool SfuCallController::mediaBlockGenerationIsCurrent(
     quint64 generation) const
 {
+    if (m_mediaBlockTestGeneration)
+        return generation == m_mediaBlockGenerationForTest;
 #ifdef HAVE_LIGHTNING_WEBRTC
     return !m_engine.isNull() && generation == m_engine->sessionGeneration();
 #else
@@ -6379,6 +6381,7 @@ void SfuCallController::ingestRemoteMediaBlockedForTest(
 void SfuCallController::setMediaBlockGenerationForTest(quint64 generation)
 {
     m_mediaBlockGenerationForTest = generation;
+    m_mediaBlockTestGeneration = true;
 }
 
 void SfuCallController::setMediaProbeSequenceForTest(quint64 sequence)
