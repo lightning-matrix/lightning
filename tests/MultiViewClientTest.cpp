@@ -14,6 +14,7 @@ private slots:
     void perViewTrackersAcceptOnlyTheirOwnGeneration();
     void openRoomTimelineStillResetsEveryView();
     void reloadRetiresOnlyTheOtherViews();
+    void reloadAndReuseReachTheIdentityRegistry();
     void mockReportsFourAndRecordsViews();
     void mockThreadViewsArePerRoot();
 
@@ -130,6 +131,33 @@ void MultiViewClientTest::reloadRetiresOnlyTheOtherViews()
              "the retained view keeps its subscription binding");
     QVERIFY2(reload.contains(QStringLiteral("Q_EMIT roomViewClosed(roomId)")),
              "a failed reload also retires the reloaded view");
+}
+
+void MultiViewClientTest::reloadAndReuseReachTheIdentityRegistry()
+{
+    QFile lib(QStringLiteral(LIGHTNING_SOURCE_DIR "/rust/src/lib.rs"));
+    QVERIFY2(lib.open(QIODevice::ReadOnly), "rust/src/lib.rs not readable");
+    const QString libSource = QString::fromUtf8(lib.readAll());
+    const qsizetype reloadStart = libSource.indexOf(
+        QStringLiteral("mx_rust_timeline_reload_at_live"));
+    QVERIFY(reloadStart >= 0);
+    const qsizetype reloadEnd = libSource.indexOf(
+        QStringLiteral("#[no_mangle]"), reloadStart + 1);
+    QVERIFY(reloadEnd > reloadStart);
+    const QString reload = libSource.mid(reloadStart, reloadEnd - reloadStart);
+    QVERIFY2(reload.contains(QStringLiteral("retain_only(&room_id)")),
+             "reload must retire the identity subscriptions of other views");
+
+    QFile identities(
+        QStringLiteral(LIGHTNING_SOURCE_DIR "/rust/src/identities.rs"));
+    QVERIFY2(identities.open(QIODevice::ReadOnly),
+             "rust/src/identities.rs not readable");
+    const QString identitiesSource =
+        QString::fromUtf8(identities.readAll());
+    QVERIFY2(identitiesSource.contains(QStringLiteral("pub fn retain_only")),
+             "reload needs a registry operation that retires other rooms");
+    QVERIFY2(identitiesSource.contains(QStringLiteral("pub fn replay_snapshot")),
+             "a reused subscription must still deliver a ready snapshot");
 }
 
 void MultiViewClientTest::mockReportsFourAndRecordsViews()
