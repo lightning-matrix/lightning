@@ -1084,6 +1084,7 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
             const QString key = it.key();
             if (ok) {
                 m_attachments->discardEntries({entry});
+                m_attachments->finishOp(opId);
                 it.value().removeAt(row);
                 if (it.value().isEmpty())
                     m_parkedAttachments.erase(it);

@@ -957,6 +957,7 @@ bool MessageComposer::finishParkedAttachment(quint64 opId, bool ok)
                 continue;
             if (ok) {
                 m_attachments->discardEntries({entry});
+                m_attachments->finishOp(opId);
                 entries.removeAt(row);
                 if (entries.isEmpty())
                     m_parkedAttachments.erase(it);
