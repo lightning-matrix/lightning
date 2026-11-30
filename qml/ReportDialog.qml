@@ -13,6 +13,7 @@ Dialog {
     focus: true
     standardButtons: Dialog.NoButton
     width: Math.min(520, parent ? parent.width - AppTheme.spacing24 * 2 : 520)
+    height: Math.min(620, parent ? parent.height - AppTheme.spacing24 * 2 : 620)
     anchors.centerIn: parent
     padding: AppTheme.spacing16
 
@@ -40,6 +41,7 @@ Dialog {
     property int step: 0
     property bool closeAccepted: false
     property bool closedWhileSending: false
+    property bool sendAttempted: false
 
     readonly property bool dirty: {
         if (!active)
@@ -150,6 +152,7 @@ Dialog {
             step = 0
             closeAccepted = false
             closedWhileSending = false
+            sendAttempted = false
             if (!opened)
                 open()
         } else {
@@ -241,252 +244,266 @@ Dialog {
             textFormat: Text.PlainText
         }
 
-        StackLayout {
+        ScrollView {
+            id: bodyScroll
+            objectName: "reportBodyScroll"
             Layout.fillWidth: true
-            currentIndex: root.step
-            visible: root.state === "editing" || root.state === "failed"
-
+            Layout.fillHeight: true
+            Layout.minimumHeight: 40
+            clip: true
+            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
             ColumnLayout {
-                spacing: AppTheme.spacing8
-                Repeater {
-                    id: categoryList
-                    objectName: "reportCategoryList"
-                    model: root.categories
-                    delegate: ColumnLayout {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        spacing: 0
-                        RadioButton {
-                            Layout.fillWidth: true
-                            text: modelData.label
-                            checked: root.active && root.draft.category === modelData.id
-                            font.pixelSize: AppTheme.textBody
-                            palette.windowText: AppTheme.stormText
-                            Accessible.name: modelData.label
-                            Accessible.description: modelData.help
-                            onClicked: {
-                                app.moderation.setCategory(modelData.id)
-                                forceActiveFocus()
+                width: bodyScroll.availableWidth
+                spacing: AppTheme.spacing12
+
+                StackLayout {
+                    Layout.fillWidth: true
+                    currentIndex: root.step
+                    visible: root.state === "editing" || root.state === "failed"
+
+                    ColumnLayout {
+                        spacing: AppTheme.spacing8
+                        Repeater {
+                            id: categoryList
+                            objectName: "reportCategoryList"
+                            model: root.categories
+                            delegate: ColumnLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 0
+                                RadioButton {
+                                    Layout.fillWidth: true
+                                    text: modelData.label
+                                    checked: root.active && root.draft.category === modelData.id
+                                    font.pixelSize: AppTheme.textBody
+                                    palette.windowText: AppTheme.stormText
+                                    Accessible.name: modelData.label
+                                    Accessible.description: modelData.help
+                                    onClicked: {
+                                        app.moderation.setCategory(modelData.id)
+                                        forceActiveFocus()
+                                    }
+                                }
+                                Label {
+                                    Layout.leftMargin: AppTheme.spacing24
+                                    Layout.fillWidth: true
+                                    text: modelData.help
+                                    color: AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.textMeta
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                }
                             }
                         }
+                    }
+
+                    ColumnLayout {
+                        spacing: AppTheme.spacing8
                         Label {
-                            Layout.leftMargin: AppTheme.spacing24
                             Layout.fillWidth: true
-                            text: modelData.help
+                            text: qsTr("The reported message is always included. You "
+                                       + "may add up to four messages already loaded "
+                                       + "around it.")
                             color: AppTheme.stormTextSecondary
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.textBody
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                        }
+                        Repeater {
+                            id: evidenceList
+                            objectName: "reportEvidenceList"
+                            model: root.evidence
+                            delegate: SettingsCheckBox {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                checked: modelData.included === true
+                                enabled: modelData.includable === true
+                                text: modelData.preview
+                                      + (modelData.includable === true
+                                         ? ""
+                                         : " — " + root.reasonTextFor(modelData.reason))
+                                Accessible.name: text
+                                Accessible.description:
+                                    modelData.includable === true ? ""
+                                    : root.reasonTextFor(modelData.reason)
+                                onClicked: root.toggleEvidence(modelData.eventId, checked)
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        spacing: AppTheme.spacing8
+                        SettingsCheckBox {
+                            id: includeTextCheck
+                            objectName: "reportIncludeText"
+                            Layout.fillWidth: true
+                            text: qsTr("Include the text of the selected messages")
+                            checked: root.active && root.draft.includeText === true
+                            Accessible.name: text
+                            onClicked: app.moderation.setIncludeText(checked)
+                        }
+                        Label {
+                            objectName: "reportEncryptedWarning"
+                            Layout.fillWidth: true
+                            visible: root.active && root.draft.encrypted === true
+                            text: qsTr("Your server's administrators will be able to "
+                                       + "read this text.")
+                            color: AppTheme.stormTextSecondary
+                            font.pixelSize: AppTheme.textBody
                             wrapMode: Text.Wrap
                             textFormat: Text.PlainText
                         }
                     }
-                }
-            }
 
-            ColumnLayout {
-                spacing: AppTheme.spacing8
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("The reported message is always included. You "
-                               + "may add up to four messages already loaded "
-                               + "around it.")
-                    color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textBody
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                }
-                Repeater {
-                    id: evidenceList
-                    objectName: "reportEvidenceList"
-                    model: root.evidence
-                    delegate: SettingsCheckBox {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        checked: modelData.included === true
-                        enabled: modelData.includable === true
-                        text: modelData.preview
-                              + (modelData.includable === true
-                                 ? ""
-                                 : " — " + root.reasonTextFor(modelData.reason))
-                        Accessible.name: text
-                        Accessible.description:
-                            modelData.includable === true ? ""
-                            : root.reasonTextFor(modelData.reason)
-                        onClicked: root.toggleEvidence(modelData.eventId, checked)
-                    }
-                }
-            }
-
-            ColumnLayout {
-                spacing: AppTheme.spacing8
-                SettingsCheckBox {
-                    id: includeTextCheck
-                    objectName: "reportIncludeText"
-                    Layout.fillWidth: true
-                    text: qsTr("Include the text of the selected messages")
-                    checked: root.active && root.draft.includeText === true
-                    Accessible.name: text
-                    onClicked: app.moderation.setIncludeText(checked)
-                }
-                Label {
-                    objectName: "reportEncryptedWarning"
-                    Layout.fillWidth: true
-                    visible: root.active && root.draft.encrypted === true
-                    text: qsTr("Your server's administrators will be able to "
-                               + "read this text.")
-                    color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textBody
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                }
-            }
-
-            ColumnLayout {
-                spacing: AppTheme.spacing8
-                TextArea {
-                    id: noteField
-                    objectName: "reportNoteField"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 120
-                    font.pixelSize: AppTheme.textBody
-                    color: AppTheme.stormFieldText
-                    placeholderText: qsTr("Optional note (up to 1000 characters)")
-                    placeholderTextColor: AppTheme.placeholderInk
-                    wrapMode: TextArea.Wrap
-                    background: Rectangle {
-                        radius: AppTheme.radiusMd
-                        color: AppTheme.stormInset
-                        border.width: noteField.activeFocus ? 2 : 1
-                        border.color: noteField.activeFocus ? AppTheme.bolt
-                                                            : AppTheme.stormFieldBorder
-                    }
-                    Accessible.name: qsTr("Report note")
-                    onTextChanged: {
-                        if (text.length > 1000) {
-                            var cut = text.substring(0, 1000)
-                            text = cut
-                            return
-                        }
-                        app.moderation.setNote(text)
-                    }
-                }
-            }
-
-            ColumnLayout {
-                spacing: AppTheme.spacing8
-                Label {
-                    Layout.fillWidth: true
-                    text: root.kindText()
-                    color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textBody
-                    textFormat: Text.PlainText
-                }
-                Repeater {
-                    id: requestList
-                    objectName: "reportRequestList"
-                    model: root.requestRows
-                    delegate: ColumnLayout {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Label {
-                            objectName: "reportRequestLabel"
+                    ColumnLayout {
+                        spacing: AppTheme.spacing8
+                        TextArea {
+                            id: noteField
+                            objectName: "reportNoteField"
                             Layout.fillWidth: true
-                            text: modelData.label || ""
+                            Layout.preferredHeight: 120
+                            font.pixelSize: AppTheme.textBody
+                            color: AppTheme.stormFieldText
+                            placeholderText: qsTr("Optional note (up to 1000 characters)")
+                            placeholderTextColor: AppTheme.placeholderInk
+                            wrapMode: TextArea.Wrap
+                            background: Rectangle {
+                                radius: AppTheme.radiusMd
+                                color: AppTheme.stormInset
+                                border.width: noteField.activeFocus ? 2 : 1
+                                border.color: noteField.activeFocus ? AppTheme.bolt
+                                                                    : AppTheme.stormFieldBorder
+                            }
+                            Accessible.name: qsTr("Report note")
+                            onTextChanged: {
+                                if (text.length > 1000) {
+                                    var cut = text.substring(0, 1000)
+                                    text = cut
+                                    return
+                                }
+                                app.moderation.setNote(text)
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        spacing: AppTheme.spacing8
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.kindText()
+                            color: AppTheme.stormTextSecondary
+                            font.pixelSize: AppTheme.textBody
+                            textFormat: Text.PlainText
+                        }
+                        Repeater {
+                            id: requestList
+                            objectName: "reportRequestList"
+                            model: root.requestRows
+                            delegate: ColumnLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    objectName: "reportRequestLabel"
+                                    Layout.fillWidth: true
+                                    text: modelData.label || ""
+                                    color: AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.textMeta
+                                    font.weight: AppTheme.weightStrong
+                                    textFormat: Text.PlainText
+                                }
+                                TextEdit {
+                                    objectName: "reportRequestValue"
+                                    Layout.fillWidth: true
+                                    readOnly: true
+                                    selectByMouse: true
+                                    activeFocusOnTab: true
+                                    text: modelData.value || ""
+                                    color: AppTheme.stormText
+                                    font.pixelSize: AppTheme.textBody
+                                    wrapMode: TextEdit.Wrap
+                                    textFormat: TextEdit.PlainText
+                                    Accessible.name: modelData.value || ""
+                                }
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.reasonLabel
                             color: AppTheme.stormTextSecondary
                             font.pixelSize: AppTheme.textMeta
                             font.weight: AppTheme.weightStrong
                             textFormat: Text.PlainText
                         }
-                        TextEdit {
-                            objectName: "reportRequestValue"
+                        ScrollView {
+                            objectName: "reportReasonScroll"
                             Layout.fillWidth: true
-                            readOnly: true
-                            selectByMouse: true
-                            activeFocusOnTab: true
-                            text: modelData.value || ""
-                            color: AppTheme.stormText
-                            font.pixelSize: AppTheme.textBody
-                            wrapMode: TextEdit.Wrap
-                            textFormat: TextEdit.PlainText
-                            Accessible.name: modelData.value || ""
+                            Layout.preferredHeight: 200
+                            clip: true
+                            TextArea {
+                                id: reasonArea
+                                objectName: "reportReasonText"
+                                width: parent ? parent.width : 0
+                                text: root.reasonText
+                                readOnly: true
+                                selectByMouse: true
+                                textFormat: TextEdit.PlainText
+                                wrapMode: TextEdit.Wrap
+                                color: AppTheme.stormText
+                                font.pixelSize: AppTheme.textBody
+                                background: Rectangle {
+                                    radius: AppTheme.radiusMd
+                                    color: AppTheme.stormInset
+                                    border.width: 1
+                                    border.color: AppTheme.stormFieldBorder
+                                }
+                                Accessible.name: qsTr("Exactly what will be sent")
+                            }
                         }
                     }
                 }
-                Label {
-                    Layout.fillWidth: true
-                    text: root.reasonLabel
-                    color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textMeta
-                    font.weight: AppTheme.weightStrong
-                    textFormat: Text.PlainText
-                }
-                ScrollView {
-                    objectName: "reportReasonScroll"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 200
-                    clip: true
-                    TextArea {
-                        id: reasonArea
-                        objectName: "reportReasonText"
-                        width: parent ? parent.width : 0
-                        text: root.reasonText
-                        readOnly: true
-                        selectByMouse: true
-                        textFormat: TextEdit.PlainText
-                        wrapMode: TextEdit.Wrap
-                        color: AppTheme.stormText
-                        font.pixelSize: AppTheme.textBody
-                        background: Rectangle {
-                            radius: AppTheme.radiusMd
-                            color: AppTheme.stormInset
-                            border.width: 1
-                            border.color: AppTheme.stormFieldBorder
-                        }
-                        Accessible.name: qsTr("Exactly what will be sent")
-                    }
-                }
-            }
-        }
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: root.state === "sending" || root.state === "sent"
-                              || root.state === "failed"
-            spacing: AppTheme.spacing8
-            BusyIndicator {
-                objectName: "reportBusyIndicator"
-                Layout.alignment: Qt.AlignHCenter
-                visible: root.state === "sending"
-                running: visible
-            }
-            Label {
-                objectName: "reportErrorLabel"
-                Layout.fillWidth: true
-                visible: root.state === "failed"
-                text: root.active ? root.draft.error : ""
-                color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textBody
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-            }
-            Label {
-                objectName: "reportSendingLabel"
-                Layout.fillWidth: true
-                visible: root.state === "sending"
-                text: qsTr("Waiting for the server…")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                wrapMode: Text.Wrap
-            }
-            Label {
-                objectName: "reportSentLabel"
-                Layout.fillWidth: true
-                visible: root.state === "sent"
-                text: root.sentText()
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: root.state === "sending" || root.state === "sent"
+                                      || root.state === "failed"
+                    spacing: AppTheme.spacing8
+                    BusyIndicator {
+                        objectName: "reportBusyIndicator"
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: root.state === "sending"
+                        running: visible
+                    }
+                    Label {
+                        objectName: "reportErrorLabel"
+                        Layout.fillWidth: true
+                        visible: root.state === "failed"
+                        text: root.active ? root.draft.error : ""
+                        color: AppTheme.stormDanger
+                        font.pixelSize: AppTheme.textBody
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                    }
+                    Label {
+                        objectName: "reportSendingLabel"
+                        Layout.fillWidth: true
+                        visible: root.state === "sending"
+                        text: qsTr("Waiting for the server…")
+                        color: AppTheme.stormTextSecondary
+                        font.pixelSize: AppTheme.textBody
+                        wrapMode: Text.Wrap
+                    }
+                    Label {
+                        objectName: "reportSentLabel"
+                        Layout.fillWidth: true
+                        visible: root.state === "sent"
+                        text: root.sentText()
+                        color: AppTheme.stormTextSecondary
+                        font.pixelSize: AppTheme.textBody
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                    }
+                }
             }
         }
 
@@ -555,7 +572,10 @@ Dialog {
                          && root.step === 4
                 enabled: (root.state === "editing" || root.state === "failed")
                          && root.active && (root.draft.category || "").length > 0
-                onClicked: app.moderation.submitReportDraft()
+                onClicked: {
+                    root.sendAttempted = true
+                    app.moderation.submitReportDraft()
+                }
             }
             AppButton {
                 id: doneButton
@@ -599,8 +619,11 @@ Dialog {
                 textFormat: Text.PlainText
             }
             Label {
+                objectName: "reportDiscardMessage"
                 Layout.fillWidth: true
-                text: qsTr("Nothing has been sent.")
+                text: root.sendAttempted
+                      ? qsTr("The server may still have received this report.")
+                      : qsTr("Nothing has been sent.")
                 color: AppTheme.stormText
                 font.pixelSize: AppTheme.textBody
                 wrapMode: Text.Wrap

@@ -275,6 +275,17 @@ AppMenu {
         onTriggered: root.copyRoomLink()
     }
     AppMenuItem {
+        objectName: "roomReportItem"
+        visible: !root.isInvite && root.roomId.length > 0
+                 && !!app.moderation
+                 && app.moderation.roomReportSupported === true
+        enabled: visible
+        iconName: "flag"
+        text: qsTr("Report room…")
+        danger: true
+        onTriggered: app.moderation.beginRoomReport(root.roomId)
+    }
+    AppMenuItem {
         objectName: "roomLeaveItem"
         visible: !root.isInvite
         enabled: visible
