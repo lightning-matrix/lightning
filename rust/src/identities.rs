@@ -152,6 +152,21 @@ impl Registry {
         }
     }
 
+    /// Ends every subscription except the room whose view is being reloaded.
+    pub fn retain_only(&self, room_id: &str) {
+        let Ok(mut inner) = self.inner.lock() else { return };
+        let kept = inner.rooms.remove(room_id);
+        let retired = std::mem::take(&mut inner.rooms);
+        if let Some(sub) = kept {
+            inner.rooms.insert(room_id.to_owned(), sub);
+        }
+        for (_, sub) in retired {
+            if let Some(abort) = sub.abort {
+                abort.abort();
+            }
+        }
+    }
+
     pub fn live_handlers(&self) -> usize {
         self.inner.lock().map(|inner| inner.rooms.len()).unwrap_or(0)
     }
@@ -211,6 +226,31 @@ impl Registry {
             "state": "failed",
             "complete": false,
             "category": category,
+        }))
+    }
+
+    /// Re-delivers the stored warnings as a fresh ready snapshot. A reused
+    /// subscription still needs a completed initial state for its new view.
+    pub fn replay_snapshot(&self, room_id: &str) -> Option<Value> {
+        let mut inner = self.inner.lock().ok()?;
+        let sub = inner.rooms.get_mut(room_id)?;
+        sub.revision = sub.revision.saturating_add(1);
+        let warnings: Vec<Value> = sub
+            .warnings
+            .iter()
+            .map(|(user, kind)| json!({ "user_id": user, "kind": kind.as_str() }))
+            .collect();
+        Some(json!({
+            "type": "identity_warnings",
+            "room_id": room_id,
+            "view_generation": sub.generation,
+            "lifecycle": sub.epoch,
+            "revision": sub.revision,
+            "state": "ready",
+            "complete": true,
+            "warnings": warnings,
+            "added": [],
+            "removed": [],
         }))
     }
 
@@ -607,6 +647,59 @@ mod tests {
 
         registry.close("!room:example.org");
         assert_eq!(registry.binding("!room:example.org"), None);
+    }
+
+    #[tokio::test]
+    async fn balanced_open_and_close_release_the_subscription() {
+        let registry = Registry::new();
+        let first = registry.open("!room:example.org").unwrap();
+        assert_eq!(registry.open("!room:example.org"), None);
+        registry.close("!room:example.org");
+        assert_eq!(
+            registry.binding("!room:example.org"),
+            Some((1, first))
+        );
+        registry.close("!room:example.org");
+        assert_eq!(registry.binding("!room:example.org"), None);
+        assert_eq!(registry.live_handlers(), 0);
+
+        let second = registry.open("!room:example.org").unwrap();
+        assert!(second > first);
+    }
+
+    #[tokio::test]
+    async fn reuse_replays_the_stored_snapshot_for_the_new_view() {
+        let registry = Registry::new();
+        let generation = registry.open("!room:example.org").unwrap();
+        let update = registry
+            .update(
+                "!room:example.org",
+                generation,
+                &[change("@bob:example.org", IdentityState::PinViolation)],
+            )
+            .unwrap();
+        assert_eq!(registry.open("!room:example.org"), None);
+
+        let replay = registry.replay_snapshot("!room:example.org").unwrap();
+        assert_eq!(replay["state"], "ready");
+        assert_eq!(replay["complete"], true);
+        assert_eq!(replay["view_generation"], generation);
+        assert_eq!(replay["revision"], update["revision"].as_u64().unwrap() + 1);
+        assert_eq!(replay["warnings"].as_array().unwrap().len(), 1);
+        assert_eq!(replay["warnings"][0]["user_id"], "@bob:example.org");
+    }
+
+    #[tokio::test]
+    async fn reload_retains_only_the_reloaded_room() {
+        let registry = Registry::new();
+        let a = registry.open("!a:example.org").unwrap();
+        let b = registry.open("!b:example.org").unwrap();
+        assert_ne!(a, b);
+
+        registry.retain_only("!a:example.org");
+        assert_eq!(registry.binding("!a:example.org"), Some((1, a)));
+        assert_eq!(registry.binding("!b:example.org"), None);
+        assert_eq!(registry.live_handlers(), 1);
     }
 
     #[tokio::test]

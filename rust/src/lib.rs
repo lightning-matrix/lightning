@@ -5279,6 +5279,9 @@ pub unsafe extern "C" fn mx_rust_room_key_import_active(
 /// close or an account change.
 fn open_identity_subscription(bridge: &RustClient, client: &Client, room_id: &str) {
     let Some(generation) = bridge.identities.open(room_id) else {
+        if let Some(event) = bridge.identities.replay_snapshot(room_id) {
+            bridge.enqueue(event);
+        }
         return;
     };
     let room = OwnedRoomId::try_from(room_id)
@@ -5413,6 +5416,7 @@ pub unsafe extern "C" fn mx_rust_timeline_reload_at_live(
         let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
             return Err("Rust SDK session is not logged in.".to_owned());
         };
+        bridge.identities.retain_only(&room_id);
         bridge
             .timelines
             .reload_room_at_live(&bridge.runtime, client, room_id.clone());

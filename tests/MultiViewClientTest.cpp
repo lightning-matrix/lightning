@@ -80,8 +80,18 @@ void MultiViewClientTest::openRoomTimelineStillResetsEveryView()
     const QString view = source.mid(viewStart, viewEnd - viewStart);
     QVERIFY2(view.contains(QStringLiteral("mx_rust_timeline_view_open(")),
              qPrintable(view));
-    QVERIFY2(view.contains(QStringLiteral("++m_roomViewRefs[roomId]")),
-             "a duplicate view must still reach the ref-counted SDK open");
+    const qsizetype dupStart = view.indexOf(
+        QStringLiteral("if (m_timelineTrackers.contains(roomId))"));
+    const qsizetype dupEnd = view.indexOf(
+        QStringLiteral("if (m_timelineTrackers.size() >= maxRoomViews())"),
+        dupStart);
+    QVERIFY(dupStart >= 0);
+    QVERIFY(dupEnd > dupStart);
+    const QString duplicate = view.mid(dupStart, dupEnd - dupStart);
+    QVERIFY2(duplicate.contains(QStringLiteral("++m_roomViewRefs[roomId]")),
+             "a duplicate view only adds a C++ owner");
+    QVERIFY2(!duplicate.contains(QStringLiteral("mx_rust_timeline_view_open(")),
+             "one Rust view_open per room lifetime, not one per pane");
     QVERIFY2(!view.contains(QStringLiteral("retireRoomTimelineMirror(")),
              "opening a view must not retire another room's mirror");
 

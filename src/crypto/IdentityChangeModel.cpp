@@ -53,12 +53,11 @@ void IdentityChangeModel::roomViewOpened(const QString &roomId,
     if (lifecycle < m_lifecycle)
         return;
 
-    QStringList resetRooms;
+    QStringList retired;
     if (lifecycle > m_lifecycle) {
         m_lifecycle = lifecycle;
-        resetRooms = m_rooms.keys();
-        for (auto &room : m_rooms)
-            room = Room{};
+        retired = m_rooms.keys();
+        m_rooms.clear();
     }
 
     auto it = m_rooms.find(roomId);
@@ -66,8 +65,9 @@ void IdentityChangeModel::roomViewOpened(const QString &roomId,
         it = m_rooms.insert(roomId, Room{});
     else if (it->lifecycle == lifecycle && it->generation == generation) {
         // A duplicate pane repeats the same subscription binding.
-        for (const QString &reset : resetRooms)
-            Q_EMIT warningsChanged(reset);
+        retired.removeAll(roomId);
+        for (const QString &room : retired)
+            Q_EMIT warningsChanged(room);
         return;
     }
 
@@ -77,9 +77,9 @@ void IdentityChangeModel::roomViewOpened(const QString &roomId,
     room.generation = generation;
     room.state = Loading;
     Q_EMIT warningsChanged(roomId);
-    resetRooms.removeAll(roomId);
-    for (const QString &reset : resetRooms)
-        Q_EMIT warningsChanged(reset);
+    retired.removeAll(roomId);
+    for (const QString &room : retired)
+        Q_EMIT warningsChanged(room);
 }
 
 void IdentityChangeModel::roomViewClosed(const QString &roomId)

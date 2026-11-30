@@ -262,6 +262,10 @@ void IdentityChangeModelTest::duplicateVisibleViewsShareTheRoomRecord()
     client.closeRoomView(kRoom);
     QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Idle));
     QCOMPARE(model.warningCount(kRoom), 0);
+
+    QVERIFY(client.openRoomView(kRoom));
+    QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Ready));
+    QCOMPARE(model.warningCount(kRoom), 0);
 }
 
 void IdentityChangeModelTest::sameRoomReopenRejectsTheOldSnapshotBeforeTheNewOne()
@@ -324,7 +328,7 @@ void IdentityChangeModelTest::lifecycleRolloverNotifiesEveryLoadedRoom()
     QVERIFY(changed.contains(kOtherRoom));
     QCOMPARE(state(model, kRoom), int(IdentityChangeModel::Loading));
     QCOMPARE(model.warningCount(kRoom), 0);
-    QCOMPARE(state(model, kOtherRoom), int(IdentityChangeModel::Loading));
+    QCOMPARE(state(model, kOtherRoom), int(IdentityChangeModel::Idle));
     QCOMPARE(model.warningCount(kOtherRoom), 0);
 
     client.deliver(change(kRoom, 3, 2, 1, QStringLiteral("ready"), {}));

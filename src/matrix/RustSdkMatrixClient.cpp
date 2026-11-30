@@ -4898,19 +4898,8 @@ bool RustSdkMatrixClient::openRoomView(const QString &roomId)
         return false;
     const QByteArray roomBytes = roomId.toUtf8();
     if (m_timelineTrackers.contains(roomId)) {
-        const QString result = takeRustString(
-            mx_rust_timeline_view_open(m_rustHandle, roomBytes.constData()));
-        if (!result.isEmpty()) {
-            Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
-                                     ? result.mid(7)
-                                     : result);
-            return false;
-        }
         ++m_roomViewRefs[roomId];
-        auto binding = identityWarningBinding(m_rustHandle, roomId);
-        if (binding.second == 0)
-            binding = m_identityWarningsBindings.value(roomId);
-        m_identityWarningsBindings.insert(roomId, binding);
+        const auto binding = m_identityWarningsBindings.value(roomId);
         Q_EMIT roomViewOpened(roomId, binding.first, binding.second);
         return true;
     }
