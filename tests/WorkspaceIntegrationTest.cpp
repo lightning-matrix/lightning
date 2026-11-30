@@ -642,11 +642,11 @@ private:
 
     int visiblePaneCount() const
     {
-        QList<QQuickItem *> slots;
+        QList<QQuickItem *> paneSlots;
         QQuickItem *row = m_window->contentItem();
-        collectPaneSlots(row, slots);
+        collectPaneSlots(row, paneSlots);
         int count = 0;
-        for (QQuickItem *slot : slots) {
+        for (QQuickItem *slot : paneSlots) {
             if (slot->isVisible() && slot->width() > 0)
                 ++count;
         }
