@@ -71,6 +71,8 @@ public:
         QString error;
         bool retryable = true;
         quint64 opId = 0;
+        // The SDK send queue's job id once it owns the payload; not delivery.
+        QString sdkTransactionId;
         bool committed = false;
         bool isVideo = false;
         bool isAudio = false;
@@ -189,6 +191,11 @@ public:
     QList<Entry> takeAll();
     void restoreEntries(const QList<Entry> &entries);
     void discardEntries(const QList<Entry> &entries);
+    // A dispatching entry's artifact may still be read by the SDK: holding it
+    // past removal keeps the file alive until the send is settled.
+    void finishOp(quint64 opId);
+    void abandonInFlight();
+    int failDispatching();
 
     static QString humanSize(qint64 bytes);
     // The name a path send goes out under: the edited entry name, else the
@@ -269,6 +276,7 @@ private:
     TakenEntryLookup m_takenLookup;
     TakenArtifactLookup m_takenArtifactLookup;
     std::unique_ptr<AttachmentArtifactStore> m_artifacts;
+    QHash<quint64, QString> m_inflightArtifacts;
     Entry *entryForTag(const QString &tag, int *row);
     void notifyPrepared(int row);
     quint64 m_nextPosterTag = 1;

@@ -1080,11 +1080,54 @@ void AttachmentQueueModel::releaseStaged(const Entry &entry)
         ImageSendPrep::discard(entry.strip.sub);
     if (m_stagedImages && !entry.stagedToken.isEmpty())
         m_stagedImages->remove(entry.stagedToken);
-    if (m_artifacts && !entry.artifactId.isEmpty())
-        m_artifacts->release(entry.artifactId);
+    if (m_artifacts && !entry.artifactId.isEmpty()) {
+        // The SDK send task may still be reading this copy; the accepted
+        // result releases it through finishOp/abandonInFlight.
+        if (entry.state == QLatin1String("dispatching") && entry.opId != 0)
+            m_inflightArtifacts.insert(entry.opId, entry.artifactId);
+        else
+            m_artifacts->release(entry.artifactId);
+    }
     if (entry.converted)
         removeOwnedRendition(entry.localPath);
     removeOwnedRendition(entry.editPreviewPath);
+}
+
+void AttachmentQueueModel::finishOp(quint64 opId)
+{
+    const QString id = m_inflightArtifacts.take(opId);
+    if (!id.isEmpty() && m_artifacts)
+        m_artifacts->release(id);
+}
+
+void AttachmentQueueModel::abandonInFlight()
+{
+    const QList<QString> ids = m_inflightArtifacts.values();
+    m_inflightArtifacts.clear();
+    if (!m_artifacts)
+        return;
+    for (const QString &id : ids)
+        m_artifacts->release(id);
+    if (!ids.isEmpty())
+        qCInfo(lcAttach) << "attachment sends abandoned"
+                         << "artifacts_released=" << ids.size();
+}
+
+int AttachmentQueueModel::failDispatching()
+{
+    int failed = 0;
+    for (int row = 0; row < m_entries.size(); ++row) {
+        Entry &entry = m_entries[row];
+        if (entry.state != QLatin1String("dispatching"))
+            continue;
+        entry.state = QStringLiteral("failed");
+        entry.error = tr("This attachment could not be prepared for sending. Retry or remove it.");
+        entry.opId = 0;
+        entry.retryable = true;
+        updateEntry(row);
+        ++failed;
+    }
+    return failed;
 }
 
 namespace {

@@ -40,9 +40,14 @@ the SDK, which opens and streams it.
 The SDK send queue owns an accepted attachment separately from C++. Once
 `use_send_queue()` accepts the event, its media store holds the payload for
 retry and persistence, even if the C++ entry is gone; `attachment_send_result`
-reports that queue acceptance, not remote delivery. A `File` source is re-read
-by the SDK at upload time, so a replacement written after review can still be
-sent even though C++ released its entry.
+reports that queue acceptance, not remote delivery, and carries `accepted` with
+the local echo's `transaction_id`. C++ releases its artifact on that result,
+and retrying after acceptance is an SDK transaction retry, never a re-read of
+the original path. Clearing the composer or detaching an account while a send
+is still dispatching keeps the artifact in a quarantine; it is released when
+the result arrives or when the backend handle is gone (`sendsAbandoned`). A
+`File` source is read by the SDK before it queues the event, so a replacement
+written after review is never the payload.
 
 The routes above marked "reopens" can send a replacement written after review.
 `AttachmentQueueTest` and `AttachmentOrderTest` reproduce that for a main-room
