@@ -148,6 +148,8 @@ private Q_SLOTS:
 
     void cleanup()
     {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCoreApplication::processEvents();
         if (m_root) {
             QQmlExpression reset(qmlContext(m_root), nullptr,
                                  QStringLiteral("AppTheme.textScale = 1.0"));
@@ -409,6 +411,8 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
         QVERIFY(!m_app->panes()->paneForRoom(kDevs));
         QTRY_COMPARE_WITH_TIMEOUT(mock->openRoomViews().count(kDevs), 0, 3000);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCoreApplication::processEvents();
         qInfo("unavailable stage 5 removed");
     }
 
