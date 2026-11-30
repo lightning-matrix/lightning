@@ -9586,6 +9586,30 @@ quint64 RustSdkMatrixClient::deepenSearchIndex(const QString &roomId)
     return error.isEmpty() ? opId : 0;
 }
 
+MediaEvictionReport RustSdkMatrixClient::evictEventMedia(
+    const QString &roomId, const QString &eventId)
+{
+    MediaEvictionReport report;
+    if (!m_rustHandle || eventId.isEmpty())
+        return report;
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray id = eventId.toUtf8();
+    const QString result = takeRustString(mx_rust_forget_event_media(
+        m_rustHandle, room.constData(), id.constData()));
+    if (result.isEmpty())
+        return report;
+    if (!result.startsWith(QLatin1Char('{'))) {
+        qCWarning(lcRust) << "event media eviction rejected";
+        report.failures = 1;
+        return report;
+    }
+    const QJsonObject out = QJsonDocument::fromJson(result.toUtf8()).object();
+    report.keys = out.value(QStringLiteral("keys")).toInt();
+    report.blobs = out.value(QStringLiteral("removed")).toInt();
+    report.failures = out.value(QStringLiteral("failed")).toInt();
+    return report;
+}
+
 void RustSdkMatrixClient::forgetIndexedEvent(const QString &eventId)
 {
     if (!m_rustHandle || eventId.isEmpty())

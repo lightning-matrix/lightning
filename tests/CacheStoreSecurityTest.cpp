@@ -54,6 +54,7 @@ private Q_SLOTS:
     void encryptedReplyPreviewNotPersisted();
     void encryptedMediaMetadataNotPersisted();
     void markerNeverAppearsInDatabaseFile();
+    void aRedactedEventScrubsReplyAndMediaFields();
 
 private:
     QString databaseFilePath() const;
@@ -179,6 +180,58 @@ void CacheStoreSecurityTest::encryptedMediaMetadataNotPersisted()
     const QByteArray raw = file.readAll();
     QVERIFY(!raw.contains(marker.toUtf8()));
     QVERIFY(m_store->openFor(QStringLiteral("@cache-test:example.org")));
+}
+
+void CacheStoreSecurityTest::aRedactedEventScrubsReplyAndMediaFields()
+{
+    TimelineEvent media = plainEvent(QStringLiteral("$media"),
+                                     QStringLiteral("secret caption"));
+    media.type = TimelineEvent::Image;
+    media.replyToEventId = QStringLiteral("$orig");
+    media.replyToSender = QStringLiteral("@bob:example.org");
+    media.replyToPreview = QStringLiteral("quoted secret");
+    media.mediaMxcUrl = QStringLiteral("mxc://example.org/secret");
+    media.mediaMimetype = QStringLiteral("image/png");
+    media.mediaFilename = QStringLiteral("secret.png");
+    media.mediaSize = 4242;
+    media.mediaWidth = 640;
+    media.mediaHeight = 480;
+    media.mediaThumbnailMxcUrl = QStringLiteral("mxc://example.org/thumb");
+    media.mediaKey = QStringLiteral("$media");
+    Reaction reaction;
+    reaction.key = QStringLiteral("thumbsup");
+    reaction.count = 1;
+    reaction.byMe = true;
+    reaction.myEventId = QStringLiteral("$react");
+    media.reactions.append(reaction);
+    m_store->appendEvent(media);
+    m_store->appendEvent(plainEvent(QStringLiteral("$other"),
+                                    QStringLiteral("still here")));
+
+    m_store->markEventRedacted(QStringLiteral("$media"));
+
+    TimelineEvent redacted;
+    TimelineEvent other;
+    for (const TimelineEvent &e : m_store->loadTimeline(kRoom)) {
+        if (e.eventId == QStringLiteral("$media"))
+            redacted = e;
+        else if (e.eventId == QStringLiteral("$other"))
+            other = e;
+    }
+    QVERIFY(redacted.redacted);
+    QCOMPARE(redacted.body, QString());
+    QCOMPARE(redacted.replyToEventId, QString());
+    QCOMPARE(redacted.replyToSender, QString());
+    QCOMPARE(redacted.replyToPreview, QString());
+    QVERIFY(redacted.mediaMxcUrl.isEmpty());
+    QVERIFY(redacted.mediaMimetype.isEmpty());
+    QVERIFY(redacted.mediaFilename.isEmpty());
+    QCOMPARE(redacted.mediaSize, qint64(0));
+    QCOMPARE(redacted.mediaWidth, 0);
+    QCOMPARE(redacted.mediaHeight, 0);
+    QVERIFY(redacted.mediaThumbnailMxcUrl.isEmpty());
+    QVERIFY(redacted.reactions.isEmpty());
+    QCOMPARE(other.body, QStringLiteral("still here"));
 }
 
 void CacheStoreSecurityTest::markerNeverAppearsInDatabaseFile()

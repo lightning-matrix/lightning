@@ -2572,6 +2572,16 @@ unsigned char *mx_rust_media_take(void *client,
                                   unsigned long long op_id,
                                   size_t *out_len);
 void mx_rust_media_free(unsigned char *data, size_t len);
+/*
+ * Release the media keys an event owns (its own key, gallery items, edited-file
+ * keys) and evict their payloads through the SDK media store. A URI another
+ * media key still references is kept; an unsent local attachment is never
+ * offered. Failed evictions are retried on the next release. Returns JSON
+ *   {"keys":n,"removed":n,"failed":n}
+ */
+char *mx_rust_forget_event_media(void *client,
+                                 const char *room_id,
+                                 const char *event_id);
 
 /* Emits one upload_limit event with the server's m.upload.size. */
 char *mx_rust_fetch_upload_limit(void *client);
