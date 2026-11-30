@@ -126,6 +126,16 @@ QByteArray takeRustBytes(char *raw)
     return out;
 }
 
+// A synchronous FFI refusal has no category of its own; never forward its
+// prose to the UI.
+QString verificationRefusalCategory(const QString &reason)
+{
+    return reason.contains(QLatin1String("not logged in"),
+                           Qt::CaseInsensitive)
+        ? QStringLiteral("own_identity_missing")
+        : QStringLiteral("unknown");
+}
+
 constexpr int kPollFailureReportEvery = 600;
 constexpr int kPaginationPollMs = 8;
 constexpr int kPaginationPollTicks = 250;
@@ -8526,13 +8536,13 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     if (type == QLatin1String("verification_cancelled")) {
         Q_EMIT verificationCancelled(
             event.value(QStringLiteral("flow_id")).toString(),
-            event.value(QStringLiteral("message")).toString());
+            event.value(QStringLiteral("category")).toString());
         return;
     }
     if (type == QLatin1String("verification_failed")) {
         Q_EMIT verificationFailed(
             event.value(QStringLiteral("flow_id")).toString(),
-            event.value(QStringLiteral("message")).toString());
+            event.value(QStringLiteral("category")).toString());
         return;
     }
     if (type == QLatin1String("verification_ready")) {
@@ -9632,8 +9642,8 @@ void RustSdkMatrixClient::acceptVerification(const QString &flowId)
     if (!m_rustHandle || flowId.isEmpty()) return;
     const QByteArray b = flowId.toUtf8();
     const QString r = takeRustString(mx_rust_accept_verification(m_rustHandle, b.constData()));
-    if (!r.isEmpty()) Q_EMIT verificationFailed(flowId,
-        r.startsWith(QLatin1String("error: ")) ? r.mid(7) : r);
+    if (!r.isEmpty())
+        Q_EMIT verificationFailed(flowId, verificationRefusalCategory(r));
 }
 
 void RustSdkMatrixClient::confirmVerification(const QString &flowId)
@@ -9641,8 +9651,8 @@ void RustSdkMatrixClient::confirmVerification(const QString &flowId)
     if (!m_rustHandle || flowId.isEmpty()) return;
     const QByteArray b = flowId.toUtf8();
     const QString r = takeRustString(mx_rust_confirm_verification(m_rustHandle, b.constData()));
-    if (!r.isEmpty()) Q_EMIT verificationFailed(flowId,
-        r.startsWith(QLatin1String("error: ")) ? r.mid(7) : r);
+    if (!r.isEmpty())
+        Q_EMIT verificationFailed(flowId, verificationRefusalCategory(r));
 }
 
 void RustSdkMatrixClient::confirmQrVerification(const QString &flowId)
@@ -9651,8 +9661,8 @@ void RustSdkMatrixClient::confirmQrVerification(const QString &flowId)
     const QByteArray b = flowId.toUtf8();
     const QString r =
         takeRustString(mx_rust_confirm_qr_verification(m_rustHandle, b.constData()));
-    if (!r.isEmpty()) Q_EMIT verificationFailed(flowId,
-        r.startsWith(QLatin1String("error: ")) ? r.mid(7) : r);
+    if (!r.isEmpty())
+        Q_EMIT verificationFailed(flowId, verificationRefusalCategory(r));
 }
 
 void RustSdkMatrixClient::mismatchVerification(const QString &flowId)
@@ -9660,8 +9670,8 @@ void RustSdkMatrixClient::mismatchVerification(const QString &flowId)
     if (!m_rustHandle || flowId.isEmpty()) return;
     const QByteArray b = flowId.toUtf8();
     const QString r = takeRustString(mx_rust_mismatch_verification(m_rustHandle, b.constData()));
-    if (!r.isEmpty()) Q_EMIT verificationFailed(flowId,
-        r.startsWith(QLatin1String("error: ")) ? r.mid(7) : r);
+    if (!r.isEmpty())
+        Q_EMIT verificationFailed(flowId, verificationRefusalCategory(r));
 }
 
 void RustSdkMatrixClient::cancelVerification(const QString &flowId)
@@ -9669,20 +9679,20 @@ void RustSdkMatrixClient::cancelVerification(const QString &flowId)
     if (!m_rustHandle || flowId.isEmpty()) return;
     const QByteArray b = flowId.toUtf8();
     const QString r = takeRustString(mx_rust_cancel_verification(m_rustHandle, b.constData()));
-    if (!r.isEmpty()) Q_EMIT verificationFailed(flowId,
-        r.startsWith(QLatin1String("error: ")) ? r.mid(7) : r);
+    if (!r.isEmpty())
+        Q_EMIT verificationFailed(flowId, verificationRefusalCategory(r));
 }
 
 void RustSdkMatrixClient::startOwnVerification()
 {
     if (!m_loggedIn || !m_rustHandle) {
-        Q_EMIT verificationFailed(QString{}, tr("Not signed in."));
+        Q_EMIT verificationFailed(QString{},
+                                  QStringLiteral("own_identity_missing"));
         return;
     }
     const QString r = takeRustString(mx_rust_start_own_verification(m_rustHandle));
     if (!r.isEmpty()) {
-        Q_EMIT verificationFailed(QString{},
-            r.startsWith(QLatin1String("error: ")) ? r.mid(7) : r);
+        Q_EMIT verificationFailed(QString{}, verificationRefusalCategory(r));
     }
 }
 
