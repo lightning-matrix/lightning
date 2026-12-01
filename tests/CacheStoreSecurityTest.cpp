@@ -56,6 +56,7 @@ private Q_SLOTS:
     void markerNeverAppearsInDatabaseFile();
     void aRedactedEventScrubsReplyAndMediaFields();
     void aStaleUpdateCannotRestoreARedactedRowAcrossReopen();
+    void anAlreadyRedactedRowIsScrubbedOnInsert();
 
 private:
     QString databaseFilePath() const;
@@ -271,6 +272,26 @@ void CacheStoreSecurityTest::aStaleUpdateCannotRestoreARedactedRowAcrossReopen()
     QVERIFY(again.mediaFilename.isEmpty());
     QVERIFY(again.mediaMimetype.isEmpty());
     QVERIFY(again.reactions.isEmpty());
+}
+
+void CacheStoreSecurityTest::anAlreadyRedactedRowIsScrubbedOnInsert()
+{
+    auto event = plainEvent(QStringLiteral("$redacted-first"),
+                            QStringLiteral("old caption"));
+    event.type = TimelineEvent::Image;
+    event.redacted = true;
+    event.replyToPreview = QStringLiteral("old reply");
+    event.mediaMxcUrl = QStringLiteral("mxc://example.org/redacted");
+    event.mediaFilename = QStringLiteral("old.png");
+    m_store->updateEvent(event);
+
+    const auto loaded = m_store->loadTimeline(kRoom);
+    QCOMPARE(loaded.size(), 1);
+    QVERIFY(loaded.first().redacted);
+    QVERIFY(loaded.first().body.isEmpty());
+    QVERIFY(loaded.first().replyToPreview.isEmpty());
+    QVERIFY(loaded.first().mediaMxcUrl.isEmpty());
+    QVERIFY(loaded.first().mediaFilename.isEmpty());
 }
 
 void CacheStoreSecurityTest::markerNeverAppearsInDatabaseFile()
