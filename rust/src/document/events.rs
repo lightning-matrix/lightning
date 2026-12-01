@@ -1682,7 +1682,7 @@ mod tests {
             },
             ruma::serde::Raw,
         };
-        let raw = Raw::new(&json!({
+        let raw = serde_json::value::to_raw_value(&json!({
             "event_id": id, "type": ty, "sender": sender, "room_id": ROOM,
             "origin_server_ts": 1, "content": content,
         }))
@@ -1690,7 +1690,7 @@ mod tests {
         if encrypted {
             TimelineEvent::from_decrypted(
                 DecryptedRoomEvent {
-                    event: raw.cast(),
+                    event: Raw::from_json(raw),
                     encryption_info: Arc::new(EncryptionInfo {
                         sender: UserId::parse(sender).unwrap(),
                         sender_device: None,
@@ -1707,7 +1707,7 @@ mod tests {
                 None,
             )
         } else {
-            TimelineEvent::from_plaintext(raw.cast())
+            TimelineEvent::from_plaintext(Raw::from_json(raw))
         }
     }
 
