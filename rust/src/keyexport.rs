@@ -2039,6 +2039,37 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_duplicate_key_import_reports_zero_new_keys_from_the_export()
+    {
+        let scratch = Scratch::new("duplicate-import");
+        let room = room_id!("!duplicate:example.org");
+        let source = client_on_store(&scratch.0.join("source"), "SOURCE").await;
+        encrypted_message(&source, room, "x").await;
+        let file = scratch.0.join("keys.txt");
+        export_to(&source, &file, "pass", |_| {}, || true)
+            .await
+            .expect("export");
+
+        let target = client_on_store(&scratch.0.join("target"), "TARGET").await;
+        let first = target
+            .encryption()
+            .import_room_keys(file.clone(), "pass")
+            .await
+            .expect("first import");
+        assert_eq!((first.imported_count, first.total_count), (1, 1));
+        let duplicate = target
+            .encryption()
+            .import_room_keys(file, "pass")
+            .await
+            .expect("duplicate import");
+        assert_eq!(
+            (duplicate.imported_count, duplicate.total_count),
+            (0, 1),
+            "a duplicate reports the SDK's zero new keys out of the export's total"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_selection_change_after_start_cannot_broaden_the_export() {
         let scratch = Scratch::new("captured");
         let source = client_on_store(&scratch.0.join("source"), "SOURCE").await;

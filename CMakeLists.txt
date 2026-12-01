@@ -2587,6 +2587,17 @@ if(BUILD_TESTING)
         src/app/SessionDiagnostics.cpp
         src/crypto/E2eeDiagnostics.h
         src/crypto/E2eeDiagnostics.cpp
+        src/backup/BackupManifest.h
+        src/backup/BackupManifest.cpp
+        src/settings/SettingsPortable.h
+        src/settings/SettingsPortable.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/SecretStore.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+        src/update/Version.h
+        src/update/Version.cpp
     )
     target_include_directories(log-export-test PRIVATE src)
     target_link_libraries(log-export-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)

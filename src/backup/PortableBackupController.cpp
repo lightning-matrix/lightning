@@ -525,7 +525,7 @@ bool PortableBackupController::loadBundle(const QString &path, QString *category
 
 bool PortableBackupController::preview(const QUrl &fileUrl)
 {
-    if (busy())
+    if (busy() || !m_keySettled)
         return false;
     m_timeout.stop();
     resetState();
@@ -603,6 +603,11 @@ bool PortableBackupController::confirm(const QString &passphrase, bool importKey
     }
     if (busy())
         return false;
+    if (!m_keySettled) {
+        m_message = tr("A room-key import is already in progress.");
+        Q_EMIT changed();
+        return false;
+    }
     if (!importKeys && !applySettings) {
         m_message = tr("Choose whether to restore room keys, portable settings, "
                        "or both.");
@@ -695,7 +700,9 @@ bool PortableBackupController::confirm(const QString &passphrase, bool importKey
 
 void PortableBackupController::cancel()
 {
-    if (m_keyState == QLatin1String("importing") && !m_keySettled) {
+    if (!m_keySettled) {
+        if (m_keyState != QLatin1String("importing"))
+            return;
         m_timeout.stop();
         m_keyDetached = true;
         m_keyState = QStringLiteral("indeterminate");
@@ -723,7 +730,7 @@ void PortableBackupController::cancel()
 
 void PortableBackupController::clear()
 {
-    if (busy()) {
+    if (busy() || !m_keySettled) {
         cancel();
         return;
     }
@@ -746,6 +753,30 @@ bool PortableBackupController::applySettingsNow()
         m_state = QStringLiteral("failed");
         m_message = m_settingsMessage;
         return false;
+    }
+
+    const bool noChanges = m_settings
+        ? settingsport::diff(
+              settingsport::readSettings(m_settings, settingsport::Export),
+              m_preview.document.settings).isEmpty()
+        : m_preview.changes.isEmpty();
+    if (noChanges) {
+        m_settingsState = QStringLiteral("unchanged");
+        m_settingsMessage =
+            tr("Portable settings already match this recovery bundle.");
+        if (m_keyState == QLatin1String("success")) {
+            m_state = QStringLiteral("success");
+            m_message = tr("Room keys were imported; the portable settings "
+                           "already matched.");
+        } else if (m_keyState == QLatin1String("unchanged")) {
+            m_state = QStringLiteral("unchanged");
+            m_message = tr("No new room keys were imported and the portable "
+                           "settings already matched.");
+        } else {
+            m_state = QStringLiteral("unchanged");
+            m_message = m_settingsMessage;
+        }
+        return true;
     }
 
     QStringList failed;
@@ -771,17 +802,24 @@ bool PortableBackupController::applySettingsNow()
                            "could not be fully restored.");
         } else {
             m_state = QStringLiteral("failed");
-            m_message = tr("The portable settings could not be fully restored.");
+            m_message = m_settingsMessage;
         }
         return false;
     }
 
     m_settingsState = QStringLiteral("applied");
     m_settingsMessage = tr("Portable settings were restored.");
-    m_state = QStringLiteral("success");
-    m_message = m_keyState == QLatin1String("success")
-        ? tr("Room keys and portable settings were restored.")
-        : tr("Portable settings were restored.");
+    if (m_keyState == QLatin1String("success")) {
+        m_state = QStringLiteral("success");
+        m_message = tr("Room keys and portable settings were restored.");
+    } else if (m_keyState == QLatin1String("unchanged")) {
+        m_state = QStringLiteral("success");
+        m_message = tr("Portable settings were restored; no new room keys were "
+                       "imported.");
+    } else {
+        m_state = QStringLiteral("success");
+        m_message = tr("Portable settings were restored.");
+    }
     return true;
 }
 
@@ -793,15 +831,14 @@ void PortableBackupController::setKeySettled(bool ok, int imported, int total,
     m_keyImported = imported;
     m_keyTotal = total;
     m_keyAffected = affectedRooms;
-    m_keyState = ok ? QStringLiteral("success") : QStringLiteral("failed");
-}
-
-void PortableBackupController::settleDetached(bool ok, const QString &category)
-{
-    m_keySettled = true;
-    m_keyState = ok ? QStringLiteral("success") : QStringLiteral("failed");
-    if (!ok && !category.isEmpty())
-        m_keyMessage = category;
+    if (!ok) {
+        m_keyState = QStringLiteral("failed");
+        return;
+    }
+    m_keyState = imported > 0 ? QStringLiteral("success")
+                              : QStringLiteral("unchanged");
+    if (imported == 0)
+        m_keyMessage = tr("No new room keys were imported.");
 }
 
 void PortableBackupController::onImportStarted(quint64 opId)
@@ -831,13 +868,18 @@ void PortableBackupController::onImportFinished(quint64 opId, int imported,
     m_timeout.stop();
 
     if (m_keyDetached) {
-        settleDetached(true, QString());
+        m_keySettled = true;
+        m_keyDetached = false;
         m_keyImported = imported;
         m_keyTotal = total;
         m_keyAffected = affectedRooms;
-        m_keyMessage =
-            tr("Room keys were imported after the result was no longer being "
-               "waited for; portable settings were not changed.");
+        m_keyState = imported > 0 ? QStringLiteral("success")
+                                  : QStringLiteral("unchanged");
+        m_keyMessage = imported > 0
+            ? tr("Room keys were imported after the result was no longer being "
+                 "waited for; portable settings were not changed.")
+            : tr("No new room keys were imported after the result was no longer "
+                 "being waited for; portable settings were not changed.");
         Q_EMIT changed();
         return;
     }
@@ -846,8 +888,12 @@ void PortableBackupController::onImportFinished(quint64 opId, int imported,
     if (m_settingsState == QLatin1String("none"))
         applySettingsNow();
     else {
-        m_state = QStringLiteral("success");
-        m_message = tr("Room keys were imported.");
+        m_state = m_keyState == QLatin1String("success")
+            ? QStringLiteral("success")
+            : QStringLiteral("unchanged");
+        m_message = m_keyState == QLatin1String("success")
+            ? tr("Room keys were imported.")
+            : tr("No new room keys were imported.");
     }
     Q_EMIT changed();
 }

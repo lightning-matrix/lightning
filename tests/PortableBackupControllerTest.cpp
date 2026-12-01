@@ -50,7 +50,16 @@ public:
     {
         Q_EMIT finished(lastOp, imported, total, affected, roomIds);
     }
+    void emitFinishedFor(quint64 opId, int imported, int total, int affected = 0,
+                         const QStringList &roomIds = {})
+    {
+        Q_EMIT finished(opId, imported, total, affected, roomIds);
+    }
     void emitFailed(const QString &category) { Q_EMIT failed(lastOp, category); }
+    void emitFailedFor(quint64 opId, const QString &category)
+    {
+        Q_EMIT failed(opId, category);
+    }
     void emitAuthenticated() { Q_EMIT authenticated(lastAuthOp); }
     void emitAuthenticationFailed(const QString &category)
     {
@@ -960,6 +969,624 @@ private Q_SLOTS:
         importer.emitFinished(2, 2, 1, { QStringLiteral("!room:example.org") });
 
         QCOMPARE(controller.keyState(), QStringLiteral("none"));
+        QCOMPARE(settings.textScale(), 100);
+        QCOMPARE(importer.calls, 1);
+    }
+
+    void settingsOnlyFailureIsAFailureNotAPartialRestore()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        int applies = 0;
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+        controller.setSettingsApplier([&applies](const QVariantMap &) {
+            ++applies;
+            return QStringList{ QStringLiteral("textScale") };
+        });
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+
+        QVERIFY(controller.confirm(QStringLiteral("pass"), false, true));
+        QCOMPARE(importer.calls, 0);
+        QCOMPARE(importer.authCalls, 1);
+        QCOMPARE(controller.settingsState(), QStringLiteral("authenticating"));
+        importer.emitAuthenticated();
+        QCOMPARE(applies, 1);
+        QCOMPARE(controller.keyState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("failed"));
+        QCOMPARE(controller.state(), QStringLiteral("failed"));
+        QCOMPARE(controller.message(), controller.settingsMessage());
+        QVERIFY(!controller.message().contains(
+            QStringLiteral("Room keys were imported")));
+        QCOMPARE(settings.textScale(), 100);
+        QCOMPARE(importer.calls, 0);
+    }
+
+    void indeterminateImportRefusesASecondConfirm()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        QCOMPARE(importer.calls, 1);
+
+        controller.cancel();
+        QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
+        QCOMPARE(controller.state(), QStringLiteral("canceled"));
+
+        QVERIFY(!controller.confirm(QStringLiteral("pass"), true, true));
+        QCOMPARE(importer.calls, 1);
+        QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
+        QCOMPARE(controller.state(), QStringLiteral("canceled"));
+        QCOMPARE(settings.textScale(), 100);
+
+        importer.emitFinished(2, 2, 1, { QStringLiteral("!room:example.org") });
+        QCOMPARE(controller.keyState(), QStringLiteral("success"));
+        QCOMPARE(controller.state(), QStringLiteral("canceled"));
+        QCOMPARE(importer.calls, 1);
+    }
+
+    void indeterminateImportCannotBeDiscardedByOpeningAnotherBundle()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString first = writeFile(dir.path(), QStringLiteral("first.zip"), bundle);
+        const QString second = writeFile(dir.path(), QStringLiteral("second.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(first)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        controller.cancel();
+        QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
+
+        QVERIFY(!controller.preview(QUrl::fromLocalFile(second)));
+        QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
+        QCOMPARE(controller.state(), QStringLiteral("canceled"));
+        QCOMPARE(importer.calls, 1);
+        QCOMPARE(settings.textScale(), 100);
+    }
+
+    void detachedImportSurvivesCancelAndClearUntilTheTerminal_data()
+    {
+        QTest::addColumn<QString>("detach");
+        QTest::newRow("explicit cancel") << QStringLiteral("cancel");
+        QTest::newRow("timeout") << QStringLiteral("timeout");
+    }
+
+    void detachedImportSurvivesCancelAndClearUntilTheTerminal()
+    {
+        QFETCH(QString, detach);
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+        controller.setImportTimeoutMs(20);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString first = writeFile(dir.path(), QStringLiteral("first.zip"), bundle);
+        const QString second = writeFile(dir.path(), QStringLiteral("second.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(first)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        QCOMPARE(importer.calls, 1);
+        const quint64 acceptedOp = importer.lastOp;
+
+        if (detach == QLatin1String("cancel")) {
+            controller.cancel();
+            QCOMPARE(controller.state(), QStringLiteral("canceled"));
+        } else {
+            QTRY_COMPARE(controller.state(), QStringLiteral("timed_out"));
+        }
+        QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QVERIFY(controller.previewReady());
+        const QString heldState = controller.state();
+
+        controller.clear();
+        controller.cancel();
+        controller.clear();
+        QCOMPARE(controller.state(), heldState);
+        QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.accountId(), QStringLiteral("@alice:example.org"));
+        QVERIFY(controller.previewReady());
+
+        QVERIFY(!controller.preview(QUrl::fromLocalFile(second)));
+        QVERIFY(!controller.confirm(QStringLiteral("pass"), true, true));
+        QCOMPARE(importer.calls, 1);
+        QCOMPARE(importer.lastOp, acceptedOp);
+        QCOMPARE(settings.textScale(), 100);
+
+        importer.emitFinishedFor(acceptedOp, 2, 2, 1,
+                                 { QStringLiteral("!room:example.org") });
+        QCOMPARE(controller.keyState(), QStringLiteral("success"));
+        QCOMPARE(controller.state(), heldState);
+        QCOMPARE(controller.keyImported(), 2);
+        QCOMPARE(controller.keyTotal(), 2);
+        QCOMPARE(controller.keyAffectedRooms(), 1);
+        QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(settings.textScale(), 100);
+        QCOMPARE(importer.calls, 1);
+
+        importer.emitFinishedFor(acceptedOp, 9, 9, 3,
+                                 { QStringLiteral("!other:example.org") });
+        QCOMPARE(controller.keyImported(), 2);
+        QCOMPARE(controller.keyAffectedRooms(), 1);
+
+        controller.clear();
+        QCOMPARE(controller.state(), QStringLiteral("idle"));
+        QCOMPARE(controller.keyState(), QStringLiteral("none"));
+        QVERIFY(!controller.previewReady());
+    }
+
+    void keyOnlySuccessLeavesSettingsUntouched()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, false));
+        importer.emitFinished(5, 5, 2, { QStringLiteral("!room:example.org") });
+
+        QCOMPARE(controller.keyState(), QStringLiteral("success"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.state(), QStringLiteral("success"));
+        QCOMPARE(controller.keyImported(), 5);
+        QCOMPARE(controller.keyTotal(), 5);
+        QCOMPARE(controller.keyAffectedRooms(), 2);
+        QCOMPARE(settings.textScale(), 100);
+    }
+
+    void confirmingNothingLeavesThePreviewUntouched()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+
+        QVERIFY(!controller.confirm(QString(), false, false));
+        QCOMPARE(controller.state(), QStringLiteral("previewed"));
+        QCOMPARE(controller.keyState(), QStringLiteral("none"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("none"));
+        QCOMPARE(importer.calls, 0);
+        QCOMPARE(settings.textScale(), 100);
+        QVERIFY(!controller.message().isEmpty());
+    }
+
+    void identicalSettingsPreviewAsNoChange()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(125);
+        int writes = 0;
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+        controller.setSettingsApplier([&writes](const QVariantMap &) {
+            ++writes;
+            return QStringList();
+        });
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.settingChanges().isEmpty());
+        QCOMPARE(controller.settingsRejectedCount(), 0);
+        QCOMPARE(controller.settingsUnknownCount(), 0);
+
+        QVERIFY(controller.confirm(QStringLiteral("pass"), false, true));
+        QCOMPARE(importer.calls, 0);
+        QCOMPARE(importer.authCalls, 1);
+        QCOMPARE(controller.settingsState(), QStringLiteral("authenticating"));
+        importer.emitAuthenticated();
+        QCOMPARE(writes, 0);
+        QCOMPARE(controller.settingsState(), QStringLiteral("unchanged"));
+        QCOMPARE(controller.state(), QStringLiteral("unchanged"));
+        QVERIFY(!controller.message().isEmpty());
+        QCOMPARE(settings.textScale(), 125);
+    }
+
+    void duplicateKeyImportLeavesSettingsUntouched()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, false));
+        importer.emitProgress(0, 4);
+        QSignalSpy changed(&controller, &PortableBackupController::changed);
+        changed.clear();
+        importer.emitFinished(0, 4, 0);
+
+        QCOMPARE(controller.keyImported(), 0);
+        QCOMPARE(controller.keyTotal(), 4);
+        QCOMPARE(controller.keyAffectedRooms(), 0);
+        QCOMPARE(controller.keyState(), QStringLiteral("unchanged"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.state(), QStringLiteral("unchanged"));
+        QVERIFY(!controller.keyMessage().isEmpty());
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(settings.textScale(), 100);
+
+        importer.emitFinished(0, 9, 0);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(controller.keyTotal(), 4);
+    }
+
+    void duplicateKeyImportStillAppliesChangedSettings()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        importer.emitProgress(0, 3);
+        QSignalSpy changed(&controller, &PortableBackupController::changed);
+        changed.clear();
+        importer.emitFinished(0, 3, 0);
+
+        QCOMPARE(controller.keyImported(), 0);
+        QCOMPARE(controller.keyTotal(), 3);
+        QCOMPARE(controller.keyAffectedRooms(), 0);
+        QCOMPARE(controller.keyState(), QStringLiteral("unchanged"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("applied"));
+        QCOMPARE(controller.state(), QStringLiteral("success"));
+        QCOMPARE(settings.textScale(), 125);
+        QCOMPARE(changed.count(), 1);
+
+        importer.emitFinished(7, 7, 2);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(controller.keyTotal(), 3);
+        QCOMPARE(controller.keyImported(), 0);
+        QCOMPARE(settings.textScale(), 125);
+    }
+
+    void duplicateKeyImportAfterDetachmentIsReported_data()
+    {
+        QTest::addColumn<QString>("detach");
+        QTest::newRow("explicit cancel") << QStringLiteral("cancel");
+        QTest::newRow("timeout") << QStringLiteral("timeout");
+    }
+
+    void duplicateKeyImportAfterDetachmentIsReported()
+    {
+        QFETCH(QString, detach);
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+        controller.setImportTimeoutMs(20);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        const quint64 acceptedOp = importer.lastOp;
+
+        if (detach == QLatin1String("cancel")) {
+            controller.cancel();
+            QCOMPARE(controller.state(), QStringLiteral("canceled"));
+        } else {
+            QTRY_COMPARE(controller.state(), QStringLiteral("timed_out"));
+        }
+        QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
+        QSignalSpy changed(&controller, &PortableBackupController::changed);
+        changed.clear();
+
+        importer.emitFinishedFor(acceptedOp, 0, 2, 0);
+
+        QCOMPARE(controller.keyImported(), 0);
+        QCOMPARE(controller.keyTotal(), 2);
+        QCOMPARE(controller.keyAffectedRooms(), 0);
+        QCOMPARE(controller.keyState(), QStringLiteral("unchanged"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.state(),
+                 detach == QLatin1String("cancel") ? QStringLiteral("canceled")
+                                                   : QStringLiteral("timed_out"));
+        QVERIFY(!controller.keyMessage().isEmpty());
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(settings.textScale(), 100);
+
+        importer.emitFinishedFor(acceptedOp, 5, 5, 1);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(controller.keyImported(), 0);
+        QCOMPARE(controller.keyTotal(), 2);
+        QCOMPARE(settings.textScale(), 100);
+    }
+
+    void accountSwitchAfterStartedRejectsTheLateResult()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        importer.emitStarted();
+
+        controller.setAccountId(QStringLiteral("@bob:example.org"));
+        QCOMPARE(controller.keyState(), QStringLiteral("none"));
+        importer.emitFinished(2, 2, 1, { QStringLiteral("!room:example.org") });
+        QCOMPARE(controller.keyState(), QStringLiteral("none"));
+        QCOMPARE(controller.state(), QStringLiteral("idle"));
+        QCOMPARE(settings.textScale(), 100);
+    }
+
+    void accountSwitchAfterProgressRejectsTheLateFailure()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        importer.emitStarted();
+        importer.emitProgress(2, 4);
+        QCOMPARE(controller.keyImported(), 2);
+
+        controller.setAccountId(QStringLiteral("@bob:example.org"));
+        importer.emitFailed(QStringLiteral("bad_passphrase"));
+        QCOMPARE(controller.keyState(), QStringLiteral("none"));
+        QCOMPARE(controller.state(), QStringLiteral("idle"));
+        QCOMPARE(controller.keyImported(), 0);
+        QCOMPARE(settings.textScale(), 100);
+    }
+
+    void thePreviousAccountsLateCompletionCannotSettleTheNextAccountsImport()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        const quint64 firstOp = importer.lastOp;
+
+        controller.setAccountId(QStringLiteral("@bob:example.org"));
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        const quint64 secondOp = importer.lastOp;
+        QVERIFY(firstOp != secondOp);
+        QCOMPARE(importer.calls, 2);
+
+        importer.emitFinishedFor(firstOp, 9, 9, 3,
+                                 { QStringLiteral("!first:example.org") });
+        QCOMPARE(controller.keyState(), QStringLiteral("importing"));
+        QCOMPARE(controller.keyImported(), 0);
+        importer.emitFailedFor(firstOp, QStringLiteral("bad_passphrase"));
+        QCOMPARE(controller.keyState(), QStringLiteral("importing"));
+
+        importer.emitFinishedFor(secondOp, 2, 2, 1,
+                                 { QStringLiteral("!second:example.org") });
+        QCOMPARE(controller.keyState(), QStringLiteral("success"));
+        QCOMPARE(controller.keyImported(), 2);
+        QCOMPARE(controller.keyTotal(), 2);
+        QCOMPARE(controller.keyAffectedRooms(), 1);
+    }
+
+    void duplicateCompletionSettlesTheUiOnce()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        QSignalSpy changed(&controller, &PortableBackupController::changed);
+        changed.clear();
+
+        importer.emitFinished(3, 3, 1, { QStringLiteral("!room:example.org") });
+        QCOMPARE(changed.count(), 1);
+        importer.emitFinished(99, 99, 9, { QStringLiteral("!other:example.org") });
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(controller.keyImported(), 3);
+        QCOMPARE(controller.keyAffectedRooms(), 1);
+        QCOMPARE(controller.state(), QStringLiteral("success"));
+    }
+
+    void progressAndFailureAfterCompletionAreIgnored()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        importer.emitFinished(3, 3, 1, { QStringLiteral("!room:example.org") });
+        QCOMPARE(controller.state(), QStringLiteral("success"));
+
+        importer.emitProgress(9, 9);
+        importer.emitFailed(QStringLiteral("bad_passphrase"));
+        QCOMPARE(controller.keyState(), QStringLiteral("success"));
+        QCOMPARE(controller.state(), QStringLiteral("success"));
+        QCOMPARE(controller.keyImported(), 3);
+        QCOMPARE(controller.keyTotal(), 3);
+        QCOMPARE(settings.textScale(), 125);
+    }
+
+    void timeoutThenSuccessThenFailureSettlesOnce()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+        controller.setImportTimeoutMs(20);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+
+        QTRY_COMPARE(controller.state(), QStringLiteral("timed_out"));
+        QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
+        importer.emitFinished(2, 2, 1, { QStringLiteral("!room:example.org") });
+        QCOMPARE(controller.keyState(), QStringLiteral("success"));
+        QCOMPARE(controller.state(), QStringLiteral("timed_out"));
+
+        importer.emitFailed(QStringLiteral("bad_passphrase"));
+        QCOMPARE(controller.keyState(), QStringLiteral("success"));
+        QCOMPARE(controller.state(), QStringLiteral("timed_out"));
+        QCOMPARE(settings.textScale(), 100);
+    }
+
+    void cancelThenFailureReportsTheActualFailure()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        controller.cancel();
+
+        importer.emitFailed(QStringLiteral("bad_passphrase"));
+        QCOMPARE(controller.keyState(), QStringLiteral("failed"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.state(), QStringLiteral("canceled"));
         QCOMPARE(settings.textScale(), 100);
         QCOMPARE(importer.calls, 1);
     }

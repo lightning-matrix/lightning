@@ -232,7 +232,6 @@ private:
     void setError(const QString &category);
     bool applySettingsNow();
     void setKeySettled(bool ok, int imported, int total, int affectedRooms);
-    void settleDetached(bool ok, const QString &category);
     bool runMatches() const;
 
     PortableBackupKeyImporter *m_importer = nullptr;
