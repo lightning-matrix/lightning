@@ -579,7 +579,7 @@ impl Drop for SetupMarker {
     }
 }
 
-static SETUP_REPORTED: std::sync::Mutex<std::collections::BTreeMap<PathBuf, (u64, u64)>> =
+static SETUP_REPORTED: std::sync::Mutex<std::collections::BTreeMap<PathBuf, (u64, u64, u64)>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 static NEXT_BRIDGE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -602,36 +602,20 @@ pub(crate) fn interrupted_setup_to_report(store: &Path, bridge: u64, lifecycle: 
     if !path.exists() {
         return false;
     }
-    if matches!(
-        read_marker(store),
-        MarkerState::Recorded(record) if record.phase == SetupPhase::ResultKnown
-    ) {
-        return false;
-    }
+    let attempt = marker_attempt(&read_marker(store));
     let Ok(mut reported) = SETUP_REPORTED.lock() else {
         return true;
     };
-    if reported.get(store) == Some(&(bridge, lifecycle)) {
+    if reported.get(store) == Some(&(bridge, lifecycle, attempt)) {
         return false;
     }
-    reported.insert(store.to_path_buf(), (bridge, lifecycle));
+    reported.insert(store.to_path_buf(), (bridge, lifecycle, attempt));
     true
 }
 
-pub(crate) fn acknowledge_interrupted_setup(store: &Path) {
-    // Displaying an interruption prompt is not acknowledgement of a key.
-    if matches!(
-        read_marker(store),
-        MarkerState::Recorded(record) if record.phase == SetupPhase::ResultKnown
-    ) {
-        return;
-    }
-    if let Some(path) = marker_path(store) {
-        let _ = std::fs::remove_file(path);
-    }
-    if let Ok(mut reported) = SETUP_REPORTED.lock() {
-        reported.remove(store);
-    }
+pub(crate) fn acknowledge_interrupted_setup(_store: &Path) {
+    // Showing the prompt is not acknowledgement; only an explicit saved-key
+    // record or a reconciliation settlement may remove the marker.
 }
 
 /// Clear a completed attempt only when reconciliation positively matched its
@@ -1221,7 +1205,7 @@ mod tests {
     }
 
     #[test]
-    fn a_completed_cross_signing_result_is_not_an_interruption_and_only_a_matching_reconciliation_clears_it() {
+    fn a_completed_result_is_reported_until_a_matching_reconciliation_clears_it() {
         let store = test_store("result-known");
         let mut marker =
             SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
@@ -1229,9 +1213,10 @@ mod tests {
         marker.mutation_started().unwrap();
         marker.result_known(None).unwrap();
         drop(marker);
+        let first = next_bridge_id();
         assert!(
-            !interrupted_setup_to_report(&store, next_bridge_id(), 1),
-            "a completed result is not an interrupted attempt"
+            interrupted_setup_to_report(&store, first, 1),
+            "a completed setup still has to prove its key was saved"
         );
         assert_eq!(phase_on_disk(&store), Some(SetupPhase::ResultKnown));
 
@@ -1247,11 +1232,12 @@ mod tests {
         assert!(store.join(SETUP_MARKER).exists());
         assert!(acknowledge_reconciled_attempt(&store, attempt));
         assert!(!store.join(SETUP_MARKER).exists());
+        assert!(!interrupted_setup_to_report(&store, first, 2), "reconciled: gone");
         let _ = std::fs::remove_dir_all(&store);
     }
 
     #[test]
-    fn an_interrupted_setup_is_reported_until_acknowledged_and_a_running_one_never() {
+    fn an_interrupted_setup_is_reported_across_restarts_until_settled() {
         let dir = std::env::temp_dir()
             .join(format!("lightning-recovery-marker-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1270,14 +1256,24 @@ mod tests {
         assert!(interrupted_setup_to_report(store, second, 1), "a new bridge reports it again");
         assert!(interrupted_setup_to_report(store, second, 2), "next lifecycle, same bridge");
         acknowledge_interrupted_setup(store);
-        assert!(!interrupted_setup_to_report(store, second, 3), "acknowledged: gone");
+        assert!(
+            interrupted_setup_to_report(store, second, 3),
+            "displaying the prompt is not acknowledgement"
+        );
+        assert!(store.join(SETUP_MARKER).exists());
 
-        SetupMarker::start(store).finish();
-        assert!(!interrupted_setup_to_report(store, second, 4), "a reported action left nothing");
+        let identity = marker_identity(store, 3);
+        assert!(settle_marker(store, identity, 3, RecoveryReconciliation::NoChange));
+        assert!(!store.join(SETUP_MARKER).exists(), "settlement clears the marker");
+        assert!(!interrupted_setup_to_report(store, second, 4), "settled: gone");
 
         std::fs::write(store.join(SETUP_MARKER), b"").unwrap();
         assert!(interrupted_setup_to_report(store, second, 5));
         acknowledge_interrupted_setup(store);
+        assert!(
+            store.join(SETUP_MARKER).exists(),
+            "a legacy marker needs reconciliation, not a displayed prompt"
+        );
 
         SetupMarker::start(Path::new("")).finish();
         assert!(!interrupted_setup_to_report(Path::new(""), second, 6));
@@ -2369,8 +2365,25 @@ mod tests {
         let bridge = next_bridge_id();
         assert!(interrupted_setup_to_report(&store, bridge, 1));
         acknowledge_interrupted_setup(&store);
+        assert!(
+            matches!(read_marker(&store), MarkerState::Recorded(_)),
+            "displaying the key is not acknowledging that it was saved"
+        );
+        assert!(
+            interrupted_setup_to_report(&store, bridge, 2),
+            "an unacknowledged key is reported again after a restart"
+        );
+        let attempt = match read_marker(&store) {
+            MarkerState::Recorded(record) => Some(record.attempt),
+            _ => None,
+        };
+        assert_eq!(
+            record_key_acknowledgement(&store, &post, Some(&post), attempt),
+            AckOutcome::Recorded
+        );
+        assert_eq!(acknowledged_key(&store), Some(post));
         assert!(matches!(read_marker(&store), MarkerState::Absent));
-        assert!(!interrupted_setup_to_report(&store, bridge, 2));
+        assert!(!interrupted_setup_to_report(&store, bridge, 3));
         let _ = std::fs::remove_dir_all(&store);
     }
 
