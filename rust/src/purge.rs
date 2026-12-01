@@ -7,7 +7,7 @@ use std::time::Duration;
 use matrix_sdk::room::MessagesOptions;
 use serde_json::json;
 
-use crate::{enqueue, RustClient};
+use crate::{enqueue_terminal_routed, opoutcome, RustClient};
 
 const PAGE: u32 = 100;
 
@@ -71,11 +71,11 @@ pub(crate) fn user_recent_events(
 ) -> Result<(), String> {
     let client = crate::rooms::require_client(bridge)?;
     let room = crate::rooms::joined_room(&client, &room_id)?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let max_requests = max_requests.clamp(1, 20);
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let mut collected = Collected::default();
         let mut token = (!from.is_empty()).then_some(from);
         let mut ok = true;
@@ -116,8 +116,10 @@ pub(crate) fn user_recent_events(
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
-        enqueue(
-            &events,
+        enqueue_terminal_routed(
+            &terminal,
+            None,
+            None,
             json!({
                 "type": "user_recent_events",
                 "op_id": op_id,
@@ -130,7 +132,11 @@ pub(crate) fn user_recent_events(
                 "state": collected.state,
             }),
         );
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "user_recent_events", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 

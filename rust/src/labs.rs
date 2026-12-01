@@ -492,6 +492,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("room_gap", Notify),
         ("unread_fetch_done", Notify),
         ("session_tokens_refreshed", Custody),
+        ("op_outcome", CommandResult),
         ("custom", Foreign),
         ("jitsi", Foreign),
         ("livekit", Foreign),

@@ -32,7 +32,7 @@ use matrix_sdk_ui::timeline::AttachmentSource;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::{enqueue, RustClient};
+use crate::{enqueue, enqueue_terminal_routed, opoutcome, RustClient};
 
 const MEMBER_SNAPSHOT_CAP: usize = 500;
 
@@ -150,10 +150,10 @@ pub(crate) fn search_users(
     op_id: u64,
 ) -> Result<(), String> {
     let client = require_client(bridge)?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let result = client.search_users(&query, limit.clamp(1, 50)).await;
         if !timelines.lifecycle_current(lifecycle) {
             return;
@@ -175,7 +175,7 @@ pub(crate) fn search_users(
                         })
                     })
                     .collect();
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "user_search_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -185,7 +185,7 @@ pub(crate) fn search_users(
                 }));
             }
             Err(err) => {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "user_search_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -195,7 +195,11 @@ pub(crate) fn search_users(
                 }));
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "search_users", opoutcome::Family::Search, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -209,10 +213,10 @@ pub(crate) fn fetch_user_profile(
     let client = require_client(bridge)?;
     let uid: OwnedUserId =
         UserId::parse(&user_id).map_err(|_| "invalid Matrix user id".to_owned())?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         // Bounded: matrix-sdk's default config retries and honours
         // M_LIMIT_EXCEEDED's retry_after_ms, and DirectAvatarResolver fires one per
         // DM peer right after restore. Room actions are joined on the GUI thread at
@@ -227,7 +231,7 @@ pub(crate) fn fetch_user_profile(
             Ok(inner) => inner,
             Err(_) => {
                 if timelines.lifecycle_current(lifecycle) {
-                    enqueue(&events, json!({
+                    enqueue_terminal_routed(&terminal, None, None, json!({
                         "type": "user_profile_result",
                         "op_id": op_id,
                         "lifecycle": lifecycle,
@@ -254,7 +258,7 @@ pub(crate) fn fetch_user_profile(
                     .and_then(|v| v.as_str())
                     .unwrap_or_default()
                     .to_owned();
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "user_profile_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -265,7 +269,7 @@ pub(crate) fn fetch_user_profile(
                 }));
             }
             Err(err) => {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "user_profile_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -275,7 +279,11 @@ pub(crate) fn fetch_user_profile(
                 }));
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "fetch_user_profile", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -2543,20 +2551,24 @@ pub(crate) fn room_own_permissions(
         .ok()
         .and_then(|id| client.get_room(&id))
         .ok_or_else(|| "unknown room".to_owned())?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let own_id = client.user_id().map(|u| u.to_owned());
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let mut payload = own_permissions_payload(&room, own_id.as_deref()).await;
         if timelines.lifecycle_current(lifecycle) {
             payload["type"] = json!("room_own_permissions");
             payload["op_id"] = json!(op_id);
             payload["lifecycle"] = json!(lifecycle);
             payload["room_id"] = json!(room_id);
-            enqueue(&events, payload);
+            enqueue_terminal_routed(&terminal, None, None, payload);
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "room_own_permissions", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -2610,13 +2622,14 @@ pub(crate) fn room_members(
         .and_then(|id| client.get_room(&id))
         .ok_or_else(|| "unknown or not-joined room".to_owned())?;
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     if room.state() != RoomState::Joined {
         let own_membership = own_membership_str(room.state());
-        bridge.spawn_room_action(async move {
+        let action = async move {
             if timelines.lifecycle_current(lifecycle) {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_members",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -2626,7 +2639,11 @@ pub(crate) fn room_members(
                     "own_membership": own_membership,
                 }));
             }
-        });
+        };
+        if !bridge.spawn_correlated_action(
+            "room_members", opoutcome::Family::Rooms, op_id, action) {
+            return Err("the operation queue is busy".to_owned());
+        }
         return Ok(());
     }
     let own_id = client.user_id().map(|u| u.to_owned());
@@ -2635,7 +2652,7 @@ pub(crate) fn room_members(
         lifecycle,
         events: Arc::clone(&events),
     };
-    bridge.spawn_room_action(async move {
+    let action = async move {
         if let Ok(cached) = room
             .members_no_sync(RoomMemberships::ACTIVE | RoomMemberships::BAN)
             .await
@@ -2665,7 +2682,7 @@ pub(crate) fn room_members(
             | MemberFreshness::StoreNoSync => room.members_no_sync(wanted).await,
             MemberFreshness::Failed(category) => {
                 if timelines.lifecycle_current(lifecycle) {
-                    enqueue(&events, json!({
+                    enqueue_terminal_routed(&terminal, None, None, json!({
                         "type": "room_members",
                         "op_id": op_id,
                         "lifecycle": lifecycle,
@@ -2681,7 +2698,7 @@ pub(crate) fn room_members(
             Ok(members) => members,
             Err(err) => {
                 if timelines.lifecycle_current(lifecycle) {
-                    enqueue(&events, json!({
+                    enqueue_terminal_routed(&terminal, None, None, json!({
                         "type": "room_members",
                         "op_id": op_id,
                         "lifecycle": lifecycle,
@@ -2702,12 +2719,16 @@ pub(crate) fn room_members(
         )
         .await;
         if timelines.lifecycle_current(lifecycle) {
-            enqueue(&events, snapshot);
+            enqueue_terminal_routed(&terminal, None, None, snapshot);
         }
         if let Some(deferred) = deferred {
             deferred.run(&room, &refresh_ctx).await;
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "room_members", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -2734,10 +2755,10 @@ pub(crate) fn room_member_check(
         .filter_map(|u| UserId::parse(u).ok())
         .take(MEMBER_CHECK_CAP)
         .collect();
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let mut members = Vec::new();
         let mut absent = Vec::new();
         for user in &users {
@@ -2751,7 +2772,7 @@ pub(crate) fn room_member_check(
             }
         }
         if timelines.lifecycle_current(lifecycle) {
-            enqueue(&events, json!({
+            enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "room_member_check",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -2760,7 +2781,11 @@ pub(crate) fn room_member_check(
                 "absent": absent,
             }));
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "room_member_check", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -4569,10 +4594,10 @@ pub(crate) fn event_at_timestamp(
                     .map_err(|_| "invalid timestamp".to_owned())?),
     )
     .ok_or_else(|| "invalid timestamp".to_owned())?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let request = get_event_by_timestamp::v1::Request::new(
             parsed_room, ts, Direction::Forward);
         let answer = client.send(request).await;
@@ -4580,20 +4605,24 @@ pub(crate) fn event_at_timestamp(
             return;
         }
         match answer {
-            Ok(response) => enqueue(&events, json!({
+            Ok(response) => enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "timestamp_event", "lifecycle": lifecycle,
                 "op_id": op_id, "room_id": room_id, "ok": true,
                 "event_id": response.event_id.to_string(),
                 "timestamp_ms": u64::from(response.origin_server_ts.0),
             })),
-            Err(error) => enqueue(&events, json!({
+            Err(error) => enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "timestamp_event", "lifecycle": lifecycle,
                 "op_id": op_id, "room_id": room_id, "ok": false,
                 "event_id": "",
                 "category": classify_room_error(&error.to_string()),
             })),
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "event_at_timestamp", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -4608,10 +4637,10 @@ pub(crate) fn request_event_source(
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
     let target = EventId::parse(&event_id).map_err(|_| "invalid event id".to_owned())?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         use matrix_sdk::room::{IncludeRelations, RelationsOptions};
         use matrix_sdk::ruma::UInt;
         let loaded = room.load_or_fetch_event(&target, None).await;
@@ -4622,7 +4651,7 @@ pub(crate) fn request_event_source(
             Ok(event) => event,
             Err(error) => {
                 let category = classify_send_error(&error);
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "event_source", "lifecycle": lifecycle, "op_id": op_id,
                     "room_id": room_id, "event_id": event_id, "ok": false,
                     "retryable": event_source_retryable(category),
@@ -4677,13 +4706,17 @@ pub(crate) fn request_event_source(
             }),
             None => json!({ "encrypted": false }),
         };
-        enqueue(&events, json!({
+        enqueue_terminal_routed(&terminal, None, None, json!({
             "type": "event_source", "lifecycle": lifecycle, "op_id": op_id,
             "room_id": room_id, "event_id": event_id, "ok": true,
             "json": pretty, "encryption": encryption,
             "effective_content": effective, "edit_unreadable": edit_unreadable,
         }));
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "event_source", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -7979,7 +8012,7 @@ mod member_freshness_tests {
     fn final_snapshot(bridge: &crate::RustClient, op_id: u64) -> serde_json::Value {
         let started = std::time::Instant::now();
         loop {
-            let found = bridge.events.lock().unwrap().iter().find_map(|raw| {
+            let found = bridge.command_events.lock().unwrap().iter().find_map(|raw| {
                 let value: serde_json::Value = serde_json::from_str(raw).ok()?;
                 (value["type"] == "room_members"
                     && value["op_id"] == json!(op_id)
@@ -8323,7 +8356,7 @@ mod member_freshness_tests {
             .expect("joined room");
         let started = std::time::Instant::now();
         let answer = loop {
-            let found = bridge.events.lock().unwrap().iter().find_map(|raw| {
+            let found = bridge.command_events.lock().unwrap().iter().find_map(|raw| {
                 let value: serde_json::Value = serde_json::from_str(raw).ok()?;
                 (value["type"] == "room_member_check" && value["op_id"] == json!(9))
                     .then_some(value)
@@ -8401,7 +8434,7 @@ mod member_freshness_tests {
         room_member_check(&bridge, room.to_string(), users.to_string(), 5).expect("joined room");
         let started = std::time::Instant::now();
         let answer = loop {
-            let found = bridge.events.lock().unwrap().iter().find_map(|raw| {
+            let found = bridge.command_events.lock().unwrap().iter().find_map(|raw| {
                 let value: serde_json::Value = serde_json::from_str(raw).ok()?;
                 (value["type"] == "room_member_check" && value["op_id"] == json!(5))
                     .then_some(value)
@@ -8498,7 +8531,7 @@ mod member_freshness_tests {
     fn own_permissions_answer(bridge: &crate::RustClient, op_id: u64) -> serde_json::Value {
         let started = std::time::Instant::now();
         loop {
-            let found = bridge.events.lock().unwrap().iter().find_map(|raw| {
+            let found = bridge.command_events.lock().unwrap().iter().find_map(|raw| {
                 let value: serde_json::Value = serde_json::from_str(raw).ok()?;
                 (value["type"] == "room_own_permissions" && value["op_id"] == json!(op_id))
                     .then_some(value)
