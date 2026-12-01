@@ -23,6 +23,31 @@ bool isValidSha256(const QString &value)
     return pattern.match(value).hasMatch();
 }
 
+bool hasImmutableRevision(const QUrl &url)
+{
+    static const QSet<QString> mutableNames = {
+        QStringLiteral("main"), QStringLiteral("master"), QStringLiteral("head"),
+        QStringLiteral("develop"), QStringLiteral("default"),
+        QStringLiteral("latest"), QStringLiteral("nightly"),
+    };
+    static const QSet<QString> revisionTokens = {
+        QStringLiteral("resolve"), QStringLiteral("blob"), QStringLiteral("raw"),
+    };
+    const QStringList segments =
+        url.path().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    for (int i = 0; i + 1 < segments.size(); ++i) {
+        if (segments.at(i) == QLatin1String("refs")
+            && (segments.at(i + 1) == QLatin1String("heads")
+                || segments.at(i + 1) == QLatin1String("remotes")))
+            return false;
+        if (!revisionTokens.contains(segments.at(i).toLower()))
+            continue;
+        if (mutableNames.contains(segments.at(i + 1).toLower()))
+            return false;
+    }
+    return true;
+}
+
 bool hostAllowed(const QUrl &url, const QStringList &allowedHosts)
 {
     const QString host = url.host().toLower();
@@ -163,8 +188,12 @@ std::optional<CatalogEntry> AiCatalog::parseEntry(const QJsonObject &object,
 
     if (entry.id.isEmpty())
         return reject("missing id");
+    if (!isSafePathComponent(entry.id))
+        return reject("unsafe id");
     if (entry.engine.isEmpty())
         return reject("missing engine");
+    if (!isSafePathComponent(entry.engine))
+        return reject("unsafe engine");
     if (entry.format.isEmpty())
         return reject("missing format");
     if (entry.publisher.isEmpty())
@@ -197,6 +226,12 @@ std::optional<CatalogEntry> AiCatalog::parseEntry(const QJsonObject &object,
         const QUrl url(file.url);
         if (file.url.isEmpty() || url.scheme() != QLatin1String("https"))
             return reject("insecure url");
+        if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
+            || url.port(-1) != -1 || !url.query().isEmpty()
+            || !url.fragment().isEmpty())
+            return reject("mutable url");
+        if (!hasImmutableRevision(url))
+            return reject("mutable revision");
         if (file.size <= 0)
             return reject("missing size");
         if (!isValidSha256(file.sha256))
@@ -205,6 +240,8 @@ std::optional<CatalogEntry> AiCatalog::parseEntry(const QJsonObject &object,
             return reject("host not allowed");
         if (file.name.isEmpty())
             return reject("missing file name");
+        if (!isSafePathComponent(file.name))
+            return reject("unsafe file name");
         entry.files.append(file);
     }
 

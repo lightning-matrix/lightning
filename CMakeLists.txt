@@ -843,6 +843,8 @@ set(APP_SOURCES
     src/models/EmojiCatalog.cpp
     src/models/AttachmentQueueModel.h
     src/models/AttachmentQueueModel.cpp
+    src/media/AttachmentArtifact.h
+    src/media/AttachmentArtifact.cpp
     src/models/UserSearchModel.h
     src/models/UserSearchModel.cpp
     src/models/RoomDirectorySearchModel.h
@@ -987,6 +989,8 @@ set(APP_SOURCES
     src/backdrop/ChatBackdropController.cpp
     src/media/StagedImageStore.h
     src/media/StagedImageStore.cpp
+    src/media/AttachmentArtifact.h
+    src/media/AttachmentArtifact.cpp
     src/media/StagedImageProvider.h
     src/media/StagedImageProvider.cpp
     src/media/ImageCropper.h
@@ -2101,6 +2105,16 @@ if(BUILD_TESTING)
         set_tests_properties(ai-job-manager PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        qt_add_executable(ai-resource-integration-test
+            tests/AiResourceIntegrationTest.cpp)
+        target_include_directories(ai-resource-integration-test PRIVATE src)
+        target_link_libraries(ai-resource-integration-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-resource-integration
+                 COMMAND ai-resource-integration-test)
+        set_tests_properties(ai-resource-integration PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         qt_add_executable(ai-result-store-test tests/AiResultStoreTest.cpp)
         target_include_directories(ai-result-store-test PRIVATE src)
         target_link_libraries(ai-result-store-test
@@ -2831,6 +2845,19 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME resource-policy COMMAND resource-policy-test)
     set_tests_properties(resource-policy PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(ai-admission-policy-test
+        tests/AiAdmissionPolicyTest.cpp
+        src/app/ResourcePolicy.h
+        src/app/ResourcePolicy.cpp
+        src/ai/AiTypes.h
+    )
+    target_include_directories(ai-admission-policy-test PRIVATE src)
+    target_link_libraries(ai-admission-policy-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME ai-admission-policy COMMAND ai-admission-policy-test)
+    set_tests_properties(ai-admission-policy PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(log-color-test
@@ -4132,6 +4159,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The queue owns send-side video poster extraction; the suite installs
@@ -4178,6 +4207,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The queue owns send-side video poster extraction; the suite installs
@@ -4191,6 +4222,20 @@ if(BUILD_TESTING)
     target_link_libraries(attachment-order-test PRIVATE
         Qt6::Core Qt6::Gui Qt6::Multimedia Qt6::Test)
     add_test(NAME attachment-order COMMAND attachment-order-test)
+
+    # Immutable attachment artifacts: bounded worker copies, cancellation,
+    # revision lifetimes and per-account lookup.
+    qt_add_executable(attachment-artifact-test
+        tests/AttachmentArtifactTest.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(attachment-artifact-test PRIVATE src)
+    target_link_libraries(attachment-artifact-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME attachment-artifact COMMAND attachment-artifact-test)
+    set_tests_properties(attachment-artifact PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Poster extraction runs on its own thread: the first QVideoSink in a
     # process costs ~1 s of Qt Multimedia initialisation. This suite does
@@ -4885,6 +4930,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         src/media/VideoPosterExtractor.h
@@ -5815,6 +5862,8 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The poster hook keeps this suite free of a real media backend.
@@ -5874,6 +5923,8 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/ImageSendPrep.h
         src/media/ImageSendPrep.cpp
         src/media/ImageMetadata.h
@@ -6299,6 +6350,17 @@ if(BUILD_TESTING)
         target_include_directories(notification-producer-test PRIVATE src)
         add_test(NAME notification-producer COMMAND notification-producer-test)
         set_tests_properties(notification-producer PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        # One redaction, one eventRedacted: direct and timeline-diff paths,
+        # duplicates, a signing-out session and a rejected request.
+        qt_add_executable(redaction-signal-test
+            tests/RedactionSignalTest.cpp
+        )
+        lightning_configure_qml_test(redaction-signal-test)
+        target_include_directories(redaction-signal-test PRIVATE src tests)
+        add_test(NAME redaction-signal COMMAND redaction-signal-test)
+        set_tests_properties(redaction-signal PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         # A call must never downgrade an encrypted room to cleartext on a stale

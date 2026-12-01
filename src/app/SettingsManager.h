@@ -1031,6 +1031,12 @@ public:
                               matrix::app_data::AccountIdentity *out) const;
     QString activeAccountUserId() const;
     void setActiveAccountUserId(const QString &userId);
+    // Account-scoped values for a named saved account, not whatever is active
+    // when the write happens; an unknown user falls back to the global key.
+    QVariant accountScopedValueFor(const QString &userId, const char *globalKey,
+                                   const QVariant &fallback) const;
+    void setAccountScopedValueFor(const QString &userId, const char *globalKey,
+                                  const QVariant &value);
     void updateAccountProfile(const QString &userId,
                               const QString &displayName,
                               const QString &avatarUrl);

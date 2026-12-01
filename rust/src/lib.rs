@@ -11054,11 +11054,6 @@ pub unsafe extern "C" fn mx_rust_media_cache_clear(
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         let client = rooms::require_client(bridge)?;
-        let kept_dir = if bridge.store_path.as_os_str().is_empty() {
-            None
-        } else {
-            cachelayout::kept_files_dir(&bridge.store_path)
-        };
         let events = Arc::clone(&bridge.events);
         let store_path = bridge.store_path.clone();
         bridge.spawn_room_action(async move {
@@ -11068,16 +11063,14 @@ pub unsafe extern "C" fn mx_rust_media_cache_clear(
                     .await
                     .unwrap_or(0)
             };
-            let outcome = rooms::clear_kept_media(&client, kept_dir).await;
-            let (ok, files, bytes) = match outcome {
-                Some((files, bytes)) => (true, files, bytes),
-                None => (false, 0, 0),
-            };
+            let report = rooms::clear_kept_media(&client, &store_path).await;
             enqueue(&events, json!({
                 "type": "media_cache_cleared", "op_id": op_id,
-                "ok": ok, "files": files, "bytes": bytes,
+                "ok": report.outcome.ok(),
+                "outcome": report.outcome.as_str(),
+                "files": report.files, "bytes": report.bytes,
             }));
-            if ok {
+            if report.outcome.ok() {
                 let result =
                     aboutinfo::compact_media_store(&client, &store_path, store_before).await;
                 aboutinfo::report_compaction(&events, op_id, "media_store", result);

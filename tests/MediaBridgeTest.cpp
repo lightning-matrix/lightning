@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <atomic>
 #include <functional>
+#include <memory>
 #include <utility>
 
 #ifdef Q_OS_UNIX
@@ -137,6 +138,14 @@ public:
 };
 
 const QString kMxc = QStringLiteral("mxc://example.org/avatar1");
+
+int fetchCountFor(const FakeClient &client, const QString &key)
+{
+    int count = 0;
+    for (const FakeClient::Fetch &fetch : client.fetches)
+        count += fetch.key == key ? 1 : 0;
+    return count;
+}
 
 // A stored JPEG (64x32 by default), red h/2 square top-left on blue, carrying EXIF orientation 6.
 QByteArray orientation6Jpeg(int w = 64, int h = 32)
@@ -2531,6 +2540,14 @@ private Q_SLOTS:
         bridge.setAdmissionLimits(6, 4, false);
         QCOMPARE(client.cancels.size(), 2);
         QCOMPARE(bridge.inflightCountForTest(), 3);
+        QStringList shedKeys;
+        for (const quint64 op : std::as_const(client.cancels)) {
+            for (const FakeClient::Fetch &fetch : std::as_const(client.fetches)) {
+                if (fetch.opId == op)
+                    shedKeys.append(fetch.key);
+            }
+        }
+        QCOMPARE(shedKeys.size(), 2);
 
         bridge.mediaSource(QStringLiteral("$visible"), QStringLiteral("full"));
         QCOMPARE(client.fetches.size(), 6);
@@ -2543,6 +2560,17 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.size(), 7);
         QCOMPARE(client.fetches.last().key, QStringLiteral("$save"));
         QCOMPARE(bridge.inflightCountForTest(), 5);
+
+        for (const FakeClient::Fetch &fetch : std::as_const(client.fetches)) {
+            if (fetch.key == QStringLiteral("$visible")) {
+                client.succeed(fetch.opId, QByteArray("img"));
+                break;
+            }
+        }
+        bridge.setAdmissionLimits(8, 6, true);
+        QCOMPARE(bridge.queuedCountForTest(), 0);
+        for (const QString &key : std::as_const(shedKeys))
+            QCOMPARE(fetchCountFor(client, key), 2);
     }
 
     void idleToCallShedsThumbnailsForASave()
@@ -2559,6 +2587,14 @@ private Q_SLOTS:
         bridge.setAdmissionLimits(6, 4, false);
         QCOMPARE(client.cancels.size(), 2);
         QCOMPARE(bridge.inflightCountForTest(), 5);
+        QStringList shedKeys;
+        for (const quint64 op : std::as_const(client.cancels)) {
+            for (const FakeClient::Fetch &fetch : std::as_const(client.fetches)) {
+                if (fetch.opId == op)
+                    shedKeys.append(fetch.key);
+            }
+        }
+        QCOMPARE(shedKeys.size(), 2);
 
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -2567,6 +2603,106 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.size(), 8);
         QCOMPARE(client.fetches.last().key, QStringLiteral("$save"));
         QCOMPARE(bridge.inflightCountForTest(), 6);
+
+        client.succeed(client.fetches.last().opId, QByteArray("saved"));
+        bridge.setAdmissionLimits(8, 6, true);
+        QCOMPARE(bridge.queuedCountForTest(), 0);
+        for (const QString &key : std::as_const(shedKeys))
+            QCOMPARE(fetchCountFor(client, key), 2);
+    }
+
+    void aScrollGestureLosesNoInflightMedia()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setAdmissionLimits(9, 7, true);
+        QStringList keys;
+        for (int i = 0; i < 8; ++i) {
+            const QString key = QStringLiteral("$media%1").arg(i);
+            keys.append(key);
+            bridge.mediaSource(key, QStringLiteral("thumb"));
+        }
+        QCOMPARE(client.fetches.size(), 8);
+        QCOMPARE(bridge.inflightCountForTest(), 8);
+        QList<quint64> originalOps;
+        for (const FakeClient::Fetch &fetch : std::as_const(client.fetches))
+            originalOps.append(fetch.opId);
+
+        bridge.setAdmissionLimits(7, 5, false);
+        QCOMPARE(client.cancels.size(), 2);
+        QCOMPARE(bridge.inflightCountForTest(), 6);
+        QCOMPARE(bridge.queuedCountForTest(), 2);
+
+        QStringList shedKeys;
+        for (const quint64 op : std::as_const(client.cancels)) {
+            for (const FakeClient::Fetch &fetch : std::as_const(client.fetches)) {
+                if (fetch.opId == op)
+                    shedKeys.append(fetch.key);
+            }
+        }
+        QCOMPARE(shedKeys.size(), 2);
+
+        const qint64 staleBefore = bridge.healthSnapshot()
+                                       .value(QStringLiteral("droppedStale"))
+                                       .toLongLong();
+        client.succeed(client.cancels.first(), QByteArray("late"));
+        QCOMPARE(bridge.healthSnapshot()
+                     .value(QStringLiteral("droppedStale")).toLongLong(),
+                 staleBefore + 1);
+
+        bridge.setAdmissionLimits(8, 6, true);
+        QCOMPARE(bridge.queuedCountForTest(), 1);
+
+        quint64 refetchedOp = 0;
+        for (const FakeClient::Fetch &fetch : std::as_const(client.fetches)) {
+            if (!originalOps.contains(fetch.opId)
+                && !client.cancels.contains(fetch.opId)) {
+                refetchedOp = fetch.opId;
+                break;
+            }
+        }
+        QVERIFY(refetchedOp != 0);
+        client.succeed(refetchedOp, QByteArray("img"));
+        QCOMPARE(bridge.queuedCountForTest(), 0);
+
+        for (const QString &key : std::as_const(keys))
+            QVERIFY2(fetchCountFor(client, key) >= 1, qPrintable(key));
+        for (const QString &key : std::as_const(shedKeys))
+            QCOMPARE(fetchCountFor(client, key), 2);
+        for (const QString &key : std::as_const(keys))
+            QVERIFY2(fetchCountFor(client, key) <= 2, qPrintable(key));
+    }
+
+    void aShedPosterPrefetchIsFetchedAgainAndExtracted()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.videoPosterSource(QStringLiteral("$video"), 2 * 1024 * 1024);
+        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(bridge.healthSnapshot()
+                     .value(QStringLiteral("wantedPosters")).toInt(), 1);
+
+        bridge.setAdmissionLimits(1, 1, false);
+        QCOMPARE(client.cancels.size(), 1);
+        QCOMPARE(bridge.healthSnapshot()
+                     .value(QStringLiteral("wantedPosters")).toInt(), 1);
+        QCOMPARE(bridge.queuedCountForTest(), 1);
+
+        bridge.setAdmissionLimits(8, 6, true);
+        QCOMPARE(client.fetches.size(), 2);
+        QCOMPARE(fetchCountFor(client, QStringLiteral("$video")), 2);
+
+        QSignalSpy ready(&bridge, &MediaBridge::playableMediaReady);
+        QByteArray mp4(12000, 'p');
+        mp4.replace(4, 4, "ftyp");
+        client.succeed(client.fetches.last().opId, mp4,
+                       QStringLiteral("video/mp4"));
+        QVERIFY(waitForPlayableCount(ready, 1));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            bridge.healthSnapshot().value(QStringLiteral("wantedPosters")).toInt(),
+            0, 15000);
     }
 
     void automaticPosterWaitsBehindVisibleMedia()
@@ -2902,6 +3038,8 @@ private Q_SLOTS:
         QVERIFY(newFile.open(QIODevice::ReadOnly));
         QCOMPARE(newFile.readAll(), QByteArray("new"));
 
+        // A Save As to a name that exists is also published beside it: the
+        // existing file may have been swapped after the dialog closed.
         QSignalSpy completed2(&bridge, &MediaBridge::saveCompleted);
         bridge.saveAs(QStringLiteral("$file"),
                       QUrl::fromLocalFile(dir.filePath(QStringLiteral("a.bin"))));
@@ -2910,7 +3048,16 @@ private Q_SLOTS:
                        QStringLiteral("application/octet-stream"));
         QVERIFY(completed2.count() > 0 || completed2.wait(3000));
         QCOMPARE(QFileInfo(completed2.at(0).at(1).toString()).fileName(),
-                 QStringLiteral("a.bin"));
+                 QStringLiteral("a (2).bin"));
+        QFile existingAgain(dir.filePath(QStringLiteral("a.bin")));
+        QVERIFY(existingAgain.open(QIODevice::ReadOnly));
+        QCOMPARE(existingAgain.readAll(), QByteArray("old"));
+        QFile firstWritten(dir.filePath(QStringLiteral("a (1).bin")));
+        QVERIFY(firstWritten.open(QIODevice::ReadOnly));
+        QCOMPARE(firstWritten.readAll(), QByteArray("new"));
+        QFile replaced(completed2.at(0).at(1).toString());
+        QVERIFY(replaced.open(QIODevice::ReadOnly));
+        QCOMPARE(replaced.readAll(), QByteArray("replaced"));
     }
 
     void aVanishedDestinationFolderFailsAndNeverWritesTheWorkingDirectory()
@@ -3104,6 +3251,460 @@ private Q_SLOTS:
         QVERIFY(bridge.savingKeys().isEmpty());
         QCOMPARE(stalltrace::guiWorkCalls("media-save"), 0);
 #endif
+    }
+
+    void saveFailsOnWriteErrorLeavesNoPartialFile()
+    {
+#ifndef Q_OS_UNIX
+        QSKIP("needs RLIMIT_FSIZE");
+#else
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        {
+            QFile keep(dir.filePath(QStringLiteral("keep.txt")));
+            QVERIFY(keep.open(QIODevice::WriteOnly));
+            keep.write("keep");
+        }
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+        const QByteArray payload(64 * 1024 * 1024, 'm');
+
+        std::signal(SIGXFSZ, SIG_IGN);
+        rlimit old{};
+        QVERIFY(::getrlimit(RLIMIT_FSIZE, &old) == 0);
+        rlimit full = old;
+        full.rlim_cur = 48 * 1024 * 1024;
+        QVERIFY(::setrlimit(RLIMIT_FSIZE, &full) == 0);
+        const auto restore = qScopeGuard([&] { ::setrlimit(RLIMIT_FSIZE, &old); });
+
+        bridge.saveInto(QStringLiteral("$file"), dir.path(),
+                        QStringLiteral("report.bin"));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.at(0).opId, payload,
+                       QStringLiteral("application/octet-stream"));
+
+        bool sawFinal = false;
+        QElapsedTimer clock;
+        clock.start();
+        while (saved.isEmpty() && clock.elapsed() < 20000) {
+            QCoreApplication::processEvents();
+            if (QFileInfo::exists(dir.filePath(QStringLiteral("report.bin"))))
+                sawFinal = true;
+        }
+        QVERIFY2(!saved.isEmpty(), "the failed write never reported");
+        QVERIFY2(!sawFinal,
+                 "a partial file was published under the destination name");
+        QCOMPARE(saved.at(0).at(0).toBool(), false);
+        QCOMPARE(saved.at(0).at(1).toString(),
+                 QStringLiteral("Writing the file failed."));
+        QCOMPARE(completed.count(), 0);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden
+                                            | QDir::NoDotAndDotDot),
+                 QStringList{QStringLiteral("keep.txt")});
+#endif
+    }
+
+    void cancelDuringSaveLeavesNoPartialFile()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        auto writes = std::make_shared<std::atomic<int>>(0);
+        bridge.setSaveWriteHookForTest([writes] { ++*writes; });
+        QSignalSpy cancelled(&bridge, &MediaBridge::saveCancelled);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+        const QByteArray payload(64 * 1024 * 1024, 'c');
+
+        bridge.saveInto(QStringLiteral("$big"), dir.path(),
+                        QStringLiteral("big.bin"));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.at(0).opId, payload,
+                       QStringLiteral("application/octet-stream"));
+        bridge.cancelSave(QStringLiteral("$big"));
+        QCOMPARE(cancelled.count(), 1);
+
+        QElapsedTimer start;
+        start.start();
+        while (writes->load() == 0 && start.elapsed() < 5000)
+            QCoreApplication::processEvents();
+        QCOMPARE(writes->load(), 1);
+
+        bool sawFinal = false;
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < 1500) {
+            QCoreApplication::processEvents();
+            if (QFileInfo::exists(dir.filePath(QStringLiteral("big.bin"))))
+                sawFinal = true;
+        }
+        QVERIFY2(!sawFinal,
+                 "a cancelled save published a file under the destination name");
+        QCOMPARE(completed.count(), 0);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden
+                                            | QDir::NoDotAndDotDot),
+                 QStringList());
+    }
+
+    void saveNeverOverwritesUnrelatedFile()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        auto gate = std::make_shared<QSemaphore>();
+        const auto openGate = qScopeGuard([gate] { gate->release(8); });
+        auto writes = std::make_shared<std::atomic<int>>(0);
+        bridge.setSaveWriteHookForTest([gate, writes] {
+            ++*writes;
+            gate->acquire();
+        });
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+        const QString target = dir.filePath(QStringLiteral("fresh.bin"));
+        QVERIFY(!QFileInfo::exists(target));
+
+        bridge.saveAs(QStringLiteral("$file"), QUrl::fromLocalFile(target));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.at(0).opId, QByteArray("payload"),
+                       QStringLiteral("application/octet-stream"));
+        QTRY_COMPARE(writes->load(), 1);
+        {
+            // A different program took the chosen name after the dialog closed.
+            QFile unrelated(target);
+            QVERIFY(unrelated.open(QIODevice::WriteOnly));
+            unrelated.write("unrelated");
+        }
+        gate->release();
+        QTRY_COMPARE(saved.count(), 1);
+        QCOMPARE(saved.at(0).at(0).toBool(), true);
+        QCOMPARE(completed.count(), 1);
+        QFile untouched(target);
+        QVERIFY(untouched.open(QIODevice::ReadOnly));
+        QCOMPARE(untouched.readAll(), QByteArray("unrelated"));
+        const QString written = completed.at(0).at(1).toString();
+        QCOMPARE(QFileInfo(written).fileName(), QStringLiteral("fresh (1).bin"));
+        QFile savedFile(written);
+        QVERIFY(savedFile.open(QIODevice::ReadOnly));
+        QCOMPARE(savedFile.readAll(), QByteArray("payload"));
+    }
+
+    void accountSwitchDropsInflightSaveCompletion()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        auto gate = std::make_shared<QSemaphore>();
+        const auto openGate = qScopeGuard([gate] { gate->release(8); });
+        auto writes = std::make_shared<std::atomic<int>>(0);
+        bridge.setSaveWriteHookForTest([gate, writes] {
+            ++*writes;
+            gate->acquire();
+        });
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+        const QByteArray payload(64 * 1024 * 1024, 'o');
+
+        bridge.saveInto(QStringLiteral("$old"), dir.path(),
+                        QStringLiteral("old.bin"));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.at(0).opId, payload,
+                       QStringLiteral("application/octet-stream"));
+        QTRY_COMPARE(writes->load(), 1);
+        bridge.clear();
+        QVERIFY(bridge.savingKeys().isEmpty());
+        gate->release();
+
+        bool sawFinal = false;
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < 2000) {
+            QCoreApplication::processEvents();
+            if (QFileInfo::exists(dir.filePath(QStringLiteral("old.bin"))))
+                sawFinal = true;
+            if (QDir(dir.path())
+                    .entryList(QDir::AllEntries | QDir::Hidden
+                               | QDir::NoDotAndDotDot)
+                    .isEmpty()
+                && clock.elapsed() > 200)
+                break;
+        }
+        QVERIFY2(!sawFinal,
+                 "an account switch published the previous account's save");
+        QCOMPARE(saved.count(), 0);
+        QCOMPARE(completed.count(), 0);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden
+                                            | QDir::NoDotAndDotDot),
+                 QStringList());
+    }
+
+    void saveAsExtensionlessApprovedNameDoesNotReplaceDifferentLeaf()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        {
+            QFile approved(dir.filePath(QStringLiteral("photo")));
+            QVERIFY(approved.open(QIODevice::WriteOnly));
+            approved.write("approved");
+            QFile other(dir.filePath(QStringLiteral("photo.png")));
+            QVERIFY(other.open(QIODevice::WriteOnly));
+            other.write("unrelated");
+        }
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+        const QByteArray payload = pngBytes();
+
+        bridge.saveAs(QStringLiteral("$pic"),
+                      QUrl::fromLocalFile(dir.filePath(QStringLiteral("photo"))));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.at(0).opId, payload,
+                       QStringLiteral("image/png"));
+        QTRY_COMPARE(saved.count(), 1);
+        QCOMPARE(saved.at(0).at(0).toBool(), true);
+        QCOMPARE(completed.count(), 1);
+        // The sniffed extension is a different file from the approved name.
+        QCOMPARE(QFileInfo(completed.at(0).at(1).toString()).fileName(),
+                 QStringLiteral("photo (1).png"));
+        QFile approved(dir.filePath(QStringLiteral("photo")));
+        QVERIFY(approved.open(QIODevice::ReadOnly));
+        QCOMPARE(approved.readAll(), QByteArray("approved"));
+        QFile other(dir.filePath(QStringLiteral("photo.png")));
+        QVERIFY(other.open(QIODevice::ReadOnly));
+        QCOMPARE(other.readAll(), QByteArray("unrelated"));
+        QFile written(completed.at(0).at(1).toString());
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        QCOMPARE(written.readAll(), payload);
+    }
+
+    void saveAsDoesNotReplaceAnApprovedFileSwappedDuringFetch()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("report.txt"));
+        {
+            QFile approved(target);
+            QVERIFY(approved.open(QIODevice::WriteOnly));
+            approved.write("approved");
+        }
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        auto gate = std::make_shared<QSemaphore>();
+        const auto openGate = qScopeGuard([gate] { gate->release(8); });
+        auto writes = std::make_shared<std::atomic<int>>(0);
+        bridge.setSaveWriteHookForTest([gate, writes] {
+            ++*writes;
+            gate->acquire();
+        });
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+
+        bridge.saveAs(QStringLiteral("$file"), QUrl::fromLocalFile(target));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.at(0).opId, QByteArray("payload"),
+                       QStringLiteral("text/plain"));
+        QTRY_COMPARE(writes->load(), 1);
+        {
+            QFile swapped(target);
+            QVERIFY(swapped.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            swapped.write("swapped");
+        }
+        gate->release();
+        QTRY_COMPARE(saved.count(), 1);
+        QCOMPARE(saved.at(0).at(0).toBool(), true);
+        QCOMPARE(completed.count(), 1);
+        QCOMPARE(QFileInfo(completed.at(0).at(1).toString()).fileName(),
+                 QStringLiteral("report (1).txt"));
+        QFile untouched(target);
+        QVERIFY(untouched.open(QIODevice::ReadOnly));
+        QCOMPARE(untouched.readAll(), QByteArray("swapped"));
+        QFile written(completed.at(0).at(1).toString());
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        QCOMPARE(written.readAll(), QByteArray("payload"));
+    }
+
+    void savePublicationRefusalNeverWritesThroughTheDestination()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString link = dir.filePath(QStringLiteral("report.bin"));
+        const QString missing = dir.filePath(QStringLiteral("missing-target"));
+        QVERIFY(QFile::link(missing, link));
+        QVERIFY(QFileInfo(link).isSymLink());
+        QVERIFY(!QFileInfo::exists(link));
+
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+
+        bridge.saveInto(QStringLiteral("$file"), dir.path(),
+                        QStringLiteral("report.bin"));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.at(0).opId, QByteArray("payload"),
+                       QStringLiteral("application/octet-stream"));
+        QTRY_COMPARE(saved.count(), 1);
+        QCOMPARE(saved.at(0).at(0).toBool(), true);
+        QCOMPARE(completed.count(), 1);
+        // The refused name stays a dangling symlink; publication reselected.
+        QVERIFY(QFileInfo(link).isSymLink());
+        QVERIFY(!QFileInfo::exists(link));
+        QVERIFY(!QFileInfo::exists(missing));
+        QCOMPARE(QFileInfo(completed.at(0).at(1).toString()).fileName(),
+                 QStringLiteral("report (1).bin"));
+        QFile written(completed.at(0).at(1).toString());
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        QCOMPARE(written.readAll(), QByteArray("payload"));
+        QCOMPARE(QDir(dir.path()).entryList(QStringList{QStringLiteral("*.part")},
+                                            QDir::Files | QDir::Hidden),
+                 QStringList());
+    }
+
+    void savePublicationCannotReplaceATargetThatArrivesAfterStaging()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("report.txt"));
+        {
+            QFile approved(target);
+            QVERIFY(approved.open(QIODevice::WriteOnly));
+            approved.write("approved");
+        }
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        auto gate = std::make_shared<QSemaphore>();
+        const auto openGate = qScopeGuard([gate] { gate->release(8); });
+        auto staged = std::make_shared<std::atomic<int>>(0);
+        bridge.setSavePublishHookForTest([gate, staged] {
+            ++*staged;
+            gate->acquire();
+        });
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+
+        bridge.saveAs(QStringLiteral("$file"), QUrl::fromLocalFile(target));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.at(0).opId, QByteArray("payload"),
+                       QStringLiteral("text/plain"));
+        QTRY_COMPARE(staged->load(), 1);
+        {
+            // The approved file is swapped while the bytes are already staged.
+            QFile swapped(target);
+            QVERIFY(swapped.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            swapped.write("unrelated");
+        }
+        gate->release();
+        QTRY_COMPARE(saved.count(), 1);
+        QCOMPARE(saved.at(0).at(0).toBool(), true);
+        QCOMPARE(completed.count(), 1);
+        QCOMPARE(QFileInfo(completed.at(0).at(1).toString()).fileName(),
+                 QStringLiteral("report (1).txt"));
+        QFile untouched(target);
+        QVERIFY(untouched.open(QIODevice::ReadOnly));
+        QCOMPARE(untouched.readAll(), QByteArray("unrelated"));
+        QFile written(completed.at(0).at(1).toString());
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        QCOMPARE(written.readAll(), QByteArray("payload"));
+        QCOMPARE(QDir(dir.path()).entryList(QStringList{QStringLiteral("*.part")},
+                                            QDir::Files | QDir::Hidden),
+                 QStringList());
+    }
+
+    void saveAsVeryLongUtf8NameUsesAShortStagingName()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString leaf = QString(80, QChar(0x4E2D)) + QStringLiteral(".png");
+        const QByteArray utf8 = leaf.toUtf8();
+        QVERIFY(utf8.size() > 200);
+        QVERIFY(utf8.size() <= 255);
+        const QString target = dir.filePath(leaf);
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+
+        bridge.saveAs(QStringLiteral("$file"), QUrl::fromLocalFile(target));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.at(0).opId, QByteArray("payload"),
+                       QStringLiteral("image/png"));
+        QTRY_COMPARE(saved.count(), 1);
+        QCOMPARE(saved.at(0).at(0).toBool(), true);
+        QCOMPARE(completed.count(), 1);
+        QCOMPARE(completed.at(0).at(1).toString(), target);
+        QFile written(target);
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        QCOMPARE(written.readAll(), QByteArray("payload"));
+        QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden
+                                            | QDir::NoDotAndDotDot),
+                 QStringList{leaf});
+    }
+
+    void savePublicationFallsBackToAtomicRenameWithoutHardLinks()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setSaveForceRenamePublishForTest(true);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+        const QString target = dir.filePath(QStringLiteral("fallback.bin"));
+
+        bridge.saveAs(QStringLiteral("$file"), QUrl::fromLocalFile(target));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.at(0).opId, QByteArray("payload"),
+                       QStringLiteral("application/octet-stream"));
+        QTRY_COMPARE(saved.count(), 1);
+        QCOMPARE(saved.at(0).at(0).toBool(), true);
+        QCOMPARE(completed.count(), 1);
+        QCOMPARE(completed.at(0).at(1).toString(), target);
+        QFile written(target);
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        QCOMPARE(written.readAll(), QByteArray("payload"));
+        QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden
+                                            | QDir::NoDotAndDotDot),
+                 QStringList{QStringLiteral("fallback.bin")});
+    }
+
+    void savePublicationWithoutAnAtomicPrimitiveCleansUp()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setSavePublishUnavailableForTest(true);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+
+        bridge.saveAs(QStringLiteral("$file"),
+                      QUrl::fromLocalFile(dir.filePath(QStringLiteral("unsafe.bin"))));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.at(0).opId, QByteArray("payload"),
+                       QStringLiteral("application/octet-stream"));
+        QTRY_COMPARE(saved.count(), 1);
+        QCOMPARE(saved.at(0).at(0).toBool(), false);
+        QCOMPARE(saved.at(0).at(1).toString(),
+                 QStringLiteral("The destination is not writable."));
+        QCOMPARE(completed.count(), 0);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden
+                                            | QDir::NoDotAndDotDot),
+                 QStringList());
     }
 
     void clearingTheSessionDropsTheSaveList()

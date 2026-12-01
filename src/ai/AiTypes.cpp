@@ -50,6 +50,15 @@ QString capabilityId(Capability capability)
     return {};
 }
 
+bool isSafePathComponent(const QString &value)
+{
+    if (value.isEmpty() || value == QLatin1String(".")
+        || value == QLatin1String(".."))
+        return false;
+    return !value.contains(QLatin1Char('/')) && !value.contains(QLatin1Char('\\'))
+        && !value.contains(QChar(0));
+}
+
 std::optional<Capability> capabilityFromId(const QString &id)
 {
     if (id == QLatin1String("transcription"))
