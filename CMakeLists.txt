@@ -3532,6 +3532,15 @@ if(BUILD_TESTING)
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
 
+    # Pending-operation deadlines: timeout observation, late terminal
+    # reconciliation and lifecycle detach. Pure Qt, in both build trees.
+    qt_add_executable(pending-ops-test
+        tests/PendingOpsTest.cpp
+    )
+    target_include_directories(pending-ops-test PRIVATE src)
+    target_link_libraries(pending-ops-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME pending-ops COMMAND pending-ops-test)
+
     # Live-timeline diff translation and generation tracking. Pure Qt, so it
     # runs in both build trees.
     qt_add_executable(rust-timeline-ingest-test
