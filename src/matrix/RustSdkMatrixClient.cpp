@@ -3662,6 +3662,7 @@ quint64 RustSdkMatrixClient::requestScheduledOwnRedaction(
         }, Qt::QueuedConnection);
     };
     if (!m_rustHandle || m_handleGeneration != pending.handleGeneration
+        || !m_lifecycle.acceptsActive(m_handleGeneration)
         || !scheduledRedactionCurrent(pending)
         || roomId.isEmpty() || eventId.isEmpty()
         || roomId.contains(QChar(0)) || eventId.contains(QChar(0))
