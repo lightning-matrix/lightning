@@ -20610,6 +20610,40 @@ mod tests {
         }
 
         #[test]
+        fn incoming_admission_cannot_overwrite_a_concurrent_outgoing_request() {
+            let (request, sas, qr) = slots();
+            let gate = crate::VerificationStartGate::default();
+            let events: crate::EventQueueRef = Arc::new(Mutex::new(Default::default()));
+            assert!(!crate::flow_slots_are_live(&request, &sas, &qr));
+            let attempt = gate.begin(&events, || false).expect("outgoing start");
+            assert_eq!(
+                gate.claim(
+                    attempt, &request, |slot| slot.is_none(),
+                    FakeFlow::live("outgoing"),
+                ),
+                crate::VerificationClaim::Claimed,
+            );
+            assert!(crate::flow_slots_are_live(&request, &sas, &qr));
+            assert!(!gate.claim_incoming(&request, FakeFlow::live("incoming")));
+            assert_eq!(request_flow(&request).as_deref(), Some("outgoing"));
+        }
+
+        #[test]
+        fn incoming_admission_reserves_the_slot_before_delivery() {
+            let (request, sas, qr) = slots();
+            let gate = crate::VerificationStartGate::default();
+            let events: crate::EventQueueRef = Arc::new(Mutex::new(Default::default()));
+            *request.lock().unwrap() = Some(FakeFlow::finished("old"));
+            assert!(!crate::flow_slots_are_live(&request, &sas, &qr));
+            assert!(gate.claim_incoming(&request, FakeFlow::live("incoming")));
+            assert!(gate
+                .begin(&events, || crate::flow_slots_are_live(&request, &sas, &qr))
+                .is_none());
+            assert!(!gate.claim_incoming(&request, FakeFlow::live("second-incoming")));
+            assert_eq!(request_flow(&request).as_deref(), Some("incoming"));
+        }
+
+        #[test]
         fn a_live_request_blocks_a_second_start() {
             let (request, sas, qr) = slots();
             *request.lock().unwrap() = Some(FakeFlow::live("flow-a"));

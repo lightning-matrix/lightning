@@ -407,6 +407,92 @@ private Q_SLOTS:
 #endif
     }
 
+    void aPendingStartCannotBeReplacedByAnotherStart()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("SAS verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+        QSignalSpy failures(rust, &RustSdkMatrixClient::verificationFailed);
+        app.startOwnVerification();
+        QCOMPARE(failures.count(), 1);
+        const quint64 attempt = failures.first().at(2).toULongLong() + 1;
+        app.cancelVerification();
+        failures.clear();
+
+        {
+            const QSignalBlocker blockSynchronousRefusal(rust);
+            app.startOwnVerification();
+        }
+        QCOMPARE(app.verificationState(), QStringLiteral("starting"));
+        QVERIFY(app.verificationFlowId().isEmpty());
+
+        QSignalSpy errors(&app, &AppController::errorReported);
+        QSignalSpy changed(&app, &AppController::verificationStateChanged);
+        app.startOwnVerification();
+        QCOMPARE(errors.count(), 1);
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(failures.count(), 0);
+        QCOMPARE(app.verificationState(), QStringLiteral("starting"));
+        QVERIFY(app.verificationActive());
+
+        failVerification(rust, QString(), QStringLiteral("network"), -1, attempt);
+        QCOMPARE(app.verificationState(), QStringLiteral("starting"));
+        QVERIFY(app.verificationTerminalText().isEmpty());
+        rust->handleRustEventForTest(QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("verification_failed")},
+            {QStringLiteral("category"), QStringLiteral("network")},
+            {QStringLiteral("attempt"), QJsonValue(double(attempt) + 0.5)},
+            {QStringLiteral("we_started"), true},
+        });
+        QCOMPARE(app.verificationState(), QStringLiteral("starting"));
+        QVERIFY(app.verificationTerminalText().isEmpty());
+
+        rust->handleRustEventForTest(QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("verification_request_started")},
+            {QStringLiteral("attempt"), QJsonValue(qint64(attempt))},
+            {QStringLiteral("flow_id"), QStringLiteral("flow-pending")},
+            {QStringLiteral("other_user_id"), QStringLiteral("@self:example.org")},
+            {QStringLiteral("is_self_verification"), true},
+        });
+        QCOMPARE(app.verificationState(), QStringLiteral("waiting_for_other_session"));
+        QCOMPARE(app.verificationFlowId(), QStringLiteral("flow-pending"));
+        failVerification(rust, QStringLiteral("flow-pending"), QStringLiteral("network"));
+        QCOMPARE(app.verificationState(), QStringLiteral("failed"));
+        QVERIFY(app.verificationTerminalText().contains(QStringLiteral("connection")));
+#endif
+    }
+
+    void aStartDismissedDuringStateNotificationIsNeverDispatched()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("SAS verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+        QSignalSpy failures(rust, &RustSdkMatrixClient::verificationFailed);
+        const auto dismiss = connect(&app, &AppController::verificationStateChanged,
+                                     &app, [&app] {
+            if (app.verificationState() == QLatin1String("starting"))
+                app.cancelVerification();
+        });
+        app.startOwnVerification();
+        QCOMPARE(failures.count(), 0);
+        QVERIFY(app.verificationState().isEmpty());
+        QVERIFY(!app.verificationActive());
+        QVERIFY(app.verificationTerminalText().isEmpty());
+
+        QObject::disconnect(dismiss);
+        app.startOwnVerification();
+        QCOMPARE(failures.count(), 1);
+        QVERIFY(failures.first().at(2).toULongLong() != 0);
+        QCOMPARE(app.verificationState(), QStringLiteral("failed"));
+#endif
+    }
+
     void aStaleStartCompletionCannotRestoreItsTerminalOwner()
     {
 #ifndef ENABLE_RUST_SDK_BACKEND
@@ -1076,6 +1162,58 @@ private Q_SLOTS:
             QCOMPARE(app.verificationState(), QStringLiteral("cancelled"));
             QCOMPARE(app.verificationCancelReason(),
                      QStringLiteral("cancelled_remote"));
+        }
+#endif
+    }
+
+    void asynchronousTerminalsRequireAnExplicitProducerDirection()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("SAS verification exists on the Rust backend only.");
+#else
+        for (const bool weStarted : {true, false}) {
+            for (const bool cancelled : {false, true}) {
+                AppController app(AppController::RustBackend);
+                auto *rust = rustClient(app);
+                QVERIFY(rust);
+                const QString flow = QStringLiteral("flow-direction");
+                if (weStarted) {
+                    reachSasReady(app, rust, flow);
+                } else {
+                    Q_EMIT rust->verificationRequestReceived(
+                        flow, QStringLiteral("@self:example.org"),
+                        QStringLiteral("DEV"), true, false);
+                }
+                const QString state = app.verificationState();
+                QSignalSpy failures(rust, &RustSdkMatrixClient::verificationFailed);
+                QSignalSpy cancellations(rust, &RustSdkMatrixClient::verificationCancelled);
+                QJsonObject event{
+                    {QStringLiteral("type"), cancelled
+                         ? QStringLiteral("verification_cancelled")
+                         : QStringLiteral("verification_failed")},
+                    {QStringLiteral("flow_id"), flow},
+                    {QStringLiteral("category"), QStringLiteral("network")},
+                    {QStringLiteral("attempt"), 0},
+                };
+                rust->handleRustEventForTest(event);
+                QCOMPARE(app.verificationState(), state);
+                QVERIFY(app.verificationTerminalText().isEmpty());
+
+                event.insert(QStringLiteral("we_started"), QStringLiteral("false"));
+                rust->handleRustEventForTest(event);
+                QCOMPARE(app.verificationState(), state);
+                QVERIFY(app.verificationTerminalText().isEmpty());
+                QCOMPARE(failures.count(), 0);
+                QCOMPARE(cancellations.count(), 0);
+
+                event.insert(QStringLiteral("we_started"), weStarted);
+                rust->handleRustEventForTest(event);
+                QCOMPARE(app.verificationState(), cancelled
+                             ? QStringLiteral("cancelled") : QStringLiteral("failed"));
+                QCOMPARE(failures.count(), cancelled ? 0 : 1);
+                QCOMPARE(cancellations.count(), cancelled ? 1 : 0);
+                QVERIFY(app.verificationTerminalText().contains(QStringLiteral("connection")));
+            }
         }
 #endif
     }
