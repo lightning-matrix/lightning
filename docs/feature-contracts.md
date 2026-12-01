@@ -3256,19 +3256,20 @@ install unasked reads as the client breaking.
 runtime setter for either half — `decryption_settings()` is read-only and
 there is no recipient-strategy setter — so a settings change cannot reach a
 client that is already built. The setting is read when a handle is built and
-captured on that handle (`Bridge.trust`, `labs::TrustPolicy`), including a
-background profile's choice across promotion; the UI shows configured,
-effective and pending-reconnect separately.
+captured on that handle (`RustSdkMatrixClient::trustSnapshot`,
+`labs::TrustPolicy`), including a background profile's choice across promotion;
+the UI shows configured, effective and pending-reconnect separately.
 
-Conformance. "Executed" names a test that ran on the dependency branch's full
-green; every row is pending re-execution on this merged SHA.
+Conformance. "Executed" names a registered test case in this tree that the CI
+run executes; state is claimed per client, never inferred from a setting being
+present.
 
 | Behaviour | State | Implementation | Test evidence |
 |---|---|---|---|
 | Post-login recovery prompt | Supported | `CryptoBootstrapModel::needsRecoveryKey`/`statusMessage`, `qml/HomePane.qml` `homeSecurityCard` | `crypto-bootstrap-model` `verifiedWithoutBackupFallsBackToRecoveryKey`, `unansweredRequestEscalatesToManualRecovery`, `unverifiedIdentityBlocksRequests` (executed) |
 | Cross-signing setup prompt | Client-specific: settings action only, never automatic | `qml/CrossSigningSetupCard.qml`, `SettingsScreen.qml` `backupEnableButton`, `BackupController::runCrossSigning` | `backup-controller` `crossSigningActionsAreAccepted`, `anExistingRecoveryKeyNeedsAnExplicitChoice`; `encryption-prompts-stale-state` `hidingTheCardDisarmsTheResetConfirmation` (executed) |
-| Own-session verification offer | Supported, explicit only | `SettingsScreen.qml` `strictDeviceTrustVerificationOffer`, `AppController::startOwnVerification` | `privacy-settings-qml` `theStrictTrustVerificationOfferIsExplicitAndCancelable` (executed) |
-| Other-user verification start | Partial: controller and Rust only, no profile entry point in this tree | `AppController::beginUserVerification`/`startUserVerification`, `verification_start::start`, `VerificationPanel.qml` DM-side-effect copy | `verification-flow` `outgoingStartNeedsAnExplicitTargetAndKeepsIncomingOtherUser` (executed); cargo `verification_start` `absent_dm_creates_one_dm_for_the_intended_user`, `existing_dm_reuses_the_room_and_targets_the_intended_user`, `removed_peer_is_reinvited_before_the_request`, `own_identity_is_refused_without_any_request`, `stale_lifecycle_is_refused_without_any_request` (executed). No QML caller of `beginUserVerification`. |
+| Own-session verification offer | Supported, explicit only | `SettingsScreen.qml` `strictTrustCard.strictTrustVerificationOffer`, `AppController::startOwnVerification` | `privacy-settings-qml` `theStrictTrustVerificationOfferIsExplicitAndCancelable` (executed) |
+| Other-user verification start | Partial: controller and Rust only, no profile entry point in this tree | `AppController::beginUserVerification`/`startUserVerification`, `verification_start::start`, `VerificationPanel.qml` DM-side-effect copy | `verification-flow` `outgoingStartNeedsAnExplicitTargetAndKeepsIncomingOtherUser` (executed); cargo `verification_start` `absent_dm_creates_one_dm_for_the_intended_user`, `existing_dm_reuses_the_room_and_targets_the_intended_user`, `removed_peer_is_reinvited_before_the_request`, `own_identity_is_refused_without_any_request`, `stale_lifecycle_is_refused_without_any_request` (executed). No QML caller of `beginUserVerification`; `VerificationPanel.qml` can only complete an already-started flow. |
 | Both MSC4153 knobs from one setting | Supported | `labs::TrustPolicy::room_key_recipient_strategy`/`sender_device_trust_requirement`, `build_client` | cargo `strict_trust_off_keeps_the_sdk_defaults`, `strict_trust_on_selects_identity_based_sending_and_cross_signed_or_legacy_receiving` (executed) |
 | Configured vs effective vs pending restart | Supported | `labs::TrustPolicy::report`, `SessionDiagnostics::strictTrust*`, `SettingsScreen.qml` labels | `session-diagnostics` `reportPendingReconnectSeparatesCapturedFromConfigured`, `reportLeavesTrustUnknownWithoutABuiltClient`, `reportKeepsAdoptedBackgroundPolicyAndRedactsIdentifiers` (executed); cargo `strict_trust_setting_changes_after_build_are_pending_not_applied`, `strict_trust_background_profile_overrides_the_setting_and_survives_promotion`, `login_ok_carries_the_built_trust_snapshot`, `a_setting_change_after_build_keeps_the_emitted_snapshot` (executed) |
 | Call media keys under the captured policy | Supported | `RustClient::call_key_recipient_strategy`, `rtc::send_media_key_with` | cargo `call_key_sends_follow_the_handles_captured_trust_strategy` (executed) |
