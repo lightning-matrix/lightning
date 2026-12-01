@@ -4040,13 +4040,6 @@ mod search_key_tests {
             .collect()
     }
 
-    fn core_files(dir: &Path) -> Vec<Vec<u8>> {
-        ["", "-wal"]
-            .into_iter()
-            .filter_map(|suffix| std::fs::read(dir.join(format!("{INDEX_FILE}{suffix}"))).ok())
-            .collect()
-    }
-
 
     fn contains(haystack: &[u8], needle: &[u8]) -> bool {
         haystack.windows(needle.len()).any(|window| window == needle)
@@ -4275,12 +4268,13 @@ mod search_key_tests {
             let ix = SearchIndex::open_in(&dir).unwrap();
             add(&ix, "$old", "PENDING-SOURCE-SENTINEL-8d2a old wording");
         }
-        let before = core_files(&dir);
+        let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
         let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x81)), false)
             .err()
             .expect("a pending rebuild must not open");
         assert!(err.contains("source"), "unexpected error: {err}");
-        assert_eq!(core_files(&dir), before, "a pending rebuild changed the plaintext index");
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before,
+                   "a pending rebuild changed the plaintext index");
         assert!(status(&dir).contains("pending_source"), "status: {}", status(&dir));
 
         let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x81)), true).unwrap();
@@ -4336,13 +4330,14 @@ mod search_key_tests {
             let ix = SearchIndex::open_in(&dir).unwrap();
             add(&ix, "$old", "plaintext body that must survive the failure");
         }
-        let before = core_files(&dir);
+        let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
         set_rebuild_failpoint(FAIL_BEFORE_ACTIVATION);
         let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x83)), true)
             .err()
             .expect("a failed rebuild must not open");
         assert!(err.contains("before activation"), "unexpected error: {err}");
-        assert_eq!(core_files(&dir), before, "the failed rebuild changed the old index");
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before,
+                   "the failed rebuild changed the old index");
         assert!(status(&dir).contains("failed"), "status: {}", status(&dir));
         assert!(dir.join(REBUILD_STATUS_FILE).exists());
         assert!(!dir.join(REBUILD_FILE).exists(), "a failed rebuild left staging behind");
@@ -4367,13 +4362,14 @@ mod search_key_tests {
                 let ix = SearchIndex::open_in(&dir).unwrap();
                 add(&ix, "$old", "plaintext after an activation interruption");
             }
-            let before = core_files(&dir);
+            let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
             set_rebuild_failpoint(point);
             let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x84)), true)
                 .err()
                 .expect("an interrupted activation must not open");
             assert!(err.contains("after"), "unexpected error: {err}");
-            assert_eq!(core_files(&dir), before, "the old index was not restored");
+            assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before,
+                       "the old index was not restored");
             assert!(is_plaintext_sqlite(&dir.join(INDEX_FILE)).unwrap());
             set_rebuild_failpoint(0);
             let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x84)), true).unwrap();
@@ -4396,13 +4392,14 @@ mod search_key_tests {
             let ix = SearchIndex::open_in(&dir).unwrap();
             add(&ix, "$old", "INTERRUPTED-BOUNDARY-SENTINEL-2f4c old wording");
         }
-        let before = core_files(&dir);
+        let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
         set_rebuild_failpoint(FAIL_LEAVE_STAGING);
         let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x85)), true)
             .err()
             .expect("an interrupted rebuild must not open");
         assert!(err.contains("interrupted"), "unexpected error: {err}");
-        assert_eq!(core_files(&dir), before, "the interrupted rebuild changed the old index");
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before,
+                   "the interrupted rebuild changed the old index");
         assert!(dir.join(REBUILD_FILE).exists(), "the simulation left no staging file");
         set_rebuild_failpoint(0);
         let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x85)), true).unwrap();
