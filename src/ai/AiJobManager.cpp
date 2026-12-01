@@ -239,7 +239,7 @@ void AiJobManager::startJob(quint64 jobId)
     load.paths = paths;
     m_loads.insert(runtime, load);
     const quint64 requestId =
-        job.runtime->loadModels(paths, job.request.capability, 0);
+        job.runtime->load(paths.first(), job.request.capability, 0);
     auto pending = m_loads.find(runtime);
     if (pending != m_loads.end() && pending->jobId == jobId
         && pending->requestId == 0) {

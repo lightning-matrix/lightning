@@ -70,7 +70,6 @@ qint64 resultTextBytes(const JobResult &result)
         bytes += segment.text.toUtf8().size();
     return bytes;
 }
-}
 
 } // namespace
 

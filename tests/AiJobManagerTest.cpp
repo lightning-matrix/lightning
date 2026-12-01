@@ -33,11 +33,10 @@ public:
         return id;
     }
     quint64 probe(const QString &, Capability) override { return 0; }
-    quint64 load(const QString &, Capability, int) override { return 0; }
-    quint64 loadModels(const QStringList &paths, Capability, int) override
+    quint64 load(const QString &path, Capability, int) override
     {
         ++loads;
-        loadedSets.append(paths);
+        loadedSets.append({ path });
         const quint64 id = ++m_nextLoad;
         emit loadFinished(id, true, QString());
         return id;
