@@ -8508,12 +8508,18 @@ fn ensure_search_index(bridge: &RustClient) -> Result<(), String> {
     }
     std::fs::create_dir_all(&bridge.store_path)
         .map_err(|e| format!("cannot create the store directory: {e}"))?;
+    let source_available = bridge
+        .client
+        .lock()
+        .map(|client| client.is_some())
+        .unwrap_or(false);
     let index = {
         let access = bridge
             .search_access
             .lock()
             .map_err(|_| "search index access unavailable".to_owned())?;
-        localsearch::SearchIndex::open_with(&bridge.store_path, &access)?
+        localsearch::SearchIndex::open_with(
+            &bridge.store_path, &access, source_available)?
     };
     restrict_store_permissions(&bridge.store_path);
     if let Ok(mut guard) = bridge.search_index.lock() {
@@ -8609,17 +8615,23 @@ pub unsafe extern "C" fn mx_rust_search_index_stats(
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         ensure_search_index(bridge)?;
-        let (stats, protected, rebuilt) = {
+        let (stats, protected, rebuilt, rebuild) = {
             let guard = bridge.search_index.lock()
                 .map_err(|_| "search index unavailable".to_owned())?;
             let index = guard.as_ref()
                 .ok_or_else(|| "search index unavailable".to_owned())?;
-            (index.stats()?, index.protected(), index.rebuilt())
+            (
+                index.stats()?,
+                index.protected(),
+                index.rebuilt(),
+                index.rebuild_state().name(),
+            )
         };
         enqueue(&bridge.events, json!({
             "type": "search_index_stats", "op_id": op_id,
             "messages": stats.messages, "rooms": stats.rooms,
             "protected": protected, "rebuilt": rebuilt,
+            "rebuild": rebuild,
         }));
         Ok(String::new())
     })
@@ -23160,6 +23172,33 @@ mod search_key_ffi_tests {
             !dir.join(localsearch::INDEX_FILE).exists(),
             "a locked search created a plaintext index"
         );
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_pending_rebuild_reports_pending_and_preserves_the_plaintext_index() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let dir = scratch("ffi-pending");
+        let index_path = dir.join(localsearch::INDEX_FILE);
+        {
+            let index = localsearch::SearchIndex::open_in(&dir).unwrap();
+            index
+                .upsert("$old", "!r:x", "@a:x", "Ann", "pending source wording", "m.text", 1)
+                .unwrap();
+        }
+        let before = std::fs::read(&index_path).unwrap();
+        let handle = create(&dir);
+        assert!(set_key(handle, Some(&[0x55u8; 32]), 1).is_empty());
+        let err = unsafe { take(mx_rust_search_index_stats(handle, 1)) };
+        assert!(err.contains("source"), "unexpected result: {err}");
+        assert_eq!(std::fs::read(&index_path).unwrap(), before,
+                   "a pending rebuild changed the plaintext index");
+        assert!(std::fs::read_to_string(
+                    dir.join(localsearch::REBUILD_STATUS_FILE)).unwrap_or_default()
+                .contains("pending_source"));
         unsafe { mx_rust_destroy(handle) };
         let _ = std::fs::remove_dir_all(&dir);
     }

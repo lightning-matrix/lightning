@@ -41,6 +41,33 @@ struct Resolution {
     QByteArray key;
 };
 
+// What the account's recorded protection says. Unknown includes a malformed
+// marker, a marker for another account, or an unrecognised mode: never treat
+// that as permission to write plaintext.
+enum class AccountProtection { Unprotected, Protected, Unknown };
+
+// The search key the bridge must deliver. `AbsentConfirmed` is the only state
+// that maps to a plaintext index, and only for an Unprotected account.
+struct SearchKeyDecision {
+    ResolutionState state = ResolutionState::Locked;
+    QByteArray key;
+};
+
+AccountProtection classifyProtectionMarker(const QByteArray &markerJson,
+                                           const QString &accountRecordId);
+
+// Pure: the caller supplies the account classification, the typed Search key
+// read and whether the credential backend answered at all. No key is ever
+// returned for Unknown, an unbound owner, a protected account or a failed
+// backend.
+SearchKeyDecision decideSearchKey(const AccountBinding &account,
+                                  const Resolution &search,
+                                  bool credentialBackendAvailable,
+                                  AccountProtection protection);
+
+// The state mx_rust_set_search_store_key takes: 0 plaintext, 1 keyed, 2 locked.
+int searchKeyFfiState(const SearchKeyDecision &decision);
+
 const char *secretName(StoreKeyKind kind);
 
 const char *describe(ResolutionState state);

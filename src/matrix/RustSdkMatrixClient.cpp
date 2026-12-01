@@ -65,7 +65,8 @@
 
 void applySearchStoreKeyFor(void *handle, const QString &slug,
                             SettingsManager *settings,
-                            const QString &storePathOverride);
+                            const QString &storePathOverride,
+                            const QString &storePath);
 
 Q_LOGGING_CATEGORY(lcRust, "matrix.rust")
 Q_LOGGING_CATEGORY(lcRustSfu, "lightning.calls.group")
@@ -679,7 +680,8 @@ bool RustSdkMatrixClient::ensureRustHandleForStorePath(const QString &storePath,
     }
 
     applyMediaStoreKey(slug);
-    applySearchStoreKeyFor(m_rustHandle, slug, m_settings, m_storePathOverride);
+    applySearchStoreKeyFor(m_rustHandle, slug, m_settings, m_storePathOverride,
+                           storePath);
     if (!applyNetworkRoute(slug)) {
         mx_rust_destroy(m_rustHandle);
         m_rustHandle = nullptr;
@@ -732,8 +734,32 @@ bool RustSdkMatrixClient::applyNetworkRoute(const QString &slug)
     return result.isEmpty();
 }
 
+namespace {
+
+matrix::store_key::AccountProtection accountProtectionFor(
+    const QString &storePath, const QString &accountRecordId)
+{
+    const QString markerPath = QDir(storePath).filePath(
+        QStringLiteral("lightning-store-protection.json"));
+    QFile marker(markerPath);
+    if (!marker.exists()) {
+        // A recognised account with no protection record has never opted in.
+        return matrix::store_key::AccountProtection::Unprotected;
+    }
+    if (!marker.open(QIODevice::ReadOnly))
+        return matrix::store_key::AccountProtection::Unknown;
+    const QByteArray bytes = marker.read(64 * 1024 + 1);
+    if (bytes.size() > 64 * 1024)
+        return matrix::store_key::AccountProtection::Unknown;
+    return matrix::store_key::classifyProtectionMarker(bytes, accountRecordId);
+}
+
+}
+
 void applySearchStoreKeyFor(void *handle, const QString &slug,
-                            SettingsManager *settings, const QString &storePathOverride)
+                            SettingsManager *settings,
+                            const QString &storePathOverride,
+                            const QString &storePath)
 {
     namespace stk = matrix::store_key;
     if (!handle)
@@ -743,44 +769,35 @@ void applySearchStoreKeyFor(void *handle, const QString &slug,
         : QString();
     SecretStore *store = settings ? settings->secretStore() : nullptr;
     const stk::AccountBinding account{ slug, owner };
+    const stk::AccountProtection protection =
+        account.isBound()
+        ? accountProtectionFor(storePath, owner)
+        : stk::AccountProtection::Unknown;
     stk::Resolution search;
-    unsigned int state = 0;
     if (account.isBound())
         search = stk::read(store, account, stk::StoreKeyKind::Search);
-    if (search.state == stk::ResolutionState::Present) {
-        state = 1;
-    } else if (search.state != stk::ResolutionState::AbsentConfirmed) {
-        // A failed or locked read is not proof that this account is
-        // unprotected. If another store key exists, search is protected too.
-        const stk::StoreKeyKind others[] = {
-            stk::StoreKeyKind::State,
-            stk::StoreKeyKind::EventCache,
-            stk::StoreKeyKind::Crypto,
-        };
-        for (const stk::StoreKeyKind kind : others) {
-            stk::Resolution other = stk::read(store, account, kind);
-            const bool present = other.state == stk::ResolutionState::Present;
-            other.key.fill('\0');
-            other.key.clear();
-            if (present) {
-                state = 2;
-                break;
-            }
-        }
-    }
-    const auto *bytes = search.key.isEmpty()
-        ? nullptr
-        : reinterpret_cast<const unsigned char *>(search.key.constData());
+    const stk::SearchKeyDecision decision = stk::decideSearchKey(
+        account, search, store && store->isAvailable(), protection);
+    const auto *bytes = decision.state == stk::ResolutionState::Present
+        ? reinterpret_cast<const unsigned char *>(decision.key.constData())
+        : nullptr;
     const QString result = takeRustString(mx_rust_set_search_store_key(
         handle, bytes,
-        static_cast<unsigned long long>(search.key.size()), state));
+        static_cast<unsigned long long>(
+            decision.state == stk::ResolutionState::Present
+                ? decision.key.size() : 0),
+        stk::searchKeyFfiState(decision)));
+    const int ffiState = stk::searchKeyFfiState(decision);
+    QByteArray key = decision.key;
+    key.fill('\0');
+    key.clear();
     search.key.fill('\0');
     search.key.clear();
     if (!result.isEmpty())
         qCWarning(lcRust) << "search store key refused" << result;
     else
         qCInfo(lcRust) << "search store key" << "slug=" << slug
-                       << "state=" << state;
+                       << "state=" << ffiState;
 }
 
 void RustSdkMatrixClient::applyMediaStoreKey(const QString &slug)
@@ -1230,7 +1247,8 @@ bool RustSdkMatrixClient::adoptLiveSession(
     // handle is stale from here (CLAUDE.md §9).
     m_handleGeneration = m_lifecycle.beginSession();
     applyMediaStoreKey(ticket.slug);
-    applySearchStoreKeyFor(m_rustHandle, ticket.slug, m_settings, m_storePathOverride);
+    applySearchStoreKeyFor(m_rustHandle, ticket.slug, m_settings,
+                           m_storePathOverride, m_storePath);
     ensurePollTimer();
 
     const bool routed = m_settings && m_settings->networkRouteConfigured(ticket.userId);
@@ -13301,6 +13319,12 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         return true;
     }
     if (type == QLatin1String("search_index_stats")) {
+        qCInfo(lcRust) << "search index stats"
+                       << "messages=" << event.value(QStringLiteral("messages")).toInt()
+                       << "rooms=" << event.value(QStringLiteral("rooms")).toInt()
+                       << "protected=" << event.value(QStringLiteral("protected")).toBool()
+                       << "rebuilt=" << event.value(QStringLiteral("rebuilt")).toBool()
+                       << "rebuild=" << event.value(QStringLiteral("rebuild")).toString();
         Q_EMIT searchIndexStatsReceived(
             opId(),
             static_cast<qint64>(
