@@ -328,12 +328,29 @@ void controlsOutside(QQuickItem *item, QQuickItem *space, QStringList &out)
         controlsOutside(child, space, out);
 }
 
-QObject *removalRow(QObject *window, const QString &eventId)
+QObject *removalRow(QObject *root, const QString &eventId)
 {
-    if (!window)
+    if (!root)
         return nullptr;
-    const QList<QObject *> rows =
-        window->findChildren<QObject *>(QStringLiteral("scheduledRemovalRow"));
+    QList<QObject *> rows;
+    const QList<QObject *> all = root->findChildren<QObject *>();
+    for (QObject *object : all) {
+        if (object->property("scheduledEventId").isValid())
+            rows.append(object);
+    }
+    if (rows.isEmpty()) {
+        QObject *repeater = root->findChild<QObject *>(
+            QStringLiteral("labsMessageExpiryRows"));
+        const int count = repeater ? repeater->property("count").toInt() : 0;
+        for (int i = 0; i < count; ++i) {
+            QQuickItem *item = nullptr;
+            if (QMetaObject::invokeMethod(repeater, "itemAt",
+                                          Q_RETURN_ARG(QQuickItem *, item),
+                                          Q_ARG(int, i))
+                && item)
+                rows.append(item);
+        }
+    }
     for (QObject *row : rows) {
         if (row->property("scheduledEventId").toString() == eventId)
             return row;
@@ -341,9 +358,9 @@ QObject *removalRow(QObject *window, const QString &eventId)
     return rows.size() == 1 ? rows.first() : nullptr;
 }
 
-QString statusOf(QObject *window, const QString &eventId)
+QString statusOf(QObject *root, const QString &eventId)
 {
-    QObject *row = removalRow(window, eventId);
+    QObject *row = removalRow(root, eventId);
     if (!row)
         return {};
     QObject *label = row->findChild<QObject *>(
@@ -716,11 +733,14 @@ private Q_SLOTS:
         QCOMPARE(controller.messageExpiry()->removals().size(), 1);
         QTRY_COMPARE(card->property("jobs").toList().size(), 1);
         QTRY_COMPARE(card->property("jobCount").toInt(), 1);
-        QTRY_COMPARE(statusOf(scene.window.get(), cancelJob.eventId),
+        QObject *repeater = card->findChild<QObject *>(
+            QStringLiteral("labsMessageExpiryRows"));
+        QVERIFY(repeater);
+        QTRY_COMPARE(repeater->property("count").toInt(), 1);
+        QTRY_COMPARE(statusOf(card, cancelJob.eventId),
                      QStringLiteral("Scheduled"));
         QObject *row = nullptr;
-        QTRY_VERIFY((row = removalRow(scene.window.get(),
-                                      cancelJob.eventId)) != nullptr);
+        QTRY_VERIFY((row = removalRow(card, cancelJob.eventId)) != nullptr);
         auto *cancel = row->findChild<QObject *>(
             QStringLiteral("scheduledRemovalCancel"));
         QVERIFY(cancel);
@@ -735,11 +755,11 @@ private Q_SLOTS:
         QTest::qWait(20);
         mock->setConnectionStateForTest(MatrixClient::Disconnected);
         controller.messageExpiry()->runDueForTest();
-        QTRY_COMPARE(statusOf(scene.window.get(), retryJob.eventId),
+        QTRY_COMPARE(statusOf(card, retryJob.eventId),
                      QStringLiteral("Waiting for connection"));
         mock->setConnectionStateForTest(MatrixClient::Syncing);
         controller.messageExpiry()->runDueForTest();
-        QTRY_COMPARE(statusOf(scene.window.get(), retryJob.eventId),
+        QTRY_COMPARE(statusOf(card, retryJob.eventId),
                      QStringLiteral("Removal requested"));
 
         // Rate limit -> Retrying at a time, still cancellable.
@@ -747,9 +767,9 @@ private Q_SLOTS:
         mock->deliverScheduledRedactionForTest(rateOp, false,
                                                QStringLiteral("rate_limited"),
                                                60000);
-        QTRY_VERIFY(statusOf(scene.window.get(), retryJob.eventId)
+        QTRY_VERIFY(statusOf(card, retryJob.eventId)
                         .startsWith(QStringLiteral("Retrying at")));
-        QObject *retryRow = removalRow(scene.window.get(), retryJob.eventId);
+        QObject *retryRow = removalRow(card, retryJob.eventId);
         QVERIFY(retryRow);
         auto *cancelRetry = retryRow->findChild<QObject *>(
             QStringLiteral("scheduledRemovalCancel"));
@@ -766,34 +786,33 @@ private Q_SLOTS:
         QTest::qWait(20);
         controller.messageExpiry()->runDueForTest();
         controller.messageExpiry()->fireDispatchTimeoutForTest();
-        QTRY_COMPARE(statusOf(scene.window.get(), unknownJob.eventId),
+        QTRY_COMPARE(statusOf(card, unknownJob.eventId),
                      QStringLiteral("Outcome unknown – Retry"));
-        QObject *row2 = removalRow(scene.window.get(), unknownJob.eventId);
+        QObject *row2 = removalRow(card, unknownJob.eventId);
         QVERIFY(row2);
         auto *retry = row2->findChild<QObject *>(
             QStringLiteral("scheduledRemovalRetry"));
         QVERIFY(retry);
         QVERIFY(retry->property("visible").toBool());
         click(retry);
-        QTRY_COMPARE(statusOf(scene.window.get(), unknownJob.eventId),
+        QTRY_COMPARE(statusOf(card, unknownJob.eventId),
                      QStringLiteral("Removal requested"));
         mock->deliverScheduledRedactionForTest(
             mock->lastScheduledRedactionOpForTest(), false,
             QStringLiteral("forbidden"), 0);
-        QTRY_COMPARE(statusOf(scene.window.get(), unknownJob.eventId),
+        QTRY_COMPARE(statusOf(card, unknownJob.eventId),
                      QStringLiteral("Failed – Retry"));
-        QObject *retryAgainRow = removalRow(scene.window.get(),
-                                            unknownJob.eventId);
+        QObject *retryAgainRow = removalRow(card, unknownJob.eventId);
         QVERIFY(retryAgainRow);
         auto *retryAgain = retryAgainRow->findChild<QObject *>(
             QStringLiteral("scheduledRemovalRetry"));
         QVERIFY(retryAgain);
         click(retryAgain);
-        QTRY_COMPARE(statusOf(scene.window.get(), unknownJob.eventId),
+        QTRY_COMPARE(statusOf(card, unknownJob.eventId),
                      QStringLiteral("Removal requested"));
         mock->deliverScheduledRedactionForTest(
             mock->lastScheduledRedactionOpForTest(), true, QString(), 0);
-        QTRY_COMPARE(statusOf(scene.window.get(), unknownJob.eventId),
+        QTRY_COMPARE(statusOf(card, unknownJob.eventId),
                      QStringLiteral("Removed"));
     }
 
@@ -831,7 +850,7 @@ private Q_SLOTS:
             QDateTime::currentMSecsSinceEpoch() + 3600 * 1000);
         QCOMPARE(result.value(QStringLiteral("scheduled")).toInt(), 1);
         QObject *row = nullptr;
-        QTRY_VERIFY((row = removalRow(scene.window.get(), replyId)) != nullptr);
+        QTRY_VERIFY((row = removalRow(card, replyId)) != nullptr);
         auto *open = row->findChild<QObject *>(
             QStringLiteral("scheduledRemovalOpen"));
         QVERIFY(open);
@@ -920,7 +939,7 @@ private Q_SLOTS:
             roomId, {own.eventId}, {},
             QDateTime::currentMSecsSinceEpoch() + 3600 * 1000);
         QCOMPARE(result.value(QStringLiteral("scheduled")).toInt(), 1);
-        QTRY_VERIFY(removalRow(scene.window.get(), own.eventId) != nullptr);
+        QTRY_VERIFY(removalRow(card, own.eventId) != nullptr);
         QCoreApplication::processEvents();
         QStringList outside;
         controlsOutside(card, scene.content, outside);
