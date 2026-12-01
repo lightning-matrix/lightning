@@ -3601,19 +3601,37 @@ quint64 MockMatrixClient::requestUserClients(const QString &userId)
 {
     userClientRequests.append(userId);
     const quint64 op = m_aboutOp++;
-    QTimer::singleShot(0, this, [this, op, userId] {
-        QVariantList devices;
-        if (userId == QLatin1String("@friend:mock.local")) {
-            devices.append(QVariantMap{{QStringLiteral("deviceId"), QStringLiteral("MOCKDEV1")},
-                                       {QStringLiteral("name"), QStringLiteral("Element Web: Firefox on Linux")}});
-            devices.append(QVariantMap{{QStringLiteral("deviceId"), QStringLiteral("MOCKDEV2")},
-                                       {QStringLiteral("name"), QString()}});
-        }
-        Q_EMIT userClientsListed(op, QVariantMap{{QStringLiteral("ok"), true},
-                                                 {QStringLiteral("userId"), userId},
-                                                 {QStringLiteral("devices"), devices}});
-    });
+    if (mockHeldUserClients.contains(userId)) {
+        mockHeldUserClientOps.insert(userId, op);
+        return op;
+    }
+    QTimer::singleShot(0, this, [this, op, userId] { deliverUserClients(op, userId); });
     return op;
+}
+
+void MockMatrixClient::releaseUserClientsForTest(const QString &userId)
+{
+    if (!mockHeldUserClients.removeOne(userId))
+        return;
+    const quint64 op = mockHeldUserClientOps.take(userId);
+    QTimer::singleShot(0, this, [this, op, userId] { deliverUserClients(op, userId); });
+}
+
+void MockMatrixClient::deliverUserClients(quint64 op, const QString &userId)
+{
+    QVariantMap result = mockUserClients.value(userId);
+    QVariantList devices = result.value(QStringLiteral("devices")).toList();
+    if (!mockUserClients.contains(userId)
+        && userId == QLatin1String("@friend:mock.local")) {
+        devices.append(QVariantMap{{QStringLiteral("deviceId"), QStringLiteral("MOCKDEV1")},
+                                   {QStringLiteral("name"), QStringLiteral("Element Web: Firefox on Linux")}});
+        devices.append(QVariantMap{{QStringLiteral("deviceId"), QStringLiteral("MOCKDEV2")},
+                                   {QStringLiteral("name"), QString()}});
+    }
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("userId"), userId);
+    result.insert(QStringLiteral("devices"), devices);
+    Q_EMIT userClientsListed(op, result);
 }
 
 bool MockMatrixClient::clearSearchIndex()

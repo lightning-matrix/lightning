@@ -402,6 +402,7 @@ private:
     QString m_adoptedUserForTest;
     void seedMockData();
     void seedScreenshotDemoData();
+    void deliverUserClients(quint64 op, const QString &userId);
     bool m_screenshotDemoMode = false;
     bool m_threadRepliesInLive = false;
     bool m_unthreadedReadReceipts = false;
@@ -600,7 +601,16 @@ public:
     quint64 requestHomeserverInfo() override;
     quint64 requestAccountDataListing(const QString &roomId) override;
     quint64 requestUserClients(const QString &userId) override;
+    void setUserClientsResultForTest(const QString &userId,
+                                     const QVariantMap &result)
+    { mockUserClients.insert(userId, result); }
+    void holdUserClientsForTest(const QString &userId)
+    { if (!mockHeldUserClients.contains(userId)) mockHeldUserClients.append(userId); }
+    void releaseUserClientsForTest(const QString &userId);
     QStringList userClientRequests;
+    QHash<QString, QVariantMap> mockUserClients;
+    QStringList mockHeldUserClients;
+    QHash<QString, quint64> mockHeldUserClientOps;
     int eventCacheClears = 0;
     int homeserverInfoRequests = 0;
     QStringList accountDataRequests;
