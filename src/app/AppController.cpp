@@ -8862,6 +8862,7 @@ void AppController::startLiveAccounts()
 {
     namespace la = lightning::accounts;
     noteLiveAccountsStep(QStringLiteral("labs:on"), QString());
+    m_liveAccountsMemoryPressure = false;
     SecretStore *const guiSecretStore = m_settings->secretStore();
     m_accountActivity = std::make_unique<AccountActivityModel>(this);
     m_unifiedInbox = new UnifiedInboxModel(m_accountActivity.get());
@@ -8912,6 +8913,13 @@ void AppController::startLiveAccounts()
 
     connect(pool, &la::SessionPool::liveHostCountChanged, this,
             [this](int) { refreshLiveAccountCount(); });
+    connect(pool, &la::SessionPool::admissionPressureChanged, this,
+            [this](bool pressure) {
+        if (m_liveAccountsMemoryPressure == pressure)
+            return;
+        m_liveAccountsMemoryPressure = pressure;
+        Q_EMIT liveAccountsMemoryPressureChanged();
+    });
     connect(pool, &la::SessionPool::hostSignInExpired, this,
             &AppController::onHostSignInExpired);
     connect(pool, &la::SessionPool::hostNeedsAttention, this,
@@ -9004,6 +9012,10 @@ void AppController::stopLiveAccounts()
         app->m_liveAccountsForeground.clear();
         app->m_liveAccountsStopping = false;
         app->m_liveAccountCount = 0;
+        if (app->m_liveAccountsMemoryPressure) {
+            app->m_liveAccountsMemoryPressure = false;
+            Q_EMIT app->liveAccountsMemoryPressureChanged();
+        }
         app->noteLiveAccountsStep(QStringLiteral("labs:off-done"), QString());
         Q_EMIT app->liveAccountsActiveChanged();
         Q_EMIT app->liveAccountCountChanged();

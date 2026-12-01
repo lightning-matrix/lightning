@@ -30,6 +30,8 @@ using lightning::accounts::BackgroundSessionHost;
 using lightning::accounts::CatchUpTracker;
 using lightning::accounts::HostSignInRetirements;
 using lightning::accounts::KeyringWorker;
+using lightning::accounts::MemorySample;
+using lightning::accounts::MemoryState;
 using lightning::accounts::SessionTokenPair;
 namespace custody = lightning::accounts::custody;
 using lightning::accounts::SessionPool;
@@ -83,6 +85,13 @@ private Q_SLOTS:
     void theLagProbeGatesAndDetectsAResume();
     void catchUpCompletesOnRunningAfterSyncWithALowRateOrAfterSixtySeconds();
     void fdHeadroomComesFromConfiguredMaxima();
+    void memoryAdmissionAppliesBothLimitsAtTheBoundary();
+    void memoryPressureNeedsTwoRecoverySamplesAndAnUnknownSampleDoesNotClearIt();
+    void memoryPressureNeverStopsARunningHost();
+    void memoryPressureBlocksANewStartBeforeTheKeyringRead();
+    void memoryPressureDuringTheKeyringReadLeavesNoStoreClaim();
+    void aForegroundReleaseStillWorksUnderMemoryPressure();
+    void clearingMemoryPressureAdmitsEachPendingHostOnce();
     void homeserverRulesPauseAndReset();
     void nothingRunsBeforeStartAndStartEnablesLabsOnce();
     void twoHundredAccountsThirtyPinsFourRunAndNothingElseIsRead();
@@ -387,6 +396,252 @@ void SessionPoolTest::fdHeadroomComesFromConfiguredMaxima()
     QVERIFY(scheduler.underCap(3, true));
     QVERIFY(!scheduler.underCap(4, true));
     QVERIFY(scheduler.underCap(4, false));
+}
+
+void SessionPoolTest::memoryAdmissionAppliesBothLimitsAtTheBoundary()
+{
+    constexpr qint64 mib = 1024 * 1024;
+    struct Row {
+        qint64 totalMiB;
+        qint64 rssMiB;
+        qint64 availableMiB;
+        MemoryState expected;
+    };
+    const Row rows[] = {
+        {4096, 1000, 500, MemoryState::Clear},
+        {4096, 1536, 500, MemoryState::Clear},
+        {4096, 1537, 500, MemoryState::Pressure},
+        {8000, 2000, 1000, MemoryState::Clear},
+        {8000, 2001, 1000, MemoryState::Pressure},
+        {16000, 100, 1601, MemoryState::Clear},
+        {16000, 100, 1600, MemoryState::Clear},
+        {16000, 100, 1599, MemoryState::Pressure},
+    };
+    for (const Row &row : rows) {
+        SessionScheduler scheduler([] { return qint64(0); }, [] { return 0.5; });
+        const MemorySample sample{row.rssMiB * mib, row.totalMiB * mib,
+                                  row.availableMiB * mib, true};
+        scheduler.setMemorySampler([sample] { return sample; });
+        QCOMPARE(scheduler.refreshMemoryState(), row.expected);
+        QCOMPARE(scheduler.memoryState(), row.expected);
+    }
+
+    SessionScheduler invalid([] { return qint64(0); }, [] { return 0.5; });
+    invalid.setMemorySampler([] { return MemorySample{}; });
+    QCOMPARE(invalid.refreshMemoryState(), MemoryState::Unknown);
+    QVERIFY(!invalid.memoryPressure());
+    QVERIFY(!invalid.memoryGuardWouldPause());
+}
+
+void SessionPoolTest::memoryPressureNeedsTwoRecoverySamplesAndAnUnknownSampleDoesNotClearIt()
+{
+    constexpr qint64 mib = 1024 * 1024;
+    qint64 nowMs = 0;
+    SessionScheduler scheduler([&nowMs] { return nowMs; }, [] { return 0.5; });
+    MemorySample sample{2000 * mib, 4096 * mib, 3000 * mib, true};
+    scheduler.setMemorySampler([&sample] { return sample; });
+
+    QCOMPARE(scheduler.refreshMemoryState(), MemoryState::Pressure);
+    QVERIFY(scheduler.memoryGuardWouldPause());
+
+    sample = MemorySample{};
+    QCOMPARE(scheduler.refreshMemoryState(), MemoryState::Unknown);
+    QVERIFY(scheduler.memoryPressure());
+    QVERIFY(scheduler.memoryGuardWouldPause());
+
+    sample = MemorySample{1300 * mib, 4096 * mib, 1000 * mib, true};
+    nowMs += 1000;
+    QCOMPARE(scheduler.refreshMemoryState(), MemoryState::Pressure);
+    nowMs += 1000;
+    QCOMPARE(scheduler.refreshMemoryState(), MemoryState::Clear);
+    QVERIFY(!scheduler.memoryGuardWouldPause());
+
+    sample = MemorySample{1500 * mib, 4096 * mib, 500 * mib, true};
+    QCOMPARE(scheduler.refreshMemoryState(), MemoryState::Clear);
+
+    sample = MemorySample{2000 * mib, 4096 * mib, 500 * mib, true};
+    QCOMPARE(scheduler.refreshMemoryState(), MemoryState::Pressure);
+    sample = MemorySample{1300 * mib, 4096 * mib, 500 * mib, true};
+    QCOMPARE(scheduler.refreshMemoryState(), MemoryState::Pressure);
+    sample = MemorySample{1400 * mib, 4096 * mib, 500 * mib, true};
+    QCOMPARE(scheduler.refreshMemoryState(), MemoryState::Pressure);
+    sample = MemorySample{1300 * mib, 4096 * mib, 500 * mib, true};
+    QCOMPARE(scheduler.refreshMemoryState(), MemoryState::Pressure);
+    QCOMPARE(scheduler.refreshMemoryState(), MemoryState::Clear);
+
+    SessionScheduler exact([] { return qint64(0); }, [] { return 0.5; });
+    MemorySample boundary{3000 * mib, 8000 * mib, 1000 * mib, true};
+    exact.setMemorySampler([&boundary] { return boundary; });
+    QCOMPARE(exact.refreshMemoryState(), MemoryState::Pressure);
+    boundary = MemorySample{1800 * mib, 8000 * mib, 960 * mib, true};
+    QCOMPARE(exact.refreshMemoryState(), MemoryState::Pressure);
+    QCOMPARE(exact.refreshMemoryState(), MemoryState::Pressure);
+    boundary = MemorySample{1799 * mib, 8000 * mib, 961 * mib, true};
+    QCOMPARE(exact.refreshMemoryState(), MemoryState::Pressure);
+    QCOMPARE(exact.refreshMemoryState(), MemoryState::Clear);
+}
+
+void SessionPoolTest::memoryPressureNeverStopsARunningHost()
+{
+    const QString a = uidOf(1);
+    saveAccount(a);
+    m_settings->setKeepRunningFor(a, true);
+    auto pool = makePool();
+    startPool(*pool);
+    pool->noteForegroundInitialSyncDone();
+    pool->admitNowForTest();
+    bringToRunning(*pool, a);
+    QCOMPARE(pool->liveState(a), AccountActivityModel::Running);
+    QCOMPARE(pool->liveHostCount(), 1);
+
+    constexpr qint64 mib = 1024 * 1024;
+    const MemorySample pressure{4096 * mib, 4096 * mib, 100 * mib, true};
+    pool->schedulerForTest()->setMemorySampler([pressure] { return pressure; });
+    QVERIFY(pool->schedulerForTest()->memoryGuardWouldPause());
+    pool->admitNowForTest();
+    QCoreApplication::processEvents();
+
+    QCOMPARE(m_fake->calls(QStringLiteral("stopSync")), 0);
+    QCOMPARE(pool->retirementForTest()->activeJobs(), 0);
+    QCOMPARE(pool->liveState(a), AccountActivityModel::Running);
+    QCOMPARE(pool->liveHostCount(), 1);
+    pool->shutdownAsync([] {});
+}
+
+void SessionPoolTest::memoryPressureBlocksANewStartBeforeTheKeyringRead()
+{
+    constexpr qint64 mib = 1024 * 1024;
+    const QString a = uidOf(1);
+    saveAccount(a);
+    m_settings->setKeepRunningFor(a, true);
+    auto pool = makePool();
+    const MemorySample pressure{4096 * mib, 4096 * mib, 100 * mib, true};
+    pool->schedulerForTest()->setMemorySampler([pressure] { return pressure; });
+    startPool(*pool);
+    QSignalSpy pressureSpy(pool.get(), &SessionPool::admissionPressureChanged);
+    pool->noteForegroundInitialSyncDone();
+    pool->admitNowForTest();
+    QCoreApplication::processEvents();
+
+    QVERIFY(pool->admissionPressure());
+    QTRY_COMPARE_WITH_TIMEOUT(pressureSpy.count(), 1, 3000);
+    QTest::qWait(200);
+    QCOMPARE(m_fake->calls(QStringLiteral("createBackground")), 0);
+    QCOMPARE(m_store.readsForKey(a, QStringLiteral("accessToken")), 0);
+    QVERIFY(!pool->holdsStore(a));
+    QVERIFY(m_registry->records().isEmpty());
+    pool->shutdownAsync([] {});
+}
+
+void SessionPoolTest::memoryPressureDuringTheKeyringReadLeavesNoStoreClaim()
+{
+    constexpr qint64 mib = 1024 * 1024;
+    const QString accessKey = QStringLiteral("accessToken");
+    const QString a = uidOf(1);
+    saveAccount(a);
+    m_settings->setKeepRunningFor(a, true);
+    auto pool = makePool();
+    MemorySample sample{100 * mib, 4096 * mib, 3000 * mib, true};
+    pool->schedulerForTest()->setMemorySampler([&sample] { return sample; });
+    startPool(*pool);
+    pool->noteForegroundInitialSyncDone();
+    m_store.setReadLatencyMs(300);
+    pool->admitNowForTest();
+    sample = MemorySample{4096 * mib, 4096 * mib, 100 * mib, true};
+    QTRY_COMPARE_WITH_TIMEOUT(m_store.readsForKey(a, accessKey), 1, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(pool->liveState(a), AccountActivityModel::NotLive, 3000);
+    QVERIFY(pool->admissionPressure());
+    QCOMPARE(m_fake->calls(QStringLiteral("createBackground")), 0);
+    QVERIFY(!pool->holdsStore(a));
+    QVERIFY(m_registry->records().isEmpty());
+
+    m_now += 1100;
+    sample = MemorySample{100 * mib, 4096 * mib, 3000 * mib, true};
+    pool->sampleMemoryForTest();
+    QVERIFY(pool->admissionPressure());
+    pool->sampleMemoryForTest();
+    QVERIFY(!pool->admissionPressure());
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->calls(QStringLiteral("createBackground")), 1, 3000);
+    QVERIFY(pool->holdsStore(a));
+    QTRY_COMPARE_WITH_TIMEOUT(m_store.readsForKey(a, accessKey), 2, 3000);
+    pool->shutdownAsync([] {});
+}
+
+void SessionPoolTest::aForegroundReleaseStillWorksUnderMemoryPressure()
+{
+    constexpr qint64 mib = 1024 * 1024;
+    const QString a = uidOf(1);
+    saveAccount(a);
+    m_settings->setKeepRunningFor(a, true);
+    auto pool = makePool();
+    startPool(*pool);
+    pool->noteForegroundInitialSyncDone();
+    pool->admitNowForTest();
+    bringToRunning(*pool, a);
+    const MemorySample pressure{4096 * mib, 4096 * mib, 100 * mib, true};
+    pool->schedulerForTest()->setMemorySampler([pressure] { return pressure; });
+    pool->admitNowForTest();
+    QVERIFY(pool->admissionPressure());
+
+    SessionPool::ReleaseResult result = SessionPool::ReleaseResult::Cancelled;
+    bool answered = false;
+    pool->releaseForForeground(a, [&](SessionPool::ReleaseResult r) {
+        result = r;
+        answered = true;
+    });
+    QTRY_VERIFY_WITH_TIMEOUT(answered, 10000);
+    QCOMPARE(result, SessionPool::ReleaseResult::Free);
+    QVERIFY(!pool->holdsStore(a));
+    QVERIFY(pool->admissionPressure());
+    pool->shutdownAsync([] {});
+}
+
+void SessionPoolTest::clearingMemoryPressureAdmitsEachPendingHostOnce()
+{
+    constexpr qint64 mib = 1024 * 1024;
+    const QString accessKey = QStringLiteral("accessToken");
+    const QString a = uidOf(1, QStringLiteral("one.example"));
+    const QString b = uidOf(2, QStringLiteral("two.example"));
+    saveAccount(a);
+    saveAccount(b);
+    m_settings->setKeepRunningFor(a, true);
+    m_settings->setKeepRunningFor(b, true);
+    auto pool = makePool();
+    MemorySample sample{4096 * mib, 4096 * mib, 100 * mib, true};
+    pool->schedulerForTest()->setMemorySampler([&sample] { return sample; });
+    startPool(*pool);
+    pool->noteForegroundInitialSyncDone();
+    pool->admitNowForTest();
+    QCoreApplication::processEvents();
+    QVERIFY(pool->admissionPressure());
+    QTest::qWait(200);
+    QCOMPARE(m_fake->calls(QStringLiteral("createBackground")), 0);
+    QCOMPARE(m_store.readsForKey(a, accessKey), 0);
+    QCOMPARE(m_store.readsForKey(b, accessKey), 0);
+
+    sample = MemorySample{100 * mib, 4096 * mib, 3000 * mib, true};
+    pool->sampleMemoryForTest();
+    QVERIFY(pool->admissionPressure());
+    pool->sampleMemoryForTest();
+    QVERIFY(!pool->admissionPressure());
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->calls(QStringLiteral("createBackground")), 1, 3000);
+    const QString first = handleFor(a) ? a : b;
+    const QString second = first == a ? b : a;
+    QTRY_COMPARE_WITH_TIMEOUT(m_store.readsForKey(first, accessKey), 1, 3000);
+    for (int i = 0; i < 5; ++i) {
+        pool->admitNowForTest();
+        QCoreApplication::processEvents();
+    }
+    QCOMPARE(m_fake->calls(QStringLiteral("createBackground")), 1);
+    QCOMPARE(m_store.readsForKey(first, accessKey), 1);
+    QCOMPARE(m_store.readsForKey(second, accessKey), 0);
+
+    bringToRunning(*pool, first);
+    pool->admitNowForTest();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->calls(QStringLiteral("createBackground")), 2, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(m_store.readsForKey(second, accessKey), 1, 3000);
+    QCOMPARE(m_store.readsForKey(first, accessKey), 1);
+    pool->shutdownAsync([] {});
 }
 
 void SessionPoolTest::homeserverRulesPauseAndReset()

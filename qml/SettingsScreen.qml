@@ -11066,6 +11066,21 @@ Item {
                             }
                         }
                         LabsConcurrentAccountsCard {}
+                        Label {
+                            objectName: "labsMemoryAdmissionReason"
+                            visible: typeof app !== "undefined" && app
+                                     && app.liveAccountsMemoryPressure === true
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            lineHeight: AppTheme.lineHeightBody
+                            lineHeightMode: Text.ProportionalHeight
+                            textFormat: Text.PlainText
+                            color: AppTheme.stormTextMuted
+                            font.pixelSize: AppTheme.settingsHintSize
+                            text: qsTr("New background accounts wait while memory is tight. Accounts already running keep working.")
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: text
+                        }
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
