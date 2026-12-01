@@ -7303,28 +7303,21 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             event.value(QStringLiteral("flow_id")).toString());
         return;
     }
-    if (type == QLatin1String("verification_cancelled")) {
-        const int weStarted = event.contains(QStringLiteral("we_started"))
-            ? (event.value(QStringLiteral("we_started")).toBool() ? 1 : 0)
-            : -1;
-        Q_EMIT verificationCancelled(
-            event.value(QStringLiteral("flow_id")).toString(),
-            event.value(QStringLiteral("category")).toString(),
-            static_cast<quint64>(
-                event.value(QStringLiteral("attempt")).toDouble(0)),
-            weStarted);
-        return;
-    }
-    if (type == QLatin1String("verification_failed")) {
-        const int weStarted = event.contains(QStringLiteral("we_started"))
-            ? (event.value(QStringLiteral("we_started")).toBool() ? 1 : 0)
-            : -1;
-        Q_EMIT verificationFailed(
-            event.value(QStringLiteral("flow_id")).toString(),
-            event.value(QStringLiteral("category")).toString(),
-            static_cast<quint64>(
-                event.value(QStringLiteral("attempt")).toDouble(0)),
-            weStarted);
+    if (type == QLatin1String("verification_cancelled")
+        || type == QLatin1String("verification_failed")) {
+        const QJsonValue direction = event.value(QStringLiteral("we_started"));
+        if (!direction.isBool())
+            return;
+        const int weStarted = direction.toBool() ? 1 : 0;
+        const qint64 attempt = event.value(QStringLiteral("attempt")).toInteger(0);
+        if (attempt < 0)
+            return;
+        const QString flowId = event.value(QStringLiteral("flow_id")).toString();
+        const QString category = event.value(QStringLiteral("category")).toString();
+        if (type == QLatin1String("verification_cancelled"))
+            Q_EMIT verificationCancelled(flowId, category, quint64(attempt), weStarted);
+        else
+            Q_EMIT verificationFailed(flowId, category, quint64(attempt), weStarted);
         return;
     }
     if (type == QLatin1String("verification_ready")) {

@@ -4515,7 +4515,7 @@ bool AppController::verificationEventIsCurrent(const QString &flowId,
         return false;
     if (flowId.isEmpty()) {
         // A pre-flow failure belongs to the outgoing start that is active now.
-        if (weStarted == 0 || m_verificationStartAttempt == 0)
+        if (weStarted != 1 || m_verificationStartAttempt == 0)
             return false;
         return attempt != 0 && attempt == m_verificationStartAttempt;
     }
@@ -6274,7 +6274,7 @@ void AppController::startOwnVerification()
             "Verification is only available on the Rust backend."));
         return;
     }
-    if (!m_verificationFlowId.isEmpty()
+    if (verificationActive()
         && m_verificationState != QLatin1String("done")
         && m_verificationState != QLatin1String("cancelled")
         && !m_verificationState.startsWith(QLatin1String("failed"))) {
@@ -6284,7 +6284,8 @@ void AppController::startOwnVerification()
     m_verificationFlowId.clear();
     m_verificationAccountId = m_client->currentUserId();
     m_verificationDirection = QStringLiteral("outgoing");
-    m_verificationStartAttempt = ++m_verificationStartSerial;
+    const quint64 attempt = ++m_verificationStartSerial;
+    m_verificationStartAttempt = attempt;
     m_verificationCancelReason.clear();
     m_verificationFailureCategory.clear();
     m_verificationEmojis.clear();
@@ -6292,8 +6293,10 @@ void AppController::startOwnVerification()
     clearVerificationQr();
     m_verificationState = QStringLiteral("starting");
     Q_EMIT verificationStateChanged();
+    if (m_verificationStartAttempt != attempt)
+        return;
     if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
-        rust->startOwnVerification(m_verificationStartAttempt);
+        rust->startOwnVerification(attempt);
 #endif
 }
 
