@@ -7956,13 +7956,15 @@ mod member_freshness_tests {
         let mut rows = Vec::new();
         loop {
             let mut done = false;
-            let mut progress = crate::lock_invite_outcomes(&bridge.invite_outcomes);
-            while let Some(raw) = progress.pop_front() {
-                let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else { continue };
-                if value["op_id"] == json!(op_id)
-                    && value["type"] == "room_invite_result"
-                {
-                    rows.push(value);
+            {
+                let mut progress = crate::lock_invite_outcomes(&bridge.invite_outcomes);
+                while let Some(raw) = progress.pop_front() {
+                    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else { continue };
+                    if value["op_id"] == json!(op_id)
+                        && value["type"] == "room_invite_result"
+                    {
+                        rows.push(value);
+                    }
                 }
             }
             for raw in bridge.command_events.lock().unwrap().iter() {
