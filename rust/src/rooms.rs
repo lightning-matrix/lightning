@@ -845,11 +845,11 @@ pub(crate) fn fetch_url_preview(
     if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
         return Err("unsupported or credentialed URL".to_owned());
     }
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let routed = crate::route::routed(&bridge.store_path);
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let mut result = match server_preview(&sdk, &parsed).await {
             Some(fields) => Ok(fields),
             None if routed => Err(PreviewFailure {
@@ -876,10 +876,10 @@ pub(crate) fn fetch_url_preview(
                     "ok": true,
                 });
                 out["fields"] = fields;
-                enqueue(&events, out);
+                enqueue_terminal_routed(&terminal, None, None, out);
             }
             Err(failure) => {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "url_preview_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -890,7 +890,11 @@ pub(crate) fn fetch_url_preview(
                 }));
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "url_preview", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -6107,22 +6111,24 @@ pub(crate) fn media_fetch(
     let results = Arc::clone(&bridge.media_results);
     let lifecycle = timelines.lifecycle();
     let cap = media_size_cap(timeout_class);
+    let admit_failure = |category: &str| -> Result<(), String> {
+        let guard = crate::admit_correlated_read(
+            bridge, opoutcome::Family::Media, op_id)?;
+        emit_media_failed(
+            &terminal, &results, op_id, lifecycle, &key, kind, category,
+        );
+        crate::release_admitted_read(bridge, guard);
+        Ok(())
+    };
     if crate::imagesend::svg_thumbnail_unavailable(
         kind, has_embedded_thumbnail, mimetype.as_deref(),
     ) {
-        emit_media_failed(
-            &terminal, &results, op_id, lifecycle, &key, kind, "rejected",
-        );
-        return Ok(());
+        return admit_failure("rejected");
     }
     if kind == 0 {
         if let Some(declared) = declared_size {
             if declared > cap {
-                emit_media_failed(
-                    &terminal, &results, op_id, lifecycle, &key, kind,
-                    "too_large",
-                );
-                return Ok(());
+                return admit_failure("too_large");
             }
         }
     }
@@ -6156,17 +6162,14 @@ pub(crate) fn media_fetch(
     if kind == 2 && !has_embedded_thumbnail
         && matches!(&source, MediaSource::Encrypted(_))
     {
-        emit_media_failed(
-            &terminal, &results, op_id, lifecycle, &key, kind, "unavailable",
-        );
-        return Ok(());
+        return admit_failure("unavailable");
     }
     let aborts = Arc::clone(&bridge.media_fetch_aborts);
     let health_identity = match &source {
         MediaSource::Plain(uri) => crate::mediahealth::identify(uri),
         MediaSource::Encrypted(file) => crate::mediahealth::identify(&file.url),
     };
-    bridge.spawn_media_fetch(op_id, async move {
+    let action = async move {
         let format = if kind == 2 && !has_embedded_thumbnail {
             MediaFormat::Thumbnail(MediaThumbnailSettings::with_method(
                 Method::Scale,
@@ -6278,7 +6281,11 @@ pub(crate) fn media_fetch(
                 );
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_media_fetch(
+        "media_fetch", opoutcome::Family::Media, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -6302,7 +6309,7 @@ pub(crate) fn media_fetch_mxc(
     let size_cap = mxc_fetch_cap(width, height);
     let use_cache = crate::mediastore::active(&bridge.store_path).persists();
     let health_identity = crate::mediahealth::identify(&uri);
-    bridge.spawn_media_fetch(op_id, async move {
+    let action = async move {
         let format = if width == 0 || height == 0 {
             MediaFormat::File
         } else {
@@ -6377,7 +6384,11 @@ pub(crate) fn media_fetch_mxc(
                 );
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_media_fetch(
+        "media_fetch_mxc", opoutcome::Family::Media, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 

@@ -430,8 +430,11 @@ pub(crate) fn report_compaction(
 pub(crate) fn clear_event_cache(bridge: &RustClient, op_id: u64) -> Result<(), String> {
     let client = require_client(bridge)?;
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
+    let timelines = Arc::clone(&bridge.timelines);
     let store_path = bridge.store_path.clone();
-    bridge.spawn_room_action(async move {
+    let lifecycle = timelines.lifecycle();
+    let action = async move {
         let before = {
             let path = store_path.clone();
             tokio::task::spawn_blocking(move || event_cache_disk_bytes(&path))
@@ -439,14 +442,24 @@ pub(crate) fn clear_event_cache(bridge: &RustClient, op_id: u64) -> Result<(), S
                 .unwrap_or(0)
         };
         let ok = client.event_cache().clear_all_rooms().await.is_ok();
-        enqueue(&events, json!({ "type": "event_cache_cleared", "op_id": op_id, "ok": ok }));
+        if !timelines.lifecycle_current(lifecycle) {
+            return;
+        }
+        crate::enqueue_terminal_routed(&terminal, None, None, json!({
+            "type": "event_cache_cleared", "op_id": op_id,
+            "lifecycle": lifecycle, "ok": ok,
+        }));
         // Only a cleared cache is compacted: after a failed clear the file
         // holds live data and a rewrite buys nothing.
         if ok {
             let result = compact_event_cache(&client, &store_path, before).await;
             report_compaction(&events, op_id, "event_cache", result);
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "event_cache_clear", crate::opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
