@@ -28,6 +28,21 @@ class E2eeBridgeTest : public QObject
         };
     }
 
+    static QJsonObject deviceWithFacts(const QString &id, bool current,
+                                       bool verified, bool crossSigned,
+                                       bool trusted,
+                                       const QString &verificationState,
+                                       const QString &crossSigningState,
+                                       const QString &policyInclusionState)
+    {
+        QJsonObject d = device(id, current, verified, crossSigned, trusted);
+        d.insert(QStringLiteral("verification_state"), verificationState);
+        d.insert(QStringLiteral("cross_signing_state"), crossSigningState);
+        d.insert(QStringLiteral("policy_inclusion_state"),
+                 policyInclusionState);
+        return d;
+    }
+
 private Q_SLOTS:
     void theSessionsTrustFlagSurvivesTheBridge()
     {
@@ -57,6 +72,81 @@ private Q_SLOTS:
         QCOMPARE(trusted.value(QStringLiteral("CURRENT")), false);
         QCOMPARE(trusted.value(QStringLiteral("SASONLY")), true);
         QCOMPARE(trusted.value(QStringLiteral("SIGNEDONLY")), false);
+    }
+
+    void theSessionsRowsKeepSeparateVerificationAndPolicyFacts()
+    {
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy lists(&client, &RustSdkMatrixClient::deviceListUpdated);
+        client.handleRustEventForTest(QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("device_list") },
+            { QStringLiteral("ok"), true },
+            { QStringLiteral("devices"), QJsonArray{
+                deviceWithFacts(QStringLiteral("CURRENT"), true, true, false,
+                                false, QStringLiteral("unverified"),
+                                QStringLiteral("not_cross_signed"),
+                                QStringLiteral("excluded")),
+                deviceWithFacts(QStringLiteral("SASONLY"), false, true, false,
+                                true, QStringLiteral("verified"),
+                                QStringLiteral("not_cross_signed"),
+                                QStringLiteral("excluded")),
+                deviceWithFacts(QStringLiteral("SASONLYRELAXED"), false, true,
+                                false, true, QStringLiteral("verified"),
+                                QStringLiteral("not_cross_signed"),
+                                QStringLiteral("not_required")),
+                deviceWithFacts(QStringLiteral("SIGNEDONLY"), false, false,
+                                true, false, QStringLiteral("unverified"),
+                                QStringLiteral("cross_signed"),
+                                QStringLiteral("excluded")),
+                deviceWithFacts(QStringLiteral("NOIDENTITY"), false, false,
+                                false, false, QStringLiteral("unknown"),
+                                QStringLiteral("unknown"),
+                                QStringLiteral("unknown")),
+            } },
+        });
+        QCOMPARE(lists.count(), 1);
+        const QVariantList devices = lists.first().at(1).toList();
+        QCOMPARE(devices.size(), 5);
+        QHash<QString, QVariantMap> rows;
+        for (const QVariant &v : devices) {
+            const QVariantMap d = v.toMap();
+            rows.insert(d.value(QStringLiteral("deviceId")).toString(), d);
+        }
+        const auto fact = [&rows](const char *id, const char *key) {
+            return rows.value(QString::fromLatin1(id))
+                .value(QString::fromLatin1(key)).toString();
+        };
+        QCOMPARE(fact("CURRENT", "verificationState"),
+                 QStringLiteral("unverified"));
+        QCOMPARE(fact("CURRENT", "crossSigningState"),
+                 QStringLiteral("not_cross_signed"));
+        QCOMPARE(fact("CURRENT", "policyInclusionState"),
+                 QStringLiteral("excluded"));
+        QCOMPARE(fact("SASONLY", "verificationState"),
+                 QStringLiteral("verified"));
+        QCOMPARE(fact("SASONLY", "crossSigningState"),
+                 QStringLiteral("not_cross_signed"));
+        QCOMPARE(fact("SASONLY", "policyInclusionState"),
+                 QStringLiteral("excluded"));
+        QCOMPARE(fact("SASONLYRELAXED", "verificationState"),
+                 QStringLiteral("verified"));
+        QCOMPARE(fact("SASONLYRELAXED", "crossSigningState"),
+                 QStringLiteral("not_cross_signed"));
+        QCOMPARE(fact("SASONLYRELAXED", "policyInclusionState"),
+                 QStringLiteral("not_required"));
+        QCOMPARE(fact("SIGNEDONLY", "verificationState"),
+                 QStringLiteral("unverified"));
+        QCOMPARE(fact("SIGNEDONLY", "crossSigningState"),
+                 QStringLiteral("cross_signed"));
+        QCOMPARE(fact("SIGNEDONLY", "policyInclusionState"),
+                 QStringLiteral("excluded"));
+        QCOMPARE(fact("NOIDENTITY", "verificationState"),
+                 QStringLiteral("unknown"));
+        QCOMPARE(fact("NOIDENTITY", "crossSigningState"),
+                 QStringLiteral("unknown"));
+        QCOMPARE(fact("NOIDENTITY", "policyInclusionState"),
+                 QStringLiteral("unknown"));
     }
 
     void aWrongRecoveryKeyIsReportedInOurWordsNotTheSdks()

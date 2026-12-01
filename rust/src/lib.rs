@@ -5804,6 +5804,7 @@ pub unsafe extern "C" fn mx_rust_list_devices(ptr: *mut c_void) -> *mut c_char {
         };
         let events = Arc::clone(&bridge.events);
         let lifecycle = bridge.timelines.lifecycle();
+        let trust = bridge.trust;
         bridge.spawn_room_action(async move {
             let own_device_id =
                 client.device_id().map(|d| d.to_string()).unwrap_or_default();
@@ -5826,6 +5827,7 @@ pub unsafe extern "C" fn mx_rust_list_devices(ptr: *mut c_void) -> *mut c_char {
                 let device_id = device.device_id.to_string();
                 let mut verified = false;
                 let mut cross_signed = false;
+                let mut cross_signing_trusted = false;
                 let mut has_crypto_identity = false;
                 if let Some(uid) = &user_id {
                     if let Ok(Some(crypto_device)) = client
@@ -5836,9 +5838,19 @@ pub unsafe extern "C" fn mx_rust_list_devices(ptr: *mut c_void) -> *mut c_char {
                         has_crypto_identity = true;
                         verified = crypto_device.is_verified();
                         cross_signed = crypto_device.is_cross_signed_by_owner();
+                        cross_signing_trusted =
+                            crypto_device.is_verified_with_cross_signing();
                     }
                 }
                 let is_current = device.device_id == own_device_id;
+                let facts = recovery::session_row_facts(
+                    is_current,
+                    has_crypto_identity,
+                    verified,
+                    cross_signed,
+                    cross_signing_trusted,
+                    trust.strict(),
+                );
                 devices.push(json!({
                     "device_id": device_id,
                     "display_name": device.display_name.unwrap_or_default(),
@@ -5854,6 +5866,9 @@ pub unsafe extern "C" fn mx_rust_list_devices(ptr: *mut c_void) -> *mut c_char {
                     "trusted": recovery::session_row_trusted(
                         is_current, verified, cross_signed,
                     ),
+                    "verification_state": facts.verification,
+                    "cross_signing_state": facts.cross_signing,
+                    "policy_inclusion_state": facts.policy_inclusion,
                 }));
             }
             enqueue(&events, json!({
@@ -22701,6 +22716,20 @@ mod utd_recovery_tests {
             signed.is_verified(),
             signed.is_cross_signed_by_owner(),
         ));
+        let signed_facts = super::recovery::session_row_facts(
+            false,
+            true,
+            signed.is_verified(),
+            signed.is_cross_signed_by_owner(),
+            signed.is_verified_with_cross_signing(),
+            true,
+        );
+        assert_eq!(signed_facts.verification, "unverified");
+        assert_eq!(signed_facts.cross_signing, "cross_signed");
+        assert_eq!(
+            signed_facts.policy_inclusion, "excluded",
+            "a signature under an identity this session has not verified is not strict-trust inclusion"
+        );
 
         add_own_device(&client, true).await;
         let sas_only = encryption
@@ -22714,6 +22743,20 @@ mod utd_recovery_tests {
             sas_only.is_verified(),
             sas_only.is_cross_signed_by_owner(),
         ));
+        let sas_facts = super::recovery::session_row_facts(
+            false,
+            true,
+            sas_only.is_verified(),
+            sas_only.is_cross_signed_by_owner(),
+            sas_only.is_verified_with_cross_signing(),
+            true,
+        );
+        assert_eq!(sas_facts.verification, "verified");
+        assert_eq!(sas_facts.cross_signing, "not_cross_signed");
+        assert_eq!(
+            sas_facts.policy_inclusion, "excluded",
+            "SAS-only verification must not imply strict cross-signing inclusion"
+        );
     }
 
     #[test]

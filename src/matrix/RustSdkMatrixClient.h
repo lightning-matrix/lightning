@@ -872,8 +872,10 @@ Q_SIGNALS:
     void cryptoBootstrapEvent(const QString &kind, const QString &state,
                               quint64 count, quint64 inconclusive);
     // Entries carry deviceId, displayName, lastSeenTs, lastSeenIp, isCurrent,
-    // hasCryptoIdentity, verified, crossSigned, trusted. Trust labels read
-    // `trusted` only: `isCurrent ? crossSigned : verified`, decided in Rust.
+    // hasCryptoIdentity, verified, crossSigned, trusted, plus the separate
+    // verificationState/crossSigningState/policyInclusionState facts. Trust
+    // labels read `trusted` only: `isCurrent ? crossSigned : verified`,
+    // decided in Rust.
     void deviceListUpdated(bool ok, const QVariantList &devices);
     // `deviceCrossSigned` is `is_cross_signed_by_owner()` and is what the
     // current session's trust label uses. Do not use `Device::is_verified()`

@@ -6949,6 +6949,12 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
                          obj.value(QStringLiteral("cross_signed")).toBool(false));
             entry.insert(QStringLiteral("trusted"),
                          obj.value(QStringLiteral("trusted")).toBool(false));
+            entry.insert(QStringLiteral("verificationState"),
+                         obj.value(QStringLiteral("verification_state")).toString());
+            entry.insert(QStringLiteral("crossSigningState"),
+                         obj.value(QStringLiteral("cross_signing_state")).toString());
+            entry.insert(QStringLiteral("policyInclusionState"),
+                         obj.value(QStringLiteral("policy_inclusion_state")).toString());
             devices.append(entry);
         }
         Q_EMIT deviceListUpdated(

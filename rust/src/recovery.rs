@@ -31,6 +31,54 @@ pub(crate) fn session_row_trusted(
     }
 }
 
+/// Presentation-neutral states for the separate Sessions facts. `trusted` is
+/// deliberately not derived from these; the badge keeps its own rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SessionRowFacts {
+    pub(crate) verification: &'static str,
+    pub(crate) cross_signing: &'static str,
+    pub(crate) policy_inclusion: &'static str,
+}
+
+const UNKNOWN: &str = "unknown";
+
+/// Facts a Sessions row can show honestly without conflating local trust,
+/// cross-signing, and the handle's effective strict policy.
+///
+/// `is_verified()` is a constant true for our own device, so the current
+/// session's verification fact is the SDK's cross-signing trust predicate.
+/// The non-strict AllDevices strategy does not apply the strict rule, so its
+/// inclusion fact is `not_required`; IdentityBasedStrategy includes only a
+/// cross-signing-trusted device.
+pub(crate) fn session_row_facts(
+    is_current: bool,
+    has_crypto_identity: bool,
+    verified: bool,
+    cross_signed: bool,
+    cross_signing_trusted: bool,
+    strict_policy: bool,
+) -> SessionRowFacts {
+    if !has_crypto_identity {
+        return SessionRowFacts {
+            verification: UNKNOWN,
+            cross_signing: UNKNOWN,
+            policy_inclusion: UNKNOWN,
+        };
+    }
+    let verified = if is_current { cross_signing_trusted } else { verified };
+    SessionRowFacts {
+        verification: if verified { "verified" } else { "unverified" },
+        cross_signing: if cross_signed { "cross_signed" } else { "not_cross_signed" },
+        policy_inclusion: if !strict_policy {
+            "not_required"
+        } else if cross_signing_trusted {
+            "included"
+        } else {
+            "excluded"
+        },
+    }
+}
+
 /// True only when an `enable` error is known to precede every remote change,
 /// so the interrupted-setup marker does not have to outlive it.
 pub(crate) fn setup_failed_before_change(err: &RecoveryError) -> bool {
@@ -227,6 +275,77 @@ mod tests {
             "old: a device signed by a key this session does not trust read Verified"
         );
         assert!(!session_row_trusted(false, false, false));
+    }
+
+    #[test]
+    fn session_facts_separate_verification_from_strict_policy_inclusion() {
+        // Current device: SDK local trust makes is_verified() a constant true,
+        // so only the cross-signing predicate can establish verification.
+        let current_unverified = session_row_facts(true, true, true, false, false, true);
+        assert_eq!(current_unverified.verification, "unverified");
+        assert_eq!(current_unverified.cross_signing, "not_cross_signed");
+        assert_eq!(current_unverified.policy_inclusion, "excluded");
+        assert!(!session_row_trusted(true, true, false), "the badge rule is unchanged");
+
+        // Current device signed by its owner but under an identity this
+        // session has not verified: still excluded by strict policy.
+        let current_untrusted_identity = session_row_facts(true, true, true, true, false, true);
+        assert_eq!(current_untrusted_identity.verification, "unverified");
+        assert_eq!(current_untrusted_identity.cross_signing, "cross_signed");
+        assert_eq!(current_untrusted_identity.policy_inclusion, "excluded");
+        assert!(session_row_trusted(true, true, true), "the badge rule is unchanged");
+
+        let current_trusted = session_row_facts(true, true, true, true, true, true);
+        assert_eq!(current_trusted.verification, "verified");
+        assert_eq!(current_trusted.cross_signing, "cross_signed");
+        assert_eq!(current_trusted.policy_inclusion, "included");
+
+        // Another device verified by SAS without cross-signing: verified, but
+        // not included under strict cross-signing policy.
+        let sas_only_strict = session_row_facts(false, true, true, false, false, true);
+        assert_eq!(sas_only_strict.verification, "verified");
+        assert_eq!(sas_only_strict.cross_signing, "not_cross_signed");
+        assert_eq!(sas_only_strict.policy_inclusion, "excluded");
+        assert!(session_row_trusted(false, true, false), "SAS-only stays verified");
+
+        // The same row under the captured relaxed policy: still not
+        // cross-signed, and strict eligibility is not required rather than
+        // granted.
+        let sas_only_relaxed = session_row_facts(false, true, true, false, false, false);
+        assert_eq!(sas_only_relaxed.verification, "verified");
+        assert_eq!(sas_only_relaxed.cross_signing, "not_cross_signed");
+        assert_eq!(sas_only_relaxed.policy_inclusion, "not_required");
+
+        let signed_untrusted = session_row_facts(false, true, false, true, false, true);
+        assert_eq!(signed_untrusted.verification, "unverified");
+        assert_eq!(signed_untrusted.cross_signing, "cross_signed");
+        assert_eq!(signed_untrusted.policy_inclusion, "excluded");
+        assert!(!session_row_trusted(false, false, true));
+
+        let signed_trusted = session_row_facts(false, true, true, true, true, true);
+        assert_eq!(signed_trusted.verification, "verified");
+        assert_eq!(signed_trusted.cross_signing, "cross_signed");
+        assert_eq!(signed_trusted.policy_inclusion, "included");
+
+        let other_unverified = session_row_facts(false, true, false, false, false, true);
+        assert_eq!(other_unverified.verification, "unverified");
+        assert_eq!(other_unverified.cross_signing, "not_cross_signed");
+        assert_eq!(other_unverified.policy_inclusion, "excluded");
+
+        // A cross-signing-trusted device under the relaxed policy is still
+        // not called strictly included; the rule is simply not required.
+        let trusted_relaxed = session_row_facts(false, true, true, true, true, false);
+        assert_eq!(trusted_relaxed.verification, "verified");
+        assert_eq!(trusted_relaxed.cross_signing, "cross_signed");
+        assert_eq!(trusted_relaxed.policy_inclusion, "not_required");
+
+        // No crypto identity: the SDK cannot establish any of the facts.
+        for is_current in [true, false] {
+            let missing = session_row_facts(is_current, false, false, false, false, true);
+            assert_eq!(missing.verification, "unknown");
+            assert_eq!(missing.cross_signing, "unknown");
+            assert_eq!(missing.policy_inclusion, "unknown");
+        }
     }
 
     fn decode(input: &str, key: &SecretStorageKey) -> RecoveryError {

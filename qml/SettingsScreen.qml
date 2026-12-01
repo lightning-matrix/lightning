@@ -860,6 +860,20 @@ Item {
         }
     }
 
+    function sessionFactText(fact, state) {
+        var groups = {
+            verification: { verified: qsTr("Verified"),
+                            unverified: qsTr("Not verified") },
+            crossSigning: { cross_signed: qsTr("Cross-signed"),
+                            not_cross_signed: qsTr("Not cross-signed") },
+            policy: { included: qsTr("Included"),
+                      excluded: qsTr("Not included"),
+                      not_required: qsTr("Not required") }
+        }
+        var group = groups[fact]
+        return (group && group[state]) ? group[state] : qsTr("Unknown")
+    }
+
     function backupStateText(state) {
         switch (state) {
         case "unknown": return qsTr("unknown")
@@ -10291,6 +10305,43 @@ Item {
                                                             && modelData.lastSeenIp.length > 0)
                                                             parts.push(modelData.lastSeenIp)
                                                         return parts.join(" · ")
+                                                    }
+                                                }
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: AppTheme.spacing8
+                                                    Label {
+                                                        objectName: "sessionVerification_"
+                                                                    + modelData.deviceId
+                                                        Layout.fillWidth: true
+                                                        color: AppTheme.stormTextMuted
+                                                        font.pixelSize: AppTheme.settingsHintSize
+                                                        elide: Label.ElideRight
+                                                        text: qsTr("Verification: %1")
+                                                              .arg(root.sessionFactText("verification",
+                                                                                        modelData.verificationState))
+                                                    }
+                                                    Label {
+                                                        objectName: "sessionCrossSigning_"
+                                                                    + modelData.deviceId
+                                                        Layout.fillWidth: true
+                                                        color: AppTheme.stormTextMuted
+                                                        font.pixelSize: AppTheme.settingsHintSize
+                                                        elide: Label.ElideRight
+                                                        text: qsTr("Cross-signing: %1")
+                                                              .arg(root.sessionFactText("crossSigning",
+                                                                                        modelData.crossSigningState))
+                                                    }
+                                                    Label {
+                                                        objectName: "sessionPolicyInclusion_"
+                                                                    + modelData.deviceId
+                                                        Layout.fillWidth: true
+                                                        color: AppTheme.stormTextMuted
+                                                        font.pixelSize: AppTheme.settingsHintSize
+                                                        elide: Label.ElideRight
+                                                        text: qsTr("Strict trust: %1")
+                                                              .arg(root.sessionFactText("policy",
+                                                                                        modelData.policyInclusionState))
                                                     }
                                                 }
                                             }
