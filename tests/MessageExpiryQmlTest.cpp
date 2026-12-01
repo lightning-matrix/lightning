@@ -749,10 +749,11 @@ private Q_SLOTS:
         QTRY_COMPARE(controller.messageExpiry()->pending().size(), 0);
 
         // Waiting for connection, then the dispatch itself.
-        QVERIFY(schedule(retryJob.eventId,
-                         QDateTime::currentMSecsSinceEpoch() + 10)
+        const qint64 base = QDateTime::currentMSecsSinceEpoch();
+        controller.messageExpiry()->setNowForTest(base);
+        QVERIFY(schedule(retryJob.eventId, base + 1000)
                     .value(QStringLiteral("scheduled")).toInt() == 1);
-        QTest::qWait(20);
+        controller.messageExpiry()->setNowForTest(base + 2000);
         mock->setConnectionStateForTest(MatrixClient::Disconnected);
         controller.messageExpiry()->runDueForTest();
         QTRY_COMPARE(statusOf(card, retryJob.eventId),
@@ -780,10 +781,9 @@ private Q_SLOTS:
 
         // No answer -> Outcome unknown; retry is required, and a permanent
         // refusal afterwards ends as Failed.
-        QVERIFY(schedule(unknownJob.eventId,
-                         QDateTime::currentMSecsSinceEpoch() + 10)
+        QVERIFY(schedule(unknownJob.eventId, base + 5000)
                     .value(QStringLiteral("scheduled")).toInt() == 1);
-        QTest::qWait(20);
+        controller.messageExpiry()->setNowForTest(base + 6000);
         controller.messageExpiry()->runDueForTest();
         controller.messageExpiry()->fireDispatchTimeoutForTest();
         QTRY_COMPARE(statusOf(card, unknownJob.eventId),
