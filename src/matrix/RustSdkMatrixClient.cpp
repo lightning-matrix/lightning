@@ -4837,8 +4837,10 @@ void RustSdkMatrixClient::openRoomTimeline(const QString &roomId)
     clearContextTimelineState();
     const QStringList leaving = m_timelineTrackers.keys();
     m_timelineTrackers.clear();
-    for (const QString &oldRoom : leaving)
+    for (const QString &oldRoom : leaving) {
         retireRoomTimelineMirror(oldRoom);
+        Q_EMIT roomViewClosed(oldRoom);
+    }
     m_timelineTrackers[roomId].request(roomId);
     m_pagination.insert(roomId, PaginationState{});
     qCInfo(lcRust) << "timeline open room="
@@ -4853,6 +4855,7 @@ void RustSdkMatrixClient::openRoomTimeline(const QString &roomId)
                                  : result);
         return;
     }
+    Q_EMIT roomViewOpened(roomId);
     Q_EMIT paginationStateChanged(roomId);
 }
 
@@ -4860,8 +4863,10 @@ bool RustSdkMatrixClient::openRoomView(const QString &roomId)
 {
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty())
         return false;
-    if (m_timelineTrackers.contains(roomId))
+    if (m_timelineTrackers.contains(roomId)) {
+        Q_EMIT roomViewOpened(roomId);
         return true;
+    }
     if (m_timelineTrackers.size() >= maxRoomViews())
         return false;
     m_timelineTrackers[roomId].request(roomId);
@@ -4879,6 +4884,7 @@ bool RustSdkMatrixClient::openRoomView(const QString &roomId)
                                  : result);
         return false;
     }
+    Q_EMIT roomViewOpened(roomId);
     Q_EMIT paginationStateChanged(roomId);
     return true;
 }
@@ -4912,6 +4918,7 @@ void RustSdkMatrixClient::closeRoomView(const QString &roomId)
         clearContextTimelineState();
     if (m_threadListRoom == roomId)
         closeThreadList();
+    Q_EMIT roomViewClosed(roomId);
 }
 
 QStringList RustSdkMatrixClient::openRoomViews() const
@@ -7089,6 +7096,12 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             m_ownIdentityKeyMismatchLogged = false;
         }
         Q_EMIT ownDeviceIdentityKeyChecked(established, agrees);
+        return;
+    }
+    if (type == QLatin1String("identity_warnings")) {
+        QVariantMap change = event.toVariantMap();
+        change.remove(QStringLiteral("type"));
+        Q_EMIT identityWarningsChanged(change);
         return;
     }
     if (type == QLatin1String("crypto_health")) {
@@ -13793,12 +13806,46 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             const QJsonObject d = v.toObject();
             devices.append(QVariantMap{
                 {QStringLiteral("deviceId"), d.value(QStringLiteral("device_id")).toString()},
-                {QStringLiteral("name"), d.value(QStringLiteral("name")).toString()}});
+                {QStringLiteral("name"), d.value(QStringLiteral("name")).toString()},
+                {QStringLiteral("known"), d.value(QStringLiteral("known")).toBool(false)},
+                {QStringLiteral("isCurrent"),
+                 d.value(QStringLiteral("is_current")).toBool(false)},
+                {QStringLiteral("verified"),
+                 d.value(QStringLiteral("verified")).toBool(false)},
+                {QStringLiteral("crossSigned"),
+                 d.value(QStringLiteral("cross_signed")).toBool(false)},
+                {QStringLiteral("verifiedWithCrossSigning"),
+                 d.value(QStringLiteral("verified_with_cross_signing")).toBool(false)}});
+        }
+        const QJsonObject identityJson =
+            event.value(QStringLiteral("identity")).toObject();
+        const bool identityKnown =
+            identityJson.value(QStringLiteral("known")).toBool(false);
+        QVariantMap identity{{QStringLiteral("known"), identityKnown}};
+        // A missing identity stays unknown: the trust keys exist only when
+        // the SDK actually returned one.
+        if (identityKnown) {
+            identity.insert(QStringLiteral("verified"),
+                            identityJson.value(QStringLiteral("verified")).toBool(false));
+            identity.insert(
+                QStringLiteral("previouslyVerified"),
+                identityJson.value(QStringLiteral("previously_verified")).toBool(false));
+            identity.insert(
+                QStringLiteral("verificationViolation"),
+                identityJson.value(QStringLiteral("verification_violation"))
+                    .toBool(false));
         }
         Q_EMIT userClientsListed(
             opId(), QVariantMap{
                 {QStringLiteral("ok"), event.value(QStringLiteral("ok")).toBool()},
                 {QStringLiteral("userId"), event.value(QStringLiteral("user_id")).toString()},
+                {QStringLiteral("accountUserId"),
+                 event.value(QStringLiteral("account_user_id")).toString()},
+                {QStringLiteral("isOwnUser"),
+                 event.value(QStringLiteral("is_own_user")).toBool(false)},
+                {QStringLiteral("identityQuery"),
+                 event.value(QStringLiteral("identity_query")).toString()},
+                {QStringLiteral("identity"), identity},
                 {QStringLiteral("devices"), devices}});
         return true;
     }
