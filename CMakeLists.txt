@@ -5993,6 +5993,18 @@ if(BUILD_TESTING)
         set_tests_properties(rtc-bridge-payload PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        # At-rest protection from the C++ side: a requested preference is not
+        # proof, typed keys are delivered on the handle, and the account-store
+        # inventory covers the SDK store and its siblings.
+        qt_add_executable(store-protection-test
+            tests/StoreProtectionTest.cpp
+        )
+        lightning_configure_qml_test(store-protection-test)
+        target_include_directories(store-protection-test PRIVATE src)
+        add_test(NAME store-protection COMMAND store-protection-test)
+        set_tests_properties(store-protection PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         # Media messages from live sync must produce notifications and Activity
         # rows with the right msgtype. Drives the real dispatcher.
         qt_add_executable(sync-message-row-test

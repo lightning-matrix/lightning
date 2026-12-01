@@ -177,7 +177,7 @@ fn existing_index_is_encrypted(path: &Path) -> Result<bool, String> {
 }
 
 fn remove_index_files(path: &Path) -> Result<(), String> {
-    for suffix in ["", "-wal", "-shm"] {
+    for suffix in ["", "-wal", "-shm", "-journal"] {
         let file = path.with_file_name(format!(
             "{}{suffix}",
             path.file_name().and_then(|n| n.to_str()).unwrap_or(INDEX_FILE)
@@ -3663,7 +3663,7 @@ mod search_key_tests {
     }
 
     fn search_files(dir: &Path) -> Vec<Vec<u8>> {
-        ["", "-wal", "-shm"]
+        ["", "-wal", "-shm", "-journal"]
             .into_iter()
             .filter_map(|suffix| std::fs::read(dir.join(format!("{INDEX_FILE}{suffix}"))).ok())
             .collect()
@@ -3852,6 +3852,36 @@ mod search_key_tests {
             assert!(!file.starts_with(SQLITE_HEADER), "replacement is plaintext SQLite");
             assert!(!contains(&file, sentinel), "old plaintext survived in the keyed index");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn store_at_rest_removes_a_stray_plaintext_journal() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("stray-journal");
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            add(&ix, "$old", "plaintext body replaced by the keyed index");
+        }
+        let sentinel = b"SEARCH-PLAINTEXT-JOURNAL-SENTINEL-8d2a";
+        let journal = dir.join(format!("{INDEX_FILE}-journal"));
+        std::fs::write(&journal, sentinel).unwrap();
+        assert!(
+            search_files(&dir).iter().any(|file| contains(file, sentinel)),
+            "the plaintext journal control does not expose its sentinel"
+        );
+
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x81))).unwrap();
+        add(&ix, "$new", "keyed body");
+        drop(ix);
+
+        assert!(!journal.exists(), "a stray plaintext journal survived the keyed replacement");
+        assert!(
+            !search_files(&dir).iter().any(|file| contains(file, sentinel)),
+            "plaintext from the old journal survived in the keyed index"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

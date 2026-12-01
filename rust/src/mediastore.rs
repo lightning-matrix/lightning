@@ -1616,6 +1616,7 @@ mod tests {
     const KEY_EVENT: [u8; 32] = [0x22; 32];
     const KEY_CRYPTO: [u8; 32] = [0x33; 32];
     const KEY_MEDIA: [u8; 32] = [0x44; 32];
+    const KEY_SEARCH: [u8; 32] = [0x55; 32];
     const MARKER: &[u8] = b"LIGHTNING-PLAINTEXT-MARKER-4f1c";
     const URI: &str = "mxc://example.org/MarkerMediaId";
 
@@ -2859,6 +2860,403 @@ mod tests {
                 plan(Legacy::Absent, true, OnDisk::Differs),
                 Plan::KeyMismatchPreserved { drop_legacy: false }
             );
+        }
+    }
+
+
+    mod store_at_rest {
+        use super::*;
+
+        use matrix_sdk::deserialized_responses::TimelineEvent;
+        use matrix_sdk::ruma::serde::Raw;
+        use matrix_sdk::ruma::OwnedRoomId;
+        use matrix_sdk_base::event_cache::store::EventCacheStore;
+        use matrix_sdk_base::{StateStore, StateStoreDataKey, StateStoreDataValue};
+
+        const MESSAGE_SENTINEL: &[u8] = b"AT-REST-MESSAGE-SENTINEL-7f3a";
+        const SEARCH_SENTINEL: &[u8] = b"atrestsearchsentinel9c2b";
+        const MEDIA_SENTINEL: &[u8] = b"AT-REST-MEDIA-SENTINEL-2d81";
+        const SCRATCH_SENTINEL: &[u8] = b"AT-REST-SCRATCH-SENTINEL-1e64";
+        const MEDIA_URI: &str = "mxc://example.org/AtRestProtectedMedia";
+        const ROOM: &str = "!atrest:example.org";
+
+        fn text(bytes: &[u8]) -> &str {
+            std::str::from_utf8(bytes).expect("test sentinels are UTF-8")
+        }
+
+        fn synthetic_event(body: &str) -> TimelineEvent {
+            let raw = Raw::from_json(
+                serde_json::value::to_raw_value(&serde_json::json!({
+                    "type": "m.room.message",
+                    "event_id": "$at-rest:synthetic",
+                    "sender": "@alice:example.org",
+                    "origin_server_ts": 1_700_000_000_000u64,
+                    "content": { "msgtype": "m.text", "body": body },
+                }))
+                .expect("test event JSON"),
+            );
+            TimelineEvent::from_plaintext(raw)
+        }
+
+        fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+            let Ok(entries) = fs::read_dir(dir) else { return };
+            for entry in entries.flatten() {
+                let Ok(kind) = entry.file_type() else { continue };
+                let path = entry.path();
+                if kind.is_dir() {
+                    walk(&path, out);
+                } else if kind.is_file() {
+                    out.push(path);
+                }
+            }
+        }
+
+        fn sentinel_hits(root: &Path, sentinels: &[&[u8]]) -> Vec<(PathBuf, usize)> {
+            let mut files = Vec::new();
+            walk(root, &mut files);
+            let mut hits = Vec::new();
+            for file in files {
+                let Ok(bytes) = fs::read(&file) else { continue };
+                for (index, needle) in sentinels.iter().enumerate() {
+                    if contains(&bytes, needle) {
+                        hits.push((file.clone(), index));
+                    }
+                }
+            }
+            hits
+        }
+
+        fn assert_no_sentinels(root: &Path, context: &str) {
+            let hits = sentinel_hits(
+                root,
+                &[MESSAGE_SENTINEL, SEARCH_SENTINEL, MEDIA_SENTINEL],
+            );
+            assert!(hits.is_empty(), "{context}: plaintext survived in {hits:?}");
+        }
+
+        fn keyed_state(store: &Path) -> SqliteStoreConfig {
+            crate::labs::sqlite_config(store, false).key(Some(&KEY_STATE))
+        }
+
+        fn keyed_event_cache(path: &Path) -> SqliteStoreConfig {
+            crate::labs::sqlite_config(path, false).key(Some(&KEY_EVENT))
+        }
+
+        async fn write_state(store: &Path, sentinel: &[u8], keyed: bool) {
+            let config = if keyed {
+                keyed_state(store)
+            } else {
+                SqliteStoreConfig::new(store)
+            };
+            let state = SqliteStateStore::open_with_config(&config)
+                .await
+                .expect("state store opens");
+            state
+                .set_kv_data(
+                    StateStoreDataKey::Filter("at-rest"),
+                    StateStoreDataValue::Filter(text(sentinel).to_owned()),
+                )
+                .await
+                .expect("state sentinel written");
+        }
+
+        async fn write_event_cache(path: &Path, keyed: bool) {
+            let config = if keyed {
+                keyed_event_cache(path)
+            } else {
+                SqliteStoreConfig::new(path)
+            };
+            let cache = SqliteEventCacheStore::open_with_config(&config)
+                .await
+                .expect("event cache opens");
+            let room: OwnedRoomId = ROOM.try_into().expect("test room id");
+            cache
+                .save_event(&room, synthetic_event(text(MESSAGE_SENTINEL)))
+                .await
+                .expect("event cache sentinel written");
+        }
+
+        async fn write_media(store: &Path) -> OpenedMedia {
+            let (media, _) = open_media(store, &crate::labs::sqlite_config(store, false))
+                .await
+                .expect("media store opens");
+            let OpenedMedia::Sqlite(ref sqlite) = media else {
+                panic!("the protected media store was not opened on disk");
+            };
+            sqlite
+                .add_media_content(
+                    &request(MEDIA_URI),
+                    MEDIA_SENTINEL.to_vec(),
+                    IgnoreMediaRetentionPolicy::Yes,
+                )
+                .await
+                .expect("media sentinel written");
+            media
+        }
+
+        fn write_search(store: &Path, keyed: bool) -> crate::localsearch::SearchIndex {
+            let index = if keyed {
+                crate::localsearch::SearchIndex::open_with(
+                    store,
+                    &crate::localsearch::SearchAccess::Keyed(
+                        crate::localsearch::SearchKey(KEY_SEARCH),
+                    ),
+                )
+            } else {
+                crate::localsearch::SearchIndex::open_in(store)
+            }
+            .expect("search index opens");
+            index
+                .upsert(
+                    "$at-rest",
+                    ROOM,
+                    "@alice:example.org",
+                    "Alice",
+                    text(SEARCH_SENTINEL),
+                    "m.text",
+                    1_700_000_000_000,
+                )
+                .expect("search sentinel written");
+            index
+        }
+
+        #[tokio::test]
+        async fn the_plain_control_exposes_every_synthetic_sentinel() {
+            let store = Store::new("at-rest-plain");
+            write_state(&store.0, MESSAGE_SENTINEL, false).await;
+            write_event_cache(&store.0, false).await;
+            fs::create_dir_all(store.0.join(DIR_NAME)).unwrap();
+            let plain_media = SqliteMediaStore::open_with_config(&crate::labs::sqlite_config(
+                &store.0.join(DIR_NAME),
+                false,
+            ))
+            .await
+            .expect("plaintext control media store");
+            plain_media
+                .add_media_content(
+                    &request(MEDIA_URI),
+                    MEDIA_SENTINEL.to_vec(),
+                    IgnoreMediaRetentionPolicy::Yes,
+                )
+                .await
+                .expect("plaintext media sentinel written");
+            let index = write_search(&store.0, false);
+
+            let hits = sentinel_hits(
+                &store.0,
+                &[MESSAGE_SENTINEL, SEARCH_SENTINEL, MEDIA_SENTINEL],
+            );
+            for (index, label) in ["message", "search", "media"].iter().enumerate() {
+                assert!(
+                    hits.iter().any(|(_, found)| *found == index),
+                    "the plain control does not expose the {label} sentinel: {hits:?}"
+                );
+            }
+
+            let state = SqliteStateStore::open_with_config(&SqliteStoreConfig::new(&store.0))
+                .await
+                .expect("plain state reopens");
+            match state
+                .get_kv_data(StateStoreDataKey::Filter("at-rest"))
+                .await
+                .expect("plain state read")
+            {
+                Some(StateStoreDataValue::Filter(body)) => {
+                    assert_eq!(body.as_bytes(), MESSAGE_SENTINEL)
+                }
+                other => panic!("the plain control lost its state value: {other:?}"),
+            }
+            assert_eq!(
+                index
+                    .search(text(SEARCH_SENTINEL), "", 10, 0)
+                    .expect("plain search")
+                    .len(),
+                1
+            );
+        }
+
+        #[tokio::test]
+        async fn a_fresh_protected_store_keeps_every_sentinel_out_of_every_file() {
+            let store = Store::new("at-rest-protected");
+            protect_store(801, &store.0);
+            let (config, probe) = open_in(&store.0, None).await.expect("fresh keyed open");
+            drop((config, probe));
+            assert_eq!(protection_state(&store.0), PROTECTION_PARTIAL);
+            assert_ne!(
+                protection_state(&store.0),
+                PROTECTION_PROTECTED,
+                "keyed SDK stores and a plaintext search index are not Protected"
+            );
+
+            write_state(&store.0, MESSAGE_SENTINEL, true).await;
+            let placement = crate::cachelayout::placement_of(&store.0);
+            write_event_cache(&placement.event_cache, true).await;
+            let media = write_media(&store.0).await;
+            let index = write_search(&store.0, true);
+            assert_no_sentinels(&store.0, "while the keyed stores are open");
+            drop((media, index));
+            assert_no_sentinels(&store.0, "after the keyed stores close");
+
+            let (config, probe) = open_in(&store.0, None).await.expect("keyed reopen");
+            drop((config, probe));
+            let state = SqliteStateStore::open_with_config(&keyed_state(&store.0))
+                .await
+                .expect("keyed state reopens");
+            match state
+                .get_kv_data(StateStoreDataKey::Filter("at-rest"))
+                .await
+                .expect("keyed state read")
+            {
+                Some(StateStoreDataValue::Filter(body)) => {
+                    assert_eq!(body.as_bytes(), MESSAGE_SENTINEL)
+                }
+                other => panic!("the keyed store lost its state value: {other:?}"),
+            }
+            let cache = SqliteEventCacheStore::open_with_config(&keyed_event_cache(
+                &placement.event_cache,
+            ))
+            .await
+            .expect("keyed event cache reopens");
+            let room: OwnedRoomId = ROOM.try_into().expect("test room id");
+            let events = cache
+                .get_room_events(&room, None, None)
+                .await
+                .expect("keyed events read");
+            assert!(
+                events.iter().any(|event| serde_json::to_string(event.raw())
+                    .expect("event JSON")
+                    .contains(text(MESSAGE_SENTINEL))),
+                "the keyed event cache did not decrypt its sentinel"
+            );
+            let (media, _) = open_media(&store.0, &crate::labs::sqlite_config(&store.0, false))
+                .await
+                .expect("keyed media reopens");
+            let OpenedMedia::Sqlite(media) = media else {
+                panic!("the keyed media store was not reopened on disk");
+            };
+            assert_eq!(
+                media
+                    .get_media_content(&request(MEDIA_URI))
+                    .await
+                    .expect("keyed media read")
+                    .as_deref(),
+                Some(MEDIA_SENTINEL)
+            );
+            let index = crate::localsearch::SearchIndex::open_with(
+                &store.0,
+                &crate::localsearch::SearchAccess::Keyed(crate::localsearch::SearchKey(
+                    KEY_SEARCH,
+                )),
+            )
+            .expect("keyed search reopens");
+            assert_eq!(
+                index
+                    .search(text(SEARCH_SENTINEL), "", 10, 0)
+                    .expect("keyed search")
+                    .len(),
+                1
+            );
+
+            let scratch = store.0.join("scratch").join("privacy-report.txt");
+            fs::create_dir_all(scratch.parent().expect("scratch parent")).unwrap();
+            fs::write(&scratch, SCRATCH_SENTINEL).unwrap();
+            assert_eq!(
+                sentinel_hits(&store.0, &[SCRATCH_SENTINEL]),
+                vec![(scratch.clone(), 0)],
+                "the negative control must fail and name only its synthetic path"
+            );
+            fs::remove_file(&scratch).unwrap();
+
+            drop((state, cache, media, index));
+            forget_store(801, &store.0);
+        }
+
+        #[tokio::test]
+        async fn a_plaintext_search_residual_is_never_reported_as_protected() {
+            let store = Store::new("at-rest-residual-search");
+            protect_store(811, &store.0);
+            let (config, probe) = open_in(&store.0, None).await.expect("fresh keyed open");
+            drop((config, probe));
+            let index = write_search(&store.0, false);
+            assert_eq!(
+                sentinel_hits(&store.0, &[SEARCH_SENTINEL]),
+                vec![(store.0.join(crate::localsearch::INDEX_FILE), 0)],
+                "the residual plaintext index is not visible to the sweep"
+            );
+            assert_eq!(protection_state(&store.0), PROTECTION_PARTIAL);
+            assert_ne!(protection_state(&store.0), PROTECTION_PROTECTED);
+            drop(index);
+            forget_store(811, &store.0);
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn abrupt_write_helper() {
+            let Some(root) = std::env::var_os("LIGHTNING_AT_REST_FIXTURE").map(PathBuf::from)
+            else {
+                return;
+            };
+            protect_store(821, &root);
+            let (config, probe) = open_in(&root, None).await.expect("helper fresh keyed open");
+            drop((config, probe));
+            write_state(&root, MESSAGE_SENTINEL, true).await;
+            let placement = crate::cachelayout::placement_of(&root);
+            write_event_cache(&placement.event_cache, true).await;
+            let _media = write_media(&root).await;
+            let _index = write_search(&root, true);
+            // No destructors and no SQLite checkpoint: an abrupt stop with live WALs.
+            std::process::exit(0);
+        }
+
+        #[tokio::test]
+        async fn an_abrupt_stop_leaves_only_ciphertext_and_reopens() {
+            let store = Store::new("at-rest-crash");
+            let exe = std::env::current_exe().expect("test binary path");
+            let status = std::process::Command::new(exe)
+                .args([
+                    "--exact",
+                    "mediastore::tests::store_at_rest::abrupt_write_helper",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env("LIGHTNING_AT_REST_FIXTURE", &store.0)
+                .status()
+                .expect("abrupt helper runs");
+            assert!(status.success(), "the abrupt helper failed");
+            assert_no_sentinels(&store.0, "after the abrupt stop");
+
+            protect_store(822, &store.0);
+            let (config, probe) = open_in(&store.0, None).await.expect("keyed reopen after stop");
+            drop((config, probe));
+            let state = SqliteStateStore::open_with_config(&keyed_state(&store.0))
+                .await
+                .expect("keyed state reopens after stop");
+            match state
+                .get_kv_data(StateStoreDataKey::Filter("at-rest"))
+                .await
+                .expect("keyed state read after stop")
+            {
+                Some(StateStoreDataValue::Filter(body)) => {
+                    assert_eq!(body.as_bytes(), MESSAGE_SENTINEL)
+                }
+                other => panic!("the abrupt stop lost its state value: {other:?}"),
+            }
+            let index = crate::localsearch::SearchIndex::open_with(
+                &store.0,
+                &crate::localsearch::SearchAccess::Keyed(crate::localsearch::SearchKey(
+                    KEY_SEARCH,
+                )),
+            )
+            .expect("keyed search reopens after stop");
+            assert_eq!(
+                index
+                    .search(text(SEARCH_SENTINEL), "", 10, 0)
+                    .expect("keyed search after stop")
+                    .len(),
+                1
+            );
+            drop((state, index));
+            forget_store(822, &store.0);
         }
     }
 }
