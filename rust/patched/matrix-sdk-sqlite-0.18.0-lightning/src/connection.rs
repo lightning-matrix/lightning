@@ -126,7 +126,7 @@ pub(crate) fn apply_connection_key(
     let version: Option<String> =
         conn.query_row("PRAGMA cipher_version", [], |row| row.get(0)).optional()?;
     if version.is_none_or(|version| version.is_empty()) {
-        return Err(rusqlite::Error::ModuleError(
+        return Err(rusqlite::Error::InvalidParameterName(
             "SQLCipher is not the linked SQLite provider".to_owned(),
         ));
     }
