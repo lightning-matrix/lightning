@@ -19746,21 +19746,6 @@ mod event_lookup_outcome_tests {
         }
     }
 
-    fn wait_command_event(bridge: &super::RustClient, op_id: u64, kind: &str) {
-        let deadline = Instant::now() + Duration::from_secs(90);
-        loop {
-            let found = bridge.command_events.lock().expect("command events")
-                .iter()
-                .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-                .any(|value| value["op_id"].as_u64() == Some(op_id)
-                    && value["type"] == kind);
-            if found {
-                return;
-            }
-            assert!(Instant::now() < deadline, "timed out waiting for {kind}");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
 
     fn attach_session(bridge: &super::RustClient) -> matrix_sdk::Client {
         let client = bridge.runtime.block_on(async {
@@ -20306,6 +20291,22 @@ mod room_mutation_outcome_tests {
         }
     }
 
+    fn wait_command_event(bridge: &super::RustClient, op_id: u64, kind: &str) {
+        let deadline = Instant::now() + Duration::from_secs(90);
+        loop {
+            let found = bridge.command_events.lock().expect("command events")
+                .iter()
+                .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+                .any(|value| value["op_id"].as_u64() == Some(op_id)
+                    && value["type"] == kind);
+            if found {
+                return;
+            }
+            assert!(Instant::now() < deadline, "timed out waiting for {kind}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     fn attach_mock_joined(
         bridge: &super::RustClient,
         room: &matrix_sdk::ruma::RoomId,
@@ -20563,7 +20564,7 @@ mod room_mutation_outcome_tests {
         let room = room_id!("!invite-512:localhost");
         let server = attach_mock_joined(bridge, room);
         bridge.runtime.block_on(async {
-            server.mock_invite_user_by_id().ok().expect(USERS).mount().await;
+            server.mock_invite_user_by_id().ok().expect(USERS as i32).mount().await;
         });
         let users: Vec<String> = (0..USERS)
             .map(|index| format!("@user{index}:example.org"))

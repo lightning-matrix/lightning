@@ -4617,18 +4617,22 @@ pub(crate) fn event_at_timestamp(
             return;
         }
         match answer {
-            Ok(response) => enqueue_terminal_routed(&terminal, None, None, json!({
-                "type": "timestamp_event", "lifecycle": lifecycle,
-                "op_id": op_id, "room_id": room_id, "ok": true,
-                "event_id": response.event_id.to_string(),
-                "timestamp_ms": u64::from(response.origin_server_ts.0),
-            })),
-            Err(error) => enqueue_terminal_routed(&terminal, None, None, json!({
-                "type": "timestamp_event", "lifecycle": lifecycle,
-                "op_id": op_id, "room_id": room_id, "ok": false,
-                "event_id": "",
-                "category": classify_room_error(&error.to_string()),
-            })),
+            Ok(response) => {
+                enqueue_terminal_routed(&terminal, None, None, json!({
+                    "type": "timestamp_event", "lifecycle": lifecycle,
+                    "op_id": op_id, "room_id": room_id, "ok": true,
+                    "event_id": response.event_id.to_string(),
+                    "timestamp_ms": u64::from(response.origin_server_ts.0),
+                }));
+            }
+            Err(error) => {
+                enqueue_terminal_routed(&terminal, None, None, json!({
+                    "type": "timestamp_event", "lifecycle": lifecycle,
+                    "op_id": op_id, "room_id": room_id, "ok": false,
+                    "event_id": "",
+                    "category": classify_room_error(&error.to_string()),
+                }));
+            }
         }
     };
     if !bridge.spawn_correlated_action(
