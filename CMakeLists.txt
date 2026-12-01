@@ -3402,6 +3402,14 @@ if(BUILD_TESTING)
         add_test(NAME ${_name} COMMAND ${_name}-test)
     endforeach()
 
+    # The FFI operation inventory (docs/ffi-operation-inventory.md) must cover
+    # every exported declaration and every discarded string result.
+    qt_add_executable(ffi-wrapper-contract-test tests/FfiWrapperContractTest.cpp)
+    target_link_libraries(ffi-wrapper-contract-test PRIVATE Qt6::Core Qt6::Test)
+    target_compile_definitions(ffi-wrapper-contract-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME ffi-wrapper-contract COMMAND ffi-wrapper-contract-test)
+
     # Live accounts (Labs), Phase 1, WP1-A: app wiring on a real
     # AppController (mock backend + tests/support/LabsAppHarness.h's
     # scripted bridge), and flag-off parity against a golden captured on the
@@ -3522,6 +3530,21 @@ if(BUILD_TESTING)
     target_include_directories(rust-timeline-ingest-test PRIVATE src)
     target_link_libraries(rust-timeline-ingest-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME rust-timeline-ingest COMMAND rust-timeline-ingest-test)
+
+    # Multi-view timelines: per-view generation trackers and the mock backend's
+    # 4-view / per-root thread-view bookkeeping. No network, both trees.
+    qt_add_executable(multi-view-client-test
+        tests/MultiViewClientTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(multi-view-client-test)
+    target_link_libraries(multi-view-client-test PRIVATE Qt6::Test)
+    target_include_directories(multi-view-client-test PRIVATE src tests)
+    target_compile_definitions(multi-view-client-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME multi-view-client COMMAND multi-view-client-test)
+    set_tests_properties(multi-view-client PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
 
     # TimelineModel diff application (insert/replace/remove/truncate/reset,
     # local-echo reconciliation, invalid-index self-heal).

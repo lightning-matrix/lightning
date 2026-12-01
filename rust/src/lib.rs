@@ -84,6 +84,7 @@ mod calls;
 mod denoise;
 mod discover;
 mod gifs;
+mod identities;
 mod ignore;
 mod iotrace;
 mod ectrace;
@@ -112,6 +113,9 @@ mod namecolor;
 mod widgets;
 mod oauth;
 mod pagewalk;
+// Shared completion ledger; the family cards wire the first consumers.
+#[allow(dead_code)]
+mod opoutcome;
 mod optprobe;
 mod pinned;
 mod purge;
@@ -250,6 +254,7 @@ struct RustClient {
     bootstrap_task: Mutex<Option<SyncTask>>,
     recovery_nudges: RecoveryNudgeSlot,
     sync_notify: Arc<syncnotify::SyncNotify>,
+    identities: Arc<identities::Registry>,
 }
 
 impl RustClient {
@@ -334,6 +339,7 @@ impl RustClient {
             bootstrap_task: Mutex::new(None),
             recovery_nudges: Arc::new(Mutex::new(None)),
             sync_notify: Arc::new(syncnotify::SyncNotify::default()),
+            identities: Arc::new(identities::Registry::new()),
             sfu: sfu::SfuState::default(),
             rtc_membership_delays: Arc::new(tokio::sync::Mutex::new(rtc::MembershipDelayRegistry::default())),
             sfu_generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -520,6 +526,7 @@ impl RustClient {
             });
         }
 
+        self.identities.clear(&self.events);
         self.timelines.shutdown(&self.runtime);
 
         if let Ok(mut guard) = self.notification_watch_abort.lock() {
@@ -1129,6 +1136,7 @@ pub unsafe extern "C" fn mx_rust_login(
 
         bridge.abandon_uia();
         bridge.stop_sync_and_wait();
+        bridge.identities.clear(&bridge.events);
         bridge.enqueue(json!({ "type": "status", "state": "connecting" }));
 
         let store_path = bridge.store_path.clone();
@@ -1266,6 +1274,7 @@ pub unsafe extern "C" fn mx_rust_restore_from_file(
 
         bridge.abandon_uia();
         bridge.stop_sync_and_wait();
+        bridge.identities.clear(&bridge.events);
         bridge.enqueue(json!({ "type": "status", "state": "connecting" }));
 
         let store_path = bridge.store_path.clone();
@@ -1395,6 +1404,7 @@ pub unsafe extern "C" fn mx_rust_restore(
 
         bridge.abandon_uia();
         bridge.stop_sync_and_wait();
+        bridge.identities.clear(&bridge.events);
         bridge.enqueue(json!({ "type": "status", "state": "connecting" }));
 
         let store_path = bridge.store_path.clone();
@@ -1486,6 +1496,7 @@ pub unsafe extern "C" fn mx_rust_logout(ptr: *mut c_void) {
         };
         bridge.abandon_uia();
         bridge.stop_sync_and_wait();
+        bridge.identities.clear(&bridge.events);
         // Moved out of the slot, not cloned: the slot's reference must not be
         // dropped here, on the caller's (GUI) thread with no Tokio runtime.
         // If it were the last one, matrix-sdk's SQLite pool would try to close
@@ -2335,7 +2346,7 @@ async fn run_backup_download_pass(
     client: &Client,
     timelines: &Arc<timeline::TimelineRegistry>,
 ) {
-    if let Some(room_id) = timelines.active_room_id() {
+    for room_id in timelines.open_room_ids() {
         timelines
             .download_backup_keys_for_room(client, &room_id)
             .await;
@@ -3537,7 +3548,7 @@ pub unsafe extern "C" fn mx_rust_recover_from_backup(
                     let backup_usable = encryption.backups().are_enabled().await;
                     let identity_held = own_session_cross_signed(&client).await;
                     if backup_usable {
-                        if let Some(room_id) = timelines.active_room_id() {
+                        for room_id in timelines.open_room_ids() {
                             timelines.clear_backup_attempt(&room_id);
                             timelines
                                 .download_backup_keys_for_room(
@@ -5266,6 +5277,67 @@ pub unsafe extern "C" fn mx_rust_room_key_import_active(
     result.unwrap_or(0)
 }
 
+/// Reconciles identity subscriptions with the timeline registry's actual
+/// visible rooms. Repeated idempotent opens therefore add no ownership, and a
+/// reload that retires another room also retires its warning task.
+fn sync_identity_views(bridge: &RustClient, client: Option<&Client>) {
+    let visible = bridge.timelines.open_room_ids();
+    let Some(client) = client else {
+        bridge.identities.clear(&bridge.events);
+        return;
+    };
+    for (room_id, generation) in bridge.identities.sync_visible(&bridge.events, &visible) {
+        start_identity_subscription(bridge, client, room_id, generation);
+    }
+}
+
+fn start_identity_subscription(
+    bridge: &RustClient,
+    client: &Client,
+    room_id: String,
+    generation: u64,
+) {
+    let room = OwnedRoomId::try_from(room_id.as_str())
+        .ok()
+        .and_then(|id| client.get_room(&id));
+    let Some(room) = room else {
+        bridge
+            .identities
+            .publish_failed(&bridge.events, &room_id, generation, "room_unavailable");
+        return;
+    };
+    let registry = Arc::clone(&bridge.identities);
+    let events = Arc::clone(&bridge.events);
+    let task_room_id = room_id.clone();
+    let client = client.clone();
+    let handle = bridge.runtime.spawn(async move {
+        match room.subscribe_to_identity_status_changes().await {
+            Ok(stream) => {
+                identities::drive(
+                    registry,
+                    events,
+                    Some(&client),
+                    task_room_id,
+                    generation,
+                    stream,
+                )
+                .await;
+            }
+            Err(_) => {
+                registry.publish_failed(
+                    &events,
+                    &task_room_id,
+                    generation,
+                    "subscribe_failed",
+                );
+            }
+        }
+    });
+    bridge
+        .identities
+        .attach(&room_id, generation, handle.abort_handle());
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_timeline_open(
     ptr: *mut c_void,
@@ -5291,7 +5363,8 @@ pub unsafe extern "C" fn mx_rust_timeline_open(
             }
             apply_room_subscription(bridge);
         }
-        bridge.timelines.open_room(&bridge.runtime, client, room_id.clone());
+        bridge.timelines.open_room(&bridge.runtime, client.clone(), room_id.clone());
+        sync_identity_views(bridge, Some(&client));
         Ok(String::new())
     })
 }
@@ -5341,7 +5414,8 @@ pub unsafe extern "C" fn mx_rust_timeline_reload_at_live(
         };
         bridge
             .timelines
-            .reload_room_at_live(&bridge.runtime, client, room_id.clone());
+            .reload_room_at_live(&bridge.runtime, client.clone(), room_id.clone());
+        sync_identity_views(bridge, Some(&client));
         Ok(String::new())
     })
 }
@@ -5351,10 +5425,152 @@ pub unsafe extern "C" fn mx_rust_timeline_close(ptr: *mut c_void) -> *mut c_char
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         bridge.timelines.close();
+        bridge.identities.clear(&bridge.events);
         if let Ok(mut guard) = bridge.active_room_subscription.lock() {
             guard.close_active();
         }
         apply_room_subscription(bridge);
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_timeline_view_open(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        if room_id.trim().is_empty() {
+            return Err("empty room id".to_owned());
+        }
+        let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
+            return Err("Rust SDK session is not logged in.".to_owned());
+        };
+        if let Ok(parsed) = OwnedRoomId::try_from(room_id.as_str()) {
+            if let Ok(mut guard) = bridge.active_room_subscription.lock() {
+                guard.open(parsed);
+            }
+            apply_room_subscription(bridge);
+        }
+        bridge
+            .timelines
+            .open_room_view(&bridge.runtime, client.clone(), room_id.clone())?;
+        sync_identity_views(bridge, Some(&client));
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_timeline_view_close(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        if room_id.trim().is_empty() {
+            return Err("empty room id".to_owned());
+        }
+        let client = bridge.client.lock().ok().and_then(|g| g.clone());
+        bridge.timelines.close_room_view(client.as_ref(), &room_id);
+        sync_identity_views(bridge, client.as_ref());
+        if let Ok(parsed) = OwnedRoomId::try_from(room_id.as_str()) {
+            if let Ok(mut guard) = bridge.active_room_subscription.lock() {
+                guard.close(&parsed);
+            }
+            apply_room_subscription(bridge);
+        }
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_identity_pin(
+    ptr: *mut c_void,
+    user_id: *const c_char,
+    expected_fingerprint: *const c_char,
+    expected_lifecycle: u64,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let user_id = unsafe { cstr_arg(user_id) }?;
+        let expected_fingerprint = unsafe { cstr_arg(expected_fingerprint) }?;
+        identities::start(
+            bridge,
+            identities::Action::Pin,
+            user_id,
+            expected_fingerprint,
+            expected_lifecycle,
+            op_id,
+        )
+        .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_identity_withdraw_verification(
+    ptr: *mut c_void,
+    user_id: *const c_char,
+    expected_fingerprint: *const c_char,
+    expected_lifecycle: u64,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let user_id = unsafe { cstr_arg(user_id) }?;
+        let expected_fingerprint = unsafe { cstr_arg(expected_fingerprint) }?;
+        identities::start(
+            bridge,
+            identities::Action::WithdrawVerification,
+            user_id,
+            expected_fingerprint,
+            expected_lifecycle,
+            op_id,
+        )
+        .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_thread_view_open(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    root_event_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let root = unsafe { cstr_arg(root_event_id) }?;
+        if room_id.trim().is_empty() || root.trim().is_empty() {
+            return Err("empty room or thread root id".to_owned());
+        }
+        let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
+            return Err("Rust SDK session is not logged in.".to_owned());
+        };
+        bridge
+            .timelines
+            .open_thread_view(&bridge.runtime, client, room_id, root)?;
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_thread_view_close(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    root_event_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let root = unsafe { cstr_arg(root_event_id) }?;
+        if room_id.trim().is_empty() || root.trim().is_empty() {
+            return Err("empty room or thread root id".to_owned());
+        }
+        bridge.timelines.close_thread_view(&room_id, &root);
         Ok(String::new())
     })
 }
@@ -10877,6 +11093,7 @@ pub unsafe extern "C" fn mx_rust_bg_promote(ptr: *mut c_void) -> *mut c_char {
             .ok_or_else(|| "the background handle has no signed-in user".to_owned())?;
         let device_id = client.device_id().map(|device| device.to_string()).unwrap_or_default();
         bridge.stop_sync_and_wait();
+        bridge.identities.clear(&bridge.events);
         bridge.timelines.advance_lifecycle();
         bg.promote_to_foreground();
         bgsession::unregister(&bridge.events, &bridge.command_events);

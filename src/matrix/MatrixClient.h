@@ -213,6 +213,29 @@ public:
         Q_UNUSED(rootEventId);
     }
     virtual void closeThread() {}
+    // Multi-view backends. A backend that keeps one timeline at a time leaves
+    // the defaults; RustSdkMatrixClient and MockMatrixClient keep four.
+    virtual int maxRoomViews() const { return 1; }
+    virtual bool openRoomView(const QString &roomId)
+    {
+        Q_UNUSED(roomId);
+        return false;
+    }
+    virtual void closeRoomView(const QString &roomId) { Q_UNUSED(roomId); }
+    virtual bool openThreadView(const QString &roomId, const QString &rootEventId)
+    {
+        if (roomId.isEmpty() || rootEventId.isEmpty())
+            return false;
+        openThread(roomId, rootEventId);
+        return true;
+    }
+    virtual void closeThreadView(const QString &roomId, const QString &rootEventId)
+    {
+        Q_UNUSED(roomId);
+        Q_UNUSED(rootEventId);
+        closeThread();
+    }
+    virtual QStringList openRoomViews() const { return {}; }
     virtual void setThreadRepliesInLiveTimeline(bool inLive) { Q_UNUSED(inLive); }
     virtual void setUnthreadedReadReceipts(bool on) { Q_UNUSED(on); }
     // Admits event types the timeline otherwise hides; applies to timelines built afterwards.
