@@ -20292,7 +20292,7 @@ mod room_mutation_outcome_tests {
     }
 
     fn wait_command_event(bridge: &super::RustClient, op_id: u64, kind: &str) {
-        let deadline = Instant::now() + Duration::from_secs(90);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let found = bridge.command_events.lock().expect("command events")
                 .iter()
