@@ -9647,6 +9647,17 @@ quint64 RustSdkMatrixClient::backupAction(const QString &action)
     return result.isEmpty() ? opId : 0;
 }
 
+quint64 RustSdkMatrixClient::ackRecoveryKey(const QString &keyId)
+{
+    if (!m_rustHandle || keyId.isEmpty())
+        return 0;
+    const quint64 opId = nextOpId();
+    const QByteArray id = keyId.toUtf8();
+    const QString result = takeRustString(
+        mx_rust_ack_recovery_key(m_rustHandle, id.constData(), opId));
+    return result.isEmpty() ? opId : 0;
+}
+
 quint64 RustSdkMatrixClient::crossSigningAction(const QString &action,
                                                 const QString &recoveryKey,
                                                 bool replaceRecoveryKeyConfirmed)
@@ -13396,7 +13407,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             opId(), event.value(QStringLiteral("action")).toString(),
             event.value(QStringLiteral("ok")).toBool(),
             event.value(QStringLiteral("recovery_key")).toString(),
-            event.value(QStringLiteral("category")).toString());
+            event.value(QStringLiteral("category")).toString(),
+            event.value(QStringLiteral("key_id")).toString());
         return true;
     }
 

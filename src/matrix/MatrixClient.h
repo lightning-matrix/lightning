@@ -824,6 +824,8 @@ public:
     { Q_UNUSED(deviceId); Q_UNUSED(name); return 0; }
     virtual quint64 backupAction(const QString &action)
     { Q_UNUSED(action); return 0; }
+    virtual quint64 ackRecoveryKey(const QString &keyId)
+    { Q_UNUSED(keyId); return 0; }
     virtual quint64 crossSigningAction(const QString &action,
                                        const QString &recoveryKey,
                                        bool replaceRecoveryKeyConfirmed)
@@ -1739,7 +1741,8 @@ Q_SIGNALS:
     // Consumers display it once and clear it; nothing may log it.
     void backupActionFinished(quint64 opId, const QString &action, bool ok,
                               const QString &recoveryKey,
-                              const QString &category);
+                              const QString &category,
+                              const QString &keyId = QString());
     void crossSigningApprovalRequired(quint64 opId, const QString &url);
     void backupProgress(const QString &backupState, const QString &uploadState,
                         qint64 backedUp, qint64 total, quint64 requestId = 0);
