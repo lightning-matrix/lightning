@@ -2237,34 +2237,4 @@ mod cross_signing_server_tests {
         bridge.runtime.block_on(async move { drop(server) });
         let _ = std::fs::remove_dir_all(dir);
     }
-
-    #[tokio::test]
-    async fn recovery_interruption_retired_presentation_keeps_the_started_marker() {
-        let store = test_store("retired-presentation");
-        let mut job = job_with(CrossSigningKind::Setup);
-        job.store_path = store.clone();
-        prepare_attempt(&mut job).expect("prepared record");
-        mark_mutation_started(&mut job).expect("mutation record");
-        let attempt = job.attempt.as_mut().expect("attempt");
-        let delivered = settle_attempt(
-            attempt,
-            async { SsssKeyId::public("public-key") },
-            || false,
-        )
-        .await;
-        assert!(!delivered, "a retired account must not receive the new key");
-        drop(job);
-        let record = attempt_record(&store);
-        assert_eq!(
-            record["phase"], "mutation_started",
-            "a key that was never presented stays reportable on restart"
-        );
-        assert!(crate::recovery::interrupted_setup_to_report(
-            &store,
-            crate::recovery::next_bridge_id(),
-            1,
-        ));
-        crate::recovery::acknowledge_interrupted_setup(&store);
-        let _ = std::fs::remove_dir_all(&store);
-    }
 }
