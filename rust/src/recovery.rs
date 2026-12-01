@@ -1253,7 +1253,7 @@ mod tests {
     use matrix_sdk_base::crypto::secret_storage::SecretStorageKey;
 
     #[test]
-    fn the_interruption_matrix_maps_each_fault_to_a_documented_outcome() {
+    fn recovery_interruption_matrix_maps_each_fault_to_a_documented_outcome() {
         use RecoveryReconciliation::*;
         let identity = FactsIdentity { lifecycle: 4, attempt: 7 };
         let key_a = key_id("key-a");
@@ -1438,7 +1438,7 @@ mod tests {
     }
 
     #[test]
-    fn an_acknowledgement_with_an_unknown_postcondition_keeps_the_marker() {
+    fn recovery_interruption_ack_with_unknown_postcondition_keeps_the_marker() {
         let store = test_store("ack-unknown-postcondition");
         let key = key_id("key-a");
         let mut marker =
