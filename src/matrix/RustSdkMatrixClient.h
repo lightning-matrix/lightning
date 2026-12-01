@@ -157,7 +157,7 @@ public:
     // change; this never promotes trust locally.
     void confirmQrVerification(const QString &flowId);
 
-    void startOwnVerification();
+    void startOwnVerification(quint64 ownerAttempt);
 
     void requestMissingSecrets();
 
@@ -950,7 +950,8 @@ Q_SIGNALS:
     void verificationRequestReceived(const QString &flowId,
                                      const QString &otherUserId,
                                      const QString &otherDeviceId,
-                                     bool isSelfVerification);
+                                     bool isSelfVerification,
+                                     bool weStarted);
     void verificationReady(const QString &flowId);
     void verificationSasReady(const QString &flowId,
                               const QVariantList &emojis,
@@ -962,9 +963,12 @@ Q_SIGNALS:
     void verificationQrConfirmed(const QString &flowId);
     void verificationQrDismissed(const QString &flowId, const QString &reason);
     void verificationDone(const QString &flowId);
-    // Closed category, never SDK prose.
-    void verificationCancelled(const QString &flowId, const QString &category);
-    void verificationFailed(const QString &flowId, const QString &category);
+    // Closed category, never SDK prose. attempt is the caller-owned outgoing
+    // start id; weStarted is -1 when the event carries no direction.
+    void verificationCancelled(const QString &flowId, const QString &category,
+                               quint64 attempt, int weStarted);
+    void verificationFailed(const QString &flowId, const QString &category,
+                            quint64 attempt, int weStarted);
 
     void verificationRequestStarted(const QString &flowId,
                                     const QString &otherUserId,
