@@ -12,6 +12,7 @@
 #include <QCoreApplication>
 #include <QColor>
 #include <QRegularExpression>
+#include <QSet>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -32,6 +33,26 @@ inline QString shownName(const QString &raw, const QString &userId)
     const QString name =
         matrix::presentable_name::withoutDirectionalControls(raw);
     return name == userId ? QString() : name;
+}
+
+// Only the fixed failure categories may reach QML: a bridge change must not
+// turn an SDK error string into visible copy.
+QString sendErrorCategory(const QString &raw)
+{
+    static const QSet<QString> kFixed = {
+        QStringLiteral("network"),
+        QStringLiteral("rejected"),
+        QStringLiteral("room_gone"),
+        QStringLiteral("cross_signing_missing"),
+        QStringLiteral("own_session_unverified"),
+        QStringLiteral("verified_identity_changed"),
+        QStringLiteral("verified_user_unsigned_device"),
+        QStringLiteral("cross_verification_required"),
+        QStringLiteral("unknown"),
+    };
+    if (raw.isEmpty() || kFixed.contains(raw))
+        return raw;
+    return QStringLiteral("unknown");
 }
 }
 
@@ -1874,7 +1895,8 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
     case ErrorKindRole:          return e.errorKind;
     case ItemIdRole:             return e.itemId;
     case IsLocalEchoRole:        return e.isLocalEcho;
-    case SendErrorRole:          return e.sendErrorCategory;
+    case SendErrorRole:          return sendErrorCategory(e.sendErrorCategory);
+    case SendErrorUsersRole:     return e.sendErrorUsers;
     case UploadProgressRole:
         return e.uploadTotalBytes > 0
             ? qBound(0.0, static_cast<double>(e.uploadedBytes)
@@ -2059,6 +2081,7 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         { ItemIdRole,              "itemId" },
         { IsLocalEchoRole,         "isLocalEcho" },
         { SendErrorRole,           "sendErrorCategory" },
+        { SendErrorUsersRole,      "sendErrorUsers" },
         { UploadProgressRole,      "uploadProgress" },
         { IsVirtualRole,           "isVirtual" },
         { MediaKeyRole,            "mediaKey" },

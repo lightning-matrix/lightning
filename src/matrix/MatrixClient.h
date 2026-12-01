@@ -1802,6 +1802,9 @@ Q_SIGNALS:
                                  const QString &category);
     void roomSendFinished(quint64 opId, const QString &roomId, bool ok,
                           const QString &category);
+    // Public user ids named by a local identity-policy refusal for the same
+    // operation; sent before roomSendFinished so the completion stays one event.
+    void roomSendFailureUsers(quint64 opId, const QStringList &userIds);
     // The backend handle went away: no pending send will be answered.
     void sendsAbandoned();
     // `encrypted`: the content carries file keys and must stay in memory.

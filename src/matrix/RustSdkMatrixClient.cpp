@@ -13304,9 +13304,19 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
     }
     if (type == QLatin1String("room_send_result")
         || type == QLatin1String("acked_send_result")) {
+        const bool ok = event.value(QStringLiteral("ok")).toBool();
+        if (!ok) {
+            QStringList userIds;
+            for (const QJsonValue &user :
+                 event.value(QStringLiteral("send_error_users")).toArray()) {
+                if (user.isString() && !user.toString().isEmpty())
+                    userIds.append(user.toString());
+            }
+            if (!userIds.isEmpty())
+                Q_EMIT roomSendFailureUsers(opId(), userIds);
+        }
         Q_EMIT roomSendFinished(
-            opId(), event.value(QStringLiteral("room_id")).toString(),
-            event.value(QStringLiteral("ok")).toBool(),
+            opId(), event.value(QStringLiteral("room_id")).toString(), ok,
             event.value(QStringLiteral("category")).toString());
         return true;
     }

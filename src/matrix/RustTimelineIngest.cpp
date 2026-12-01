@@ -274,6 +274,12 @@ TimelineEvent eventFromItemJson(const QJsonObject &item, const QString &roomId)
     else
         e.status = TimelineEvent::Sent;
     e.sendErrorCategory = item.value(QStringLiteral("send_error")).toString();
+    e.sendErrorUsers.clear();
+    for (const QJsonValue &user :
+         item.value(QStringLiteral("send_error_users")).toArray()) {
+        if (user.isString() && !user.toString().isEmpty())
+            e.sendErrorUsers.append(user.toString());
+    }
     e.uploadedBytes = static_cast<qint64>(
         item.value(QStringLiteral("send_upload_current")).toDouble(0));
     e.uploadTotalBytes = static_cast<qint64>(
