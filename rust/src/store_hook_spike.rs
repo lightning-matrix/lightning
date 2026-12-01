@@ -431,7 +431,7 @@ async fn capture_preserved_state(
             .map(|(id, key)| (id.to_string(), key.to_base64()))
             .collect();
         let custom_value = machine.store().get_custom_value(custom_key).await.unwrap();
-        let olm_sessions = machine
+        let olm_sessions: Vec<String> = machine
             .store()
             .get_sessions(peer_curve)
             .await
@@ -700,7 +700,10 @@ fn omitting_each_preserved_category_is_detected() {
 async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
     use matrix_sdk::{
         authentication::matrix::MatrixSession,
-        ruma::{device_id, events::AnyMessageLikeEventContent, room_id, serde::Raw, user_id},
+        ruma::{
+            device_id, events::AnyMessageLikeEventContent, room_id, serde::Raw, user_id,
+            DeviceKeyAlgorithm, DeviceKeyId,
+        },
         store::RoomLoadSettings,
         test_utils::mocks::MatrixMockServer,
         SessionMeta, SessionTokens,
