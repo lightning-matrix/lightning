@@ -1086,6 +1086,35 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     </message>
 </context>
 <context>
+    <name>Ai</name>
+    <message>
+        <location filename="../src/ai/AiModelManager.cpp" line="+428"/>
+        <source>Not enough free space for this model (%1 needed).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+346"/>
+        <source>This is too large to process locally.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The file could not be read.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+43"/>
+        <source>This file format is not supported.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <location line="+17"/>
+        <source>This build of Lightning does not include the engine for this file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>AppBusyIndicator</name>
     <message>
         <location filename="../qml/AppBusyIndicator.qml" line="+22"/>
@@ -1104,7 +1133,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+7579"/>
+        <location filename="../src/app/AppController.cpp" line="+7741"/>
         <source>Room invitation</source>
         <translation>Invitación a una sala</translation>
     </message>
@@ -1225,7 +1254,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Llamada entrante</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-5791"/>
+        <location filename="../src/app/AppController.cpp" line="-5931"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>El cierre de sesión se canceló porque la cuenta cambió. No se restableció nada.</translation>
     </message>
@@ -1245,7 +1274,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Has perdido una llamada de voz en %1</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+703"/>
+        <location filename="../src/app/AppController.cpp" line="+709"/>
         <source>The room was created, but adding it to the Space failed.</source>
         <translation>La sala se creó, pero no se pudo añadir al espacio.</translation>
     </message>
@@ -1277,13 +1306,13 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+4339"/>
+        <location line="+4473"/>
         <location line="+972"/>
         <source>Not connected</source>
         <translation>Sin conexión</translation>
     </message>
     <message>
-        <location line="-5352"/>
+        <location line="-5486"/>
         <source>Connecting…</source>
         <translation>Conectando…</translation>
     </message>
@@ -1344,29 +1373,29 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3136"/>
+        <location line="+3264"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning no pudo leer el archivo seleccionado.</translation>
     </message>
     <message>
-        <location line="-3142"/>
+        <location line="-3270"/>
         <source>A room-key import is already in progress.</source>
         <translation>Ya hay una importación de claves de sala en curso.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4134"/>
+        <location line="+4268"/>
         <source>Not signed in.</source>
         <translation>No has iniciado sesión.</translation>
     </message>
     <message>
-        <location line="-4132"/>
+        <location line="-4266"/>
         <source>Room-key import failed.</source>
         <translation>Falló la importación de claves de sala.</translation>
     </message>
     <message>
-        <location line="+1618"/>
+        <location line="+1746"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>La imagen es demasiado grande: %1×%1 como máximo.</translation>
     </message>
@@ -1386,13 +1415,13 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Usa fechas reales en formato YYYY-MM-DD, con «Desde» no posterior a «Hasta».</translation>
     </message>
     <message>
-        <location line="-4934"/>
-        <location line="+2829"/>
+        <location line="-5068"/>
+        <location line="+2835"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-2828"/>
+        <location line="-2834"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>Esta es una notificación de prueba. Si puedes leerla, las notificaciones de escritorio funcionan.</translation>
     </message>
@@ -1407,7 +1436,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Llamada iniciada</translation>
     </message>
     <message>
-        <location line="+965"/>
+        <location line="+971"/>
         <source>Joined the space</source>
         <translation>Te uniste al espacio</translation>
     </message>
@@ -1422,7 +1451,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Esa notificación era de otra cuenta, así que no se envió nada. Vuelve a esa cuenta e inténtalo de nuevo.</translation>
     </message>
     <message>
-        <location line="+674"/>
+        <location line="+802"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>Las llamadas no están disponibles mientras esta cuenta usa un proxy.</translation>
     </message>
@@ -1623,7 +1652,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Borrar los datos locales de este dispositivo no lo solucionaría y destruiría claves de cifrado que todavía necesitas.</translation>
     </message>
     <message>
-        <location line="+530"/>
+        <location line="+536"/>
         <location line="+962"/>
         <location line="+755"/>
         <location line="+15"/>
@@ -1716,9 +1745,9 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2341"/>
+        <location filename="../src/app/AppController.cpp" line="-2347"/>
         <location line="+25"/>
-        <location line="+561"/>
+        <location line="+567"/>
         <location line="+454"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning no puede leer ahora los inicios de sesión guardados de este dispositivo: el llavero del sistema está bloqueado o no disponible. Desbloquéalo e inténtalo de nuevo.</translation>
@@ -11929,6 +11958,257 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
 </context>
 <context>
+    <name>LocalAiCapabilityCard</name>
+    <message>
+        <location filename="../qml/LocalAiCapabilityCard.qml" line="+33"/>
+        <source>Transcription</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Text in images</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Translation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dictation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Summarization</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>On</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Engine</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Not installed in this build. The package lacks the engine for this capability.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Installed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Downloading</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not downloaded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>%1 · %2 · %3</source>
+        <translation type="unfinished">%1 · %2 · %3</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unknown publisher</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unknown licence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Licence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Open licence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Needs an engine that is not installed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The installed engine is too old for this model.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The installed engine does not support this format.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Download</source>
+        <translation type="unfinished">Descargar</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <location line="+82"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Cancelar</translation>
+    </message>
+    <message>
+        <location line="-76"/>
+        <source>Retry</source>
+        <translation type="unfinished">Reintentar</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <location line="+75"/>
+        <source>Remove</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-69"/>
+        <source>Use</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Use %1</source>
+        <translation type="unfinished">Usar %1</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Up to %1 models run together. Remove one to choose another.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Remove this model?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>The downloaded files are deleted from this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <source>Import a model file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Import model file…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>unknown size</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source> +%1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>LocalAiResultBlock</name>
+    <message>
+        <location filename="../qml/LocalAiResultBlock.qml" line="+25"/>
+        <source>Transcript:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Text in image:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Translation:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Result:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>On this device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Cancelar</translation>
+    </message>
+    <message>
+        <location line="+67"/>
+        <source>Segment %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Uncertain</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+40"/>
+        <source>Retry</source>
+        <translation type="unfinished">Reintentar</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Copy</source>
+        <translation type="unfinished">Copiar</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Hide</source>
+        <translation type="unfinished">Ocultar</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Discard</source>
+        <translation type="unfinished">Descartar</translation>
+    </message>
+</context>
+<context>
+    <name>LocalAiSettings</name>
+    <message>
+        <location filename="../qml/LocalAiSettings.qml" line="+18"/>
+        <source>Local AI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Experimental. Runs only on this device, works offline once a model is installed, and sends nothing anywhere. Results are kept in memory until you close them or Lightning.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Enable Local AI</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>LocalizationManager</name>
     <message>
         <location filename="../src/i18n/LocalizationManager.cpp" line="+230"/>
@@ -14574,7 +14854,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="+1285"/>
+        <location filename="../qml/MessageDelegate.qml" line="+1347"/>
         <source>Today</source>
         <translation>Hoy</translation>
     </message>
@@ -14584,7 +14864,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Ayer</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+63"/>
         <source>Beginning of conversation</source>
         <translation>Inicio de la conversación</translation>
     </message>
@@ -14623,13 +14903,13 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     <message>
         <location line="+91"/>
         <location line="+988"/>
-        <location line="+1186"/>
-        <location line="+1445"/>
+        <location line="+1207"/>
+        <location line="+1510"/>
         <source>Reply</source>
         <translation>Responder</translation>
     </message>
     <message>
-        <location line="-3604"/>
+        <location line="-3690"/>
         <source>(original message not loaded)</source>
         <translation>(el mensaje original no está cargado)</translation>
     </message>
@@ -14684,12 +14964,12 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Ajustes de seguridad</translation>
     </message>
     <message>
-        <location line="-2054"/>
+        <location line="-2055"/>
         <source>Link</source>
         <translation>Enlace</translation>
     </message>
     <message>
-        <location line="+1399"/>
+        <location line="+1400"/>
         <source>Open this thread</source>
         <translation>Abrir este hilo</translation>
     </message>
@@ -14730,70 +15010,70 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+2549"/>
+        <location line="+2635"/>
         <location line="+1287"/>
         <source>Retry</source>
         <translation>Reintentar</translation>
     </message>
     <message>
-        <location line="-3819"/>
-        <location line="+1281"/>
+        <location line="-3905"/>
+        <location line="+1302"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-1276"/>
+        <location line="-1297"/>
         <source>Cancel sending this message</source>
         <translation>Cancelar el envío de este mensaje</translation>
     </message>
     <message>
         <location line="+224"/>
-        <location line="+1552"/>
+        <location line="+1638"/>
         <source>Hide image</source>
         <translation>Ocultar imagen</translation>
     </message>
     <message>
-        <location line="-1548"/>
+        <location line="-1634"/>
         <source>Hide</source>
         <translation>Ocultar</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+2647"/>
+        <location line="+2733"/>
         <source>React to message</source>
         <translation>Reaccionar al mensaje</translation>
     </message>
     <message>
-        <location line="-2643"/>
-        <location line="+2644"/>
+        <location line="-2729"/>
+        <location line="+2730"/>
         <source>React</source>
         <translation>Reaccionar</translation>
     </message>
     <message>
-        <location line="-2621"/>
-        <location line="+2634"/>
+        <location line="-2707"/>
+        <location line="+2720"/>
         <source>Reply to message</source>
         <translation>Responder al mensaje</translation>
     </message>
     <message>
-        <location line="-2588"/>
+        <location line="-2674"/>
         <source>Edit message</source>
         <translation>Editar mensaje</translation>
     </message>
     <message>
         <location line="+25"/>
-        <location line="+2576"/>
+        <location line="+2662"/>
         <source>More message actions</source>
         <translation>Más acciones del mensaje</translation>
     </message>
     <message>
-        <location line="-2572"/>
-        <location line="+2573"/>
+        <location line="-2658"/>
+        <location line="+2659"/>
         <source>More</source>
         <translation>Más</translation>
     </message>
     <message>
-        <location line="-2438"/>
+        <location line="-2524"/>
         <source>%1 and %2</source>
         <translation>%1 y %2</translation>
     </message>
@@ -14849,24 +15129,24 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Leído por %1, %2 y otras %3 personas</translation>
     </message>
     <message>
-        <location line="+585"/>
+        <location line="+606"/>
         <source>Message · %1 · %2</source>
         <translation>Mensaje · %1 · %2</translation>
     </message>
     <message>
-        <location line="-1015"/>
+        <location line="-1036"/>
         <location line="+4"/>
-        <location line="+1174"/>
+        <location line="+1195"/>
         <source>Reply in thread</source>
         <translation>Responder en el hilo</translation>
     </message>
     <message>
-        <location line="-3384"/>
+        <location line="-3406"/>
         <source>Copied</source>
         <translation type="unfinished">Copiado</translation>
     </message>
     <message>
-        <location line="+1210"/>
+        <location line="+1211"/>
         <source>Original message removed</source>
         <translation>Mensaje original eliminado</translation>
     </message>
@@ -14892,12 +15172,12 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+204"/>
-        <location line="+1552"/>
+        <location line="+1638"/>
         <source>Hidden image limit reached</source>
         <translation>Se alcanzó el límite de imágenes ocultas</translation>
     </message>
     <message numerus="yes">
-        <location line="-1299"/>
+        <location line="-1385"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 y otra persona</numerusform>
@@ -14905,7 +15185,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         </translation>
     </message>
     <message>
-        <location line="+788"/>
+        <location line="+809"/>
         <source>Reason (optional)</source>
         <translation type="unfinished">Motivo (opcional)</translation>
     </message>
@@ -14920,7 +15200,22 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Copiar selección</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+39"/>
+        <source>Transcribe</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Extract text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Translate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Open in room</source>
         <translation>Abrir en la sala</translation>
     </message>
@@ -14985,7 +15280,17 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Copiar mensajes</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
+        <source>Summarize selected messages… (experimental)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Summarize from here… (experimental)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Copy message link</source>
         <translation>Copiar enlace al mensaje</translation>
     </message>
@@ -15202,13 +15507,13 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Aún no se ha recibido ninguna posición.</translation>
     </message>
     <message>
-        <location line="-4361"/>
-        <location line="+1173"/>
+        <location line="-4447"/>
+        <location line="+1238"/>
         <source>Edit</source>
         <translation>Editar</translation>
     </message>
     <message>
-        <location line="-3841"/>
+        <location line="-3907"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -15242,23 +15547,23 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     <message>
         <location line="-607"/>
         <location line="+605"/>
-        <location line="+3921"/>
+        <location line="+4008"/>
         <location line="+405"/>
         <location line="+772"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-5703"/>
+        <location line="-5790"/>
         <location line="+53"/>
         <location line="+551"/>
-        <location line="+4523"/>
+        <location line="+4610"/>
         <location line="+201"/>
         <source>Image</source>
         <translation>Imagen</translation>
     </message>
     <message>
-        <location line="-5326"/>
+        <location line="-5413"/>
         <source>Attachment</source>
         <translation>Adjunto</translation>
     </message>
@@ -15279,7 +15584,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         </translation>
     </message>
     <message>
-        <location line="+386"/>
+        <location line="+387"/>
         <source>A reply in a thread is waiting for keys</source>
         <translation>Una respuesta en un hilo está esperando claves</translation>
     </message>
@@ -15324,7 +15629,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>(editado)</translation>
     </message>
     <message>
-        <location line="+1804"/>
+        <location line="+1890"/>
         <source>Add :%1: to my emoji</source>
         <translation>Añadir :%1: a mis emojis</translation>
     </message>
@@ -15364,14 +15669,14 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Denunciar mensaje</translation>
     </message>
     <message>
-        <location line="-1914"/>
+        <location line="-2000"/>
         <location line="+1075"/>
-        <location line="+853"/>
+        <location line="+939"/>
         <source>Delete</source>
         <translation>Eliminar</translation>
     </message>
     <message>
-        <location line="-847"/>
+        <location line="-933"/>
         <source>Remove message?</source>
         <translation>¿Eliminar el mensaje?</translation>
     </message>
@@ -15386,7 +15691,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Eliminar</translation>
     </message>
     <message>
-        <location line="+916"/>
+        <location line="+1002"/>
         <source>Message details</source>
         <translation>Detalles del mensaje</translation>
     </message>
@@ -15463,12 +15768,12 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Mensaje respondido</translation>
     </message>
     <message>
-        <location line="-2204"/>
+        <location line="-2290"/>
         <source>Show preview</source>
         <translation>Mostrar vista previa</translation>
     </message>
     <message>
-        <location line="+2029"/>
+        <location line="+2115"/>
         <source>Remove edits?</source>
         <translation>¿Quitar las ediciones?</translation>
     </message>
@@ -15488,7 +15793,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Esto cierra la votación y publica el resultado. Una encuesta no se puede volver a abrir.</translation>
     </message>
     <message>
-        <location line="-1870"/>
+        <location line="-1956"/>
         <location line="+1075"/>
         <source>Delete message?</source>
         <translation>¿Eliminar el mensaje?</translation>
@@ -15500,7 +15805,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Esto elimina el mensaje para todos en la sala. No se puede deshacer.</translation>
     </message>
     <message>
-        <location line="+1135"/>
+        <location line="+1221"/>
         <source>Open link in browser</source>
         <translation>Abrir el enlace en el navegador</translation>
     </message>
@@ -15582,10 +15887,10 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>No se pudo cargar la pegatina — haz clic para reintentar</translation>
     </message>
     <message>
-        <location line="-6120"/>
+        <location line="-6207"/>
         <location line="+57"/>
         <location line="+554"/>
-        <location line="+4722"/>
+        <location line="+4809"/>
         <location line="+1066"/>
         <location line="+93"/>
         <source>Video</source>
@@ -15598,9 +15903,9 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>vídeo</translation>
     </message>
     <message>
-        <location line="-6503"/>
+        <location line="-6590"/>
         <location line="+607"/>
-        <location line="+4825"/>
+        <location line="+4912"/>
         <location line="+1270"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -23348,7 +23653,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <location line="+191"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+4811"/>
+        <location line="+4815"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+47"/>
@@ -23357,15 +23662,15 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>No has iniciado sesión.</translation>
     </message>
     <message>
-        <location line="-5167"/>
+        <location line="-5171"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+4974"/>
+        <location line="+4978"/>
         <source>Unknown room: %1</source>
         <translation>Sala desconocida: %1</translation>
     </message>
     <message>
-        <location line="-5169"/>
+        <location line="-5173"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -23538,7 +23843,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>[todavía no se puede descifrar]</translation>
     </message>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+572"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+576"/>
         <source>Rust SDK send failed.</source>
         <translation>Falló el envío del SDK de Rust.</translation>
     </message>
@@ -25030,36 +25335,36 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <location line="+4"/>
         <location line="+4"/>
         <location line="+3"/>
-        <location line="+1532"/>
+        <location line="+1557"/>
         <location line="+892"/>
         <location line="+5582"/>
         <source>Account</source>
         <translation>Cuenta</translation>
     </message>
     <message>
-        <location line="-8022"/>
+        <location line="-8047"/>
         <source>account profile</source>
         <translation>cuenta perfil</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+9057"/>
+        <location line="+9082"/>
         <source>Homeserver</source>
         <translation>Servidor doméstico</translation>
     </message>
     <message>
-        <location line="-9057"/>
+        <location line="-9082"/>
         <source>homeserver server url</source>
         <translation>servidor doméstico url</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+9092"/>
+        <location line="+9117"/>
         <source>Start minimized</source>
         <translation>Iniciar minimizado</translation>
     </message>
     <message>
-        <location line="-9092"/>
+        <location line="-9117"/>
         <source>startup minimized</source>
         <translation>inicio arranque minimizado</translation>
     </message>
@@ -25070,13 +25375,13 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+3"/>
-        <location line="+911"/>
+        <location line="+936"/>
         <location line="+1782"/>
         <source>Theme</source>
         <translation>Tema</translation>
     </message>
     <message>
-        <location line="-2692"/>
+        <location line="-2717"/>
         <source>theme moss indigo teal light dark graphite midnight nordic purple warm</source>
         <translation>tema claro oscuro musgo índigo turquesa grafito medianoche nórdico morado cálido</translation>
     </message>
@@ -25087,7 +25392,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <location line="+6"/>
         <location line="+3"/>
         <location line="+11"/>
-        <location line="+634"/>
+        <location line="+659"/>
         <location line="+795"/>
         <location line="+916"/>
         <location line="+231"/>
@@ -25095,15 +25400,15 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Apariencia</translation>
     </message>
     <message>
-        <location line="-2670"/>
-        <location line="+2193"/>
+        <location line="-2695"/>
+        <location line="+2218"/>
         <location line="+954"/>
         <location line="+43"/>
         <source>Match system light/dark</source>
         <translation>Seguir el modo claro/oscuro del sistema</translation>
     </message>
     <message>
-        <location line="-3189"/>
+        <location line="-3214"/>
         <source>match system auto theme</source>
         <translation>seguir sistema tema automático</translation>
     </message>
@@ -25114,64 +25419,64 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+7"/>
-        <location line="+4266"/>
+        <location line="+4291"/>
         <source>Message layout</source>
         <translation>Diseño de los mensajes</translation>
     </message>
     <message>
-        <location line="-4206"/>
-        <location line="+3158"/>
+        <location line="-4231"/>
+        <location line="+3183"/>
         <source>Text size</source>
         <translation>Tamaño del texto</translation>
     </message>
     <message>
-        <location line="-3158"/>
+        <location line="-3183"/>
         <source>text size font scale</source>
         <translation>tamaño texto fuente escala</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3249"/>
+        <location line="+3274"/>
         <location line="+20"/>
         <source>Interface zoom</source>
         <translation>Zoom de la interfaz</translation>
     </message>
     <message>
-        <location line="-3268"/>
+        <location line="-3293"/>
         <source>interface zoom scale bigger ui size</source>
         <translation>zoom interfaz escala tamaño más grande</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3330"/>
+        <location line="+3355"/>
         <location line="+26"/>
         <source>Text rendering</source>
         <translation>Renderizado de texto</translation>
     </message>
     <message>
-        <location line="-3355"/>
+        <location line="-3380"/>
         <source>text rendering anti-aliasing antialiasing aliasing smooth hinting font native blurry fuzzy sharp subpixel fontconfig</source>
         <translation>renderizado de texto suavizado antialiasing alias suave hinting fuente nativo borroso difuso nítido subpíxel fontconfig</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+3367"/>
+        <location line="+3392"/>
         <source>Font</source>
         <translation>Fuente</translation>
     </message>
     <message>
-        <location line="-3367"/>
+        <location line="-3392"/>
         <source>font family typeface</source>
         <translation>fuente tipografía familia</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3505"/>
+        <location line="+3530"/>
         <source>Code font</source>
         <translation>Fuente de código</translation>
     </message>
     <message>
-        <location line="-3504"/>
+        <location line="-3529"/>
         <source>code font monospace mono fixed width typeface</source>
         <translation>fuente de código monoespacio mono tipo de letra de ancho fijo</translation>
     </message>
@@ -25183,30 +25488,30 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="-2"/>
-        <location line="+3573"/>
+        <location line="+3598"/>
         <source>Your own fonts</source>
         <translation>Tus propias fuentes</translation>
     </message>
     <message>
-        <location line="-3572"/>
+        <location line="-3597"/>
         <source>import font file ttf otf install custom typeface</source>
         <translation>importar archivo de fuente ttf otf instalar tipo de letra personalizado</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+821"/>
+        <location line="+846"/>
         <location line="+2963"/>
         <source>Language</source>
         <translation>Idioma</translation>
     </message>
     <message>
-        <location line="-3784"/>
+        <location line="-3809"/>
         <source>language locale</source>
         <translation>idioma configuración regional</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2106"/>
+        <location line="+2131"/>
         <location line="+2592"/>
         <location line="+28"/>
         <location line="+12"/>
@@ -25214,49 +25519,49 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Mostrar la actividad de la sala</translation>
     </message>
     <message>
-        <location line="-4733"/>
-        <location line="+4929"/>
+        <location line="-4758"/>
+        <location line="+4954"/>
         <source>Mouse-wheel speed</source>
         <translation>Velocidad de la rueda del ratón</translation>
     </message>
     <message>
-        <location line="-4928"/>
+        <location line="-4953"/>
         <source>wheel speed scroll timeline</source>
         <translation>rueda velocidad desplazamiento cronología</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2114"/>
+        <location line="+2139"/>
         <location line="+2589"/>
         <source>Joins, leaves and invites</source>
         <translation>Se une, sale e invita.</translation>
     </message>
     <message>
-        <location line="-4702"/>
+        <location line="-4727"/>
         <source>membership join leave invite kick ban activity hide</source>
         <translation>membresía unirse salir invitar patear prohibir actividad ocultar</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2118"/>
+        <location line="+2143"/>
         <location line="+2592"/>
         <source>Display name and avatar changes</source>
         <translation>Cambios de nombre para mostrar y avatar</translation>
     </message>
     <message>
-        <location line="-4709"/>
+        <location line="-4734"/>
         <source>profile change display name avatar activity hide</source>
         <translation>perfil cambiar nombre para mostrar avatar actividad ocultar</translation>
     </message>
     <message>
         <location line="+50"/>
-        <location line="+2123"/>
+        <location line="+2148"/>
         <location line="+1743"/>
         <source>Reduce motion</source>
         <translation>Reducir el movimiento</translation>
     </message>
     <message>
-        <location line="-3865"/>
+        <location line="-3890"/>
         <source>reduced motion animation accessibility vestibular</source>
         <translation>movimiento reducido animación accesibilidad vestibular</translation>
     </message>
@@ -25271,48 +25576,48 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="-9"/>
-        <location line="+2093"/>
+        <location line="+2118"/>
         <location line="+1753"/>
         <source>Smooth scrolling</source>
         <translation>Desplazamiento suave</translation>
     </message>
     <message>
-        <location line="-3845"/>
+        <location line="-3870"/>
         <source>smooth scrolling scroll wheel glide animation instant jumpy mouse</source>
         <translation>desplazamiento suave rueda de desplazamiento animación de deslizamiento ratón nervioso instantáneo</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+3910"/>
+        <location line="+3935"/>
         <source>Clock</source>
         <translation>Reloj</translation>
     </message>
     <message>
-        <location line="-3909"/>
+        <location line="-3934"/>
         <source>clock 24 hour time format am pm timestamp</source>
         <translation>reloj formato de hora de 24 horas am pm marca de tiempo</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2090"/>
+        <location line="+2115"/>
         <location line="+2351"/>
         <location line="+12"/>
         <source>Show Space banners</source>
         <translation>Mostrar pancartas espaciales</translation>
     </message>
     <message>
-        <location line="-4452"/>
+        <location line="-4477"/>
         <source>space banner header image hide show</source>
         <translation>espacio banner encabezado imagen ocultar mostrar</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4388"/>
+        <location line="+4413"/>
         <source>Conversation list width</source>
         <translation>Ancho de la lista de conversaciones</translation>
     </message>
     <message>
-        <location line="-4387"/>
+        <location line="-4412"/>
         <source>room list width panel size sidebar</source>
         <translation>barra lateral del tamaño del panel del ancho de la lista de salas</translation>
     </message>
@@ -25328,70 +25633,70 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4436"/>
+        <location line="+4461"/>
         <source>Side panel width</source>
         <translation>Ancho del panel lateral</translation>
     </message>
     <message>
-        <location line="-4435"/>
+        <location line="-4460"/>
         <source>side panel width members threads size</source>
         <translation>Ancho del panel lateral Tamaño de las roscas de los miembros</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2068"/>
+        <location line="+2093"/>
         <location line="+2823"/>
         <source>Enter starts a new line</source>
         <translation>Enter inicia una nueva línea</translation>
     </message>
     <message>
-        <location line="-4890"/>
+        <location line="-4915"/>
         <source>enter newline send composer message box return</source>
         <translation>ingresar nueva línea enviar cuadro de mensaje del compositor regresar</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+2073"/>
+        <location line="+2098"/>
         <location line="+3149"/>
         <source>Send text with an attachment as its caption</source>
         <translation>Enviar texto con un archivo adjunto como título</translation>
     </message>
     <message>
-        <location line="-5221"/>
+        <location line="-5246"/>
         <source>caption attachment upload text description</source>
         <translation>subtítulo adjunto subir texto descripción</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+5249"/>
+        <location line="+5274"/>
         <source>Message box buttons</source>
         <translation>Botones del cuadro de mensaje</translation>
     </message>
     <message>
-        <location line="-5248"/>
+        <location line="-5273"/>
         <source>composer buttons hide show emoji gif sticker stickers voice microphone formatting schedule send later declutter simplify</source>
         <translation>botones del redactor ocultar mostrar emoji gif pegatina pegatinas voz micrófono formato programar enviar más tarde simplificar despejar</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+4897"/>
+        <location line="+4922"/>
         <source>Check spelling as you type</source>
         <translation>Revisar la ortografía mientras escribes</translation>
     </message>
     <message>
-        <location line="-4896"/>
+        <location line="-4921"/>
         <source>spell spelling checker dictionary typo underline language</source>
         <translation>ortografía corrector diccionario errores subrayado idioma</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4904"/>
+        <location line="+4929"/>
         <location line="+14"/>
         <source>Spelling language</source>
         <translation>Idioma de ortografía</translation>
     </message>
     <message>
-        <location line="-4917"/>
+        <location line="-4942"/>
         <source>spell spelling language dictionary automatic system</source>
         <translation>ortografía idioma diccionario automático sistema</translation>
     </message>
@@ -25401,25 +25706,25 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <location line="+2"/>
         <location line="+4"/>
         <location line="+4"/>
-        <location line="+1200"/>
+        <location line="+1225"/>
         <location line="+931"/>
         <location line="+3155"/>
         <source>Keyboard shortcuts</source>
         <translation>Atajos de teclado</translation>
     </message>
     <message>
-        <location line="-5295"/>
+        <location line="-5320"/>
         <source>keyboard shortcut shortcuts key keys binding rebind hotkey</source>
         <translation>atajo de teclado atajos clave teclas vinculante volver a vincular tecla de acceso rápido</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+5465"/>
+        <location line="+5490"/>
         <source>Reset all shortcuts</source>
         <translation>Restablecer todos los atajos</translation>
     </message>
     <message>
-        <location line="-5464"/>
+        <location line="-5489"/>
         <source>reset shortcuts default keys</source>
         <translation>restablecer las teclas predeterminadas de los atajos</translation>
     </message>
@@ -25440,36 +25745,36 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+3"/>
-        <location line="+616"/>
+        <location line="+641"/>
         <source>Microphone</source>
         <translation>micrófono</translation>
     </message>
     <message>
-        <location line="-593"/>
+        <location line="-618"/>
         <source>Output device</source>
         <translation>Dispositivo de salida</translation>
     </message>
     <message>
         <location line="+28"/>
-        <location line="+7420"/>
+        <location line="+7445"/>
         <location line="+10"/>
         <source>Album art</source>
         <translation>Portada del álbum</translation>
     </message>
     <message>
-        <location line="-7425"/>
-        <location line="+562"/>
+        <location line="-7450"/>
+        <location line="+587"/>
         <source>Camera</source>
         <translation>cámara</translation>
     </message>
     <message>
-        <location line="-561"/>
+        <location line="-586"/>
         <source>camera webcam video device call</source>
         <translation>cámara cámara web vídeo dispositivo llamada</translation>
     </message>
     <message>
         <location line="+24"/>
-        <location line="+518"/>
+        <location line="+543"/>
         <location line="+1286"/>
         <location line="+4934"/>
         <location line="+207"/>
@@ -25477,7 +25782,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Notificaciones de escritorio</translation>
     </message>
     <message>
-        <location line="-6944"/>
+        <location line="-6969"/>
         <source>notifications desktop enable</source>
         <translation>notificaciones escritorio activar</translation>
     </message>
@@ -25491,50 +25796,50 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <location line="+4"/>
         <location line="+6"/>
         <location line="+5"/>
-        <location line="+1074"/>
+        <location line="+1099"/>
         <location line="+941"/>
         <location line="+4673"/>
         <source>Notifications</source>
         <translation>Notificaciones</translation>
     </message>
     <message>
-        <location line="-6905"/>
-        <location line="+2081"/>
+        <location line="-6930"/>
+        <location line="+2106"/>
         <location line="+2309"/>
         <source>Keep the room list still while I use it</source>
         <translation>Mantener quieta la lista de salas mientras la uso</translation>
     </message>
     <message>
-        <location line="-4389"/>
+        <location line="-4414"/>
         <source>room list order sort reorder jump move still hold freeze stable recent activity conversation list sidebar channels new message</source>
         <translation>orden de la lista de salas ordenar reordenar saltar mover quieta mantener congelar estable actividad reciente lista de conversaciones barra lateral canales mensaje nuevo</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4483"/>
+        <location line="+4508"/>
         <source>Keep running in the tray</source>
         <translation>Seguir ejecutándose en la bandeja</translation>
     </message>
     <message>
-        <location line="-4447"/>
-        <location line="+2071"/>
+        <location line="-4472"/>
+        <location line="+2096"/>
         <location line="+3161"/>
         <source>Convert :shortcode: to emoji</source>
         <translation>Convertir :código: en emoji</translation>
     </message>
     <message>
-        <location line="-5231"/>
+        <location line="-5256"/>
         <source>emoji shortcode colon convert autoconvert auto-convert thumbsup smiley slack discord</source>
         <translation>emoji código de emoji dos puntos convertir autoconvertir pulgar arriba sonrisa slack discord</translation>
     </message>
     <message>
         <location line="+150"/>
-        <location line="+6728"/>
+        <location line="+6753"/>
         <source>Notification preview</source>
         <translation>Vista previa de las notificaciones</translation>
     </message>
     <message>
-        <location line="-6727"/>
+        <location line="-6752"/>
         <source>notification preview privacy sender message</source>
         <translation>notificación vista previa privacidad remitente mensaje</translation>
     </message>
@@ -25550,23 +25855,23 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6784"/>
+        <location line="+6809"/>
         <source>Notification sound</source>
         <translation>Sonido de las notificaciones</translation>
     </message>
     <message>
-        <location line="-6783"/>
+        <location line="-6808"/>
         <source>notification sound mute</source>
         <translation>notificación sonido silenciar</translation>
     </message>
     <message>
         <location line="+51"/>
-        <location line="+5367"/>
+        <location line="+5392"/>
         <source>Only exchange messages with verified devices</source>
         <translation>Intercambiar mensajes solo con dispositivos verificados</translation>
     </message>
     <message>
-        <location line="-5366"/>
+        <location line="-5391"/>
         <source>invisible crypto msc4153 cross-signed verified device trust insecure exclude encryption</source>
         <translation>invisible criptografía msc4153 firma cruzada verificado confianza dispositivo inseguro excluir cifrado</translation>
     </message>
@@ -25577,12 +25882,12 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+3"/>
-        <location line="+6408"/>
+        <location line="+6433"/>
         <source>Keep downloaded media on this device</source>
         <translation>Conservar los medios descargados en este dispositivo</translation>
     </message>
     <message>
-        <location line="-6407"/>
+        <location line="-6432"/>
         <source>media cache video image picture file download offline storage disk keep clear</source>
         <translation>caché de medios vídeo imagen foto archivo descarga sin conexión almacenamiento disco conservar borrar</translation>
     </message>
@@ -25594,13 +25899,13 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     <message>
         <location line="-352"/>
         <location line="+368"/>
-        <location line="+4421"/>
+        <location line="+4446"/>
         <location line="+971"/>
         <source>Read receipts</source>
         <translation>Confirmaciones de lectura</translation>
     </message>
     <message>
-        <location line="-5391"/>
+        <location line="-5416"/>
         <source>read receipt receipts private seen ticks blue m.read.private privacy</source>
         <translation>confirmación de lectura confirmaciones privado visto marcas azules m.read.private privacidad</translation>
     </message>
@@ -25612,23 +25917,23 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="-4"/>
-        <location line="+5430"/>
+        <location line="+5455"/>
         <source>Let others see when I am typing</source>
         <translation>Dejar que otros vean cuando estoy escribiendo</translation>
     </message>
     <message>
-        <location line="-5429"/>
+        <location line="-5454"/>
         <source>typing notice notification composing indicator privacy</source>
         <translation>aviso de escritura notificación indicador de escritura privacidad</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+5470"/>
+        <location line="+5495"/>
         <source>Share my online status</source>
         <translation>Compartir mi estado de conexión</translation>
     </message>
     <message>
-        <location line="-5469"/>
+        <location line="-5494"/>
         <source>presence online idle offline status share</source>
         <translation>presencia en línea ausente desconectado estado compartir</translation>
     </message>
@@ -25640,13 +25945,13 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+3"/>
-        <location line="+418"/>
+        <location line="+443"/>
         <location line="+5099"/>
         <source>Ignored users</source>
         <translation>Usuarios ignorados</translation>
     </message>
     <message>
-        <location line="-5516"/>
+        <location line="-5541"/>
         <source>ignore ignored block user mute person hide</source>
         <translation>ignorar ignorado bloquear usuario silenciar persona ocultar</translation>
     </message>
@@ -25683,7 +25988,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <location line="+4"/>
         <location line="+5"/>
         <location line="+5"/>
-        <location line="+872"/>
+        <location line="+897"/>
         <location line="+896"/>
         <location line="+7089"/>
         <location line="+509"/>
@@ -25691,14 +25996,14 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Sesiones</translation>
     </message>
     <message>
-        <location line="-9457"/>
-        <location line="+1643"/>
+        <location line="-9482"/>
+        <location line="+1668"/>
         <location line="+4298"/>
         <source>Automatically load previews in unencrypted rooms</source>
         <translation>Cargar vistas previas automáticamente en salas sin cifrar</translation>
     </message>
     <message>
-        <location line="-5940"/>
+        <location line="-5965"/>
         <source>link preview privacy</source>
         <translation>vista previa enlace privacidad</translation>
     </message>
@@ -25711,12 +26016,12 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="-7"/>
-        <location line="+5939"/>
+        <location line="+5964"/>
         <source>Load previews in encrypted rooms</source>
         <translation>Cargar vistas previas en salas cifradas</translation>
     </message>
     <message>
-        <location line="-5938"/>
+        <location line="-5963"/>
         <source>link preview encrypted</source>
         <translation>vista previa enlace cifrado</translation>
     </message>
@@ -25730,12 +26035,12 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+2"/>
-        <location line="+6096"/>
+        <location line="+6121"/>
         <source>GIF safe search</source>
         <translation>Búsqueda segura de GIF</translation>
     </message>
     <message>
-        <location line="-6095"/>
+        <location line="-6120"/>
         <source>gif safe search rating</source>
         <translation>gif búsqueda segura clasificación</translation>
     </message>
@@ -25748,55 +26053,55 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="-6"/>
-        <location line="+6121"/>
+        <location line="+6146"/>
         <location line="+7"/>
         <source>Preferred GIF provider</source>
         <translation>Proveedor de GIF preferido</translation>
     </message>
     <message>
-        <location line="-6127"/>
+        <location line="-6152"/>
         <source>gif provider giphy klipy</source>
         <translation>gif proveedor giphy klipy</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+6163"/>
+        <location line="+6188"/>
         <location line="+3"/>
         <source>Store recently used GIFs</source>
         <translation>Guardar los GIF usados recientemente</translation>
     </message>
     <message>
-        <location line="-6165"/>
+        <location line="-6190"/>
         <source>gif recents store</source>
         <translation>gif recientes guardar</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+8558"/>
+        <location line="+8583"/>
         <source>Security status</source>
         <translation>Estado de seguridad</translation>
     </message>
     <message>
-        <location line="-8557"/>
+        <location line="-8582"/>
         <source>e2ee encryption status cross-signing backup</source>
         <translation>e2ee cifrado estado firma cruzada copia de seguridad</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+906"/>
+        <location line="+931"/>
         <location line="+891"/>
         <location line="+3387"/>
         <source>Privacy &amp; security</source>
         <translation>Privacidad y seguridad</translation>
     </message>
     <message>
-        <location line="-5182"/>
-        <location line="+9911"/>
+        <location line="-5207"/>
+        <location line="+9936"/>
         <source>Recovery key or passphrase</source>
         <translation>Clave de recuperación o frase de contraseña</translation>
     </message>
     <message>
-        <location line="-9910"/>
+        <location line="-9935"/>
         <source>recovery key passphrase backup restore</source>
         <translation>clave recuperación frase contraseña copia seguridad restaurar</translation>
     </message>
@@ -25810,23 +26115,23 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="-11"/>
-        <location line="+9922"/>
+        <location line="+9947"/>
         <source>Import room keys</source>
         <translation>Importar claves de sala</translation>
     </message>
     <message>
-        <location line="-9921"/>
+        <location line="-9946"/>
         <source>import room keys export</source>
         <translation>importar claves sala exportar</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+10140"/>
+        <location line="+10165"/>
         <source>Danger Zone</source>
         <translation>Zona de peligro</translation>
     </message>
     <message>
-        <location line="-10139"/>
+        <location line="-10164"/>
         <source>reset danger local session</source>
         <translation>restablecer peligro sesión local</translation>
     </message>
@@ -25837,39 +26142,39 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+3"/>
-        <location line="+9686"/>
+        <location line="+9711"/>
         <source>Current session</source>
         <translation>Sesión actual</translation>
     </message>
     <message>
-        <location line="-9685"/>
+        <location line="-9710"/>
         <source>device id session status</source>
         <translation>id dispositivo sesión estado</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+8888"/>
+        <location line="+8913"/>
         <source>Sign in another device</source>
         <translation>Iniciar sesión en otro dispositivo</translation>
     </message>
     <message>
-        <location line="-8887"/>
+        <location line="-8912"/>
         <source>qr code scan sign in another device phone link msc4108 login</source>
         <translation>código qr escanear iniciar sesión otro dispositivo enlace de teléfono msc4108 acceso</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+9731"/>
+        <location line="+9756"/>
         <source>Verify this session</source>
         <translation>Verificar esta sesión</translation>
     </message>
     <message>
-        <location line="-9730"/>
+        <location line="-9755"/>
         <source>verify verification sas cross-signing</source>
         <translation>verificar verificación sas firma cruzada</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+47"/>
         <source>Backend</source>
         <translation>Backend</translation>
     </message>
@@ -25879,9 +26184,10 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>backend rust http mock</translation>
     </message>
     <message>
-        <location line="-15"/>
+        <location line="-40"/>
         <location line="+5"/>
-        <location line="+4"/>
+        <location line="+5"/>
+        <location line="+24"/>
         <location line="+4"/>
         <location line="+3"/>
         <location line="+3"/>
@@ -25915,12 +26221,12 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10309"/>
+        <location line="+10310"/>
         <source>Refresh current room</source>
         <translation>Actualizar la sala actual</translation>
     </message>
     <message>
-        <location line="-10308"/>
+        <location line="-10309"/>
         <source>refresh reload timeline</source>
         <translation>actualizar recargar cronología</translation>
     </message>
@@ -25930,12 +26236,12 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <location line="+830"/>
         <location line="+987"/>
         <location line="+11"/>
-        <location line="+8512"/>
+        <location line="+8513"/>
         <source>About</source>
         <translation>Acerca de</translation>
     </message>
     <message>
-        <location line="-10341"/>
+        <location line="-10342"/>
         <source>about version license</source>
         <translation>acerca de versión licencia</translation>
     </message>
@@ -26564,7 +26870,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Moss Light</translation>
     </message>
     <message>
-        <location line="-2724"/>
+        <location line="-2749"/>
         <source>Change password</source>
         <translation>Cambiar la contraseña</translation>
     </message>
@@ -26575,24 +26881,24 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+80"/>
-        <location line="+4465"/>
+        <location line="+4490"/>
         <source>Spaces rail depth</source>
         <translation>Profundidad del carril de espacios</translation>
     </message>
     <message>
-        <location line="-4464"/>
+        <location line="-4489"/>
         <source>spaces rail depth space bar sidebar nesting regions classic old style flat tint indent</source>
         <translation>profundidad del carril de espacios barra lateral anidamiento regiones clásico estilo antiguo plano tinte sangría</translation>
     </message>
     <message>
         <location line="+71"/>
-        <location line="+2135"/>
+        <location line="+2160"/>
         <location line="+2589"/>
         <source>Collapse media and link embeds</source>
         <translation>Contraer los adjuntos y enlaces incrustados</translation>
     </message>
     <message>
-        <location line="-4723"/>
+        <location line="-4748"/>
         <source>embed embeds collapse collapsed compact single line clutter declutter media image picture gif sticker video audio voice file attachment link preview expand arrow</source>
         <translation>incrustado incrustados contraer contraído compacto una sola línea desordenar multimedia imagen foto gif pegatina vídeo audio voz archivo adjunto vista previa de enlace expandir flecha</translation>
     </message>
@@ -26631,13 +26937,13 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+3"/>
-        <location line="+7371"/>
+        <location line="+7396"/>
         <location line="+20"/>
         <source>Media playback volume</source>
         <translation>Volumen de reproducción multimedia</translation>
     </message>
     <message>
-        <location line="-7390"/>
+        <location line="-7415"/>
         <source>volume sound audio video voice message playback level media loud</source>
         <translation>volumen sonido audio vídeo mensaje de voz nivel de reproducción multimedia fuerte</translation>
     </message>
@@ -26654,13 +26960,13 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+3"/>
-        <location line="+560"/>
+        <location line="+585"/>
         <location line="+6882"/>
         <source>Call sounds</source>
         <translation>Sonidos de llamada</translation>
     </message>
     <message>
-        <location line="-7441"/>
+        <location line="-7466"/>
         <source>call sounds join leave mute deafen unmute screen share hand chime beep effects</source>
         <translation>sonidos de llamada unirse salir silenciar ensordecer activar sonido compartir pantalla mano efectos pitido</translation>
     </message>
@@ -26672,13 +26978,13 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="-3"/>
-        <location line="+7540"/>
+        <location line="+7565"/>
         <location line="+28"/>
         <source>Ringer volume</source>
         <translation>Volumen del timbre</translation>
     </message>
     <message>
-        <location line="-7567"/>
+        <location line="-7592"/>
         <source>ringer ringtone ring volume incoming call loud</source>
         <translation>timbre tono de llamada volumen llamada entrante fuerte</translation>
     </message>
@@ -26704,17 +27010,17 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+174"/>
-        <location line="+5947"/>
+        <location line="+5972"/>
         <source>Show images and videos from links inline</source>
         <translation>Mostrar imágenes y vídeos de enlaces en línea</translation>
     </message>
     <message>
-        <location line="-5946"/>
+        <location line="-5971"/>
         <source>link preview image video embed inline media player viewer</source>
         <translation>vista previa de enlace imagen vídeo incrustado en línea reproductor multimedia visor</translation>
     </message>
     <message>
-        <location line="+941"/>
+        <location line="+966"/>
         <location line="+946"/>
         <location line="+5161"/>
         <source>Sound &amp; video</source>
@@ -26747,12 +27053,12 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Más temas</translation>
     </message>
     <message>
-        <location line="-2824"/>
+        <location line="-2849"/>
         <source>Custom theme</source>
         <translation>Tema personalizado</translation>
     </message>
     <message>
-        <location line="+2966"/>
+        <location line="+2991"/>
         <source>Build your own theme</source>
         <translation>Crea tu propio tema</translation>
     </message>
@@ -26976,13 +27282,13 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Seguir funcionando en la bandeja al cerrar la ventana</translation>
     </message>
     <message>
-        <location line="-4459"/>
-        <location line="+4474"/>
+        <location line="-4484"/>
+        <location line="+4499"/>
         <source>Start in the tray</source>
         <translation>Iniciar en la bandeja</translation>
     </message>
     <message>
-        <location line="-4684"/>
+        <location line="-4709"/>
         <source>Chat background</source>
         <translation>Fondo del chat</translation>
     </message>
@@ -27003,12 +27309,12 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+67"/>
-        <location line="+6585"/>
+        <location line="+6610"/>
         <source>Always ask where to save files</source>
         <translation>Preguntar siempre dónde guardar los archivos</translation>
     </message>
     <message>
-        <location line="-6584"/>
+        <location line="-6609"/>
         <source>download downloads save folder location directory ask where file</source>
         <translation>descarga descargas carpeta de guardado ubicación directorio preguntar dónde archivo</translation>
     </message>
@@ -27020,18 +27326,18 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+145"/>
-        <location line="+7019"/>
+        <location line="+7044"/>
         <location line="+3210"/>
         <source>Microphone noise suppression</source>
         <translation>Supresión de ruido del micrófono</translation>
     </message>
     <message>
-        <location line="-10228"/>
+        <location line="-10253"/>
         <source>noise suppression cancellation microphone background webrtc rnnoise deepfilternet denoise</source>
         <translation>supresión de ruido cancelación micrófono fondo webrtc rnnoise deepfilternet eliminar ruido</translation>
     </message>
     <message>
-        <location line="+4084"/>
+        <location line="+4109"/>
         <source>Click the tray icon to bring the window back. Ctrl+Q quits.</source>
         <translation>Haz clic en el icono de la bandeja para recuperar la ventana. Ctrl+Q sale.</translation>
     </message>
@@ -27581,8 +27887,8 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Filtra el ruido de fondo de tu micrófono en las llamadas. Solo funciona un método a la vez, y un cambio se aplica a una llamada en curso.</translation>
     </message>
     <message>
-        <location line="-10488"/>
-        <location line="+6935"/>
+        <location line="-10513"/>
+        <location line="+6960"/>
         <source>Ring for incoming voice calls</source>
         <translation>Sonar en las llamadas de voz entrantes</translation>
     </message>
@@ -27731,8 +28037,8 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Elige una foto de perfil</translation>
     </message>
     <message>
-        <location line="-8560"/>
-        <location line="+925"/>
+        <location line="-8585"/>
+        <location line="+950"/>
         <location line="+7660"/>
         <source>About you</source>
         <translation>Sobre ti</translation>
@@ -27785,7 +28091,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Eliminar</translation>
     </message>
     <message>
-        <location line="-8905"/>
+        <location line="-8930"/>
         <source>chat background wallpaper picture image photo backdrop room conversation own set custom others shared hide</source>
         <translation>fondo del chat papel pintado imagen foto fondo sala conversación propio definido personalizado de otros compartido ocultar</translation>
     </message>
@@ -27853,7 +28159,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+42"/>
-        <location line="+5917"/>
+        <location line="+5942"/>
         <source>Index encrypted rooms</source>
         <translation>Indexar salas cifradas</translation>
     </message>
@@ -27931,7 +28237,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Usar este tema</translation>
     </message>
     <message>
-        <location line="-3115"/>
+        <location line="-3140"/>
         <source>Network and proxy</source>
         <translation>Red y proxy</translation>
     </message>
@@ -27947,12 +28253,12 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+18"/>
-        <location line="+4191"/>
+        <location line="+4216"/>
         <source>Layout preset</source>
         <translation>Diseño predefinido</translation>
     </message>
     <message>
-        <location line="-4190"/>
+        <location line="-4215"/>
         <source>layout preset nheko compact density dense lightning one click</source>
         <translation>diseño predefinido nheko compacto densidad denso lightning un clic layout preset compact</translation>
     </message>
@@ -27963,58 +28269,58 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4283"/>
+        <location line="+4308"/>
         <location line="+29"/>
         <source>Use bubbles in</source>
         <translation>Usar burbujas en</translation>
     </message>
     <message>
-        <location line="-4311"/>
+        <location line="-4336"/>
         <source>bubbles bubble scope direct messages private public group rooms all rooms</source>
         <translation>burbujas burbuja alcance mensajes directos privadas públicas grupo salas todas las salas</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4377"/>
+        <location line="+4402"/>
         <source>Thread style</source>
         <translation>Estilo de hilos</translation>
     </message>
     <message>
-        <location line="-4376"/>
+        <location line="-4401"/>
         <source>thread threads style panel inline nheko element interleaved</source>
         <translation>hilo hilos estilo panel integrado nheko element intercalado thread</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4342"/>
+        <location line="+4367"/>
         <source>Threads open in</source>
         <translation>Los hilos se abren en</translation>
     </message>
     <message>
-        <location line="-4341"/>
+        <location line="-4366"/>
         <source>thread threads open placement main view side panel column full width nheko element</source>
         <translation>hilo hilos abrir ubicación vista principal panel lateral columna ancho completo nheko element thread</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2233"/>
+        <location line="+2258"/>
         <location line="+2164"/>
         <source>Collapse the thread&apos;s first message</source>
         <translation>Contraer el primer mensaje del hilo</translation>
     </message>
     <message>
-        <location line="-4396"/>
+        <location line="-4421"/>
         <source>thread threads root first message original header card collapse collapsed compact one line expand</source>
         <translation>hilo hilos raíz primer mensaje original cabecera tarjeta contraer contraído compacto una línea expandir</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+4310"/>
+        <location line="+4335"/>
         <source>Message spacing</source>
         <translation>Espaciado de mensajes</translation>
     </message>
     <message>
-        <location line="-4309"/>
+        <location line="-4334"/>
         <source>message spacing density compact cozy roomy gap padding</source>
         <translation>espaciado de mensajes densidad compacto cómodo amplio separación relleno</translation>
     </message>
@@ -28025,93 +28331,93 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+8"/>
-        <location line="+4969"/>
+        <location line="+4994"/>
         <source>When returning to a conversation</source>
         <translation>Al volver a una conversación</translation>
     </message>
     <message>
-        <location line="-4968"/>
+        <location line="-4993"/>
         <source>return reopen room position latest selected message reading restore remember scroll</source>
         <translation>volver reabrir sala posición recientes seleccionado mensaje lectura restaurar recordar desplazar</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5015"/>
+        <location line="+5040"/>
         <source>Show the message selection outline when returning</source>
         <translation>Mostrar el contorno de selección del mensaje al volver</translation>
     </message>
     <message>
-        <location line="-5014"/>
+        <location line="-5039"/>
         <source>selection outline highlight return reopen keyboard</source>
         <translation>selección contorno resaltar volver reabrir teclado</translation>
     </message>
     <message>
         <location line="+13"/>
-        <location line="+2121"/>
+        <location line="+2146"/>
         <location line="+2594"/>
         <source>Show hidden events</source>
         <translation>Mostrar eventos ocultos</translation>
     </message>
     <message>
-        <location line="-4714"/>
+        <location line="-4739"/>
         <source>hidden events unsupported unknown debug developer state</source>
         <translation>eventos ocultos no compatible desconocido depuración desarrollador estado</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2124"/>
+        <location line="+2149"/>
         <location line="+2595"/>
         <source>Show a placeholder for removed messages</source>
         <translation>Mostrar un marcador para los mensajes eliminados</translation>
     </message>
     <message>
-        <location line="-4718"/>
+        <location line="-4743"/>
         <source>removed deleted redacted redaction message placeholder hide</source>
         <translation>eliminado borrado redactado redacción mensaje marcador ocultar</translation>
     </message>
     <message>
         <location line="+25"/>
-        <location line="+4812"/>
+        <location line="+4837"/>
         <source>Message actions on hover</source>
         <translation>Acciones de mensaje al pasar el puntero</translation>
     </message>
     <message>
-        <location line="-4811"/>
+        <location line="-4836"/>
         <source>message actions hover bar toolbar react reply thread popup hide declutter irc</source>
         <translation>acciones de mensaje pasar puntero barra herramientas reaccionar responder hilo emergente ocultar despejar irc</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+2120"/>
+        <location line="+2145"/>
         <location line="+2736"/>
         <source>Go to the newest message when I send</source>
         <translation>Ir al mensaje más reciente al enviar</translation>
     </message>
     <message>
-        <location line="-4855"/>
+        <location line="-4880"/>
         <source>send jump scroll bottom latest newest stay place history</source>
         <translation>enviar saltar desplazar abajo último más reciente quedarse posición historial</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+3899"/>
+        <location line="+3924"/>
         <location line="+10"/>
         <source>Animated images</source>
         <translation>Imágenes animadas</translation>
     </message>
     <message>
-        <location line="-3908"/>
+        <location line="-3933"/>
         <source>gif gifs autoplay animated animation avatar avatars banner sticker stickers emoji webp background play hover pause stop focus cpu battery resources</source>
         <translation>gif gifs reproducción automática animado animación avatar avatares banner pegatina pegatinas emoji webp fondo reproducir pasar el cursor pausa detener foco cpu batería recursos</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+3772"/>
+        <location line="+3797"/>
         <source>Increase contrast</source>
         <translation>Aumentar el contraste</translation>
     </message>
     <message>
-        <location line="-3771"/>
+        <location line="-3796"/>
         <source>high contrast accessibility borders text readable vision</source>
         <translation>alto contraste accesibilidad bordes texto legible visión</translation>
     </message>
@@ -28125,45 +28431,45 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="-13"/>
-        <location line="+3780"/>
+        <location line="+3805"/>
         <source>Always underline links</source>
         <translation>Subrayar siempre los enlaces</translation>
     </message>
     <message>
-        <location line="-3779"/>
+        <location line="-3804"/>
         <source>underline links mentions accessibility colour blind</source>
         <translation>subrayar enlaces menciones accesibilidad daltonismo</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3788"/>
+        <location line="+3813"/>
         <source>Name colour readability</source>
         <translation>Legibilidad del color del nombre</translation>
     </message>
     <message>
-        <location line="-3787"/>
+        <location line="-3812"/>
         <source>name color colour contrast sender readable strong weak off</source>
         <translation>color del nombre color contraste remitente legible fuerte débil desactivado</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3811"/>
+        <location line="+3836"/>
         <source>Show profile colours from other users</source>
         <translation>Mostrar los colores de perfil de otros usuarios</translation>
     </message>
     <message>
-        <location line="-3810"/>
+        <location line="-3835"/>
         <source>profile card colour color background name sable theme</source>
         <translation>tarjeta de perfil color fondo nombre sable tema</translation>
     </message>
     <message>
         <location line="+25"/>
-        <location line="+4359"/>
+        <location line="+4384"/>
         <source>Show bridge badges in the room list</source>
         <translation>Mostrar insignias de puente en la lista de salas</translation>
     </message>
     <message>
-        <location line="-4358"/>
+        <location line="-4383"/>
         <source>bridge network badge chip tag whatsapp rcs sms telegram room list hide</source>
         <translation>puente red insignia chip etiqueta whatsapp rcs sms telegram lista de salas ocultar</translation>
     </message>
@@ -28179,57 +28485,57 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+33"/>
-        <location line="+2071"/>
+        <location line="+2096"/>
         <location line="+2835"/>
         <source>Vim-style editing in the composer</source>
         <translation>Edición al estilo Vim en el cuadro de mensaje</translation>
     </message>
     <message>
-        <location line="-4905"/>
+        <location line="-4930"/>
         <source>vim modal normal insert mode keys editor composer message box hjkl</source>
         <translation>vim modal normal insertar modo teclas editor redactor cuadro de mensaje hjkl</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+656"/>
+        <location line="+681"/>
         <source>Emoji and sticker packs</source>
         <translation>Paquetes de emojis y pegatinas</translation>
     </message>
     <message>
-        <location line="-655"/>
+        <location line="-680"/>
         <source>emoji sticker pack custom emote use everywhere room space export import zip share</source>
         <translation>paquete de emojis pegatinas emote personalizado usar en todas partes sala espacio exportar importar zip compartir</translation>
     </message>
     <message>
         <location line="+25"/>
-        <location line="+4987"/>
+        <location line="+5012"/>
         <source>Also check</source>
         <translation>Comprobar también</translation>
     </message>
     <message>
-        <location line="-4986"/>
+        <location line="-5011"/>
         <source>spell spelling languages several multiple second extra dictionary bilingual</source>
         <translation>ortografía corrector idiomas varios múltiples segundo extra diccionario bilingüe</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5102"/>
+        <location line="+5127"/>
         <source>Correct obvious typos as you type</source>
         <translation>Corregir errores evidentes al escribir</translation>
     </message>
     <message>
-        <location line="-5101"/>
+        <location line="-5126"/>
         <source>autocorrect auto correct autocorrection typo fix replace capital</source>
         <translation>autocorrección autocorregir corrección errores tipográficos arreglar reemplazar mayúscula</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5120"/>
+        <location line="+5145"/>
         <source>Personal dictionary</source>
         <translation>Diccionario personal</translation>
     </message>
     <message>
-        <location line="-5119"/>
+        <location line="-5144"/>
         <source>spell spelling dictionary personal words added learned remove</source>
         <translation>ortografía corrector diccionario personal palabras añadidas aprendidas quitar</translation>
     </message>
@@ -28272,46 +28578,46 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+32"/>
-        <location line="+519"/>
+        <location line="+544"/>
         <location line="+6565"/>
         <source>Unread dot</source>
         <translation>Punto de no leído</translation>
     </message>
     <message>
-        <location line="-7083"/>
+        <location line="-7108"/>
         <source>unread dot badge indicator room list bold muted mentions hide</source>
         <translation>punto no leído insignia indicador lista de salas negrita silenciadas menciones ocultar</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+7112"/>
+        <location line="+7137"/>
         <source>Mark all rooms read automatically</source>
         <translation>Marcar todas las salas como leídas automáticamente</translation>
     </message>
     <message>
-        <location line="-7111"/>
+        <location line="-7136"/>
         <source>mark all read automatically auto timer interval minutes unread clear</source>
         <translation>marcar todo leído automáticamente auto temporizador intervalo minutos sin leer limpiar</translation>
     </message>
     <message>
         <location line="+112"/>
-        <location line="+5485"/>
+        <location line="+5510"/>
         <source>Show online status dots</source>
         <translation>Mostrar los puntos de estado en línea</translation>
     </message>
     <message>
-        <location line="-5484"/>
+        <location line="-5509"/>
         <source>presence online idle offline status dot show hide matrix.org</source>
         <translation>presencia en línea ausente desconectado estado punto mostrar ocultar matrix.org</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+5785"/>
+        <location line="+5810"/>
         <source>Index older messages in the background</source>
         <translation>Indexar mensajes antiguos en segundo plano</translation>
     </message>
     <message>
-        <location line="-5784"/>
+        <location line="-5809"/>
         <source>message search index background automatic startup older messages encrypted history</source>
         <translation>mensaje búsqueda índice segundo plano automático inicio mensajes antiguos cifrado historial</translation>
     </message>
@@ -28343,35 +28649,35 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+13"/>
-        <location line="+6008"/>
+        <location line="+6033"/>
         <location line="+3"/>
         <source>Preload videos and audio</source>
         <translation>Precargar vídeos y audio</translation>
     </message>
     <message>
-        <location line="-6010"/>
+        <location line="-6035"/>
         <source>video audio voice preload prefetch download size megabytes data disk instant play</source>
         <translation>vídeo audio voz precargar descarga tamaño megabytes datos disco reproducción instantánea</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+6084"/>
+        <location line="+6109"/>
         <source>Spoiler blur</source>
         <translation>Desenfoque de spoiler</translation>
     </message>
     <message>
-        <location line="-6083"/>
+        <location line="-6108"/>
         <source>spoiler blur hidden image video msc4193</source>
         <translation>spoiler desenfoque oculto imagen vídeo msc4193</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+6096"/>
+        <location line="+6121"/>
         <source>Photo details when sending</source>
         <translation>Datos de la foto al enviar</translation>
     </message>
     <message>
-        <location line="-6095"/>
+        <location line="-6120"/>
         <source>photo image exif gps location metadata strip remove privacy upload picture camera</source>
         <translation>foto imagen exif gps ubicación metadatos quitar eliminar privacidad subir imagen cámara</translation>
     </message>
@@ -28396,13 +28702,13 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>cuentas varias múltiples segundo plano siempre con sesión iniciada en vivo mantener en ejecución cambiar</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <location line="+10275"/>
+        <location line="+33"/>
+        <location line="+10276"/>
         <source>Music activity</source>
         <translation>Actividad musical</translation>
     </message>
     <message>
-        <location line="-10274"/>
+        <location line="-10275"/>
         <source>listening music spotify song status presence activity</source>
         <translation>escuchando música spotify canción estado presencia actividad</translation>
     </message>
@@ -29074,7 +29380,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Desconocido</translation>
     </message>
     <message>
-        <location line="-8853"/>
+        <location line="-8878"/>
         <source>Mute all notifications</source>
         <translation>Silenciar todas las notificaciones</translation>
     </message>
@@ -29095,67 +29401,67 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="-28"/>
-        <location line="+480"/>
+        <location line="+505"/>
         <source>Default alerts</source>
         <translation>Alertas predeterminadas</translation>
     </message>
     <message>
-        <location line="-479"/>
+        <location line="-504"/>
         <source>default alerts direct messages rooms all messages mentions only push rules</source>
         <translation>alertas predeterminadas mensajes directos salas todos los mensajes solo menciones reglas push</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+475"/>
+        <location line="+500"/>
         <source>Mentions</source>
         <translation>Menciones</translation>
     </message>
     <message>
-        <location line="-474"/>
+        <location line="-499"/>
         <source>mention mentions @room user id display name username highlight alert</source>
         <translation>mención menciones @room id de usuario nombre visible nombre de usuario resaltar alerta</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+470"/>
+        <location line="+495"/>
         <source>Keywords</source>
         <translation>Palabras clave</translation>
     </message>
     <message>
-        <location line="-469"/>
+        <location line="-494"/>
         <source>keyword keywords word notify when someone says push rules</source>
         <translation>palabra clave palabras clave palabra notificar cuando alguien dice reglas push</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+465"/>
+        <location line="+490"/>
         <source>Other events</source>
         <translation>Otros eventos</translation>
     </message>
     <message>
-        <location line="-464"/>
+        <location line="-489"/>
         <source>other events reactions invitations invites bots bot notices</source>
         <translation>otros eventos reacciones invitaciones invitar bots bot avisos</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+461"/>
+        <location line="+486"/>
         <source>Not getting notifications?</source>
         <translation>¿No recibes notificaciones?</translation>
     </message>
     <message>
-        <location line="-460"/>
+        <location line="-485"/>
         <source>troubleshoot troubleshooter not getting notifications missing no notification test check</source>
         <translation>solucionar problemas solucionador no recibo notificaciones faltan ninguna notificación prueba comprobar</translation>
     </message>
     <message>
-        <location line="+185"/>
-        <location line="+10269"/>
+        <location line="+210"/>
+        <location line="+10270"/>
         <source>Game activity</source>
         <translation>Actividad de juego</translation>
     </message>
     <message>
-        <location line="-10268"/>
+        <location line="-10269"/>
         <source>playing game status steam presence activity</source>
         <translation>jugando juego estado steam presencia actividad</translation>
     </message>
@@ -29216,8 +29522,8 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Al cerrar la ventana siempre se oculta y Lightning sigue en ejecución. Haz clic en el icono de la barra de menús para recuperar la ventana. Cmd+Q sale de la aplicación.</translation>
     </message>
     <message>
-        <location line="-4423"/>
-        <location line="+5317"/>
+        <location line="-4448"/>
+        <location line="+5342"/>
         <source>Use call keys from any window</source>
         <translation>Usar las teclas de llamada desde cualquier ventana</translation>
     </message>
@@ -29232,7 +29538,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Vista principal</translation>
     </message>
     <message>
-        <location line="-4363"/>
+        <location line="-4388"/>
         <location line="+4"/>
         <location line="+6"/>
         <location line="+4"/>
@@ -29250,14 +29556,14 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <location line="+4"/>
         <location line="+6"/>
         <location line="+15"/>
-        <location line="+461"/>
+        <location line="+486"/>
         <location line="+4"/>
         <location line="+4"/>
         <source>Layout · Room list and panels</source>
         <translation>Disposición · Lista de salas y paneles</translation>
     </message>
     <message>
-        <location line="-626"/>
+        <location line="-651"/>
         <location line="+5"/>
         <location line="+5"/>
         <location line="+4"/>
@@ -29301,7 +29607,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Chat · Paquetes de emojis y pegatinas</translation>
     </message>
     <message>
-        <location line="+438"/>
+        <location line="+463"/>
         <source>conversation list classic channels folders room list layout</source>
         <translation>conversation list classic channels folders room list layout lista de conversaciones canales carpetas lista de salas disposición</translation>
     </message>
@@ -29462,7 +29768,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Nunca</translation>
     </message>
     <message>
-        <location line="-7143"/>
+        <location line="-7168"/>
         <source>Pause on audio output loss</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29483,13 +29789,13 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+70"/>
-        <location line="+488"/>
+        <location line="+513"/>
         <location line="+6448"/>
         <source>Muted people</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6935"/>
+        <location line="-6960"/>
         <source>mute muted people person users senders silence no notifications from user</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29504,7 +29810,76 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+372"/>
+        <location line="+75"/>
+        <source>Local AI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>local ai offline on device transcription ocr translation dictation model download import</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Transcribe voice messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>transcription voice message audio speech whisper</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+4"/>
+        <location line="+4"/>
+        <location line="+4"/>
+        <location line="+4"/>
+        <source>Labs · Local AI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-14"/>
+        <source>Extract text from images</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ocr image text tesseract extract</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Translate messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>translation translate language bergamot</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Dictation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>dictation speech to text microphone voice typing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Summarize messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>summarize summary messages local ai</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+300"/>
         <source>Storage on this device</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30243,14 +30618,14 @@ Nota: importar claves no verifica esta sesión.</translation>
         <translation>La verificación establece la confianza en esta sesión. La copia de seguridad segura y las importaciones de claves de sala proporcionan claves de descifrado para el historial de mensajes. Son operaciones distintas.</translation>
     </message>
     <message>
-        <location line="-10780"/>
-        <location line="+10814"/>
+        <location line="-10805"/>
+        <location line="+10839"/>
         <source>Hide</source>
         <translation>Ocultar</translation>
     </message>
     <message>
-        <location line="-10816"/>
-        <location line="+10816"/>
+        <location line="-10841"/>
+        <location line="+10841"/>
         <source>Show</source>
         <translation>Mostrar</translation>
     </message>
@@ -30280,7 +30655,7 @@ Nota: importar claves no verifica esta sesión.</translation>
         <translation>Esto borra el almacén local de Matrix Rust SDK de Lightning y cualquier sesión de prueba guardada para esta cuenta. Los mensajes del servidor, los datos de Element y otras cuentas no se tocan. Después tendrás que iniciar sesión de nuevo.</translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+121"/>
         <source>Backend: %1</source>
         <translation>Backend: %1</translation>
     </message>
@@ -30330,18 +30705,18 @@ Nota: importar claves no verifica esta sesión.</translation>
         <translation>Licencia: GPL-3.0-or-later</translation>
     </message>
     <message>
-        <location line="-10900"/>
-        <location line="+3842"/>
+        <location line="-10926"/>
+        <location line="+3867"/>
         <source>Disable cursor blinking</source>
         <translation>Desactivar el parpadeo del cursor</translation>
     </message>
     <message>
-        <location line="-3841"/>
+        <location line="-3866"/>
         <source>text cursor caret blink steady accessibility</source>
         <translation>cursor de texto punto de inserción parpadeo fijo accesibilidad</translation>
     </message>
     <message>
-        <location line="+3844"/>
+        <location line="+3869"/>
         <source>Keep text cursors steady in all text inputs. When off, follow the system cursor setting.</source>
         <translation>Mantén fijo el cursor de texto en todos los campos de texto. Si está desactivado, se sigue el ajuste del cursor del sistema.</translation>
     </message>
@@ -30352,29 +30727,29 @@ Nota: importar claves no verifica esta sesión.</translation>
         <translation>Buscar fuentes</translation>
     </message>
     <message>
-        <location line="-3630"/>
+        <location line="-3655"/>
         <source>On hover</source>
         <translation>Al pasar el puntero</translation>
     </message>
     <message>
         <location line="+172"/>
-        <location line="+4744"/>
+        <location line="+4769"/>
         <source>Avatars in messages</source>
         <translation>Avatares en los mensajes</translation>
     </message>
     <message>
-        <location line="-4743"/>
+        <location line="-4768"/>
         <source>avatar avatars picture profile sender hide hover gutter declutter</source>
         <translation>avatar avatares imagen perfil remitente ocultar pasar puntero margen despejar</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4766"/>
+        <location line="+4791"/>
         <source>Reactions</source>
         <translation>Reacciones</translation>
     </message>
     <message>
-        <location line="-4765"/>
+        <location line="-4790"/>
         <source>reaction reactions emoji chips hide hover declutter</source>
         <translation>reacción reacciones emoji chips ocultar pasar puntero despejar</translation>
     </message>
@@ -30385,18 +30760,18 @@ Nota: importar claves no verifica esta sesión.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2117"/>
+        <location line="+2142"/>
         <location line="+2735"/>
         <source>Show emoji-only messages large</source>
         <translation>Mostrar grandes los mensajes de solo emojis</translation>
     </message>
     <message>
-        <location line="-4851"/>
+        <location line="-4876"/>
         <source>big large emoji jumbo size</source>
         <translation>grande enorme emoji jumbo tamaño</translation>
     </message>
     <message>
-        <location line="+4748"/>
+        <location line="+4773"/>
         <source>Show sender pictures beside messages, only on the message under the pointer, or not at all</source>
         <translation>Mostrar las imágenes de los remitentes junto a los mensajes, solo en el mensaje bajo el puntero, o nunca</translation>
     </message>
@@ -35532,6 +35907,84 @@ Audiencia propuesta
     </message>
 </context>
 <context>
+    <name>SummaryCard</name>
+    <message>
+        <location filename="../qml/SummaryCard.qml" line="+28"/>
+        <source>Selected messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>From here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unread</source>
+        <translation type="unfinished">Sin leer</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Thread</source>
+        <translation type="unfinished">Hilo</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Summary</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+54"/>
+        <source>Summary · experimental</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Dismiss summary</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Generated on this device by %1. It may be wrong or incomplete; check the cited messages.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Summarizing…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Cancelar</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <source>Source %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>That message is no longer available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>Regenerate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Copy</source>
+        <translation type="unfinished">Copiar</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Change model…</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>SvgRaster</name>
     <message>
         <location filename="../src/media/SvgRaster.h" line="+443"/>
@@ -36970,13 +37423,13 @@ Audiencia propuesta
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+472"/>
-        <location line="+48"/>
+        <location filename="../qml/ThreadPanel.qml" line="+474"/>
+        <location line="+51"/>
         <source>Mark this thread read</source>
         <translation>Marcar este hilo como leído</translation>
     </message>
     <message>
-        <location line="+1422"/>
+        <location line="+1456"/>
         <source>Jump to the newest reply</source>
         <translation>Ir a la respuesta más reciente</translation>
     </message>
@@ -36989,7 +37442,7 @@ Audiencia propuesta
         </translation>
     </message>
     <message>
-        <location line="-1902"/>
+        <location line="-1941"/>
         <source>This room has been replaced.</source>
         <translation>Esta sala ha sido reemplazada.</translation>
     </message>
@@ -37004,7 +37457,7 @@ Audiencia propuesta
         <translation>Ayer</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+185"/>
         <location line="+1"/>
         <source>Back to the room</source>
         <translation>Volver a la sala</translation>
@@ -37055,12 +37508,12 @@ Audiencia propuesta
         <translation>Mostrar el hilo en la vista principal</translation>
     </message>
     <message>
-        <location line="-99"/>
+        <location line="-101"/>
         <source>Close thread</source>
         <translation>Cerrar el hilo</translation>
     </message>
     <message>
-        <location line="+162"/>
+        <location line="+201"/>
         <source>Loading threads…</source>
         <translation>Cargando los hilos…</translation>
     </message>
@@ -37120,7 +37573,7 @@ Audiencia propuesta
         <translation>Abrir en la sala</translation>
     </message>
     <message>
-        <location line="-816"/>
+        <location line="-855"/>
         <source>Message deleted</source>
         <translation>Mensaje eliminado</translation>
     </message>
@@ -37135,12 +37588,17 @@ Audiencia propuesta
         <translation type="unfinished">Copiado</translation>
     </message>
     <message>
-        <location line="+327"/>
+        <location line="+331"/>
         <source>More actions</source>
         <translation>Más acciones</translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+27"/>
+        <source>Summarize thread… (experimental)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+80"/>
         <source>No threads match this filter.</source>
         <translation>Ningún hilo coincide con este filtro.</translation>
     </message>
@@ -37729,12 +38187,12 @@ Audiencia propuesta
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+300"/>
-        <location line="+5477"/>
+        <location line="+5508"/>
         <source>Space</source>
         <translation>Espacio</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5476"/>
+        <location filename="../qml/TimelinePane.qml" line="-5507"/>
         <source>Home</source>
         <translation>Inicio</translation>
     </message>
@@ -37774,12 +38232,12 @@ Audiencia propuesta
     </message>
     <message>
         <location line="+20"/>
-        <location line="+287"/>
+        <location line="+298"/>
         <source>Show thread replies</source>
         <translation>Mostrar respuestas en hilos</translation>
     </message>
     <message>
-        <location line="-286"/>
+        <location line="-297"/>
         <source>Hide thread replies</source>
         <translation>Ocultar respuestas en hilos</translation>
     </message>
@@ -37836,18 +38294,23 @@ Audiencia propuesta
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+3920"/>
+        <location line="+3951"/>
         <source>Room information</source>
         <translation>Información de la sala</translation>
     </message>
     <message>
-        <location line="-3909"/>
+        <location line="-3940"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Más acciones de la sala</translation>
     </message>
     <message>
         <location line="+71"/>
+        <source>Summarize unread… (experimental)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Room knowledge…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38067,7 +38530,7 @@ Audiencia propuesta
         <translation>No se pudo completar la búsqueda.</translation>
     </message>
     <message>
-        <location line="+2796"/>
+        <location line="+2816"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
@@ -38457,8 +38920,8 @@ Audiencia propuesta
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-6790"/>
-        <location line="+6967"/>
+        <location filename="../qml/TimelinePane.qml" line="-6821"/>
+        <location line="+6998"/>
         <source>Room</source>
         <translation>Sala</translation>
     </message>
@@ -38525,13 +38988,13 @@ Audiencia propuesta
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-6076"/>
+        <location line="-6107"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Ver perfil</translation>
     </message>
     <message>
-        <location line="+5296"/>
+        <location line="+5327"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Imágenes (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -38608,7 +39071,7 @@ Audiencia propuesta
         <translation>Suelta archivos para adjuntarlos</translation>
     </message>
     <message>
-        <location line="-5529"/>
+        <location line="-5549"/>
         <source>Join space</source>
         <translation>Unirse al espacio</translation>
     </message>
@@ -40212,6 +40675,60 @@ Audiencia propuesta
     </message>
 </context>
 <context>
+    <name>lightning::ai::AiController</name>
+    <message>
+        <location filename="../src/ai/AiController.cpp" line="+272"/>
+        <source>Off. Turn on Local AI and this capability in Settings › Labs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Not installed in this build. The package lacks the engine for this capability.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No model installed. Download one below or import a model file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Ready.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>lightning::ai::AiModelManager</name>
+    <message>
+        <location filename="../src/ai/AiModelManager.cpp" line="-272"/>
+        <source>The downloaded file could not be written.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+150"/>
+        <location line="+7"/>
+        <location line="+13"/>
+        <source>The file could not be read.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-8"/>
+        <source>This is too large to process locally.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+162"/>
+        <source>This model does not work with the installed engine.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+79"/>
+        <location line="+14"/>
+        <source>The model could not be saved.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>lightning::update::UpdateManager</name>
     <message>
         <location filename="../src/update/UpdateManager.cpp" line="+1058"/>
@@ -40378,6 +40895,53 @@ Audiencia propuesta
         <location line="+12"/>
         <source>You&apos;re no longer in this room. It may have been deleted on the server. Use Leave room to remove it from your list.</source>
         <translation>Ya no estás en esta sala. Puede que se haya eliminado en el servidor. Usa «Salir de la sala» para quitarla de tu lista.</translation>
+    </message>
+</context>
+<context>
+    <name>summaries::SummaryController</name>
+    <message>
+        <location filename="../src/summaries/SummaryController.cpp" line="+181"/>
+        <location line="+45"/>
+        <source>This conversation is not open.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-40"/>
+        <source>Nothing to summarize here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+186"/>
+        <source>Too much text for this model. Select fewer messages.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+32"/>
+        <source>The model gave no statements that point to a message.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+76"/>
+        <source>Experimental summary (generated on this device, may be wrong)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Sources:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+109"/>
+        <location line="+14"/>
+        <source>A source message was removed, so this summary was discarded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-12"/>
+        <location line="+18"/>
+        <source>A source message changed after this summary was made.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 </TS>
