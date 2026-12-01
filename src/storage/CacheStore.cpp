@@ -464,7 +464,8 @@ void CacheStore::updateEvent(const TimelineEvent &e)
         "   media_filename=excluded.media_filename, media_size=excluded.media_size,"
         "   media_width=excluded.media_width, media_height=excluded.media_height,"
         "   media_thumb=excluded.media_thumb, reactions=excluded.reactions,"
-        "   thread_root_id=excluded.thread_root_id"));
+        "   thread_root_id=excluded.thread_root_id "
+        "WHERE events.redacted = 0"));
     q.bindValue(QStringLiteral(":id"),      e.eventId);
     q.bindValue(QStringLiteral(":room"),    e.roomId);
     q.bindValue(QStringLiteral(":sender"),  e.sender);

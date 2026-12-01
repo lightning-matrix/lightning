@@ -6862,7 +6862,7 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("event_decrypted")) {
-        handleEventDecrypted(event);
+        handleEventDecrypted(event, eventGeneration);
         return;
     }
 
@@ -7628,6 +7628,8 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
     const QString eventId = timelineEvent.eventId;
     if (roomId.isEmpty() || eventId.isEmpty())
         return;
+    if (m_redactedEvents.contains(eventId))
+        return;
     const bool isEdit = timelineEvent.isEdit;
 
     // History fetched for a skipped highlight: Activity, and a newer preview
@@ -7769,6 +7771,8 @@ void RustSdkMatrixClient::emitDecryptedOnce(const QString &roomId,
     bool wasBacklog = false;
     if (roomId.isEmpty() || !m_undecryptableSeen.take(event.eventId, &wasBacklog))
         return;
+    if (m_redactedEvents.contains(event.eventId))
+        return;
     event.roomId = roomId;
     event.backlog = event.backlog || wasBacklog;
     noteNotifiedEvent(roomId, event);
@@ -7779,8 +7783,11 @@ void RustSdkMatrixClient::emitDecryptedOnce(const QString &roomId,
     Q_EMIT eventDecrypted(roomId, event);
 }
 
-void RustSdkMatrixClient::handleEventDecrypted(const QJsonObject &event)
+void RustSdkMatrixClient::handleEventDecrypted(const QJsonObject &event,
+                                               quint64 accountGeneration)
 {
+    if (!m_lifecycle.acceptsActive(accountGeneration))
+        return;
     const QString roomId = event.value(QStringLiteral("room_id")).toString();
     TimelineEvent decrypted = matrix::rust_timeline::syncEventFromPayload(
         event.value(QStringLiteral("event")).toObject(), roomId);
@@ -7818,6 +7825,7 @@ bool RustSdkMatrixClient::emitRedactionSignal(quint64 accountGeneration,
         m_redactionGeneration = accountGeneration;
         m_recentRedactions.clear();
         m_recentRedactionsOrder.clear();
+        m_redactedEvents.clear();
     }
     const QString key = QString::number(accountGeneration) + QChar(0x1f)
         + roomId + QChar(0x1f) + eventId;
@@ -7835,6 +7843,7 @@ void RustSdkMatrixClient::clearRecentRedactions()
     m_redactionGeneration = 0;
     m_recentRedactions.clear();
     m_recentRedactionsOrder.clear();
+    m_redactedEvents.clear();
 }
 
 void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event,
@@ -7852,8 +7861,11 @@ void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event,
         const auto mirrorIt = m_timelines.constFind(roomId);
         if (mirrorIt != m_timelines.cend()) {
             for (const auto &row : *mirrorIt) {
-                if (row.eventId == redacts)
+                if (row.eventId == redacts) {
+                    if (m_lifecycle.acceptsActive(accountGeneration))
+                        m_redactedEvents.insert(redacts, false);
                     return;
+                }
             }
         }
     } else {
@@ -7873,8 +7885,10 @@ void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event,
         if (!found)
             m_timelines.remove(roomId);
     }
-    if (emitRedactionSignal(accountGeneration, roomId, redacts))
+    if (emitRedactionSignal(accountGeneration, roomId, redacts)) {
+        m_redactedEvents.insert(redacts, false);
         Q_EMIT eventRedacted(roomId, redacts);
+    }
 }
 
 void RustSdkMatrixClient::emitDiffNotificationFacts(
@@ -7918,8 +7932,10 @@ void RustSdkMatrixClient::emitDiffNotificationFacts(
         if (outcome.becameRedacted) {
             const QString eventId = outcome.items.first().eventId;
             m_undecryptableSeen.take(eventId);
-            if (emitRedactionSignal(accountGeneration, roomId, eventId))
+            if (emitRedactionSignal(accountGeneration, roomId, eventId)) {
+                m_redactedEvents.insert(eventId, false);
                 Q_EMIT eventRedacted(roomId, eventId);
+            }
         } else if (outcome.becameDecrypted) {
             emitDecryptedOnce(roomId, forConsumers(outcome.items.first()));
         }
