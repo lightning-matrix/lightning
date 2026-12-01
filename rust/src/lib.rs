@@ -702,6 +702,38 @@ impl RustClient {
         self.spawn_reported_action_inner(label, Some((family, op_id)), future)
     }
 
+    /// Runs the next phase of an operation whose guard was already admitted.
+    /// The phase settles its own typed terminal; a panic or a spawn failure
+    /// still emits exactly one generic failure for the same key.
+    fn spawn_admitted_action<F>(
+        &self,
+        family: opoutcome::Family,
+        guard: opoutcome::CompletionGuard,
+        future: F,
+    ) where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        let key = guard.key();
+        let terminal = Arc::clone(&self.command_events);
+        let reported = guard.clone();
+        let spawned = self.try_spawn_room_action(async move {
+            if CatchPanic::new(future).await.is_err()
+                && reported.finish(opoutcome::Terminal::Panicked)
+                    == opoutcome::Settlement::Won
+            {
+                report_terminal(&terminal, key, family, opoutcome::Terminal::Panicked);
+            }
+        });
+        if !spawned
+            && guard.finish(opoutcome::Terminal::Panicked)
+                == opoutcome::Settlement::Won
+        {
+            report_terminal(
+                &self.command_events, key, family, opoutcome::Terminal::Panicked,
+            );
+        }
+    }
+
     fn spawn_reported_action_inner<F>(
         &self,
         label: &'static str,
@@ -8721,9 +8753,9 @@ fn local_search_failure_event(op_id: u64, lifecycle: u64) -> serde_json::Value {
     })
 }
 
-/// Reserves delivery and admission for a synchronous correlated read. The
-/// caller's error is the refusal; nothing is queued for it.
-fn admit_correlated_read(
+/// Reserves delivery and admission before a correlated operation has any
+/// side effect. The caller's error is the refusal; nothing is queued for it.
+fn admit_correlated_operation(
     bridge: &RustClient,
     family: opoutcome::Family,
     op_id: u64,
@@ -8764,7 +8796,7 @@ pub unsafe extern "C" fn mx_rust_local_search(
         let bridge = unsafe { bridge(ptr)? };
         let query = unsafe { cstr_arg(query) }?;
         let room_id = unsafe { cstr_arg(room_id) }?;
-        let guard = admit_correlated_read(bridge, opoutcome::Family::Search, op_id)?;
+        let guard = admit_correlated_operation(bridge, opoutcome::Family::Search, op_id)?;
         let lifecycle = guard.key().lifecycle;
         if let Err(err) = ensure_search_index(bridge) {
             eprintln!("local search: index unavailable: {err}");
@@ -16327,6 +16359,225 @@ mod thread_subscription_reason_tests {
         assert_eq!(reason(Some(&ErrorKind::NotFound)), "not_found");
         assert_eq!(reason(Some(&ErrorKind::Forbidden)), "forbidden");
         assert_eq!(reason(None), "failed");
+    }
+}
+
+#[cfg(test)]
+mod cross_signing_outcome_tests {
+    use super::*;
+    use crate::uia;
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use std::sync::Mutex;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    struct PhaseEnv;
+
+    impl PhaseEnv {
+        fn set(op_id: u64, phase: &str) -> Self {
+            std::env::set_var(
+                "LIGHTNING_TEST_CROSS_SIGNING_PHASE",
+                format!("{op_id}:{phase}"),
+            );
+            Self
+        }
+    }
+
+    impl Drop for PhaseEnv {
+        fn drop(&mut self) {
+            std::env::remove_var("LIGHTNING_TEST_CROSS_SIGNING_PHASE");
+        }
+    }
+
+    struct Fixture {
+        bridge: RustClient,
+        _server: MatrixMockServer,
+    }
+
+    fn fixture() -> Fixture {
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-cs-outcome-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let bridge = RustClient::new(dir).expect("bridge");
+        let server = bridge.runtime.block_on(MatrixMockServer::new());
+        let client = bridge
+            .runtime
+            .block_on(async { server.client_builder().build().await });
+        *bridge.client.lock().expect("client slot") = Some(client);
+        Fixture { bridge, _server: server }
+    }
+
+    fn start(bridge: &RustClient, op_id: u64) -> Result<(), String> {
+        uia::start_cross_signing(
+            bridge,
+            uia::ACTION_SETUP_CROSS_SIGNING,
+            String::new(),
+            false,
+            op_id,
+        )
+    }
+
+    fn terminals(bridge: &RustClient, op_id: u64) -> Vec<serde_json::Value> {
+        bridge
+            .command_events
+            .lock()
+            .expect("command events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|value| {
+                value["type"] == "op_outcome" && value["op_id"].as_u64() == Some(op_id)
+            })
+            .collect()
+    }
+
+    fn typed_results(bridge: &RustClient, op_id: u64) -> Vec<serde_json::Value> {
+        bridge
+            .events
+            .lock()
+            .expect("events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|value| {
+                value["type"] == "backup_action_result"
+                    && value["op_id"].as_u64() == Some(op_id)
+            })
+            .collect()
+    }
+
+    fn delivery_reserved(bridge: &RustClient) -> usize {
+        match super::terminal_delivery(&bridge.command_events) {
+            super::LaneLookup::Lane(lane) => lane.lock().expect("lane").reserved(),
+            _ => panic!("command lane missing"),
+        }
+    }
+
+    fn assert_panicked_once(fixture: &Fixture, op_id: u64) {
+        let seen = terminals(&fixture.bridge, op_id);
+        assert_eq!(seen.len(), 1, "exactly one correlated failure: {seen:?}");
+        assert_eq!(seen[0]["family"], "identity");
+        assert_eq!(seen[0]["outcome"], "panicked");
+        assert_eq!(
+            seen[0]["lifecycle"].as_u64(),
+            Some(fixture.bridge.timelines.lifecycle())
+        );
+        assert!(
+            !seen[0].to_string().contains("LIGHTNING_TEST_CROSS_SIGNING_PANIC"),
+            "the panic payload reached the terminal"
+        );
+        assert!(typed_results(&fixture.bridge, op_id).is_empty());
+        assert_eq!(
+            delivery_reserved(&fixture.bridge),
+            0,
+            "the delivery reservation was not released"
+        );
+        assert_eq!(
+            fixture.bridge.completions.reserved(),
+            1,
+            "the terminal must stay protected until it is polled"
+        );
+        let raw = fixture
+            .bridge
+            .command_events
+            .lock()
+            .expect("command events")
+            .pop_front()
+            .expect("terminal event");
+        fixture.bridge.retire_consumed_outcome(&raw);
+        assert_eq!(fixture.bridge.completions.reserved(), 0);
+    }
+
+    #[test]
+    fn a_cross_signing_action_that_cannot_spawn_reports_one_failure() {
+        let fixture = fixture();
+        let op_id = 2101;
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _poison = fixture.bridge.room_action_tasks.lock().expect("fresh pool");
+            panic!("poison the room-action pool for the test");
+        }));
+        assert!(fixture.bridge.room_action_tasks.lock().is_err());
+        let result = start(&fixture.bridge, op_id);
+        assert!(result.is_ok(), "the start was accepted: {result:?}");
+        assert_panicked_once(&fixture, op_id);
+        assert!(fixture.bridge.uia_pending.lock().expect("slot").is_none());
+    }
+
+    #[test]
+    fn a_cross_signing_panic_before_its_first_await_settles_once() {
+        let _serial = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let fixture = fixture();
+        let op_id = 2102;
+        let _env = PhaseEnv::set(op_id, "before");
+        assert!(start(&fixture.bridge, op_id).is_ok());
+        fixture.bridge.shutdown_managed_tasks();
+        assert_panicked_once(&fixture, op_id);
+    }
+
+    #[test]
+    fn a_cross_signing_panic_after_yielding_settles_once() {
+        let _serial = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let fixture = fixture();
+        let op_id = 2103;
+        let _env = PhaseEnv::set(op_id, "after");
+        assert!(start(&fixture.bridge, op_id).is_ok());
+        fixture.bridge.shutdown_managed_tasks();
+        assert_panicked_once(&fixture, op_id);
+    }
+
+    #[test]
+    fn a_typed_cross_signing_success_has_no_generic_terminal() {
+        let _serial = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let fixture = fixture();
+        let op_id = 2104;
+        let _env = PhaseEnv::set(op_id, "done");
+        assert!(start(&fixture.bridge, op_id).is_ok());
+        fixture.bridge.shutdown_managed_tasks();
+        let typed = typed_results(&fixture.bridge, op_id);
+        assert_eq!(typed.len(), 1, "exactly one typed result: {typed:?}");
+        assert_eq!(typed[0]["ok"], true);
+        assert!(terminals(&fixture.bridge, op_id).is_empty());
+        assert_eq!(fixture.bridge.completions.reserved(), 0);
+        assert_eq!(delivery_reserved(&fixture.bridge), 0);
+        assert!(fixture.bridge.uia_pending.lock().expect("slot").is_none());
+    }
+
+    #[test]
+    fn a_cancelled_cross_signing_flow_has_no_generic_terminal() {
+        let _serial = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let fixture = fixture();
+        let op_id = 2105;
+        let _env = PhaseEnv::set(op_id, "cancelled");
+        assert!(start(&fixture.bridge, op_id).is_ok());
+        fixture.bridge.shutdown_managed_tasks();
+        let typed = typed_results(&fixture.bridge, op_id);
+        assert_eq!(typed.len(), 1, "exactly one typed result: {typed:?}");
+        assert_eq!(typed[0]["ok"], false);
+        assert_eq!(typed[0]["category"], "cancelled");
+        assert!(terminals(&fixture.bridge, op_id).is_empty());
+        assert_eq!(fixture.bridge.completions.reserved(), 0);
+        assert_eq!(delivery_reserved(&fixture.bridge), 0);
+    }
+
+    #[test]
+    fn a_cross_signing_start_after_lifecycle_retirement_is_refused() {
+        let fixture = fixture();
+        let op_id = 2106;
+        let lifecycle = fixture.bridge.timelines.lifecycle();
+        fixture
+            .bridge
+            .completions
+            .retire_lifecycle(fixture.bridge.bridge_id, lifecycle);
+        let result = start(&fixture.bridge, op_id);
+        assert!(result.is_err(), "a retired lifecycle must refuse the start");
+        assert!(terminals(&fixture.bridge, op_id).is_empty());
+        assert!(typed_results(&fixture.bridge, op_id).is_empty());
+        assert_eq!(fixture.bridge.completions.reserved(), 0);
+        assert_eq!(delivery_reserved(&fixture.bridge), 0);
+        assert!(fixture.bridge.uia_pending.lock().expect("slot").is_none());
     }
 }
 

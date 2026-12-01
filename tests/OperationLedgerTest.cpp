@@ -331,6 +331,32 @@ private Q_SLOTS:
         QCOMPARE(finished.count(), 1);
     }
 
+    void crossSigningGenericFailureSettlesOnceAndSuppressesLateTyped()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy finished(&client, &MatrixClient::backupActionFinished);
+        QCOMPARE(client.admitOperationForTest(
+                     74, matrix::operations::Family::Identity,
+                     QStringLiteral("cross_signing")),
+                 74ull);
+        deliver(client, genericOutcome(74, QStringLiteral("identity"),
+                                       QStringLiteral("panicked")));
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), 74ull);
+        QCOMPARE(finished.at(0).at(2).toBool(), false);
+        QCOMPARE(finished.at(0).at(4).toString(), QStringLiteral("panicked"));
+
+        QJsonObject late =
+            typedResult(QStringLiteral("backup_action_result"), 74, true);
+        late.insert(QStringLiteral("action"),
+                    QStringLiteral("setup_cross_signing"));
+        late.insert(QStringLiteral("recovery_key"), QString());
+        deliver(client, late);
+        QCOMPARE(finished.count(), 1);
+    }
+
     void retiredLifecycleDropsADeviceRenameTerminal()
     {
         SettingsManager settings;
