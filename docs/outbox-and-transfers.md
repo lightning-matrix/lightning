@@ -178,11 +178,17 @@ not outbox messages. The SDK global broadcast carries no `MediaUpload` progress
 (that event is per-room only), so the projection also forwards each room's own
 send-queue channel for progress. Progress is bytes for the current attempt,
 never acceptance: a retry or an SDK-internal restart begins again at zero, and
-the row then carries `progress_restarted`. Once both uploads finish the SDK
-replaces the local echo with the real MXC source and queues the event; that
-state is `uploaded` (media stored, event not accepted), not `sent`. A cancel
-stays `cancelling` until the action result, and late progress or `sent`
-callbacks cannot re-add a row that a cancel removed.
+the row then carries `progress_restarted`. Store inventories have no live
+attempt counters: preserve the last projected progress and recoverable error
+until the SDK reports a new phase, failure or retry. Reconcile per-room
+progress subscriptions after a global broadcast lag. Once both uploads finish
+the SDK replaces the local echo with the real MXC source and queues the event;
+that state is `uploaded` (media stored, event not accepted), not `sent`. A
+`CancelledLocalEvent` can mean a dependent redaction was queued for an
+in-flight send, so it does not settle an outbox cancel. Keep `cancelling`
+until the action outcome or confirmed acceptance. Confirmed removals are
+remembered in the bounded terminal history to reject stale inventories and
+initial echoes; late progress or `sent` callbacks cannot re-add a removed row.
 
 ### FFI
 

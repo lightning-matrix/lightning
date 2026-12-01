@@ -22,6 +22,10 @@ pub(crate) const PREVIEW_CAP: usize = 120;
 const TERMINAL_CAP: usize = 256;
 
 type RowKey = (OwnedRoomId, OwnedTransactionId);
+type RoomProgressListener = (
+    OwnedRoomId,
+    tokio::sync::broadcast::Receiver<RoomSendQueueUpdate>,
+);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Health {
@@ -92,6 +96,7 @@ pub(crate) struct Row {
     uploaded: bool,
     // Progress went backwards: the upload restarted from byte zero.
     restarted: bool,
+    retry_prepared: bool,
     retryable: bool,
     cancelable: bool,
     error_category: Option<String>,
@@ -135,6 +140,7 @@ struct StateData {
     revision: u64,
     health: Health,
     terminal_order: VecDeque<RowKey>,
+    cancelled: BTreeSet<RowKey>,
 }
 
 impl StateData {
@@ -157,6 +163,7 @@ impl StateData {
             if self.rows.get(&old).is_some_and(|row| row.state.terminal()) {
                 self.rows.remove(&old);
             }
+            self.cancelled.remove(&old);
         }
     }
 
@@ -179,6 +186,7 @@ impl Outbox {
                 // Healthy requires a successful snapshot; never claim empty.
                 health: Health::Unavailable,
                 terminal_order: VecDeque::new(),
+                cancelled: BTreeSet::new(),
             }),
         }
     }
@@ -211,6 +219,7 @@ impl Outbox {
         let mut state = self.lock();
         state.rows.clear();
         state.terminal_order.clear();
+        state.cancelled.clear();
         state.revision = 0;
         state.health = Health::Unavailable;
     }
@@ -241,11 +250,20 @@ impl Outbox {
         self.snapshot()
     }
 
-    /// Re-read everything after a broadcast lag instead of dropping rows.
-    pub(crate) async fn recover_after_lag(&self, client: &Client) -> Snapshot {
+    async fn recover_after_lag(
+        &self,
+        client: &Client,
+        listening: &BTreeSet<OwnedRoomId>,
+        timelines: &TimelineRegistry,
+        lifecycle: u64,
+    ) -> Option<Vec<RoomProgressListener>> {
         let read = read_rows(client).await;
+        if !timelines.lifecycle_current(lifecycle) {
+            return None;
+        }
         self.apply_read(read);
-        self.snapshot()
+        let listeners = missing_room_progress(self, client, listening).await;
+        timelines.lifecycle_current(lifecycle).then_some(listeners)
     }
 
     /// The storage read itself failed; keep every row and say so.
@@ -263,7 +281,58 @@ impl Outbox {
             return;
         };
         let fresh: BTreeSet<RowKey> = read.rows.keys().cloned().collect();
-        for (key, row) in read.rows {
+        for (key, mut row) in read.rows {
+            if state.cancelled.contains(&key) {
+                continue;
+            }
+            if let Some(previous) = state.rows.get(&key) {
+                if previous.state == State::Sent {
+                    continue;
+                }
+                // The SDK inventory has no live byte counters or attempt history.
+                if previous.kind == "attachment" && row.kind == "attachment" {
+                    if previous.uploaded && !row.uploaded {
+                        row.uploaded = true;
+                        if row.state == State::Queued {
+                            row.state = State::Uploaded;
+                        }
+                    }
+                    if row.state == State::Queued
+                        && matches!(previous.state, State::Queued | State::Sending)
+                    {
+                        row.state = previous.state;
+                        row.progress = previous.progress;
+                        row.restarted = previous.restarted;
+                        row.retry_prepared = previous.retry_prepared;
+                    }
+                }
+                if previous.state == State::Uploaded && row.state == State::Uploaded {
+                    row.retry_prepared = previous.retry_prepared;
+                }
+                if (previous.state == State::WaitingRetry
+                    || (previous.state == State::ActionNeeded
+                        && previous.kind == "attachment"
+                        && row.kind == "attachment"
+                        && !previous.uploaded))
+                    && previous.uploaded == row.uploaded
+                    && matches!(row.state, State::Queued | State::Uploaded)
+                {
+                    row.state = previous.state;
+                    row.progress = previous.progress;
+                    row.restarted = previous.restarted;
+                    row.retryable = previous.retryable;
+                    row.error_category = previous.error_category.clone();
+                }
+                if previous.state == State::Cancelling {
+                    row.state = State::Cancelling;
+                    row.progress = None;
+                    row.restarted = false;
+                    row.retry_prepared = false;
+                    row.retryable = false;
+                    row.cancelable = false;
+                    row.error_category = None;
+                }
+            }
             state.rows.insert(key, row);
         }
         let keys: Vec<RowKey> = state.rows.keys().cloned().collect();
@@ -274,7 +343,7 @@ impl Outbox {
             let active = state
                 .rows
                 .get(&key)
-                .is_some_and(|row| !row.state.terminal());
+                .is_some_and(|row| !row.state.terminal() && row.state != State::Cancelling);
             if !active {
                 continue;
             }
@@ -282,6 +351,9 @@ impl Outbox {
                 // The request left the queue without a terminal update. That
                 // is an unknown outcome, not "sent" and not a row to drop.
                 row.state = State::Unknown;
+                row.progress = None;
+                row.restarted = false;
+                row.retry_prepared = false;
                 row.retryable = false;
                 row.cancelable = false;
                 row.error_category = None;
@@ -315,13 +387,13 @@ impl Outbox {
         let mut changed = false;
         let mut forget: Option<RowKey> = None;
         let mut terminal: Option<RowKey> = None;
-        let mut remove: Option<RowKey> = None;
         match &update.update {
             RoomSendQueueUpdate::NewLocalEvent(echo) => {
                 if let Some((key, row)) = row_from_echo(&update.room_id, (*echo).clone()) {
-                    forget = Some(key.clone());
-                    state.rows.insert(key, row);
-                    changed = true;
+                    if !state.cancelled.contains(&key) && !state.rows.contains_key(&key) {
+                        state.rows.insert(key, row);
+                        changed = true;
+                    }
                 }
             }
             RoomSendQueueUpdate::ReplacedLocalEvent {
@@ -339,8 +411,10 @@ impl Outbox {
                         row.state = State::Uploaded;
                         row.progress = None;
                         row.restarted = false;
+                        row.retry_prepared = false;
                         row.retryable = false;
                         row.cancelable = true;
+                        row.error_category = None;
                     }
                     changed = true;
                 }
@@ -359,6 +433,7 @@ impl Outbox {
                         } else {
                             State::ActionNeeded
                         };
+                        row.retry_prepared = false;
                         row.retryable = true;
                         row.cancelable = true;
                         row.error_category = Some(category);
@@ -369,7 +444,11 @@ impl Outbox {
             RoomSendQueueUpdate::RetryEvent { transaction_id } => {
                 let key = (update.room_id.clone(), (*transaction_id).clone());
                 if let Some(row) = state.rows.get_mut(&key) {
-                    if row.state != State::Cancelling && !row.state.terminal() {
+                    // unwedge() wakes the queue before emitting RetryEvent.
+                    if !row.retry_prepared
+                        && row.state != State::Cancelling
+                        && !row.state.terminal()
+                    {
                         row.state = if row.uploaded {
                             State::Uploaded
                         } else {
@@ -377,6 +456,7 @@ impl Outbox {
                         };
                         // The media was uploaded already when only the event is retried.
                         row.restarted = !row.uploaded && row.kind == "attachment";
+                        row.retry_prepared = true;
                         row.progress = None;
                         row.retryable = false;
                         row.cancelable = true;
@@ -389,19 +469,20 @@ impl Outbox {
             RoomSendQueueUpdate::CancelledLocalEvent { transaction_id } => {
                 let key = (update.room_id.clone(), (*transaction_id).clone());
                 match state.rows.get_mut(&key) {
-                    Some(row) if row.state == State::Cancelling => {
-                        remove = Some(key);
-                        changed = true;
-                    }
-                    Some(row) => {
+                    // abort() also emits this when it queues a dependent redaction.
+                    // Only cancel_unsent's outcome can settle our cancellation.
+                    Some(row) if !row.state.terminal() && row.state != State::Cancelling => {
                         row.state = State::Unknown;
+                        row.progress = None;
+                        row.restarted = false;
+                        row.retry_prepared = false;
                         row.retryable = false;
                         row.cancelable = false;
                         row.error_category = None;
                         terminal = Some(key);
                         changed = true;
                     }
-                    None => {}
+                    _ => {}
                 }
             }
             RoomSendQueueUpdate::SentEvent { transaction_id, .. } => {
@@ -411,6 +492,7 @@ impl Outbox {
                     row.state = State::Sent;
                     row.progress = None;
                     row.restarted = false;
+                    row.retry_prepared = false;
                     row.retryable = false;
                     row.cancelable = false;
                     row.error_category = None;
@@ -425,7 +507,10 @@ impl Outbox {
             } => {
                 let key = (update.room_id.clone(), (*related_to).clone());
                 if let Some(row) = state.rows.get_mut(&key) {
-                    if !row.uploaded && row.state != State::Cancelling && !row.state.terminal() {
+                    if !row.uploaded
+                        && !matches!(row.state, State::Cancelling | State::ActionNeeded)
+                        && !row.state.terminal()
+                    {
                         let next = (
                             u64::try_from(progress.current).unwrap_or(u64::MAX),
                             u64::try_from(progress.total).unwrap_or(u64::MAX),
@@ -437,14 +522,11 @@ impl Outbox {
                         row.progress = Some(next);
                         row.retryable = false;
                         row.cancelable = true;
+                        row.error_category = None;
                         changed = true;
                     }
                 }
             }
-        }
-        if let Some(key) = remove {
-            state.rows.remove(&key);
-            state.terminal_order.retain(|old| old != &key);
         }
         if let Some(key) = forget {
             state.forget_terminal(&key);
@@ -480,6 +562,10 @@ impl Outbox {
         let Some(row) = guard.rows.get_mut(&key) else {
             return;
         };
+        if row.state == State::Sent {
+            return;
+        }
+        row.retry_prepared = state == State::Queued;
         let state = if state == State::Queued && row.uploaded {
             State::Uploaded
         } else {
@@ -498,16 +584,29 @@ impl Outbox {
                 | State::ActionNeeded
         );
         row.error_category = None;
+        if state.terminal() {
+            guard.remember_terminal(key);
+        } else {
+            guard.forget_terminal(&key);
+        }
         guard.revision = guard.revision.saturating_add(1);
     }
 
-    fn remove(&self, room_id: &RoomId, txn: &str) {
+    fn remove(&self, room_id: &RoomId, txn: &str) -> ActionOutcome {
         let mut guard = self.lock();
         let key = (room_id.to_owned(), OwnedTransactionId::from(txn));
-        if guard.rows.remove(&key).is_some() {
-            guard.terminal_order.retain(|old| old != &key);
+        if guard.rows.get(&key).is_some_and(|row| row.state == State::Sent) {
+            return ActionOutcome::TooLate;
+        }
+        let removed = guard.rows.remove(&key).is_some();
+        let remembered = guard.cancelled.insert(key.clone());
+        if remembered {
+            guard.remember_terminal(key);
+        }
+        if removed || remembered {
             guard.revision = guard.revision.saturating_add(1);
         }
+        ActionOutcome::Removed
     }
 
     fn mark_sent(&self, room_id: &RoomId, txn: &str) {
@@ -520,6 +619,7 @@ impl Outbox {
             row.state = State::Sent;
             row.progress = None;
             row.restarted = false;
+            row.retry_prepared = false;
             row.retryable = false;
             row.cancelable = false;
             row.error_category = None;
@@ -574,7 +674,11 @@ impl Outbox {
             Ok(()) => ActionOutcome::Retried,
             Err(_) => {
                 self.mark(&parsed, txn, State::Unknown);
-                ActionOutcome::Unknown
+                if self.missing_outcome(&parsed, txn) == ActionOutcome::TooLate {
+                    ActionOutcome::TooLate
+                } else {
+                    ActionOutcome::Unknown
+                }
             }
         }
     }
@@ -609,10 +713,7 @@ impl Outbox {
         outcome: crate::sendrecovery::CancelOutcome,
     ) -> ActionOutcome {
         match outcome {
-            crate::sendrecovery::CancelOutcome::Aborted => {
-                self.remove(room_id, txn);
-                ActionOutcome::Removed
-            }
+            crate::sendrecovery::CancelOutcome::Aborted => self.remove(room_id, txn),
             crate::sendrecovery::CancelOutcome::TooLate(Some(_)) => {
                 self.mark_sent(room_id, txn);
                 ActionOutcome::TooLate
@@ -620,7 +721,11 @@ impl Outbox {
             crate::sendrecovery::CancelOutcome::TooLate(None)
             | crate::sendrecovery::CancelOutcome::Failed => {
                 self.mark(room_id, txn, State::Unknown);
-                ActionOutcome::Unknown
+                if self.missing_outcome(room_id, txn) == ActionOutcome::TooLate {
+                    ActionOutcome::TooLate
+                } else {
+                    ActionOutcome::Unknown
+                }
             }
         }
     }
@@ -775,6 +880,7 @@ fn row_from_value(room_id: &RoomId, transaction_id: OwnedTransactionId, value: &
         progress: None,
         uploaded,
         restarted: false,
+        retry_prepared: false,
         retryable: false,
         cancelable: true,
         error_category: None,
@@ -873,12 +979,7 @@ async fn subscribe_room_progress(
         .map(|(_, updates)| updates)
 }
 
-async fn rooms_with_unsent_progress(
-    client: &Client,
-) -> Vec<(
-    OwnedRoomId,
-    tokio::sync::broadcast::Receiver<RoomSendQueueUpdate>,
-)> {
+async fn rooms_with_unsent_progress(client: &Client) -> Vec<RoomProgressListener> {
     let Ok(rooms) = client.state_store().load_rooms_with_unsent_requests().await else {
         return Vec::new();
     };
@@ -931,7 +1032,7 @@ async fn initial_projection<F, Fut>(
     client: &Client,
     updates: &mut tokio::sync::broadcast::Receiver<SendQueueUpdate>,
     after_listeners: F,
-) -> Vec<(OwnedRoomId, tokio::sync::broadcast::Receiver<RoomSendQueueUpdate>)>
+) -> Vec<RoomProgressListener>
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = ()>,
@@ -942,10 +1043,25 @@ where
     if outbox.drain_buffered(updates).await {
         outbox.apply_read(read_rows(client).await);
     }
-    let listening: BTreeSet<_> = listeners.iter().map(|(room, _)| room.clone()).collect();
-    let rooms: BTreeSet<_> = outbox.snapshot().rows.into_iter().map(|row| row.room_id).collect();
-    // Buffered NewLocalEvent updates may add rooms after the first inventory.
-    for room_id in rooms.difference(&listening) {
+    let listening = listeners.iter().map(|(room, _)| room.clone()).collect();
+    listeners.extend(missing_room_progress(outbox, client, &listening).await);
+    listeners
+}
+
+async fn missing_room_progress(
+    outbox: &Outbox,
+    client: &Client,
+    listening: &BTreeSet<OwnedRoomId>,
+) -> Vec<RoomProgressListener> {
+    let rooms: BTreeSet<_> = outbox
+        .snapshot()
+        .rows
+        .into_iter()
+        .filter(|row| !row.state.terminal())
+        .map(|row| row.room_id)
+        .collect();
+    let mut listeners = Vec::new();
+    for room_id in rooms.difference(listening) {
         if let Some(updates) = subscribe_room_progress(client, room_id).await {
             listeners.push((room_id.clone(), updates));
         }
@@ -969,6 +1085,7 @@ pub(crate) fn start(
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
+        crate::enqueue(&events, outbox.event("snapshot", 0, lifecycle, None));
         let mut progress_tasks = tokio::task::JoinSet::new();
         let mut listening = BTreeSet::new();
         for (room_id, listener) in listeners {
@@ -983,7 +1100,6 @@ pub(crate) fn start(
                 lifecycle,
             );
         }
-        crate::enqueue(&events, outbox.event("snapshot", 0, lifecycle, None));
         loop {
             let received = updates.recv().await;
             if !timelines.lifecycle_current(lifecycle) {
@@ -991,12 +1107,18 @@ pub(crate) fn start(
             }
             match received {
                 Ok(update) => {
+                    if outbox.apply_if_current(&update, lifecycle, &timelines) {
+                        crate::enqueue(&events, outbox.event("update", 0, lifecycle, None));
+                    }
                     if matches!(&update.update, RoomSendQueueUpdate::NewLocalEvent(_))
                         && !listening.contains(&update.room_id)
                     {
                         if let Some(listener) =
                             subscribe_room_progress(&client, &update.room_id).await
                         {
+                            if !timelines.lifecycle_current(lifecycle) {
+                                return;
+                            }
                             listening.insert(update.room_id.clone());
                             spawn_room_progress(
                                 &mut progress_tasks,
@@ -1009,16 +1131,27 @@ pub(crate) fn start(
                             );
                         }
                     }
-                    if outbox.apply_if_current(&update, lifecycle, &timelines) {
-                        crate::enqueue(&events, outbox.event("update", 0, lifecycle, None));
-                    }
                 }
                 Err(RecvError::Lagged(_)) => {
-                    if !timelines.lifecycle_current(lifecycle) {
+                    let Some(listeners) = outbox
+                        .recover_after_lag(&client, &listening, &timelines, lifecycle)
+                        .await
+                    else {
                         return;
-                    }
-                    outbox.recover_after_lag(&client).await;
+                    };
                     crate::enqueue(&events, outbox.event("update", 0, lifecycle, None));
+                    for (room_id, listener) in listeners {
+                        listening.insert(room_id.clone());
+                        spawn_room_progress(
+                            &mut progress_tasks,
+                            room_id,
+                            listener,
+                            Arc::clone(&outbox),
+                            Arc::clone(&events),
+                            Arc::clone(&timelines),
+                            lifecycle,
+                        );
+                    }
                 }
                 Err(RecvError::Closed) => return,
             }
@@ -1131,11 +1264,33 @@ mod tests {
         assert!(outbox.refresh(&client).await.rows.is_empty());
 
         let txn = queue_text(&room, "missed").await;
-        let snapshot = outbox.recover_after_lag(&client).await;
+        let timelines = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let lifecycle = timelines.lifecycle();
+        let listeners = outbox
+            .recover_after_lag(&client, &BTreeSet::new(), &timelines, lifecycle)
+            .await
+            .unwrap();
+        let snapshot = outbox.snapshot();
 
         assert_eq!(snapshot.health, Health::Healthy);
         assert_eq!(snapshot.rows.len(), 1);
         assert_eq!(snapshot.rows[0].transaction_id, txn);
+        assert_eq!(listeners.len(), 1);
+        assert_eq!(listeners[0].0, rid.to_owned());
+
+        let listening = listeners.iter().map(|(room, _)| room.clone()).collect();
+        assert!(outbox
+            .recover_after_lag(&client, &listening, &timelines, lifecycle)
+            .await
+            .unwrap()
+            .is_empty());
+        timelines.advance_lifecycle();
+        outbox.reset();
+        assert!(outbox
+            .recover_after_lag(&client, &listening, &timelines, lifecycle)
+            .await
+            .is_none());
+        assert!(outbox.snapshot().rows.is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1355,6 +1510,8 @@ mod tests {
         let txn = queue_text(&room, "stop").await;
         let outbox = Outbox::new();
         outbox.refresh(&client).await;
+        let stale_read = read_rows(&client).await;
+        let stale_echo = room.send_queue().subscribe().await.unwrap().0.remove(0);
 
         let outcome = outbox
             .cancel(&client, rid.as_str(), txn.as_str(), Duration::from_secs(2))
@@ -1362,6 +1519,12 @@ mod tests {
         assert_eq!(outcome, ActionOutcome::Removed);
         assert!(outbox.snapshot().rows.is_empty());
         assert!(room.send_queue().subscribe().await.unwrap().0.is_empty());
+        outbox.apply_read(stale_read);
+        assert!(!outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::NewLocalEvent(stale_echo),
+        )));
+        assert!(outbox.snapshot().rows.is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1412,8 +1575,12 @@ mod tests {
     }
 
     fn media_progress(current: u64, total: u64) -> RoomSendQueueUpdate {
+        media_progress_for("txn-media", current, total)
+    }
+
+    fn media_progress_for(txn: &str, current: u64, total: u64) -> RoomSendQueueUpdate {
         RoomSendQueueUpdate::MediaUpload {
-            related_to: OwnedTransactionId::from("txn-media"),
+            related_to: OwnedTransactionId::from(txn),
             file: None,
             index: 0,
             progress: matrix_sdk::send_queue::AbstractProgress {
@@ -1429,6 +1596,205 @@ mod tests {
 
     fn json_restarted(row: &Row) -> bool {
         row.json()["progress_restarted"].as_bool() == Some(true)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn refresh_keeps_upload_retry_phase_and_progress() {
+        let server = MatrixMockServer::new().await;
+        let rid = room_id!("!outbox-refresh-progress:localhost");
+        let (client, room) = joined(&server, rid).await;
+        let queue = room.send_queue();
+        queue.set_enabled(false);
+        let file = FileMessageEventContent::plain(
+            "note.txt".to_owned(),
+            mxc_uri!("mxc://send-queue.localhost/upload").to_owned(),
+        );
+        queue
+            .send(RoomMessageEventContent::new(MessageType::File(file)).into())
+            .await
+            .unwrap();
+        let echo = queue.subscribe().await.unwrap().0.remove(0);
+        let txn = echo.transaction_id.clone();
+        let outbox = Outbox::new();
+        assert_eq!(outbox.refresh(&client).await.rows[0].state, State::Queued);
+
+        outbox.mark(rid, txn.as_str(), State::Queued);
+        let row = outbox.refresh(&client).await.rows.remove(0);
+        assert_eq!(row.state, State::Queued);
+        assert!(row.restarted);
+        assert!(row.progress.is_none());
+
+        assert!(outbox.apply(&update(
+            rid,
+            media_progress_for(txn.as_str(), 5, 100),
+        )));
+        let row = outbox.refresh(&client).await.rows.remove(0);
+        assert_eq!(row.state, State::Sending);
+        assert_eq!(row.progress, Some((5, 100)));
+        assert!(row.restarted);
+        assert!(row.cancelable);
+        assert!(!outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::RetryEvent {
+                transaction_id: txn,
+            },
+        )));
+        assert!(!outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::NewLocalEvent(echo),
+        )));
+        assert_eq!(outbox.snapshot().rows[0].progress, Some((5, 100)));
+    }
+
+    fn inventory_row(row: Row) -> Option<ReadResult> {
+        let key = (row.room_id.clone(), row.transaction_id.clone());
+        Some(ReadResult {
+            rows: BTreeMap::from([(key, row)]),
+            unreachable_rooms: BTreeSet::new(),
+            complete: true,
+        })
+    }
+
+    #[test]
+    fn recoverable_upload_error_survives_inventory_until_progress_resumes() {
+        let rid = room_id!("!outbox-refresh-retry-error:localhost");
+        let txn = "txn-media";
+        let outbox = Outbox::new();
+        outbox.seed_attachment(rid, txn);
+        let queued = outbox.snapshot().rows.remove(0);
+        assert!(outbox.apply(&update(rid, media_progress(20, 100))));
+        assert!(outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::SendError {
+                transaction_id: OwnedTransactionId::from(txn),
+                error: Arc::new(matrix_sdk::Error::ConcurrentRequestFailed),
+                is_recoverable: true,
+            },
+        )));
+        outbox.apply_read(inventory_row(queued));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(row.state, State::WaitingRetry);
+        assert!(row.retryable);
+        assert_eq!(row.error_category.as_deref(), Some("network"));
+
+        assert!(outbox.apply(&update(rid, media_progress(3, 100))));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(row.state, State::Sending);
+        assert!(row.restarted);
+        assert!(!row.retryable);
+        assert!(row.error_category.is_none());
+    }
+
+    #[test]
+    fn stored_failure_and_upload_completion_take_precedence_over_progress() {
+        let rid = room_id!("!outbox-refresh-uploaded:localhost");
+        let txn = "txn-media";
+        let outbox = Outbox::new();
+        outbox.seed_attachment(rid, txn);
+        let queued = outbox.snapshot().rows.remove(0);
+        assert!(outbox.apply(&update(rid, media_progress(50, 100))));
+
+        let mut failed = queued.clone();
+        failed.state = State::ActionNeeded;
+        failed.retryable = true;
+        failed.error_category = Some("server_refused".to_owned());
+        outbox.apply_read(inventory_row(failed));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(row.state, State::ActionNeeded);
+        assert!(row.retryable);
+        assert_eq!(row.error_category.as_deref(), Some("server_refused"));
+        assert!(row.progress.is_none());
+        assert!(!outbox.apply(&update(rid, media_progress(55, 100))));
+        outbox.apply_read(inventory_row(queued.clone()));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(row.state, State::ActionNeeded);
+        assert!(row.retryable);
+        assert_eq!(row.error_category.as_deref(), Some("server_refused"));
+
+        outbox.mark(rid, txn, State::Queued);
+        assert!(outbox.apply(&update(rid, media_progress(60, 100))));
+        let uploaded = row_from_value(
+            rid,
+            OwnedTransactionId::from(txn),
+            &json!({
+                "msgtype": "m.file",
+                "body": "note.txt",
+                "url": "mxc://example.org/uploaded",
+            }),
+        );
+        outbox.apply_read(inventory_row(uploaded));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(row.state, State::Uploaded);
+        assert!(!row.restarted);
+        assert!(row.progress.is_none());
+        assert!(row.cancelable);
+
+        outbox.apply_read(inventory_row(queued));
+        assert_eq!(outbox.snapshot().rows[0].state, State::Uploaded);
+        assert!(!outbox.apply(&update(rid, media_progress(1, 100))));
+    }
+
+    #[test]
+    fn cancellation_notification_and_inventory_do_not_settle_in_flight_cancel() {
+        let rid = room_id!("!outbox-cancel-in-flight:localhost");
+        let txn = "txn-media";
+        let outbox = Outbox::new();
+        outbox.seed_attachment(rid, txn);
+        let queued = outbox.snapshot().rows.remove(0);
+        outbox.mark(rid, txn, State::Cancelling);
+        let cancelled = update(
+            rid,
+            RoomSendQueueUpdate::CancelledLocalEvent {
+                transaction_id: OwnedTransactionId::from(txn),
+            },
+        );
+        assert!(!outbox.apply(&cancelled));
+        outbox.apply_read(inventory_row(queued.clone()));
+        assert_eq!(outbox.snapshot().rows[0].state, State::Cancelling);
+        outbox.apply_read(Some(ReadResult {
+            rows: BTreeMap::new(),
+            unreachable_rooms: BTreeSet::new(),
+            complete: true,
+        }));
+        assert_eq!(outbox.snapshot().rows[0].state, State::Cancelling);
+        assert!(!outbox.apply(&update(rid, media_progress(100, 100))));
+
+        assert_eq!(
+            outbox.finish_cancel(
+                rid,
+                txn,
+                crate::sendrecovery::CancelOutcome::TooLate(Some(
+                    event_id!("$accepted").to_owned(),
+                )),
+            ),
+            ActionOutcome::TooLate
+        );
+        assert!(!outbox.apply(&cancelled));
+        outbox.apply_read(inventory_row(queued));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(row.state, State::Sent);
+        assert!(!row.cancelable);
+    }
+
+    #[test]
+    fn known_server_acceptance_is_not_erased_by_an_uncertain_cancel_result() {
+        let rid = room_id!("!outbox-cancel-accepted:localhost");
+        let txn = "txn-media";
+        let outbox = Outbox::new();
+        outbox.seed_attachment(rid, txn);
+        outbox.mark(rid, txn, State::Cancelling);
+        assert!(outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::SentEvent {
+                transaction_id: OwnedTransactionId::from(txn),
+                event_id: event_id!("$accepted").to_owned(),
+            },
+        )));
+        assert_eq!(
+            outbox.finish_cancel(rid, txn, crate::sendrecovery::CancelOutcome::TooLate(None)),
+            ActionOutcome::TooLate
+        );
+        assert_eq!(outbox.snapshot().rows[0].state, State::Sent);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1463,6 +1829,24 @@ mod tests {
         assert_eq!(json_state(&row), "sending");
         assert_eq!(row.progress, Some((5, 100)));
         assert!(json_restarted(&row));
+        assert!(outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::SendError {
+                transaction_id: OwnedTransactionId::from(txn),
+                error: Arc::new(matrix_sdk::Error::ConcurrentRequestFailed),
+                is_recoverable: false,
+            },
+        )));
+        assert!(outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::RetryEvent {
+                transaction_id: OwnedTransactionId::from(txn),
+            },
+        )));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(row.state, State::Queued);
+        assert!(row.progress.is_none());
+        assert!(row.restarted);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1588,12 +1972,17 @@ mod tests {
         assert_eq!(json_state(&row), "cancelling");
         assert_eq!(row.progress, None);
 
-        assert!(outbox.apply(&update(
+        assert!(!outbox.apply(&update(
             rid,
             RoomSendQueueUpdate::CancelledLocalEvent {
                 transaction_id: OwnedTransactionId::from(txn),
             },
         )));
+        assert_eq!(outbox.snapshot().rows[0].state, State::Cancelling);
+        assert_eq!(
+            outbox.finish_cancel(rid, txn, crate::sendrecovery::CancelOutcome::Aborted),
+            ActionOutcome::Removed
+        );
         assert!(outbox.snapshot().rows.is_empty());
 
         assert!(!outbox.apply(&update(
