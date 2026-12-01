@@ -1,0 +1,674 @@
+#include <QFile>
+#include <QHash>
+#include <QList>
+#include <QRegularExpression>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QtTest>
+
+namespace {
+
+QString sourceRoot()
+{
+#ifdef LIGHTNING_SOURCE_DIR
+    return QStringLiteral(LIGHTNING_SOURCE_DIR);
+#else
+    return {};
+#endif
+}
+
+QString readSource(const QString &relative)
+{
+    QFile file(sourceRoot() + QLatin1Char('/') + relative);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    return QString::fromUtf8(file.readAll());
+}
+
+void blankRange(QString &out, qsizetype from, qsizetype to)
+{
+    for (qsizetype k = from; k < to; ++k) {
+        if (out.at(k) != QLatin1Char('\n'))
+            out[k] = QLatin1Char(' ');
+    }
+}
+
+// Blanks comments and literals so that a detector scans code only.
+QString codeOnly(const QString &src)
+{
+    QString out = src;
+    const qsizetype n = src.size();
+    qsizetype i = 0;
+    while (i < n) {
+        const QChar c = src.at(i);
+        const QChar next = i + 1 < n ? src.at(i + 1) : QChar();
+        if (c == QLatin1Char('/') && next == QLatin1Char('/')) {
+            const qsizetype end = src.indexOf(QLatin1Char('\n'), i);
+            const qsizetype stop = end < 0 ? n : end;
+            blankRange(out, i, stop);
+            i = stop;
+            continue;
+        }
+        if (c == QLatin1Char('/') && next == QLatin1Char('*')) {
+            const qsizetype end = src.indexOf(QLatin1String("*/"), i + 2);
+            const qsizetype stop = end < 0 ? n : end + 2;
+            blankRange(out, i, stop);
+            i = stop;
+            continue;
+        }
+        if (c == QLatin1Char('"') || c == QLatin1Char('\'')) {
+            qsizetype j = i + 1;
+            while (j < n && src.at(j) != c) {
+                if (src.at(j) == QLatin1Char('\\'))
+                    ++j;
+                ++j;
+            }
+            const qsizetype stop = j < n ? j + 1 : n;
+            blankRange(out, i, stop);
+            i = stop;
+            continue;
+        }
+        ++i;
+    }
+    return out;
+}
+
+QSet<QString> declaredFunctions(const QString &header)
+{
+    QSet<QString> names;
+    static const QRegularExpression re(
+        QStringLiteral("^\\s*((?:unsigned\\s+long\\s+long|unsigned\\s+char|char|void|int|long|"
+                       "unsigned|uint[0-9]+_t|size_t|double|bool))\\s*(\\*?)\\s*"
+                       "(mx_rust_[a-z0-9_]+)\\s*\\([^;]*?\\);"),
+        QRegularExpression::MultilineOption | QRegularExpression::DotMatchesEverythingOption);
+    auto it = re.globalMatch(codeOnly(header));
+    while (it.hasNext())
+        names.insert(it.next().captured(3));
+    return names;
+}
+
+QSet<QString> stringReturningFunctions(const QString &header)
+{
+    QSet<QString> names;
+    static const QRegularExpression re(
+        QStringLiteral("^\\s*char\\s*\\*\\s*(mx_rust_[a-z0-9_]+)\\s*\\([^;]*?\\);"),
+        QRegularExpression::MultilineOption | QRegularExpression::DotMatchesEverythingOption);
+    auto it = re.globalMatch(codeOnly(header));
+    while (it.hasNext())
+        names.insert(it.next().captured(1));
+    return names;
+}
+
+QString blockBetween(const QString &text, const QString &begin, const QString &end)
+{
+    const qsizetype start = text.indexOf(begin);
+    if (start < 0)
+        return {};
+    const qsizetype after = start + begin.size();
+    const qsizetype stop = text.indexOf(end, after);
+    if (stop < 0)
+        return {};
+    const QString block = text.mid(after, stop - after);
+    const qsizetype fence = block.indexOf(QLatin1String("```tsv"));
+    if (fence < 0)
+        return {};
+    const qsizetype body = fence + qsizetype(6);
+    const qsizetype close = block.indexOf(QLatin1String("```"), body);
+    return close < 0 ? QString() : block.mid(body, close - body);
+}
+
+QStringList tsvRows(const QString &block)
+{
+    QStringList rows;
+    const QStringList lines = block.split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        const QString trimmed = line.trimmed();
+        if (!trimmed.isEmpty())
+            rows.append(trimmed);
+    }
+    return rows;
+}
+
+struct InventoryRow
+{
+    QStringList cells;
+    QString name() const { return cells.value(0); }
+    QString kind() const { return cells.value(1); }
+    QString correlation() const { return cells.value(3); }
+    QString refusal() const { return cells.value(4); }
+    QString terminal() const { return cells.value(5); }
+    QString generation() const { return cells.value(6); }
+    QString consumer() const { return cells.value(7); }
+    QString test() const { return cells.value(8); }
+    QString note() const { return cells.value(9); }
+};
+
+QStringList coverageIssues(const QSet<QString> &declared,
+                           const QList<InventoryRow> &rows)
+{
+    QStringList issues;
+    QSet<QString> seen;
+    for (const InventoryRow &row : rows) {
+        if (seen.contains(row.name()))
+            issues.append(QStringLiteral("duplicate inventory row: %1").arg(row.name()));
+        seen.insert(row.name());
+    }
+    for (const QString &name : declared) {
+        if (!seen.contains(name))
+            issues.append(QStringLiteral("declaration missing from inventory: %1").arg(name));
+    }
+    for (const QString &name : seen) {
+        if (!declared.contains(name))
+            issues.append(QStringLiteral("inventory row names no declaration: %1").arg(name));
+    }
+    return issues;
+}
+
+struct MethodRange
+{
+    QString name;
+    qsizetype start = 0;
+    qsizetype end = 0;
+};
+
+QList<MethodRange> wrapperRanges(const QString &code)
+{
+    QList<MethodRange> ranges;
+    static const QRegularExpression def(
+        QStringLiteral("\\bRustSdkMatrixClient::([A-Za-z_][A-Za-z0-9_]*)\\s*\\("));
+    auto it = def.globalMatch(code);
+    while (it.hasNext()) {
+        const auto match = it.next();
+        qsizetype i = match.capturedEnd() - 1;
+        int depth = 0;
+        for (; i < code.size(); ++i) {
+            if (code.at(i) == QLatin1Char('('))
+                ++depth;
+            else if (code.at(i) == QLatin1Char(')') && --depth == 0)
+                break;
+        }
+        const qsizetype body = code.indexOf(QLatin1Char('{'), i);
+        if (body < 0 || body - i > 400 || code.mid(i + 1, body - i - 1).contains(QLatin1Char(';')))
+            continue;
+        depth = 0;
+        qsizetype end = body;
+        for (; end < code.size(); ++end) {
+            if (code.at(end) == QLatin1Char('{'))
+                ++depth;
+            else if (code.at(end) == QLatin1Char('}') && --depth == 0)
+                break;
+        }
+        ranges.append(MethodRange{match.captured(1), body, end});
+    }
+    return ranges;
+}
+
+QString enclosingWrapper(const QList<MethodRange> &ranges, qsizetype pos)
+{
+    const MethodRange *best = nullptr;
+    for (const MethodRange &range : ranges) {
+        if (pos >= range.start && pos <= range.end
+            && (!best || range.end - range.start < best->end - best->start))
+            best = &range;
+    }
+    return best ? best->name : QStringLiteral("<free>");
+}
+
+bool isControlHeader(const QString &code, qsizetype closeParen)
+{
+    qsizetype depth = 0;
+    qsizetype open = closeParen;
+    for (; open >= 0; --open) {
+        if (code.at(open) == QLatin1Char(')'))
+            ++depth;
+        else if (code.at(open) == QLatin1Char('(') && --depth == 0)
+            break;
+    }
+    qsizetype k = open - 1;
+    while (k >= 0 && code.at(k).isSpace())
+        --k;
+    QString word;
+    while (k >= 0 && (code.at(k).isLetterOrNumber() || code.at(k) == QLatin1Char('_'))) {
+        word.prepend(code.at(k));
+        --k;
+    }
+    return word == QLatin1String("if") || word == QLatin1String("while")
+        || word == QLatin1String("for") || word == QLatin1String("switch")
+        || word == QLatin1String("else");
+}
+
+// A statement may follow a braced block, a semicolon, or an unbraced control
+// header such as `if (ready)` or `else`.
+bool isStatementStart(const QString &code, qsizetype i)
+{
+    qsizetype k = i - 1;
+    while (k >= 0 && code.at(k).isSpace())
+        --k;
+    if (k < 0)
+        return true;
+    const QChar prev = code.at(k);
+    if (prev == QLatin1Char(';') || prev == QLatin1Char('{') || prev == QLatin1Char('}'))
+        return true;
+    if (prev == QLatin1Char(')'))
+        return isControlHeader(code, k);
+    if (prev.isLetter() || prev == QLatin1Char('_')) {
+        qsizetype t = k;
+        QString word;
+        while (t >= 0 && (code.at(t).isLetterOrNumber() || code.at(t) == QLatin1Char('_'))) {
+            word.prepend(code.at(t));
+            --t;
+        }
+        return word == QLatin1String("else");
+    }
+    return false;
+}
+
+struct DiscardSite
+{
+    QString wrapper;
+    QString ffi;
+};
+
+QList<DiscardSite> discardedStringCalls(const QString &source,
+                                        const QSet<QString> &stringReturning)
+{
+    const QString code = codeOnly(source);
+    const QList<MethodRange> ranges = wrapperRanges(code);
+    QList<DiscardSite> found;
+    const QRegularExpression ffi(QStringLiteral("\\b(mx_rust_[a-z0-9_]+)\\s*\\("));
+    const auto add = [&](qsizetype pos, const QString &name) {
+        found.append(DiscardSite{enclosingWrapper(ranges, pos), name});
+    };
+    for (qsizetype i = code.indexOf(QLatin1String("takeRustString")); i >= 0;
+         i = code.indexOf(QLatin1String("takeRustString"), i + 1)) {
+        if (!isStatementStart(code, i))
+            continue;
+        const auto match = ffi.match(code, i);
+        if (match.hasMatch())
+            add(i, match.captured(1));
+    }
+    // An explicit (void) cast discards the value just as a bare statement does.
+    static const QRegularExpression explicitCast(
+        QStringLiteral("\\(\\s*void\\s*\\)\\s*(takeRustString|mx_rust_[a-z0-9_]+)\\s*\\("));
+    auto castIt = explicitCast.globalMatch(code);
+    while (castIt.hasNext()) {
+        const auto match = castIt.next();
+        if (match.captured(1) == QLatin1String("takeRustString")) {
+            const auto inner = ffi.match(code, match.capturedStart(1));
+            if (inner.hasMatch())
+                add(match.capturedStart(), inner.captured(1));
+        } else {
+            add(match.capturedStart(), match.captured(1));
+        }
+    }
+    // A bare call after a braced or unbraced control header is the same defect.
+    auto it = ffi.globalMatch(code);
+    while (it.hasNext()) {
+        const auto match = it.next();
+        if (!stringReturning.contains(match.captured(1)))
+            continue;
+        if (!isStatementStart(code, match.capturedStart()))
+            continue;
+        const qsizetype stmtStart = match.capturedStart() - 1;
+        const QString before = code.mid(qMax<qsizetype>(0, stmtStart - 20),
+                                        match.capturedStart() - stmtStart + 20);
+        if (before.contains(QLatin1String("(void)")))
+            continue;
+        add(match.capturedStart(), match.captured(1));
+    }
+    return found;
+}
+
+struct IgnoredRow
+{
+    QString ffi;
+    QString wrapper;
+    QString category;
+    QString contract;
+};
+
+QList<IgnoredRow> ignoredRows(const QStringList &lines)
+{
+    QList<IgnoredRow> rows;
+    for (const QString &line : lines) {
+        const QStringList cells = line.split(QLatin1Char('\t'));
+        if (cells.size() >= 5)
+            rows.append(IgnoredRow{cells.at(1), cells.at(2), cells.at(3), cells.at(4)});
+    }
+    return rows;
+}
+
+QStringList ignoredIdentityIssues(const QList<DiscardSite> &sourceSites,
+                                  const QList<IgnoredRow> &documented,
+                                  const QHash<QString, InventoryRow> &inventory)
+{
+    QHash<QString, int> sourceCounts;
+    for (const DiscardSite &site : sourceSites)
+        ++sourceCounts[site.wrapper + QLatin1Char('|') + site.ffi];
+    QHash<QString, int> documentedCounts;
+    for (const IgnoredRow &row : documented)
+        ++documentedCounts[row.wrapper + QLatin1Char('|') + row.ffi];
+    QStringList issues;
+    for (auto it = sourceCounts.cbegin(); it != sourceCounts.cend(); ++it) {
+        if (documentedCounts.value(it.key()) == 0)
+            issues.append(QStringLiteral("undocumented discarded result at wrapper: %1")
+                              .arg(QString(it.key()).replace(QLatin1Char('|'), QLatin1String(" -> "))));
+        else if (documentedCounts.value(it.key()) != it.value())
+            issues.append(QStringLiteral("discarded-result count differs for %1: source %2, inventory %3")
+                              .arg(QString(it.key()).replace(QLatin1Char('|'), QLatin1String(" -> ")),
+                                   QString::number(it.value()),
+                                   QString::number(documentedCounts.value(it.key()))));
+    }
+    for (auto it = documentedCounts.cbegin(); it != documentedCounts.cend(); ++it) {
+        if (!sourceCounts.contains(it.key()))
+            issues.append(QStringLiteral("inventory names an absent discarded result at wrapper: %1")
+                              .arg(QString(it.key()).replace(QLatin1Char('|'), QLatin1String(" -> "))));
+    }
+    static const QSet<QString> categories = {QStringLiteral("legacy-contract"),
+                                             QStringLiteral("fire-and-forget")};
+    for (const IgnoredRow &row : documented) {
+        if (!categories.contains(row.category)) {
+            issues.append(QStringLiteral("ignored return has unknown category: %1").arg(row.ffi));
+            continue;
+        }
+        if (!inventory.contains(row.ffi)) {
+            issues.append(QStringLiteral("ignored return names no inventory row: %1").arg(row.ffi));
+            continue;
+        }
+        const InventoryRow &inv = inventory.value(row.ffi);
+        if (row.category == QLatin1String("legacy-contract")) {
+            if (row.contract.isEmpty() || !inv.terminal().contains(row.contract)) {
+                issues.append(QStringLiteral("%1 names outcome %2 but its terminal is %3")
+                                  .arg(row.ffi, row.contract, inv.terminal()));
+            }
+        } else if (!inv.terminal().startsWith(QLatin1String("n/a"))
+                   || !row.contract.startsWith(QLatin1String("none"))) {
+            issues.append(QStringLiteral("%1 is fire-and-forget but names a terminal outcome: %2 / %3")
+                              .arg(row.ffi, row.contract, inv.terminal()));
+        }
+    }
+    return issues;
+}
+
+InventoryRow rowFromCells(const QStringList &cells)
+{
+    InventoryRow row;
+    row.cells = cells;
+    return row;
+}
+
+} // namespace
+
+class FfiWrapperContractTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void inventoryCoversEveryDeclaration();
+    void everyAsyncRowDeclaresOutcomeContract();
+    void everySyncOrControlRowHasAnExclusionReason();
+    void ignoredReturnSitesMatchTheDocumentedList();
+    void theIgnoredReturnDetectorRejectsNewDiscards();
+    void movingAnIgnoredReturnExceptionIsRejected();
+    void theCoverageCheckerRejectsMissingAndOrphanRows();
+    void theInventoryTotalsMatchTheInspection();
+};
+
+void FfiWrapperContractTest::inventoryCoversEveryDeclaration()
+{
+    if (sourceRoot().isEmpty())
+        QFAIL("LIGHTNING_SOURCE_DIR not defined for this target: the scan cannot run");
+    const QString header = readSource(QStringLiteral("rust/include/matrix_rust.h"));
+    QVERIFY2(!header.isEmpty(), "rust/include/matrix_rust.h is unreadable");
+    const QSet<QString> declared = declaredFunctions(header);
+    QVERIFY2(declared.size() > 300,
+             qPrintable(QStringLiteral("parsed only %1 declarations").arg(declared.size())));
+
+    const QString doc = readSource(QStringLiteral("docs/ffi-operation-inventory.md"));
+    if (doc.isEmpty()) {
+        const QString source = readSource(QStringLiteral("src/matrix/RustSdkMatrixClient.cpp"));
+        const QList<DiscardSite> sites =
+            discardedStringCalls(source, stringReturningFunctions(header));
+        QVERIFY2(sites.isEmpty(),
+                 qPrintable(QStringLiteral("inventory missing; source already discards %1 string "
+                                           "results, first %2 in %3")
+                                .arg(sites.size())
+                                .arg(sites.first().ffi, sites.first().wrapper)));
+        QFAIL("docs/ffi-operation-inventory.md is unreadable");
+    }
+    const QString block = blockBetween(doc, QStringLiteral("<!-- ffi-inventory:begin -->"),
+                                       QStringLiteral("<!-- ffi-inventory:end -->"));
+    QVERIFY2(!block.isEmpty(), "inventory block is missing or malformed");
+    QList<InventoryRow> rows;
+    for (const QString &line : tsvRows(block)) {
+        const QStringList cells = line.split(QLatin1Char('\t'));
+        QVERIFY2(cells.size() == 10,
+                 qPrintable(QStringLiteral("inventory row has %1 columns, expected 10: %2")
+                                .arg(cells.size())
+                                .arg(line.left(80))));
+        rows.append(rowFromCells(cells));
+    }
+    const QStringList issues = coverageIssues(declared, rows);
+    QVERIFY2(issues.isEmpty(), qPrintable(issues.join(QLatin1Char('\n'))));
+}
+
+void FfiWrapperContractTest::everyAsyncRowDeclaresOutcomeContract()
+{
+    const QString doc = readSource(QStringLiteral("docs/ffi-operation-inventory.md"));
+    QVERIFY2(!doc.isEmpty(), "inventory is unreadable");
+    const QStringList lines = tsvRows(blockBetween(
+        doc, QStringLiteral("<!-- ffi-inventory:begin -->"),
+        QStringLiteral("<!-- ffi-inventory:end -->")));
+    QVERIFY2(!lines.isEmpty(), "inventory block is empty");
+    static const QSet<QString> kinds = {
+        QStringLiteral("sync"), QStringLiteral("accepted"), QStringLiteral("job"),
+        QStringLiteral("sub"), QStringLiteral("auth"), QStringLiteral("send"),
+        QStringLiteral("control")};
+    QStringList issues;
+    for (const QString &line : lines) {
+        const InventoryRow row = rowFromCells(line.split(QLatin1Char('\t')));
+        if (!kinds.contains(row.kind())) {
+            issues.append(QStringLiteral("%1 has unknown kind %2").arg(row.name(), row.kind()));
+            continue;
+        }
+        for (const QString &field : {row.correlation(), row.refusal(), row.terminal(),
+                                     row.generation(), row.consumer(), row.test(), row.note()}) {
+            if (field.trimmed().isEmpty()) {
+                issues.append(QStringLiteral("%1 has an empty contract field").arg(row.name()));
+                break;
+            }
+        }
+        if ((row.kind() == QLatin1String("accepted") || row.kind() == QLatin1String("job")
+             || row.kind() == QLatin1String("send"))
+            && (row.terminal().startsWith(QLatin1String("n/a")) || row.correlation().trimmed().isEmpty())) {
+            issues.append(QStringLiteral("%1 is asynchronous but declares no terminal route")
+                              .arg(row.name()));
+        }
+    }
+    QVERIFY2(issues.isEmpty(), qPrintable(issues.join(QLatin1Char('\n'))));
+}
+
+void FfiWrapperContractTest::everySyncOrControlRowHasAnExclusionReason()
+{
+    const QString doc = readSource(QStringLiteral("docs/ffi-operation-inventory.md"));
+    QVERIFY2(!doc.isEmpty(), "inventory is unreadable");
+    const QStringList lines = tsvRows(blockBetween(
+        doc, QStringLiteral("<!-- ffi-inventory:begin -->"),
+        QStringLiteral("<!-- ffi-inventory:end -->")));
+    QStringList issues;
+    for (const QString &line : lines) {
+        const InventoryRow row = rowFromCells(line.split(QLatin1Char('\t')));
+        if ((row.kind() == QLatin1String("sync") || row.kind() == QLatin1String("control"))
+            && row.note().trimmed().isEmpty()) {
+            issues.append(QStringLiteral("%1 has no exclusion reason").arg(row.name()));
+        }
+    }
+    QVERIFY2(issues.isEmpty(), qPrintable(issues.join(QLatin1Char('\n'))));
+}
+
+void FfiWrapperContractTest::ignoredReturnSitesMatchTheDocumentedList()
+{
+    if (sourceRoot().isEmpty())
+        QFAIL("LIGHTNING_SOURCE_DIR not defined for this target: the scan cannot run");
+    const QString header = readSource(QStringLiteral("rust/include/matrix_rust.h"));
+    const QString source = readSource(QStringLiteral("src/matrix/RustSdkMatrixClient.cpp"));
+    QVERIFY2(!header.isEmpty() && !source.isEmpty(), "header or wrapper source is unreadable");
+    const QList<DiscardSite> sites =
+        discardedStringCalls(source, stringReturningFunctions(header));
+
+    const QString doc = readSource(QStringLiteral("docs/ffi-operation-inventory.md"));
+    const QList<IgnoredRow> rows = ignoredRows(tsvRows(blockBetween(
+        doc, QStringLiteral("<!-- ffi-ignored-returns:begin -->"),
+        QStringLiteral("<!-- ffi-ignored-returns:end -->"))));
+    QHash<QString, InventoryRow> inventory;
+    for (const QString &line : tsvRows(blockBetween(
+             doc, QStringLiteral("<!-- ffi-inventory:begin -->"),
+             QStringLiteral("<!-- ffi-inventory:end -->")))) {
+        const InventoryRow row = rowFromCells(line.split(QLatin1Char('\t')));
+        inventory.insert(row.name(), row);
+    }
+    const QStringList issues = ignoredIdentityIssues(sites, rows, inventory);
+    QVERIFY2(issues.isEmpty(), qPrintable(issues.join(QLatin1Char('\n'))));
+    QVERIFY2(!sites.isEmpty(),
+             "the detector found no discarded results: it would guard nothing");
+}
+
+void FfiWrapperContractTest::theIgnoredReturnDetectorRejectsNewDiscards()
+{
+    const QSet<QString> strings = {QStringLiteral("mx_rust_alpha")};
+    const auto names = [](const QList<DiscardSite> &sites) {
+        QStringList out;
+        for (const DiscardSite &site : sites)
+            out.append(site.ffi);
+        return out.join(QLatin1Char(','));
+    };
+    const QString discarded = QStringLiteral(
+        "void RustSdkMatrixClient::f()\n{\n    takeRustString(mx_rust_alpha(h, a));\n}\n");
+    QCOMPARE(names(discardedStringCalls(discarded, strings)), QStringLiteral("mx_rust_alpha"));
+
+    const QString bare = QStringLiteral(
+        "void RustSdkMatrixClient::f()\n{\n    mx_rust_alpha(h, a);\n}\n");
+    QCOMPARE(names(discardedStringCalls(bare, strings)), QStringLiteral("mx_rust_alpha"));
+
+    const QString unbraced = QStringLiteral(
+        "void RustSdkMatrixClient::f()\n{\n    if (ready)\n"
+        "        takeRustString(mx_rust_alpha(h, a));\n}\n");
+    QCOMPARE(names(discardedStringCalls(unbraced, strings)), QStringLiteral("mx_rust_alpha"));
+
+    const QString unbracedBare = QStringLiteral(
+        "void RustSdkMatrixClient::f()\n{\n    if (ready)\n        mx_rust_alpha(h, a);\n}\n");
+    QCOMPARE(names(discardedStringCalls(unbracedBare, strings)), QStringLiteral("mx_rust_alpha"));
+
+    const QString explicitCast = QStringLiteral(
+        "void RustSdkMatrixClient::f()\n{\n    (void)takeRustString(mx_rust_alpha(h, a));\n}\n");
+    QCOMPARE(names(discardedStringCalls(explicitCast, strings)), QStringLiteral("mx_rust_alpha"));
+
+    const QString consumed = QStringLiteral(
+        "void RustSdkMatrixClient::f()\n{\n"
+        "    const QString r = takeRustString(mx_rust_alpha(h, a));\n"
+        "    if (!r.isEmpty()) qCWarning(lc) << r;\n}\n");
+    QVERIFY(discardedStringCalls(consumed, strings).isEmpty());
+
+    const QString inCondition = QStringLiteral(
+        "void RustSdkMatrixClient::f()\n{\n"
+        "    if (!takeRustString(mx_rust_alpha(h, a)).isEmpty()) return;\n}\n");
+    QVERIFY(discardedStringCalls(inCondition, strings).isEmpty());
+
+    const QString inReturn = QStringLiteral(
+        "QString RustSdkMatrixClient::f()\n{\n"
+        "    return takeRustString(mx_rust_alpha(h, a));\n}\n");
+    QVERIFY(discardedStringCalls(inReturn, strings).isEmpty());
+
+    const QString inArgument = QStringLiteral(
+        "void RustSdkMatrixClient::f()\n{\n"
+        "    const QString r = g(takeRustString(mx_rust_alpha(h, a)));\n}\n");
+    QVERIFY(discardedStringCalls(inArgument, strings).isEmpty());
+}
+
+void FfiWrapperContractTest::movingAnIgnoredReturnExceptionIsRejected()
+{
+    const QString source = QStringLiteral(
+        "void RustSdkMatrixClient::f()\n{\n    takeRustString(mx_rust_alpha(h, a));\n}\n");
+    const QList<DiscardSite> sites =
+        discardedStringCalls(source, {QStringLiteral("mx_rust_alpha")});
+    QCOMPARE(sites.size(), qsizetype(1));
+    QCOMPARE(sites.first().wrapper, QStringLiteral("f"));
+
+    QHash<QString, InventoryRow> inventory;
+    inventory.insert(QStringLiteral("mx_rust_alpha"),
+                     rowFromCells({QStringLiteral("mx_rust_alpha"), QStringLiteral("sync"),
+                                   QStringLiteral("f"), QStringLiteral("none"),
+                                   QStringLiteral("n/a"), QStringLiteral("n/a"),
+                                   QStringLiteral("none"), QStringLiteral("none"),
+                                   QStringLiteral("t"), QStringLiteral("synchronous")}));
+    const IgnoredRow correct{QStringLiteral("mx_rust_alpha"), QStringLiteral("f"),
+                             QStringLiteral("fire-and-forget"),
+                             QStringLiteral("none (no poll event; synchronous path)")};
+    QVERIFY(ignoredIdentityIssues(sites, {correct}, inventory).isEmpty());
+
+    IgnoredRow moved = correct;
+    moved.wrapper = QStringLiteral("g");
+    QVERIFY(!ignoredIdentityIssues(sites, {moved}, inventory).isEmpty());
+
+    IgnoredRow wrongOutcome = correct;
+    wrongOutcome.category = QStringLiteral("legacy-contract");
+    wrongOutcome.contract = QStringLiteral("missing_event");
+    QVERIFY(!ignoredIdentityIssues(sites, {wrongOutcome}, inventory).isEmpty());
+}
+
+void FfiWrapperContractTest::theCoverageCheckerRejectsMissingAndOrphanRows()
+{
+    const QSet<QString> declared = {QStringLiteral("mx_rust_a"), QStringLiteral("mx_rust_b")};
+    const InventoryRow a = rowFromCells({QStringLiteral("mx_rust_a"), QStringLiteral("sync"),
+                                         QStringLiteral("w"), QStringLiteral("none"),
+                                         QStringLiteral("n/a"), QStringLiteral("n/a"),
+                                         QStringLiteral("none"), QStringLiteral("w"),
+                                         QStringLiteral("t"), QStringLiteral("why")});
+    QVERIFY(coverageIssues(declared, {a}).size() == 1);
+    const InventoryRow b = rowFromCells({QStringLiteral("mx_rust_b"), QStringLiteral("sync"),
+                                         QStringLiteral("w"), QStringLiteral("none"),
+                                         QStringLiteral("n/a"), QStringLiteral("n/a"),
+                                         QStringLiteral("none"), QStringLiteral("w"),
+                                         QStringLiteral("t"), QStringLiteral("why")});
+    QVERIFY(coverageIssues(declared, {a, b}).isEmpty());
+    const InventoryRow orphan = rowFromCells({QStringLiteral("mx_rust_c"), QStringLiteral("sync"),
+                                              QStringLiteral("w"), QStringLiteral("none"),
+                                              QStringLiteral("n/a"), QStringLiteral("n/a"),
+                                              QStringLiteral("none"), QStringLiteral("w"),
+                                              QStringLiteral("t"), QStringLiteral("why")});
+    QVERIFY(coverageIssues(declared, {a, b, orphan}).size() == 1);
+}
+
+void FfiWrapperContractTest::theInventoryTotalsMatchTheInspection()
+{
+    const QString header = readSource(QStringLiteral("rust/include/matrix_rust.h"));
+    const QString doc = readSource(QStringLiteral("docs/ffi-operation-inventory.md"));
+    QVERIFY2(!header.isEmpty() && !doc.isEmpty(), "header or inventory is unreadable");
+    const int declared = declaredFunctions(header).size();
+    static const QRegularExpression total(
+        QStringLiteral("Exported declarations: \\*\\*([0-9]+)\\*\\*"));
+    const auto totalMatch = total.match(doc);
+    QVERIFY(totalMatch.hasMatch());
+    QCOMPARE(totalMatch.captured(1).toInt(), declared);
+
+    QHash<QString, int> counted;
+    for (const QString &line : tsvRows(blockBetween(
+             doc, QStringLiteral("<!-- ffi-inventory:begin -->"),
+             QStringLiteral("<!-- ffi-inventory:end -->")))) {
+        const InventoryRow row = rowFromCells(line.split(QLatin1Char('\t')));
+        ++counted[row.kind()];
+    }
+    const qsizetype kindsAt = doc.indexOf(QStringLiteral("Kinds: accepted "));
+    QVERIFY(kindsAt >= 0);
+    const QString kindsLine = doc.mid(kindsAt, doc.indexOf(QLatin1Char('\n'), kindsAt) - kindsAt);
+    for (auto it = counted.cbegin(); it != counted.cend(); ++it) {
+        const QRegularExpression kindRe(QStringLiteral("\\b%1 ([0-9]+)\\b").arg(it.key()));
+        const auto kindMatch = kindRe.match(kindsLine);
+        QVERIFY2(kindMatch.hasMatch(), qPrintable(QStringLiteral("no total for kind %1").arg(it.key())));
+        QCOMPARE(kindMatch.captured(1).toInt(), it.value());
+    }
+}
+
+QTEST_GUILESS_MAIN(FfiWrapperContractTest)
+#include "FfiWrapperContractTest.moc"

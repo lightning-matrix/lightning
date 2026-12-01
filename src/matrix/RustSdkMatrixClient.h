@@ -134,6 +134,9 @@ public:
     void confirmQrVerification(const QString &flowId);
 
     void startOwnVerification();
+    // Starts an explicit verification of another account. The user must have
+    // accepted the DM/invite disclosure first; op_id correlates the answer.
+    void startUserVerification(const QString &userId, quint64 opId);
 
     void requestMissingSecrets();
 
@@ -269,6 +272,8 @@ public:
     /// when a client is built (matrix-sdk has no runtime setter), so it must be
     /// set before sign-in.
     static void setStrictDeviceTrust(bool enabled);
+    /// The strict-trust policy this handle captured when it was built.
+    bool strictDeviceTrustEffective() const;
     static void setKeepMediaOnDevice(bool enabled);
     void setRoomMarkedUnread(const QString &roomId, bool unread) override;
     bool supportsRoomFavourites() const override { return true; }
@@ -858,12 +863,23 @@ Q_SIGNALS:
     void verificationQrConfirmed(const QString &flowId);
     void verificationQrDismissed(const QString &flowId, const QString &reason);
     void verificationDone(const QString &flowId);
-    void verificationCancelled(const QString &flowId, const QString &message);
-    void verificationFailed(const QString &flowId, const QString &message);
+    // Closed category, never SDK prose.
+    void verificationCancelled(const QString &flowId, const QString &category);
+    void verificationFailed(const QString &flowId, const QString &category);
 
     void verificationRequestStarted(const QString &flowId,
                                     const QString &otherUserId,
                                     bool isSelfVerification);
+    // Outgoing other-user starts carry the captured target and operation, so
+    // C++ can reject a flow that does not match the one it asked for.
+    void verificationUserRequestStarted(const QString &flowId,
+                                        const QString &otherUserId,
+                                        quint64 lifecycle,
+                                        quint64 opId,
+                                        const QString &targetUserId);
+    void verificationUserRequestStartFailed(const QString &targetUserId,
+                                            quint64 opId,
+                                            const QString &category);
 
     // Sanitized E2EE health snapshot (booleans, enum names, public device id
     // only). Any "Verified" label derives from deviceCrossSigned, not generic
@@ -872,8 +888,10 @@ Q_SIGNALS:
     void cryptoBootstrapEvent(const QString &kind, const QString &state,
                               quint64 count, quint64 inconclusive);
     // Entries carry deviceId, displayName, lastSeenTs, lastSeenIp, isCurrent,
-    // hasCryptoIdentity, verified, crossSigned, trusted. Trust labels read
-    // `trusted` only: `isCurrent ? crossSigned : verified`, decided in Rust.
+    // hasCryptoIdentity, verified, crossSigned, trusted, plus the separate
+    // verificationState/crossSigningState/policyInclusionState facts. Trust
+    // labels read `trusted` only: `isCurrent ? crossSigned : verified`,
+    // decided in Rust.
     void deviceListUpdated(bool ok, const QVariantList &devices);
     // `deviceCrossSigned` is `is_cross_signed_by_owner()` and is what the
     // current session's trust label uses. Do not use `Device::is_verified()`
@@ -1098,6 +1116,7 @@ private:
     friend class E2eeBridgeTest;
     friend class NotificationProducerTest;
     friend class RoomListDrainTest;
+    friend class VerificationFlowTest;
 
     void finishSignOut(const QString &serverResult, const QString &serverMessage);
     bool clearPersistedAccount(const matrix::app_data::AccountIdentity &identity,
@@ -1201,6 +1220,9 @@ private:
     bool m_quitRetirementBegun = false;
     QElapsedTimer m_quitRetirementClock;
     bool m_loggedIn = false;
+    // Last Rust timeline lifecycle seen on a poll event; sent with an
+    // explicit verification start so a stale context is refused.
+    quint64 m_rustLifecycle = 0;
     bool m_restoredOffline = false;
     QString m_mediaKeyOutcome;
     bool m_networkRouteActive = false;

@@ -127,6 +127,12 @@ impl Sticky {
                         return false;
                     }
                 }
+                // A reused transaction ID in another scope is not this flow.
+                if let Some(lifecycle) = value.get("lifecycle") {
+                    if pending.and_then(|v| v.get("lifecycle")) != Some(lifecycle) {
+                        return false;
+                    }
+                }
                 self.state.remove("verification_request_received");
                 self.pending_since = None;
             }
@@ -1223,6 +1229,22 @@ mod tests {
         let before = st.session_state_version();
         st.expire_session_state(Instant::now() + PENDING_VERIFICATION_TTL);
         assert!(st.session_state_version() > before);
+    }
+
+    #[test]
+    fn verification_failure_categories_reject_a_stale_cancel_in_another_scope() {
+        let mut sticky = Sticky::default();
+        let t0 = Instant::now();
+        let request = json!({"type": "verification_request_received", "flow_id": "f1",
+                             "other_user_id": "@peer:hs", "lifecycle": 4});
+        assert!(sticky.record_at("verification_request_received", &request, t0));
+        assert!(!sticky.record_at("verification_cancelled",
+            &json!({"flow_id": "f1", "other_user_id": "@peer:hs", "lifecycle": 5}), t0),
+            "a cancellation from another lifecycle closed the request");
+        assert!(sticky.to_json()["state"].get("verification_request_received").is_some());
+        assert!(sticky.record_at("verification_cancelled",
+            &json!({"flow_id": "f1", "other_user_id": "@peer:hs", "lifecycle": 4}), t0));
+        assert!(sticky.to_json()["state"].get("verification_request_received").is_none());
     }
 
     #[test]

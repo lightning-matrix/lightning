@@ -411,6 +411,32 @@ char *mx_rust_confirm_qr_verification(void *client, const char *flow_id);
 char *mx_rust_start_own_verification(void *client);
 
 /*
+ * Start an explicit verification of a DIFFERENT Matrix account through its
+ * SDK UserIdentity. `user_id` is the intended peer, `expected_lifecycle` the
+ * account generation the caller saw when it showed the action, and `op_id` a
+ * C++-generated correlation identity (non-zero). The caller must have just
+ * explained that this may create a private DM or re-invite the peer: the SDK
+ * creates/invites the DM and sends the request inside
+ * `request_verification_with_methods`. Opening a profile or receiving a
+ * subscription never calls this.
+ *
+ * Returns "error: ..." synchronously (no flow, no request sent) for an invalid
+ * id or operation id, the signed-in account's own id, a stale lifecycle, an
+ * active flow, or a logged-out client. After acceptance the poll queue gets
+ *   { "type": "verification_request_started", "flow_id", "lifecycle",
+ *     "other_user_id", "is_self_verification": false, "op_id",
+ *     "target_user_id", "flow_tag": "outgoing-other-user" }
+ * then the usual verification_ready / verification_qr_* /
+ * verification_sas_ready / verification_done / verification_cancelled path.
+ * A target without a cross-signing identity answers verification_failed with
+ * category "user_identity_missing" and no DM request.
+ */
+char *mx_rust_start_user_verification(void *client,
+                                      const char *user_id,
+                                      unsigned long long expected_lifecycle,
+                                      unsigned long long op_id);
+
+/*
  * Report the current session's cross-signing trust state (v0.5.6).
  * Returns JSON:
  *   { "device_id": "...",
@@ -1300,6 +1326,10 @@ char *mx_rust_stickers_upload_to_user_pack(void *client,
  * either half — so a change takes effect at the next sign-in, not now. Takes
  * no client handle for that reason. */
 char *mx_rust_set_strict_device_trust(int enabled);
+/* The strict-trust policy this handle captured when it was built, as JSON:
+ * `strict`, `source`, the sending/receiving strategies, the configured
+ * setting and whether a rebuild would change it. */
+char *mx_rust_trust_policy(void *client);
 /* Whether media the user opens is kept between sessions: the SDK media
  * store (encrypted with the account's key; encrypted-room media only when
  * that key is in a secure keyring), plus plain kept files inside the
