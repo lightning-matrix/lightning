@@ -365,18 +365,16 @@ ScheduleBatchOutcome MessageExpiryStore::scheduleBatch(
         return outcome;
     }
 
-    // Confirmed and cancelled records no longer need capacity; reclaim them in
-    // the same transaction that adds the accepted batch.
-    QVector<ExpiryJob> active;
-    active.reserve(m_jobs.size() + jobs.size());
-    bool pruned = false;
+    // Confirmed and cancelled records are history: they keep their row but no
+    // longer consume capacity or block the same event from being scheduled.
+    const auto reclaimed = [](ExpiryJob::State state) {
+        return state == ExpiryJob::State::Confirmed
+            || state == ExpiryJob::State::Cancelled;
+    };
+    int used = 0;
     for (const ExpiryJob &existing : std::as_const(m_jobs)) {
-        if (existing.state == ExpiryJob::State::Confirmed
-            || existing.state == ExpiryJob::State::Cancelled) {
-            pruned = true;
-            continue;
-        }
-        active.append(existing);
+        if (!reclaimed(existing.state))
+            ++used;
     }
 
     QVector<ExpiryJob> added;
@@ -386,16 +384,17 @@ ScheduleBatchOutcome MessageExpiryStore::scheduleBatch(
             continue;
         }
         const auto clashes = [&job](const ExpiryJob &existing) {
-            return existing.jobId == job.jobId
-                || (existing.roomId == job.roomId
-                    && existing.eventId == job.eventId);
+            return !reclaimed(existing.state)
+                && (existing.jobId == job.jobId
+                    || (existing.roomId == job.roomId
+                        && existing.eventId == job.eventId));
         };
-        if (std::any_of(active.cbegin(), active.cend(), clashes)
+        if (std::any_of(m_jobs.cbegin(), m_jobs.cend(), clashes)
             || std::any_of(added.cbegin(), added.cend(), clashes)) {
             ++outcome.duplicates;
             continue;
         }
-        if (active.size() + added.size() >= m_maxJobs) {
+        if (used + int(added.size()) >= m_maxJobs) {
             ++outcome.full;
             continue;
         }
@@ -405,11 +404,10 @@ ScheduleBatchOutcome MessageExpiryStore::scheduleBatch(
         added.append(stored);
     }
     outcome.accepted = int(added.size());
-    if (added.isEmpty() && !pruned)
+    if (added.isEmpty())
         return outcome;
 
     const QVector<ExpiryJob> before = m_jobs;
-    m_jobs = active;
     m_jobs += added;
     if (!write()) {
         m_jobs = before;

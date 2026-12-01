@@ -1081,12 +1081,9 @@ private Q_SLOTS:
         QVERIFY(store.update(done));
         const ScheduleBatchOutcome outcome = store.scheduleBatch({ makeJob(4) });
         QCOMPARE(outcome.accepted, 1);
-        QCOMPARE(store.jobs().size(), 2);
-        const QVector<ExpiryJob> after = store.jobs();
-        QVERIFY(std::none_of(after.cbegin(), after.cend(),
-                             [](const ExpiryJob &job) {
-                                 return job.state == ExpiryJob::State::Confirmed;
-                             }));
+        // History is kept, but the confirmed row no longer blocks capacity.
+        QCOMPARE(store.jobs().size(), 3);
+        QCOMPARE(store.jobs().first().state, ExpiryJob::State::Confirmed);
     }
 };
 
