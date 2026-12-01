@@ -18,10 +18,7 @@ use matrix_sdk::{
 };
 use matrix_sdk_base::{
     crypto::{
-        store::{
-            types::{Changes, DeviceChanges},
-            CryptoStore as _,
-        },
+        store::types::{Changes, DeviceChanges},
         CollectStrategy, DeviceData, EncryptionSettings, LocalTrust, OlmMachine,
     },
     media::{
@@ -424,7 +421,7 @@ async fn capture_preserved_state(
     ) = {
         let guard = client.olm_machine_for_testing().await;
         let machine = guard.as_ref().expect("olm machine");
-        let device_keys = machine
+        let device_keys: Vec<(String, String)> = machine
             .store()
             .get_own_device()
             .await
@@ -708,6 +705,9 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
         test_utils::mocks::MatrixMockServer,
         SessionMeta, SessionTokens,
     };
+    use matrix_sdk_base::crypto::types::{
+        DeviceKey, DeviceKeys, EventEncryptionAlgorithm, Signatures,
+    };
     use serde_json::json;
 
     if !enabled() {
@@ -742,7 +742,24 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
     let device = client.device_id().unwrap().to_owned();
 
     let peer = OlmMachine::new(peer_user, peer_device).await;
-    let peer_data = DeviceData::new(peer.device_keys(), LocalTrust::Unset);
+    let identity = peer.identity_keys();
+    let mut peer_keys = std::collections::BTreeMap::new();
+    peer_keys.insert(
+        DeviceKeyId::from_parts(DeviceKeyAlgorithm::Curve25519, peer_device).to_owned(),
+        DeviceKey::Curve25519(identity.curve25519),
+    );
+    peer_keys.insert(
+        DeviceKeyId::from_parts(DeviceKeyAlgorithm::Ed25519, peer_device).to_owned(),
+        DeviceKey::Ed25519(identity.ed25519),
+    );
+    let peer_keys = DeviceKeys::new(
+        peer_user.to_owned(),
+        peer_device.to_owned(),
+        vec![EventEncryptionAlgorithm::OlmV1Curve25519AesSha2],
+        peer_keys,
+        Signatures::new(),
+    );
+    let peer_data = DeviceData::new(peer_keys, LocalTrust::Unset);
     let peer_curve = peer_data.curve25519_key().unwrap().to_base64();
 
     {
