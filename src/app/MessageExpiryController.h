@@ -62,7 +62,8 @@ public:
     void setMaxJobsForTest(int max) { m_store.setMaxJobsForTest(max); }
     ExpiryJob::State jobStateForTest(const QString &jobId) const;
     qint64 nextRetryForTest(const QString &jobId) const;
-    SessionScheduler *wakeSchedulerForTest() { return &m_wake; }
+    lightning::accounts::SessionScheduler *wakeSchedulerForTest()
+    { return &m_wake; }
 
 Q_SIGNALS:
     void changed();
@@ -91,7 +92,7 @@ private:
     MessageExpiryStore m_store;
     QString m_accountUserId;
     QString m_filePath;
-    SessionScheduler m_wake;
+    lightning::accounts::SessionScheduler m_wake;
     QTimer m_timer;
     QTimer m_dispatchTimer;
     qint64 m_nowForTest = -1;

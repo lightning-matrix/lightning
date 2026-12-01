@@ -77,7 +77,8 @@ MessageExpiryController::MessageExpiryController(QObject *parent)
     m_dispatchTimer.setSingleShot(true);
     connect(&m_dispatchTimer, &QTimer::timeout, this,
             &MessageExpiryController::onDispatchTimeout);
-    connect(&m_wake, &SessionScheduler::resumeDetected, this,
+    connect(&m_wake,
+            &lightning::accounts::SessionScheduler::resumeDetected, this,
             &MessageExpiryController::recheck);
 }
 
