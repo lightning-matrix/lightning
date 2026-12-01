@@ -2478,12 +2478,17 @@ EXIF-Ausrichtung: %4</translation>
 <context>
     <name>BackupController</name>
     <message>
-        <location filename="../src/crypto/BackupController.cpp" line="+115"/>
+        <location filename="../src/crypto/BackupController.cpp" line="+136"/>
+        <source>Lightning could not confirm the identity of this recovery key, so it cannot be marked as saved. Keep a safe copy of the key shown here, and check the recovery state before starting another setup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>The approval had already gone through before Cancel took effect, so the change was completed.</source>
         <translation>Die Genehmigung war bereits durchgegangen, bevor „Abbrechen“ wirksam wurde, daher wurde die Änderung abgeschlossen.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>The approval page the server sent is not a secure (https) address, so Lightning did not open it and stopped.</source>
         <translation>Die vom Server gesendete Genehmigungsseite hat keine sichere (https-)Adresse, daher hat Lightning sie nicht geöffnet und abgebrochen.</translation>
     </message>
@@ -2493,7 +2498,7 @@ EXIF-Ausrichtung: %4</translation>
         <translation>Der Server hat einen Authentifizierungsschritt verlangt, den Lightning hier nicht ausführen kann. Nutze für diese Änderung die Verwaltungsseite deines Kontos.</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+49"/>
         <source>This account already has a cross-signing identity, but this session does not hold its keys and they could not be created again without replacing that identity. Lightning will not replace it automatically. Verify this session with another session, or enter your recovery key; resetting is the last resort.</source>
         <translation>Dieses Konto hat bereits eine Cross-Signing-Identität, aber diese Sitzung besitzt deren Schlüssel nicht, und sie ließen sich nicht neu erzeugen, ohne die Identität zu ersetzen. Lightning ersetzt sie nicht automatisch. Verifiziere diese Sitzung mit einer anderen Sitzung oder gib deinen Wiederherstellungsschlüssel ein; ein Zurücksetzen ist der letzte Ausweg.</translation>
     </message>
@@ -2574,6 +2579,26 @@ EXIF-Ausrichtung: %4</translation>
     </message>
     <message>
         <location line="+8"/>
+        <source>The recovery key on your account has changed since this one was shown, so it was not marked as saved. Show the current recovery key again before confirming.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Lightning could not check which recovery key is current, so this one was not marked as saved. Check your connection and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>A newer recovery setup has started, so this key was not marked as saved. Check the current recovery state before confirming again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Lightning could not save that you kept this recovery key on this device, so it was not marked as saved. Check your storage and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>The server refused this backup change.</source>
         <translation>Der Server hat diese Backup-Änderung abgelehnt.</translation>
     </message>
@@ -2680,7 +2705,12 @@ EXIF-Ausrichtung: %4</translation>
         <translation>Verwende entweder deinen aktuellen Wiederherstellungsschlüssel oder einen neuen, nicht beide.</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+70"/>
+        <source>Lightning could not confirm which recovery key you saved, so it was not marked as saved. Keep a safe copy of the key shown here, and check the recovery state before starting another setup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
         <source>The password could not be sent. Try again.</source>
         <translation>Das Passwort konnte nicht gesendet werden. Versuche es erneut.</translation>
     </message>

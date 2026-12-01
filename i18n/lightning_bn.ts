@@ -2478,12 +2478,17 @@ EXIF ওরিয়েন্টেশন: %4</translation>
 <context>
     <name>BackupController</name>
     <message>
-        <location filename="../src/crypto/BackupController.cpp" line="+115"/>
+        <location filename="../src/crypto/BackupController.cpp" line="+136"/>
+        <source>Lightning could not confirm the identity of this recovery key, so it cannot be marked as saved. Keep a safe copy of the key shown here, and check the recovery state before starting another setup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>The approval had already gone through before Cancel took effect, so the change was completed.</source>
         <translation>বাতিল কার্যকর হওয়ার আগেই অনুমোদন হয়ে গিয়েছিল, তাই পরিবর্তনটি সম্পন্ন হয়েছে।</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>The approval page the server sent is not a secure (https) address, so Lightning did not open it and stopped.</source>
         <translation>সার্ভারের পাঠানো অনুমোদন পেজটি নিরাপদ (https) ঠিকানা নয়, তাই Lightning সেটি খোলেনি এবং থেমে গেছে।</translation>
     </message>
@@ -2493,7 +2498,7 @@ EXIF ওরিয়েন্টেশন: %4</translation>
         <translation>সার্ভার এমন একটি প্রমাণীকরণ ধাপ চেয়েছে যা Lightning এখানে করতে পারে না। এই পরিবর্তনের জন্য আপনার অ্যাকাউন্টের নিজস্ব ব্যবস্থাপনা পেজ ব্যবহার করুন।</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+49"/>
         <source>This account already has a cross-signing identity, but this session does not hold its keys and they could not be created again without replacing that identity. Lightning will not replace it automatically. Verify this session with another session, or enter your recovery key; resetting is the last resort.</source>
         <translation>এই অ্যাকাউন্টে আগে থেকেই একটি ক্রস-সাইনিং পরিচয় আছে, কিন্তু এই সেশনের কাছে তার কী নেই এবং সেই পরিচয় বদল না করে নতুন করে তৈরি করা যাবে না। Lightning এটি নিজে থেকে বদলাবে না। অন্য একটি সেশন দিয়ে এই সেশন যাচাই করুন, অথবা আপনার পুনরুদ্ধার কী দিন; রিসেট হলো শেষ উপায়।</translation>
     </message>
@@ -2574,6 +2579,26 @@ EXIF ওরিয়েন্টেশন: %4</translation>
     </message>
     <message>
         <location line="+8"/>
+        <source>The recovery key on your account has changed since this one was shown, so it was not marked as saved. Show the current recovery key again before confirming.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Lightning could not check which recovery key is current, so this one was not marked as saved. Check your connection and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>A newer recovery setup has started, so this key was not marked as saved. Check the current recovery state before confirming again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Lightning could not save that you kept this recovery key on this device, so it was not marked as saved. Check your storage and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>The server refused this backup change.</source>
         <translation>সার্ভার এই ব্যাকআপ পরিবর্তন প্রত্যাখ্যান করেছে।</translation>
     </message>
@@ -2680,7 +2705,12 @@ EXIF ওরিয়েন্টেশন: %4</translation>
         <translation>আপনার বর্তমান পুনরুদ্ধার কী অথবা নতুন একটি ব্যবহার করুন, দুটো একসাথে নয়।</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+70"/>
+        <source>Lightning could not confirm which recovery key you saved, so it was not marked as saved. Keep a safe copy of the key shown here, and check the recovery state before starting another setup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
         <source>The password could not be sent. Try again.</source>
         <translation>পাসওয়ার্ড পাঠানো যায়নি। আবার চেষ্টা করুন।</translation>
     </message>

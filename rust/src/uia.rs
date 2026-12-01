@@ -960,16 +960,9 @@ pub(crate) async fn run_cross_signing_pass(
     if !timelines.lifecycle_current(lifecycle) {
         return;
     }
-    let key_id = if matches!(&drive, Drive::Done(Some(_))) {
-        tokio::time::timeout(
-            crate::RECOVERY_FACTS_TIMEOUT,
-            crate::current_ssss_key_id(&client),
-        )
-        .await
-        .ok()
-        .flatten()
-    } else {
-        None
+    let key_id = match &drive {
+        Drive::Done(Some(key)) => crate::recovery::verified_ssss_key_id(&client, key).await,
+        _ => None,
     };
     if !timelines.lifecycle_current(lifecycle) {
         return;

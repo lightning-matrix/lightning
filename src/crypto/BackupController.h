@@ -95,6 +95,7 @@ private:
     QString m_recoveryKeyId;
     QString m_reconciliation;
     QString m_pendingReconciliation;
+    bool m_reconciliationInNotice = false;
     QString m_backupState;
     QString m_uploadState;
     qint64 m_backedUp = 0;

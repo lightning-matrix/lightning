@@ -21,15 +21,17 @@ bool isCancelCategory(const QString &category)
         || category == QLatin1String("cancelled_reset_unconfirmed");
 }
 
+// The vocabulary of recovery::RecoveryReconciliation plus the bridge's
+// startup report; keeps every state on the same notice channel.
 bool isReconciliationCategory(const QString &category)
 {
     return category == QLatin1String("setup_interrupted")
-        || category == QLatin1String("recovery_unknown")
+        || category == QLatin1String("unknown")
+        || category == QLatin1String("no_change")
         || category == QLatin1String("reconcile_required")
         || category == QLatin1String("key_not_acknowledged")
-        || category == QLatin1String("recovery_partly_applied")
         || category == QLatin1String("reconciled")
-        || category == QLatin1String("no_change");
+        || category == QLatin1String("recovery_partly_applied");
 }
 
 bool reconciliationClears(const QString &category)
@@ -78,6 +80,7 @@ void BackupController::setClient(MatrixClient *client)
     m_recoveryKeyId.clear();
     m_reconciliation.clear();
     m_pendingReconciliation.clear();
+    m_reconciliationInNotice = false;
     m_lastAction.clear();
     Q_EMIT stateChanged();
     if (!m_client)
@@ -136,6 +139,7 @@ void BackupController::setClient(MatrixClient *client)
                 m_error.clear();
                 m_notice.clear();
                 m_reconciliation.clear();
+                m_reconciliationInNotice = false;
             } else {
                 m_errorCategory = category;
                 m_error = failureText(category);
@@ -154,12 +158,21 @@ void BackupController::setClient(MatrixClient *client)
             m_errorCategory.clear();
             m_error.clear();
             m_reconciliation.clear();
+            m_reconciliationInNotice = false;
             m_recoveryKey = recoveryKey;
             m_recoveryKeyId = keyId;
             if (!recoveryKey.isEmpty()) {
                 m_notice = tr("Save this recovery key now. Once you leave this "
                               "screen Lightning cannot show it again.");
-            } else if (cancelWasRequested) {
+            }
+            if (!m_recoveryKey.isEmpty() && m_recoveryKeyId.isEmpty()) {
+                m_errorCategory = QStringLiteral("key_identity_unavailable");
+                m_error = tr("Lightning could not confirm the identity of this recovery "
+                             "key, so it cannot be marked as saved. Keep a safe copy of "
+                             "the key shown here, and check the recovery state before "
+                             "starting another setup.");
+            }
+            if (cancelWasRequested) {
                 m_notice = tr("The approval had already gone through before "
                               "Cancel took effect, so the change was completed.");
             }
@@ -206,6 +219,7 @@ void BackupController::setClient(MatrixClient *client)
         m_op = 0;
         m_pendingReconciliation.clear();
         m_reconciliation.clear();
+        m_reconciliationInNotice = false;
         clearAuth();
         m_recoveryKey.clear();
         m_recoveryKeyId.clear();
@@ -363,7 +377,8 @@ QString BackupController::reconciliationText(const QString &category) const
                   "and others not. %1 Retry restoring your keys when you are "
                   "ready.").arg(facts);
     }
-    if (category == QLatin1String("reconcile_required")) {
+    if (category == QLatin1String("unknown")
+        || category == QLatin1String("reconcile_required")) {
         return tr("Lightning cannot yet tell whether the interrupted setup "
                   "changed anything. Nothing has been erased. Check the recovery "
                   "state above and try again in a moment.");
@@ -375,11 +390,13 @@ void BackupController::showReconciliation(const QString &category)
 {
     m_pendingReconciliation.clear();
     if (reconciliationClears(category)) {
-        if (!m_reconciliation.isEmpty() || isReconciliationCategory(m_errorCategory)) {
+        if (isReconciliationCategory(m_errorCategory)) {
             m_error.clear();
             m_errorCategory.clear();
-            m_notice.clear();
         }
+        if (m_reconciliationInNotice)
+            m_notice.clear();
+        m_reconciliationInNotice = false;
         m_reconciliation.clear();
         Q_EMIT stateChanged();
         Q_EMIT cryptoHealthStale();
@@ -391,8 +408,10 @@ void BackupController::showReconciliation(const QString &category)
         m_lastAction = QStringLiteral("enable");
         m_errorCategory = category;
         m_error = text;
+        m_reconciliationInNotice = false;
     } else {
         m_notice = text;
+        m_reconciliationInNotice = true;
     }
     Q_EMIT stateChanged();
     Q_EMIT cryptoHealthStale();
@@ -487,6 +506,7 @@ void BackupController::runAction(const QString &action)
     m_errorCategory.clear();
     m_notice.clear();
     m_reconciliation.clear();
+    m_reconciliationInNotice = false;
     clearAuth();
     const quint64 opId = m_client->backupAction(action);
     if (opId == 0) {
@@ -522,6 +542,7 @@ void BackupController::runCrossSigning(const QString &action,
     m_errorCategory.clear();
     m_notice.clear();
     m_reconciliation.clear();
+    m_reconciliationInNotice = false;
     clearAuth();
     const quint64 opId = m_client->crossSigningAction(
         action, haveKey ? currentRecoveryKey : QString(), replaceRecoveryKey);
@@ -583,12 +604,14 @@ void BackupController::acknowledgeSavedRecoveryKey()
     m_errorCategory.clear();
     m_notice.clear();
     clearAuth();
-    const quint64 opId = m_client->ackRecoveryKey(m_recoveryKeyId);
+    const quint64 opId = m_recoveryKeyId.isEmpty()
+        ? 0 : m_client->ackRecoveryKey(m_recoveryKeyId);
     if (opId == 0) {
         m_errorCategory = QStringLiteral("key_identity_unavailable");
         m_error = tr("Lightning could not confirm which recovery key you saved, "
-                     "so it was not marked as saved. Sign out and in again, then "
-                     "show the key again.");
+                     "so it was not marked as saved. Keep a safe copy of the key "
+                     "shown here, and check the recovery state before starting "
+                     "another setup.");
         Q_EMIT stateChanged();
         return;
     }
