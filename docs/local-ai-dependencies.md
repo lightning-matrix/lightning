@@ -700,9 +700,9 @@ vehicle only. The GUI still links no engine; the prefix exists for the
 | `share/bergamot/runtime-lib-dirs.txt` | Absolute runtime library directories for the rpath. |
 
 The archive list is the build tree's actual output, not a hand-written list.
-The include list is derived from the pinned build's own `compile_commands.json`
-for Bergamot sources, so a consumer gets the same include closure the library
-was compiled with. No source checkout is read at link time.
+The include list is derived from the quoted includes in the pinned header tree,
+so a consumer gets the same include closure the library headers expect. No
+source checkout is read at link time.
 
 **External libraries.** The static archives leave these symbols to the
 consumer; the prefix records them and the ld script names them:
