@@ -2027,12 +2027,12 @@ mod cross_signing_server_tests {
         assert_eq!(record["phase"], "result_known");
         let attempt = record["attempt"].as_u64().expect("attempt id");
         assert!(
-            !crate::recovery::interrupted_setup_to_report(
+            crate::recovery::interrupted_setup_to_report(
                 &store,
                 crate::recovery::next_bridge_id(),
                 lifecycle + 1,
             ),
-            "a completed result is not an interrupted attempt"
+            "a completed result still needs its saved key acknowledged"
         );
         crate::recovery::acknowledge_interrupted_setup(&store);
         assert!(
