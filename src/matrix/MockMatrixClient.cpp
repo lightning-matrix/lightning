@@ -567,6 +567,10 @@ quint64 MockMatrixClient::requestRoomMembers(const QString &roomId)
     }
     QVariantMap snapshot;
     snapshot.insert(QStringLiteral("ok"), true);
+    snapshot.insert(QStringLiteral("partial"), false);
+    snapshot.insert(QStringLiteral("current"), true);
+    snapshot.insert(QStringLiteral("truncated"), false);
+    snapshot.insert(QStringLiteral("joinedCount"), members.size());
     snapshot.insert(QStringLiteral("members"), members);
     QTimer::singleShot(0, this, [this, op, roomId, snapshot] {
         Q_EMIT roomMembersReceived(op, roomId, snapshot);
@@ -1484,6 +1488,7 @@ void MockMatrixClient::seedMockData()
     dm.lastActivity       = now.addSecs(-3600);
     dm.isDirect           = true;
     dm.activeMemberCount  = 2;
+    dm.joinedMemberCount  = 2;
     dm.directUserId       = QStringLiteral("@bob:mock.local");
     dm.directUserIds      = { dm.directUserId };
     dm.members.insert(QStringLiteral("@bob:mock.local"),

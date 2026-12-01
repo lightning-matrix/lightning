@@ -2643,7 +2643,7 @@ pub(crate) fn room_members(
             if !cached.is_empty() && timelines.lifecycle_current(lifecycle) {
                 let snapshot = members_snapshot_json(
                     &room, &cached, own_id.as_deref(), &room_id, op_id,
-                    lifecycle, true,
+                    lifecycle, true, false,
                 )
                 .await;
                 if timelines.lifecycle_current(lifecycle) {
@@ -2696,9 +2696,13 @@ pub(crate) fn room_members(
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
+        let current = matches!(
+            freshness,
+            MemberFreshness::Store | MemberFreshness::Refreshed
+        );
         let snapshot = members_snapshot_json(
             &room, &members, own_id.as_deref(), &room_id, op_id, lifecycle,
- false,
+ false, current,
         )
         .await;
         if timelines.lifecycle_current(lifecycle) {
@@ -2807,6 +2811,7 @@ async fn members_snapshot_json(
     op_id: u64,
     lifecycle: u64,
     partial: bool,
+    current: bool,
 ) -> serde_json::Value {
     {
         let mut sorted: Vec<&matrix_sdk::room::RoomMember> = members.iter().collect();
@@ -3013,6 +3018,7 @@ async fn members_snapshot_json(
             "room_id": room_id,
             "ok": true,
             "partial": partial,
+            "current": current,
             "truncated": truncated,
             "joined_count": joined_count,
             "invited_count": invited_count,
@@ -8058,6 +8064,7 @@ mod member_freshness_tests {
         room_members(&bridge, room.to_string(), 1).expect("joined room");
         let first = final_snapshot(&bridge, 1);
         assert_eq!(first["ok"], json!(true), "{first}");
+        assert_eq!(first["current"], json!(true), "{first}");
         assert_eq!(first["joined_count"], json!(3), "{first}");
 
         rt.block_on(async {
@@ -8091,6 +8098,7 @@ mod member_freshness_tests {
         room_members(&bridge, room.to_string(), 2).expect("joined room");
         let second = final_snapshot(&bridge, 2);
         assert_eq!(second["ok"], json!(true), "{second}");
+        assert_eq!(second["current"], json!(true), "{second}");
         assert_eq!(second["joined_count"], json!(3), "me, Alicia, Carol: {second}");
         assert_eq!(row(&second, bob).map(|r| r["membership"].clone()), Some(json!("banned")));
         assert_eq!(row(&second, carol).map(|r| r["membership"].clone()), Some(json!("joined")));
@@ -8098,6 +8106,7 @@ mod member_freshness_tests {
 
         room_members(&bridge, room.to_string(), 3).expect("joined room");
         let third = final_snapshot(&bridge, 3);
+        assert_eq!(third["current"], json!(true), "{third}");
         assert_eq!(third["joined_count"], json!(3), "{third}");
         let member_requests = rt.block_on(async {
             server

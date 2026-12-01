@@ -9,8 +9,80 @@
 #include <QtTest>
 
 #ifdef ENABLE_RUST_SDK_BACKEND
+#include <QDateTime>
+
+#include "calls/CallController.h"
+#include "calls/CallMediaBackend.h"
+#include "matrix/CallSignal.h"
+#include "matrix/MockMatrixClient.h"
 #include "matrix/RustSdkMatrixClient.h"
 #include "matrix_rust.h"
+
+namespace {
+class BridgeRosterClient : public MockMatrixClient
+{
+public:
+    QVariantMap snapshot;
+    QString currentUserId() const override { return QStringLiteral("@me:x"); }
+    RoomInfo roomInfo(const QString &roomId) const override
+    {
+        RoomInfo room;
+        room.id = roomId;
+        room.joinedMemberCount = 2;
+        MemberInfo cached;
+        cached.userId = QStringLiteral("@cached:x");
+        room.members.insert(cached.userId, cached);
+        return room;
+    }
+    quint64 requestRoomMembers(const QString &roomId) override
+    {
+        const quint64 op = ++m_op;
+        if (!snapshot.isEmpty())
+            Q_EMIT roomMembersReceived(op, roomId, snapshot);
+        return op;
+    }
+    bool supportsCallSignaling() const override { return true; }
+    QString takeCallSessionDescription(const QString &) override
+    {
+        return QStringLiteral("v=0 offer");
+    }
+    quint64 callAnswer(const QString &, const QString &, const QString &,
+                       const QString &, const QString &,
+                       const QString &) override
+    {
+        ++answers;
+        return 7;
+    }
+    quint64 callReject(const QString &, const QString &,
+                       const QString &) override
+    {
+        ++rejects;
+        return 8;
+    }
+    int answers = 0;
+    int rejects = 0;
+
+private:
+    quint64 m_op = 100;
+};
+
+class BridgeMedia : public CallMediaBackend
+{
+public:
+    void createOffer(const QString &) override {}
+    void createAnswer(const QString &, const QString &) override
+    {
+        ++answerRequests;
+    }
+    void setRemoteAnswer(const QString &, const QString &) override {}
+    void addRemoteCandidate(const QString &, const QString &, const QString &,
+                            int) override {}
+    void setIceServers(const QStringList &, const QString &,
+                       const QString &) override {}
+    void close(const QString &) override {}
+    int answerRequests = 0;
+};
+}
 #endif
 
 class RtcBridgePayloadTest : public QObject
@@ -387,6 +459,82 @@ private slots:
         QCOMPARE(all.first().joinedMemberCount, 1);
         QCOMPARE(all.first().activeMemberCount, 2);
         QCOMPARE(all.first().joinRule, QStringLiteral("invite"));
+#endif
+    }
+
+    void aCurrentRosterReachesTheCallGate()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("needs the Rust backend");
+#else
+        SettingsManager settings;
+        RustSdkMatrixClient rust(&settings);
+        QJsonObject event;
+        event.insert(QStringLiteral("type"),
+                     QStringLiteral("room_members"));
+        event.insert(QStringLiteral("op_id"), 1);
+        event.insert(QStringLiteral("room_id"),
+                     QStringLiteral("!bridge:example.org"));
+        event.insert(QStringLiteral("ok"), true);
+        event.insert(QStringLiteral("partial"), false);
+        event.insert(QStringLiteral("truncated"), false);
+        event.insert(QStringLiteral("current"), true);
+        event.insert(QStringLiteral("joined_count"), 2);
+        QJsonObject self;
+        self.insert(QStringLiteral("user_id"), QStringLiteral("@me:x"));
+        self.insert(QStringLiteral("membership"), QStringLiteral("joined"));
+        QJsonObject peer;
+        peer.insert(QStringLiteral("user_id"), QStringLiteral("@other:x"));
+        peer.insert(QStringLiteral("membership"), QStringLiteral("joined"));
+        event.insert(QStringLiteral("members"),
+                     QJsonArray{self, peer});
+        QSignalSpy spy(&rust, &MatrixClient::roomMembersReceived);
+        rust.handleRustEventForTest(event);
+        QCOMPARE(spy.count(), 1);
+        const QVariantMap current = spy.takeFirst().at(2).toMap();
+        QCOMPARE(current.value(QStringLiteral("current")).toBool(), true);
+        QCOMPARE(current.value(QStringLiteral("joinedCount")).toInt(), 2);
+
+        const auto run = [](const QVariantMap &snapshot) {
+            BridgeRosterClient client;
+            client.snapshot = snapshot;
+            BridgeMedia media;
+            CallController calls;
+            calls.setClient(&client);
+            calls.setMediaBackend(&media);
+            calls.setOwnUserId(QStringLiteral("@me:x"));
+            CallSignal invite;
+            invite.kind = CallSignal::Kind::Invite;
+            invite.roomId = QStringLiteral("!bridge:example.org");
+            invite.eventId = QStringLiteral("$invite-bridge");
+            invite.sender = QStringLiteral("@other:x");
+            invite.callId = QStringLiteral("call-bridge");
+            invite.partyId = QStringLiteral("peer-party");
+            invite.lifetimeMs = 60000;
+            invite.originServerTs = QDateTime::currentMSecsSinceEpoch();
+            QSignalSpy started(&calls, &CallController::incomingCallStarted);
+            client.emitCallSignalForTest(invite);
+            if (snapshot.value(QStringLiteral("current")).toBool()) {
+                QCOMPARE(calls.state(), CallController::State::Ringing);
+                QCOMPARE(started.size(), 1);
+                QVERIFY(calls.answer());
+                QCOMPARE(media.answerRequests, 1);
+                QCOMPARE(client.answers, 0);
+            } else {
+                QCOMPARE(started.size(), 0);
+                QCOMPARE(calls.state(), CallController::State::Idle);
+                QVERIFY(!calls.answer());
+                QCOMPARE(media.answerRequests, 0);
+                QCOMPARE(client.rejects, 0);
+            }
+        };
+        run(current);
+        QVariantMap stale = current;
+        stale.insert(QStringLiteral("current"), false);
+        run(stale);
+        QVariantMap missing = current;
+        missing.remove(QStringLiteral("current"));
+        run(missing);
 #endif
     }
 

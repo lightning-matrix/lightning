@@ -326,6 +326,18 @@ static QQuickItem *findVisualChild(QObject *root, const QString &name)
     return nullptr;
 }
 
+namespace {
+const QString kLegacyCallRoom = QStringLiteral("!dm-bob:mock.local");
+
+void addLegacyCallMember(MockMatrixClient *mock, const QString &own)
+{
+    MemberInfo self;
+    self.userId = own;
+    self.displayName = QStringLiteral("Alice");
+    mock->setRoomMemberForTest(kLegacyCallRoom, self);
+}
+}
+
 class CallUiContractTest : public QObject
 {
     Q_OBJECT
@@ -2033,22 +2045,22 @@ Item {
 
         auto *mock = controller.findChild<MockMatrixClient *>();
         QVERIFY(mock != nullptr);
+        addLegacyCallMember(mock, controller.auth()->currentUserId());
         CallSignal invite;
         invite.kind = CallSignal::Kind::Invite;
-        invite.roomId = QStringLiteral("!general:mock.local");
+        invite.roomId = kLegacyCallRoom;
         invite.eventId = QStringLiteral("$invite-bar");
-        invite.sender = QStringLiteral("@peer:mock.local");
+        invite.sender = QStringLiteral("@bob:mock.local");
         invite.callId = QStringLiteral("bar-call");
         invite.partyId = QStringLiteral("peer-party");
         invite.lifetimeMs = 60000;
         invite.originServerTs = QDateTime::currentMSecsSinceEpoch();
         mock->emitCallSignalForTest(invite);
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing, 3000);
         QCOMPARE(root->property("live").toBool(), false);
 
-        QCOMPARE(root->property("callRoomId").toString(),
-                 QStringLiteral("!general:mock.local"));
+        QCOMPARE(root->property("callRoomId").toString(), kLegacyCallRoom);
     }
 
     void otherRoomCallBarReturnsToTheLiveCallOnly()
@@ -2345,18 +2357,19 @@ Item {
 
         auto *mock = controller.findChild<MockMatrixClient *>();
         QVERIFY(mock != nullptr);
+        addLegacyCallMember(mock, controller.auth()->currentUserId());
         CallSignal invite;
         invite.kind = CallSignal::Kind::Invite;
-        invite.roomId = QStringLiteral("!general:mock.local");
+        invite.roomId = kLegacyCallRoom;
         invite.eventId = QStringLiteral("$invite-ui");
-        invite.sender = QStringLiteral("@peer:mock.local");
+        invite.sender = QStringLiteral("@bob:mock.local");
         invite.callId = QStringLiteral("ui-call");
         invite.partyId = QStringLiteral("peer-party");
         invite.lifetimeMs = 60000;
         invite.originServerTs = QDateTime::currentMSecsSinceEpoch();
         mock->emitCallSignalForTest(invite);
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing, 3000);
         QTRY_COMPARE_WITH_TIMEOUT(root->property("shouldShow").toBool(),
                                   true, 3000);
 
@@ -2393,19 +2406,20 @@ Item {
         QVERIFY(root != nullptr);
         auto *mock = controller.findChild<MockMatrixClient *>();
         QVERIFY(mock != nullptr);
+        addLegacyCallMember(mock, controller.auth()->currentUserId());
 
         CallSignal invite;
         invite.kind = CallSignal::Kind::Invite;
-        invite.roomId = QStringLiteral("!general:mock.local");
+        invite.roomId = kLegacyCallRoom;
         invite.eventId = QStringLiteral("$invite-lane");
-        invite.sender = QStringLiteral("@peer:mock.local");
+        invite.sender = QStringLiteral("@bob:mock.local");
         invite.callId = QStringLiteral("lane-call");
         invite.partyId = QStringLiteral("peer-party");
         invite.lifetimeMs = 60000;
         invite.originServerTs = QDateTime::currentMSecsSinceEpoch();
         mock->emitCallSignalForTest(invite);
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing, 3000);
         QVERIFY(!controller.calls()->rtcRing());
         settle();
         QCOMPARE(root->property("rtcRing").toBool(), false);
@@ -2419,15 +2433,15 @@ Item {
         notify.kind = CallSignal::Kind::RtcNotification;
         notify.notificationType = QStringLiteral("ring");
         notify.mentionsRoom = true;
-        notify.roomId = QStringLiteral("!general:mock.local");
+        notify.roomId = kLegacyCallRoom;
         notify.eventId = QStringLiteral("$notify-lane");
-        notify.sender = QStringLiteral("@peer:mock.local");
+        notify.sender = QStringLiteral("@bob:mock.local");
         notify.lifetimeMs = 30000;
         notify.senderTs = QDateTime::currentMSecsSinceEpoch();
         notify.originServerTs = notify.senderTs;
         mock->emitCallSignalForTest(notify);
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing, 3000);
         QVERIFY(controller.calls()->rtcRing());
         settle();
         QCOMPARE(root->property("rtcRing").toBool(), true);
@@ -2435,8 +2449,8 @@ Item {
         QVERIFY2(!controller.calls()->answer(),
                  "the legacy answer path claims to accept an RTC ring");
 
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing, 3000);
         QTRY_COMPARE_WITH_TIMEOUT(root->property("shouldShow").toBool(),
                                   true, 3000);
     }

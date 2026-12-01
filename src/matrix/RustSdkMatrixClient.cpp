@@ -12787,6 +12787,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                         event.value(QStringLiteral("category")).toString());
         snapshot.insert(QStringLiteral("partial"),
                         event.value(QStringLiteral("partial")).toBool());
+        snapshot.insert(QStringLiteral("current"),
+                        event.value(QStringLiteral("current")).toBool());
         QVariantList members;
         const QJsonArray rows = event.value(QStringLiteral("members")).toArray();
         for (const QJsonValue &value : rows) {

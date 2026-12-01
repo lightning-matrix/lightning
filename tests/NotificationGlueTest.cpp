@@ -25,8 +25,8 @@
 
 namespace {
 constexpr int kSignalTimeoutMs = 3000;
-const QString kRoom = QStringLiteral("!general:mock.local");
-const QString kPeer = QStringLiteral("@peer:mock.local");
+const QString kRoom = QStringLiteral("!dm-bob:mock.local");
+const QString kPeer = QStringLiteral("@bob:mock.local");
 
 CallSignal invite(const QString &callId, const QString &sender = kPeer)
 {
@@ -116,7 +116,14 @@ private:
 
     static MockMatrixClient *mock(AppController &controller)
     {
-        return controller.findChild<MockMatrixClient *>();
+        auto *client = controller.findChild<MockMatrixClient *>();
+        if (client) {
+            MemberInfo self;
+            self.userId = controller.auth()->currentUserId();
+            self.displayName = QStringLiteral("Alice");
+            client->setRoomMemberForTest(kRoom, self);
+        }
+        return client;
     }
 
 private Q_SLOTS:
@@ -148,10 +155,13 @@ private Q_SLOTS:
         auto *notices = controller.notificationsForTest();
 
         client->emitCallSignalForTest(invite(QStringLiteral("call-1")));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            controller.calls()->state() == CallController::State::Ringing,
+            kSignalTimeoutMs);
         QVERIFY(controller.calls()->rejectIncoming());
 
         client->emitCallSignalForTest(invite(QStringLiteral("call-2")));
-        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
         const int before = notices->genericNoticeCountForTest();
         client->emitCallSignalForTest(hangup(QStringLiteral("call-2")));
         QVERIFY2(notices->genericNoticeCountForTest() == before + 1,
@@ -199,10 +209,13 @@ private Q_SLOTS:
              ++i) {
             client->emitCallSignalForTest(
                 invite(QStringLiteral("burst-%1").arg(i)));
+            QTRY_VERIFY_WITH_TIMEOUT(
+                controller.calls()->state() == CallController::State::Ringing,
+                kSignalTimeoutMs);
             QVERIFY(controller.calls()->rejectIncoming());
         }
         client->emitCallSignalForTest(invite(QStringLiteral("burst-over")));
-        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
         const int before = notices->genericNoticeCountForTest();
         client->emitCallSignalForTest(hangup(QStringLiteral("burst-over")));
         QCOMPARE(notices->genericNoticeCountForTest(), before);
@@ -217,7 +230,7 @@ private Q_SLOTS:
         controller.settings()->setNotificationSound(0);
         QVERIFY(controller.settings()->ringForCalls());
         client->emitCallSignalForTest(invite(QStringLiteral("call-1")));
-        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
         QVERIFY2(controller.notificationsForTest()->callSoundActiveForTest(),
                  "the message sound setting silenced the call ring");
     }
@@ -230,7 +243,7 @@ private Q_SLOTS:
         QVERIFY(client);
         controller.settings()->setRingForCalls(false);
         client->emitCallSignalForTest(invite(QStringLiteral("call-1")));
-        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
         QVERIFY(!controller.notificationsForTest()->callSoundActiveForTest());
     }
 
@@ -241,14 +254,14 @@ private Q_SLOTS:
         auto *client = mock(controller);
         QVERIFY(client);
         client->emitCallSignalForTest(invite(QStringLiteral("call-1")));
-        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
         QVERIFY(!controller.callSounds()->isRingSilenced(
             QStringLiteral("call-1")));
         Q_EMIT controller.notificationsForTest()->callCardDismissed(
             QStringLiteral("call-1"));
         QVERIFY(controller.callSounds()->isRingSilenced(
             QStringLiteral("call-1")));
-        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
     }
 
     void aCardForARoomTheUserIsNotInDoesNotOpenIt()
