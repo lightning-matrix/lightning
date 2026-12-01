@@ -257,14 +257,16 @@ fn a_warm_room_reset_reports_its_cached_rows_and_asks_the_server_for_no_messages
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.open_room(&runtime, client.clone(), ROOM.to_owned());
     let reset = runtime.block_on(async { take_event(&events, "timeline_reset").await });
-    let messages = server
-        .server()
-        .received_requests()
-        .await
-        .unwrap_or_default()
-        .iter()
-        .filter(|request| request.url.path().ends_with("/messages"))
-        .count();
+    let messages = runtime.block_on(async {
+        server
+            .server()
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .filter(|request| request.url.path().ends_with("/messages"))
+            .count()
+    });
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(messages, 0, "opening a warm room asked the server for history");
     let cached = reset["cached_items"].as_u64().unwrap_or(0);
