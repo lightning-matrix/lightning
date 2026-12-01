@@ -6,14 +6,10 @@
       qt = pkgs.qt6;
       # The same dictionaries the package bundles (see package.nix).
       spellDictionaries = pkgs.callPackage ./spell-dictionaries.nix { };
-      # PKG-AI-02: nixpkgs translatelocally vendors the pinned Bergamot commit.
+      # PKG-AI-02/03: the pinned source build also installs the library prefix.
       bergamotLane = pkgs.stdenv.hostPlatform.isLinux && pkgs.stdenv.hostPlatform.isx86_64;
       bergamotModel = pkgs.translatelocally-models.fr-en-tiny;
-      # A distinct proof attribute changes the output path, so the lane compiles
-      # the pinned source instead of substituting the cache copy.
-      bergamotEngine = pkgs.translatelocally.overrideAttrs (_: {
-        LIGHTNING_BERGAMOT_PROOF = "1";
-      });
+      bergamot = import ./bergamot.nix { inherit pkgs; };
       developer = pkgs.writeShellApplication {
         name = "lightning-dev";
         runtimeInputs = with pkgs; [
@@ -79,7 +75,7 @@
           hunspell
         ]
         ++ pkgs.lib.optionals bergamotLane [
-          bergamotEngine
+          bergamot
           bergamotModel
         ];
 
@@ -127,9 +123,10 @@
 
           ${pkgs.lib.optionalString bergamotLane ''
           export LIGHTNING_BERGAMOT_MODEL_DIR="${bergamotModel}/share/translateLocally/models"
-          export LIGHTNING_BERGAMOT_SOURCE_DIR="${bergamotEngine.src}"
-          export LIGHTNING_BERGAMOT_ENGINE_STORE="${bergamotEngine}"
-          export LIGHTNING_BERGAMOT_DRV="${bergamotEngine.drvPath}"
+          export LIGHTNING_BERGAMOT_SOURCE_DIR="${bergamot.src}"
+          export LIGHTNING_BERGAMOT_PREFIX="${bergamot}"
+          export LIGHTNING_BERGAMOT_ENGINE_STORE="${bergamot}"
+          export LIGHTNING_BERGAMOT_DRV="${bergamot.drvPath}"
           ''}
 
           echo "Lightning dev shell — Qt ${qt.qtbase.version}"
