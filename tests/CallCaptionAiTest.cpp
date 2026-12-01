@@ -99,6 +99,7 @@ public:
     void run(quint64 jobId, const JobRequest &request) override
     {
         runs.append(request);
+        lastJobId = jobId;
         if (mode == Mode::Hold)
             return;
         if (mode == Mode::Crash) {
@@ -112,6 +113,14 @@ public:
         cancels.append(jobId);
     }
     void shutdown() override {}
+
+    void finishHeld(quint64 jobId, ErrorCode error)
+    {
+        JobResult result;
+        result.jobId = jobId;
+        result.error = error;
+        Q_EMIT jobFinished(result);
+    }
 
 private:
     void finish(quint64 jobId, const JobRequest &request, ErrorCode error)
@@ -134,6 +143,7 @@ private:
 
 public:
     Mode mode = Mode::Auto;
+    quint64 lastJobId = 0;
     QStringList resultTexts;
     QList<JobRequest> runs;
     QList<quint64> cancels;
@@ -306,6 +316,7 @@ private Q_SLOTS:
         m_controller.reset();
         m_factory.calls = 0;
         m_factory.runtime.mode = FakeRuntime::Mode::Auto;
+        m_factory.runtime.lastJobId = 0;
         m_factory.runtime.resultTexts.clear();
         m_factory.runtime.runs.clear();
         m_factory.runtime.cancels.clear();
@@ -490,13 +501,17 @@ private Q_SLOTS:
         const quint64 firstJob = m_recognizer->inFlightJobForTest();
         QVERIFY(firstJob != 0);
 
+        const quint64 firstInternal = m_factory.runtime.lastJobId;
         const CaptionStreamId second{ 1, 2, 2 };
         m_recognizer->start(second, QStringLiteral("auto"));
         m_recognizer->feed(CaptionPcmChunk{ second, burst(), 0, false });
-        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
         const quint64 secondJob = m_recognizer->inFlightJobForTest();
         QVERIFY(secondJob != 0);
         QVERIFY(secondJob != firstJob);
+        // The stopped job never settles in a real client either; freeing the
+        // single runtime slot lets the second stream's job run.
+        m_factory.runtime.finishHeld(firstInternal, ErrorCode::Cancelled);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
 
         JobResult stale;
         stale.jobId = firstJob;
