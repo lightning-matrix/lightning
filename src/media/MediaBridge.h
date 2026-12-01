@@ -243,8 +243,15 @@ private Q_SLOTS:
 
 private:
     QByteArray cachedBytesForSource(const QString &source) const;
-    void abortFetch(const QString &cacheKey, bool cancelStar = false);
-    void removeScratchFile(const QString &path, QStringList &failed);
+    void abortFetch(const QString &cacheKey);
+    struct CancelledClaims {
+        QSet<QString> media;
+        QSet<QString> stars;
+        QSet<QString> saves;
+    };
+    CancelledClaims abortFetches(const QSet<QString> &cacheKeys,
+                                 const QString &eventId);
+    void recordScratchFailures(const QStringList &failed);
     static bool cacheKeyBelongsToEvent(const QString &cacheKey,
                                        const QString &eventId);
     struct Pending {

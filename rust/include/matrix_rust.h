@@ -2573,13 +2573,10 @@ unsigned char *mx_rust_media_take(void *client,
                                   size_t *out_len);
 void mx_rust_media_free(unsigned char *data, size_t len);
 /*
- * Release the media keys an event owns (its own key, gallery items, edited-file
- * keys) and hand the still-exclusive URIs to the SDK media store. A URI another
- * live key references, an unsent local attachment, or unprovable ownership
- * keeps its bytes; eligibility is rechecked before each delete. The deletion
- * runs off the caller's thread; the outcome arrives as an `event_media_evicted`
- * command event and failed URIs are retried on the next release. Returns
- * immediately with JSON {"keys":n,"queued":n}.
+ * Release event-owned media lookup keys (including gallery and edit keys).
+ * SDK-cached bytes remain under SDK retention: neither exclusive event
+ * ownership nor pin-safe targeted deletion can be established. Returns
+ * immediately with JSON {"keys":n,"queued":0}.
  */
 char *mx_rust_forget_event_media(void *client,
                                  const char *room_id,

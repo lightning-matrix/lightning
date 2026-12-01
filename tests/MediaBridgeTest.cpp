@@ -4841,6 +4841,96 @@ true),
         QVERIFY(bridge.cachedBytes(QStringLiteral("full:") + key).isEmpty());
     }
 
+    void invalidateEventDetachesAllStarRequestsBeforeSettlingClaims()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString key = QStringLiteral("$starred");
+        const QString item = key + QStringLiteral("#item1");
+        QSignalSpy star(&bridge, &MediaBridge::mediaBytesForStar);
+        bridge.fetchFullForStar(key);
+        bridge.fetchFullForStar(item);
+        QCOMPARE(client.fetches.size(), 2);
+        const quint64 first = client.fetches.at(0).opId;
+        const quint64 second = client.fetches.at(1).opId;
+        connect(&bridge, &MediaBridge::mediaBytesForStar, &bridge,
+                [&](const QString &failedKey, bool ok, const QByteArray &, const QString &) {
+                    if (!ok)
+                        client.succeed(failedKey == key ? second : first, pngBytes());
+                });
+
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), key);
+        QCOMPARE(star.count(), 2);
+        QSet<QString> settled;
+        for (const auto &result : star) {
+            settled.insert(result.at(0).toString());
+            QVERIFY(!result.at(1).toBool());
+            QVERIFY(result.at(2).toByteArray().isEmpty());
+            QCOMPARE(result.at(3).toString(), QStringLiteral("removed"));
+        }
+        QCOMPARE(settled, (QSet<QString>{key, item}));
+        QVERIFY(client.cancels.contains(first));
+        QVERIFY(client.cancels.contains(second));
+        QCOMPARE(bridge.inflightCountForTest(), 0);
+    }
+
+    void invalidateEventNeverDispatchesQueuedClaimsForTheRemovedEvent()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setAdmissionLimits(1, 1, true);
+        const QString key = QStringLiteral("$queued");
+        const QString item = key + QStringLiteral("#item1");
+        bridge.fetchFullForStar(key);
+        bridge.fetchFullForStar(item);
+        bridge.fetchFullForStar(QStringLiteral("$other"));
+        QCOMPARE(client.fetches.size(), 1);
+        QSignalSpy star(&bridge, &MediaBridge::mediaBytesForStar);
+
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), key);
+        QCOMPARE(star.count(), 2);
+        QCOMPARE(client.fetches.size(), 2);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$other"));
+        QCOMPARE(bridge.queuedCountForTest(), 0);
+        client.succeed(client.fetches.first().opId, pngBytes());
+        QCOMPARE(star.count(), 2);
+        client.succeed(client.fetches.last().opId, pngBytes());
+        QCOMPARE(star.count(), 3);
+        QVERIFY(star.last().at(1).toBool());
+    }
+
+    void starCompletionDoesNotPublishAfterReentrantInvalidation()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setAdmissionLimits(1, 1, true);
+        const QString key = QStringLiteral("$starred");
+        bridge.fetchFullForStar(key);
+        bridge.mediaSource(QStringLiteral("$other"), QStringLiteral("full"));
+        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(bridge.queuedCountForTest(), 1);
+        bool invalidated = false;
+        bool publishedAfterInvalidation = false;
+        connect(&bridge, &MediaBridge::mediaFetchFailed, &bridge,
+                [&](const QString &cacheKey, const QString &) {
+                    if (cacheKey == QStringLiteral("full:$other")) {
+                        invalidated = true;
+                        bridge.invalidateEvent(QStringLiteral("!room:mock"), key);
+                    }
+                });
+        connect(&bridge, &MediaBridge::mediaBytesForStar, &bridge,
+                [&](const QString &, bool ok, const QByteArray &, const QString &) {
+                    publishedAfterInvalidation = invalidated && ok;
+                });
+        client.rejectFetches = true;
+        client.succeed(client.fetches.first().opId, pngBytes());
+        QVERIFY(invalidated);
+        QVERIFY(!publishedAfterInvalidation);
+    }
+
     void invalidateEventRetriesAFailedScratchRemoval()
     {
         FakeClient client;
@@ -4868,9 +4958,121 @@ true),
         QCOMPARE(bridge.failedScratchRemovalsForTest(), 1);
 
         QVERIFY(QDir(path).removeRecursively());
+        QFile retryTarget(path);
+        QVERIFY(retryTarget.open(QIODevice::WriteOnly));
+        QVERIFY(retryTarget.write("private scratch") > 0);
+        retryTarget.close();
+        bridge.retryMediaEviction();
         QVERIFY(!QFileInfo::exists(path));
+        QCOMPARE(bridge.failedScratchRemovalsForTest(), 0);
+    }
+
+    void invalidateEventRetainsEveryFailedScratchPath()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QByteArray gif = makeGif(64, 64, 2);
+        QStringList paths;
+        for (int i = 0; i < 65; ++i) {
+            const QString key = QStringLiteral("$scratch%1").arg(i);
+            bridge.animatedSource(key);
+            client.succeed(client.fetches.last().opId, gif, QStringLiteral("image/gif"));
+            const QString path = QUrl(bridge.animatedSource(key)).toLocalFile();
+            QVERIFY(!path.isEmpty());
+            QVERIFY(QFile::remove(path));
+            QVERIFY(QDir().mkpath(path));
+            {
+                QFile obstruction(QDir(path).filePath(QStringLiteral("child")));
+                QVERIFY(obstruction.open(QIODevice::WriteOnly));
+                QVERIFY(obstruction.write("obstruction") > 0);
+            }
+            paths.append(path);
+            bridge.invalidateEvent(QStringLiteral("!room:mock"), key);
+        }
+        QCOMPARE(bridge.failedScratchRemovalsForTest(), 65);
+        for (const QString &path : std::as_const(paths)) {
+            QVERIFY(QDir(path).removeRecursively());
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.write("private scratch") > 0);
+        }
         bridge.retryMediaEviction();
         QCOMPARE(bridge.failedScratchRemovalsForTest(), 0);
+        for (const QString &path : std::as_const(paths))
+            QVERIFY(!QFileInfo::exists(path));
+    }
+
+    void invalidateEventCancelsAHeldSaveWithoutChangingTheDestination()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("export.png"));
+        {
+            QFile file(target);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.write("existing export") > 0);
+        }
+        const QString key = QStringLiteral("$save");
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+        bridge.saveAs(key, QUrl::fromLocalFile(target));
+        QCOMPARE(client.fetches.size(), 1);
+        const quint64 op = client.fetches.first().opId;
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), key);
+        QCOMPARE(saved.count(), 1);
+        QVERIFY(!saved.first().at(0).toBool());
+        QVERIFY(client.cancels.contains(op));
+        QVERIFY(bridge.activeSaves().isEmpty());
+        client.succeed(op, pngBytes());
+        QCOMPARE(saved.count(), 1);
+        QCOMPARE(completed.count(), 0);
+        QFile file(target);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("existing export"));
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList{QStringLiteral("export.png")});
+    }
+
+    void invalidateEventCancelsAStagedSaveWithoutChangingTheDestination()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("export.png"));
+        {
+            QFile file(target);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.write("existing export") > 0);
+        }
+        auto gate = std::make_shared<QSemaphore>();
+        const auto openGate = qScopeGuard([gate] { gate->release(8); });
+        auto staged = std::make_shared<std::atomic<int>>(0);
+        bridge.setSavePublishHookForTest([gate, staged] {
+            ++*staged;
+            gate->acquire();
+        });
+        const QString key = QStringLiteral("$save");
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+        bridge.saveAs(key, QUrl::fromLocalFile(target));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.first().opId, pngBytes());
+        QTRY_COMPARE(staged->load(), 1);
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), key);
+        QCOMPARE(saved.count(), 1);
+        QVERIFY(!saved.first().at(0).toBool());
+        gate->release();
+        QTRY_VERIFY(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden)
+                    == QStringList{QStringLiteral("export.png")});
+        QCOMPARE(completed.count(), 0);
+        QFile file(target);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("existing export"));
     }
 
     void invalidateEventKeepsASaveAsDestination()

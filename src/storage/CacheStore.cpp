@@ -440,18 +440,8 @@ void CacheStore::updateEvent(const TimelineEvent &e)
         deleteEvent(e.eventId);
         return;
     }
-    bool wasRedacted = false;
-    {
-        QSqlQuery check(database());
-        check.prepare(QStringLiteral(
-            "SELECT redacted FROM events WHERE event_id=:id"));
-        check.bindValue(QStringLiteral(":id"), e.eventId);
-        if (check.exec() && check.next())
-            wasRedacted = check.value(0).toBool();
-    }
-    // A stale projection must not restore a redacted body, and an event that
-    // arrives already redacted is stored as a tombstone.
-    const bool scrub = wasRedacted || e.redacted;
+    const bool scrub = e.redacted;
+    // Consult the existing tombstone inside the upsert, not in a separate read.
     QSqlQuery q(database());
     q.prepare(QStringLiteral(
         "INSERT INTO events "
@@ -468,14 +458,35 @@ void CacheStore::updateEvent(const TimelineEvent &e)
         "   :thread) "
         "ON CONFLICT(event_id) DO UPDATE SET "
         "   sender=excluded.sender, ts_ms=excluded.ts_ms, type=excluded.type,"
-        "   status=excluded.status, body=excluded.body,"
-        "   edited=excluded.edited, redacted=excluded.redacted,"
-        "   reply_to=excluded.reply_to, reply_sender=excluded.reply_sender,"
-        "   reply_preview=excluded.reply_preview,"
-        "   media_mxc=excluded.media_mxc, media_mimetype=excluded.media_mimetype,"
-        "   media_filename=excluded.media_filename, media_size=excluded.media_size,"
-        "   media_width=excluded.media_width, media_height=excluded.media_height,"
-        "   media_thumb=excluded.media_thumb, reactions=excluded.reactions,"
+        "   status=excluded.status,"
+        "   body=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN '' ELSE excluded.body END,"
+        "   edited=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN 0 ELSE excluded.edited END,"
+        "   redacted=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN 1 ELSE 0 END,"
+        "   reply_to=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN '' ELSE excluded.reply_to END,"
+        "   reply_sender=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN '' ELSE excluded.reply_sender END,"
+        "   reply_preview=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN '' ELSE excluded.reply_preview END,"
+        "   media_mxc=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN NULL ELSE excluded.media_mxc END,"
+        "   media_mimetype=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN NULL ELSE excluded.media_mimetype END,"
+        "   media_filename=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN NULL ELSE excluded.media_filename END,"
+        "   media_size=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN 0 ELSE excluded.media_size END,"
+        "   media_width=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN 0 ELSE excluded.media_width END,"
+        "   media_height=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN 0 ELSE excluded.media_height END,"
+        "   media_thumb=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN NULL ELSE excluded.media_thumb END,"
+        "   reactions=CASE WHEN events.redacted OR excluded.redacted"
+        " THEN '[]' ELSE excluded.reactions END,"
         "   thread_root_id=excluded.thread_root_id"));
     q.bindValue(QStringLiteral(":id"),      e.eventId);
     q.bindValue(QStringLiteral(":room"),    e.roomId);
@@ -503,7 +514,7 @@ void CacheStore::updateEvent(const TimelineEvent &e)
                 scrub ? QStringLiteral("[]") : encodeReactions(e.reactions));
     q.bindValue(QStringLiteral(":thread"),  textNonNull(e.threadRootId));
     if (!q.exec())
-        qCWarning(lcCache) << "event cache update failed";
+        qCWarning(lcCache) << "event cache update/scrub failed count=1";
 }
 
 void CacheStore::markEventRedacted(const QString &eventId)
@@ -522,7 +533,7 @@ void CacheStore::markEventRedacted(const QString &eventId)
         " WHERE event_id=:id"));
     q.bindValue(QStringLiteral(":id"), eventId);
     if (!q.exec())
-        qCWarning(lcCache) << "event redaction scrub failed";
+        qCWarning(lcCache) << "event redaction scrub failed count=1";
 }
 
 void CacheStore::deleteEvent(const QString &eventId)

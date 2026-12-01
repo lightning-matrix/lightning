@@ -13225,17 +13225,6 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             event.value(QStringLiteral("outcome")).toString());
         return true;
     }
-    if (type == QLatin1String("event_media_evicted")) {
-        const int removed = event.value(QStringLiteral("removed")).toInt();
-        const int failed = event.value(QStringLiteral("failed")).toInt();
-        if (failed > 0) {
-            qCWarning(lcRust) << "event media eviction incomplete failed="
-                              << failed << "removed=" << removed;
-        } else {
-            qCInfo(lcRust) << "event media eviction removed=" << removed;
-        }
-        return true;
-    }
     if (type == QLatin1String("search_index_stats")) {
         Q_EMIT searchIndexStatsReceived(
             opId(),
