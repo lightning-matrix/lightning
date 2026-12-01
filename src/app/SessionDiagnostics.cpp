@@ -94,6 +94,31 @@ QString line(const QString &key, int value)
     return line(key, QString::number(value));
 }
 
+QString knownOrUnknown(const QString &value)
+{
+    return value.isEmpty() ? QStringLiteral("unknown") : value;
+}
+
+QString pendingSettings(const Report &report)
+{
+    if (report.strictTrustEffective.isEmpty()
+        || report.strictTrustConfigured.isEmpty())
+        return QStringLiteral("unknown");
+    if (report.strictTrustEffective != report.strictTrustConfigured)
+        return QStringLiteral("strict_trust");
+    return {};
+}
+
+QString pendingReconnect(const Report &report)
+{
+    if (report.strictTrustEffective.isEmpty()
+        || report.strictTrustConfigured.isEmpty())
+        return QStringLiteral("unknown");
+    return report.strictTrustEffective != report.strictTrustConfigured
+        ? QStringLiteral("yes")
+        : QStringLiteral("no");
+}
+
 }
 
 QByteArray newReportSalt()
@@ -144,6 +169,30 @@ QString redactSensitive(const QString &input)
     return redactLongOpaqueRuns(out);
 }
 
+void applyHandleTrustPolicy(const QJsonObject &policy, Report &report)
+{
+    if (policy.isEmpty())
+        return;
+    QString profile =
+        policy.value(QStringLiteral("source")).toString()
+                == QLatin1String("background_profile")
+            ? QStringLiteral("background")
+            : QStringLiteral("foreground");
+    if (policy.value(QStringLiteral("adopted")).toBool())
+        profile += QStringLiteral(" (adopted)");
+    report.adoptedProfile = profile;
+    report.strictTrustConfigured =
+        policy.value(QStringLiteral("configured_strict")).toBool()
+            ? QStringLiteral("on")
+            : QStringLiteral("off");
+    report.strictTrustEffective =
+        policy.value(QStringLiteral("client_built")).toBool()
+            ? (policy.value(QStringLiteral("strict")).toBool()
+                   ? QStringLiteral("on")
+                   : QStringLiteral("off"))
+            : QString();
+}
+
 QString renderReport(const Report &report)
 {
     QString out;
@@ -185,6 +234,17 @@ QString renderReport(const Report &report)
                 report.localSessionFailureReason);
     out += line(QStringLiteral("local_session_failure_account"),
                 report.localSessionFailureAccountHash);
+
+    out += QLatin1String("\n[client profile]\n");
+    out += line(QStringLiteral("adopted_profile"),
+                knownOrUnknown(report.adoptedProfile));
+    out += line(QStringLiteral("strict_trust_effective"),
+                knownOrUnknown(report.strictTrustEffective));
+    out += line(QStringLiteral("strict_trust_configured"),
+                knownOrUnknown(report.strictTrustConfigured));
+    out += line(QStringLiteral("pending_settings"), pendingSettings(report));
+    out += line(QStringLiteral("strict_trust_pending_reconnect"),
+                pendingReconnect(report));
 
     QString nextStep;
     if (report.secretStoreState == QLatin1String("locked_or_unavailable")) {

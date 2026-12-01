@@ -650,6 +650,7 @@ bool RustSdkMatrixClient::ensureRustHandleForStorePath(const QString &storePath,
 
     const QByteArray path = QFileInfo(storePath).absoluteFilePath().toUtf8();
     m_rustHandle = mx_rust_create(path.constData());
+    m_trustSnapshot = {};
     if (!m_rustHandle) {
         if (claimedSerial != 0)
             ownership.noteClosed(claimedSerial, true);
@@ -1256,6 +1257,7 @@ void RustSdkMatrixClient::releaseRustHandle()
     m_tokenWriteRetry.stop();
     m_tokenWriteFailingFor.invalidate();
     m_rustHandle = nullptr;
+    m_trustSnapshot = {};
     m_handleGeneration = 0;
     m_storePath.clear();
     m_mediaKeyOutcome.clear();
@@ -6202,6 +6204,7 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     }
 
     if (type == QLatin1String("login_ok")) {
+        m_trustSnapshot = event.value(QStringLiteral("trust_snapshot")).toObject();
         if (lightning::switchtrace::active()) {
             const qint64 receivedWallMs = QDateTime::currentMSecsSinceEpoch();
             const QJsonValue trace = event.value(QStringLiteral("trace"));

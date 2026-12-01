@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 
@@ -48,12 +49,20 @@ struct Report {
     QString localSessionFailureReason;
     QString localSessionFailureAccountHash;
 
+    QString adoptedProfile;
+    QString strictTrustEffective;
+    QString strictTrustConfigured;
+
     QString sessionTrustState;
     QString verificationState;
     QString cryptoStatusSummary;
     bool crossSigningAvailable = false;
     bool keyBackupUsable = false;
 };
+
+// Safe per-handle trust_snapshot from a login_ok. Empty until a client is
+// built: its effective policy is unknown then, never strict-off.
+void applyHandleTrustPolicy(const QJsonObject &policy, Report &report);
 
 QString renderReport(const Report &report);
 
