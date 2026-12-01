@@ -148,6 +148,8 @@ private Q_SLOTS:
         const QString eventId = redaction_fixture::kEvent;
         const QString threadId = MatrixClient::threadTimelineId(room, eventId);
         const TimelineEvent own = ownEvent();
+        TimelineEvent survivor = own;
+        survivor.eventId = QStringLiteral("$survivor:example.org");
 
         TimelineModel mainTimeline;
         mainTimeline.setClient(&client);
@@ -155,9 +157,9 @@ private Q_SLOTS:
         TimelineModel threadTimeline;
         threadTimeline.setClient(&client);
         threadTimeline.setRoomId(threadId);
-        client.resetTimelineForTest(room, { own }, 0);
+        client.resetTimelineForTest(room, { own, survivor }, 0);
         client.resetTimelineForTest(threadId, { own }, 0);
-        QCOMPARE(mainTimeline.rowCount(), 1);
+        QCOMPARE(mainTimeline.rowCount(), 2);
         QCOMPARE(threadTimeline.rowCount(), 1);
 
         MessageSearchController search;
@@ -167,7 +169,7 @@ private Q_SLOTS:
         search.setDebounceMs(0);
         search.setQuery(QStringLiteral("fixture"));
         QTRY_COMPARE(search.state(), QStringLiteral("results"));
-        QCOMPARE(search.rowCount(), 1);
+        QCOMPARE(search.rowCount(), 2);
 
         SavedMessagesController saved;
         saved.setClient(&client);
@@ -252,9 +254,16 @@ private Q_SLOTS:
                      .toString()
                      .contains(QStringLiteral("fixture body")));
 
-        QCOMPARE(search.rowCount(), 0);
-        search.search();
-        QTRY_COMPARE(search.rowCount(), 0);
+        QCOMPARE(search.rowCount(), 1);
+        // A fresh view cannot mask a missing index tombstone with its own guard.
+        MessageSearchController reopenedSearch;
+        reopenedSearch.setClient(&client);
+        reopenedSearch.setSource(QStringLiteral("local"));
+        reopenedSearch.setRoomId(room);
+        reopenedSearch.setDebounceMs(0);
+        reopenedSearch.setQuery(QStringLiteral("fixture"));
+        QTRY_COMPARE(reopenedSearch.state(), QStringLiteral("results"));
+        QCOMPARE(reopenedSearch.rowCount(), 1);
 
         const QVariantMap card = saved.entries().first().toMap();
         QVERIFY(!card.value(QStringLiteral("available")).toBool());
