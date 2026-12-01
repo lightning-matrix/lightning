@@ -24018,6 +24018,13 @@ mod rtc_send_outcome_tests {
     use matrix_sdk::ruma::{event_id, room_id, RoomId};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
 
+    fn test_runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test runtime")
+    }
+
     fn typed_events(bridge: &RustClient, kind: &str) -> Vec<serde_json::Value> {
         bridge
             .events
@@ -24049,37 +24056,45 @@ mod rtc_send_outcome_tests {
         RustClient::new(dir).expect("bridge")
     }
 
-    async fn mock_bridge(server: &MatrixMockServer, room: &RoomId) -> RustClient {
-        let client = server.client_builder().build().await;
-        server.sync_joined_room(&client, room).await;
+    fn mock_fixture(rt: &tokio::runtime::Runtime, room: &RoomId) -> (MatrixMockServer, RustClient) {
+        let server = rt.block_on(MatrixMockServer::new());
+        let client = rt.block_on(server.client_builder().build());
+        rt.block_on(server.sync_joined_room(&client, room));
+        rt.block_on(server.mock_room_state_encryption().plain().mount());
         let bridge = fresh_bridge(room.as_str());
         *bridge.client.lock().expect("client slot") = Some(client);
-        bridge
+        (server, bridge)
     }
 
-    async fn requests_with(server: &MatrixMockServer, needle: &str) -> usize {
-        server
-            .server()
-            .received_requests()
-            .await
+    fn requests_with(rt: &tokio::runtime::Runtime, server: &MatrixMockServer, needle: &str) -> usize {
+        rt.block_on(server.server().received_requests())
             .unwrap_or_default()
             .iter()
             .filter(|request| request.url.path().contains(needle))
             .count()
     }
 
-    #[tokio::test]
-    async fn rtc_send_outcome_refuses_a_full_ledger_before_any_request() {
-        let server = MatrixMockServer::new().await;
+    fn await_send(rt: &tokio::runtime::Runtime, bridge: &RustClient) {
+        let task = bridge
+            .room_action_tasks
+            .lock()
+            .expect("pool")
+            .pop()
+            .expect("admitted send");
+        rt.block_on(task).expect("send task");
+    }
+
+    #[test]
+    fn rtc_send_outcome_refuses_a_full_ledger_before_any_request() {
+        let rt = test_runtime();
+        let (server, bridge) = mock_fixture(&rt, room_id!("!rtc-busy:localhost"));
         let room = room_id!("!rtc-busy:localhost");
-        server.mock_room_send().ok(event_id!("$sent")).mount().await;
-        server.mock_room_redact().ok(event_id!("$redacted")).mount().await;
-        let bridge = mock_bridge(&server, room).await;
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        rt.block_on(server.mock_room_redact().ok(event_id!("$redacted")).mount());
         for op in 1..=COMMAND_QUEUE_CAP as u64 {
             assert!(reserve_terminal(&bridge.command_events, op));
         }
         let room_id = room.to_string();
-        let busy = Err("the operation queue is busy".to_owned());
         assert_eq!(
             crate::rtc::send_call_reaction(
                 &bridge,
@@ -24089,7 +24104,7 @@ mod rtc_send_outcome_tests {
                 String::new(),
                 90_001,
             ),
-            busy
+            Err("the operation queue is busy".to_owned())
         );
         assert_eq!(
             crate::rtc::set_hand_raised(
@@ -24129,16 +24144,16 @@ mod rtc_send_outcome_tests {
             bridge.room_action_tasks.lock().expect("pool").is_empty(),
             "a refused send still started its mutation"
         );
-        assert_eq!(requests_with(&server, "/send/").await, 0);
-        assert_eq!(requests_with(&server, "/redact/").await, 0);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 0);
+        assert_eq!(requests_with(&rt, &server, "/redact/"), 0);
     }
 
-    #[tokio::test]
-    async fn rtc_send_outcome_reaction_success_delivers_one_typed_result() {
-        let server = MatrixMockServer::new().await;
+    #[test]
+    fn rtc_send_outcome_reaction_success_delivers_one_typed_result() {
+        let rt = test_runtime();
         let room = room_id!("!rtc-reaction:localhost");
-        server.mock_room_send().ok(event_id!("$sent")).mount().await;
-        let bridge = mock_bridge(&server, room).await;
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
         let op = 91_001;
         crate::rtc::send_call_reaction(
             &bridge,
@@ -24149,13 +24164,7 @@ mod rtc_send_outcome_tests {
             op,
         )
         .expect("accepted reaction");
-        let task = bridge
-            .room_action_tasks
-            .lock()
-            .expect("pool")
-            .pop()
-            .expect("admitted reaction");
-        task.await.expect("reaction task");
+        await_send(&rt, &bridge);
         let events = typed_events(&bridge, "rtc_send_result");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["op_id"].as_u64(), Some(op));
@@ -24163,15 +24172,15 @@ mod rtc_send_outcome_tests {
         assert_eq!(events[0]["event_id"], "$sent");
         assert!(generic_terminals(&bridge).is_empty());
         assert_eq!(bridge.completions.reserved(), 0);
-        assert_eq!(requests_with(&server, "/send/").await, 1);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
     }
 
-    #[tokio::test]
-    async fn rtc_send_outcome_reaction_failure_keeps_one_terminal() {
-        let server = MatrixMockServer::new().await;
+    #[test]
+    fn rtc_send_outcome_reaction_failure_keeps_one_terminal() {
+        let rt = test_runtime();
         let room = room_id!("!rtc-reaction-fail:localhost");
-        server.mock_room_send().error500().mount().await;
-        let bridge = mock_bridge(&server, room).await;
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().error500().mount());
         let op = 91_002;
         crate::rtc::send_call_reaction(
             &bridge,
@@ -24182,28 +24191,22 @@ mod rtc_send_outcome_tests {
             op,
         )
         .expect("admitted reaction");
-        let task = bridge
-            .room_action_tasks
-            .lock()
-            .expect("pool")
-            .pop()
-            .expect("admitted reaction");
-        task.await.expect("reaction task");
+        await_send(&rt, &bridge);
         let events = typed_events(&bridge, "rtc_send_result");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["ok"], false);
         assert_eq!(events[0]["category"], "network");
         assert!(generic_terminals(&bridge).is_empty());
         assert_eq!(bridge.completions.reserved(), 0);
-        assert_eq!(requests_with(&server, "/send/").await, 1);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
     }
 
-    #[tokio::test]
-    async fn rtc_send_outcome_hand_raise_delivers_one_typed_result() {
-        let server = MatrixMockServer::new().await;
+    #[test]
+    fn rtc_send_outcome_hand_raise_delivers_one_typed_result() {
+        let rt = test_runtime();
         let room = room_id!("!rtc-hand:localhost");
-        server.mock_room_send().ok(event_id!("$sent")).mount().await;
-        let bridge = mock_bridge(&server, room).await;
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
         let op = 92_001;
         crate::rtc::set_hand_raised(
             &bridge,
@@ -24214,13 +24217,7 @@ mod rtc_send_outcome_tests {
             op,
         )
         .expect("accepted hand raise");
-        let task = bridge
-            .room_action_tasks
-            .lock()
-            .expect("pool")
-            .pop()
-            .expect("admitted hand raise");
-        task.await.expect("hand raise task");
+        await_send(&rt, &bridge);
         let events = typed_events(&bridge, "rtc_hand_result");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["op_id"].as_u64(), Some(op));
@@ -24229,15 +24226,15 @@ mod rtc_send_outcome_tests {
         assert_eq!(events[0]["event_id"], "$sent");
         assert!(generic_terminals(&bridge).is_empty());
         assert_eq!(bridge.completions.reserved(), 0);
-        assert_eq!(requests_with(&server, "/send/").await, 1);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
     }
 
-    #[tokio::test]
-    async fn rtc_send_outcome_hand_lower_failure_keeps_one_terminal() {
-        let server = MatrixMockServer::new().await;
+    #[test]
+    fn rtc_send_outcome_hand_lower_failure_keeps_one_terminal() {
+        let rt = test_runtime();
         let room = room_id!("!rtc-hand-lower:localhost");
-        server.mock_room_redact().error500().mount().await;
-        let bridge = mock_bridge(&server, room).await;
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_redact().error500().mount());
         let op = 92_002;
         crate::rtc::set_hand_raised(
             &bridge,
@@ -24248,13 +24245,7 @@ mod rtc_send_outcome_tests {
             op,
         )
         .expect("admitted hand lower");
-        let task = bridge
-            .room_action_tasks
-            .lock()
-            .expect("pool")
-            .pop()
-            .expect("admitted hand lower");
-        task.await.expect("hand lower task");
+        await_send(&rt, &bridge);
         let events = typed_events(&bridge, "rtc_hand_result");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["ok"], false);
@@ -24262,7 +24253,7 @@ mod rtc_send_outcome_tests {
         assert_eq!(events[0]["category"], "network");
         assert!(generic_terminals(&bridge).is_empty());
         assert_eq!(bridge.completions.reserved(), 0);
-        assert_eq!(requests_with(&server, "/redact/").await, 1);
+        assert_eq!(requests_with(&rt, &server, "/redact/"), 1);
     }
 }
 
