@@ -1185,14 +1185,14 @@ mod tests {
         let store = dir.as_path();
         let bridge = next_bridge_id();
 
-        SetupMarker::start(store).finish_on(false);
+        start_marker(store).finish_on(false);
         assert!(
             interrupted_setup_to_report(store, bridge, 1),
             "an error after the key is minted must stay reportable"
         );
         acknowledge_interrupted_setup(store);
 
-        SetupMarker::start(store).finish_on(true);
+        start_marker(store).finish_on(true);
         assert!(
             !interrupted_setup_to_report(store, bridge, 2),
             "a completed setup must clear the marker"
@@ -1246,7 +1246,7 @@ mod tests {
         let first = next_bridge_id();
         assert!(!interrupted_setup_to_report(store, first, 1), "no marker, nothing to report");
 
-        let marker = SetupMarker::start(store);
+        let marker = start_marker(store);
         assert!(!interrupted_setup_to_report(store, first, 1), "still running");
         drop(marker);
         assert!(interrupted_setup_to_report(store, first, 1), "an aborted action is reported");
@@ -1275,7 +1275,7 @@ mod tests {
             "a legacy marker needs reconciliation, not a displayed prompt"
         );
 
-        SetupMarker::start(Path::new("")).finish();
+        assert!(SetupMarker::begin(Path::new(""), SetupAction::Enable, RecoveryFacts::unknown()).is_err());
         assert!(!interrupted_setup_to_report(Path::new(""), second, 6));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1316,11 +1316,11 @@ mod tests {
     #[test]
     fn a_started_setup_writes_a_versioned_prepared_record() {
         let store = test_store("versioned");
-        let marker = SetupMarker::start(&store);
+        let marker = start_marker(&store);
         let value: serde_json::Value = serde_json::from_slice(&marker_bytes(&store))
             .expect("the marker must be a JSON record, not an empty file");
         assert_eq!(value["v"], 1);
-        assert_eq!(value["action"], "unknown");
+        assert_eq!(value["action"], "enable");
         assert_eq!(value["phase"], "prepared");
         assert!(value["attempt"].as_u64().unwrap() >= 1);
         assert_eq!(value["pre"]["facts_known"], false);
@@ -1334,7 +1334,7 @@ mod tests {
     fn a_started_setup_writes_the_marker_private() {
         use std::os::unix::fs::PermissionsExt;
         let store = test_store("private");
-        let marker = SetupMarker::start(&store);
+        let marker = start_marker(&store);
         let mode = std::fs::metadata(store.join(SETUP_MARKER))
             .unwrap()
             .permissions()
@@ -2358,7 +2358,7 @@ mod tests {
         match read_marker(&store) {
             MarkerState::Recorded(record) => {
                 assert_eq!(record.phase, SetupPhase::ResultKnown);
-                assert_eq!(record.post_key_id, Some(post));
+                assert_eq!(record.post_key_id, Some(post.clone()));
             }
             other => panic!("expected the result-known record, got {other:?}"),
         }
