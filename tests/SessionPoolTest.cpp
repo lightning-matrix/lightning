@@ -11,6 +11,7 @@
 #include "app/SettingsManager.h"
 #include "auth/AccountManager.h"
 #include "models/AccountActivityModel.h"
+#include "notifications/NotificationManager.h"
 #include "storage/AppDataPaths.h"
 #include "support/CountingSecretStore.h"
 #include "support/FakeRustBridge.h"
@@ -111,6 +112,9 @@ private Q_SLOTS:
     void aRemovedAccountSignedInAgainMayRunInTheBackgroundAgain();
     void aLiveWriteCancelledOutsideARemovalPausesInsteadOfVanishing();
     void anAccountRemovedWhileNotLiveShowsItsRowWhenAdmitted();
+    void aPinnedOutgoingForegroundAccountRestartsInTheBackground();
+    void anAccountAdoptedIntoTheForegroundRestartsWhenItLeaves();
+    void aRapidReturnToTheForegroundDoesNotLeaveASecondHostBehind();
 
     void aBackgroundRotationIsAnsweredOnlyOnceTheKeyringHoldsIt();
     void anAbandonedReleaseLetsThePinRunAgain();
@@ -126,9 +130,11 @@ private Q_SLOTS:
 
 private:
     void saveAccount(const QString &uid, const QString &token = QString());
-    std::unique_ptr<SessionPool> makePool();
+    std::unique_ptr<SessionPool> makePool(NotificationManager *notifications = nullptr);
     FakeHandle *handleFor(const QString &uid) const;
     QString storePathOf(const QString &uid) const;
+    int handlesForStore(const QString &uid) const;
+    quint64 claimForegroundStore(const QString &uid);
     void bringToRunning(SessionPool &pool, const QString &uid);
     void drain(SessionPool &pool) { pool.drainerForTest()->tick(); }
     void startPool(SessionPool &pool)
@@ -209,7 +215,7 @@ void SessionPoolTest::saveAccount(const QString &uid, const QString &token)
     m_store.discountReads(uid, m_store.reads(uid) - readsBefore);
 }
 
-std::unique_ptr<SessionPool> SessionPoolTest::makePool()
+std::unique_ptr<SessionPool> SessionPoolTest::makePool(NotificationManager *notifications)
 {
     SessionPool::Deps deps;
     deps.settings = m_settings.get();
@@ -217,6 +223,7 @@ std::unique_ptr<SessionPool> SessionPoolTest::makePool()
     deps.activity = m_activity.get();
     deps.proofs = m_proofs.get();
     deps.registry = m_registry.get();
+    deps.notifications = notifications;
     deps.api = m_fake.get();
     deps.guiSecretStore = &m_store;
     deps.secretStoreFactory = [this]() -> std::unique_ptr<SecretStore> {
@@ -239,6 +246,31 @@ QString SessionPoolTest::storePathOf(const QString &uid) const
 FakeHandle *SessionPoolTest::handleFor(const QString &uid) const
 {
     return m_fake->handleFor(storePathOf(uid));
+}
+
+int SessionPoolTest::handlesForStore(const QString &uid) const
+{
+    int count = 0;
+    const QString path = storePathOf(uid);
+    for (FakeHandle *handle : m_fake->handles()) {
+        if (handle->storePath == path)
+            ++count;
+    }
+    return count;
+}
+
+quint64 SessionPoolTest::claimForegroundStore(const QString &uid)
+{
+    using Registry = lightning::accounts::StoreOwnershipRegistry;
+    matrix::app_data::AccountIdentity identity;
+    if (!m_settings->resolveSavedIdentity(uid, &identity))
+        return 0;
+    quint64 serial = 0;
+    if (m_registry->claimOpen(identity.rustStorePath, identity.effectiveStoreSlug(),
+                              Registry::Role::Foreground, &serial)
+        != Registry::ClaimVerdict::Granted)
+        return 0;
+    return serial;
 }
 
 void SessionPoolTest::bringToRunning(SessionPool &pool, const QString &uid)
@@ -1625,6 +1657,217 @@ void SessionPoolTest::aLiveWriteCancelledOutsideARemovalPausesInsteadOfVanishing
     QTRY_COMPARE_WITH_TIMEOUT(m_store.value(a, QStringLiteral("accessToken")),
                               QStringLiteral("a-rotated"), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(h->sendQueueEnabled, 3000);
+    pool->shutdownAsync([] {});
+}
+
+
+void SessionPoolTest::aPinnedOutgoingForegroundAccountRestartsInTheBackground()
+{
+    const QString a = uidOf(1, QStringLiteral("one.example"));
+    const QString b = uidOf(2, QStringLiteral("two.example"));
+    saveAccount(a);
+    saveAccount(b);
+    m_settings->setKeepRunningFor(a, true);
+    m_settings->setKeepRunningFor(b, true);
+    m_settings->setNotificationPreview(2);
+    m_settings->setNotificationPreviewEncrypted(2);
+    NotificationManager notifications;
+    notifications.setBalloonWithdrawableForTest(false);
+    notifications.setTrayShowsForTest(true);
+    notifications.setAccountUserId(b);
+    notifications.setLiveAccountsMode(true);
+    auto pool = makePool(&notifications);
+    pool->setForegroundUserId(a);
+    startPool(*pool);
+    pool->noteForegroundInitialSyncDone();
+    pool->admitNowForTest();
+    bringToRunning(*pool, b);
+    QCOMPARE(m_fake->calls(QStringLiteral("createBackground")), 1);
+    const int oneStartReads = m_store.reads(b);
+    QVERIFY(oneStartReads > 0);
+    QCOMPARE(m_store.reads(a), 0);
+    QCOMPARE(handlesForStore(a), 0);
+    QVERIFY(pool->canAdopt(b));
+
+    // The outgoing foreground's store closes asynchronously after the switch.
+    const quint64 foregroundSerial = claimForegroundStore(a);
+    QVERIFY(foregroundSerial != 0);
+    m_registry->noteReleasing(foregroundSerial);
+    const auto ticket = pool->takeForAdoption(b);
+    QVERIFY(ticket.has_value());
+    pool->setForegroundUserId(b);
+    QCOMPARE(pool->liveState(b), AccountActivityModel::Active);
+    QCOMPARE(m_fake->calls(QStringLiteral("createBackground")), 1);
+    QCOMPARE(m_store.reads(b), oneStartReads);
+
+    // The outgoing account waits for its store: no read, no second client.
+    pool->admitNowForTest();
+    QCoreApplication::processEvents();
+    QCOMPARE(pool->liveState(a), AccountActivityModel::Stopping);
+    QCOMPARE(m_fake->calls(QStringLiteral("createBackground")), 1);
+    QCOMPARE(m_store.reads(a), 0);
+
+    m_registry->noteClosed(foregroundSerial, true);
+    pool->admitNowForTest();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->calls(QStringLiteral("createBackground")), 2, 3000);
+    QCOMPARE(m_store.reads(a), oneStartReads);
+    QCOMPARE(handlesForStore(a), 1);
+    bringToRunning(*pool, a);
+    QCOMPARE(pool->liveState(a), AccountActivityModel::Running);
+    QVERIFY(pool->canAdopt(a));
+
+    BackgroundSessionHost *host = pool->hostForTest(a);
+    QVERIFY(host);
+    m_fake->pushEvent(handleFor(a),
+                      QJsonObject{{QStringLiteral("type"), QStringLiteral("timeline_event")},
+                                  {QStringLiteral("room_id"),
+                                   QStringLiteral("!one:one.example")},
+                                  {QStringLiteral("event"),
+                                   QJsonObject{{QStringLiteral("event_id"),
+                                                QStringLiteral("$after-resume")},
+                                               {QStringLiteral("sender"),
+                                                QStringLiteral("@carol:one.example")},
+                                               {QStringLiteral("msgtype"),
+                                                QStringLiteral("text")},
+                                               {QStringLiteral("body"),
+                                                QStringLiteral("fixture body")},
+                                               {QStringLiteral("timestamp_ms"), 1760000000000.0},
+                                               {QStringLiteral("push_notify"), true}}},
+                                  {QStringLiteral("bg"),
+                                   QJsonObject{{QStringLiteral("reason"),
+                                                QStringLiteral("push")},
+                                               {QStringLiteral("room_name"),
+                                                QStringLiteral("Fixture room")}}}});
+    const int traysBefore = notifications.trayAttemptsForTest();
+    drain(*pool);
+    QCOMPARE(host->notifyEventsForTest(), 1);
+    QCOMPARE(notifications.trayAttemptsForTest(), traysBefore + 1);
+    const QVariantMap payload = notifications.lastTrayPayloadForTest();
+    QCOMPARE(payload.value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$after-resume"));
+    QCOMPARE(payload.value(QStringLiteral("accountUserId")).toString(), a);
+    QVERIFY2(payload.value(QStringLiteral("accountUserId")).toString() != b,
+             "the resumed account's event was notified as the active account");
+    pool->shutdownAsync([] {});
+}
+
+void SessionPoolTest::anAccountAdoptedIntoTheForegroundRestartsWhenItLeaves()
+{
+    const QString a = uidOf(1, QStringLiteral("one.example"));
+    saveAccount(a);
+    m_settings->setKeepRunningFor(a, true);
+    auto pool = makePool();
+    startPool(*pool);
+    pool->noteForegroundInitialSyncDone();
+    pool->admitNowForTest();
+    bringToRunning(*pool, a);
+    QCOMPARE(m_fake->calls(QStringLiteral("createBackground")), 1);
+    const int oneStartReads = m_store.reads(a);
+    QVERIFY(oneStartReads > 0);
+    QVERIFY(pool->canAdopt(a));
+
+    const auto ticket = pool->takeForAdoption(a);
+    QVERIFY(ticket.has_value());
+    const quint64 foregroundSerial = ticket->storeSerial;
+    pool->setForegroundUserId(a);
+    QCOMPARE(pool->liveState(a), AccountActivityModel::Active);
+    bool recordIsForeground = false;
+    for (const auto &record : m_registry->records()) {
+        if (record.serial == foregroundSerial)
+            recordIsForeground =
+                record.role == lightning::accounts::StoreOwnershipRegistry::Role::Foreground;
+    }
+    QVERIFY(recordIsForeground);
+
+    // Leaving the foreground detaches the adopted store; its close is delayed.
+    m_registry->noteReleasing(foregroundSerial);
+    pool->setForegroundUserId(kForeground);
+    pool->admitNowForTest();
+    QCoreApplication::processEvents();
+    QCOMPARE(pool->liveState(a), AccountActivityModel::Stopping);
+    QCOMPARE(m_fake->calls(QStringLiteral("createBackground")), 1);
+    QCOMPARE(m_store.reads(a), oneStartReads);
+
+    m_registry->noteClosed(foregroundSerial, true);
+    pool->admitNowForTest();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->calls(QStringLiteral("createBackground")), 2, 3000);
+    QCOMPARE(m_store.reads(a), 2 * oneStartReads);
+    QCOMPARE(handlesForStore(a), 2);
+    bringToRunning(*pool, a);
+    QCOMPARE(pool->liveState(a), AccountActivityModel::Running);
+
+    BackgroundSessionHost *host = pool->hostForTest(a);
+    QVERIFY(host);
+    m_fake->pushEvent(handleFor(a),
+                      QJsonObject{{QStringLiteral("type"), QStringLiteral("timeline_event")},
+                                  {QStringLiteral("room_id"),
+                                   QStringLiteral("!one:one.example")},
+                                  {QStringLiteral("event"),
+                                   QJsonObject{{QStringLiteral("event_id"),
+                                                QStringLiteral("$after-adoption")},
+                                               {QStringLiteral("sender"),
+                                                QStringLiteral("@carol:one.example")},
+                                               {QStringLiteral("msgtype"),
+                                                QStringLiteral("text")},
+                                               {QStringLiteral("body"),
+                                                QStringLiteral("fixture body")},
+                                               {QStringLiteral("timestamp_ms"), 1760000000000.0},
+                                               {QStringLiteral("push_notify"), true}}},
+                                  {QStringLiteral("bg"),
+                                   QJsonObject{{QStringLiteral("reason"),
+                                                QStringLiteral("push")},
+                                               {QStringLiteral("room_name"),
+                                                QStringLiteral("Fixture room")}}}});
+    drain(*pool);
+    QCOMPARE(host->notifyEventsForTest(), 1);
+    pool->shutdownAsync([] {});
+}
+
+void SessionPoolTest::aRapidReturnToTheForegroundDoesNotLeaveASecondHostBehind()
+{
+    const QString a = uidOf(1, QStringLiteral("one.example"));
+    saveAccount(a);
+    m_settings->setKeepRunningFor(a, true);
+    auto pool = makePool();
+    startPool(*pool);
+    pool->noteForegroundInitialSyncDone();
+    pool->admitNowForTest();
+    bringToRunning(*pool, a);
+    QVERIFY(pool->canAdopt(a));
+
+    const auto ticket = pool->takeForAdoption(a);
+    QVERIFY(ticket.has_value());
+    const quint64 adoptedSerial = ticket->storeSerial;
+    pool->setForegroundUserId(a);
+    QCOMPARE(m_fake->calls(QStringLiteral("createBackground")), 1);
+
+    // A -> B: the foreground store closes late.
+    m_registry->noteReleasing(adoptedSerial);
+    pool->setForegroundUserId(kForeground);
+    pool->admitNowForTest();
+    QCoreApplication::processEvents();
+    QCOMPARE(pool->liveState(a), AccountActivityModel::Stopping);
+
+    // B -> A before that close: the pending restart must not open a host.
+    pool->setForegroundUserId(a);
+    QCOMPARE(pool->liveState(a), AccountActivityModel::Active);
+    m_registry->noteClosed(adoptedSerial, true);
+    pool->admitNowForTest();
+    QCoreApplication::processEvents();
+    QCOMPARE(m_fake->calls(QStringLiteral("createBackground")), 1);
+    QCOMPARE(pool->liveState(a), AccountActivityModel::Active);
+
+    // A -> B again, with the cold foreground restore's store live.
+    const quint64 restoredSerial = claimForegroundStore(a);
+    QVERIFY(restoredSerial != 0);
+    m_registry->noteReleasing(restoredSerial);
+    pool->setForegroundUserId(kForeground);
+    m_registry->noteClosed(restoredSerial, true);
+    pool->admitNowForTest();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->calls(QStringLiteral("createBackground")), 2, 3000);
+    QCOMPARE(handlesForStore(a), 2);
+    bringToRunning(*pool, a);
+    QCOMPARE(pool->liveState(a), AccountActivityModel::Running);
     pool->shutdownAsync([] {});
 }
 
