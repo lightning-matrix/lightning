@@ -4063,6 +4063,22 @@ trait FlowLiveness {
     fn is_finished(&self) -> bool;
 }
 
+fn claim_start_request<R: FlowLiveness>(
+    slot: &Mutex<Option<R>>,
+    request: R,
+    attempts: &std::sync::atomic::AtomicU64,
+    attempt: u64,
+) -> bool {
+    let Ok(mut guard) = slot.lock() else { return false };
+    if !start_attempt_is_current(attempts, attempt)
+        || guard.as_ref().is_some_and(|request| !request.is_finished())
+    {
+        return false;
+    }
+    *guard = Some(request);
+    true
+}
+
 trait FlowIdentity {
     fn flow_key(&self) -> &str;
 }
@@ -4761,6 +4777,9 @@ fn start_own_verification_inner(
                     ));
                 }
             };
+            if !start_attempt_is_current(&start_attempt, attempt) {
+                return;
+            }
             let Some(user_id) = client.user_id().map(|u| u.to_owned()) else {
                 fail(VerificationFailureCategory::OwnIdentityMissing);
                 return;
@@ -4786,6 +4805,9 @@ fn start_own_verification_inner(
                 return;
             };
 
+            if !start_attempt_is_current(&start_attempt, attempt) {
+                return;
+            }
             let request = match identity
                 .request_verification_with_methods(advertised_verification_methods())
                 .await
@@ -4803,20 +4825,9 @@ fn start_own_verification_inner(
 
             // Claim the slot only if nothing live took it while our request was in
             // flight. Losing the race cancels our request, never theirs.
-            let claimed = match request_slot.lock() {
-                Ok(mut guard) => {
-                    let occupied = guard.as_ref().is_some_and(|r| {
-                        !(r.is_cancelled() || r.is_done() || r.is_passive())
-                    });
-                    if occupied {
-                        false
-                    } else {
-                        *guard = Some(request.clone());
-                        true
-                    }
-                }
-                Err(_) => false,
-            };
+            let claimed = claim_start_request(
+                &request_slot, request.clone(), &start_attempt, attempt,
+            );
             if !claimed {
                 let _ = request.cancel().await;
                 fail(VerificationFailureCategory::Unknown);
@@ -4831,6 +4842,7 @@ fn start_own_verification_inner(
 
             enqueue(&events, json!({
                 "type": "verification_request_started",
+                "attempt": owner_attempt,
                 "flow_id": flow_id.clone(),
                 "lifecycle": lifecycle,
                 "other_user_id": other_user,
@@ -4839,7 +4851,9 @@ fn start_own_verification_inner(
 
             let mut ready = false;
             for _ in 0..VERIFICATION_PEER_TICKS {
-                if shutdown.load(Ordering::SeqCst) {
+                if shutdown.load(Ordering::SeqCst)
+                    || !start_attempt_is_current(&start_attempt, attempt)
+                {
                     cancel_flow_best_effort(
                         None, None, Some(&request),
                         std::time::Duration::from_millis(SHUTDOWN_FLOW_CANCEL_MS),
@@ -4880,6 +4894,13 @@ fn start_own_verification_inner(
                 return;
             }
 
+            if !start_attempt_is_current(&start_attempt, attempt) {
+                cancel_flow_best_effort(
+                    None, None, Some(&request),
+                    std::time::Duration::from_millis(SHUTDOWN_FLOW_CANCEL_MS),
+                ).await;
+                return;
+            }
             enqueue(&events, json!({
                 "type": "verification_ready",
                 "flow_id": flow_id.clone(),
@@ -17216,6 +17237,27 @@ mod tests {
         fn empty_slots_are_not_live() {
             let (request, sas, qr) = slots();
             assert!(!crate::flow_slots_are_live(&request, &sas, &qr));
+        }
+
+        #[test]
+        fn a_cancelled_start_cannot_claim_a_request_slot() {
+            use std::sync::atomic::{AtomicU64, Ordering};
+
+            let (request, _, _) = slots();
+            let attempts = AtomicU64::new(1);
+            attempts.fetch_add(1, Ordering::SeqCst);
+            assert!(!crate::claim_start_request(
+                &request, FakeFlow::live("stale"), &attempts, 1,
+            ));
+            assert!(request_flow(&request).is_none());
+            assert!(crate::claim_start_request(
+                &request, FakeFlow::live("current"), &attempts, 2,
+            ));
+            assert_eq!(request_flow(&request).as_deref(), Some("current"));
+            assert!(!crate::claim_start_request(
+                &request, FakeFlow::live("stale"), &attempts, 1,
+            ));
+            assert_eq!(request_flow(&request).as_deref(), Some("current"));
         }
 
         #[test]

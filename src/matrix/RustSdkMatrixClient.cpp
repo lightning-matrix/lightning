@@ -503,6 +503,7 @@ void RustSdkMatrixClient::clearLocalState()
     m_callSdpStore.clear();
     clearTimelineInsertBatch();
     m_loggedIn = false;
+    m_verificationStartOwner = 0;
     m_restoredOffline = false;
     m_ownIdentityKeyMismatchLogged = false;
     m_homeserver.clear();
@@ -7180,6 +7181,8 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     }
 
     if (type == QLatin1String("verification_request_received")) {
+        if (m_verificationStartOwner != 0)
+            cancelVerification(QString());
         Q_EMIT verificationRequestReceived(
             event.value(QStringLiteral("flow_id")).toString(),
             event.value(QStringLiteral("other_user_id")).toString(),
@@ -7189,6 +7192,11 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("verification_request_started")) {
+        const quint64 attempt = static_cast<quint64>(
+            event.value(QStringLiteral("attempt")).toInteger(0));
+        if (attempt == 0 || attempt != m_verificationStartOwner)
+            return;
+        m_verificationStartOwner = 0;
         Q_EMIT verificationRequestStarted(
             event.value(QStringLiteral("flow_id")).toString(),
             event.value(QStringLiteral("other_user_id")).toString(),
@@ -8369,6 +8377,7 @@ void RustSdkMatrixClient::mismatchVerification(const QString &flowId)
 
 void RustSdkMatrixClient::cancelVerification(const QString &flowId)
 {
+    m_verificationStartOwner = 0;
     if (!m_rustHandle) return;
     const QByteArray b = flowId.toUtf8();
     const QString r = takeRustString(mx_rust_cancel_verification(m_rustHandle, b.constData()));
@@ -8378,6 +8387,7 @@ void RustSdkMatrixClient::cancelVerification(const QString &flowId)
 
 void RustSdkMatrixClient::startOwnVerification(quint64 ownerAttempt)
 {
+    m_verificationStartOwner = ownerAttempt;
     if (!m_loggedIn || !m_rustHandle) {
         Q_EMIT verificationFailed(QString{},
                                   QStringLiteral("own_identity_missing"),
