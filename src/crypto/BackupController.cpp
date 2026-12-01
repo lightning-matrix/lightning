@@ -58,6 +58,7 @@ void BackupController::setClient(MatrixClient *client)
     m_notice.clear();
     clearAuth();
     m_recoveryKey.clear();
+    m_recoveryKeyId.clear();
     m_lastAction.clear();
     Q_EMIT stateChanged();
     if (!m_client)
@@ -90,7 +91,8 @@ void BackupController::setClient(MatrixClient *client)
     });
     connect(m_client, &MatrixClient::backupActionFinished, this,
             [this](quint64 opId, const QString &action, bool ok,
-                   const QString &recoveryKey, const QString &category) {
+                   const QString &recoveryKey, const QString &category,
+                   const QString &keyId) {
         if (opId == 0 && !ok && category == QLatin1String("setup_interrupted")) {
             if (busy()) {
                 m_setupInterruptedPending = true;
@@ -107,16 +109,35 @@ void BackupController::setClient(MatrixClient *client)
         clearAuth();
         m_lastAction = action;
         m_notice.clear();
+        if (action == QLatin1String("ack_recovery_key")) {
+            if (ok) {
+                m_recoveryKey.clear();
+                m_recoveryKeyId.clear();
+                m_errorCategory.clear();
+                m_error.clear();
+            } else {
+                m_errorCategory = category;
+                m_error = failureText(category);
+            }
+            Q_EMIT stateChanged();
+            requestProgress();
+            Q_EMIT cryptoHealthStale();
+            if (m_setupInterruptedPending)
+                showSetupInterrupted();
+            return;
+        }
         if (ok) {
             m_errorCategory.clear();
             m_error.clear();
             m_recoveryKey = recoveryKey;
+            m_recoveryKeyId = keyId;
             if (cancelWasRequested) {
                 m_notice = tr("The approval had already gone through before "
                               "Cancel took effect, so the change was completed.");
             }
         } else {
             m_recoveryKey.clear();
+            m_recoveryKeyId.clear();
             m_errorCategory = !cancelReason.isEmpty() && isCancelCategory(category)
                 ? cancelReason : category;
             m_error = failureText(category);
@@ -155,6 +176,7 @@ void BackupController::setClient(MatrixClient *client)
         m_setupInterruptedPending = false;
         clearAuth();
         m_recoveryKey.clear();
+        m_recoveryKeyId.clear();
         m_error.clear();
         m_errorCategory.clear();
         m_notice.clear();
@@ -264,6 +286,26 @@ QString BackupController::failureText(const QString &category) const
                   "now have secret storage whose key you were never given. "
                   "Check the state above: if recovery reads as set up, create a "
                   "new recovery key so that you hold one that works.");
+    }
+    if (category == QLatin1String("key_changed")) {
+        return tr("The recovery key on your account has changed since this one "
+                  "was shown, so it was not marked as saved. Show the current "
+                  "recovery key again before confirming.");
+    }
+    if (category == QLatin1String("facts_unavailable")) {
+        return tr("Lightning could not check which recovery key is current, so "
+                  "this one was not marked as saved. Check your connection and "
+                  "try again.");
+    }
+    if (category == QLatin1String("stale_attempt")) {
+        return tr("A newer recovery setup has started, so this key was not "
+                  "marked as saved. Check the current recovery state before "
+                  "confirming again.");
+    }
+    if (category == QLatin1String("local_storage")) {
+        return tr("Lightning could not save that you kept this recovery key on "
+                  "this device, so it was not marked as saved. Check your "
+                  "storage and try again.");
     }
     if (category == QLatin1String("forbidden"))
         return tr("The server refused this backup change.");
@@ -456,6 +498,29 @@ void BackupController::dismissRecoveryKey()
     if (m_recoveryKey.isEmpty())
         return;
     m_recoveryKey.clear();
+    m_recoveryKeyId.clear();
+    Q_EMIT stateChanged();
+}
+
+void BackupController::acknowledgeSavedRecoveryKey()
+{
+    if (!m_client || busy() || m_recoveryKey.isEmpty())
+        return;
+    m_error.clear();
+    m_errorCategory.clear();
+    m_notice.clear();
+    clearAuth();
+    const quint64 opId = m_client->ackRecoveryKey(m_recoveryKeyId);
+    if (opId == 0) {
+        m_errorCategory = QStringLiteral("key_identity_unavailable");
+        m_error = tr("Lightning could not confirm which recovery key you saved, "
+                     "so it was not marked as saved. Sign out and in again, then "
+                     "show the key again.");
+        Q_EMIT stateChanged();
+        return;
+    }
+    m_op = opId;
+    m_lastAction = QStringLiteral("ack_recovery_key");
     Q_EMIT stateChanged();
 }
 

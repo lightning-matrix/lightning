@@ -337,7 +337,7 @@ Rectangle {
                         kind: "primary"
                         size: "sm"
                         text: qsTr("I have saved it")
-                        onClicked: app.backup.dismissRecoveryKey()
+                        onClicked: app.backup.acknowledgeSavedRecoveryKey()
                     }
                 }
             }

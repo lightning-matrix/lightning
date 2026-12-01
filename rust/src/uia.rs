@@ -960,12 +960,27 @@ pub(crate) async fn run_cross_signing_pass(
     if !timelines.lifecycle_current(lifecycle) {
         return;
     }
+    let key_id = if matches!(&drive, Drive::Done(Some(_))) {
+        tokio::time::timeout(
+            crate::RECOVERY_FACTS_TIMEOUT,
+            crate::current_ssss_key_id(&client),
+        )
+        .await
+        .ok()
+        .flatten()
+    } else {
+        None
+    };
+    if !timelines.lifecycle_current(lifecycle) {
+        return;
+    }
     let action = job.action.clone();
     let result = move |ok: bool, key: Option<String>, category: &str| {
         json!({
             "type": "backup_action_result", "op_id": op_id,
             "lifecycle": lifecycle, "action": action, "ok": ok,
             "recovery_key": key.unwrap_or_default(),
+            "key_id": key_id,
             "category": category,
         })
     };
