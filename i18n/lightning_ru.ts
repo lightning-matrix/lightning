@@ -11660,7 +11660,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+5879"/>
+        <location filename="../qml/MessageDelegate.qml" line="+5913"/>
         <source>Image %1 of %2</source>
         <translation>Изображение %1 из %2</translation>
     </message>
@@ -12499,7 +12499,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>LocalizationManager</name>
     <message>
-        <location filename="../src/i18n/LocalizationManager.cpp" line="+230"/>
+        <location filename="../src/i18n/LocalizationManager.cpp" line="+231"/>
         <location line="+1"/>
         <source>System default</source>
         <translation>Системная по умолчанию</translation>
@@ -15210,7 +15210,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-4508"/>
+        <location filename="../qml/MessageDelegate.qml" line="-4538"/>
         <source>Today</source>
         <translation>Сегодня</translation>
     </message>
@@ -15230,7 +15230,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Новые сообщения</translation>
     </message>
     <message>
-        <location line="+279"/>
+        <location line="+282"/>
         <location line="+159"/>
         <source>Avatar for %1</source>
         <translation>Аватар %1</translation>
@@ -15247,26 +15247,26 @@ Signing out and signing in again is the only fix.</source>
         <translation>Отправитель: %1</translation>
     </message>
     <message>
-        <location line="+126"/>
-        <location line="+6104"/>
+        <location line="+64"/>
+        <location line="+6193"/>
         <source>Go to message from %1</source>
         <translation>Перейти к сообщению от %1</translation>
     </message>
     <message>
-        <location line="-6103"/>
+        <location line="-6192"/>
         <source>Go to the original message</source>
         <translation>Перейти к исходному сообщению</translation>
     </message>
     <message>
         <location line="+91"/>
         <location line="+990"/>
-        <location line="+1266"/>
+        <location line="+1355"/>
         <location line="+1544"/>
         <source>Reply</source>
         <translation>Ответить</translation>
     </message>
     <message>
-        <location line="-3785"/>
+        <location line="-3874"/>
         <source>(original message not loaded)</source>
         <translation>(исходное сообщение не загружено)</translation>
     </message>
@@ -15306,8 +15306,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>Ожидание ключей…</translation>
     </message>
     <message>
-        <location line="-1090"/>
-        <location line="+1099"/>
+        <location line="-1031"/>
+        <location line="+1040"/>
         <source>Retry decryption</source>
         <translation>Повторить расшифровку</translation>
     </message>
@@ -15317,17 +15317,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>Настройки безопасности</translation>
     </message>
     <message>
-        <location line="-2083"/>
+        <location line="-2024"/>
         <source>Link</source>
         <translation>Ссылка</translation>
     </message>
     <message>
-        <location line="+1426"/>
+        <location line="+3009"/>
         <source>Open this thread</source>
         <translation>Открыть это обсуждение</translation>
     </message>
     <message>
-        <location line="+727"/>
+        <location line="-915"/>
         <source>Show the link preview again</source>
         <translation>Показать предварительный просмотр ссылки еще раз</translation>
     </message>
@@ -15363,70 +15363,70 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+2701"/>
+        <location line="+2790"/>
         <location line="+1314"/>
         <source>Retry</source>
         <translation>Повторить</translation>
     </message>
     <message>
-        <location line="-3998"/>
-        <location line="+1361"/>
+        <location line="-4087"/>
+        <location line="+1450"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
     <message>
-        <location line="-1356"/>
+        <location line="-1445"/>
         <source>Cancel sending this message</source>
         <translation>Отменить отправку этого сообщения</translation>
     </message>
     <message>
         <location line="+224"/>
-        <location line="+1641"/>
+        <location line="+1730"/>
         <source>Hide image</source>
         <translation>Скрыть изображение</translation>
     </message>
     <message>
-        <location line="-1637"/>
+        <location line="-1726"/>
         <source>Hide</source>
         <translation>Скрыть</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+2826"/>
+        <location line="+2915"/>
         <source>React to message</source>
         <translation>Отреагировать на сообщение</translation>
     </message>
     <message>
-        <location line="-2822"/>
-        <location line="+2823"/>
+        <location line="-2911"/>
+        <location line="+2912"/>
         <source>React</source>
         <translation>Реакция</translation>
     </message>
     <message>
-        <location line="-2800"/>
-        <location line="+2813"/>
+        <location line="-2889"/>
+        <location line="+2902"/>
         <source>Reply to message</source>
         <translation>Ответить на сообщение</translation>
     </message>
     <message>
-        <location line="-2767"/>
+        <location line="-2856"/>
         <source>Edit message</source>
         <translation>Изменить сообщение</translation>
     </message>
     <message>
         <location line="+25"/>
-        <location line="+2755"/>
+        <location line="+2844"/>
         <source>More message actions</source>
         <translation>Другие действия с сообщением</translation>
     </message>
     <message>
-        <location line="-2751"/>
-        <location line="+2752"/>
+        <location line="-2840"/>
+        <location line="+2841"/>
         <source>More</source>
         <translation>Ещё</translation>
     </message>
     <message>
-        <location line="-2617"/>
+        <location line="-2706"/>
         <source>%1 and %2</source>
         <translation>%1 и %2</translation>
     </message>
@@ -15452,7 +15452,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Добавить реакцию</translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+232"/>
         <source>Sent</source>
         <translation>Отправлено</translation>
     </message>
@@ -15487,14 +15487,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>Сообщение · %1 · %2</translation>
     </message>
     <message>
-        <location line="-1095"/>
+        <location line="-1184"/>
         <location line="+4"/>
-        <location line="+1254"/>
+        <location line="+1343"/>
         <source>Reply in thread</source>
         <translation>Ответить в обсуждении</translation>
     </message>
     <message>
-        <location line="-4165"/>
+        <location line="-4195"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15509,7 +15509,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished">Скопировано</translation>
     </message>
     <message>
-        <location line="+1235"/>
+        <location line="+1176"/>
         <source>Original message removed</source>
         <translation>Исходное сообщение удалено.</translation>
     </message>
@@ -15545,12 +15545,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+204"/>
-        <location line="+1641"/>
+        <location line="+1730"/>
         <source>Hidden image limit reached</source>
         <translation>Достигнут предел скрытых изображений</translation>
     </message>
     <message numerus="yes">
-        <location line="-1388"/>
+        <location line="-1477"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 и ещё %n</numerusform>
@@ -15560,18 +15560,23 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+4486"/>
+        <location line="+4575"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4474"/>
-        <location line="+839"/>
+        <location line="-4563"/>
+        <location line="+928"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-221"/>
+        <location line="-849"/>
+        <source>thread (%1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+628"/>
         <source>Reason (optional)</source>
         <translation type="unfinished">Причина (необязательно)</translation>
     </message>
@@ -15903,13 +15908,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>Местоположение ещё не получено.</translation>
     </message>
     <message>
-        <location line="-4540"/>
-        <location line="+1262"/>
+        <location line="-4629"/>
+        <location line="+1351"/>
         <source>Edit</source>
         <translation>Изменить</translation>
     </message>
     <message>
-        <location line="-3959"/>
+        <location line="-3989"/>
         <source>%1 B</source>
         <translation>%1 Б</translation>
     </message>
@@ -15943,22 +15948,22 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="-611"/>
         <location line="+609"/>
-        <location line="+4035"/>
+        <location line="+4065"/>
         <location line="+468"/>
         <location line="+799"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-5911"/>
+        <location line="-5941"/>
         <location line="+53"/>
         <location line="+555"/>
-        <location line="+4928"/>
+        <location line="+4958"/>
         <source>Image</source>
         <translation>Изображение</translation>
     </message>
     <message>
-        <location line="-5534"/>
+        <location line="-5564"/>
         <source>Attachment</source>
         <translation>Вложение</translation>
     </message>
@@ -15991,23 +15996,23 @@ Signing out and signing in again is the only fix.</source>
         <translation>Открыть обсуждение</translation>
     </message>
     <message>
-        <location line="+467"/>
+        <location line="+2051"/>
         <source>Back to the room</source>
         <translation>Вернуться в комнату</translation>
     </message>
     <message>
-        <location line="-1735"/>
-        <location line="+1758"/>
+        <location line="-3319"/>
+        <location line="+3350"/>
         <source>in thread</source>
         <translation>в обсуждении</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+3"/>
         <source>thread</source>
         <translation>обсуждение</translation>
     </message>
     <message>
-        <location line="+280"/>
+        <location line="-1374"/>
         <source>Message deleted</source>
         <translation>Сообщение удалено</translation>
     </message>
@@ -16022,13 +16027,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 • не отправлено: сервер отклонил сообщение</translation>
     </message>
     <message>
-        <location line="-2537"/>
-        <location line="+2544"/>
+        <location line="-2478"/>
+        <location line="+2485"/>
         <source>(edited)</source>
         <translation>(изменено)</translation>
     </message>
     <message>
-        <location line="+1893"/>
+        <location line="+1982"/>
         <source>Add :%1: to my emoji</source>
         <translation>Добавить :%1: в мои смайлики</translation>
     </message>
@@ -16069,8 +16074,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>Пожаловаться на сообщение</translation>
     </message>
     <message>
-        <location line="-2003"/>
-        <location line="+1155"/>
+        <location line="-2092"/>
+        <location line="+1244"/>
         <location line="+862"/>
         <source>Delete</source>
         <translation>Удалить</translation>
@@ -16168,12 +16173,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Цель ответа</translation>
     </message>
     <message>
-        <location line="-2293"/>
+        <location line="-2382"/>
         <source>Show preview</source>
         <translation>Показать предпросмотр</translation>
     </message>
     <message>
-        <location line="+2118"/>
+        <location line="+2207"/>
         <source>Remove edits?</source>
         <translation>Удалить правки?</translation>
     </message>
@@ -16193,14 +16198,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>Это закроет голосование и опубликует результат. Опрос нельзя открыть снова.</translation>
     </message>
     <message>
-        <location line="-1959"/>
-        <location line="+1155"/>
+        <location line="-2048"/>
+        <location line="+1244"/>
         <source>Delete message?</source>
         <translation>Удалить сообщение?</translation>
     </message>
     <message>
-        <location line="-1154"/>
-        <location line="+1155"/>
+        <location line="-1243"/>
+        <location line="+1244"/>
         <source>This removes the message for everyone in the room. It cannot be undone.</source>
         <translation>Сообщение будет удалено для всех в комнате. Это нельзя отменить.</translation>
     </message>
@@ -16287,10 +16292,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>Не удалось загрузить стикер — нажмите, чтобы повторить</translation>
     </message>
     <message>
-        <location line="-6328"/>
+        <location line="-6358"/>
         <location line="+57"/>
         <location line="+558"/>
-        <location line="+4926"/>
+        <location line="+4956"/>
         <location line="+1066"/>
         <location line="+93"/>
         <source>Video</source>
@@ -16303,9 +16308,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>видео</translation>
     </message>
     <message>
-        <location line="-6711"/>
+        <location line="-6741"/>
         <location line="+611"/>
-        <location line="+5029"/>
+        <location line="+5059"/>
         <location line="+1270"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -32151,7 +32156,7 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>SfuCallController</name>
     <message>
-        <location filename="../src/calls/SfuCallController.cpp" line="+660"/>
+        <location filename="../src/calls/SfuCallController.cpp" line="+654"/>
         <location line="+406"/>
         <location line="+188"/>
         <source>Screen sharing isn&apos;t available on this desktop.</source>
@@ -32220,12 +32225,12 @@ Note: importing keys does not verify this session.</source>
         <translation>В разрешении на камеру отказано. Проверьте настройки конфиденциальности камеры рабочего стола и снова включите камеру.</translation>
     </message>
     <message>
-        <location line="+411"/>
+        <location line="+410"/>
         <source>Calling isn&apos;t available on this homeserver.</source>
         <translation>Вызовы недоступны на этом домашнем сервере.</translation>
     </message>
     <message>
-        <location line="-499"/>
+        <location line="-498"/>
         <source>Too many attempts. Try again in a moment.</source>
         <translation>Слишком много попыток. Повторите попытку через минуту.</translation>
     </message>
@@ -32341,13 +32346,13 @@ Note: importing keys does not verify this session.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+456"/>
+        <location line="+455"/>
         <location line="+366"/>
         <source>Couldn&apos;t connect to the call.</source>
         <translation>Не удалось подключиться к звонку.</translation>
     </message>
     <message>
-        <location line="-820"/>
+        <location line="-819"/>
         <source>The calling service is having trouble.</source>
         <translation>У службы вызовов возникли проблемы.</translation>
     </message>
@@ -32470,7 +32475,7 @@ Note: importing keys does not verify this session.</source>
         <translation>Звонок еще не готов.</translation>
     </message>
     <message>
-        <location line="+660"/>
+        <location line="+659"/>
         <source>You can share your screen once the call has reconnected.</source>
         <translation>Демонстрацию экрана можно начать, когда звонок переподключится.</translation>
     </message>
@@ -32480,7 +32485,7 @@ Note: importing keys does not verify this session.</source>
         <translation>Звук звонка остановлен: вывод звука на этом компьютере отключился. Он возобновится, когда вывод снова станет доступен; если нет — выйдите из звонка и присоединитесь снова.</translation>
     </message>
     <message>
-        <location line="+2522"/>
+        <location line="+2239"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>Звук демонстрации экрана отключён: в этом пакете отсутствуют необходимые плагины захвата звука.</translation>
     </message>
@@ -32724,12 +32729,12 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5286"/>
+        <location line="-5002"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>Эта комната зашифрована, и зашифрованные звонки в этой сборке пока недоступны.</translation>
     </message>
     <message>
-        <location line="+217"/>
+        <location line="+216"/>
         <source>Couldn&apos;t announce you in the call.</source>
         <translation>Не удалось объявить вас во время звонка.</translation>
     </message>
@@ -39523,7 +39528,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+871"/>
+        <location filename="../qml/TimelinePane.qml" line="+872"/>
         <source>Seen by 1 person</source>
         <translation>Прочитал 1 человек</translation>
     </message>
