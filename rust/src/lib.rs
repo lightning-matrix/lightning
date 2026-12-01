@@ -19635,10 +19635,12 @@ mod live_e2ee_interop_tests {
 mod event_lookup_outcome_tests {
     use std::ffi::{c_void, CStr, CString};
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use matrix_sdk::ruma::api::client::sync::sync_events::v5;
-    use matrix_sdk::ruma::{room_id, RoomId};
+    use matrix_sdk::ruma::{event_id, mxc_uri, room_id, RoomId};
     use matrix_sdk::test_utils::mocks::{MatrixMockServer, RoomMessagesResponseTemplate};
     use matrix_sdk_base::RequestedRequiredStates;
     use serde_json::Value;
@@ -19787,6 +19789,60 @@ mod event_lookup_outcome_tests {
             let server = MatrixMockServer::new().await;
             let client = server.client_builder().build().await;
             let _ = server.sync_joined_room(&client, room).await;
+            (server, client)
+        });
+        *bridge.client.lock().expect("client slot") = Some(client);
+        server
+    }
+
+    fn attach_mock_joined_with_power_levels(
+        bridge: &super::RustClient,
+        room: &RoomId,
+    ) -> MatrixMockServer {
+        use matrix_sdk::ruma::serde::Raw;
+        let (server, client) = bridge.runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            let user = client.user_id().expect("mock session user").to_string();
+            let mut response = v5::Response::new("power-pos".to_owned());
+            let mut entry = v5::response::Room::default();
+            entry.required_state = vec![
+                Raw::from_json_string(serde_json::json!({
+                    "type": "m.room.create",
+                    "state_key": "",
+                    "event_id": "$power-create",
+                    "sender": user.clone(),
+                    "origin_server_ts": 1_700_000_000_000u64,
+                    "content": { "room_version": "11" },
+                }).to_string()).expect("create state"),
+                Raw::from_json_string(serde_json::json!({
+                    "type": "m.room.power_levels",
+                    "state_key": "",
+                    "event_id": "$power-levels",
+                    "sender": user.clone(),
+                    "origin_server_ts": 1_700_000_000_001u64,
+                    "content": {
+                        "users": { (user.clone()): 100 },
+                        "users_default": 0,
+                        "events": {},
+                        "events_default": 0,
+                        "state_default": 50,
+                        "ban": 50,
+                        "kick": 50,
+                        "redact": 50,
+                        "invite": 0,
+                        "notifications": { "room": 50 },
+                    },
+                }).to_string()).expect("power levels state"),
+            ];
+            response.rooms.insert(room.to_owned(), entry);
+            client
+                .process_sliding_sync_test_helper(
+                    &response,
+                    &RequestedRequiredStates::default(),
+                )
+                .await
+                .expect("sync processed");
             (server, client)
         });
         *bridge.client.lock().expect("client slot") = Some(client);
@@ -20136,6 +20192,680 @@ mod event_lookup_outcome_tests {
             .expect("joined room");
         assert_eq!(room.state(), matrix_sdk::RoomState::Joined);
         unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn room_metadata_starts_refuse_without_a_session_and_queue_nothing() {
+        let (handle, dir) = bridge("ffi-room-metadata-no-session");
+        let bridge = state(handle);
+        let room = CString::new("!room:example.org").unwrap();
+        let name = CString::new("Name").unwrap();
+        let topic = CString::new("Topic").unwrap();
+        let avatar = CString::new("/nonexistent/avatar.png").unwrap();
+        let user = CString::new("@bob:example.org").unwrap();
+        let reason = CString::new("bye").unwrap();
+        unsafe {
+            assert!(take(super::mx_rust_set_room_name(
+                handle, room.as_ptr(), name.as_ptr(), 9101))
+                .contains("no active Matrix session"));
+            assert!(take(super::mx_rust_set_room_topic(
+                handle, room.as_ptr(), topic.as_ptr(), 9102))
+                .contains("no active Matrix session"));
+            assert!(take(super::mx_rust_set_room_avatar(
+                handle, room.as_ptr(), avatar.as_ptr(), 9103))
+                .contains("no active Matrix session"));
+            assert!(take(super::mx_rust_remove_room_avatar(
+                handle, room.as_ptr(), 9104))
+                .contains("no active Matrix session"));
+            assert!(take(super::mx_rust_moderate_user(
+                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 0, 9105))
+                .contains("no active Matrix session"));
+            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
+            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
+            assert_eq!(bridge.completions.reserved(), 0);
+            assert_eq!(delivery_reserved(bridge), 0);
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_metadata_invalid_local_arguments_refuse_before_admission() {
+        let (handle, dir) = bridge("ffi-room-metadata-invalid");
+        let bridge = state(handle);
+        let _server = attach_mock_joined(bridge, room_id!("!metadata-invalid:localhost"));
+        let room = CString::new("!metadata-invalid:localhost").unwrap();
+        let blank = CString::new("   ").unwrap();
+        let missing = CString::new("/nonexistent/avatar.png").unwrap();
+        let user = CString::new("not-a-user").unwrap();
+        let reason = CString::new("bye").unwrap();
+        unsafe {
+            assert_eq!(
+                take(super::mx_rust_set_room_name(
+                    handle, room.as_ptr(), blank.as_ptr(), 9201)),
+                "error: room name must not be empty",
+            );
+            assert_eq!(
+                take(super::mx_rust_set_room_avatar(
+                    handle, room.as_ptr(), missing.as_ptr(), 9202)),
+                "error: avatar file is not readable",
+            );
+            assert_eq!(
+                take(super::mx_rust_moderate_user(
+                    handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 0, 9203)),
+                "error: invalid user id",
+            );
+            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
+            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
+            assert_eq!(bridge.completions.reserved(), 0);
+            assert_eq!(delivery_reserved(bridge), 0);
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_metadata_name_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-name-ok");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!name-ok:localhost"));
+        bridge.runtime.block_on(async {
+            server
+                .mock_room_send_state()
+                .ok(event_id!("$name-ok"))
+                .expect(1)
+                .mount()
+                .await;
+        });
+        let room = CString::new("!name-ok:localhost").unwrap();
+        let name = CString::new("Quarterly planning").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_set_room_name(
+                handle, room.as_ptr(), name.as_ptr(), 9301));
+            assert!(err.is_empty(), "name refused: {err}");
+            let (command, found) = wait_any(handle, "room name", |value| {
+                value["type"] == "room_edit_result" && value["op_id"] == 9301
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["room_id"], "!name-ok:localhost");
+            assert_eq!(found["field"], "name");
+            assert_eq!(found["ok"], true);
+            assert_eq!(found["category"], "");
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 9301, lifecycle);
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_metadata_topic_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-topic-ok");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!topic-ok:localhost"));
+        bridge.runtime.block_on(async {
+            server
+                .mock_room_send_state()
+                .ok(event_id!("$topic-ok"))
+                .expect(1)
+                .mount()
+                .await;
+        });
+        let room = CString::new("!topic-ok:localhost").unwrap();
+        let topic = CString::new("Agenda").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_set_room_topic(
+                handle, room.as_ptr(), topic.as_ptr(), 9401));
+            assert!(err.is_empty(), "topic refused: {err}");
+            let (command, found) = wait_any(handle, "room topic", |value| {
+                value["type"] == "room_edit_result" && value["op_id"] == 9401
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["field"], "topic");
+            assert_eq!(found["ok"], true);
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 9401, lifecycle);
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_metadata_avatar_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-avatar-ok");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!avatar-ok:localhost"));
+        bridge.runtime.block_on(async {
+            server
+                .mock_authenticated_media_config()
+                .ok_default()
+                .expect(1)
+                .mount()
+                .await;
+            server
+                .mock_upload()
+                .ok(mxc_uri!("mxc://localhost/room-avatar"))
+                .expect(1)
+                .mount()
+                .await;
+            server
+                .mock_room_send_state()
+                .ok(event_id!("$avatar-ok"))
+                .expect(1)
+                .mount()
+                .await;
+        });
+        let avatar = dir.join("avatar.png");
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        png.extend_from_slice(&[0; 8]);
+        std::fs::write(&avatar, png).expect("avatar fixture");
+        let path = CString::new(avatar.to_string_lossy().as_ref()).unwrap();
+        let room = CString::new("!avatar-ok:localhost").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_set_room_avatar(
+                handle, room.as_ptr(), path.as_ptr(), 9501));
+            assert!(err.is_empty(), "avatar refused: {err}");
+            let (command, found) = wait_any(handle, "room avatar", |value| {
+                value["type"] == "room_edit_result" && value["op_id"] == 9501
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["field"], "avatar");
+            assert_eq!(found["ok"], true);
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 9501, lifecycle);
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_metadata_avatar_removal_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-avatar-remove");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!avatar-remove:localhost"));
+        bridge.runtime.block_on(async {
+            server
+                .mock_room_send_state()
+                .ok(event_id!("$avatar-remove"))
+                .expect(1)
+                .mount()
+                .await;
+        });
+        let room = CString::new("!avatar-remove:localhost").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_remove_room_avatar(handle, room.as_ptr(), 9601));
+            assert!(err.is_empty(), "avatar removal refused: {err}");
+            let (command, found) = wait_any(handle, "avatar removal", |value| {
+                value["type"] == "room_edit_result" && value["op_id"] == 9601
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["field"], "avatar");
+            assert_eq!(found["ok"], true);
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 9601, lifecycle);
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_metadata_name_backend_failure_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-name-failed");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let _server = attach_mock_joined(bridge, room_id!("!name-failed:localhost"));
+        let room = CString::new("!name-failed:localhost").unwrap();
+        let name = CString::new("Refused").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_set_room_name(
+                handle, room.as_ptr(), name.as_ptr(), 9701));
+            assert!(err.is_empty(), "name refused before the backend: {err}");
+            let (command, found) = wait_any(handle, "room name failure", |value| {
+                value["type"] == "room_edit_result" && value["op_id"] == 9701
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["field"], "name");
+            assert_eq!(found["ok"], false);
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 9701, lifecycle);
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_metadata_kick_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-kick-ok");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!kick-ok:localhost"));
+        bridge.runtime.block_on(async {
+            server.mock_kick_user().ok().expect(1).mount().await;
+        });
+        let room = CString::new("!kick-ok:localhost").unwrap();
+        let user = CString::new("@bob:localhost").unwrap();
+        let reason = CString::new("spam").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_moderate_user(
+                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 0, 9801));
+            assert!(err.is_empty(), "kick refused: {err}");
+            let (command, found) = wait_any(handle, "kick", |value| {
+                value["type"] == "room_moderation_result" && value["op_id"] == 9801
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["room_id"], "!kick-ok:localhost");
+            assert_eq!(found["user_id"], "@bob:localhost");
+            assert_eq!(found["op"], "kick");
+            assert_eq!(found["ok"], true);
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 9801, lifecycle);
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_metadata_kick_backend_failure_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-kick-failed");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let _server = attach_mock_joined(bridge, room_id!("!kick-failed:localhost"));
+        let room = CString::new("!kick-failed:localhost").unwrap();
+        let user = CString::new("@bob:localhost").unwrap();
+        let reason = CString::new("").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_moderate_user(
+                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 0, 9901));
+            assert!(err.is_empty(), "kick refused before the backend: {err}");
+            let (command, found) = wait_any(handle, "kick failure", |value| {
+                value["type"] == "room_moderation_result" && value["op_id"] == 9901
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["op"], "kick");
+            assert_eq!(found["ok"], false);
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 9901, lifecycle);
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_metadata_late_result_is_dropped_after_lifecycle_retirement() {
+        let (handle, dir) = bridge("ffi-room-metadata-late");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!late-name:localhost"));
+        bridge.runtime.block_on(async {
+            server
+                .mock_room_send_state()
+                .ok(event_id!("$late-name"))
+                .expect(1)
+                .mount()
+                .await;
+        });
+        let entered = Arc::new(AtomicUsize::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        for _ in 0..2 {
+            let entered = Arc::clone(&entered);
+            let stop = Arc::clone(&stop);
+            bridge.runtime.spawn(async move {
+                entered.fetch_add(1, Ordering::SeqCst);
+                while !stop.load(Ordering::SeqCst) {
+                    std::thread::yield_now();
+                }
+            });
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while entered.load(Ordering::SeqCst) < 2 {
+            assert!(Instant::now() < deadline, "the runtime workers did not start");
+            std::thread::yield_now();
+        }
+        let room = CString::new("!late-name:localhost").unwrap();
+        let name = CString::new("Late").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_set_room_name(
+                handle, room.as_ptr(), name.as_ptr(), 10001));
+            assert!(err.is_empty(), "name refused: {err}");
+            assert_eq!(delivery_reserved(bridge), 1, "the start was not admitted");
+            assert_eq!(bridge.completions.reserved(), 1);
+            bridge.timelines.advance_lifecycle();
+            stop.store(true, Ordering::SeqCst);
+            wait_settled(bridge, 10001, lifecycle);
+            assert!(drain(handle, true).iter().all(|value| {
+                !(value["type"] == "room_edit_result" && value["op_id"] == 10001)
+            }));
+            assert!(drain(handle, false).iter().all(|value| {
+                !(value["type"] == "room_edit_result" && value["op_id"] == 10001)
+            }));
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn power_level_starts_refuse_without_a_session_and_queue_nothing() {
+        let (handle, dir) = bridge("ffi-power-no-session");
+        let room = CString::new("!room:example.org").unwrap();
+        let user = CString::new("@bob:example.org").unwrap();
+        let key = CString::new("events_default").unwrap();
+        unsafe {
+            assert!(take(super::mx_rust_set_member_power_level(
+                handle, room.as_ptr(), user.as_ptr(), 50, 11001))
+                .contains("no active Matrix session"));
+            assert!(take(super::mx_rust_set_room_power_level_key(
+                handle, room.as_ptr(), key.as_ptr(), 50, 11002))
+                .contains("no active Matrix session"));
+            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
+            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
+            let bridge = state(handle);
+            assert_eq!(bridge.completions.reserved(), 0);
+            assert_eq!(delivery_reserved(bridge), 0);
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn power_level_invalid_arguments_refuse_before_admission() {
+        let (handle, dir) = bridge("ffi-power-invalid");
+        let bridge = state(handle);
+        let server = attach_mock_joined_with_power_levels(
+            bridge, room_id!("!power-invalid:localhost"));
+        let room = CString::new("!power-invalid:localhost").unwrap();
+        let bad_user = CString::new("not-a-user").unwrap();
+        let user = CString::new("@bob:localhost").unwrap();
+        let key = CString::new("not.a.key").unwrap();
+        let reason = CString::new("").unwrap();
+        unsafe {
+            assert_eq!(
+                take(super::mx_rust_set_member_power_level(
+                    handle, room.as_ptr(), bad_user.as_ptr(), 50, 11101)),
+                "error: invalid user id",
+            );
+            assert_eq!(
+                take(super::mx_rust_set_member_power_level(
+                    handle, room.as_ptr(), user.as_ptr(), i64::MAX, 11102)),
+                "error: power level out of range",
+            );
+            assert_eq!(
+                take(super::mx_rust_set_room_power_level_key(
+                    handle, room.as_ptr(), key.as_ptr(), 50, 11103)),
+                "error: unsupported power level key",
+            );
+            assert_eq!(
+                take(super::mx_rust_moderate_user(
+                    handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 3, 11104)),
+                "error: invalid moderation op",
+            );
+            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
+            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
+            assert_eq!(bridge.completions.reserved(), 0);
+            assert_eq!(delivery_reserved(bridge), 0);
+            let mutations = bridge
+                .runtime
+                .block_on(server.server().received_requests())
+                .expect("received requests")
+                .into_iter()
+                .filter(|request| request.method.to_string() == "PUT")
+                .count();
+            assert_eq!(mutations, 0, "a refused start mutated the room");
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn member_power_level_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-member-power-ok");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined_with_power_levels(
+            bridge, room_id!("!member-power:localhost"));
+        bridge.runtime.block_on(async {
+            server
+                .mock_room_send_state()
+                .ok(event_id!("$member-power"))
+                .expect(1)
+                .mount()
+                .await;
+        });
+        let room = CString::new("!member-power:localhost").unwrap();
+        let user = CString::new("@bob:localhost").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_set_member_power_level(
+                handle, room.as_ptr(), user.as_ptr(), 50, 11201));
+            assert!(err.is_empty(), "member power level refused: {err}");
+            let (command, found) = wait_any(handle, "member power level", |value| {
+                value["type"] == "room_power_level_result" && value["op_id"] == 11201
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["room_id"], "!member-power:localhost");
+            assert_eq!(found["user_id"], "@bob:localhost");
+            assert_eq!(found["level"], 50);
+            assert_eq!(found["ok"], true);
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 11201, lifecycle);
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn member_power_level_backend_failure_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-member-power-failed");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined_with_power_levels(
+            bridge, room_id!("!member-power-failed:localhost"));
+        bridge.runtime.block_on(async {
+            server.mock_room_send_state().error500().expect(1).mount().await;
+        });
+        let room = CString::new("!member-power-failed:localhost").unwrap();
+        let user = CString::new("@bob:localhost").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_set_member_power_level(
+                handle, room.as_ptr(), user.as_ptr(), 50, 11251));
+            assert!(err.is_empty(), "member power level refused early: {err}");
+            let (command, found) = wait_any(handle, "member power level failure", |value| {
+                value["type"] == "room_power_level_result" && value["op_id"] == 11251
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["user_id"], "@bob:localhost");
+            assert_eq!(found["ok"], false);
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 11251, lifecycle);
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_power_level_key_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-power-ok");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined_with_power_levels(
+            bridge, room_id!("!room-power:localhost"));
+        bridge.runtime.block_on(async {
+            server
+                .mock_room_send_state()
+                .ok(event_id!("$room-power"))
+                .expect(1)
+                .mount()
+                .await;
+        });
+        let room = CString::new("!room-power:localhost").unwrap();
+        let key = CString::new("events_default").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_set_room_power_level_key(
+                handle, room.as_ptr(), key.as_ptr(), 50, 11301));
+            assert!(err.is_empty(), "room power level refused: {err}");
+            let (command, found) = wait_any(handle, "room power level", |value| {
+                value["type"] == "room_power_matrix_result" && value["op_id"] == 11301
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["room_id"], "!room-power:localhost");
+            assert_eq!(found["key"], "events_default");
+            assert_eq!(found["level"], 50);
+            assert_eq!(found["ok"], true);
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 11301, lifecycle);
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_power_level_key_backend_failure_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-power-failed");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined_with_power_levels(
+            bridge, room_id!("!room-power-failed:localhost"));
+        bridge.runtime.block_on(async {
+            server.mock_room_send_state().error500().expect(1).mount().await;
+        });
+        let room = CString::new("!room-power-failed:localhost").unwrap();
+        let key = CString::new("events_default").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_set_room_power_level_key(
+                handle, room.as_ptr(), key.as_ptr(), 50, 11351));
+            assert!(err.is_empty(), "room power level refused early: {err}");
+            let (command, found) = wait_any(handle, "room power level failure", |value| {
+                value["type"] == "room_power_matrix_result" && value["op_id"] == 11351
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["key"], "events_default");
+            assert_eq!(found["ok"], false);
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 11351, lifecycle);
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn power_level_late_result_is_dropped_after_lifecycle_retirement() {
+        let (handle, dir) = bridge("ffi-power-late");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined_with_power_levels(
+            bridge, room_id!("!power-late:localhost"));
+        bridge.runtime.block_on(async {
+            server
+                .mock_room_send_state()
+                .ok(event_id!("$power-late"))
+                .expect(1)
+                .mount()
+                .await;
+        });
+        let entered = Arc::new(AtomicUsize::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        for _ in 0..2 {
+            let entered = Arc::clone(&entered);
+            let stop = Arc::clone(&stop);
+            bridge.runtime.spawn(async move {
+                entered.fetch_add(1, Ordering::SeqCst);
+                while !stop.load(Ordering::SeqCst) {
+                    std::thread::yield_now();
+                }
+            });
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while entered.load(Ordering::SeqCst) < 2 {
+            assert!(Instant::now() < deadline, "the runtime workers did not start");
+            std::thread::yield_now();
+        }
+        let room = CString::new("!power-late:localhost").unwrap();
+        let user = CString::new("@bob:localhost").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_set_member_power_level(
+                handle, room.as_ptr(), user.as_ptr(), 50, 11401));
+            assert!(err.is_empty(), "member power level refused: {err}");
+            assert_eq!(delivery_reserved(bridge), 1, "the start was not admitted");
+            assert_eq!(bridge.completions.reserved(), 1);
+            bridge.timelines.advance_lifecycle();
+            stop.store(true, Ordering::SeqCst);
+            wait_settled(bridge, 11401, lifecycle);
+            assert!(drain(handle, true).iter().all(|value| {
+                !(value["type"] == "room_power_level_result" && value["op_id"] == 11401)
+            }));
+            assert!(drain(handle, false).iter().all(|value| {
+                !(value["type"] == "room_power_level_result" && value["op_id"] == 11401)
+            }));
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_moderation_ban_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-ban-ok");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!ban-ok:localhost"));
+        bridge.runtime.block_on(async {
+            server.mock_ban_user().ok().expect(1).mount().await;
+        });
+        let room = CString::new("!ban-ok:localhost").unwrap();
+        let user = CString::new("@bob:localhost").unwrap();
+        let reason = CString::new("spam").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_moderate_user(
+                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 1, 11501));
+            assert!(err.is_empty(), "ban refused: {err}");
+            let (command, found) = wait_any(handle, "ban", |value| {
+                value["type"] == "room_moderation_result" && value["op_id"] == 11501
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["op"], "ban");
+            assert_eq!(found["ok"], true);
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 11501, lifecycle);
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn room_moderation_unban_failure_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-unban-failed");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!unban-failed:localhost"));
+        let room = CString::new("!unban-failed:localhost").unwrap();
+        let user = CString::new("@bob:localhost").unwrap();
+        let reason = CString::new("").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_moderate_user(
+                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 2, 11601));
+            assert!(err.is_empty(), "unban refused early: {err}");
+            let (command, found) = wait_any(handle, "unban failure", |value| {
+                value["type"] == "room_moderation_result" && value["op_id"] == 11601
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["op"], "unban");
+            assert_eq!(found["ok"], false);
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            wait_settled(bridge, 11601, lifecycle);
+            let attempts = bridge
+                .runtime
+                .block_on(server.server().received_requests())
+                .expect("received requests")
+                .into_iter()
+                .filter(|request| request.url.path().ends_with("/unban"))
+                .count();
+            assert_eq!(attempts, 1, "the unban was retried or not attempted");
+            finish(handle, dir);
+        }
     }
 }
 #[cfg(test)]
