@@ -5272,6 +5272,89 @@ Item {
                  qPrintable(trustBadge->property("tooltip").toString()));
     }
 
+    void theSdkTrustRefusalReachesOnlyTheAffectedTile()
+    {
+        AppController controller(AppController::MockBackend);
+        QSignalSpy loginSpy(controller.auth(), &AuthManager::loginSucceeded);
+        controller.auth()->login(QStringLiteral("https://mock.local"),
+                                 QStringLiteral("alice"),
+                                 QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+
+        SfuCallController *call = controller.groupCall();
+        QVERIFY(call);
+        call->setMembershipForTest(QStringLiteral("!trust:example.org"),
+                                   QString());
+        QVariantMap alice;
+        alice.insert(QStringLiteral("identity"),
+                     QStringLiteral("@alice:example.org:ALICEDEV"));
+        alice.insert(QStringLiteral("sid"), QStringLiteral("PA_ALICE"));
+        alice.insert(QStringLiteral("tracks"), QVariantList{});
+        QVariantMap bob;
+        bob.insert(QStringLiteral("identity"),
+                   QStringLiteral("@bob:example.org:BOBDEV"));
+        bob.insert(QStringLiteral("sid"), QStringLiteral("PA_BOB"));
+        bob.insert(QStringLiteral("tracks"), QVariantList{});
+        call->ingestParticipantsForTest({alice, bob});
+        call->setCallStateForTest(SfuCallController::State::Connected);
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "setMediaBlockGenerationForTest", Qt::DirectConnection,
+            Q_ARG(quint64, 7)));
+
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        Q_EMIT mock->rtcMediaKeyTrustRefused(
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQuickWindow window;
+        window.resize(500, 260);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 500
+    height: 260
+    Repeater {
+        model: app.groupCall.participantModel
+        CallParticipantTile {
+            width: 160; height: 100
+            identity: model.identity
+            displayName: model.displayName
+            mediaBlockReason: model.mediaBlockReason
+            objectName: "tile_" + model.identity
+        }
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/calltrustrefusaltest.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY2(outer != nullptr, "the fixture must instantiate");
+        outer->setParentItem(window.contentItem());
+        window.show();
+        settle();
+
+        auto *aliceTile = outer->findChild<QQuickItem *>(
+            QStringLiteral("tile_@alice:example.org:ALICEDEV"));
+        auto *bobTile = outer->findChild<QQuickItem *>(
+            QStringLiteral("tile_@bob:example.org:BOBDEV"));
+        QVERIFY(aliceTile && bobTile);
+        auto *aliceBadge = aliceTile->findChild<QQuickItem *>(
+            QStringLiteral("callTileMediaBlocked"));
+        QVERIFY2(aliceBadge != nullptr,
+                 "the affected participant's tile has no media warning");
+        QVERIFY2(aliceBadge->property("tooltip").toString().contains(
+                     QStringLiteral("isn't trusted")),
+                 qPrintable(aliceBadge->property("tooltip").toString()));
+        QVERIFY2(bobTile->findChild<QQuickItem *>(
+                     QStringLiteral("callTileMediaBlocked")) == nullptr,
+                 "a peer whose key was not refused showed a warning");
+    }
+
     void aLateBackupCodecClearsTheNoticeAtTheSameParticipantCount()
     {
 #ifndef HAVE_LIGHTNING_WEBRTC
