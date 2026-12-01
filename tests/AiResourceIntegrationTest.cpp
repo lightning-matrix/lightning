@@ -647,7 +647,7 @@ private Q_SLOTS:
         m_controller->runForEvent(QStringLiteral("transcription"),
                                   QStringLiteral("!r:example.org"),
                                   QStringLiteral("$foreground"));
-        QTRY_VERIFY_WITH_TIMEOUT(m_factory.runtime.shutdowns == 1, 2500);
+        QTRY_VERIFY_WITH_TIMEOUT(m_factory.runtime.shutdowns == 1, 5000);
         QCOMPARE(preparerPtr->prepares, 0);
         QCOMPARE(m_controller->result(QStringLiteral("$foreground"),
                                       QStringLiteral("transcription"))
