@@ -813,6 +813,7 @@ private Q_SLOTS:
         QTRY_COMPARE(captions->state(), QStringLiteral("unavailable"));
         QVERIFY(!engine->captionTapEnabled());
         QVERIFY(!captions->wantsAudio());
+        captions->setEnabledForCall(false);
 
         // Removing the model mid-call has the same effect with its own state.
         ai->setCapabilityEnabled(QStringLiteral("transcription"), true);
