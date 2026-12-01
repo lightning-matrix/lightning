@@ -97,6 +97,65 @@ QByteArray rotatedJpeg()
     return plain.left(2) + app1 + payload + plain.mid(2);
 }
 
+quint32 oggCrc(const QByteArray &page)
+{
+    quint32 crc = 0;
+    for (const char c : page) {
+        crc ^= quint32(static_cast<unsigned char>(c)) << 24;
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc & 0x80000000u) ? (crc << 1) ^ 0x04C11DB7u : crc << 1;
+    }
+    return crc;
+}
+
+QByteArray oggPage(quint8 flags, quint64 granule, quint32 serial,
+                   quint32 sequence, const QByteArray &packet)
+{
+    QByteArray page("OggS", 4);
+    page.append(char(0));
+    page.append(char(flags));
+    for (int i = 0; i < 8; ++i)
+        page.append(char((granule >> (8 * i)) & 0xFF));
+    for (int i = 0; i < 4; ++i)
+        page.append(char((serial >> (8 * i)) & 0xFF));
+    for (int i = 0; i < 4; ++i)
+        page.append(char((sequence >> (8 * i)) & 0xFF));
+    page.append(QByteArray(4, '\0'));
+    page.append(char(1));
+    page.append(char(packet.size()));
+    page += packet;
+    const quint32 crc = oggCrc(page);
+    for (int i = 0; i < 4; ++i)
+        page[22 + i] = char((crc >> (8 * i)) & 0xFF);
+    return page;
+}
+
+// A structurally valid Ogg/Opus recording the recorder can hand to the
+// composer; a bare "OggS" prefix is no longer enough.
+QByteArray validOggOpus()
+{
+    QByteArray head("OpusHead", 8);
+    head.append(char(1));
+    head.append(char(1));
+    const quint16 preSkip = 312;
+    head.append(char(preSkip & 0xFF));
+    head.append(char(preSkip >> 8));
+    const quint32 rate = 16000;
+    for (int i = 0; i < 4; ++i)
+        head.append(char((rate >> (8 * i)) & 0xFF));
+    head.append(char(0));
+    head.append(char(0));
+    head.append(char(0));
+    QByteArray tags("OpusTags", 8);
+    tags.append(QByteArray(8, '\0'));
+    const QByteArray audio = QByteArray::fromHex("f8fffe");
+    QByteArray out;
+    out += oggPage(0x02, 0, 1234, 0, head);
+    out += oggPage(0x00, 0, 1234, 1, tags);
+    out += oggPage(0x04, 960, 1234, 2, audio);
+    return out;
+}
+
 void settleEvents()
 {
     QCoreApplication::processEvents();
@@ -2552,7 +2611,7 @@ private slots:
         const QString clip = clipDir.filePath(QStringLiteral("cap.ogg"));
         QFile file(clip);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write("OggS-captured");
+        file.write(validOggOpus());
         file.close();
 
         rec->setStartNowForTest([] { return true; });
