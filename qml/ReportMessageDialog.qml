@@ -8,6 +8,8 @@ import MatrixClient
 // typed reason are sent; no surrounding or decrypted context.
 Dialog {
     id: root
+    property bool lockPreserveDraft: false
+    property bool lockHidden: false
     objectName: "reportMessageDialog"
     modal: true
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
@@ -21,6 +23,7 @@ Dialog {
     readonly property bool promptActive: app.moderation.reportPromptActive
     onPromptActiveChanged: {
         if (promptActive) {
+            lockHidden = false
             reasonField.text = ""
             open()
             Qt.callLater(function() { reasonField.forceActiveFocus() })
@@ -29,6 +32,8 @@ Dialog {
         }
     }
     onClosed: {
+        if (lockHidden)
+            return
         reasonField.text = ""
         if (app.moderation.reportPromptActive)
             app.moderation.cancelReport()

@@ -61,6 +61,7 @@ Rectangle {
             roomLinkClipboard.text = link
             roomLinkClipboard.selectAll()
             roomLinkClipboard.copy()
+            if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
             roomLinkClipboard.text = ""
         }
     }

@@ -1,6 +1,7 @@
 #include "media/ImageMetadata.h"
 #include "matrix/RoomUnreadRule.h"
 #include "app/SettingsManager.h"
+#include "WorkspaceSet.h"
 
 #include "i18n/TimeLocale.h"
 
@@ -85,6 +86,14 @@ constexpr auto kWindowGeometry    = "shell/windowGeometry";
 constexpr auto kWindowMaximized   = "shell/windowMaximized";
 constexpr auto kStartInTray       = "shell/startInTray";
 constexpr auto kVerifyWarningDismissed = "security/verifyWarningDismissed";
+// Device-global local lock material. Deliberately NOT in the portable
+// settings schema: exporting it would move one machine's lock to another.
+constexpr auto kAppLockVerifier     = "security/appLockVerifier";
+constexpr auto kAppLockFailures     = "security/appLockFailures";
+constexpr auto kAppLockRetryAfter   = "security/appLockRetryAfterMs";
+constexpr auto kAppLockTimeout      = "security/appLockTimeoutMinutes";
+constexpr auto kAppLockWhenHidden   = "security/appLockWhenHidden";
+constexpr auto kAppLockClearClipboard = "security/appLockClearClipboard";
 constexpr auto kMediaVolume         = "media/volume";
 constexpr auto kMediaPlaybackRate   = "media/playbackRate";
 constexpr auto kVoiceMiniPlayerCorner = "media/miniPlayerCorner";
@@ -182,6 +191,7 @@ constexpr auto kAccountSyncToken    = "syncToken";
 constexpr auto kAccountStoreSlug    = "storeSlug";
 constexpr auto kAccountIndexAllOffer = "indexAllOffer";
 constexpr auto kAccountLastRoom = "lastRoom";
+constexpr auto kAccountWorkspaces = "workspaces";
 constexpr auto kAccountKeepRunning  = "keepRunning";
 constexpr auto kAccountLastLiveAt   = "lastLiveAt";
 constexpr auto kAccountNetworkRoute = "networkRoute";
@@ -663,6 +673,31 @@ void SettingsManager::setLastOpenedRoom(const QString &userId,
     else
         m_store->setValue(key, roomId);
     m_store->sync();
+}
+
+QByteArray SettingsManager::workspacesJson(const QString &userId) const
+{
+    const QString slug = slugForSavedAccount(userId);
+    if (slug.isEmpty())
+        return {};
+    return m_store->value(accountKey(slug, kAccountWorkspaces)).toByteArray();
+}
+
+bool SettingsManager::setWorkspacesJson(const QString &userId,
+                                        const QByteArray &json)
+{
+    const QString slug = slugForSavedAccount(userId);
+    if (slug.isEmpty() || json.size() > lightning::WorkspaceSet::kMaxJsonBytes)
+        return false;
+    const QString key = accountKey(slug, kAccountWorkspaces);
+    if (m_store->value(key).toByteArray() == json)
+        return true;
+    if (json.isEmpty())
+        m_store->remove(key);
+    else
+        m_store->setValue(key, json);
+    m_store->sync();
+    return true;
 }
 
 QVariantMap SettingsManager::accountRecord(const QString &userId) const
@@ -4163,6 +4198,66 @@ void SettingsManager::setVerificationWarningDismissed(bool v)
         return;
     m_store->setValue(accountKey(slug, kVerifyWarningDismissed), v);
     Q_EMIT verificationWarningDismissedChanged();
+}
+
+QString SettingsManager::appLockVerifier() const
+{
+    return m_store->value(kAppLockVerifier).toString();
+}
+
+void SettingsManager::setAppLockVerifier(const QString &verifier)
+{
+    m_store->setValue(kAppLockVerifier, verifier);
+}
+
+int SettingsManager::appLockFailures() const
+{
+    return qMax(0, m_store->value(kAppLockFailures, 0).toInt());
+}
+
+void SettingsManager::setAppLockFailures(int failures)
+{
+    m_store->setValue(kAppLockFailures, qMax(0, failures));
+}
+
+qint64 SettingsManager::appLockRetryAfterMs() const
+{
+    return qMax<qint64>(0, m_store->value(kAppLockRetryAfter, 0).toLongLong());
+}
+
+void SettingsManager::setAppLockRetryAfterMs(qint64 epochMs)
+{
+    m_store->setValue(kAppLockRetryAfter, qMax<qint64>(0, epochMs));
+}
+
+int SettingsManager::appLockTimeoutMinutes() const
+{
+    return m_store->value(kAppLockTimeout, 5).toInt();
+}
+
+void SettingsManager::setAppLockTimeoutMinutes(int minutes)
+{
+    m_store->setValue(kAppLockTimeout, minutes);
+}
+
+bool SettingsManager::appLockWhenHidden() const
+{
+    return m_store->value(kAppLockWhenHidden, true).toBool();
+}
+
+void SettingsManager::setAppLockWhenHidden(bool on)
+{
+    m_store->setValue(kAppLockWhenHidden, on);
+}
+
+bool SettingsManager::appLockClearClipboard() const
+{
+    return m_store->value(kAppLockClearClipboard, true).toBool();
+}
+
+void SettingsManager::setAppLockClearClipboard(bool on)
+{
+    m_store->setValue(kAppLockClearClipboard, on);
 }
 
 QStringList SettingsManager::dismissedSpaceBanners() const

@@ -389,6 +389,12 @@ public:
     bool supportsThreadTimelines() const override { return true; }
     void openThread(const QString &roomId, const QString &rootEventId) override;
     void closeThread() override;
+    int maxRoomViews() const override { return 4; }
+    bool openRoomView(const QString &roomId) override;
+    void closeRoomView(const QString &roomId) override;
+    bool openThreadView(const QString &roomId, const QString &rootEventId) override;
+    void closeThreadView(const QString &roomId, const QString &rootEventId) override;
+    QStringList openRoomViews() const override;
     void sendThreadReply(const QString &roomId,
                          const QString &threadRootEventId,
                          const QString &body) override;
@@ -1272,10 +1278,10 @@ private:
         quint64 lastFilterOffered = 0;
         quint64 lastFilterDropped = 0;
     };
-    matrix::rust_timeline::TimelineGenerationTracker m_timelineTracker;
+    QHash<QString, matrix::rust_timeline::TimelineGenerationTracker> m_timelineTrackers;
     quint64 m_staleDiffGeneration = 0;
     int m_staleDiffCount = 0;
-    matrix::rust_timeline::TimelineGenerationTracker m_threadTracker;
+    QHash<QString, matrix::rust_timeline::TimelineGenerationTracker> m_threadTrackers;
     matrix::rust_timeline::TimelineGenerationTracker m_contextTracker;
     matrix::RecoveryReopenBudget m_recoveryReopens;
     QHash<QString, PaginationState> m_pagination;

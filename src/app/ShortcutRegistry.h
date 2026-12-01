@@ -99,6 +99,7 @@ public:
     bool anyCustomised() const;
 
     Q_INVOKABLE QString sequenceFor(const QString &actionId) const;
+    QString actionForSequence(const QString &sequence) const;
     Q_INVOKABLE QString defaultSequenceFor(const QString &actionId) const;
     Q_INVOKABLE QString descriptionFor(const QString &actionId) const;
 

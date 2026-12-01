@@ -2795,7 +2795,11 @@ Rectangle {
                                 AppMenuItem {
                                     text: qsTr("Copy")
                                     enabled: panel.activeThreadEditor().selectedText.length > 0
-                                    onTriggered: panel.activeThreadEditor().copy()
+                                    onTriggered: {
+                                        panel.activeThreadEditor().copy()
+                                        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                                            app.noteClipboardCopy()
+                                    }
                                 }
                                 AppMenuItem {
                                     objectName: "threadComposerPasteItem"

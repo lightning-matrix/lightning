@@ -2335,7 +2335,7 @@ async fn run_backup_download_pass(
     client: &Client,
     timelines: &Arc<timeline::TimelineRegistry>,
 ) {
-    if let Some(room_id) = timelines.active_room_id() {
+    for room_id in timelines.open_room_ids() {
         timelines
             .download_backup_keys_for_room(client, &room_id)
             .await;
@@ -3537,7 +3537,7 @@ pub unsafe extern "C" fn mx_rust_recover_from_backup(
                     let backup_usable = encryption.backups().are_enabled().await;
                     let identity_held = own_session_cross_signed(&client).await;
                     if backup_usable {
-                        if let Some(room_id) = timelines.active_room_id() {
+                        for room_id in timelines.open_room_ids() {
                             timelines.clear_backup_attempt(&room_id);
                             timelines
                                 .download_backup_keys_for_room(
@@ -5355,6 +5355,97 @@ pub unsafe extern "C" fn mx_rust_timeline_close(ptr: *mut c_void) -> *mut c_char
             guard.close_active();
         }
         apply_room_subscription(bridge);
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_timeline_view_open(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        if room_id.trim().is_empty() {
+            return Err("empty room id".to_owned());
+        }
+        let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
+            return Err("Rust SDK session is not logged in.".to_owned());
+        };
+        if let Ok(parsed) = OwnedRoomId::try_from(room_id.as_str()) {
+            if let Ok(mut guard) = bridge.active_room_subscription.lock() {
+                guard.open(parsed);
+            }
+            apply_room_subscription(bridge);
+        }
+        bridge
+            .timelines
+            .open_room_view(&bridge.runtime, client, room_id)?;
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_timeline_view_close(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        if room_id.trim().is_empty() {
+            return Err("empty room id".to_owned());
+        }
+        let client = bridge.client.lock().ok().and_then(|g| g.clone());
+        bridge.timelines.close_room_view(client.as_ref(), &room_id);
+        if let Ok(parsed) = OwnedRoomId::try_from(room_id.as_str()) {
+            if let Ok(mut guard) = bridge.active_room_subscription.lock() {
+                guard.close(&parsed);
+            }
+            apply_room_subscription(bridge);
+        }
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_thread_view_open(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    root_event_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let root = unsafe { cstr_arg(root_event_id) }?;
+        if room_id.trim().is_empty() || root.trim().is_empty() {
+            return Err("empty room or thread root id".to_owned());
+        }
+        let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
+            return Err("Rust SDK session is not logged in.".to_owned());
+        };
+        bridge
+            .timelines
+            .open_thread_view(&bridge.runtime, client, room_id, root)?;
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_thread_view_close(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    root_event_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let root = unsafe { cstr_arg(root_event_id) }?;
+        if room_id.trim().is_empty() || root.trim().is_empty() {
+            return Err("empty room or thread root id".to_owned());
+        }
+        bridge.timelines.close_thread_view(&room_id, &root);
         Ok(String::new())
     })
 }

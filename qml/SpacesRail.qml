@@ -1819,6 +1819,7 @@ Rectangle {
         railLinkClipboard.text = link
         railLinkClipboard.selectAll()
         railLinkClipboard.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         railLinkClipboard.text = ""
         linkCopiedTip.show(qsTr("Link copied"))
     }

@@ -584,6 +584,17 @@ Item {
           breadcrumb: qsTr("Notifications · Account notification rules"),
           anchor: "troubleshooterRunButton" },
 
+        { title: qsTr("App lock"),
+          keywords: QT_TR_NOOP("app lock passcode pin unlock idle timeout "
+                         + "screen privacy"),
+          section: "privacy",
+          breadcrumb: qsTr("Privacy & security · App lock"),
+          anchor: "appLockState" },
+        { title: qsTr("Lock now"),
+          keywords: QT_TR_NOOP("app lock passcode lock screen now"),
+          section: "privacy",
+          breadcrumb: qsTr("Privacy & security · App lock"),
+          anchor: "appLockState" },
         { title: qsTr("Only exchange messages with verified devices"),
           keywords: QT_TR_NOOP("invisible crypto msc4153 cross-signed verified "
                          + "device trust insecure exclude encryption"),
@@ -763,6 +774,27 @@ Item {
                          + "in live keep running switch"),
           section: "labs", breadcrumb: qsTr("Labs"),
           anchor: "labsConcurrentAccountsSwitch" },
+        { title: qsTr("Local AI"),
+          keywords: QT_TR_NOOP("local ai offline on device transcription ocr "
+                         + "translation dictation model download import"),
+          section: "labs", breadcrumb: qsTr("Labs"),
+          anchor: "localAiMasterSwitch" },
+        { title: qsTr("Transcribe voice messages"),
+          keywords: QT_TR_NOOP("transcription voice message audio speech whisper"),
+          section: "labs", breadcrumb: qsTr("Labs · Local AI"),
+          anchor: "localAiCard_transcription" },
+        { title: qsTr("Extract text from images"),
+          keywords: QT_TR_NOOP("ocr image text tesseract extract"),
+          section: "labs", breadcrumb: qsTr("Labs · Local AI"),
+          anchor: "localAiCard_ocr" },
+        { title: qsTr("Translate messages"),
+          keywords: QT_TR_NOOP("translation translate language bergamot"),
+          section: "labs", breadcrumb: qsTr("Labs · Local AI"),
+          anchor: "localAiCard_translation" },
+        { title: qsTr("Dictation"),
+          keywords: QT_TR_NOOP("dictation speech to text microphone voice typing"),
+          section: "labs", breadcrumb: qsTr("Labs · Local AI"),
+          anchor: "localAiCard_dictation" },
         { title: qsTr("Game activity"),
           keywords: QT_TR_NOOP("playing game status steam presence activity"),
           section: "labs", breadcrumb: qsTr("Labs"),
@@ -1699,6 +1731,7 @@ Item {
         settingsClipboardHelper.text = value
         settingsClipboardHelper.selectAll()
         settingsClipboardHelper.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         settingsClipboardHelper.text = ""
     }
     TextEdit {
@@ -1715,8 +1748,8 @@ Item {
         // is dead. `root.visible` is required: the screen is kept alive when
         // hidden, and a second enabled Escape in the window would make Qt fire
         // neither.
-        enabled: root.visible && !root.identityEditing
-                 && root.renamingSessionDeviceId === ""
+        enabled: (!app.appLock.locked) && (root.visible && !root.identityEditing
+                 && root.renamingSessionDeviceId === "")
         onActivated: root.dismissLayer()
     }
     function dismissLayer() {
@@ -1893,7 +1926,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("app.openSettings")]
         }
-        enabled: root.visible
+        enabled: (!app.appLock.locked) && (root.visible)
         onActivated: settingsSearchField.forceActiveFocus()
     }
 
@@ -6353,6 +6386,11 @@ Item {
                                                + "all your clients.")
                                 }
                             }
+                        }
+
+                        AppLockSettings {
+                            objectName: "appLockSettingsSection"
+                            Layout.fillWidth: true
                         }
 
                         // The local message index stores decrypted message text
@@ -11030,6 +11068,7 @@ Item {
                                 }
                             }
                         }
+                        LocalAiSettings {}
                         SettingsGroupLabel {
                             objectName: "gameActivityHeading"
                             text: qsTr("Game activity")

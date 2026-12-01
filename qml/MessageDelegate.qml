@@ -890,6 +890,7 @@ Item {
         helper.text = value
         helper.selectAll()
         helper.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         helper.destroy()
     }
     function copyInlineCode(code) {
@@ -899,6 +900,12 @@ Item {
     }
     readonly property bool inThreadPanel:
         root.timelineView && root.timelineView.threadContext === true
+    readonly property string aiViewRootId:
+        root.inThreadPanel && root.timelineView
+            ? (root.timelineView.suppressRootEventId || "") : ""
+    readonly property string aiPaneId:
+        typeof app.localAiPaneIdForModel === "function"
+            ? app.localAiPaneIdForModel(root.timelineModel) : ""
     function beginReply(eventId) {
         if (root.postForbiddenFor(eventId))
             return
@@ -2499,6 +2506,69 @@ Item {
                         }
                     }
 
+                    Loader {
+                        id: localAiTranscriptionLoader
+                        objectName: "localAiResultLoader_transcription"
+                        readonly property var aiResult: {
+                            if (!app.ai || !root.aiPaneId) return null
+                            var revision = app.ai.revision
+                            return app.ai.resultForPane(root.aiPaneId, model.eventId || "", "transcription", root.aiViewRootId)
+                        }
+                        active: aiResult !== null && aiResult.state !== "none"
+                        visible: active
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: root.bodyTextCap
+                        sourceComponent: LocalAiResultBlock {
+                            roomId: root.timelineModel ? root.timelineModel.roomId : ""
+                            eventId: model.eventId || ""
+                            capability: "transcription"
+                            mediaKey: model.mediaKey || ""
+                            viewRootId: root.aiViewRootId
+                            paneId: root.aiPaneId
+                        }
+                    }
+                    Loader {
+                        id: localAiOcrLoader
+                        objectName: "localAiResultLoader_ocr"
+                        readonly property var aiResult: {
+                            if (!app.ai || !root.aiPaneId) return null
+                            var revision = app.ai.revision
+                            return app.ai.resultForPane(root.aiPaneId, model.eventId || "", "ocr", root.aiViewRootId)
+                        }
+                        active: aiResult !== null && aiResult.state !== "none"
+                        visible: active
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: root.bodyTextCap
+                        sourceComponent: LocalAiResultBlock {
+                            roomId: root.timelineModel ? root.timelineModel.roomId : ""
+                            eventId: model.eventId || ""
+                            capability: "ocr"
+                            mediaKey: model.mediaKey || ""
+                            viewRootId: root.aiViewRootId
+                            paneId: root.aiPaneId
+                        }
+                    }
+                    Loader {
+                        id: localAiTranslationLoader
+                        objectName: "localAiResultLoader_translation"
+                        readonly property var aiResult: {
+                            if (!app.ai || !root.aiPaneId) return null
+                            var revision = app.ai.revision
+                            return app.ai.resultForPane(root.aiPaneId, model.eventId || "", "translation", root.aiViewRootId)
+                        }
+                        active: aiResult !== null && aiResult.state !== "none"
+                        visible: active
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: root.bodyTextCap
+                        sourceComponent: LocalAiResultBlock {
+                            roomId: root.timelineModel ? root.timelineModel.roomId : ""
+                            eventId: model.eventId || ""
+                            capability: "translation"
+                            mediaKey: model.mediaKey || ""
+                            viewRootId: root.aiViewRootId
+                            paneId: root.aiPaneId
+                        }
+                    }
                     Loader {
                         active: root.showsDecryptingSkeleton
                         visible: active
@@ -4286,6 +4356,49 @@ Item {
                          && !root.timelineModel.messageDetails(
                              root.menuEventId).redacted
                 onTriggered: root.replyInThread(root.menuEventId)
+            }
+            AppMenuItem {
+                id: localAiTranscribeMenuItem
+                objectName: "localAiTranscribeMenuItem"
+                iconName: "graphic_eq"
+                text: qsTr("Transcribe")
+                visible: app.ai && app.ai.revision >= 0
+                         && !root.spoilerHidden
+                         && app.canRunLocalAiForModel("transcription",
+                                                root.timelineModel,
+                                                root.menuEventId)
+                onTriggered: app.runLocalAiForModel(
+                    "transcription", root.timelineModel,
+                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
+            }
+            AppMenuItem {
+                id: localAiExtractTextMenuItem
+                objectName: "localAiExtractTextMenuItem"
+                iconName: "document_scanner"
+                text: qsTr("Extract text")
+                visible: app.ai && app.ai.revision >= 0
+                         && !root.spoilerHidden && !root.mediaHidden
+                         && !root.collapseEmbedsSetting
+                         && app.canRunLocalAiForModel("ocr",
+                                                root.timelineModel,
+                                                root.menuEventId)
+                onTriggered: app.runLocalAiForModel(
+                    "ocr", root.timelineModel,
+                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
+            }
+            AppMenuItem {
+                id: localAiTranslateMenuItem
+                objectName: "localAiTranslateMenuItem"
+                iconName: "translate"
+                text: qsTr("Translate")
+                visible: app.ai && app.ai.revision >= 0
+                         && !root.spoilerHidden
+                         && app.canRunLocalAiForModel("translation",
+                                                root.timelineModel,
+                                                root.menuEventId)
+                onTriggered: app.runLocalAiForModel(
+                    "translation", root.timelineModel,
+                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
             }
             AppMenuItem {
                 iconName: "arrow_forward"

@@ -534,6 +534,59 @@ private Q_SLOTS:
         QCOMPARE(again.accountRecord(uidN(1)).keys(), recordKeys);
     }
 
+    void workspacesJsonIsPerAccountAndGoesWithTheAccountRecord()
+    {
+        CountingSecretStore store;
+        SettingsManager s;
+        s.setSecretStore(&store);
+        save(s, uidN(1));
+        save(s, uidN(2));
+        const QByteArray one =
+            R"({"v":1,"active":"w1","workspaces":[{"id":"w1","name":"One","focus":"p1","panes":[{"id":"p1","room":"!one:x","thread":"","threadPanel":false,"size":1.0}]}]})";
+        const QByteArray two =
+            R"({"v":1,"active":"w2","workspaces":[{"id":"w2","name":"Two","focus":"p1","panes":[{"id":"p1","room":"!two:x","thread":"","threadPanel":false,"size":1.0}]}]})";
+        QVERIFY(s.workspacesJson(uidN(1)).isEmpty());
+        QVERIFY(s.workspacesJson(uidN(2)).isEmpty());
+        QVERIFY(s.setWorkspacesJson(uidN(1), one));
+        QVERIFY(s.setWorkspacesJson(uidN(2), two));
+        QCOMPARE(s.workspacesJson(uidN(1)), one);
+        QCOMPARE(s.workspacesJson(uidN(2)), two);
+
+        const QString ghost = QStringLiteral("@nobody:one.example");
+        QVERIFY(!s.setWorkspacesJson(ghost, one));
+        QVERIFY(s.workspacesJson(ghost).isEmpty());
+        QVERIFY(!QSettings().contains(accountKeyOf(ghost, "workspaces")));
+
+        QVERIFY(!s.setWorkspacesJson(uidN(1), QByteArray(32 * 1024 + 1, 'x')));
+        QCOMPARE(s.workspacesJson(uidN(1)), one);
+
+        QVERIFY(s.clearSessionForAccount(uidN(1)));
+        QVERIFY(s.workspacesJson(uidN(1)).isEmpty());
+        QVERIFY(!QSettings().contains(accountKeyOf(uidN(1), "workspaces")));
+        QCOMPARE(s.workspacesJson(uidN(2)), two);
+        for (const QString &k : QSettings().allKeys())
+            QVERIFY2(!QSettings().value(k).toString().contains(QLatin1String("!one:x")),
+                     qPrintable(k));
+    }
+
+    void workspacesAreNotInTheExportableSchema()
+    {
+        QVERIFY(!find(QStringLiteral("workspaces")));
+        QVERIFY(!names(Export).contains(QStringLiteral("workspaces")));
+        QVERIFY(!names(Sync).contains(QStringLiteral("workspaces")));
+
+        CountingSecretStore store;
+        SettingsManager s;
+        s.setSecretStore(&store);
+        save(s, uidN(1));
+        const QByteArray json =
+            R"({"v":1,"active":"w1","workspaces":[{"id":"w1","name":"One","focus":"p1","panes":[{"id":"p1","room":"!one:x","thread":"","threadPanel":false,"size":1.0}]}]})";
+        QVERIFY(s.setWorkspacesJson(uidN(1), json));
+        QVERIFY(!readProperties(&s, Export).contains(QStringLiteral("workspaces")));
+        QVERIFY(!readSettings(&s, Export).contains(QStringLiteral("workspaces")));
+        QVERIFY(!readSettings(&s, Sync).contains(QStringLiteral("workspaces")));
+    }
+
 private:
     QTemporaryDir m_configHome;
 };

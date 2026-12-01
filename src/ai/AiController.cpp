@@ -1,0 +1,1136 @@
+#include "ai/AiController.h"
+
+#include "ai/AiJobManager.h"
+#include "ai/AiLog.h"
+#include "ai/AiRuntimeClient.h"
+#include "ai/AiSettings.h"
+
+#include <QJsonArray>
+#include <QTimer>
+
+#include <algorithm>
+#include <utility>
+
+namespace lightning::ai {
+
+namespace {
+
+const QList<Capability> kAllCapabilities = {
+    Capability::Transcription, Capability::Ocr, Capability::Translation,
+    Capability::Dictation, Capability::Summarization,
+};
+
+QString engineLabelFor(const JobResult &result)
+{
+    QStringList parts;
+    if (!result.engineId.isEmpty())
+        parts.append(result.engineId);
+    if (!result.engineVersion.isEmpty())
+        parts.append(result.engineVersion);
+    if (!result.modelId.isEmpty())
+        parts.append(result.modelId);
+    return parts.join(QStringLiteral(" · "));
+}
+
+bool isUncertain(const Segment &segment)
+{
+    return segment.confidence >= 0.0 && segment.confidence < 0.6;
+}
+
+} // namespace
+
+AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory)
+    : QObject(parent)
+{
+    if (!runtimeFactory) {
+        m_ownedRuntimes = std::make_unique<ProcessRuntimeFactory>(this);
+        runtimeFactory = m_ownedRuntimes.get();
+    }
+    m_runtimes = runtimeFactory;
+    m_settings = new AiSettings(this);
+    m_registry = new AiEngineRegistry(m_runtimes, this);
+    m_models = new AiModelManager(m_registry, m_settings, m_runtimes, this);
+    m_jobs = new AiJobManager(
+        m_runtimes,
+        [this](Capability capability)
+            -> std::optional<std::pair<EngineInfo, QString>> {
+            if (m_resolveOverride.contains(capability))
+                return m_resolveOverride.value(capability);
+            return resolveSelection(capability);
+        },
+        this);
+    m_models->setInUseChecker([this](const QString &id) {
+        for (auto it = m_pending.constBegin(); it != m_pending.constEnd(); ++it) {
+            if (it->state == QLatin1String("queued")
+                || it->state == QLatin1String("running")) {
+                if (it->modelIds.contains(id))
+                    return true;
+            }
+        }
+        return false;
+    });
+
+    connect(m_settings, &AiSettings::changed, this, [this] {
+        if (!m_settings->enabled()) {
+            clearAll();
+        } else {
+            bool anyEnabled = false;
+            for (Capability capability : kAllCapabilities) {
+                const bool capabilityOn =
+                    m_settings->capabilityEnabled(capability);
+                anyEnabled = anyEnabled || capabilityOn;
+                m_jobs->setCapabilityEnabled(capability, capabilityOn);
+                if (capabilityOn)
+                    continue;
+                const QString id = capabilityId(capability);
+                const QStringList keys = m_pending.keys();
+                for (const QString &key : keys) {
+                    auto it = m_pending.find(key);
+                    if (it == m_pending.end() || it->capability != id)
+                        continue;
+                    if (it->jobId != 0)
+                        m_jobs->cancel(it->jobId);
+                    if (!it->roomId.isEmpty())
+                        m_results.removeEvent(it->roomId, it->eventId);
+                    m_pending.erase(it);
+                }
+            }
+            if (!anyEnabled && m_ownedRuntimes)
+                m_ownedRuntimes->shutdownAll();
+        }
+        if (m_settings->enabled() && m_labsVisible && !m_registryScanned)
+            refreshRegistry();
+        Q_EMIT settingsChanged();
+        bump();
+    });
+    connect(m_registry, &AiEngineRegistry::enginesChanged, this, [this] { bump(); });
+    connect(m_models, &AiModelManager::modelsChanged, this, [this] { bump(); });
+    connect(m_models, &AiModelManager::downloadProgress, this,
+            [this](const QString &id, qint64 received, qint64 total) {
+                m_modelProgress.insert(id, total > 0
+                        ? double(received) / double(total) : 0.0);
+                bump();
+            });
+    connect(m_models, &AiModelManager::downloadFinished, this,
+            [this](const QString &id, bool, const QString &, const QString &) {
+                m_modelProgress.remove(id);
+                bump();
+            });
+    connect(m_models, &AiModelManager::importFinished, this,
+            [this](const QString &, bool, const QString &, const QString &) {
+                bump();
+            });
+    connect(m_jobs, &AiJobManager::jobFinished, this,
+            [this](const JobResult &result) { onJobFinished(result); });
+    connect(m_jobs, &AiJobManager::jobProgress, this,
+            [this](quint64 jobId, double fraction) {
+                const auto slot = m_jobSlots.constFind(jobId);
+                if (slot == m_jobSlots.constEnd()
+                    || !pendingMatches(slot->key, slot->pendingId))
+                    return;
+                auto it = m_pending.find(slot->key);
+                if (it == m_pending.end())
+                    return;
+                it->progress = fraction;
+                bump();
+            });
+}
+
+AiController::~AiController() = default;
+
+int AiController::spawnCountForTest() const
+{
+    return m_registry ? m_registry->spawnCountForTest() : 0;
+}
+
+bool AiController::enabled() const
+{
+    return m_settings->enabled();
+}
+
+void AiController::setEnabled(bool enabled)
+{
+    m_settings->setEnabled(enabled);
+}
+
+bool AiController::capabilityEnabled(const QString &capability) const
+{
+    const auto cap = capabilityFromId(capability);
+    return cap && m_settings->capabilityEnabled(*cap);
+}
+
+void AiController::setCapabilityEnabled(const QString &capability, bool enabled)
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap)
+        return;
+    m_settings->setCapabilityEnabled(*cap, enabled);
+}
+
+void AiController::downloadModel(const QString &modelId)
+{
+    m_models->startDownload(modelId);
+}
+
+void AiController::cancelModelDownload(const QString &modelId)
+{
+    m_models->cancelDownload(modelId);
+    m_modelProgress.remove(modelId);
+    bump();
+}
+
+void AiController::removeModel(const QString &modelId)
+{
+    m_models->remove(modelId);
+}
+
+void AiController::importModel(const QUrl &localPath, const QString &capability)
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap)
+        return;
+    m_jobRequested = true;
+    m_models->importModel(localPath.toLocalFile(), *cap);
+    bump();
+}
+
+double AiController::modelProgress(const QString &modelId) const
+{
+    return m_modelProgress.value(modelId, 0.0);
+}
+
+void AiController::setLabsVisible(bool visible)
+{
+    if (m_labsVisible == visible)
+        return;
+    m_labsVisible = visible;
+    if (visible)
+        refreshRegistry();
+}
+
+void AiController::refreshRegistry()
+{
+    if (!m_settings->enabled() || !(m_labsVisible || m_jobRequested))
+        return;
+    m_registryScanned = true;
+    m_registry->refresh();
+    for (const EngineInfo &engine : m_registry->allEngines()) {
+        m_registry->ensureHello(engine.id, [this](const EngineInfo &) { bump(); });
+    }
+}
+
+QString AiController::availabilityFor(Capability capability) const
+{
+    if (!m_settings->enabled() || !m_settings->capabilityEnabled(capability))
+        return QStringLiteral("disabled");
+    if (!hasEngineFor(capability))
+        return QStringLiteral("runtime_missing");
+    if (installedFor(capability).isEmpty())
+        return QStringLiteral("model_missing");
+    return QStringLiteral("ready");
+}
+
+QString AiController::availability(const QString &capability) const
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap)
+        return QStringLiteral("disabled");
+    return availabilityFor(*cap);
+}
+
+QString AiController::availabilityText(const QString &capability) const
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap)
+        return QString();
+    const QString state = availabilityFor(*cap);
+    if (state == QLatin1String("disabled"))
+        return tr("Off. Turn on Local AI and this capability in Settings › Labs.");
+    if (state == QLatin1String("runtime_missing"))
+        return tr("Not installed in this build. The package lacks the engine for this capability.");
+    if (state == QLatin1String("model_missing"))
+        return tr("No model installed. Download one below or import a model file.");
+    return tr("Ready.");
+}
+
+bool AiController::hasEngineFor(Capability capability) const
+{
+    for (const EngineInfo &engine : m_registry->allEngines()) {
+        if (!engine.installed)
+            continue;
+        if (engine.capabilities.isEmpty() || engine.capabilities.contains(capability))
+            return true;
+        for (const CatalogEntry &entry : m_models->catalog().entries(capability)) {
+            if (entry.engine == engine.id)
+                return true;
+        }
+    }
+    return false;
+}
+
+QList<ModelInfo> AiController::installedFor(Capability capability) const
+{
+    QList<ModelInfo> result;
+    for (const ModelInfo &info : m_models->models(capability)) {
+        if (info.state == ModelInfo::State::Installed)
+            result.append(info);
+    }
+    return result;
+}
+
+std::optional<ModelInfo> AiController::selectedInfo(Capability capability) const
+{
+    const QList<ModelInfo> installed = installedFor(capability);
+    if (installed.isEmpty())
+        return std::nullopt;
+    for (const QString &id : m_settings->selectedModels(capability)) {
+        for (const ModelInfo &info : installed) {
+            if (info.id == id)
+                return info;
+        }
+    }
+    const QString single = m_settings->model(capability);
+    for (const ModelInfo &info : installed) {
+        if (info.id == single)
+            return info;
+    }
+    return installed.first();
+}
+
+std::optional<std::pair<EngineInfo, QString>>
+AiController::resolveSelection(Capability capability) const
+{
+    const auto selected = selectedInfo(capability);
+    if (!selected)
+        return std::nullopt;
+    const auto engine = m_registry->engine(selected->engine);
+    if (!engine || !engine->installed)
+        return std::nullopt;
+    const QString path = m_models->modelPath(selected->id);
+    if (path.isEmpty())
+        return std::nullopt;
+    return std::make_pair(*engine, path);
+}
+
+QVariantList AiController::engines(const QString &capability) const
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap || !m_settings->enabled())
+        return {};
+    QVariantList result;
+    for (const EngineInfo &engine : m_registry->allEngines()) {
+        if (!engine.installed)
+            continue;
+        bool matches = engine.capabilities.isEmpty()
+            || engine.capabilities.contains(*cap);
+        if (!matches) {
+            for (const CatalogEntry &entry : m_models->catalog().entries(*cap)) {
+                matches = matches || entry.engine == engine.id;
+            }
+        }
+        if (!matches)
+            continue;
+        QVariantMap map;
+        map.insert(QStringLiteral("id"), engine.id);
+        map.insert(QStringLiteral("version"), engine.version);
+        map.insert(QStringLiteral("installed"), true);
+        result.append(map);
+    }
+    std::sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("id")).toString()
+            < b.toMap().value(QStringLiteral("id")).toString();
+    });
+    return result;
+}
+
+void AiController::selectEngine(const QString &capability, const QString &id)
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap)
+        return;
+    m_settings->setEngine(*cap, id);
+}
+
+QVariantList AiController::models(const QString &capability) const
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap || !m_settings->enabled())
+        return {};
+    QVariantList result;
+    for (const ModelInfo &info : m_models->models(*cap)) {
+        QVariantMap map;
+        map.insert(QStringLiteral("id"), info.id);
+        map.insert(QStringLiteral("engine"), info.engine);
+        map.insert(QStringLiteral("format"), info.format);
+        map.insert(QStringLiteral("displayName"), info.displayName);
+        map.insert(QStringLiteral("publisher"), info.publisher);
+        map.insert(QStringLiteral("license"), info.license);
+        map.insert(QStringLiteral("licenseUrl"), info.licenseUrl);
+        map.insert(QStringLiteral("homepage"), info.homepage);
+        map.insert(QStringLiteral("sizeBytes"), info.sizeBytes);
+        map.insert(QStringLiteral("languages"), info.languages);
+        map.insert(QStringLiteral("languagePairs"), info.languagePairs.size());
+        map.insert(QStringLiteral("minEngineVersion"), info.minEngineVersion);
+        map.insert(QStringLiteral("imported"), info.imported);
+        map.insert(QStringLiteral("recommended"), info.recommended);
+        map.insert(QStringLiteral("state"),
+                   info.state == ModelInfo::State::Installed
+                       ? QStringLiteral("installed")
+                       : info.state == ModelInfo::State::Downloading
+                         ? QStringLiteral("downloading")
+                         : info.state == ModelInfo::State::Failed
+                           ? QStringLiteral("failed")
+                           : QStringLiteral("available"));
+        map.insert(QStringLiteral("compatibility"), info.compatibility);
+        result.append(map);
+    }
+    return result;
+}
+
+void AiController::selectModel(const QString &capability, const QString &id)
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap)
+        return;
+    m_settings->setModel(*cap, id);
+    m_settings->setSelectedModels(*cap, id.isEmpty() ? QStringList{} : QStringList{id});
+}
+
+QString AiController::selectedModel(const QString &capability) const
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap)
+        return {};
+    const auto selected = selectedInfo(*cap);
+    return selected ? selected->id : QString();
+}
+
+int AiController::maxSelectedModels(const QString &capability) const
+{
+    return capability == QLatin1String("ocr") ? 3 : 1;
+}
+
+QStringList AiController::selectedModels(const QString &capability) const
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap)
+        return {};
+    const QList<ModelInfo> installed = installedFor(*cap);
+    QStringList result;
+    for (const QString &id : m_settings->selectedModels(*cap)) {
+        for (const ModelInfo &info : installed) {
+            if (info.id == id)
+                result.append(id);
+        }
+    }
+    if (result.isEmpty() && !installed.isEmpty())
+        result.append(installed.first().id);
+    return result;
+}
+
+bool AiController::setModelSelected(const QString &capability, const QString &id,
+                                    bool selected)
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap)
+        return false;
+    const int maximum = maxSelectedModels(capability);
+    QStringList current = selectedModels(capability);
+    if (!selected) {
+        current.removeAll(id);
+        m_settings->setSelectedModels(*cap, current);
+        if (maximum == 1 && m_settings->model(*cap) == id)
+            m_settings->setModel(*cap, QString());
+        return true;
+    }
+    if (current.contains(id))
+        return true;
+    if (current.size() >= maximum)
+        return false;
+    current.append(id);
+    m_settings->setSelectedModels(*cap, current);
+    if (maximum == 1)
+        m_settings->setModel(*cap, id);
+    return true;
+}
+
+bool AiController::canRun(const QString &capability, const QString &roomId,
+                          const QString &eventId) const
+{
+    return canRunInView(capability, roomId, eventId, QString());
+}
+
+bool AiController::canRunInView(const QString &capability, const QString &roomId,
+                                const QString &eventId,
+                                const QString &viewRootId) const
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap || m_admissionBlocked || availabilityFor(*cap) != QLatin1String("ready"))
+        return false;
+    const auto it = m_preparers.constFind(*cap);
+    return it != m_preparers.constEnd() && it.value()
+        && it.value()->accepts(roomId, eventId)
+        && (viewRootId.isEmpty() || it.value()->acceptsCapturedSource());
+}
+
+bool AiController::canRunForEventInView(
+    const QString &paneId, const QString &viewRootId, const QString &capability,
+    const QString &roomId, const QString &eventId) const
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap || m_admissionBlocked || !m_captureSource
+        || availabilityFor(*cap) != QLatin1String("ready"))
+        return false;
+    const auto preparer = m_preparers.value(*cap);
+    if (!preparer)
+        return false;
+    const SourceScope scope = m_captureSource(paneId, viewRootId, roomId, eventId);
+    return scope.isValid() && !sourceStale(scope) && preparer->acceptsSource(scope, eventId);
+}
+
+void AiController::registerPreparer(Capability capability,
+                                    std::unique_ptr<SourcePreparer> preparer)
+{
+    m_preparers[capability] = std::shared_ptr<SourcePreparer>(std::move(preparer));
+    bump();
+}
+
+QString AiController::resultKey(const QString &eventId, const QString &capability,
+                                const QString &roomId, const SourceScope &scope)
+{
+    return scope.accountId + QChar(0x1f) + roomId + QChar(0x1f) + scope.paneId
+        + QChar(0x1f) + scope.threadRootId + QChar(0x1f) + eventId
+        + QChar(0x1f) + capability;
+}
+
+quint64 AiController::runForEvent(const QString &capability, const QString &roomId,
+                                  const QString &eventId, const QVariantMap &params)
+{
+    return startForEvent(QString(), QString(), capability, roomId, eventId,
+                         params);
+}
+
+quint64 AiController::runForEventInPane(
+    const QString &paneId, const QString &capability, const QString &roomId,
+    const QString &eventId, const QVariantMap &params)
+{
+    if (paneId.isEmpty())
+        return 0;
+    return startForEvent(paneId, QString(), capability, roomId, eventId, params);
+}
+
+quint64 AiController::runForEventInView(
+    const QString &paneId, const QString &viewRootId, const QString &capability,
+    const QString &roomId, const QString &eventId, const QVariantMap &params)
+{
+    if (paneId.isEmpty())
+        return 0;
+    return startForEvent(paneId, viewRootId, capability, roomId, eventId,
+                         params);
+}
+
+quint64 AiController::startForEvent(const QString &paneId,
+                                    const QString &viewRootId,
+                                    const QString &capability,
+                                    const QString &roomId,
+                                    const QString &eventId,
+                                    const QVariantMap &params,
+                                    const SourceScope *preset)
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap || roomId.isEmpty() || eventId.isEmpty() || m_admissionBlocked)
+        return 0;
+    const auto preparer = m_preparers.value(*cap);
+    if (!preparer)
+        return 0;
+    const SourceScope scope = preset
+        ? *preset
+        : (m_captureSource
+               ? m_captureSource(paneId, viewRootId, roomId, eventId)
+               : SourceScope{});
+    if (!paneId.isEmpty()) {
+        if (!scope.isValid() || sourceStale(scope) || !preparer->acceptsSource(scope, eventId))
+            return 0;
+    } else if (!preparer->accepts(roomId, eventId)) {
+        return 0;
+    }
+    m_jobRequested = true;
+    refreshRegistry();
+    if (m_admissionBlocked || availabilityFor(*cap) != QLatin1String("ready"))
+        return 0;
+    const QString key = resultKey(eventId, capability, roomId, scope);
+    const auto existing = m_pending.constFind(key);
+    const quint64 previousJob = existing == m_pending.constEnd()
+        ? 0 : existing->jobId;
+    if (previousJob != 0)
+        m_jobSlots.remove(previousJob);
+    const quint64 pendingId = ++m_nextPendingId;
+    PendingResult pending;
+    pending.state = QStringLiteral("queued");
+    pending.roomId = roomId;
+    pending.eventId = eventId;
+    pending.params = params;
+    pending.capability = capability;
+    pending.scope = scope;
+    pending.pendingId = pendingId;
+    m_pending.insert(key, pending);
+    bump();
+    if (previousJob != 0)
+        m_jobs->cancel(previousJob);
+
+    if (m_admissionBlocked || !pendingQueued(key, pendingId))
+        return 0;
+    if (sourceStale(scope)) {
+        finishWithError(key, ErrorCode::SourceChanged);
+        return 0;
+    }
+    if (scope.isValid())
+        Q_EMIT operationStarted(scope, eventId);
+    const quint64 generation = m_generation;
+    const QString room = roomId;
+    const QString event = eventId;
+    preparer->prepareForSource(
+        scope, roomId, eventId, params,
+        [this, key, room, event, generation, scope, pendingId](
+            std::optional<JobRequest> request, ErrorCode error) {
+            // A later request for the same event owns the key now, and a lock or
+            // account change already dropped this one.
+            if (m_admissionBlocked || generation != m_generation
+                || !pendingQueued(key, pendingId))
+                return;
+            if (!request || error != ErrorCode::None) {
+                finishWithError(key, error == ErrorCode::None
+                                        ? ErrorCode::SourceUnavailable
+                                        : error);
+                return;
+            }
+            if (sourceStale(scope)) {
+                finishWithError(key, ErrorCode::SourceChanged);
+                return;
+            }
+            request->source.roomId = request->source.roomId.isEmpty()
+                ? room : request->source.roomId;
+            if (request->source.eventIds.isEmpty())
+                request->source.eventIds = {event};
+            QTimer::singleShot(0, this, [this, key, pendingId,
+                                         request = *request] {
+                submitRequest(key, pendingId, request);
+            });
+        });
+    return pendingId;
+}
+
+bool AiController::pendingMatches(const QString &key, quint64 pendingId) const
+{
+    if (pendingId == 0)
+        return false;
+    const auto it = m_pending.constFind(key);
+    return it != m_pending.constEnd() && it->pendingId == pendingId;
+}
+
+bool AiController::pendingQueued(const QString &key, quint64 pendingId) const
+{
+    if (pendingId == 0)
+        return false;
+    const auto it = m_pending.constFind(key);
+    return it != m_pending.constEnd() && it->pendingId == pendingId
+        && it->state == QLatin1String("queued");
+}
+
+void AiController::submitRequest(const QString &key, quint64 pendingId,
+                                 JobRequest request)
+{
+    if (m_admissionBlocked || !pendingQueued(key, pendingId))
+        return;
+    auto pendingIt = m_pending.find(key);
+    if (sourceStale(pendingIt->scope)) {
+        finishWithError(key, ErrorCode::SourceChanged);
+        return;
+    }
+    const auto capabilityValue = capabilityFromId(pendingIt->capability);
+    if (!capabilityValue)
+        return;
+    const Capability capability = *capabilityValue;
+
+    QStringList ids;
+    const QJsonValue overrideValue =
+        request.params.value(QStringLiteral("modelIds"));
+    if (!overrideValue.isUndefined() && !overrideValue.isNull()) {
+        ids = overrideValue.toVariant().toStringList();
+        if (ids.isEmpty()) {
+            finishWithError(key, ErrorCode::ModelMissing);
+            return;
+        }
+    } else {
+        ids = selectedModels(pendingIt->capability);
+    }
+
+    QStringList paths;
+    QString engineId;
+    for (const QString &id : ids) {
+        const auto info = m_models->model(id);
+        if (!info || info->state != ModelInfo::State::Installed
+            || !info->capabilities.contains(capability)) {
+            finishWithError(key, ErrorCode::ModelMissing);
+            return;
+        }
+        const QString path = m_models->modelPath(id);
+        if (path.isEmpty()) {
+            finishWithError(key, ErrorCode::ModelMissing);
+            return;
+        }
+        paths.append(path);
+        if (engineId.isEmpty())
+            engineId = info->engine;
+    }
+    if (paths.isEmpty()) {
+        finishWithError(key, ErrorCode::ModelMissing);
+        return;
+    }
+    if (m_jobs->queuedCount(capability) >= 4) {
+        finishWithError(key, ErrorCode::Busy);
+        return;
+    }
+
+    const auto engine = m_registry->engine(engineId);
+    if (!engine || !engine->installed) {
+        finishWithError(key, ErrorCode::RuntimeMissing);
+        return;
+    }
+
+    request.capability = capability;
+    request.source.sessionGeneration = m_generation;
+    if (pendingIt->scope.isValid()) {
+        request.source.accountId = pendingIt->scope.accountId;
+        request.source.roomId = pendingIt->scope.roomId;
+        request.source.threadRootId = pendingIt->scope.threadRootId;
+        request.source.paneId = pendingIt->scope.paneId;
+    }
+    if (request.source.eventIds.isEmpty())
+        request.source.eventIds = {pendingIt->eventId};
+    request.params.insert(QStringLiteral("models"),
+                          QJsonArray::fromStringList(paths));
+
+    m_resolveOverride.insert(capability, std::make_pair(*engine, paths.first()));
+    const quint64 jobId = m_jobs->submit(request);
+    m_resolveOverride.remove(capability);
+
+    m_jobSlots.insert(jobId, JobSlot{ key, pendingId });
+    pendingIt = m_pending.find(key);
+    if (pendingIt == m_pending.end())
+        return;
+    pendingIt->jobId = jobId;
+    pendingIt->state = QStringLiteral("running");
+    pendingIt->progress = 0;
+    pendingIt->accountId = request.source.accountId;
+    pendingIt->modelIds = ids;
+    bump();
+    Q_EMIT resultReady(jobId);
+}
+
+void AiController::finishWithError(const QString &key, ErrorCode error)
+{
+    auto it = m_pending.find(key);
+    if (it == m_pending.end())
+        return;
+    it->state = QStringLiteral("failed");
+    it->error = error;
+    it->progress = 0;
+    bump();
+}
+
+void AiController::onJobFinished(const JobResult &result)
+{
+    if (m_admissionBlocked) {
+        m_jobSlots.remove(result.jobId);
+        return;
+    }
+    const auto slot = m_jobSlots.find(result.jobId);
+    if (slot == m_jobSlots.end())
+        return;
+    const QString key = slot->key;
+    const quint64 pendingId = slot->pendingId;
+    m_jobSlots.erase(slot);
+    if (!pendingMatches(key, pendingId))
+        return;
+    auto it = m_pending.find(key);
+    if (it == m_pending.end())
+        return;
+    if (result.source.sessionGeneration != m_generation
+        || sourceStale(it->scope)) {
+        m_pending.erase(it);
+        bump();
+        return;
+    }
+    it->progress = 1;
+    if (result.error != ErrorCode::None) {
+        it->state = QStringLiteral("failed");
+        it->error = result.error;
+    } else {
+        it->state = QStringLiteral("done");
+        it->error = ErrorCode::None;
+        m_results.put(result);
+    }
+    bump();
+    Q_EMIT resultReady(result.jobId);
+}
+
+QVariantMap AiController::result(const QString &eventId,
+                                 const QString &capability) const
+{
+    return resultForView(eventId, capability, QString());
+}
+
+QString AiController::pendingKeyFor(const QString &eventId,
+                                    const QString &capability,
+                                    const QString &viewRootId,
+                                    const QString &paneId) const
+{
+    QString match;
+    for (auto it = m_pending.constBegin(); it != m_pending.constEnd(); ++it) {
+        if (it->eventId != eventId || it->capability != capability)
+            continue;
+        if ((!viewRootId.isEmpty() || !paneId.isEmpty())
+            && it->scope.threadRootId != viewRootId)
+            continue;
+        if (!paneId.isEmpty() && it->scope.paneId != paneId)
+            continue;
+        if (!match.isEmpty())
+            return {};
+        match = it.key();
+    }
+    return match;
+}
+
+QVariantMap AiController::resultForView(const QString &eventId,
+                                        const QString &capability,
+                                        const QString &viewRootId) const
+{
+    QVariantMap map;
+    map.insert(QStringLiteral("state"), QStringLiteral("none"));
+    map.insert(QStringLiteral("progress"), 0.0);
+    map.insert(QStringLiteral("jobId"), 0);
+
+    QString key = pendingKeyFor(eventId, capability, viewRootId);
+    auto it = key.isEmpty() ? m_pending.constEnd() : m_pending.constFind(key);
+    if (it == m_pending.constEnd())
+        return map;
+
+    map.insert(QStringLiteral("state"), it->state);
+    map.insert(QStringLiteral("progress"), it->progress);
+    map.insert(QStringLiteral("jobId"), QVariant::fromValue(it->jobId));
+
+    const auto capabilityValue = capabilityFromId(capability);
+    if (!capabilityValue)
+        return map;
+    if (it->state == QLatin1String("failed")) {
+        map.insert(QStringLiteral("errorId"), errorId(it->error));
+        map.insert(QStringLiteral("errorText"),
+                   errorText(it->error, *capabilityValue));
+        return map;
+    }
+    if (it->state != QLatin1String("done"))
+        return map;
+
+    const auto stored = m_results.get(
+        it->accountId, it->roomId, {eventId}, *capabilityValue, {},
+        viewRootId.isEmpty() ? it->scope.threadRootId : viewRootId,
+        it->scope.paneId);
+    if (!stored) {
+        map.insert(QStringLiteral("state"), QStringLiteral("none"));
+        return map;
+    }
+    map.insert(QStringLiteral("text"), stored->text);
+    map.insert(QStringLiteral("language"), stored->language);
+    map.insert(QStringLiteral("confidence"), stored->confidence);
+    map.insert(QStringLiteral("engineLabel"), engineLabelFor(*stored));
+    map.insert(QStringLiteral("extra"), stored->extra.toVariantMap());
+    map.insert(QStringLiteral("errorId"), errorId(stored->error));
+    QVariantList segments;
+    for (const Segment &segment : stored->segments) {
+        QVariantMap entry;
+        entry.insert(QStringLiteral("startMs"), segment.startMs);
+        entry.insert(QStringLiteral("endMs"), segment.endMs);
+        entry.insert(QStringLiteral("text"), segment.text);
+        entry.insert(QStringLiteral("uncertain"), isUncertain(segment));
+        segments.append(entry);
+    }
+    map.insert(QStringLiteral("segments"), segments);
+    return map;
+}
+
+QVariantMap AiController::resultForPane(const QString &paneId,
+                                          const QString &eventId,
+                                          const QString &capability,
+                                          const QString &viewRootId) const
+{
+    QVariantMap map;
+    map.insert(QStringLiteral("state"), QStringLiteral("none"));
+    map.insert(QStringLiteral("progress"), 0.0);
+    map.insert(QStringLiteral("jobId"), 0);
+    const QString key = pendingKeyFor(eventId, capability, viewRootId, paneId);
+    const auto it = key.isEmpty() ? m_pending.constEnd() : m_pending.constFind(key);
+    if (it == m_pending.constEnd())
+        return map;
+    map.insert(QStringLiteral("state"), it->state);
+    map.insert(QStringLiteral("progress"), it->progress);
+    map.insert(QStringLiteral("jobId"), QVariant::fromValue(it->jobId));
+    const auto capabilityValue = capabilityFromId(capability);
+    if (!capabilityValue)
+        return map;
+    if (it->state == QLatin1String("failed")) {
+        map.insert(QStringLiteral("errorId"), errorId(it->error));
+        map.insert(QStringLiteral("errorText"),
+                   errorText(it->error, *capabilityValue));
+        return map;
+    }
+    if (it->state != QLatin1String("done"))
+        return map;
+    const auto stored = m_results.get(
+        it->accountId, it->roomId, {eventId}, *capabilityValue, {},
+        viewRootId.isEmpty() ? it->scope.threadRootId : viewRootId,
+        it->scope.paneId);
+    if (!stored) {
+        map.insert(QStringLiteral("state"), QStringLiteral("none"));
+        return map;
+    }
+    map.insert(QStringLiteral("text"), stored->text);
+    map.insert(QStringLiteral("language"), stored->language);
+    map.insert(QStringLiteral("confidence"), stored->confidence);
+    map.insert(QStringLiteral("engineLabel"), engineLabelFor(*stored));
+    map.insert(QStringLiteral("extra"), stored->extra.toVariantMap());
+    map.insert(QStringLiteral("errorId"), errorId(stored->error));
+    QVariantList segments;
+    for (const Segment &segment : stored->segments) {
+        QVariantMap entry;
+        entry.insert(QStringLiteral("startMs"), segment.startMs);
+        entry.insert(QStringLiteral("endMs"), segment.endMs);
+        entry.insert(QStringLiteral("text"), segment.text);
+        entry.insert(QStringLiteral("uncertain"), isUncertain(segment));
+        segments.append(entry);
+    }
+    map.insert(QStringLiteral("segments"), segments);
+    return map;
+}
+
+void AiController::cancel(quint64 jobId)
+{
+    m_jobs->cancel(jobId);
+}
+
+void AiController::discard(const QString &eventId, const QString &capability)
+{
+    discardForView(eventId, capability, QString());
+}
+
+void AiController::discardForView(const QString &eventId,
+                                  const QString &capability,
+                                  const QString &viewRootId)
+{
+    discardForPane(QString(), eventId, capability, viewRootId);
+}
+
+void AiController::discardForPane(const QString &paneId,
+                                  const QString &eventId,
+                                  const QString &capability,
+                                  const QString &viewRootId)
+{
+    const QString key = pendingKeyFor(eventId, capability, viewRootId, paneId);
+    auto it = key.isEmpty() ? m_pending.end() : m_pending.find(key);
+    if (it == m_pending.end())
+        return;
+    const PendingResult discarded = *it;
+    removeStoredResult(discarded);
+    m_pending.erase(it);
+    if (discarded.jobId != 0) {
+        m_jobSlots.remove(discarded.jobId);
+        m_jobs->cancel(discarded.jobId);
+    }
+    const SourceScope &scope = discarded.scope;
+    const bool sourceStillUsed = std::any_of(
+        m_pending.cbegin(), m_pending.cend(), [&](const PendingResult &other) {
+            return other.eventId == eventId && other.roomId == discarded.roomId
+                && other.scope.paneId == scope.paneId
+                && other.scope.threadRootId == scope.threadRootId;
+        });
+    if (!sourceStillUsed)
+        Q_EMIT operationDiscarded(scope.paneId, scope.threadRootId, discarded.roomId, eventId);
+    Q_EMIT resultReady(0);
+    bump();
+}
+
+void AiController::removeStoredResult(const PendingResult &pending)
+{
+    if (const auto capability = capabilityFromId(pending.capability)) {
+        m_results.removeEventViewCapability(
+            pending.accountId, pending.roomId, pending.eventId, *capability,
+            pending.scope.threadRootId, pending.scope.paneId);
+    }
+}
+
+void AiController::retry(const QString &eventId, const QString &capability)
+{
+    retryForView(eventId, capability, QString());
+}
+
+void AiController::retryForView(const QString &eventId,
+                                const QString &capability,
+                                const QString &viewRootId)
+{
+    retryForPane(QString(), eventId, capability, viewRootId);
+}
+
+void AiController::retryForPane(const QString &paneId,
+                                const QString &eventId,
+                                const QString &capability,
+                                const QString &viewRootId)
+{
+    if (m_admissionBlocked)
+        return;
+    const QString key = pendingKeyFor(eventId, capability, viewRootId, paneId);
+    const auto it = key.isEmpty() ? m_pending.constEnd() : m_pending.constFind(key);
+    if (it == m_pending.constEnd())
+        return;
+    const QString room = it->roomId;
+    const QString cap = it->capability;
+    const QVariantMap params = it->params;
+    const SourceScope scope = it->scope;
+    startForEvent(scope.paneId, scope.threadRootId, cap, room, eventId, params,
+                  scope.isValid() ? &scope : nullptr);
+}
+
+quint64 AiController::submit(JobRequest request)
+{
+    if (m_admissionBlocked)
+        return 0;
+    m_jobRequested = true;
+    refreshRegistry();
+    if (!m_settings->enabled()
+        || !m_settings->capabilityEnabled(request.capability))
+        return 0;
+    request.source.sessionGeneration = m_generation;
+    return m_jobs->submit(request);
+}
+
+void AiController::clearAll()
+{
+    ++m_generation;
+    m_pending.clear();
+    m_jobSlots.clear();
+    m_results.clearAll();
+    if (m_jobs)
+        m_jobs->cancelAll();
+    if (m_ownedRuntimes)
+        m_ownedRuntimes->shutdownAll();
+    bump();
+}
+
+void AiController::accountChanged()
+{
+    clearAll();
+}
+
+void AiController::invalidateSource(const QString &roomId, const QString &eventId,
+                                    bool redacted)
+{
+    const QStringList keys = m_pending.keys();
+    QList<quint64> cancel;
+    for (const QString &key : keys) {
+        auto it = m_pending.find(key);
+        if (it == m_pending.end() || it->roomId != roomId
+            || it->eventId != eventId)
+            continue;
+        if (it->jobId != 0) {
+            cancel.append(it->jobId);
+            m_jobSlots.remove(it->jobId);
+        }
+        if (redacted) {
+            m_pending.erase(it);
+        } else {
+            it->state = QStringLiteral("failed");
+            it->error = ErrorCode::SourceChanged;
+        }
+    }
+    m_results.removeEvent(roomId, eventId);
+    for (const quint64 jobId : cancel)
+        m_jobs->cancel(jobId);
+    // Jobs submitted directly through submit() have no pending entry.
+    m_jobs->invalidateEvent(roomId, eventId);
+    bump();
+}
+
+void AiController::setSourceResolver(SourceCapture capture,
+                                     SourceIsCurrent isCurrent)
+{
+    m_captureSource = std::move(capture);
+    m_sourceIsCurrent = std::move(isCurrent);
+}
+
+void AiController::setAdmissionBlocked(bool blocked)
+{
+    m_admissionBlocked = blocked;
+}
+
+bool AiController::sourceStale(const SourceScope &scope) const
+{
+    return scope.isValid() && m_sourceIsCurrent && !m_sourceIsCurrent(scope);
+}
+
+void AiController::revalidateSources()
+{
+    if (!m_sourceIsCurrent)
+        return;
+    bool changed = false;
+    QList<quint64> cancel;
+    const QStringList keys = m_pending.keys();
+    for (const QString &key : keys) {
+        auto it = m_pending.find(key);
+        if (it == m_pending.end() || !it->scope.isValid())
+            continue;
+        if (m_sourceIsCurrent(it->scope))
+            continue;
+        if (it->jobId != 0) {
+            cancel.append(it->jobId);
+            m_jobSlots.remove(it->jobId);
+        }
+        removeStoredResult(*it);
+        m_pending.erase(it);
+        changed = true;
+    }
+    // Cancel after the slot is gone so a synchronous Cancelled result is
+    // ignored instead of touching the erased entry.
+    for (const quint64 jobId : cancel)
+        m_jobs->cancel(jobId);
+    if (changed)
+        bump();
+}
+
+void AiController::invalidateRoom(const QString &roomId)
+{
+    if (roomId.isEmpty())
+        return;
+    QList<quint64> cancel;
+    const QStringList keys = m_pending.keys();
+    for (const QString &key : keys) {
+        auto it = m_pending.find(key);
+        if (it == m_pending.end() || it->roomId != roomId)
+            continue;
+        if (it->jobId != 0) {
+            cancel.append(it->jobId);
+            m_jobSlots.remove(it->jobId);
+        }
+        m_pending.erase(it);
+    }
+    m_results.removeRoom(roomId);
+    for (const quint64 jobId : cancel)
+        m_jobs->cancel(jobId);
+    bump();
+}
+
+void AiController::bump()
+{
+    ++m_revision;
+    Q_EMIT revisionChanged();
+}
+
+} // namespace lightning::ai
