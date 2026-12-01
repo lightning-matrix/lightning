@@ -840,16 +840,15 @@ private Q_SLOTS:
             QQmlApplicationEngine engine;
             RecordingNamFactory factory(&log);
             engine.setNetworkAccessManagerFactory(&factory);
-            engine.loadData(R"QML(
-import QtQuick
-Item {
-    Component.onCompleted: {
-        var x = new XMLHttpRequest()
-        x.open("GET", "http://summary-nam-control.invalid/probe")
-        x.send()
-    }
-}
-)QML", QUrl(QStringLiteral("qrc:/summary-nam-probe.qml")));
+            engine.loadData(QByteArrayLiteral(
+                "import QtQuick\n"
+                "Item {\n"
+                "    Component.onCompleted: {\n"
+                "        var x = new XMLHttpRequest()\n"
+                "        x.open(\"GET\", \"http://summary-nam-control.invalid/probe\")\n"
+                "        x.send()\n"
+                "    }\n"
+                "}\n"), QUrl(QStringLiteral("qrc:/summary-nam-probe.qml")));
             const bool sawControl = QTest::qWaitFor([&] {
                 return log.count() > 0;
             }, kTimeoutMs);
