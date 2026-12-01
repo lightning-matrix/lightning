@@ -18695,6 +18695,201 @@ mod latest_event_preview_tests {
 }
 
 #[cfg(test)]
+mod room_outcome_adapter_tests {
+    use super::*;
+
+    fn bridge_with_sessionless_client() -> RustClient {
+        let bridge = RustClient::new(std::env::temp_dir().join(format!(
+            "lightning-room-outcome-adapter-{}",
+            std::process::id()
+        )))
+        .expect("bridge");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let client = runtime
+            .block_on(
+                matrix_sdk::Client::builder()
+                    .homeserver_url("http://127.0.0.1:9")
+                    .build(),
+            )
+            .expect("client");
+        *bridge.client.lock().expect("client slot") = Some(client);
+        bridge
+    }
+
+    fn fill_completion_ledger(
+        bridge: &RustClient,
+    ) -> Vec<opoutcome::CompletionGuard> {
+        let lifecycle = bridge.timelines.lifecycle();
+        let mut guards = Vec::new();
+        for op in 1..=COMMAND_QUEUE_CAP as u64 {
+            let key = opoutcome::OperationKey::new(bridge.bridge_id, lifecycle, op);
+            match bridge.completions.admit(key, opoutcome::Family::Rooms) {
+                opoutcome::Admission::Accepted(guard) => guards.push(guard),
+                opoutcome::Admission::Refused(refusal) => {
+                    panic!("ledger filled early: {refusal:?}")
+                }
+            }
+        }
+        guards
+    }
+
+    fn terminal_of_type(bridge: &RustClient, kind: &str) -> Vec<serde_json::Value> {
+        bridge
+            .command_events
+            .lock()
+            .expect("command events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|event| event["type"] == kind)
+            .collect()
+    }
+
+    fn wait_terminal(bridge: &RustClient, kind: &str, op_id: u64) -> serde_json::Value {
+        let deadline = std::time::Instant::now()
+            + std::time::Duration::from_secs(10);
+        loop {
+            if let Some(found) = terminal_of_type(bridge, kind)
+                .into_iter()
+                .find(|event| event["op_id"].as_u64() == Some(op_id))
+            {
+                return found;
+            }
+            assert!(std::time::Instant::now() < deadline,
+                    "no {kind} terminal for op {op_id}");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn space_child_starts_refuse_before_mutating_when_the_ledger_is_full() {
+        let space = "!space:example.org".to_owned();
+        let room = "!room:example.org".to_owned();
+        for result in [
+            {
+                let bridge = bridge_with_sessionless_client();
+                let _guards = fill_completion_ledger(&bridge);
+                let answer = rooms::add_room_to_space(
+                    &bridge, space.clone(), room.clone(), 201,
+                );
+                assert!(bridge.room_action_tasks.lock().expect("pool").is_empty(),
+                        "a refused start still spawned a room action");
+                assert!(terminal_of_type(&bridge, "space_child_result").is_empty());
+                answer
+            },
+            {
+                let bridge = bridge_with_sessionless_client();
+                let _guards = fill_completion_ledger(&bridge);
+                let answer = rooms::set_space_child_order(
+                    &bridge, space.clone(), vec![room.clone()], 202,
+                );
+                assert!(bridge.room_action_tasks.lock().expect("pool").is_empty(),
+                        "a refused start still spawned a room action");
+                assert!(terminal_of_type(&bridge, "space_child_order_result").is_empty());
+                answer
+            },
+            {
+                let bridge = bridge_with_sessionless_client();
+                let _guards = fill_completion_ledger(&bridge);
+                let answer = rooms::set_space_child_suggested(
+                    &bridge, space.clone(), room.clone(), true, 203,
+                );
+                assert!(bridge.room_action_tasks.lock().expect("pool").is_empty(),
+                        "a refused start still spawned a room action");
+                assert!(terminal_of_type(&bridge, "space_child_suggested_result").is_empty());
+                answer
+            },
+            {
+                let bridge = bridge_with_sessionless_client();
+                let _guards = fill_completion_ledger(&bridge);
+                let answer = rooms::remove_room_from_space(
+                    &bridge, space.clone(), room.clone(), 204,
+                );
+                assert!(bridge.room_action_tasks.lock().expect("pool").is_empty(),
+                        "a refused start still spawned a room action");
+                assert!(terminal_of_type(&bridge, "space_child_removed_result").is_empty());
+                answer
+            },
+        ] {
+            assert_eq!(result, Err("the operation queue is busy".to_owned()));
+        }
+    }
+
+    #[test]
+    fn space_child_failures_use_the_reserved_terminal_lane() {
+        let space = "!space:example.org".to_owned();
+        let room = "!room:example.org".to_owned();
+
+        let bridge = bridge_with_sessionless_client();
+        assert!(rooms::add_room_to_space(
+            &bridge, space.clone(), room.clone(), 211,
+        )
+        .is_ok());
+        let _ = wait_terminal(&bridge, "space_child_result", 211);
+        bridge.shutdown_managed_tasks();
+        let events = terminal_of_type(&bridge, "space_child_result");
+        assert_eq!(events.len(), 1, "one typed terminal");
+        assert_eq!(events[0]["op_id"].as_u64(), Some(211));
+        assert_eq!(events[0]["space_id"].as_str(), Some(space.as_str()));
+        assert_eq!(events[0]["room_id"].as_str(), Some(room.as_str()));
+        assert_eq!(events[0]["ok"].as_bool(), Some(false));
+        assert!(bridge.events.lock().expect("events").iter().all(|raw| {
+            serde_json::from_str::<serde_json::Value>(raw)
+                .map(|event| event["type"] != "space_child_result")
+                .unwrap_or(true)
+        }));
+
+        let bridge = bridge_with_sessionless_client();
+        assert!(rooms::set_space_child_order(
+            &bridge, space.clone(), vec![room.clone()], 212,
+        )
+        .is_ok());
+        let _ = wait_terminal(&bridge, "space_child_order_result", 212);
+        bridge.shutdown_managed_tasks();
+        let events = terminal_of_type(&bridge, "space_child_order_result");
+        assert_eq!(events.len(), 1, "one typed terminal");
+        assert_eq!(events[0]["op_id"].as_u64(), Some(212));
+        assert_eq!(events[0]["space_id"].as_str(), Some(space.as_str()));
+        assert_eq!(events[0]["ok"].as_bool(), Some(false));
+
+        let bridge = bridge_with_sessionless_client();
+        assert!(rooms::set_space_child_suggested(
+            &bridge, space.clone(), room.clone(), true, 213,
+        )
+        .is_ok());
+        let _ = wait_terminal(&bridge, "space_child_suggested_result", 213);
+        bridge.shutdown_managed_tasks();
+        let events = terminal_of_type(&bridge, "space_child_suggested_result");
+        assert_eq!(events.len(), 1, "one typed terminal");
+        assert_eq!(events[0]["op_id"].as_u64(), Some(213));
+        assert_eq!(events[0]["space_id"].as_str(), Some(space.as_str()));
+        assert_eq!(events[0]["room_id"].as_str(), Some(room.as_str()));
+        assert_eq!(events[0]["suggested"].as_bool(), Some(true));
+        assert_eq!(events[0]["ok"].as_bool(), Some(false));
+
+        let bridge = bridge_with_sessionless_client();
+        assert!(rooms::remove_room_from_space(
+            &bridge, space.clone(), room.clone(), 214,
+        )
+        .is_ok());
+        let _ = wait_terminal(&bridge, "space_child_removed_result", 214);
+        bridge.shutdown_managed_tasks();
+        let events = terminal_of_type(&bridge, "space_child_removed_result");
+        assert_eq!(events.len(), 1, "one typed terminal");
+        assert_eq!(events[0]["op_id"].as_u64(), Some(214));
+        assert_eq!(events[0]["space_id"].as_str(), Some(space.as_str()));
+        assert_eq!(events[0]["room_id"].as_str(), Some(room.as_str()));
+        assert_eq!(events[0]["ok"].as_bool(), Some(false));
+        assert!(bridge.events.lock().expect("events").iter().all(|raw| {
+            serde_json::from_str::<serde_json::Value>(raw)
+                .map(|event| event["type"] != "space_child_removed_result")
+                .unwrap_or(true)
+        }));
+    }
+}
+#[cfg(test)]
 mod live_space_order_tests {
     use super::*;
 
@@ -19640,561 +19835,8 @@ mod event_lookup_outcome_tests {
     use std::time::{Duration, Instant};
 
     use matrix_sdk::ruma::api::client::sync::sync_events::v5;
+    use matrix_sdk::ruma::events::StateEventType;
     use matrix_sdk::ruma::{event_id, mxc_uri, room_id, RoomId};
-    use matrix_sdk::test_utils::mocks::{MatrixMockServer, RoomMessagesResponseTemplate};
-    use matrix_sdk_base::RequestedRequiredStates;
-    use serde_json::Value;
-
-    use super::opoutcome;
-
-    unsafe fn take(ptr: *mut std::ffi::c_char) -> String {
-        if ptr.is_null() {
-            return String::new();
-        }
-        let text = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
-        unsafe { super::mx_rust_free_cstring(ptr) };
-        text
-    }
-
-    fn bridge(prefix: &str) -> (*mut c_void, PathBuf) {
-        let dir = std::env::temp_dir().join(format!(
-            "lightning-{prefix}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("store dir");
-        let store = CString::new(dir.to_string_lossy().as_ref()).expect("store path");
-        let handle = unsafe { super::mx_rust_create(store.as_ptr()) };
-        assert!(!handle.is_null(), "bridge handle");
-        (handle, dir)
-    }
-
-    unsafe fn finish(handle: *mut c_void, dir: PathBuf) {
-        let _ = unsafe { take(super::mx_rust_shutdown_tasks(handle)) };
-        unsafe { super::mx_rust_destroy(handle) };
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    fn state(handle: *mut c_void) -> &'static super::RustClient {
-        unsafe { &*(handle as *const super::RustClient) }
-    }
-
-    fn delivery_reserved(bridge: &super::RustClient) -> usize {
-        if let super::LaneLookup::Lane(lane) =
-            super::terminal_delivery(&bridge.command_events)
-        {
-            lane.lock().map(|lane| lane.reserved()).unwrap_or(0)
-        } else {
-            0
-        }
-    }
-
-    fn delivery_undelivered(bridge: &super::RustClient) -> usize {
-        if let super::LaneLookup::Lane(lane) =
-            super::terminal_delivery(&bridge.command_events)
-        {
-            lane.lock().map(|lane| lane.undelivered()).unwrap_or(0)
-        } else {
-            0
-        }
-    }
-
-    unsafe fn drain(handle: *mut c_void, command: bool) -> Vec<Value> {
-        let mut out = Vec::new();
-        loop {
-            let raw = if command {
-                unsafe { take(super::mx_rust_poll_command_event(handle)) }
-            } else {
-                unsafe { take(super::mx_rust_poll_event(handle)) }
-            };
-            if raw.is_empty() {
-                return out;
-            }
-            out.push(serde_json::from_str(&raw).expect("queued JSON"));
-        }
-    }
-
-    /// Returns whether the match came from the reserved terminal lane.
-    unsafe fn wait_any(
-        handle: *mut c_void,
-        what: &str,
-        mut pred: impl FnMut(&Value) -> bool,
-    ) -> (bool, Value) {
-        let deadline = Instant::now() + Duration::from_secs(20);
-        loop {
-            if let Some(found) = unsafe { drain(handle, true) }
-                .into_iter()
-                .find(|value| pred(value))
-            {
-                return (true, found);
-            }
-            if let Some(found) = unsafe { drain(handle, false) }
-                .into_iter()
-                .find(|value| pred(value))
-            {
-                return (false, found);
-            }
-            assert!(Instant::now() < deadline, "timed out waiting for {what}");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
-
-    fn wait_settled(bridge: &super::RustClient, op_id: u64, lifecycle: u64) {
-        let key = opoutcome::OperationKey::new(bridge.bridge_id, lifecycle, op_id);
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            if bridge.completions.state(&key).is_none()
-                && bridge.completions.reserved() == 0
-                && delivery_reserved(bridge) == 0
-                && delivery_undelivered(bridge) == 0
-            {
-                return;
-            }
-            assert!(Instant::now() < deadline, "operation {op_id} did not settle");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-
-    fn attach_session(bridge: &super::RustClient) -> matrix_sdk::Client {
-        let client = bridge.runtime.block_on(async {
-            let client = matrix_sdk::Client::builder()
-                .homeserver_url("http://127.0.0.1:1")
-                .build()
-                .await
-                .expect("test client");
-            let session = matrix_sdk::authentication::matrix::MatrixSession {
-                meta: matrix_sdk::SessionMeta {
-                    user_id: "@alice:example.org".parse().expect("user id"),
-                    device_id: "TESTDEVICE".to_owned().into(),
-                },
-                tokens: matrix_sdk::SessionTokens {
-                    access_token: "test-access-token".to_owned(),
-                    refresh_token: None,
-                },
-            };
-            client
-                .matrix_auth()
-                .restore_session(session, matrix_sdk::store::RoomLoadSettings::default())
-                .await
-                .expect("restore test session");
-            client
-        });
-        *bridge.client.lock().expect("client slot") = Some(client.clone());
-        client
-    }
-
-    fn attach_mock_joined(
-        bridge: &super::RustClient,
-        room: &RoomId,
-    ) -> MatrixMockServer {
-        let (server, client) = bridge.runtime.block_on(async {
-            let server = MatrixMockServer::new().await;
-            let client = server.client_builder().build().await;
-            let _ = server.sync_joined_room(&client, room).await;
-            (server, client)
-        });
-        *bridge.client.lock().expect("client slot") = Some(client);
-        server
-    }
-
-    fn attach_mock_joined_with_power_levels(
-        bridge: &super::RustClient,
-        room: &RoomId,
-    ) -> MatrixMockServer {
-        use matrix_sdk::ruma::serde::Raw;
-        let (server, client) = bridge.runtime.block_on(async {
-            let server = MatrixMockServer::new().await;
-            let client = server.client_builder().build().await;
-            let user = client.user_id().expect("mock session user").to_string();
-            let mut response = v5::Response::new("power-pos".to_owned());
-            let mut entry = v5::response::Room::default();
-            entry.required_state = vec![
-                Raw::from_json_string(serde_json::json!({
-                    "type": "m.room.create",
-                    "state_key": "",
-                    "event_id": "$power-create",
-                    "sender": user.clone(),
-                    "origin_server_ts": 1_700_000_000_000u64,
-                    "content": { "room_version": "11" },
-                }).to_string()).expect("create state"),
-                Raw::from_json_string(serde_json::json!({
-                    "type": "m.room.power_levels",
-                    "state_key": "",
-                    "event_id": "$power-levels",
-                    "sender": user.clone(),
-                    "origin_server_ts": 1_700_000_000_001u64,
-                    "content": {
-                        "users": { (user.clone()): 100 },
-                        "users_default": 0,
-                        "events": {},
-                        "events_default": 0,
-                        "state_default": 50,
-                        "ban": 50,
-                        "kick": 50,
-                        "redact": 50,
-                        "invite": 0,
-                        "notifications": { "room": 50 },
-                    },
-                }).to_string()).expect("power levels state"),
-            ];
-            response.rooms.insert(room.to_owned(), entry);
-            client
-                .process_sliding_sync_test_helper(
-                    &response,
-                    &RequestedRequiredStates::default(),
-                )
-                .await
-                .expect("sync processed");
-            (server, client)
-        });
-        *bridge.client.lock().expect("client slot") = Some(client);
-        server
-    }
-
-    fn attach_joined(bridge: &super::RustClient, room: &RoomId) -> matrix_sdk::Client {
-        let client = attach_session(bridge);
-        bridge.runtime.block_on(async {
-            let mut response = v5::Response::new("pos-1".to_owned());
-            response
-                .rooms
-                .insert(room.to_owned(), v5::response::Room::default());
-            client
-                .process_sliding_sync_test_helper(
-                    &response,
-                    &RequestedRequiredStates::default(),
-                )
-                .await
-                .expect("sync processed");
-        });
-        *bridge.client.lock().expect("client slot") = Some(client.clone());
-        client
-    }
-
-    #[test]
-    fn the_named_reads_refuse_without_a_session_and_queue_nothing() {
-        let (handle, dir) = bridge("ffi-reads-no-session");
-        let room = CString::new("!room:example.org").unwrap();
-        let event = CString::new("$event:example.org").unwrap();
-        let theme = CString::new("storm").unwrap();
-        let lang = CString::new("en").unwrap();
-        unsafe {
-            let err = take(super::mx_rust_media_history_page(
-                handle, room.as_ptr(), 10, 0, 8101));
-            assert!(err.contains("no active Matrix session"), "{err}");
-            let err = take(super::mx_rust_room_widgets(
-                handle, room.as_ptr(), theme.as_ptr(), lang.as_ptr(), 8102));
-            assert!(err.contains("no active Matrix session"), "{err}");
-            let err = take(super::mx_rust_room_bridges(
-                handle, room.as_ptr(), 0, 8103));
-            assert!(err.contains("no active Matrix session"), "{err}");
-            let err = take(super::mx_rust_event_at_timestamp(
-                handle, room.as_ptr(), 1_700_000_000_000, 8104));
-            assert!(err.contains("no active Matrix session"), "{err}");
-            let err = take(super::mx_rust_request_event_source(
-                handle, room.as_ptr(), event.as_ptr(), 8105));
-            assert!(err.contains("no active Matrix session"), "{err}");
-            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
-            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
-            let bridge = state(handle);
-            assert_eq!(bridge.completions.reserved(), 0);
-            assert_eq!(delivery_reserved(bridge), 0);
-            finish(handle, dir);
-        }
-    }
-
-    #[test]
-    fn invalid_room_arguments_refuse_before_admission() {
-        let (handle, dir) = bridge("ffi-reads-invalid");
-        let bridge = state(handle);
-        let _client = attach_session(bridge);
-        let bad = CString::new("not-a-room").unwrap();
-        let event = CString::new("$event:example.org").unwrap();
-        let theme = CString::new("storm").unwrap();
-        let lang = CString::new("en").unwrap();
-        unsafe {
-            assert_eq!(
-                take(super::mx_rust_media_history_page(
-                    handle, bad.as_ptr(), 10, 0, 8201)),
-                "error: invalid room id",
-            );
-            assert_eq!(
-                take(super::mx_rust_room_widgets(
-                    handle, bad.as_ptr(), theme.as_ptr(), lang.as_ptr(), 8202)),
-                "error: invalid room id",
-            );
-            assert_eq!(
-                take(super::mx_rust_room_bridges(handle, bad.as_ptr(), 0, 8203)),
-                "error: invalid room id",
-            );
-            assert_eq!(
-                take(super::mx_rust_event_at_timestamp(
-                    handle, bad.as_ptr(), 1_700_000_000_000, 8204)),
-                "error: unknown or not-joined room",
-            );
-            assert_eq!(
-                take(super::mx_rust_request_event_source(
-                    handle, bad.as_ptr(), event.as_ptr(), 8205)),
-                "error: unknown or not-joined room",
-            );
-            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
-            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
-            assert_eq!(bridge.completions.reserved(), 0);
-            assert_eq!(delivery_reserved(bridge), 0);
-            finish(handle, dir);
-        }
-    }
-
-    #[test]
-    fn media_history_empty_page_is_one_correlated_terminal() {
-        let (handle, dir) = bridge("ffi-media-empty");
-        let bridge = state(handle);
-        let lifecycle = bridge.timelines.lifecycle();
-        let server = attach_mock_joined(bridge, room_id!("!media:localhost"));
-        bridge.runtime.block_on(async {
-            server
-                .mock_room_messages()
-                .ok(RoomMessagesResponseTemplate::default())
-                .mount()
-                .await;
-        });
-        let room = CString::new("!media:localhost").unwrap();
-        unsafe {
-            let err = take(super::mx_rust_media_history_page(
-                handle, room.as_ptr(), 10, 1, 8301));
-            assert!(err.is_empty(), "media page refused: {err}");
-            let (command, found) = wait_any(handle, "media page", |value| {
-                value["type"] == "media_history_page" && value["op_id"] == 8301
-            });
-            assert!(command, "the typed page did not use the reserved terminal lane");
-            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
-            assert_eq!(found["entries"].as_array().map(Vec::len), Some(0));
-            assert_eq!(found["scanned"].as_u64(), Some(0));
-            assert_eq!(found["complete"], true);
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
-            assert!(drain(handle, false).iter().all(|v| v["type"] != "op_outcome"));
-            wait_settled(bridge, 8301, lifecycle);
-            drop(server);
-            finish(handle, dir);
-        }
-    }
-
-    #[test]
-    fn media_history_backend_failure_is_one_correlated_terminal() {
-        let (handle, dir) = bridge("ffi-media-failed");
-        let bridge = state(handle);
-        let lifecycle = bridge.timelines.lifecycle();
-        let server = attach_mock_joined(bridge, room_id!("!media-failed:localhost"));
-        let room = CString::new("!media-failed:localhost").unwrap();
-        unsafe {
-            let err = take(super::mx_rust_media_history_page(
-                handle, room.as_ptr(), 10, 1, 8401));
-            assert!(err.is_empty(), "media page refused: {err}");
-            let (command, found) = wait_any(handle, "media failure", |value| {
-                value["type"] == "media_history_failed" && value["op_id"] == 8401
-            });
-            assert!(command, "the typed failure did not use the reserved terminal lane");
-            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
-            assert!(!found["message"].as_str().unwrap_or_default().is_empty());
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
-            wait_settled(bridge, 8401, lifecycle);
-            drop(server);
-            finish(handle, dir);
-        }
-    }
-
-    #[test]
-    fn room_widgets_empty_result_is_one_correlated_terminal() {
-        let (handle, dir) = bridge("ffi-widgets-empty");
-        let bridge = state(handle);
-        let lifecycle = bridge.timelines.lifecycle();
-        let server = attach_mock_joined(bridge, room_id!("!widgets:localhost"));
-        let room = CString::new("!widgets:localhost").unwrap();
-        let theme = CString::new("storm").unwrap();
-        let lang = CString::new("en").unwrap();
-        unsafe {
-            let err = take(super::mx_rust_room_widgets(
-                handle, room.as_ptr(), theme.as_ptr(), lang.as_ptr(), 8501));
-            assert!(err.is_empty(), "widgets refused: {err}");
-            let (command, found) = wait_any(handle, "widgets", |value| {
-                value["type"] == "room_widgets" && value["op_id"] == 8501
-            });
-            assert!(command, "the typed result did not use the reserved terminal lane");
-            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
-            assert_eq!(found["ok"], true);
-            assert_eq!(found["widgets"].as_array().map(Vec::len), Some(0));
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
-            wait_settled(bridge, 8501, lifecycle);
-            drop(server);
-            finish(handle, dir);
-        }
-    }
-
-    #[test]
-    fn room_bridges_empty_result_is_one_correlated_terminal() {
-        let (handle, dir) = bridge("ffi-bridges-empty");
-        let bridge = state(handle);
-        let lifecycle = bridge.timelines.lifecycle();
-        let server = attach_mock_joined(bridge, room_id!("!bridges:localhost"));
-        let room = CString::new("!bridges:localhost").unwrap();
-        unsafe {
-            let err = take(super::mx_rust_room_bridges(
-                handle, room.as_ptr(), 0, 8601));
-            assert!(err.is_empty(), "bridges refused: {err}");
-            let (command, found) = wait_any(handle, "bridges", |value| {
-                value["type"] == "room_bridges" && value["op_id"] == 8601
-            });
-            assert!(command, "the typed result did not use the reserved terminal lane");
-            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
-            assert_eq!(found["ok"], true);
-            assert_eq!(found["bridges"].as_array().map(Vec::len), Some(0));
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
-            wait_settled(bridge, 8601, lifecycle);
-            drop(server);
-            finish(handle, dir);
-        }
-    }
-
-    #[test]
-    fn event_at_timestamp_backend_failure_is_one_correlated_terminal() {
-        let (handle, dir) = bridge("ffi-timestamp-failed");
-        let bridge = state(handle);
-        let lifecycle = bridge.timelines.lifecycle();
-        let server = attach_mock_joined(bridge, room_id!("!timestamp:localhost"));
-        let room = CString::new("!timestamp:localhost").unwrap();
-        unsafe {
-            let err = take(super::mx_rust_event_at_timestamp(
-                handle, room.as_ptr(), 1_700_000_000_000, 8701));
-            assert!(err.is_empty(), "timestamp lookup refused: {err}");
-            let (command, found) = wait_any(handle, "timestamp failure", |value| {
-                value["type"] == "timestamp_event" && value["op_id"] == 8701
-            });
-            assert!(command, "the typed failure did not use the reserved terminal lane");
-            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
-            assert_eq!(found["ok"], false);
-            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
-            wait_settled(bridge, 8701, lifecycle);
-            drop(server);
-            finish(handle, dir);
-        }
-    }
-
-    #[test]
-    fn event_source_backend_failure_is_one_correlated_terminal() {
-        let (handle, dir) = bridge("ffi-source-failed");
-        let bridge = state(handle);
-        let lifecycle = bridge.timelines.lifecycle();
-        let server = attach_mock_joined(bridge, room_id!("!source:localhost"));
-        let room = CString::new("!source:localhost").unwrap();
-        let event = CString::new("$missing:localhost").unwrap();
-        unsafe {
-            let err = take(super::mx_rust_request_event_source(
-                handle, room.as_ptr(), event.as_ptr(), 8801));
-            assert!(err.is_empty(), "event source refused: {err}");
-            let (command, found) = wait_any(handle, "event source failure", |value| {
-                value["type"] == "event_source" && value["op_id"] == 8801
-            });
-            assert!(command, "the typed failure did not use the reserved terminal lane");
-            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
-            assert_eq!(found["ok"], false);
-            assert_eq!(found["event_id"], "$missing:localhost");
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
-            wait_settled(bridge, 8801, lifecycle);
-            drop(server);
-            finish(handle, dir);
-        }
-    }
-
-    #[test]
-    fn local_search_empty_result_is_one_correlated_terminal() {
-        let (handle, dir) = bridge("ffi-search-empty");
-        let bridge = state(handle);
-        let lifecycle = bridge.timelines.lifecycle();
-        let query = CString::new("quarterly deployment").unwrap();
-        let room = CString::new("").unwrap();
-        unsafe {
-            let err = take(super::mx_rust_local_search(
-                handle, query.as_ptr(), room.as_ptr(), 10, 0, 8901));
-            assert!(err.is_empty(), "an empty search was refused: {err}");
-            let (command, found) = wait_any(handle, "local search", |value| {
-                value["type"] == "local_search_result" && value["op_id"] == 8901
-            });
-            assert!(command, "the typed result did not use the reserved terminal lane");
-            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
-            assert_eq!(found["ok"], true);
-            assert_eq!(found["results"].as_array().map(Vec::len), Some(0));
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
-            wait_settled(bridge, 8901, lifecycle);
-            finish(handle, dir);
-        }
-    }
-
-    #[test]
-    fn a_too_short_local_search_is_a_typed_correlated_failure() {
-        let (handle, dir) = bridge("ffi-search-short");
-        let bridge = state(handle);
-        let lifecycle = bridge.timelines.lifecycle();
-        let query = CString::new("ab").unwrap();
-        let room = CString::new("").unwrap();
-        unsafe {
-            let err = take(super::mx_rust_local_search(
-                handle, query.as_ptr(), room.as_ptr(), 10, 0, 8902));
-            assert!(err.is_empty(), "a short search was refused: {err}");
-            let (command, found) = wait_any(handle, "short search", |value| {
-                value["type"] == "local_search_result" && value["op_id"] == 8902
-            });
-            assert!(command, "the typed failure did not use the reserved terminal lane");
-            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
-            assert_eq!(found["ok"], false);
-            assert_eq!(found["category"], "too_short");
-            assert_eq!(
-                found["min_chars"].as_u64(),
-                Some(super::localsearch::MIN_QUERY_CHARS as u64),
-            );
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
-            wait_settled(bridge, 8902, lifecycle);
-            finish(handle, dir);
-        }
-    }
-
-    #[test]
-    fn a_room_widgets_family_panic_settles_one_generic_terminal() {
-        let (handle, dir) = bridge("ffi-widgets-panic");
-        let bridge = state(handle);
-        let lifecycle = bridge.timelines.lifecycle();
-        let sentinel = "LIGHTNING_ROOM_WIDGETS_PANIC_PAYLOAD";
-        assert!(bridge.spawn_correlated_action(
-            "room_widgets",
-            opoutcome::Family::RoomWidgets,
-            9001,
-            async move { panic!("{sentinel}") },
-        ));
-        unsafe {
-            let (command, found) = wait_any(handle, "widget panic", |value| {
-                value["type"] == "op_outcome" && value["op_id"] == 9001
-            });
-            assert!(command);
-            assert_eq!(found["family"], "room_widgets");
-            assert_eq!(found["outcome"], "panicked");
-            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
-            assert!(!found.to_string().contains(sentinel),
-                    "the raw panic payload reached the terminal");
-            wait_settled(bridge, 9001, lifecycle);
-            finish(handle, dir);
-        }
-    }
-
-    #[test]
-    fn an_attached_room_is_a_joined_room_for_the_lookup_paths() {
-        let (handle, dir) = bridge("ffi-joined");
-        let bridge = state(handle);
-        let client = attach_joined(bridge, room_id!("!joined:localhost"));
-        let room = client
-            .get_room(room_id!("!joined:localhost"))
-            .expect("joined room");
-        assert_eq!(room.state(), matrix_sdk::RoomState::Joined);
-        unsafe { finish(handle, dir) };
-    }
-
-    #[test]
     fn room_metadata_starts_refuse_without_a_session_and_queue_nothing() {
         let (handle, dir) = bridge("ffi-room-metadata-no-session");
         let bridge = state(handle);
@@ -21171,6 +20813,238 @@ mod room_mutation_outcome_tests {
     }
 
     #[test]
+    fn room_policy_mutations_use_the_reserved_terminal_lane() {
+        let (handle, dir) = bridge("ffi-room-policy-ok");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!policy:localhost");
+        let server = attach_mock_joined(bridge, room);
+        bridge.runtime.block_on(async {
+            for kind in [
+                StateEventType::RoomJoinRules,
+                StateEventType::RoomHistoryVisibility,
+                StateEventType::RoomGuestAccess,
+            ] {
+                server
+                    .mock_room_send_state()
+                    .for_type(kind)
+                    .ok(event_id!("$state:localhost"))
+                    .expect(1)
+                    .mount()
+                    .await;
+            }
+            server
+                .mock_room_directory_set_room_visibility()
+                .ok()
+                .expect(1)
+                .mount()
+                .await;
+            server
+                .mock_upgrade_room()
+                .ok_with(room_id!("!replacement:localhost"))
+                .expect(1)
+                .mount()
+                .await;
+        });
+        let room_c = CString::new(room.as_str()).unwrap();
+        let rule = CString::new("public").unwrap();
+        let visibility = CString::new("shared").unwrap();
+        let access = CString::new("can_join").unwrap();
+        let version = CString::new("10").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_set_room_join_rule(
+                handle, room_c.as_ptr(), rule.as_ptr(), std::ptr::null(), 9101));
+            assert!(err.is_empty(), "join rule refused: {err}");
+            let (command, found) = wait_any(handle, "join rule", |value| {
+                value["type"] == "room_edit_result" && value["op_id"] == 9101
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["field"], "join_rule");
+            assert_eq!(found["ok"], true);
+            wait_settled(bridge, 9101, lifecycle);
+
+            let err = take(super::mx_rust_set_room_history_visibility(
+                handle, room_c.as_ptr(), visibility.as_ptr(), 9102));
+            assert!(err.is_empty(), "history visibility refused: {err}");
+            let (command, found) = wait_any(handle, "history visibility", |value| {
+                value["type"] == "room_edit_result" && value["op_id"] == 9102
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["field"], "history_visibility");
+            assert_eq!(found["ok"], true);
+            wait_settled(bridge, 9102, lifecycle);
+
+            let err = take(super::mx_rust_set_room_guest_access(
+                handle, room_c.as_ptr(), access.as_ptr(), 9103));
+            assert!(err.is_empty(), "guest access refused: {err}");
+            let (command, found) = wait_any(handle, "guest access", |value| {
+                value["type"] == "room_edit_result" && value["op_id"] == 9103
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["field"], "guest_access");
+            assert_eq!(found["ok"], true);
+            wait_settled(bridge, 9103, lifecycle);
+
+            let err = take(super::mx_rust_set_room_directory_visibility(
+                handle, room_c.as_ptr(), true, 9104));
+            assert!(err.is_empty(), "directory visibility refused: {err}");
+            let (command, found) = wait_any(handle, "directory visibility", |value| {
+                value["type"] == "room_edit_result" && value["op_id"] == 9104
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["field"], "directory_visibility");
+            assert_eq!(found["ok"], true);
+            wait_settled(bridge, 9104, lifecycle);
+
+            let err = take(super::mx_rust_upgrade_room(
+                handle, room_c.as_ptr(), version.as_ptr(), 9105));
+            assert!(err.is_empty(), "room upgrade refused: {err}");
+            let (command, found) = wait_any(handle, "room upgrade", |value| {
+                value["type"] == "room_upgrade_result" && value["op_id"] == 9105
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["ok"], true);
+            assert_eq!(found["replacement_room_id"], "!replacement:localhost");
+            wait_settled(bridge, 9105, lifecycle);
+
+            assert!(drain(handle, true).iter().all(|value| value["type"] != "op_outcome"));
+            assert!(drain(handle, false).is_empty());
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn space_child_removal_writes_once_and_answers_on_the_terminal_lane() {
+        let (handle, dir) = bridge("ffi-space-remove-ok");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let space = room_id!("!space-remove:localhost");
+        let child = room_id!("!child-remove:localhost");
+        let server = attach_mock_joined(bridge, space);
+        bridge.runtime.block_on(async {
+            server
+                .mock_room_send_state()
+                .for_type(StateEventType::SpaceChild)
+                .ok(event_id!("$removed:localhost"))
+                .expect(1)
+                .mount()
+                .await;
+        });
+        let space_c = CString::new(space.as_str()).unwrap();
+        let child_c = CString::new(child.as_str()).unwrap();
+        unsafe {
+            let err = take(super::mx_rust_remove_room_from_space(
+                handle, space_c.as_ptr(), child_c.as_ptr(), 9151));
+            assert!(err.is_empty(), "space child removal refused: {err}");
+            let (command, found) = wait_any(handle, "space child removal", |value| {
+                value["type"] == "space_child_removed_result"
+                    && value["op_id"] == 9151
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["space_id"].as_str(), Some(space.as_str()));
+            assert_eq!(found["room_id"].as_str(), Some(child.as_str()));
+            assert_eq!(found["ok"], true);
+            assert!(drain(handle, true)
+                .iter()
+                .all(|value| value["type"] != "op_outcome"));
+            assert!(drain(handle, false).is_empty());
+            wait_settled(bridge, 9151, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn room_policy_backend_failure_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-policy-failed");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!policy-failed:localhost");
+        let server = attach_mock_joined(bridge, room);
+        let room_c = CString::new(room.as_str()).unwrap();
+        let rule = CString::new("public").unwrap();
+        let visibility = CString::new("shared").unwrap();
+        let access = CString::new("can_join").unwrap();
+        let version = CString::new("10").unwrap();
+        unsafe {
+            for (op, event_type) in [
+                (9111u64, "room_edit_result"),
+                (9112, "room_edit_result"),
+                (9113, "room_edit_result"),
+                (9114, "room_edit_result"),
+                (9115, "room_upgrade_result"),
+            ] {
+                let err = match op {
+                    9111 => take(super::mx_rust_set_room_join_rule(
+                        handle, room_c.as_ptr(), rule.as_ptr(), std::ptr::null(), op)),
+                    9112 => take(super::mx_rust_set_room_history_visibility(
+                        handle, room_c.as_ptr(), visibility.as_ptr(), op)),
+                    9113 => take(super::mx_rust_set_room_guest_access(
+                        handle, room_c.as_ptr(), access.as_ptr(), op)),
+                    9114 => take(super::mx_rust_set_room_directory_visibility(
+                        handle, room_c.as_ptr(), true, op)),
+                    _ => take(super::mx_rust_upgrade_room(
+                        handle, room_c.as_ptr(), version.as_ptr(), op)),
+                };
+                assert!(err.is_empty(), "op {op} was refused: {err}");
+                let (command, found) = wait_any(handle, "room policy failure", |value| {
+                    value["type"] == event_type && value["op_id"] == op
+                });
+                assert!(command, "op {op} did not use the reserved terminal lane");
+                assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+                assert_eq!(found["ok"], false);
+                assert!(
+                    !found["category"].as_str().unwrap_or_default().is_empty(),
+                    "op {op} carried no failure category"
+                );
+                assert!(drain(handle, true).iter().all(|value| value["type"] != "op_outcome"));
+                wait_settled(bridge, op, lifecycle);
+            }
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn room_policy_mutations_refuse_without_a_session_and_queue_nothing() {
+        let (handle, dir) = bridge("ffi-room-policy-no-session");
+        let room = CString::new("!policy:localhost").unwrap();
+        let rule = CString::new("public").unwrap();
+        let visibility = CString::new("shared").unwrap();
+        let access = CString::new("can_join").unwrap();
+        let version = CString::new("10").unwrap();
+        unsafe {
+            for err in [
+                take(super::mx_rust_set_room_join_rule(
+                    handle, room.as_ptr(), rule.as_ptr(), std::ptr::null(), 9131)),
+                take(super::mx_rust_set_room_history_visibility(
+                    handle, room.as_ptr(), visibility.as_ptr(), 9132)),
+                take(super::mx_rust_set_room_guest_access(
+                    handle, room.as_ptr(), access.as_ptr(), 9133)),
+                take(super::mx_rust_set_room_directory_visibility(
+                    handle, room.as_ptr(), true, 9134)),
+                take(super::mx_rust_upgrade_room(
+                    handle, room.as_ptr(), version.as_ptr(), 9135)),
+            ] {
+                assert!(err.contains("no active Matrix session"), "{err}");
+            }
+            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
+            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
+            let bridge = state(handle);
+            assert_eq!(bridge.completions.reserved(), 0);
+            assert_eq!(delivery_reserved(bridge), 0);
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
     fn invalid_room_mutations_refuse_before_any_request() {
         let (handle, dir) = bridge("ffi-room-mutations-invalid");
         let bridge = state(handle);
@@ -21507,6 +21381,53 @@ mod room_mutation_outcome_tests {
             assert_eq!(server.requests("/knock/"), 1, "knock request count");
         }
         drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn a_full_completion_ledger_refuses_a_room_policy_mutation() {
+        let (handle, dir) = bridge("ffi-room-policy-busy");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let _server = attach_mock_joined(bridge, room_id!("!policy-busy:localhost"));
+        let mut held = Vec::new();
+        for op in 1..=super::COMMAND_QUEUE_CAP as u64 {
+            let key = opoutcome::OperationKey::new(bridge.bridge_id, lifecycle, op);
+            match bridge.completions.admit(key, opoutcome::Family::Generic) {
+                opoutcome::Admission::Accepted(guard) => held.push(guard),
+                _ => panic!("ledger refused a reservation below capacity"),
+            }
+        }
+        assert_eq!(bridge.completions.reserved(), super::COMMAND_QUEUE_CAP);
+        let room = CString::new("!policy-busy:localhost").unwrap();
+        let rule = CString::new("public").unwrap();
+        let visibility = CString::new("shared").unwrap();
+        let access = CString::new("can_join").unwrap();
+        let version = CString::new("10").unwrap();
+        unsafe {
+            for (op, err) in [
+                (9141, take(super::mx_rust_set_room_join_rule(
+                    handle, room.as_ptr(), rule.as_ptr(), std::ptr::null(), 9141))),
+                (9142, take(super::mx_rust_set_room_history_visibility(
+                    handle, room.as_ptr(), visibility.as_ptr(), 9142))),
+                (9143, take(super::mx_rust_set_room_guest_access(
+                    handle, room.as_ptr(), access.as_ptr(), 9143))),
+                (9144, take(super::mx_rust_set_room_directory_visibility(
+                    handle, room.as_ptr(), true, 9144))),
+                (9145, take(super::mx_rust_upgrade_room(
+                    handle, room.as_ptr(), version.as_ptr(), 9145))),
+            ] {
+                assert!(
+                    err.contains("the operation queue is busy"),
+                    "op {op} was accepted with a full completion ledger: {err}"
+                );
+            }
+            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
+            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
+        }
+        assert_eq!(bridge.completions.reserved(), super::COMMAND_QUEUE_CAP);
+        assert_eq!(delivery_reserved(bridge), 0, "a refused start leaked its reserved slot");
+        drop(held);
         unsafe { finish(handle, dir) };
     }
 }

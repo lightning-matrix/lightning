@@ -67,6 +67,10 @@ enum class Settlement {
 struct Context {
     QString kind;
     QString roomId;
+    // Payload an exceptional envelope cannot carry itself (e.g. a space
+    // child's room id and suggested flag).
+    QString detail;
+    int value = 0;
 };
 
 struct Diagnostics {
