@@ -194,6 +194,7 @@ struct RustClient {
     media_history: Arc<Mutex<HashMap<String, mediahistory::Cursor>>>,
     session_file: Arc<Mutex<Option<PathBuf>>>,
     client: Arc<Mutex<Option<Client>>>,
+    document_events: document_events::DocumentEvents<document_events::WorkerSink>,
     events: Arc<Mutex<VecDeque<String>>>,
     sync_task: Mutex<Option<SyncTask>>,
     sync_mode: Arc<Mutex<SyncMode>>,
@@ -304,6 +305,7 @@ impl RustClient {
             media_history: Arc::new(Mutex::new(HashMap::new())),
             session_file: Arc::new(Mutex::new(None)),
             client: Arc::new(Mutex::new(None)),
+            document_events: Default::default(),
             events: Arc::clone(&events),
             sync_task: Mutex::new(None),
             sync_mode: Arc::new(Mutex::new(SyncMode::Stopped)),
@@ -475,9 +477,26 @@ impl RustClient {
         missed
     }
 
+    pub(crate) fn open_document_events(
+        &self,
+        room_id: &RoomId,
+        root_id: OwnedEventId,
+        generation: u64,
+        actor_nonce: String,
+        worker: document::worker::DocumentWorker,
+    ) -> Option<document_events::DocumentInput<document_events::WorkerSink>> {
+        let client = self.client.lock().ok()?;
+        let room = client.as_ref()?.get_room(room_id)?;
+        let sink = document_events::WorkerSink::new(worker, &room, actor_nonce);
+        let input = self.document_events.activate(&room, root_id, generation, sink);
+        input.attach(self.runtime.spawn(input.clone().watch_room(room)).abort_handle());
+        Some(input)
+    }
+
     fn shutdown_managed_tasks(&self)
         -> (bool, bool, usize, usize, u64, u64, u64) {
         let total = std::time::Instant::now();
+        self.document_events.clear();
         self.token_ledger.stop_waiting();
         // Stop the indexer first and close its connection: an open SQLite handle
         // in the store directory makes the deletion fail on Windows.

@@ -9,19 +9,25 @@
 use std::{
     collections::{HashMap, HashSet},
     str::FromStr,
+    sync::{Arc, Mutex, Weak},
 };
 
 use automerge::{ActorId, ChangeHash};
-use matrix_sdk::ruma::{EventId, RoomId, UserId};
+use matrix_sdk::{
+    deserialized_responses::TimelineEvent,
+    event_cache::{EventsOrigin, RoomEventCacheUpdate},
+    ruma::{EventId, OwnedEventId, RoomId, UserId},
+    Room,
+};
+use matrix_sdk_ui::eyeball_im::VectorDiff;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::document::worker::ApplyOutcome;
+use crate::document::worker::{ApplyOutcome, DocumentWorker, WorkerError};
 use crate::productevents::{admit_incoming, ProductEventKind, Refusal as ProductRefusal};
 
 /// Domain label mixed into the sender-derived actor hash.
 pub const ACTOR_PROTOCOL_LABEL: &[u8] = b"org.lightning.document.actor.v1";
-const MAX_ROOTS: usize = 64;
 const MAX_SEEN_EVENTS: usize = 20_000;
 const MAX_CLAIMED_ACTORS: usize = 512;
 
@@ -36,7 +42,7 @@ pub enum DeliveryPath {
 
 /// One SDK-decrypted product event. For a redacted event `content` is the
 /// remaining content (usually empty) and `event_id` is the redacted event's id.
-pub struct IncomingEvent<'a> {
+struct IncomingEvent<'a> {
     pub event_id: &'a str,
     pub event_type: &'a str,
     pub sender: &'a str,
@@ -45,6 +51,7 @@ pub struct IncomingEvent<'a> {
     pub event_encrypted: bool,
     pub redacted: bool,
     pub content: &'a Value,
+    #[cfg(test)]
     pub path: DeliveryPath,
 }
 
@@ -123,17 +130,33 @@ pub enum Delivery {
 pub trait DocumentSink {
     type Error;
 
-    fn open_root(&mut self, init: &[u8], init_actor: &ActorId) -> Result<(), Self::Error>;
-    fn apply_change(
+    fn open_root(
         &mut self,
-        change: &[u8],
+        doc_uuid: &str,
+        init: &[u8],
+        init_actor: &ActorId,
+    ) -> Result<(), Self::Error>;
+    fn apply_changes(
+        &mut self,
+        changes: &[Vec<u8>],
         authenticated_actor: &ActorId,
     ) -> Result<ApplyOutcome, Self::Error>;
     /// Every head must resolve in this document; an unknown head is an error.
-    fn save_version(&mut self, label: &str, heads: &[ChangeHash]) -> Result<(), Self::Error>;
+    fn save_version(
+        &mut self,
+        event_id: &str,
+        label: &str,
+        heads: &[ChangeHash],
+    ) -> Result<(), Self::Error>;
+    fn splice(
+        &mut self,
+        index: usize,
+        delete: usize,
+        insert: &str,
+    ) -> Result<Option<Vec<u8>>, Self::Error>;
     /// Drop materialized text and version views; the sink must not be reused
     /// for edits after this root became unavailable.
-    fn invalidate(&mut self) {}
+    fn invalidate(&mut self);
 }
 
 struct Root {
@@ -169,8 +192,9 @@ pub struct DocumentEventReducer<S> {
     room_id: String,
     generation: u64,
     retired: bool,
-    roots: HashMap<String, Root>,
-    change_roots: HashMap<String, String>,
+    root_id: String,
+    root: Option<Root>,
+    changes: HashSet<String>,
     seen: HashSet<String>,
     redacted: HashSet<String>,
 }
@@ -181,6 +205,7 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
         account_id: impl Into<String>,
         room_id: impl Into<String>,
         generation: u64,
+        root_id: impl Into<String>,
     ) -> Self {
         Self {
             sink,
@@ -188,8 +213,9 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
             room_id: room_id.into(),
             generation,
             retired: false,
-            roots: HashMap::new(),
-            change_roots: HashMap::new(),
+            root_id: root_id.into(),
+            root: None,
+            changes: HashSet::new(),
             seen: HashSet::new(),
             redacted: HashSet::new(),
         }
@@ -211,36 +237,57 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
     /// effect, even if they reach this reducer after a delayed decrypt.
     pub fn retire(&mut self) {
         self.retired = true;
+        self.sink.invalidate();
     }
 
     pub fn sink(&self) -> &S {
         &self.sink
     }
 
-    pub fn sink_mut(&mut self) -> &mut S {
-        &mut self.sink
-    }
-
     pub fn root_state(&self, root_event_id: &str) -> Option<RootState> {
-        self.roots.get(root_event_id).map(|root| root.state)
+        self.root_for(root_event_id).map(|root| root.state)
     }
 
     pub fn conflict(&self, root_event_id: &str) -> Option<&ConflictTombstone> {
-        self.roots
-            .get(root_event_id)
+        self.root_for(root_event_id)
             .and_then(|root| root.tombstone.as_ref())
     }
 
-    /// True while this root accepts local submissions in its current scope.
-    pub fn editable(&self, root_event_id: &str) -> bool {
-        !self.retired
-            && self
-                .roots
-                .get(root_event_id)
-                .is_some_and(|root| root.state == RootState::Open)
+    fn root_for(&self, root_event_id: &str) -> Option<&Root> {
+        self.root.as_ref().filter(|_| self.root_id == root_event_id)
     }
 
-    pub fn ingest(&mut self, event: &IncomingEvent<'_>) -> Delivery {
+    pub fn editable(&self, root_event_id: &str) -> bool {
+        !self.retired && self.root_state(root_event_id) == Some(RootState::Open)
+    }
+
+    pub fn submit(
+        &mut self,
+        root_event_id: &str,
+        index: usize,
+        delete: usize,
+        insert: &str,
+    ) -> Result<Option<Vec<u8>>, Refusal> {
+        if self.retired {
+            return Err(Refusal::UnknownRoot);
+        }
+        self.require_open(root_event_id)?;
+        self.sink
+            .splice(index, delete, insert)
+            .map_err(|_| Refusal::Malformed)
+    }
+
+    fn require_open(&self, root_id: &str) -> Result<&Root, Refusal> {
+        let root = self.root_for(root_id).ok_or(Refusal::UnknownRoot)?;
+        match root.state {
+            RootState::Open => Ok(root),
+            RootState::Conflicted => Err(Refusal::Conflicted),
+            RootState::Redacted => Err(Refusal::Redacted),
+            RootState::HistoryIncomplete => Err(Refusal::HistoryIncomplete),
+        }
+    }
+
+    fn ingest(&mut self, event: &IncomingEvent<'_>) -> Delivery {
         if self.retired {
             return Delivery::StaleGeneration;
         }
@@ -280,14 +327,17 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
     }
 
     fn root(&mut self, event: &IncomingEvent<'_>) -> Delivery {
-        if let Some(root) = self.roots.get(event.event_id) {
+        if event.event_id != self.root_id {
+            return Delivery::Rejected(Refusal::UnknownRoot);
+        }
+        if let Some(root) = &self.root {
             return if root.state == RootState::Redacted {
                 Delivery::Unavailable(Refusal::Redacted)
             } else {
                 Delivery::Duplicate
             };
         }
-        if self.roots.len() >= MAX_ROOTS || self.seen.len() >= MAX_SEEN_EVENTS {
+        if self.seen.len() >= MAX_SEEN_EVENTS {
             return Delivery::Rejected(Refusal::LimitExceeded);
         }
         let Some(doc_uuid) = field(event.content, "doc_uuid") else {
@@ -308,11 +358,10 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
             Ok(actor) => actor,
             Err(refusal) => return Delivery::Rejected(refusal),
         };
-        if self.sink.open_root(&init, &actor).is_err() {
+        if self.sink.open_root(doc_uuid, &init, &actor).is_err() {
             return Delivery::Rejected(Refusal::Malformed);
         }
-        self.roots
-            .insert(event.event_id.to_owned(), Root::open(doc_uuid.to_owned()));
+        self.root = Some(Root::open(doc_uuid.to_owned()));
         if !self.remember(event.event_id) {
             return Delivery::Rejected(Refusal::LimitExceeded);
         }
@@ -339,17 +388,11 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
             };
             payloads.push(bytes);
         }
-        let Some(root) = self.roots.get(root_id) else {
-            return Delivery::Rejected(Refusal::UnknownRoot);
+        let root = match self.require_open(root_id) {
+            Ok(root) => root,
+            Err(Refusal::UnknownRoot) => return Delivery::Rejected(Refusal::UnknownRoot),
+            Err(refusal) => return Delivery::Unavailable(refusal),
         };
-        match root.state {
-            RootState::Open => {}
-            RootState::Conflicted => return Delivery::Unavailable(Refusal::Conflicted),
-            RootState::Redacted => return Delivery::Unavailable(Refusal::Redacted),
-            RootState::HistoryIncomplete => {
-                return Delivery::Unavailable(Refusal::HistoryIncomplete)
-            }
-        }
         if root.doc_uuid.as_deref() != Some(doc_uuid) {
             return Delivery::Rejected(Refusal::DocUuidMismatch);
         }
@@ -357,57 +400,42 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
             Ok(actor) => actor,
             Err(refusal) => return Delivery::Rejected(refusal),
         };
-        let mut claim = root.last_claim.get(&actor).cloned();
+        let claim = root.last_claim.get(&actor).cloned();
         if claim.is_none() && root.last_claim.len() >= MAX_CLAIMED_ACTORS {
             return Delivery::Rejected(Refusal::LimitExceeded);
         }
-        if self.seen.len() >= MAX_SEEN_EVENTS || self.change_roots.len() >= MAX_SEEN_EVENTS {
+        if self.seen.len() >= MAX_SEEN_EVENTS {
             return Delivery::Rejected(Refusal::LimitExceeded);
         }
-
-        let mut applied = false;
-        let mut unresolved = false;
-        let mut conflicted = false;
-        for change in &payloads {
-            match self.sink.apply_change(change, &actor) {
-                Ok(ApplyOutcome::Applied) => {
-                    applied = true;
-                    claim = Some(event.event_id.to_owned());
-                }
-                Ok(ApplyOutcome::Unresolved) => {
-                    unresolved = true;
-                    claim = Some(event.event_id.to_owned());
-                }
-                Ok(ApplyOutcome::Duplicate) => {}
-                Ok(ApplyOutcome::Conflicted) => {
-                    conflicted = true;
-                    break;
-                }
-                Err(_) => return Delivery::Rejected(Refusal::Malformed),
-            }
-        }
-
-        if conflicted {
-            let first = claim.unwrap_or_else(|| event.event_id.to_owned());
-            self.enter_conflict(root_id, actor, &first, event.event_id);
-            self.remember(event.event_id);
-            return Delivery::Conflicted;
-        }
-
-        if let Some(root) = self.roots.get_mut(root_id) {
-            if applied || unresolved {
-                root.last_claim.insert(actor, event.event_id.to_owned());
-                self.change_roots
-                    .insert(event.event_id.to_owned(), root_id.to_owned());
-            }
-        }
+        let outcome = match self.sink.apply_changes(&payloads, &actor) {
+            Ok(outcome) => outcome,
+            Err(_) => return Delivery::Rejected(Refusal::Malformed),
+        };
         self.remember(event.event_id);
-        if applied {
-            Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied))
-        } else if unresolved {
-            Delivery::Accepted(Accepted::Change(ApplyOutcome::Unresolved))
-        } else {
-            Delivery::Duplicate
+        match outcome {
+            ApplyOutcome::Conflicted => {
+                let mut events = [
+                    claim.unwrap_or_else(|| event.event_id.to_owned()),
+                    event.event_id.to_owned(),
+                ];
+                events.sort();
+                let root = self.root.as_mut().expect("open root");
+                root.state = RootState::Conflicted;
+                root.tombstone = Some(ConflictTombstone { actor, events });
+                root.last_claim.clear();
+                self.sink.invalidate();
+                Delivery::Conflicted
+            }
+            ApplyOutcome::Applied | ApplyOutcome::Unresolved => {
+                self.root
+                    .as_mut()
+                    .expect("open root")
+                    .last_claim
+                    .insert(actor, event.event_id.to_owned());
+                self.changes.insert(event.event_id.to_owned());
+                Delivery::Accepted(Accepted::Change(outcome))
+            }
+            ApplyOutcome::Duplicate => Delivery::Duplicate,
         }
     }
 
@@ -415,16 +443,13 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
         let Some(root_id) = related_root(event.content) else {
             return Delivery::Rejected(Refusal::Malformed);
         };
-        let Some(root) = self.roots.get(root_id) else {
-            return Delivery::Rejected(Refusal::UnknownRoot);
-        };
-        match root.state {
-            RootState::Open => {}
-            RootState::Conflicted => return Delivery::Unavailable(Refusal::Conflicted),
-            RootState::Redacted => return Delivery::Unavailable(Refusal::Redacted),
-            RootState::HistoryIncomplete => {
-                return Delivery::Unavailable(Refusal::HistoryIncomplete)
-            }
+        match self.require_open(root_id) {
+            Ok(_) => {}
+            Err(Refusal::UnknownRoot) => return Delivery::Rejected(Refusal::UnknownRoot),
+            Err(refusal) => return Delivery::Unavailable(refusal),
+        }
+        if self.seen.len() >= MAX_SEEN_EVENTS {
+            return Delivery::Rejected(Refusal::LimitExceeded);
         }
         let Some(label) = field(event.content, "label") else {
             return Delivery::Rejected(Refusal::Malformed);
@@ -442,7 +467,11 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
                 Err(_) => return Delivery::Rejected(Refusal::Malformed),
             }
         }
-        if self.sink.save_version(label, &heights).is_err() {
+        if self
+            .sink
+            .save_version(event.event_id, label, &heights)
+            .is_err()
+        {
             return Delivery::Rejected(Refusal::Malformed);
         }
         self.remember(event.event_id);
@@ -456,52 +485,31 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
         if self.redacted.len() >= MAX_SEEN_EVENTS {
             return Delivery::Rejected(Refusal::LimitExceeded);
         }
-        if let Some(root) = self.roots.get_mut(event.event_id) {
-            let was_redacted = root.state == RootState::Redacted;
-            root.state = RootState::Redacted;
-            root.tombstone = None;
-            root.last_claim.clear();
-            self.redacted.insert(event.event_id.to_owned());
-            if was_redacted {
-                return Delivery::Duplicate;
-            }
-            self.sink.invalidate();
-            return Delivery::Accepted(Accepted::Redacted);
-        }
-        if let Some(root_id) = self.change_roots.get(event.event_id).cloned() {
-            if let Some(root) = self.roots.get_mut(&root_id) {
-                if root.state == RootState::Open {
-                    root.state = RootState::HistoryIncomplete;
-                    root.last_claim.clear();
+        if event.event_id == self.root_id {
+            if let Some(root) = &mut self.root {
+                if root.state != RootState::Open && root.state != RootState::HistoryIncomplete {
+                    return Delivery::Unavailable(Refusal::Conflicted);
                 }
+                self.sink.invalidate();
             }
-            self.redacted.insert(event.event_id.to_owned());
-            self.sink.invalidate();
-            return Delivery::Accepted(Accepted::Redacted);
-        }
-        if event.event_type == ProductEventKind::Document.event_type() {
-            if self.roots.len() >= MAX_ROOTS {
-                return Delivery::Rejected(Refusal::LimitExceeded);
-            }
-            self.roots
-                .insert(event.event_id.to_owned(), Root::redacted());
-            self.redacted.insert(event.event_id.to_owned());
-            self.sink.invalidate();
-            return Delivery::Accepted(Accepted::Redacted);
+            self.root = Some(Root::redacted());
+        } else if event.event_type == ProductEventKind::Document.event_type() {
+            return Delivery::Rejected(Refusal::UnknownRoot);
+        } else if self.changes.contains(event.event_id) {
+            self.mark_incomplete();
         }
         self.redacted.insert(event.event_id.to_owned());
         Delivery::Accepted(Accepted::Redacted)
     }
 
-    fn enter_conflict(&mut self, root_id: &str, actor: ActorId, first: &str, second: &str) {
-        if let Some(root) = self.roots.get_mut(root_id) {
-            let mut events = [first.to_owned(), second.to_owned()];
-            events.sort();
-            root.state = RootState::Conflicted;
-            root.tombstone = Some(ConflictTombstone { actor, events });
-            root.last_claim.clear();
+    fn mark_incomplete(&mut self) {
+        if let Some(root) = &mut self.root {
+            if root.state == RootState::Open {
+                root.state = RootState::HistoryIncomplete;
+                root.last_claim.clear();
+                self.sink.invalidate();
+            }
         }
-        self.sink.invalidate();
     }
 
     fn remember(&mut self, event_id: &str) -> bool {
@@ -510,6 +518,356 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
         }
         self.seen.insert(event_id.to_owned());
         true
+    }
+}
+
+/// The identity captured before starting an SDK subscription or fetch.
+struct ScopeIdentity {
+    root_id: OwnedEventId,
+}
+
+struct ActiveScope<S> {
+    identity: Arc<ScopeIdentity>,
+    reducer: DocumentEventReducer<S>,
+    watch: Option<tokio::task::AbortHandle>,
+}
+
+impl<S> Drop for ActiveScope<S> {
+    fn drop(&mut self) {
+        if let Some(watch) = &self.watch {
+            watch.abort();
+        }
+    }
+}
+
+pub(crate) struct DocumentEvents<S>(Arc<Mutex<Option<ActiveScope<S>>>>);
+
+impl<S> Default for DocumentEvents<S> {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(None)))
+    }
+}
+
+pub(crate) struct DocumentInput<S> {
+    active: Weak<Mutex<Option<ActiveScope<S>>>>,
+    identity: Arc<ScopeIdentity>,
+    generation: u64,
+}
+
+impl<S> Clone for DocumentInput<S> {
+    fn clone(&self) -> Self {
+        Self {
+            active: self.active.clone(),
+            identity: self.identity.clone(),
+            generation: self.generation,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum SdkSource<'a> {
+    Live,
+    Fetched(&'a EventId),
+    LateDecrypt,
+}
+
+impl<S: DocumentSink> DocumentEvents<S> {
+    pub(crate) fn activate(
+        &self,
+        room: &Room,
+        root_id: OwnedEventId,
+        generation: u64,
+        sink: S,
+    ) -> DocumentInput<S> {
+        let identity = Arc::new(ScopeIdentity { root_id });
+        let replacement = ActiveScope {
+            identity: identity.clone(),
+            reducer: DocumentEventReducer::new(
+                sink,
+                room.own_user_id().as_str(),
+                room.room_id().as_str(),
+                generation,
+                identity.root_id.as_str(),
+            ),
+            watch: None,
+        };
+        let previous = self
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace(replacement);
+        drop(previous);
+        DocumentInput {
+            active: Arc::downgrade(&self.0),
+            identity,
+            generation,
+        }
+    }
+
+    pub(crate) fn clear(&self) {
+        let previous = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+        drop(previous);
+    }
+}
+
+impl<S: DocumentSink> DocumentInput<S> {
+    fn with_scope<T>(&self, f: impl FnOnce(&mut ActiveScope<S>) -> T) -> Option<T> {
+        let active = self.active.upgrade()?;
+        let mut active = active.lock().ok()?;
+        let scope = active.as_mut()?;
+        if !Arc::ptr_eq(&self.identity, &scope.identity)
+            || scope.reducer.generation() != self.generation
+        {
+            return None;
+        }
+        Some(f(scope))
+    }
+
+    pub(crate) fn admit(
+        &self,
+        room: &Room,
+        source: SdkSource<'_>,
+        event: &TimelineEvent,
+    ) -> Delivery {
+        self.with_scope(|scope| {
+            let reducer = &mut scope.reducer;
+            if room.own_user_id().as_str() != reducer.account_id()
+                || room.room_id().as_str() != reducer.room_id
+            {
+                return Delivery::StaleGeneration;
+            }
+            let raw = event.raw();
+            if raw
+                .get_field::<matrix_sdk::ruma::OwnedRoomId>("room_id")
+                .ok()
+                .flatten()
+                .is_some_and(|id| id != room.room_id())
+            {
+                return Delivery::Rejected(Refusal::WrongRoom);
+            }
+            let (Some(id), Some(sender)) = (event.event_id(), event.sender()) else {
+                return Delivery::Rejected(Refusal::Malformed);
+            };
+            if matches!(source, SdkSource::Fetched(expected) if expected.as_str() != id.as_str()) {
+                return Delivery::StaleGeneration;
+            }
+            let Some(event_type) = raw.get_field::<String>("type").ok().flatten() else {
+                return Delivery::Rejected(Refusal::Malformed);
+            };
+            if raw.get_field::<Value>("state_key").ok().flatten().is_some() {
+                return Delivery::Rejected(Refusal::StateEvent);
+            }
+            let redacted = crate::timeline::is_redacted(raw);
+            let known_type = matches!(
+                event_type.as_str(),
+                "org.lightning.document"
+                    | "org.lightning.document.change"
+                    | "org.lightning.document.version"
+            );
+            if !known_type && !(event_type == "m.room.encrypted" && redacted) {
+                return Delivery::Rejected(Refusal::UnknownEventType);
+            }
+            if event.encryption_info().is_some_and(|info| {
+                use matrix_sdk::deserialized_responses::{VerificationLevel, VerificationState};
+                info.sender != sender
+                    || matches!(
+                        info.verification_state,
+                        VerificationState::Unverified(VerificationLevel::MismatchedSender)
+                    )
+            }) {
+                return Delivery::Rejected(Refusal::Malformed);
+            }
+            if event_type == "m.room.encrypted"
+                && redacted
+                && id.as_str() != reducer.root_id
+                && !reducer.changes.contains(id.as_str())
+            {
+                return Delivery::Rejected(Refusal::UnknownEventType);
+            }
+            let Some(content) = raw.get_field::<Value>("content").ok().flatten() else {
+                return Delivery::Rejected(Refusal::Malformed);
+            };
+            let encryption = room.encryption_state();
+            reducer.ingest(&IncomingEvent {
+                event_id: id.as_str(),
+                event_type: &event_type,
+                sender: sender.as_str(),
+                room_id: room.room_id().as_str(),
+                room_encrypted: encryption.is_encrypted() || encryption.is_unknown(),
+                event_encrypted: event.encryption_info().is_some(),
+                redacted,
+                content: &content,
+                #[cfg(test)]
+                path: match source {
+                    SdkSource::Live => DeliveryPath::Live,
+                    SdkSource::Fetched(_) => DeliveryPath::Fetched,
+                    SdkSource::LateDecrypt => DeliveryPath::LateDecrypt,
+                },
+            })
+        })
+        .unwrap_or(Delivery::StaleGeneration)
+    }
+
+    pub(crate) fn attach(&self, watch: tokio::task::AbortHandle) {
+        if self
+            .with_scope(|scope| scope.watch = Some(watch.clone()))
+            .is_none()
+        {
+            watch.abort();
+        }
+    }
+}
+
+impl<S: DocumentSink + Send + 'static> DocumentInput<S> {
+    pub(crate) async fn watch_room(self, room: Room) {
+        if room.client().event_cache().subscribe().is_err() {
+            return;
+        }
+        let Ok((cache, _handles)) = room.event_cache().await else {
+            return;
+        };
+        let Ok((_, mut updates)) = cache.subscribe().await else {
+            return;
+        };
+        let _ = room.request_encryption_state().await;
+        let root = self.identity.root_id.clone();
+        if let Ok(event) = room.load_or_fetch_event(&root, None).await {
+            let input = self.clone();
+            let room = room.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                input.admit(&room, SdkSource::Fetched(&root), &event)
+            })
+            .await;
+        }
+        loop {
+            let update = match updates.recv().await {
+                Ok(RoomEventCacheUpdate::UpdateTimelineEvents(update)) => update,
+                Ok(_) => continue,
+                Err(_) => {
+                    let _ = tokio::task::spawn_blocking(move || {
+                        self.with_scope(|scope| scope.reducer.mark_incomplete());
+                    })
+                    .await;
+                    return;
+                }
+            };
+            for diff in update.diffs {
+                let late = matches!(
+                    (&update.origin, &diff),
+                    (EventsOrigin::Cache, VectorDiff::Set { .. })
+                );
+                let source = if late {
+                    SdkSource::LateDecrypt
+                } else {
+                    SdkSource::Live
+                };
+                let values: Vec<_> = match diff {
+                    VectorDiff::Append { values } | VectorDiff::Reset { values } => {
+                        values.into_iter().collect()
+                    }
+                    VectorDiff::PushFront { value }
+                    | VectorDiff::PushBack { value }
+                    | VectorDiff::Insert { value, .. }
+                    | VectorDiff::Set { value, .. } => vec![value],
+                    _ => continue,
+                };
+                let input = self.clone();
+                let room = room.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    for event in values {
+                        let raw = event.raw();
+                        let is_document = raw
+                            .get_field::<String>("type")
+                            .ok()
+                            .flatten()
+                            .is_some_and(|ty| {
+                                matches!(
+                                    ty.as_str(),
+                                    "org.lightning.document"
+                                        | "org.lightning.document.change"
+                                        | "org.lightning.document.version"
+                                ) || (ty == "m.room.encrypted" && crate::timeline::is_redacted(raw))
+                            });
+                        if is_document {
+                            input.admit(&room, source, &event);
+                        }
+                    }
+                })
+                .await;
+            }
+        }
+    }
+}
+
+pub(crate) struct WorkerSink {
+    worker: Option<DocumentWorker>,
+    account_id: String,
+    room_id: String,
+    actor_nonce: String,
+    versions: HashMap<String, Vec<ChangeHash>>,
+}
+
+impl WorkerSink {
+    pub(crate) fn new(worker: DocumentWorker, room: &Room, actor_nonce: String) -> Self {
+        Self {
+            worker: Some(worker),
+            account_id: room.own_user_id().to_string(),
+            room_id: room.room_id().to_string(),
+            actor_nonce,
+            versions: HashMap::new(),
+        }
+    }
+
+    fn worker(&mut self) -> Result<&mut DocumentWorker, WorkerError> {
+        self.worker.as_mut().ok_or(WorkerError::NoDocument)
+    }
+}
+
+impl DocumentSink for WorkerSink {
+    type Error = WorkerError;
+
+    fn open_root(
+        &mut self,
+        doc_uuid: &str,
+        init: &[u8],
+        init_actor: &ActorId,
+    ) -> Result<(), WorkerError> {
+        let local = derive_actor(&self.room_id, doc_uuid, &self.account_id, &self.actor_nonce)
+            .map_err(|_| WorkerError::BadHeader)?;
+        self.worker()?.open_init(init, init_actor, &local)
+    }
+
+    fn apply_changes(
+        &mut self,
+        changes: &[Vec<u8>],
+        actor: &ActorId,
+    ) -> Result<ApplyOutcome, WorkerError> {
+        Ok(self.worker()?.apply_changes(changes, actor)?.outcome)
+    }
+
+    fn save_version(
+        &mut self,
+        event_id: &str,
+        _label: &str,
+        heads: &[ChangeHash],
+    ) -> Result<(), WorkerError> {
+        self.worker()?.restore_text(heads)?;
+        self.versions.insert(event_id.to_owned(), heads.to_vec());
+        Ok(())
+    }
+
+    fn splice(
+        &mut self,
+        index: usize,
+        delete: usize,
+        insert: &str,
+    ) -> Result<Option<Vec<u8>>, WorkerError> {
+        self.worker()?.splice_utf16(index, delete, insert)
+    }
+
+    fn invalidate(&mut self) {
+        self.versions.clear();
+        self.worker.take();
     }
 }
 
@@ -691,26 +1049,33 @@ mod tests {
         applies: usize,
         versions: usize,
         invalidations: usize,
+        submissions: usize,
+        version_views: HashMap<String, String>,
     }
 
     impl DocumentSink for TestSink {
         type Error = ();
 
-        fn open_root(&mut self, init: &[u8], init_actor: &ActorId) -> Result<(), ()> {
+        fn open_root(
+            &mut self,
+            _doc_uuid: &str,
+            init: &[u8],
+            init_actor: &ActorId,
+        ) -> Result<(), ()> {
             self.opens += 1;
             let engine = DocumentEngine::open(init, init_actor, actor("ff")).map_err(|_| ())?;
             self.engine = Some(engine);
             Ok(())
         }
 
-        fn apply_change(
+        fn apply_changes(
             &mut self,
-            change: &[u8],
+            changes: &[Vec<u8>],
             authenticated_actor: &ActorId,
         ) -> Result<ApplyOutcome, ()> {
             self.applies += 1;
             let engine = self.engine.as_mut().ok_or(())?;
-            match engine.ingest(change, authenticated_actor) {
+            match engine.ingest_batch(changes.iter().map(Vec::as_slice), authenticated_actor) {
                 IngestOutcome::Applied { .. } => Ok(ApplyOutcome::Applied),
                 IngestOutcome::Duplicate => Ok(ApplyOutcome::Duplicate),
                 IngestOutcome::Unresolved { .. } => Ok(ApplyOutcome::Unresolved),
@@ -719,7 +1084,12 @@ mod tests {
             }
         }
 
-        fn save_version(&mut self, _label: &str, heads: &[ChangeHash]) -> Result<(), ()> {
+        fn save_version(
+            &mut self,
+            event_id: &str,
+            _label: &str,
+            heads: &[ChangeHash],
+        ) -> Result<(), ()> {
             self.versions += 1;
             let engine = self.engine.as_mut().ok_or(())?;
             let known: HashSet<ChangeHash> = engine
@@ -729,19 +1099,37 @@ mod tests {
                 .map(|change| change.hash())
                 .collect();
             if heads.iter().all(|head| known.contains(head)) {
+                self.version_views
+                    .insert(event_id.to_owned(), engine.text_at(heads).map_err(|_| ())?);
                 Ok(())
             } else {
                 Err(())
             }
         }
 
+        fn splice(
+            &mut self,
+            index: usize,
+            delete: usize,
+            insert: &str,
+        ) -> Result<Option<Vec<u8>>, ()> {
+            self.submissions += 1;
+            self.engine
+                .as_mut()
+                .ok_or(())?
+                .splice_utf16(index, delete, insert)
+                .map(|change| change.map(|change| change.bytes))
+                .map_err(|_| ())
+        }
+
         fn invalidate(&mut self) {
             self.invalidations += 1;
+            self.version_views.clear();
         }
     }
 
     fn reducer() -> DocumentEventReducer<TestSink> {
-        DocumentEventReducer::new(TestSink::default(), "@me:localhost", ROOM, 7)
+        DocumentEventReducer::new(TestSink::default(), "@me:localhost", ROOM, 7, ROOT_ID)
     }
 
     fn current_text(reducer: &DocumentEventReducer<TestSink>) -> Option<String> {
@@ -749,6 +1137,7 @@ mod tests {
             .sink()
             .engine
             .as_ref()
+            .filter(|_| reducer.editable(ROOT_ID))
             .and_then(|engine| engine.current_text().ok())
     }
 
@@ -810,10 +1199,30 @@ mod tests {
             reducer.ingest(&event(first_id, CHANGE, BOB, &first_content)),
             Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied))
         );
+        let heads = reducer.sink().engine.as_ref().unwrap().heads().unwrap();
+        let version = version_content("First delivery", ROOT_ID, &heads);
+        assert_eq!(
+            reducer.ingest(&event("$version:localhost", VERSION, BOB, &version)),
+            Delivery::Accepted(Accepted::Version)
+        );
+        assert!(!reducer.sink().version_views["$version:localhost"].is_empty());
         assert_eq!(
             reducer.ingest(&event(second_id, CHANGE, BOB, &second_content)),
             Delivery::Conflicted
         );
+        assert_eq!(
+            reducer.submit(ROOT_ID, 0, 0, "blocked"),
+            Err(Refusal::Conflicted)
+        );
+        for (id, body) in [(first_id, &first_content), (second_id, &second_content)] {
+            assert_eq!(
+                reducer.ingest(&event(id, CHANGE, BOB, body)),
+                Delivery::Duplicate
+            );
+            assert!(current_text(&reducer).is_none());
+            assert!(reducer.sink().version_views.is_empty());
+            assert_eq!(reducer.sink().submissions, 0);
+        }
         let tombstone = reducer.conflict(ROOT_ID).expect("tombstone").clone();
         (reducer, tombstone)
     }
@@ -1226,6 +1635,207 @@ mod tests {
             Delivery::Rejected(Refusal::Malformed)
         );
         assert_eq!(reducer.sink().versions, 2);
+    }
+
+    fn sdk_event(
+        id: &str,
+        ty: &str,
+        sender: &str,
+        content: &Value,
+        encrypted: bool,
+    ) -> TimelineEvent {
+        use matrix_sdk::{
+            deserialized_responses::{
+                AlgorithmInfo, DecryptedRoomEvent, EncryptionInfo, VerificationState,
+            },
+            ruma::serde::Raw,
+        };
+        let raw = Raw::new(&json!({
+            "event_id": id, "type": ty, "sender": sender, "room_id": ROOM,
+            "origin_server_ts": 1, "content": content,
+        }))
+        .unwrap();
+        if encrypted {
+            TimelineEvent::from_decrypted(
+                DecryptedRoomEvent {
+                    event: raw.cast(),
+                    encryption_info: Arc::new(EncryptionInfo {
+                        sender: UserId::parse(sender).unwrap(),
+                        sender_device: None,
+                        forwarder: None,
+                        algorithm_info: AlgorithmInfo::MegolmV1AesSha2 {
+                            curve25519_key: "fixture".into(),
+                            sender_claimed_keys: Default::default(),
+                            session_id: Some("fixture".into()),
+                        },
+                        verification_state: VerificationState::Verified,
+                    }),
+                    unsigned_encryption_info: None,
+                },
+                None,
+            )
+        } else {
+            TimelineEvent::from_plaintext(raw.cast())
+        }
+    }
+
+    #[tokio::test]
+    async fn document_events_sdk_admission_binds_room_provenance_and_source() {
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        for encrypted in [false, true] {
+            let server = MatrixMockServer::new().await;
+            if encrypted {
+                server
+                    .mock_room_state_encryption()
+                    .encrypted()
+                    .mount()
+                    .await;
+            } else {
+                server.mock_room_state_encryption().plain().mount().await;
+            }
+            let client = server.client_builder().build().await;
+            let room = server
+                .sync_joined_room(&client, &RoomId::parse(ROOM).unwrap())
+                .await;
+            assert_eq!(
+                room.latest_encryption_state().await.unwrap().is_encrypted(),
+                encrypted
+            );
+            let scopes = DocumentEvents::default();
+            let root_id = EventId::parse(ROOT_ID).unwrap();
+            let old = scopes.activate(&room, root_id.clone(), 7, TestSink::default());
+            let current = scopes.activate(&room, root_id.clone(), 8, TestSink::default());
+            let (root, creator, init) = root_payload();
+            let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root, encrypted);
+            assert_eq!(
+                old.admit(&room, SdkSource::LateDecrypt, &root_event),
+                Delivery::StaleGeneration
+            );
+            assert_eq!(current.with_scope(|s| s.reducer.sink().opens), Some(0));
+            if encrypted {
+                let injected = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root, false);
+                assert_eq!(
+                    current.admit(&room, SdkSource::Live, &injected),
+                    Delivery::Rejected(Refusal::PlaintextInEncryptedRoom)
+                );
+                assert_eq!(current.with_scope(|s| s.reducer.sink().opens), Some(0));
+            }
+            assert_eq!(
+                current.admit(&room, SdkSource::Fetched(&root_id), &root_event),
+                Delivery::Accepted(Accepted::Root)
+            );
+            let change_id = EventId::parse("$change:localhost").unwrap();
+            let content = change_content(
+                BOB_NONCE,
+                DOC_UUID,
+                ROOT_ID,
+                &[bob_change(&init, &creator, "SDK")],
+            );
+            let change_event = sdk_event(change_id.as_str(), CHANGE, BOB, &content, encrypted);
+            assert_eq!(
+                old.admit(&room, SdkSource::Fetched(&change_id), &change_event),
+                Delivery::StaleGeneration
+            );
+            assert_eq!(
+                current.admit(&room, SdkSource::Fetched(&root_id), &change_event),
+                Delivery::StaleGeneration
+            );
+            assert_eq!(current.with_scope(|s| s.reducer.sink().applies), Some(0));
+            assert_eq!(
+                current.admit(&room, SdkSource::Live, &change_event),
+                Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied))
+            );
+            assert_eq!(
+                current.admit(&room, SdkSource::Fetched(&change_id), &change_event),
+                Delivery::Duplicate
+            );
+            assert_eq!(
+                current.admit(&room, SdkSource::LateDecrypt, &change_event),
+                Delivery::Duplicate
+            );
+            assert_eq!(
+                current.with_scope(|s| (s.reducer.sink().opens, s.reducer.sink().applies)),
+                Some((1, 1))
+            );
+        }
+    }
+
+    #[test]
+    fn document_events_another_root_cannot_replace_or_invalidate_the_helper() {
+        let mut reducer = reducer();
+        let (root, creator, init) = open_root(&mut reducer);
+        let heads = reducer.sink().engine.as_ref().unwrap().heads().unwrap();
+        let version = version_content("Before review", ROOT_ID, &heads);
+        let version_id = "$version:localhost";
+        assert_eq!(
+            reducer.ingest(&event(version_id, VERSION, ALICE, &version)),
+            Delivery::Accepted(Accepted::Version)
+        );
+        let other_id = "$another-root:localhost";
+        let mut other = event(other_id, DOCUMENT, ALICE, &root);
+        assert_eq!(
+            reducer.ingest(&other),
+            Delivery::Rejected(Refusal::UnknownRoot)
+        );
+        let change = change_content(
+            BOB_NONCE,
+            DOC_UUID,
+            other_id,
+            &[bob_change(&init, &creator, "foreign")],
+        );
+        assert_eq!(
+            reducer.ingest(&event("$foreign-change:localhost", CHANGE, BOB, &change)),
+            Delivery::Rejected(Refusal::UnknownRoot)
+        );
+        other.redacted = true;
+        assert_eq!(
+            reducer.ingest(&other),
+            Delivery::Rejected(Refusal::UnknownRoot)
+        );
+        assert_eq!(reducer.sink().opens, 1);
+        assert_eq!(reducer.sink().applies, 0);
+        assert_eq!(reducer.sink().invalidations, 0);
+        assert_eq!(current_text(&reducer).as_deref(), Some(""));
+        assert_eq!(reducer.sink().version_views[version_id], "");
+    }
+
+    #[test]
+    fn document_events_malformed_batch_leaves_document_and_pending_unchanged() {
+        let mut reducer = reducer();
+        let (_, creator, init) = open_root(&mut reducer);
+        let bob = derive_actor(ROOM, DOC_UUID, BOB, BOB_NONCE).unwrap();
+        let mut writer = DocumentEngine::open(&init, &creator, bob).unwrap();
+        let first = writer.splice_utf16(0, 0, "first").unwrap().unwrap().bytes;
+        let second = writer.splice_utf16(5, 0, "second").unwrap().unwrap().bytes;
+        let heads = reducer.sink().engine.as_ref().unwrap().heads().unwrap();
+        let third = writer.splice_utf16(11, 0, "third").unwrap().unwrap().bytes;
+        let pending = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[third]);
+        assert_eq!(
+            reducer.ingest(&event("$pending:localhost", CHANGE, BOB, &pending)),
+            Delivery::Accepted(Accepted::Change(ApplyOutcome::Unresolved))
+        );
+        for candidate in [first.clone(), second] {
+            let invalid = change_content(
+                BOB_NONCE,
+                DOC_UUID,
+                ROOT_ID,
+                &[candidate, b"invalid automerge".to_vec()],
+            );
+            assert_eq!(
+                reducer.ingest(&event("$invalid:localhost", CHANGE, BOB, &invalid)),
+                Delivery::Rejected(Refusal::Malformed)
+            );
+            let engine = reducer.sink().engine.as_ref().unwrap();
+            assert_eq!(engine.heads().unwrap(), heads);
+            assert_eq!(engine.current_text().unwrap(), "");
+            assert_eq!(engine.pending_changes(), 1);
+            assert!(!reducer.changes.contains("$invalid:localhost"));
+        }
+        let retry = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[first]);
+        assert_eq!(
+            reducer.ingest(&event("$invalid:localhost", CHANGE, BOB, &retry)),
+            Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied))
+        );
     }
 
     #[test]

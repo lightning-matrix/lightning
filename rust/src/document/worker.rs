@@ -30,6 +30,8 @@ pub const MAX_HEADER_BYTES: usize = 16 * 1024;
 pub const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 /// A local splice must leave room for the change envelope beside its text.
 const MAX_SPLICE_INSERT: usize = 32 * 1024;
+const MAX_BATCH_CHANGES: usize = 8;
+const MAX_BATCH_BYTES: usize = 32 * 1024;
 const REPLAY_MAX_CHANGES: usize = 20_000;
 const REPLAY_MAX_BYTES: usize = 4 * 1024 * 1024;
 
@@ -220,6 +222,8 @@ struct RequestHeader {
     local_actor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     change_actor: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    change_lengths: Vec<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     heads: Vec<String>,
     #[serde(default)]
@@ -470,7 +474,7 @@ impl EngineHost {
         self.last_id = Some(id);
         match request.op.as_str() {
             "open_init" => self.handle_open(&request, payload),
-            "apply_change" => self.handle_apply(&request, payload),
+            "apply_change" | "apply_changes" => self.handle_apply(&request, payload),
             "splice_utf16" => self.handle_splice(&request, payload),
             "view_heads" => self.handle_heads(&request),
             "restore_text" => self.handle_restore(&request),
@@ -526,7 +530,29 @@ impl EngineHost {
             Ok(actor) => actor,
             Err(error) => return error_response(request.id, request.generation, error),
         };
-        match engine.ingest(payload, &actor) {
+        let outcome = if request.op == "apply_change" {
+            engine.ingest(payload, &actor)
+        } else {
+            if request.change_lengths.is_empty() || request.change_lengths.len() > MAX_BATCH_CHANGES
+                || payload.len() > MAX_BATCH_BYTES
+            {
+                return error_response(request.id, request.generation, WorkerError::BadHeader);
+            }
+            let mut remaining = payload;
+            let mut changes = Vec::with_capacity(request.change_lengths.len());
+            for &length in &request.change_lengths {
+                let Some((change, rest)) = remaining.split_at_checked(length) else {
+                    return error_response(request.id, request.generation, WorkerError::BadHeader);
+                };
+                changes.push(change);
+                remaining = rest;
+            }
+            if !remaining.is_empty() {
+                return error_response(request.id, request.generation, WorkerError::BadHeader);
+            }
+            engine.ingest_batch(changes, &actor)
+        };
+        match outcome {
             IngestOutcome::Applied { .. } => Self::text_state(request, engine, "applied"),
             IngestOutcome::Duplicate => Self::text_state(request, engine, "duplicate"),
             IngestOutcome::Unresolved { .. } => Self::text_state(request, engine, "unresolved"),
@@ -1091,20 +1117,43 @@ impl DocumentWorker {
         change: &[u8],
         authenticated_actor: &ActorId,
     ) -> Result<ApplyResult, WorkerError> {
-        let result = self.apply_change_inner(change, authenticated_actor);
+        let result = self.apply_change_inner(change, authenticated_actor, Vec::new());
         match result {
             Ok(result) => Ok(result),
             Err(error) => Err(self.release_error(error, change)),
         }
     }
 
+    pub fn apply_changes(
+        &mut self,
+        changes: &[Vec<u8>],
+        authenticated_actor: &ActorId,
+    ) -> Result<ApplyResult, WorkerError> {
+        if changes.is_empty() || changes.len() > MAX_BATCH_CHANGES {
+            return Err(WorkerError::Rejected(RejectReason::Malformed));
+        }
+        let lengths: Vec<_> = changes.iter().map(Vec::len).collect();
+        let mut payload = Vec::new();
+        for change in changes {
+            if change.len() > MAX_BATCH_BYTES - payload.len() {
+                return Err(WorkerError::PayloadTooLarge);
+            }
+            payload.extend_from_slice(change);
+        }
+        let result = self.apply_change_inner(&payload, authenticated_actor, lengths);
+        result.map_err(|error| self.release_error(error, &payload))
+    }
+
     fn apply_change_inner(
         &mut self,
         change: &[u8],
         authenticated_actor: &ActorId,
+        lengths: Vec<usize>,
     ) -> Result<ApplyResult, WorkerError> {
         self.ensure_started()?;
-        let mut header = self.next_request("apply_change");
+        let op = if lengths.is_empty() { "apply_change" } else { "apply_changes" };
+        let mut header = self.next_request(op);
+        header.change_lengths = lengths;
         header.change_actor = Some(authenticated_actor.to_hex_string());
         let (reply, payload) = self.send(&header, change)?;
         let outcome = match reply.outcome.as_deref() {
@@ -1528,6 +1577,23 @@ mod tests {
 
         worker.close().expect("close");
         assert_eq!(worker.view_heads(), Err(WorkerError::Closed));
+    }
+
+    #[test]
+    fn document_events_worker_rejects_the_whole_malformed_batch() {
+        let creator = actor("45");
+        let remote = actor("46");
+        let init = init_bytes(&creator);
+        let mut worker = worker(Box::new(MemoryTransport::new()), 7);
+        worker.open_init(&init, &creator, &creator).unwrap();
+        let before = worker.view_heads().unwrap();
+        let mut other = DocumentEngine::open(&init, &creator, remote.clone()).unwrap();
+        let first = other.splice_utf16(0, 0, "first").unwrap().unwrap().bytes;
+        let second = other.splice_utf16(5, 0, "second").unwrap().unwrap().bytes;
+        assert_eq!(worker.apply_changes(&[first.clone(), vec![1, 2, 3]], &remote),
+            Err(WorkerError::Rejected(RejectReason::Malformed)));
+        assert_eq!(worker.view_heads().unwrap(), before);
+        assert_eq!(worker.apply_changes(&[first, second], &remote).unwrap().text, "firstsecond");
     }
 
     #[test]
