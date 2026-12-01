@@ -1253,6 +1253,15 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn rel_t05_a_permanent_upload_rejection_wedges_once_with_its_transaction() {
+        check_permanent_attachment_rejection(true).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn rel_t05_an_uploaded_attachment_can_be_refused_at_event_send() {
+        check_permanent_attachment_rejection(false).await;
+    }
+
+    async fn check_permanent_attachment_rejection(reject_upload: bool) {
         use matrix_sdk::attachment::AttachmentConfig;
 
         let server = MatrixMockServer::new().await;
@@ -1264,16 +1273,17 @@ mod tests {
             .ok_default()
             .mount()
             .await;
-        server
-            .mock_upload()
-            .ok(mxc_uri!("mxc://localhost/rel-t05"))
-            .expect(1)
-            .mount()
-            .await;
+        if reject_upload {
+            server.mock_upload().error_too_large().expect(1).mount().await;
+        } else {
+            server.mock_upload()
+                .ok(mxc_uri!("mxc://localhost/rel-t05"))
+                .expect(1).mount().await;
+        }
         server
             .mock_room_send()
             .error_too_large()
-            .expect(1)
+            .expect(if reject_upload { 0 } else { 1 })
             .mount()
             .await;
         let room = server.sync_joined_room(&client, rid).await;
@@ -1314,19 +1324,22 @@ mod tests {
             Some("note.txt".to_owned())
         );
 
-        let sends = server
-            .server()
-            .received_requests()
-            .await
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|request| request.url.path().contains("/send/"))
-            .collect::<Vec<_>>();
-        assert_eq!(sends.len(), 1, "the refused event was sent again without a retry");
-        assert!(sends[0].url.path().contains(txn.as_str()));
-        let body: serde_json::Value = sends[0].body_json().expect("event body");
-        assert_eq!(body["msgtype"], serde_json::json!("m.file"));
-        assert_eq!(body["body"], serde_json::json!("note.txt"));
+        let requests = server.server().received_requests().await.expect("recording");
+        let uploads: Vec<_> = requests.iter()
+            .filter(|request| request.url.path().ends_with("/upload")).collect();
+        assert_eq!(uploads.len(), 1, "the upload was retried without user action");
+        assert_eq!(uploads[0].body, b"permanently refused bytes");
+        let sends: Vec<_> = requests.iter()
+            .filter(|request| request.url.path().contains("/send/")).collect();
+        assert_eq!(sends.len(), if reject_upload { 0 } else { 1 });
+        assert_eq!(wedged.rows[0].uploaded, !reject_upload);
+        if !reject_upload {
+            assert_eq!(sends[0].url.path().rsplit('/').next(), Some(txn.as_str()));
+            let body: serde_json::Value = sends[0].body_json().expect("event body");
+            assert_eq!(body["msgtype"], serde_json::json!("m.file"));
+            assert_eq!(body["body"], serde_json::json!("note.txt"));
+            assert_eq!(body["url"], serde_json::json!("mxc://localhost/rel-t05"));
+        }
         server.server().verify().await;
     }
 
