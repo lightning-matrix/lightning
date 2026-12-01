@@ -1983,6 +1983,9 @@ private slots:
                  "Apply did not stay on the attachment the menu showed");
         QCOMPARE(queue->entries().at(1).width, 1200);
         QCOMPARE(queue->entries().at(1).height, 900);
+        QMetaObject::invokeMethod(menu, "close");
+        composer->attachments()->clearAll();
+        composer->setText(QString());
         m_controller->setCurrentRoomId(previousRoom);
     }
 
