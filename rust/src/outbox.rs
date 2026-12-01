@@ -1252,6 +1252,103 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn rel_t05_a_permanent_upload_rejection_wedges_once_with_its_transaction() {
+        use matrix_sdk::attachment::AttachmentConfig;
+
+        let server = MatrixMockServer::new().await;
+        let rid = room_id!("!outbox-rel-t05:localhost");
+        let client = server.client_builder().build().await;
+        server.mock_room_state_encryption().plain().mount().await;
+        server
+            .mock_authenticated_media_config()
+            .ok_default()
+            .mount()
+            .await;
+        server
+            .mock_upload()
+            .ok(mxc_uri!("mxc://localhost/rel-t05"))
+            .expect(1)
+            .mount()
+            .await;
+        server
+            .mock_room_send()
+            .error_too_large()
+            .expect(1)
+            .mount()
+            .await;
+        let room = server.sync_joined_room(&client, rid).await;
+        let queue = room.send_queue();
+        queue.set_enabled(false);
+        let (_, mut updates) = queue.subscribe().await.unwrap();
+        queue
+            .send_attachment(
+                "note.txt",
+                mime::TEXT_PLAIN,
+                b"permanently refused bytes".to_vec(),
+                AttachmentConfig::new(),
+            )
+            .await
+            .expect("the attachment is queued");
+        queue.set_enabled(true);
+
+        let txn = loop {
+            match tokio::time::timeout(Duration::from_secs(15), updates.recv()).await {
+                Ok(Ok(RoomSendQueueUpdate::SendError {
+                    transaction_id,
+                    is_recoverable: false,
+                    ..
+                })) => break transaction_id,
+                Ok(Ok(_)) | Ok(Err(RecvError::Lagged(_))) => continue,
+                _ => panic!("the 413 was not reported as a permanent refusal"),
+            }
+        };
+        let outbox = Outbox::new();
+        let wedged = outbox.refresh(&client).await;
+        assert_eq!(wedged.rows.len(), 1);
+        assert_eq!(wedged.rows[0].transaction_id, txn);
+        assert_eq!(wedged.rows[0].kind, "attachment");
+        assert_eq!(wedged.rows[0].state, State::ActionNeeded);
+        assert!(wedged.rows[0].retryable);
+        assert_eq!(
+            wedged.rows[0].attachment.as_ref().map(|a| a.filename.clone()),
+            Some("note.txt".to_owned())
+        );
+
+        let sends = server
+            .server()
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|request| request.url.path().contains("/send/"))
+            .collect::<Vec<_>>();
+        assert_eq!(sends.len(), 1, "the refused event was sent again without a retry");
+        assert!(sends[0].url.path().contains(txn.as_str()));
+        let body: serde_json::Value = sends[0].body_json().expect("event body");
+        assert_eq!(body["msgtype"], serde_json::json!("m.file"));
+        assert_eq!(body["filename"], serde_json::json!("note.txt"));
+        server.server().verify().await;
+    }
+
+    #[test]
+    fn rel_t05_an_unknown_attachment_size_is_reported_without_a_name_leak() {
+        let rid = room_id!("!outbox-rel-t05-size:localhost");
+        let value = json!({
+            "msgtype": "m.file",
+            "body": "private/note.txt",
+            "filename": "../../private/note.txt",
+            "url": "mxc://example.org/known",
+            "info": { "mimetype": "text/plain" }
+        });
+        let row = row_from_value(&rid, OwnedTransactionId::from("txn-size"), &value);
+        assert_eq!(row.kind, "attachment");
+        let attachment = row.attachment.as_ref().expect("an attachment summary");
+        assert_eq!(attachment.size, 0, "an unknown size must not be invented");
+        assert_eq!(attachment.filename, "note.txt", "a path leaked into the summary");
+        assert!(row.preview.is_empty(), "an attachment previewed its name");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn cancel_after_send_is_too_late() {
         let server = MatrixMockServer::new().await;
         let rid = room_id!("!outbox-late:localhost");

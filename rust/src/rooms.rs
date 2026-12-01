@@ -64,6 +64,21 @@ pub(crate) fn classify_room_error(message: &str) -> &'static str {
         "rate_limited"
     } else if lc.contains("m_forbidden") || lc.contains("forbidden") || lc.contains("403") {
         "forbidden"
+    } else if lc.contains("m_unknown_token")
+        || lc.contains("m_missing_token")
+        || lc.contains("401")
+        || lc.contains("unauthorized")
+        || lc.contains("authentication required")
+    {
+        "unauthorized"
+    } else if lc.contains("hash mismatch")
+        || lc.contains("decrypt")
+        || lc.contains("encryption info")
+        || lc.contains("encrypted attachment")
+    {
+        "decryption_failed"
+    } else if lc.contains("m_too_large") || lc.contains("too large") {
+        "too_large"
     } else if lc.contains("m_room_in_use") || lc.contains("alias") && lc.contains("use") {
         "alias_taken"
     } else if lc.contains("m_invalid") || lc.contains("invalid") {
@@ -102,6 +117,10 @@ pub(crate) fn classify_send_error(err: &matrix_sdk::Error) -> &'static str {
             let code = api.status_code.as_u16();
             if code == 429 {
                 return "rate_limited";
+            }
+            // A send that is too large is a permanent refusal, not a retry.
+            if code == 413 {
+                return "unknown";
             }
             if api.status_code.is_server_error() && code != 520 {
                 return "network";
@@ -7336,9 +7355,35 @@ mod tests {
         assert_eq!(classify_room_error("M_INVALID_PARAM: bad alias"), "invalid");
         assert_eq!(classify_room_error("M_NOT_FOUND"), "not_found");
         assert_eq!(
+            classify_room_error("[413 / M_TOO_LARGE] Request body too large"),
+            "too_large");
+        assert_eq!(
             classify_room_error("the server returned an error: [404 / M_UNRECOGNIZED] Unrecognized request"),
             "unrecognized");
+        assert_eq!(
+            classify_room_error("[401 / M_UNKNOWN_TOKEN] Unrecognized access token"),
+            "unauthorized");
+        assert_eq!(classify_room_error("M_MISSING_TOKEN: no token"), "unauthorized");
+        assert_eq!(
+            classify_room_error("Hash mismatch while decrypting"),
+            "decryption_failed");
+        assert_eq!(
+            classify_room_error("The encryption info is missing a hash"),
+            "decryption_failed");
         assert_eq!(classify_room_error("connection reset by peer"), "network");
+    }
+
+    #[test]
+    fn rel_t05_classifier_names_auth_and_decryption_faults() {
+        assert_eq!(
+            classify_room_error("[401 / M_UNKNOWN_TOKEN] Unrecognized access token"),
+            "unauthorized");
+        assert_eq!(
+            classify_room_error("Hash mismatch while decrypting"),
+            "decryption_failed");
+        assert_eq!(
+            classify_room_error("[413 / M_TOO_LARGE] Request body too large"),
+            "too_large");
     }
 
     fn send_error(status: u16, kind: matrix_sdk::ruma::api::error::ErrorKind) -> matrix_sdk::Error {
