@@ -857,6 +857,15 @@ impl RustClient {
         true
     }
 
+    fn stop_outbox(&self) {
+        if let Ok(mut guard) = self.outbox_abort.lock() {
+            if let Some(handle) = guard.take() {
+                handle.abort();
+            }
+        }
+        self.outbox.reset();
+    }
+
     fn retire_consumed_outcome(&self, event: &str) {
         if event.is_empty() {
             return;
@@ -910,14 +919,6 @@ fn report_terminal(
         enqueue_terminal_routed(queue, None, None, payload);
     }
 
-    fn stop_outbox(&self) {
-        if let Ok(mut guard) = self.outbox_abort.lock() {
-            if let Some(handle) = guard.take() {
-                handle.abort();
-            }
-        }
-        self.outbox.reset();
-    }
 }
 
 fn start_outbox_task(
