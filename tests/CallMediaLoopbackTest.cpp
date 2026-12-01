@@ -1443,6 +1443,47 @@ private Q_SLOTS:
         QCOMPARE(health.count(), 0);
         QCOMPARE(failed.count(), 0);
         engine.close(callId);
+
+        const QString inboundCallId = QStringLiteral("stall-inbound-only");
+        GstCallMediaBackend inboundEngine;
+        inboundEngine.setTestToneMode(true);
+        QSignalSpy inboundStall(&inboundEngine,
+                                &CallMediaBackend::packetStallChanged);
+        QSignalSpy inboundHealth(&inboundEngine,
+                                 &CallMediaBackend::transportHealthChanged);
+        QSignalSpy inboundFailed(&inboundEngine, &CallMediaBackend::failed);
+        inboundEngine.createOffer(inboundCallId);
+        const quintptr inboundToken = inboundEngine.mediaTokenForTest();
+        QVERIFY(inboundToken != 0);
+        // An inbound-only baseline needs two unchanged intervals to warn.
+        inboundEngine.reportStatsForTest(inboundToken, 0, 0, 0, 0, 0,
+                                         connected, true, true, false);
+        inboundEngine.reportStatsForTest(inboundToken, 0, 0, 0, 0, 0,
+                                         connected, true, true, false);
+        QCOMPARE(inboundStall.count(), 0);
+        inboundEngine.reportStatsForTest(inboundToken, 0, 0, 0, 0, 0,
+                                         connected, true, true, false);
+        QCOMPARE(inboundStall.count(), 1);
+        QCOMPARE(inboundStall.at(0).at(0).toString(), inboundCallId);
+        QCOMPARE(inboundStall.at(0).at(1).toBool(), true);
+        // The first outbound-only observation has no earlier outbound
+        // baseline and must not clear the inbound warning.
+        inboundEngine.reportStatsForTest(inboundToken, 0, 0, 0, 0, 0,
+                                         connected, true, false, true);
+        QCOMPARE(inboundStall.count(), 1);
+        // A later comparable outbound observation keeps it while inbound
+        // remains stalled.
+        inboundEngine.reportStatsForTest(inboundToken, 0, 0, 0, 0, 0,
+                                         connected, true, false, true);
+        QCOMPARE(inboundStall.count(), 1);
+        // Comparable packet progress clears it once.
+        inboundEngine.reportStatsForTest(inboundToken, 4, 80, 0, 4, 0,
+                                         connected, true, true, true);
+        QCOMPARE(inboundStall.count(), 2);
+        QCOMPARE(inboundStall.at(1).at(1).toBool(), false);
+        QCOMPARE(inboundHealth.count(), 0);
+        QCOMPARE(inboundFailed.count(), 0);
+        inboundEngine.close(inboundCallId);
     }
 
     void silentAudioAndAMutedMicrophoneNeverLookDisconnected()

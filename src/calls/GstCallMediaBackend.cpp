@@ -2230,24 +2230,27 @@ void GstCallMediaBackend::handleStats(quintptr token, quint64 inboundAudio,
         || iceState == GST_WEBRTC_ICE_CONNECTION_STATE_COMPLETED;
     bool inStalled = false;
     bool outStalled = false;
-    bool observed = false;
+    bool eligible = false;
     if (sampleValid) {
         if (inboundAudioObserved) {
-            observed = true;
-            inStalled = transportUp && m_session.haveInboundAudioBaseline
-                && inboundAudio == m_session.lastInboundAudioPackets;
+            if (m_session.haveInboundAudioBaseline) {
+                eligible = true;
+                inStalled = transportUp
+                    && inboundAudio == m_session.lastInboundAudioPackets;
+            }
             m_session.lastInboundAudioPackets = inboundAudio;
             m_session.haveInboundAudioBaseline = true;
         }
         if (outboundAudioObserved) {
-            observed = true;
-            outStalled = transportUp && !m_session.micMuted
-                && m_session.haveOutboundAudioBaseline
-                && outboundAudio == m_session.lastOutboundAudioPackets;
+            if (m_session.haveOutboundAudioBaseline) {
+                eligible = true;
+                outStalled = transportUp && !m_session.micMuted
+                    && outboundAudio == m_session.lastOutboundAudioPackets;
+            }
             m_session.lastOutboundAudioPackets = outboundAudio;
             m_session.haveOutboundAudioBaseline = true;
         }
-        if (observed) {
+        if (eligible) {
             const bool stalled = inStalled || outStalled;
             m_session.stalledStatsReports =
                 stalled ? m_session.stalledStatsReports + 1 : 0;
