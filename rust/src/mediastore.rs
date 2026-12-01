@@ -2863,7 +2863,7 @@ mod tests {
         }
     }
 
-
+    // A clean scan is regression evidence, not proof of cryptographic security.
     mod store_at_rest {
         use super::*;
 
