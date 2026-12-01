@@ -174,9 +174,23 @@ fn verify(
 
 fn read_metadata(conn: &Connection) -> rusqlite::Result<Metadata> {
     Ok(Metadata {
-        page_size: conn.query_row("PRAGMA page_size", [], |row| row.get(0))?,
-        auto_vacuum: conn.query_row("PRAGMA auto_vacuum", [], |row| row.get(0))?,
-        user_version: conn.query_row("PRAGMA user_version", [], |row| row.get(0))?,
-        application_id: conn.query_row("PRAGMA application_id", [], |row| row.get(0))?,
+        page_size: pragma_i64(conn, "PRAGMA page_size")?,
+        auto_vacuum: pragma_i64(conn, "PRAGMA auto_vacuum")?,
+        user_version: pragma_i64(conn, "PRAGMA user_version")?,
+        application_id: pragma_i64(conn, "PRAGMA application_id")?,
+    })
+}
+
+// SQLCipher reports its page size as a text column named `cipher_page_size`.
+fn pragma_i64(conn: &Connection, sql: &str) -> rusqlite::Result<i64> {
+    conn.query_row(sql, [], |row| match row.get_ref(0)? {
+        rusqlite::types::ValueRef::Integer(value) => Ok(value),
+        rusqlite::types::ValueRef::Text(value) => {
+            std::str::from_utf8(value)
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .ok_or(rusqlite::Error::InvalidQuery)
+        }
+        _ => Err(rusqlite::Error::InvalidQuery),
     })
 }

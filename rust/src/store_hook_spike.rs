@@ -12,8 +12,8 @@ use std::{
 
 use matrix_sdk_base::{
     crypto::{store::CryptoStore as _, EncryptionSettings},
-    media::store::{IgnoreMediaRetentionPolicy, MediaStore as _},
-    StateStore as _, StateStoreDataKey, StateStoreDataValue,
+    media::store::{IgnoreMediaRetentionPolicy, MediaStore},
+    StateStore, StateStoreDataKey, StateStoreDataValue,
 };
 use matrix_sdk_sqlite::{
     copy_plain_database_to_encrypted, MigrationError, SqliteMediaStore, SqliteStateStore,
@@ -265,10 +265,10 @@ fn copy_preserves_metadata_and_refuses_a_plaintext_or_open_source() {
         let conn = Connection::open(&destination).unwrap();
         conn.execute_batch(&format!("PRAGMA key = {};", key_literal(&key)))
             .unwrap();
-        let value: Vec<u8> = conn
+        let value: String = conn
             .query_row("SELECT v FROM probe", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(value, marker);
+        assert_eq!(value.as_bytes(), &marker[..]);
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
@@ -374,7 +374,7 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
     let exported;
     let transaction_id;
     {
-        let machine = client.encryption().olm_machine_for_testing().await;
+        let machine = client.olm_machine_for_testing().await;
         let machine = machine.as_ref().expect("olm machine");
         machine
             .share_room_key(room_id, std::iter::empty(), EncryptionSettings::default())
@@ -398,7 +398,6 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
             .await
             .unwrap()
             .keys()
-            .keys
             .clone();
         exported = machine.store().export_room_keys(|_| true).await.unwrap();
         assert!(!exported.is_empty(), "the fixture has no Megolm session");
@@ -439,7 +438,7 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
     client.event_cache_store().close().await.unwrap();
     client.media_store().close().await.unwrap();
     {
-        let machine = client.encryption().olm_machine_for_testing().await;
+        let machine = client.olm_machine_for_testing().await;
         if let Some(machine) = machine.as_ref() {
             machine.store().close().await.unwrap();
         }
@@ -490,7 +489,7 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
 
     assert_eq!(restored.user_id(), Some(&*user));
     assert_eq!(restored.device_id(), Some(&*device));
-    let machine = restored.encryption().olm_machine_for_testing().await;
+    let machine = restored.olm_machine_for_testing().await;
     let machine = machine.as_ref().expect("restored olm machine");
     let restored_keys = machine
         .store()
@@ -498,7 +497,6 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
         .await
         .unwrap()
         .keys()
-        .keys
         .clone();
     assert_eq!(restored_keys, own_keys, "device identity changed");
     let tracked_users = machine.store().load_tracked_users().await.unwrap();
@@ -539,8 +537,6 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
         .expect("attachment bytes were not copied");
     assert_eq!(restored_payload, payload);
 
-    drop(restored);
-    drop(server);
 }
 
 #[tokio::test]
