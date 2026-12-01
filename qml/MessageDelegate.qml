@@ -1039,7 +1039,9 @@ Item {
         if (model.undecryptable !== true || model.redacted)
             return false
         var kind = model.errorKind || ""
-        return kind !== "membership" && kind !== "device_trust"
+        return kind !== "membership"
+               && kind !== "sender_unverified_device"
+               && kind !== "sender_identity_changed"
                && kind !== "withheld"
     }
 
@@ -2568,8 +2570,10 @@ Item {
                                     var kind = model.errorKind || ""
                                     if (kind === "membership")
                                         return qsTr("Sent before you joined")
-                                    if (kind === "device_trust")
-                                        return qsTr("Sender requires a verified session")
+                                    if (kind === "sender_unverified_device")
+                                        return qsTr("Lightning's policy couldn't verify the sender's session")
+                                    if (kind === "sender_identity_changed")
+                                        return qsTr("Lightning's policy rejected the sender's changed identity")
                                     if (kind === "withheld")
                                         return qsTr("Key withheld by sender")
                                     return qsTr("Waiting for keys…")

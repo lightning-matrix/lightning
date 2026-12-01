@@ -210,6 +210,22 @@ private:
         return true;
     }
 
+    static QString utdLabelText(QQuickItem *root)
+    {
+        auto *actions = root->findChild<QQuickItem *>(
+            QStringLiteral("undecryptableActions"));
+        if (!actions)
+            return {};
+        for (auto *child : actions->childItems()) {
+            const QString text = child->property("text").toString();
+            if (!text.isEmpty()
+                && text != QStringLiteral("Retry decryption")
+                && text != QStringLiteral("Security settings"))
+                return text;
+        }
+        return {};
+    }
+
 private Q_SLOTS:
     void initTestCase()
     {
@@ -1963,6 +1979,73 @@ QtObject {
         QVERIFY(staticBody != nullptr);
         QVERIFY(staticBody->isVisible());
         QCOMPARE(w.warnings, QStringList{});
+    }
+
+    void senderTrustFailuresHaveTheirOwnCopy()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("isEncrypted"), true);
+        fixture.insert(QStringLiteral("undecryptable"), true);
+        fixture.insert(QStringLiteral("body"),
+                       QStringLiteral("[unable to decrypt yet]"));
+
+        const auto load = [&](const QString &kind, Delegate &d) {
+            QVariantMap f = fixture;
+            f.insert(QStringLiteral("errorKind"), kind);
+            return createDelegate(controller, f, d);
+        };
+
+        Delegate unverified;
+        QVERIFY(load(QStringLiteral("sender_unverified_device"), unverified));
+        const QString unverifiedText = utdLabelText(unverified.root);
+        QCOMPARE(unverifiedText,
+                 QStringLiteral("Lightning's policy couldn't verify the "
+                                "sender's session"));
+        QVERIFY(!unverified.root->findChild<QQuickItem *>(
+            QStringLiteral("decryptingSkeleton")));
+        QCOMPARE(unverified.warnings, QStringList{});
+
+        Delegate changed;
+        QVERIFY(load(QStringLiteral("sender_identity_changed"), changed));
+        const QString changedText = utdLabelText(changed.root);
+        QCOMPARE(changedText,
+                 QStringLiteral("Lightning's policy rejected the sender's "
+                                "changed identity"));
+        QVERIFY(changedText != unverifiedText);
+        QVERIFY(!changed.root->findChild<QQuickItem *>(
+            QStringLiteral("decryptingSkeleton")));
+        QCOMPARE(changed.warnings, QStringList{});
+
+        Delegate membership;
+        QVERIFY(load(QStringLiteral("membership"), membership));
+        QCOMPARE(utdLabelText(membership.root),
+                 QStringLiteral("Sent before you joined"));
+        QVERIFY(!membership.root->findChild<QQuickItem *>(
+            QStringLiteral("decryptingSkeleton")));
+
+        Delegate withheld;
+        QVERIFY(load(QStringLiteral("withheld"), withheld));
+        QCOMPARE(utdLabelText(withheld.root),
+                 QStringLiteral("Key withheld by sender"));
+        QVERIFY(!withheld.root->findChild<QQuickItem *>(
+            QStringLiteral("decryptingSkeleton")));
+
+        Delegate noKey;
+        QVERIFY(load(QString{}, noKey));
+        QCOMPARE(utdLabelText(noKey.root),
+                 QStringLiteral("Waiting for keys…"));
+        QVERIFY(noKey.root->findChild<QQuickItem *>(
+            QStringLiteral("decryptingSkeleton")));
+
+        for (const QString &text : {unverifiedText, changedText}) {
+            QVERIFY(!text.contains(QStringLiteral("recover"),
+                                   Qt::CaseInsensitive));
+            QVERIFY(!text.contains(QStringLiteral("restore"),
+                                   Qt::CaseInsensitive));
+            QVERIFY(!text.contains(QStringLiteral("will"),
+                                   Qt::CaseInsensitive));
+        }
     }
 
     void decryptingSkeletonStopsShimmeringWhenKeysNeverCome()

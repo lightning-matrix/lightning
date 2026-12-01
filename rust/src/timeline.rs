@@ -7853,9 +7853,8 @@ fn utd_category(encrypted: &EncryptedMessage) -> &'static str {
     match encrypted {
         EncryptedMessage::MegolmV1AesSha2 { cause, .. } => match cause {
             UtdCause::SentBeforeWeJoined => "membership",
-            UtdCause::VerificationViolation
-            | UtdCause::UnsignedDevice
-            | UtdCause::UnknownDevice => "device_trust",
+            UtdCause::VerificationViolation => "sender_identity_changed",
+            UtdCause::UnsignedDevice | UtdCause::UnknownDevice => "sender_unverified_device",
             UtdCause::WithheldForUnverifiedOrInsecureDevice | UtdCause::WithheldBySender => {
                 "withheld"
             }
@@ -11198,5 +11197,42 @@ mod hidden_event_tests {
         let plain = row("$plain:hidden.example");
         assert_eq!(plain["redacted"], true);
         assert!(plain.get("is_thread_root").is_none(), "{plain}");
+    }
+
+    #[test]
+    fn every_sdk_utd_cause_keeps_its_actionable_category() {
+        use matrix_sdk_base::crypto::types::events::UtdCause;
+        use matrix_sdk_ui::timeline::EncryptedMessage;
+
+        #[allow(deprecated)]
+        fn megolm(cause: UtdCause) -> EncryptedMessage {
+            EncryptedMessage::MegolmV1AesSha2 {
+                sender_key: None,
+                device_id: None,
+                session_id: "session".to_owned(),
+                cause,
+            }
+        }
+
+        for (cause, expected) in [
+            (UtdCause::Unknown, "no_key"),
+            (UtdCause::SentBeforeWeJoined, "membership"),
+            (UtdCause::VerificationViolation, "sender_identity_changed"),
+            (UtdCause::UnsignedDevice, "sender_unverified_device"),
+            (UtdCause::UnknownDevice, "sender_unverified_device"),
+            (UtdCause::HistoricalMessageAndBackupIsDisabled, "no_key"),
+            (UtdCause::WithheldForUnverifiedOrInsecureDevice, "withheld"),
+            (UtdCause::WithheldBySender, "withheld"),
+            (UtdCause::HistoricalMessageAndDeviceIsUnverified, "no_key"),
+        ] {
+            assert_eq!(super::utd_category(&megolm(cause)), expected, "{cause:?}");
+        }
+        assert_eq!(
+            super::utd_category(&EncryptedMessage::OlmV1Curve25519AesSha2 {
+                sender_key: "sender-key".to_owned(),
+            }),
+            "no_key"
+        );
+        assert_eq!(super::utd_category(&EncryptedMessage::Unknown), "no_key");
     }
 }
