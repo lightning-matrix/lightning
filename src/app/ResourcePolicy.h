@@ -185,6 +185,9 @@ private:
     int findAiInterruption(const AiWorkRequest &request) const;
     void noteAiInterruption(const AiWorkRequest &interrupted);
     AiAdmission aiInterruptionDecision() const;
+    void noteAiTermination(quint64 jobId);
+    bool aiTerminationPending(quint64 jobId, const AiGrant &grant) const;
+    AiAdmission aiTerminationDecision(const AiWorkRequest &request);
     quint32 holdBits() const;
     Limits compute() const;
     void refresh();
@@ -209,6 +212,8 @@ private:
     qint64 m_aiPreparedBytes = 0;
     AiPreemption m_aiPreemption;
     bool m_aiPreemptionActive = false;
+    AiWorkRequest m_aiTermination;
+    bool m_aiTerminationActive = false;
     QList<AiRetry> m_aiRetries;
     QList<AiWorkRequest> m_aiInterruptions;
 };

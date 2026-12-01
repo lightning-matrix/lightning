@@ -147,6 +147,7 @@ void ResourcePolicy::setAiEnabled(bool enabled)
     m_aiEnabled = enabled;
     if (!enabled) {
         m_aiPreemptionActive = false;
+        m_aiTerminationActive = false;
         m_aiRetries.clear();
         m_aiInterruptions.clear();
     }
@@ -258,6 +259,36 @@ AiAdmission ResourcePolicy::aiInterruptionDecision() const
                      true);
 }
 
+void ResourcePolicy::noteAiTermination(quint64 jobId)
+{
+    const AiGrant grant = m_aiGrants.value(jobId);
+    m_aiTermination = AiWorkRequest{};
+    m_aiTermination.jobId = jobId;
+    m_aiTermination.accountId = grant.accountId;
+    m_aiTermination.sessionGeneration = grant.sessionGeneration;
+    m_aiTermination.origin = grant.origin;
+    m_aiTermination.preparedBytes = grant.preparedBytes;
+    m_aiTerminationActive = true;
+}
+
+bool ResourcePolicy::aiTerminationPending(quint64 jobId,
+                                          const AiGrant &grant) const
+{
+    return m_aiTerminationActive && m_aiTermination.jobId == jobId
+        && m_aiTermination.accountId == grant.accountId
+        && m_aiTermination.sessionGeneration == grant.sessionGeneration;
+}
+
+AiAdmission ResourcePolicy::aiTerminationDecision(const AiWorkRequest &request)
+{
+    requireAiRetry(request, m_aiTermination.jobId);
+    const int index = findAiRetry(request);
+    return index >= 0
+        ? aiRetryDecision(m_aiRetries.at(index))
+        : admission(AiAdmissionState::Busy,
+                    AiAdmissionReason::StopUnconfirmed, true);
+}
+
 AiAdmission ResourcePolicy::aiRetryDecision(const AiRetry &retry) const
 {
     AiAdmission decision = admission(
@@ -311,7 +342,8 @@ AiAdmission ResourcePolicy::requestAiWork(const AiWorkRequest &request,
 
     const int retryIndex = findAiRetry(request);
     if (retryIndex >= 0) {
-        if (!request.explicitRetry)
+        const quint64 retryTarget = m_aiRetries.at(retryIndex).targetJobId;
+        if (!request.explicitRetry || retryTarget != 0)
             return aiRetryDecision(m_aiRetries.at(retryIndex));
         m_aiRetries.removeAt(retryIndex);
     }
@@ -338,10 +370,11 @@ AiAdmission ResourcePolicy::requestAiWork(const AiWorkRequest &request,
     const bool interactive = ai::workOriginIsInteractive(request.origin);
 
     if (m_aiPreemptionActive) {
-        const AiWorkRequest &pending = m_aiPreemption.requester;
+        const AiWorkRequest pending = m_aiPreemption.requester;
         const bool sameRequester = sameAiRequester(request, pending);
         const bool sameRequest = sameAiRequest(request, pending);
-        const bool targetReleased = m_aiPreemption.targetJobId == 0;
+        const quint64 targetJobId = m_aiPreemption.targetJobId;
+        const bool targetReleased = targetJobId == 0;
 
         if (sameRequester && !sameRequest) {
             // A pending request whose identity changed is stale; drop the
@@ -352,10 +385,25 @@ AiAdmission ResourcePolicy::requestAiWork(const AiWorkRequest &request,
                 ? m_aiPreemption.releasedMs : m_aiPreemption.startedMs;
             const quint64 elapsed = monotonicMs >= boundStart
                 ? monotonicMs - boundStart : 0;
+            const bool captionTakesOver = !sameRequester
+                && request.origin == ai::WorkOrigin::CallCaptions
+                && pending.origin != ai::WorkOrigin::CallCaptions
+                && (targetReleased
+                    || ai::workOriginCanPreempt(
+                           request.origin,
+                           m_aiGrants.value(targetJobId).origin));
+
+            if (elapsed >= kAiStopGraceMs && !targetReleased) {
+                // The first observer of an unreleased target's deadline
+                // surfaces it for termination; no observer restarts grace.
+                noteAiTermination(targetJobId);
+                requireAiRetry(pending, targetJobId);
+                m_aiPreemptionActive = false;
+                return aiTerminationDecision(request);
+            }
 
             if (elapsed >= kAiStopGraceMs) {
-                const quint64 target = m_aiPreemption.targetJobId;
-                requireAiRetry(pending, target);
+                requireAiRetry(pending, 0);
                 m_aiPreemptionActive = false;
                 if (sameRequester) {
                     if (!request.explicitRetry) {
@@ -368,8 +416,31 @@ AiAdmission ResourcePolicy::requestAiWork(const AiWorkRequest &request,
                     }
                     removeAiRetry(request);
                 }
-                // Any observer expires the handoff; unrelated requests then
-                // proceed normally while the measured requester gets Retry.
+                // Any observer expires a released reservation; unrelated
+                // requests then proceed normally while the requester gets Retry.
+            } else if (captionTakesOver) {
+                // Captions outrank a pending user/dictation reservation and
+                // inherit its deadline, target and byte charge unchanged.
+                m_aiPreemption.requester = request;
+                if (!targetReleased) {
+                    AiAdmission decision = admission(
+                        AiAdmissionState::Hold,
+                        AiAdmissionReason::CancellingLowerPriority);
+                    decision.cancelJobId = targetJobId;
+                    return decision;
+                }
+                m_aiPreemptionActive = false;
+                if (m_aiHeavyJobId != 0) {
+                    return admission(AiAdmissionState::Busy,
+                                     AiAdmissionReason::SlotBusy, true);
+                }
+                if (request.preparedBytes > kAiPreparedByteBudget
+                    || m_aiPreparedBytes + request.preparedBytes
+                        > kAiPreparedByteBudget) {
+                    return admission(AiAdmissionState::Hold,
+                                     AiAdmissionReason::PreparedByteBudget);
+                }
+                return grantAiWork(request);
             } else if (!sameRequester) {
                 return interactive
                     ? admission(AiAdmissionState::Busy,
@@ -393,7 +464,7 @@ AiAdmission ResourcePolicy::requestAiWork(const AiWorkRequest &request,
                 AiAdmission decision = admission(
                     AiAdmissionState::Hold,
                     AiAdmissionReason::CancellingLowerPriority);
-                decision.cancelJobId = m_aiPreemption.targetJobId;
+                decision.cancelJobId = targetJobId;
                 return decision;
             }
         }
@@ -448,6 +519,8 @@ AiAdmission ResourcePolicy::requestAiWork(const AiWorkRequest &request,
             return admission(AiAdmissionState::Busy,
                              AiAdmissionReason::SlotBusy, true);
         }
+        if (aiTerminationPending(m_aiHeavyJobId, holder))
+            return aiTerminationDecision(request);
 
         m_aiPreemptionActive = true;
         m_aiPreemption.targetJobId = m_aiHeavyJobId;
@@ -479,6 +552,12 @@ bool ResourcePolicy::releaseAiWork(quint64 jobId, const QString &accountId,
         if (it->accountId != accountId
             || it->sessionGeneration != sessionGeneration) {
             return false;
+        }
+
+        if (m_aiTerminationActive && m_aiTermination.jobId == jobId
+            && m_aiTermination.accountId == accountId
+            && m_aiTermination.sessionGeneration == sessionGeneration) {
+            m_aiTerminationActive = false;
         }
 
         const bool wasPreemptTarget = m_aiPreemptionActive
