@@ -2381,8 +2381,9 @@ void GstCallMediaBackend::handleTransportLiveness(quintptr token,
                                       TransportHealth::Connected);
 }
 
-void GstCallMediaBackend::onRtpSsrcActive(GstElement *rtpbin, guint session,
-                                          guint ssrc, void *userData)
+void GstCallMediaBackend::onRtpSsrcActive(GstElement *rtpbin,
+                                          unsigned int session,
+                                          unsigned int ssrc, void *userData)
 {
     Q_UNUSED(rtpbin);
     Q_UNUSED(session);

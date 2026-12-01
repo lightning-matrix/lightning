@@ -282,8 +282,8 @@ private:
                                      void *userData);
     static void onConnectionNotify(GstElement *webrtc, void *pspec,
                                    void *userData);
-    static void onRtpSsrcActive(GstElement *rtpbin, guint session, guint ssrc,
-                                void *userData);
+    static void onRtpSsrcActive(GstElement *rtpbin, unsigned int session,
+                                unsigned int ssrc, void *userData);
     static void onPadAdded(GstElement *webrtc, void *pad, void *userData);
 
     Session m_session;
