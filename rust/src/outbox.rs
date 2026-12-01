@@ -1193,4 +1193,632 @@ mod tests {
         assert_eq!(summary.filename, "report.pdf");
         assert!(!attachment.json().to_string().contains("hidden"));
     }
+
+    /// Crash/restart fixtures (REL-O05). Each test runs the same test binary a
+    /// second time through an env-var child mode, SIGKILLs it at one named
+    /// point, then reopens the same store and asserts the outbox state.
+    mod crash_tests {
+        use super::queue_text;
+        use crate::outbox::{Health, Outbox, State};
+        use matrix_sdk::attachment::AttachmentConfig;
+        use matrix_sdk::cross_process_lock::CrossProcessLockConfig;
+        use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
+        use matrix_sdk::ruma::events::room::message::{
+            MessageType, RoomMessageEventContent,
+        };
+        use matrix_sdk::ruma::events::AnyMessageLikeEventContent;
+        use matrix_sdk::ruma::{event_id, room_id, RoomId};
+        use matrix_sdk::send_queue::{LocalEchoContent, RoomSendQueueUpdate};
+        use matrix_sdk::test_utils::client::MockClientBuilder;
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use matrix_sdk::Client;
+        use std::path::{Path, PathBuf};
+        use std::process::{Child, Command, Stdio};
+        use std::time::{Duration as StdDuration, Instant};
+
+        const KEY: [u8; 32] = [0x5C; 32];
+        const OWNER: usize = 42_014;
+        const ATTACHMENT_BYTES: &[u8] = b"durable attachment bytes";
+
+        struct Store(PathBuf);
+
+        impl Store {
+            fn new(tag: &str) -> Self {
+                let path = std::env::temp_dir().join(format!(
+                    "lightning-outbox-crash-{tag}-{}",
+                    std::process::id()
+                ));
+                let _ = std::fs::remove_dir_all(&path);
+                std::fs::create_dir_all(&path).expect("crash test store dir");
+                Self(path)
+            }
+        }
+
+        impl Drop for Store {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        struct CrashChild(Child);
+
+        impl Drop for CrashChild {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+
+        impl CrashChild {
+            fn kill(&mut self) {
+                assert!(
+                    self.0.try_wait().expect("child status").is_none(),
+                    "the crash child exited before it could be killed"
+                );
+                self.0.kill().expect("kill the crash child");
+                let status = self.0.wait().expect("reap the crash child");
+                assert!(!status.success(), "the killed child exited successfully");
+            }
+        }
+
+        fn child_mode() -> Option<String> {
+            std::env::var("LIGHTNING_OUTBOX_CRASH_CHILD").ok()
+        }
+
+        async fn open(server_url: &str, store: &Path, key: Option<[u8; 32]>) -> Client {
+            crate::mediastore::set_key(
+                OWNER,
+                store,
+                key.map(crate::mediastore::KeyBytes),
+                key.is_some(),
+            );
+            let (config, probe) = crate::mediastore::open_account_stores_with(
+                store,
+                CrossProcessLockConfig::SingleProcess,
+                false,
+            )
+            .await
+            .expect("the crash test store opens");
+            drop(probe);
+            MockClientBuilder::new(Some(server_url))
+                .on_builder(move |builder| builder.store_config(config))
+                .build()
+                .await
+        }
+
+        /// A joined room persisted into the store, so a restarted client sees
+        /// it without syncing.
+        async fn seed(server: &MatrixMockServer, store: &Path, rid: &RoomId) {
+            let client = open(&server.uri(), store, Some(KEY)).await;
+            server.sync_joined_room(&client, rid).await;
+            server.mock_room_state_encryption().plain().mount().await;
+            drop(client);
+            tokio::time::sleep(StdDuration::from_millis(100)).await;
+        }
+
+        fn spawn(
+            mode: &str,
+            test_name: &str,
+            server: &MatrixMockServer,
+            store: &Path,
+            rid: &RoomId,
+            marker: &Path,
+        ) -> CrashChild {
+            let exact = format!(
+                "{}::{test_name}",
+                module_path!().split_once("::").expect("crate path").1
+            );
+            let log = std::fs::File::create(store.join("child.log")).expect("child log");
+            CrashChild(
+                Command::new(std::env::current_exe().expect("test binary"))
+                    .args(["--exact", exact.as_str(), "--test-threads=1"])
+                    .env("LIGHTNING_OUTBOX_CRASH_CHILD", mode)
+                    .env("LIGHTNING_OUTBOX_CRASH_SERVER", server.uri())
+                    .env("LIGHTNING_OUTBOX_CRASH_STORE", store)
+                    .env("LIGHTNING_OUTBOX_CRASH_ROOM", rid.as_str())
+                    .env("LIGHTNING_OUTBOX_CRASH_MARKER", marker)
+                    .stdout(Stdio::from(log.try_clone().expect("child log")))
+                    .stderr(Stdio::from(log))
+                    .spawn()
+                    .expect("the crash child starts"),
+            )
+        }
+
+        async fn await_marker(marker: &Path, store: &Path) -> String {
+            let deadline = Instant::now() + StdDuration::from_secs(60);
+            loop {
+                if let Ok(text) = std::fs::read_to_string(marker) {
+                    let text = text.trim();
+                    if !text.is_empty() {
+                        return text.to_owned();
+                    }
+                }
+                if Instant::now() >= deadline {
+                    let log = std::fs::read_to_string(store.join("child.log")).unwrap_or_default();
+                    panic!("the crash child never reported readiness; child log: {log}");
+                }
+                tokio::time::sleep(StdDuration::from_millis(20)).await;
+            }
+        }
+
+        async fn send_paths(server: &MatrixMockServer) -> Vec<String> {
+            server
+                .server()
+                .received_requests()
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|request| request.url.path().to_owned())
+                .filter(|path| path.contains("/send/"))
+                .collect()
+        }
+
+        async fn await_send_request(server: &MatrixMockServer) -> Vec<String> {
+            let deadline = Instant::now() + StdDuration::from_secs(30);
+            loop {
+                let paths = send_paths(server).await;
+                if !paths.is_empty() {
+                    return paths;
+                }
+                assert!(Instant::now() < deadline, "the child never started its send");
+                tokio::time::sleep(StdDuration::from_millis(30)).await;
+            }
+        }
+
+        /// The child half of every fixture: reopen the seeded store, perform
+        /// the one action the kill point needs, report its transaction id, then
+        /// stay alive until the parent kills it.
+        async fn run_child(mode: &str) {
+            let url = std::env::var("LIGHTNING_OUTBOX_CRASH_SERVER").expect("server url");
+            let store = PathBuf::from(
+                std::env::var("LIGHTNING_OUTBOX_CRASH_STORE").expect("store path"),
+            );
+            let rid = RoomId::parse(
+                std::env::var("LIGHTNING_OUTBOX_CRASH_ROOM").expect("room id"),
+            )
+            .expect("a valid room id");
+            let marker = PathBuf::from(
+                std::env::var("LIGHTNING_OUTBOX_CRASH_MARKER").expect("marker path"),
+            );
+            let client = open(&url, &store, Some(KEY)).await;
+            client.send_queue().set_enabled(false);
+            let room = client.get_room(&rid).expect("the seeded room is loaded");
+            match mode {
+                "prepared" => {
+                    std::fs::write(
+                        store.join("prepared-attachment.bin"),
+                        b"reviewed but never handed to the SDK",
+                    )
+                    .expect("prepared bytes");
+                    std::fs::write(&marker, b"prepared").expect("marker");
+                }
+                "queued_text" => {
+                    let txn = queue_text(&room, "durable queued text").await;
+                    std::fs::write(&marker, txn.as_str()).expect("marker");
+                }
+                "in_flight_text" | "accepted_text" => {
+                    let txn = queue_text(&room, "in flight").await;
+                    std::fs::write(&marker, txn.as_str()).expect("marker");
+                    tokio::time::sleep(StdDuration::from_millis(300)).await;
+                    client.send_queue().set_enabled(true);
+                }
+                "cancelled" => {
+                    let queue = room.send_queue();
+                    let handle = queue
+                        .send(RoomMessageEventContent::text_plain("cancelled").into())
+                        .await
+                        .expect("the request queues");
+                    let txn = queue
+                        .subscribe()
+                        .await
+                        .expect("queue snapshot")
+                        .0
+                        .last()
+                        .expect("a local echo")
+                        .transaction_id
+                        .clone();
+                    handle.abort().await.expect("the request is removed");
+                    std::fs::write(&marker, txn.as_str()).expect("marker");
+                }
+                "attachment_queued" => {
+                    let queue = room.send_queue();
+                    queue
+                        .send_attachment(
+                            "crash-note.txt",
+                            mime::TEXT_PLAIN,
+                            ATTACHMENT_BYTES.to_vec(),
+                            AttachmentConfig::new(),
+                        )
+                        .await
+                        .expect("the attachment request queues");
+                    let txn = queue
+                        .subscribe()
+                        .await
+                        .expect("queue snapshot")
+                        .0
+                        .last()
+                        .expect("a local echo")
+                        .transaction_id
+                        .clone();
+                    std::fs::write(&marker, txn.as_str()).expect("marker");
+                }
+                other => panic!("unknown crash child mode {other}"),
+            }
+            loop {
+                tokio::time::sleep(StdDuration::from_secs(60)).await;
+            }
+        }
+
+        async fn restarted(server: &MatrixMockServer, store: &Path) -> Client {
+            let client = open(&server.uri(), store, Some(KEY)).await;
+            // A restart must be able to read the queue without draining it.
+            client.send_queue().set_enabled(false);
+            client
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_before_the_sdk_accepts_leaves_no_accepted_job() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("before-acceptance");
+            let rid = room_id!("!crash-before:localhost");
+            seed(&server, &store.0, rid).await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "prepared",
+                "outbox_crash_before_the_sdk_accepts_leaves_no_accepted_job",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            assert_eq!(await_marker(&marker, &store.0).await, "prepared");
+            child.kill();
+            assert!(
+                send_paths(&server).await.is_empty(),
+                "nothing was enqueued, but the server received a send"
+            );
+            let client = restarted(&server, &store.0).await;
+            let snapshot = Outbox::new().refresh(&client).await;
+            assert_eq!(snapshot.health, Health::Healthy);
+            assert!(
+                snapshot.rows.is_empty(),
+                "an unaccepted preparation appeared as an accepted outbox row"
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_after_a_durable_enqueue_keeps_the_same_job() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("durable-enqueue");
+            let rid = room_id!("!crash-enqueue:localhost");
+            seed(&server, &store.0, rid).await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "queued_text",
+                "outbox_crash_after_a_durable_enqueue_keeps_the_same_job",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            let txn = await_marker(&marker, &store.0).await;
+            child.kill();
+            assert!(
+                send_paths(&server).await.is_empty(),
+                "a request queued with the queue disabled reached the server"
+            );
+            let client = restarted(&server, &store.0).await;
+            let snapshot = Outbox::new().refresh(&client).await;
+            assert_eq!(snapshot.health, Health::Healthy);
+            assert_eq!(snapshot.rows.len(), 1, "the durable job disappeared");
+            let row = &snapshot.rows[0];
+            assert_eq!(row.transaction_id.as_str(), txn);
+            assert_eq!(row.state, State::Queued);
+            assert!(row.cancelable, "a queued job cannot be cancelled");
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_while_the_send_is_in_flight_keeps_it_queued() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("in-flight");
+            let rid = room_id!("!crash-inflight:localhost");
+            seed(&server, &store.0, rid).await;
+            let delay = server
+                .mock_room_send()
+                .ok_with_delay(event_id!("$inflight"), StdDuration::from_secs(30))
+                .mount_as_scoped()
+                .await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "in_flight_text",
+                "outbox_crash_while_the_send_is_in_flight_keeps_it_queued",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            let txn = await_marker(&marker, &store.0).await;
+            let paths = await_send_request(&server).await;
+            assert!(
+                paths.iter().all(|path| path.contains(txn.as_str())),
+                "the in-flight request used another transaction id: {paths:?}"
+            );
+            child.kill();
+            drop(delay);
+
+            let client = restarted(&server, &store.0).await;
+            let snapshot = Outbox::new().refresh(&client).await;
+            assert_eq!(snapshot.health, Health::Healthy);
+            assert_eq!(snapshot.rows.len(), 1, "the in-flight job disappeared");
+            assert_eq!(snapshot.rows[0].transaction_id.as_str(), txn);
+            assert_eq!(
+                snapshot.rows[0].state,
+                State::Queued,
+                "an unanswered send was reported as accepted"
+            );
+            assert_eq!(
+                send_paths(&server).await.len(),
+                1,
+                "reading the restarted queue sent the request again"
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_after_acceptance_reconciles_the_same_transaction() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("accepted-lost-response");
+            let rid = room_id!("!crash-accepted:localhost");
+            seed(&server, &store.0, rid).await;
+            let delay = server
+                .mock_room_send()
+                .ok_with_delay(event_id!("$accepted"), StdDuration::from_secs(30))
+                .mount_as_scoped()
+                .await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "accepted_text",
+                "outbox_crash_after_acceptance_reconciles_the_same_transaction",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            let txn = await_marker(&marker, &store.0).await;
+            await_send_request(&server).await;
+            child.kill();
+            drop(delay);
+            server
+                .mock_room_send()
+                .ok(event_id!("$accepted"))
+                .mount()
+                .await;
+
+            let client = restarted(&server, &store.0).await;
+            let outbox = Outbox::new();
+            let before = outbox.refresh(&client).await;
+            assert_eq!(before.rows.len(), 1, "the unacknowledged job disappeared");
+            assert_eq!(before.rows[0].transaction_id.as_str(), txn);
+            assert_eq!(before.rows[0].state, State::Queued);
+
+            let mut updates = client.send_queue().subscribe();
+            client.send_queue().set_enabled(true);
+            client
+                .send_queue()
+                .respawn_tasks_for_rooms_with_unsent_requests()
+                .await;
+            let deadline = tokio::time::Instant::now() + StdDuration::from_secs(20);
+            let sent = loop {
+                match tokio::time::timeout_at(deadline, updates.recv()).await {
+                    Ok(Ok(update)) => {
+                        if let RoomSendQueueUpdate::SentEvent { transaction_id, .. } =
+                            &update.update
+                        {
+                            if transaction_id.as_str() == txn.as_str() {
+                                break update;
+                            }
+                        }
+                    }
+                    Ok(Err(_)) => {}
+                    Err(_) => panic!("the restarted send was never accepted"),
+                }
+            };
+            outbox.apply(&sent);
+            let snapshot = outbox.snapshot();
+            assert_eq!(snapshot.rows.len(), 1);
+            assert_eq!(snapshot.rows[0].transaction_id.as_str(), txn);
+            assert_eq!(
+                snapshot.rows[0].state,
+                State::Sent,
+                "the missed final response did not reconcile to sent"
+            );
+            let paths = send_paths(&server).await;
+            assert!(
+                paths.len() >= 2,
+                "the lost response was not retried: {paths:?}"
+            );
+            assert!(
+                paths.iter().all(|path| path.contains(txn.as_str())),
+                "the retry was sent as a new transaction: {paths:?}"
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_after_a_cancellation_leaves_nothing_to_send() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("cancelled");
+            let rid = room_id!("!crash-cancelled:localhost");
+            seed(&server, &store.0, rid).await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "cancelled",
+                "outbox_crash_after_a_cancellation_leaves_nothing_to_send",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            let txn = await_marker(&marker, &store.0).await;
+            assert!(!txn.is_empty());
+            child.kill();
+            assert!(
+                send_paths(&server).await.is_empty(),
+                "a cancelled request reached the server"
+            );
+            let client = restarted(&server, &store.0).await;
+            let snapshot = Outbox::new().refresh(&client).await;
+            assert_eq!(snapshot.health, Health::Healthy);
+            assert!(
+                snapshot.rows.is_empty(),
+                "a cancelled request came back as an outbox row"
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_keeps_a_queued_attachment_while_the_key_is_locked() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("attachment-locked-key");
+            let rid = room_id!("!crash-attachment:localhost");
+            seed(&server, &store.0, rid).await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "attachment_queued",
+                "outbox_crash_keeps_a_queued_attachment_while_the_key_is_locked",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            let txn = await_marker(&marker, &store.0).await;
+            child.kill();
+            assert!(
+                send_paths(&server).await.is_empty(),
+                "a queued attachment reached the server before its upload"
+            );
+
+            let client = restarted(&server, &store.0).await;
+            let room = client.get_room(rid).expect("the room is loaded");
+            let snapshot = Outbox::new().refresh(&client).await;
+            assert_eq!(snapshot.rows.len(), 1, "the durable attachment disappeared");
+            let row = &snapshot.rows[0];
+            assert_eq!(row.transaction_id.as_str(), txn);
+            assert_eq!(row.kind, "attachment");
+            assert_eq!(
+                row.attachment.as_ref().expect("attachment metadata").filename,
+                "crash-note.txt"
+            );
+            let echoes = client.send_queue().local_echoes().await.expect("local echoes");
+            let echo = echoes
+                .get(rid)
+                .and_then(|list| list.iter().find(|echo| echo.transaction_id.as_str() == txn))
+                .expect("the attachment echo");
+            let LocalEchoContent::Event { serialized_event, .. } = &echo.content else {
+                panic!("the attachment echo is not an event");
+            };
+            let AnyMessageLikeEventContent::RoomMessage(message) =
+                serialized_event.deserialize().expect("the queued content deserializes")
+            else {
+                panic!("the queued attachment is not a room message");
+            };
+            let MessageType::File(file) = &message.msgtype else {
+                panic!("the queued attachment is not a file");
+            };
+            let request = MediaRequestParameters {
+                source: file.source.clone(),
+                format: MediaFormat::File,
+            };
+            let bytes = client
+                .media_store()
+                .lock()
+                .await
+                .expect("the media store opens with its key")
+                .get_media_content(&request)
+                .await
+                .expect("the pinned bytes read")
+                .expect("the queued attachment's bytes are preserved");
+            assert_eq!(bytes, ATTACHMENT_BYTES);
+            drop(room);
+            drop(client);
+            tokio::time::sleep(StdDuration::from_millis(100)).await;
+
+            let db = crate::cachelayout::placement_of(&store.0)
+                .media_store
+                .join(crate::mediastore::MEDIA_DB);
+            let sealed = std::fs::read(&db).expect("the sealed media database");
+
+            let locked = open(&server.uri(), &store.0, None).await;
+            locked.send_queue().set_enabled(false);
+            let outbox = Outbox::new();
+            let locked_snapshot = outbox.refresh(&locked).await;
+            assert_eq!(
+                locked_snapshot.rows.len(),
+                1,
+                "a locked keyring hid the queued attachment"
+            );
+            assert_eq!(locked_snapshot.rows[0].transaction_id.as_str(), txn);
+            assert_eq!(
+                crate::mediastore::active(&store.0).state_name(),
+                "temporarily_unavailable",
+                "a locked keyring was not reported as blocked"
+            );
+            assert_eq!(
+                std::fs::read(&db).expect("the sealed media database"),
+                sealed,
+                "a locked keyring changed the sealed payload store"
+            );
+
+            let mut updates = locked.send_queue().subscribe();
+            locked.send_queue().set_enabled(true);
+            locked
+                .send_queue()
+                .respawn_tasks_for_rooms_with_unsent_requests()
+                .await;
+            let deadline = tokio::time::Instant::now() + StdDuration::from_secs(20);
+            let blocked = loop {
+                match tokio::time::timeout_at(deadline, updates.recv()).await {
+                    Ok(Ok(update)) => {
+                        if let RoomSendQueueUpdate::SendError {
+                            transaction_id,
+                            is_recoverable: false,
+                            ..
+                        } = &update.update
+                        {
+                            if transaction_id.as_str() == txn.as_str() {
+                                break update;
+                            }
+                        }
+                    }
+                    Ok(Err(_)) => {}
+                    Err(_) => panic!("a payload without its key was never blocked"),
+                }
+            };
+            outbox.apply(&blocked);
+            assert_eq!(
+                outbox.snapshot().rows[0].state,
+                State::ActionNeeded,
+                "a payload without its key was reported as sent"
+            );
+            assert!(
+                send_paths(&server).await.is_empty(),
+                "a payload without its key reached the server"
+            );
+        }
+    }
 }
