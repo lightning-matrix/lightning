@@ -46,6 +46,14 @@ ThreadController::ThreadController(QObject *parent)
                         return &entry;
             return nullptr;
         });
+    m_attachments->setTakenArtifactLookup(
+        [this](const QString &id) -> AttachmentQueueModel::Entry * {
+            for (auto &entries : m_parkedAttachments)
+                for (auto &entry : entries)
+                    if (entry.artifactId == id)
+                        return &entry;
+            return nullptr;
+        });
     connect(m_attachments, &AttachmentQueueModel::takenEntryPrepared, this, [this] {
         const QStringList keys = m_parkedAttachments.keys();
         for (const QString &key : keys)
@@ -885,6 +893,7 @@ bool ThreadController::dispatchAttachments()
         if (entries[row].state != QLatin1String("queued"))
             continue;
         entries[row].sendRequested = true;
+        m_attachments->prioritizeSendPreparation(entries[row]);
         if (!m_replyToEventId.isEmpty())
             entries[row].replyToEventId = m_replyToEventId;
         any = true;
@@ -907,7 +916,7 @@ void ThreadController::pumpAttachments()
             return;
         if (state != QLatin1String("queued") || !entries[row].sendRequested)
             continue;
-        if (entries[row].posterPending)
+        if (entries[row].posterPending || entries[row].artifactPending)
             return;
         dispatchAttachment(row);
         if (entries[row].state == QLatin1String("dispatching")
@@ -929,7 +938,7 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
 {
     if (!m_client || roomId.isEmpty() || rootEventId.isEmpty()
         || entry.state != QLatin1String("queued") || !entry.sendRequested
-        || entry.posterPending)
+        || entry.posterPending || entry.artifactPending)
         return;
     quint64 opId = 0;
     // The same metadata policy as the room composer, at this send path's own
@@ -958,7 +967,7 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
             entry.posterHeight, entry.replyToEventId);
     } else if (entry.localPath.isEmpty() && !entry.caption.isEmpty()) {
         opId = m_client->sendCaptionedAttachmentBytes(
-            m_roomId, m_rootEventId, sendData, entry.fileName, entry.mime,
+            roomId, rootEventId, sendData, entry.fileName, entry.mime,
             entry.caption, entry.width, entry.height, entry.replyToEventId);
     } else if (entry.localPath.isEmpty()) {
         opId = m_client->sendThreadAttachmentBytes(
@@ -966,7 +975,7 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
             entry.width, entry.height, entry.replyToEventId);
     } else if (entry.isVideo) {
         opId = m_client->sendThreadVideo(
-            roomId, rootEventId, entry.localPath,
+            roomId, rootEventId, sendPath,
             AttachmentQueueModel::outgoingName(entry, sendPath), entry.mime,
             entry.caption, entry.width, entry.height, entry.durationMs,
             entry.poster, entry.posterWidth, entry.posterHeight,
@@ -1126,7 +1135,7 @@ void ThreadController::pumpParked(const QString &key)
             return;
         if (entry.state != QLatin1String("queued") || !entry.sendRequested)
             continue;
-        if (entry.posterPending)
+        if (entry.posterPending || entry.artifactPending)
             return;
         dispatchEntry(entry, roomId, rootEventId);
         if (entry.state == QLatin1String("dispatching") || entry.posterPending)

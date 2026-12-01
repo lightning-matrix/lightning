@@ -134,6 +134,7 @@ public:
     void setClient(MatrixClient *client);
     void setStagedImages(StagedImageStore *store) { m_stagedImages = store; }
     void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
+    void prioritizeSendPreparation(const Entry &entry);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -248,7 +249,8 @@ Q_SIGNALS:
 
 private:
     void startPosterJob(int row);
-    void startArtifactCapture(int row);
+    void startPosterJob(Entry &entry);
+    void startArtifactCapture(int row, bool background = false);
     void classifyFromArtifact(Entry &entry);
     void onArtifactReady(const QString &id, quint64 revision, qint64 byteLength,
                          const QByteArray &sha256);
@@ -271,7 +273,7 @@ private:
     QVariantMap finishImageEdit(Entry &entry, const QString &error,
                                 const QString &path, const QSize &size,
                                 bool animated);
-    void startSvgConversion(int row);
+    void startSvgConversion(const Entry &entry);
     void finishSvgConversion(const QString &tag,
                              const lightning::svgraster::Result &result);
     QString convertedDirectory();
@@ -304,6 +306,5 @@ private:
     quint64 m_folderPermitRequest = 0;
     quint64 m_archivePermitRequest = 0;
     QHash<QString, quint64> m_stripPermitRequests;
-    QHash<QString, std::shared_ptr<lightning::WorkPermits::Permit>> m_stripPermits;
     int m_nextEditRequest = 1;
 };

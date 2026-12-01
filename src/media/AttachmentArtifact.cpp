@@ -58,6 +58,10 @@ CopyOutcome copyIntoFile(const AttachmentArtifactJob &job,
                          qint64 shortReadAfter)
 {
     CopyOutcome out;
+    if (cancelled && cancelled()) {
+        out.abandoned = true;
+        return out;
+    }
     QFile source;
     QBuffer buffer;
     QIODevice *input = nullptr;
@@ -115,6 +119,8 @@ CopyOutcome copyIntoFile(const AttachmentArtifactJob &job,
             if (chunk)
                 chunk(chunkBytes.size());
         }
+        if (cancelled && cancelled())
+            out.abandoned = true;
         if (!out.abandoned && out.category.isEmpty() && file.commit()) {
             out.ok = true;
             digest = hash.result().toHex();
@@ -335,33 +341,40 @@ void AttachmentArtifactStore::enqueueJob(const QString &id, quint64 revision,
     job.expectedSize = expectedSize;
     job.generation = generation;
     m_liveTasks.insert(job.serial, id);
-    if (!m_permits) {
-        QMetaObject::invokeMethod(m_worker, [worker = m_worker, job] {
+    const auto dispatch = [this, job](lightning::WorkPermits::Permit permit) {
+        m_permitRequests.remove(job.serial);
+        auto held = permit
+            ? std::make_shared<lightning::WorkPermits::Permit>(std::move(permit))
+            : nullptr;
+        QMetaObject::invokeMethod(m_worker, [worker = m_worker, job, held] {
             worker->copy(job);
         });
+    };
+    if (!m_permits) {
+        dispatch({});
         return;
     }
-    const quint64 requestId = m_permits->request(
-        false, [this, job](lightning::WorkPermits::Permit permit) {
-            m_permitRequests.remove(job.serial);
-            if (!m_worker)
-                return;
-            m_jobPermits.insert(
-                job.serial,
-                std::make_shared<lightning::WorkPermits::Permit>(
-                    std::move(permit)));
-            QMetaObject::invokeMethod(m_worker, [worker = m_worker, job] {
-                worker->copy(job);
-            });
-        });
-    if (requestId != 0 && !m_jobPermits.contains(job.serial))
-        m_permitRequests.insert(job.serial, requestId);
+    const quint64 request = m_permits->request(false, dispatch);
+    if (m_permits->isQueued(request))
+        m_permitRequests.insert(job.serial, request);
 }
 
 void AttachmentArtifactStore::setWorkPermits(
     std::shared_ptr<lightning::WorkPermits> permits)
 {
     m_permits = std::move(permits);
+}
+
+void AttachmentArtifactStore::prioritize(const QString &id)
+{
+    if (!m_permits || id.isEmpty())
+        return;
+    for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task) {
+        if (task.value() == id) {
+            if (const quint64 request = m_permitRequests.value(task.key()))
+                m_permits->promote(request);
+        }
+    }
 }
 
 QString AttachmentArtifactStore::destinationPath(const QString &id,
@@ -475,10 +488,10 @@ bool AttachmentArtifactStore::discardEntry(const QString &id)
         QMutexLocker locker(&m_control->mutex);
         for (auto task = m_liveTasks.begin(); task != m_liveTasks.end();) {
             if (task.value() == id) {
-                m_control->cancelled.insert(task.key());
                 if (const quint64 request = m_permitRequests.take(task.key()))
                     m_permits->cancel(request);
-                m_jobPermits.remove(task.key());
+                else
+                    m_control->cancelled.insert(task.key());
                 task = m_liveTasks.erase(task);
             } else {
                 ++task;
@@ -507,13 +520,13 @@ void AttachmentArtifactStore::clearAccount()
     {
         QMutexLocker locker(&m_control->mutex);
         for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task) {
-            m_control->cancelled.insert(task.key());
             if (const quint64 request = m_permitRequests.value(task.key()))
                 m_permits->cancel(request);
+            else
+                m_control->cancelled.insert(task.key());
         }
         m_liveTasks.clear();
         m_permitRequests.clear();
-        m_jobPermits.clear();
     }
     for (const Entry &entry : std::as_const(m_entries)) {
         for (const Revision &revision : entry.revisions)
@@ -566,7 +579,6 @@ void AttachmentArtifactStore::onCopyFinished(
             QFile::remove(path);
     };
     m_permitRequests.remove(serial);
-    m_jobPermits.remove(serial);
     auto task = m_liveTasks.find(serial);
     if (task == m_liveTasks.end()) {
         removeOwned();

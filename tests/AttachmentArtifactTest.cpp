@@ -87,6 +87,33 @@ private Q_SLOTS:
         QCOMPARE(reader->readAll(), original);
     }
 
+    void removedOptionalArtifactNeverReachesItsWorker()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        useScratchRoot(root);
+        const auto restore = qScopeGuard(
+            [] { lightning::portable::setMediaScratchRootOverrideForTest({}); });
+
+        AttachmentArtifactStore store;
+        auto permits = std::make_shared<lightning::WorkPermits>();
+        permits->setOptionalLimit(0);
+        store.setWorkPermits(permits);
+        QSignalSpy ready(&store, &AttachmentArtifactStore::ready);
+        const QString removed = store.beginFromBytes("discarded", {});
+        const QString kept = store.beginFromBytes("retained", {});
+        QVERIFY(!removed.isEmpty() && !kept.isEmpty());
+        QCOMPARE(permits->optionalQueued(), 2);
+
+        QVERIFY(store.release(removed));
+        QCOMPARE(permits->optionalQueued(), 1);
+        permits->setOptionalLimit(1);
+        QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 1, 5000);
+        QCOMPARE(ready.first().at(0).toString(), kept);
+        QTRY_COMPARE_WITH_TIMEOUT(permits->optionalActive(), 0, 5000);
+        QCOMPARE(store.ownedFileCountForTest(), 1);
+    }
+
     void unreadableSourceFailsAndLeavesNoOwnedFile()
     {
         QTemporaryDir root;

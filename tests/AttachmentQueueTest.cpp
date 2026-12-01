@@ -3630,6 +3630,36 @@ private Q_SLOTS:
         QVERIFY(AttachmentQueueModel::clipboardImage(&empty).isNull());
     }
 
+    void pressingSendPromotesOnlyTheRequestedArtifact()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        client.capturePathBytes = true;
+        auto permits = std::make_shared<lightning::WorkPermits>();
+        permits->setOptionalLimit(0);
+        composer.attachments()->setWorkPermits(permits);
+        bool optionalRan = false;
+        permits->request(false, [&](lightning::WorkPermits::Permit) {
+            optionalRan = true;
+        });
+
+        QTemporaryDir dir;
+        const QByteArray bytes(17 * 1024 * 1024, 'a');
+        const QString path = writeFile(dir, QStringLiteral("held.bin"), bytes);
+        QVERIFY(!path.isEmpty());
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        QCOMPARE(permits->optionalQueued(), 2);
+        QCOMPARE(client.fileSends, 0);
+
+        composer.send();
+        QTRY_COMPARE_WITH_TIMEOUT(client.fileSends, 1, 10000);
+        QCOMPARE(client.payload(), bytes);
+        QCOMPARE(permits->optionalQueued(), 1);
+        QVERIFY(!optionalRan);
+    }
+
     void schedulingWaitsForAPendingArtifact()
     {
         FakeClient client;

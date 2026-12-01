@@ -8,6 +8,8 @@
 #include <QFile>
 #include <QFileInfo>
 
+#include <algorithm>
+
 namespace {
 constexpr auto kPrefix = "lightning-stripped-";
 }
@@ -47,14 +49,30 @@ ImageSendPrep::Prepared ImageSendPrep::run(const QString &modeString,
                                            const QString &sub,
                                            const std::atomic<bool> *cancelled)
 {
+    constexpr qint64 chunkSize = 64 * 1024;
+    const auto stopped = [cancelled] { return cancelled && cancelled->load(); };
     Prepared out{true, path, data, {}};
+    if (stopped())
+        return {false, path, data, {}};
     QByteArray bytes = data;
     if (!path.isEmpty()) {
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly))
             return {false, path, data, {}};
-        bytes = file.readAll();
+        bytes.clear();
+        while (!file.atEnd()) {
+            if (stopped())
+                return {false, path, data, {}};
+            const QByteArray chunk = file.read(chunkSize);
+            if (chunk.isEmpty())
+                break;
+            bytes.append(chunk);
+        }
+        if (file.error() != QFileDevice::NoError)
+            return {false, path, data, {}};
     }
+    if (stopped())
+        return {false, path, data, {}};
     qint64 work = bytes.size();
     const auto done = [&work](Prepared result) {
         stalltrace::noteGuiWork("image-send-prep", work);
@@ -62,6 +80,8 @@ ImageSendPrep::Prepared ImageSendPrep::run(const QString &modeString,
     };
     const imagemeta::Result r =
         imagemeta::strip(bytes, imagemeta::modeFromString(modeString));
+    if (stopped())
+        return done({false, path, data, {}});
     switch (r.status) {
     case imagemeta::Status::Unchanged:
     case imagemeta::Status::Unsupported:
@@ -79,12 +99,17 @@ ImageSendPrep::Prepared ImageSendPrep::run(const QString &modeString,
     work += r.bytes.size();
     // mkdir, not mkpath: a scratch root removed underneath must not be
     // recreated without its live lock.
-    if (sub.isEmpty() || (cancelled && cancelled->load()) || !QDir().mkdir(sub))
+    if (sub.isEmpty() || !QDir().mkdir(sub))
         return done({false, path, data, {}});
     const QString target = sub + QLatin1Char('/') + QFileInfo(path).fileName();
     QFile file(target);
-    if (!file.open(QIODevice::WriteOnly)
-        || file.write(r.bytes) != r.bytes.size() || !file.flush()) {
+    bool written = file.open(QIODevice::WriteOnly);
+    for (qint64 offset = 0; written && offset < r.bytes.size();) {
+        const qint64 count = std::min<qint64>(chunkSize, r.bytes.size() - offset);
+        written = !stopped() && file.write(r.bytes.constData() + offset, count) == count;
+        offset += count;
+    }
+    if (!written || stopped() || !file.flush()) {
         file.close();
         QDir(sub).removeRecursively();
         return done({false, path, data, {}});

@@ -503,6 +503,7 @@ void MessageComposer::dispatchAttachments()
             continue;
         entries[row].sendRequested = true;
         captureSendTarget(entries[row]);
+        m_attachments->prioritizeSendPreparation(entries[row]);
     }
     pumpAttachments();
 }
