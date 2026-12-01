@@ -8283,6 +8283,21 @@ void RustSdkMatrixClient::acknowledgeInterruptedSetup()
         mx_rust_acknowledge_interrupted_setup(m_rustHandle);
 }
 
+quint64 RustSdkMatrixClient::pendingSavedRecoveryKey() const
+{
+    if (!m_loggedIn || !m_rustHandle
+        || !m_lifecycle.acceptsActive(m_handleGeneration))
+        return 0;
+    return mx_rust_pending_saved_recovery_key(m_rustHandle);
+}
+
+bool RustSdkMatrixClient::acknowledgeSavedRecoveryKey(quint64 attempt)
+{
+    return m_loggedIn && m_rustHandle && attempt != 0
+        && m_lifecycle.acceptsActive(m_handleGeneration)
+        && mx_rust_acknowledge_saved_recovery_key(m_rustHandle, attempt) != 0;
+}
+
 void RustSdkMatrixClient::recoverFromBackup(const QString &recoveryKey)
 {
     if (!m_loggedIn || !m_rustHandle) {
@@ -13396,7 +13411,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             opId(), event.value(QStringLiteral("action")).toString(),
             event.value(QStringLiteral("ok")).toBool(),
             event.value(QStringLiteral("recovery_key")).toString(),
-            event.value(QStringLiteral("category")).toString());
+            event.value(QStringLiteral("category")).toString(),
+            event.value(QStringLiteral("saved_key_attempt")).toVariant().toULongLong());
         return true;
     }
 

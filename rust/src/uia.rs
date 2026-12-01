@@ -102,6 +102,8 @@ pub(crate) struct CrossSigningJob {
     handle: Option<Arc<CrossSigningResetHandle>>,
     reset_started: bool,
     cancel: CancelToken,
+    store_path: std::path::PathBuf,
+    saved_key_attempt: u64,
 }
 
 impl CrossSigningJob {
@@ -121,6 +123,8 @@ impl CrossSigningJob {
             handle: None,
             reset_started: false,
             cancel,
+            store_path: std::path::PathBuf::new(),
+            saved_key_attempt: 0,
         }
     }
 }
@@ -859,21 +863,37 @@ async fn storage_step(
         // in the SDK's backup task, and waiting for it kept the new recovery key
         // from the user for as long as the upload took, exposed to the teardown
         // abort (see `mx_rust_backup_action`).
-        Some(StoragePlan::EnableRecovery) => recovery
-            .enable()
-            .await
-            .map(Some)
-            .map_err(|err| classify_room_error(&err.to_string())),
+        Some(StoragePlan::EnableRecovery) => {
+            let marker = crate::recovery::SetupMarker::begin_key_minting(
+                &job.store_path, crate::recovery::SetupAction::Enable,
+            ).map_err(|_| "setup_marker_unavailable")?;
+            match recovery.enable().await {
+                Ok(key) => {
+                    job.saved_key_attempt = marker.key_returned();
+                    Ok(Some(key))
+                }
+                Err(err) => {
+                    if crate::recovery::setup_failed_before_change(&err) {
+                        marker.finish_before_change();
+                    }
+                    Err(classify_room_error(&err.to_string()))
+                }
+            }
+        }
         Some(StoragePlan::ExportInto(store)) => store
             .export_secrets()
             .await
             .map(|_| None)
             .map_err(|err| classify_room_error(&err.to_string())),
-        Some(StoragePlan::ReplaceRecoveryKey) => recovery
-            .reset_key()
-            .await
-            .map(Some)
-            .map_err(|err| classify_room_error(&err.to_string())),
+        Some(StoragePlan::ReplaceRecoveryKey) => {
+            let marker = crate::recovery::SetupMarker::begin_key_minting(
+                &job.store_path, crate::recovery::SetupAction::ResetKey,
+            ).map_err(|_| "setup_marker_unavailable")?;
+            let key = recovery.reset_key().await
+                .map_err(|err| classify_room_error(&err.to_string()))?;
+            job.saved_key_attempt = marker.key_returned();
+            Ok(Some(key))
+        }
     }
 }
 
@@ -961,11 +981,13 @@ pub(crate) async fn run_cross_signing_pass(
         return;
     }
     let action = job.action.clone();
+    let saved_key_attempt = job.saved_key_attempt;
     let result = move |ok: bool, key: Option<String>, category: &str| {
         json!({
             "type": "backup_action_result", "op_id": op_id,
             "lifecycle": lifecycle, "action": action, "ok": ok,
             "recovery_key": key.unwrap_or_default(),
+            "saved_key_attempt": saved_key_attempt,
             "category": category,
         })
     };
@@ -1041,7 +1063,8 @@ pub(crate) fn start_cross_signing(
         recovery_key: if recovery_key.is_empty() { None } else { Some(recovery_key) },
         replace_confirmed: replace_recovery_key,
     };
-    let job = CrossSigningJob::new(kind, action, consent, cancel);
+    let mut job = CrossSigningJob::new(kind, action, consent, cancel);
+    job.store_path = bridge.store_path.clone();
     let events = Arc::clone(&bridge.events);
     let timelines = Arc::clone(&bridge.timelines);
     let pending_slot = Arc::clone(&bridge.uia_pending);

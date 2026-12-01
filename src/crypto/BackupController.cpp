@@ -67,17 +67,15 @@ void BackupController::setClient(MatrixClient *client)
     if (m_client)
         disconnect(m_client, nullptr, this, nullptr);
     m_client = client;
-    m_op = 0;
-    m_error.clear();
-    m_errorCategory.clear();
-    m_notice.clear();
-    setSetupInterrupted(false);
-    clearAuth();
-    m_recoveryKey.clear();
-    m_lastAction.clear();
-    Q_EMIT stateChanged();
+    resetSession(m_client && m_client->isLoggedIn()
+                     ? m_client->currentUserId() : QString());
     if (!m_client)
         return;
+    connect(m_client, &MatrixClient::loginSucceeded, this,
+            [this, client](const QString &userId) {
+        if (m_client == client && client->currentUserId() == userId)
+            resetSession(userId);
+    });
     connect(m_client, &MatrixClient::uiaRequired, this,
             [this](quint64 uiaId, bool hasPasswordStage, bool wrongPassword,
                    const QStringList &) {
@@ -105,8 +103,11 @@ void BackupController::setClient(MatrixClient *client)
         Q_EMIT stateChanged();
     });
     connect(m_client, &MatrixClient::backupActionFinished, this,
-            [this](quint64 opId, const QString &action, bool ok,
-                   const QString &recoveryKey, const QString &category) {
+            [this, client](quint64 opId, const QString &action, bool ok,
+                   const QString &recoveryKey, const QString &category,
+                   quint64 savedKeyAttempt) {
+        if (m_client != client || !clientContextCurrent())
+            return;
         if (opId == 0 && !ok && category == QLatin1String("setup_interrupted")) {
             if (busy()) {
                 m_setupInterruptedPending = true;
@@ -123,11 +124,14 @@ void BackupController::setClient(MatrixClient *client)
         clearAuth();
         m_lastAction = action;
         m_notice.clear();
-        setSetupInterrupted(false);
         if (ok) {
             m_errorCategory.clear();
             m_error.clear();
             m_recoveryKey = recoveryKey;
+            if (hasDisplayedRecoveryKey()) {
+                m_savedRecoveryKeyPending = true;
+                m_savedKeyAttempt = savedKeyAttempt;
+            }
             if (cancelWasRequested) {
                 m_notice = tr("The approval had already gone through before "
                               "Cancel took effect, so the change was completed.");
@@ -148,6 +152,7 @@ void BackupController::setClient(MatrixClient *client)
                 m_error = why + QLatin1Char(' ') + m_error;
             }
         }
+        setSetupInterrupted(false);
         Q_EMIT stateChanged();
         requestProgress();
         Q_EMIT cryptoHealthStale();
@@ -155,9 +160,9 @@ void BackupController::setClient(MatrixClient *client)
             showSetupInterrupted();
     });
     connect(m_client, &MatrixClient::backupProgress, this,
-            [this](const QString &backupState, const QString &uploadState,
+            [this, client](const QString &backupState, const QString &uploadState,
                    qint64 backedUp, qint64 total, quint64 requestId) {
-        if (requestId != m_progressRequest)
+        if (m_client != client || !clientContextCurrent() || requestId != m_progressRequest)
             return;
         m_backupState = backupState;
         m_uploadState = uploadState;
@@ -166,26 +171,42 @@ void BackupController::setClient(MatrixClient *client)
         m_progressAnswered = true;
         Q_EMIT progressChanged();
     });
-    connect(m_client, &MatrixClient::loggedOut, this, [this] {
-        // Key material must not outlive the session it was minted in.
-        m_op = 0;
-        m_setupInterruptedPending = false;
-        clearAuth();
-        m_recoveryKey.clear();
-        m_error.clear();
-        m_errorCategory.clear();
-        m_notice.clear();
-        setSetupInterrupted(false);
-        m_lastAction.clear();
-        m_backupState.clear();
-        m_uploadState.clear();
-        m_backedUp = 0;
-        m_total = 0;
-        m_progressAnswered = false;
-        m_progressRequest = 0;
-        Q_EMIT stateChanged();
-        Q_EMIT progressChanged();
+    connect(m_client, &MatrixClient::loggedOut, this,
+            [this, client] {
+        if (m_client == client)
+            resetSession(QString());
     });
+}
+
+void BackupController::resetSession(const QString &userId)
+{
+    ++m_sessionGeneration;
+    m_accountUserId = userId;
+    m_op = 0;
+    m_setupInterruptedPending = false;
+    clearAuth();
+    m_recoveryKey.clear();
+    m_savedKeyAttempt = !userId.isEmpty() && clientContextCurrent()
+        ? m_client->pendingSavedRecoveryKey() : 0;
+    m_savedRecoveryKeyPending = m_savedKeyAttempt != 0;
+    m_error.clear();
+    m_errorCategory.clear();
+    m_notice.clear();
+    m_lastAction.clear();
+    m_backupState.clear();
+    m_uploadState.clear();
+    m_backedUp = 0;
+    m_total = 0;
+    m_progressAnswered = false;
+    m_progressRequest = 0;
+    setSetupInterrupted(false);
+    Q_EMIT stateChanged();
+    Q_EMIT progressChanged();
+}
+
+bool BackupController::clientContextCurrent() const
+{
+    return m_client && m_accountUserId == m_client->currentUserId();
 }
 
 QString BackupController::failureText(const QString &category) const
@@ -275,13 +296,15 @@ QString BackupController::failureText(const QString &category) const
         return tr("Lightning could not tell whether secret storage is set up "
                   "yet. Wait a moment and try again.");
     }
+    if (category == QLatin1String("setup_marker_unavailable")) {
+        return tr("Lightning could not record the recovery setup on this device. "
+                  "The recovery key change was not started.");
+    }
     if (category == QLatin1String("setup_interrupted")) {
         return tr("Setting up recovery (or creating a new recovery key) was "
-                  "interrupted, when Lightning closed or switched accounts, "
-                  "before the new recovery key could be shown. Your account may "
-                  "now have secret storage whose key you were never given. "
-                  "Check the state above: if recovery reads as set up, create a "
-                  "new recovery key so that you hold one that works.");
+                  "interrupted. Lightning cannot confirm whether you saved "
+                  "the recovery key. Check the recovery controls before "
+                  "changing the setup.");
     }
     if (category == QLatin1String("forbidden"))
         return tr("The server refused this backup change.");
@@ -376,7 +399,7 @@ QString BackupController::recoveryFailureText(const QString &category,
 
 void BackupController::runAction(const QString &action)
 {
-    if (!m_client || busy())
+    if (!clientContextCurrent() || busy())
         return;
     if (isCrossSigningAction(action)) {
         runCrossSigning(action, QString(), false);
@@ -413,7 +436,7 @@ void BackupController::runCrossSigning(const QString &action,
                                        const QString &currentRecoveryKey,
                                        bool replaceRecoveryKey)
 {
-    if (!m_client || busy())
+    if (!clientContextCurrent() || busy())
         return;
     if (!isCrossSigningAction(action)) {
         m_error = tr("Unknown backup action.");
@@ -478,6 +501,30 @@ void BackupController::dismissRecoveryKey()
         return;
     m_recoveryKey.clear();
     Q_EMIT stateChanged();
+}
+
+void BackupController::acknowledgeSavedRecoveryKey()
+{
+    if (busy() || !m_savedRecoveryKeyPending || !clientContextCurrent()
+        || m_accountUserId.isEmpty() || !m_client->isLoggedIn())
+        return;
+    if (m_savedKeyAttempt == 0
+        || !m_client->acknowledgeSavedRecoveryKey(m_savedKeyAttempt)) {
+        m_errorCategory = QStringLiteral("saved_key_acknowledgement_failed");
+        m_error = tr("Lightning could not record that your recovery key is saved. "
+                     "Keep your copy of the key and try again.");
+        Q_EMIT stateChanged();
+        return;
+    }
+    m_savedKeyAttempt = 0;
+    m_savedRecoveryKeyPending = false;
+    m_recoveryKey.clear();
+    if (m_errorCategory == QLatin1String("saved_key_acknowledgement_failed")) {
+        m_errorCategory.clear();
+        m_error.clear();
+    }
+    Q_EMIT stateChanged();
+    Q_EMIT cryptoHealthStale();
 }
 
 void BackupController::submitPassword(const QString &password)

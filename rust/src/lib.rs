@@ -3608,6 +3608,30 @@ pub unsafe extern "C" fn mx_rust_acknowledge_interrupted_setup(ptr: *mut c_void)
     }));
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_pending_saved_recovery_key(ptr: *mut c_void) -> u64 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return 0 };
+        if rooms::require_client(bridge).is_err() {
+            return 0;
+        }
+        recovery::pending_saved_recovery_key(&bridge.store_path)
+    })).unwrap_or(0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_acknowledge_saved_recovery_key(
+    ptr: *mut c_void, attempt: u64,
+) -> c_int {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return 0 };
+        if rooms::require_client(bridge).is_err() {
+            return 0;
+        }
+        recovery::acknowledge_saved_recovery_key(&bridge.store_path, attempt) as c_int
+    })).unwrap_or(0)
+}
+
 fn verification_sas_confirmed_event(flow_id: &str) -> serde_json::Value {
     json!({
         "type": "verification_sas_confirmed",
@@ -5648,7 +5672,29 @@ pub unsafe extern "C" fn mx_rust_backup_action(
         let store_path = bridge.store_path.clone();
         let mints_key = matches!(action.as_str(), "enable" | "reset_key");
         bridge.spawn_reported_action("backup_action", async move {
-            let marker = mints_key.then(|| recovery::SetupMarker::start(&store_path));
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
+            }
+            let marker = if mints_key {
+                let kind = if action == "enable" {
+                    recovery::SetupAction::Enable
+                } else {
+                    recovery::SetupAction::ResetKey
+                };
+                match recovery::SetupMarker::begin_key_minting(&store_path, kind) {
+                    Ok(marker) => Some(marker),
+                    Err(_) => {
+                        enqueue(&events, json!({
+                            "type": "backup_action_result", "op_id": op_id,
+                            "lifecycle": lifecycle, "action": action, "ok": false,
+                            "category": "setup_marker_unavailable",
+                        }));
+                        return;
+                    }
+                }
+            } else {
+                None
+            };
             let encryption = client.encryption();
             let recovery = encryption.recovery();
             let backups = encryption.backups();
@@ -5683,11 +5729,16 @@ pub unsafe extern "C" fn mx_rust_backup_action(
                     .map_err(|e| e.to_string()),
                 _ => Err("unknown backup action".to_owned()),
             };
+            let saved_key_attempt = match marker {
+                Some(marker) if matches!(&result, Ok(Some(_))) => marker.key_returned(),
+                Some(marker) if before_change => {
+                    marker.finish_before_change();
+                    0
+                }
+                _ => 0,
+            };
             if !timelines.lifecycle_current(lifecycle) {
                 return;
-            }
-            if let Some(marker) = marker {
-                marker.finish_on(result.is_ok() || before_change);
             }
             match result {
                 Ok(key) => enqueue(
@@ -5696,6 +5747,7 @@ pub unsafe extern "C" fn mx_rust_backup_action(
                         "type": "backup_action_result", "op_id": op_id,
                         "lifecycle": lifecycle, "action": action, "ok": true,
                         "recovery_key": key.unwrap_or_default(),
+                        "saved_key_attempt": saved_key_attempt,
                     }),
                 ),
                 Err(message) => enqueue(

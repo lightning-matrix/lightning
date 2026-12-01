@@ -142,6 +142,18 @@ class QmlBindingContractTest : public QObject
     }
 
 private Q_SLOTS:
+    void recoveryKeySaveButtonsDoNotDismissTheKey()
+    {
+        const QString settings = read(QStringLiteral("SettingsScreen.qml"));
+        const QString card = read(QStringLiteral("CrossSigningSetupCard.qml"));
+        QVERIFY(settings.contains(QStringLiteral("app.backup.dismissRecoveryKey()")));
+        QVERIFY(!settings.contains(QStringLiteral("onClicked: app.backup.dismissRecoveryKey()")));
+        QVERIFY(!card.contains(QStringLiteral("onClicked: app.backup.dismissRecoveryKey()")));
+        QCOMPARE(settings.count(QStringLiteral("onClicked: app.backup.acknowledgeSavedRecoveryKey()")), 2);
+        QCOMPARE(card.count(QStringLiteral("onClicked: app.backup.acknowledgeSavedRecoveryKey()")), 1);
+        QVERIFY(settings.contains(QStringLiteral("app.backup.savedRecoveryKeyPending")));
+    }
+
     void savedMessageLandingAndActionsRemainDistinct()
     {
         const QString main = read(QStringLiteral("Main.qml"));
