@@ -973,25 +973,17 @@ private Q_SLOTS:
         controller.runDueForTest();
         QCOMPARE(client.requests.size(), 0);
 
-        qint64 awake = 0;
-        qint64 asleep = 0;
+        SessionScheduler *wake = controller.wakeSchedulerForTest();
+        QVERIFY(wake != nullptr);
+        QVERIFY(wake->probeRunning());
         qint64 wall = 0;
-        SessionScheduler scheduler([&awake] { return awake; },
-                                   [] { return 0.5; });
-        scheduler.setSuspendAwareClock([&awake, &asleep] {
-            return awake + asleep;
-        });
-        scheduler.setWallClockForTest([&wall] { return wall; });
-        connect(&scheduler, &SessionScheduler::resumeDetected, &controller,
-                &MessageExpiryController::recheck);
-        scheduler.startProbe();
-        awake = 100;
+        wake->setWallClockForTest([&wall] { return wall; });
+        wake->startProbe();
         wall = 100;
-        scheduler.probeTick();
-        awake = 200;
+        wake->probeTick();
         wall += 11'000;
         controller.setNowForTest(kNow + 12'000);
-        scheduler.probeTick();
+        wake->probeTick();
 
         QCOMPARE(client.requests.size(), 1);
         QCOMPARE(client.connectionState(), MatrixClient::Syncing);

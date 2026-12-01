@@ -1,5 +1,6 @@
 #pragma once
 
+#include "accounts/SessionScheduler.h"
 #include "storage/MessageExpiryStore.h"
 
 #include <QObject>
@@ -61,6 +62,7 @@ public:
     void setMaxJobsForTest(int max) { m_store.setMaxJobsForTest(max); }
     ExpiryJob::State jobStateForTest(const QString &jobId) const;
     qint64 nextRetryForTest(const QString &jobId) const;
+    SessionScheduler *wakeSchedulerForTest() { return &m_wake; }
 
 Q_SIGNALS:
     void changed();
@@ -82,12 +84,14 @@ private:
     bool findJob(const QString &jobId, ExpiryJob *job) const;
     bool persist(const ExpiryJob &job);
     void setError(const QString &message);
+    void syncWakeProbe();
     void bump();
 
     MatrixClient *m_client = nullptr;
     MessageExpiryStore m_store;
     QString m_accountUserId;
     QString m_filePath;
+    SessionScheduler m_wake;
     QTimer m_timer;
     QTimer m_dispatchTimer;
     qint64 m_nowForTest = -1;

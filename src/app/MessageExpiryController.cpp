@@ -77,6 +77,8 @@ MessageExpiryController::MessageExpiryController(QObject *parent)
     m_dispatchTimer.setSingleShot(true);
     connect(&m_dispatchTimer, &QTimer::timeout, this,
             &MessageExpiryController::onDispatchTimeout);
+    connect(&m_wake, &SessionScheduler::resumeDetected, this,
+            &MessageExpiryController::recheck);
 }
 
 MessageExpiryController::~MessageExpiryController() = default;
@@ -138,6 +140,7 @@ void MessageExpiryController::close()
 {
     m_timer.stop();
     m_dispatchTimer.stop();
+    m_wake.stopProbe();
     m_armedDelayMs = -1;
     bool writeFailed = false;
     if (isOpen()) {
@@ -175,7 +178,9 @@ void MessageExpiryController::setEnabled(bool on)
     } else {
         m_timer.stop();
         m_armedDelayMs = -1;
+        m_wake.stopProbe();
     }
+    syncWakeProbe();
 }
 
 QVariantList MessageExpiryController::pending() const
@@ -674,8 +679,33 @@ void MessageExpiryController::setError(const QString &message)
     bump();
 }
 
+void MessageExpiryController::syncWakeProbe()
+{
+    bool pending = false;
+    if (m_enabled && isOpen()) {
+        for (const ExpiryJob &job : m_store.jobs()) {
+            const ExpiryJob::State state = job.state;
+            if (state == ExpiryJob::State::Scheduled
+                || state == ExpiryJob::State::WaitingAccount
+                || state == ExpiryJob::State::WaitingConnection
+                || state == ExpiryJob::State::RetryWait
+                || state == ExpiryJob::State::Requesting) {
+                pending = true;
+                break;
+            }
+        }
+    }
+    if (pending) {
+        if (!m_wake.probeRunning())
+            m_wake.startProbe();
+    } else if (m_wake.probeRunning()) {
+        m_wake.stopProbe();
+    }
+}
+
 void MessageExpiryController::bump()
 {
     ++m_revision;
+    syncWakeProbe();
     Q_EMIT changed();
 }

@@ -1001,6 +1001,55 @@ private Q_SLOTS:
         QDir(aliceRoot).removeRecursively();
     }
 
+    void aRefusedExpiryRemovalKeepsTheExplicitRemovalIncomplete()
+    {
+        AppController app(AppController::MockBackend);
+        FakeSecretStore secrets;
+        app.settings()->setSecretStore(&secrets);
+        app.settings()->saveSession(kHsOne, kAlice,
+                                    QStringLiteral("ALICEDEV"),
+                                    QStringLiteral("alice-token-fixture"));
+        app.settings()->saveSession(kHsTwo, kBob,
+                                    QStringLiteral("BOBDEV"),
+                                    QStringLiteral("bob-token-fixture"));
+        app.switchToAccount(kBob);
+        QTRY_VERIFY(!app.accountSwitching());
+        QTRY_COMPARE(app.auth()->currentUserId(), kBob);
+
+        const QString aliceRoot = matrix::app_data::accountRoot(kAlice);
+        const QString bobRoot = matrix::app_data::accountRoot(kBob);
+        const QString aliceExpiry =
+            matrix::app_data::messageExpiryFile(aliceRoot);
+        const QString bobExpiry = matrix::app_data::messageExpiryFile(bobRoot);
+        QVERIFY(QDir().mkpath(aliceExpiry));
+        const QString kept = aliceExpiry + QStringLiteral("/keep.txt");
+        {
+            QFile file(kept);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("not a store");
+        }
+        QVERIFY(QDir().mkpath(bobRoot));
+        {
+            QFile file(bobExpiry);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("{}");
+        }
+
+        QSignalSpy errors(&app, &AppController::errorReported);
+        app.removeAccount(kAlice);
+
+        QVERIFY(app.settings()->hasSavedAccount(kAlice));
+        QVERIFY(QDir(aliceExpiry).exists());
+        QVERIFY(QFile::exists(kept));
+        QVERIFY(QFile::exists(bobExpiry));
+        QCOMPARE(app.auth()->currentUserId(), kBob);
+        QVERIFY(!errors.isEmpty());
+        QVERIFY2(errors.first().first().toString().contains(
+                     QStringLiteral("did not finish")),
+                 qPrintable(errors.first().first().toString()));
+        QDir(aliceRoot).removeRecursively();
+    }
+
     void removingActiveAccountDeletesStarredGifStore()
     {
         AppController app(AppController::MockBackend);
