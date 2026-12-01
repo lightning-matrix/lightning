@@ -4117,6 +4117,18 @@ if(BUILD_TESTING)
     set_tests_properties(message-expiry-controller PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Remove later: a confirmed scheduled removal reaching the projections it
+    # shares with interactive redaction.
+    qt_add_executable(message-expiry-propagation-test
+        tests/MessageExpiryPropagationTest.cpp
+    )
+    lightning_configure_qml_test(message-expiry-propagation-test)
+    target_include_directories(message-expiry-propagation-test PRIVATE src tests)
+    add_test(NAME message-expiry-propagation
+        COMMAND message-expiry-propagation-test)
+    set_tests_properties(message-expiry-propagation PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     qt_add_executable(room-knowledge-controller-test
         tests/RoomKnowledgeControllerTest.cpp
         src/app/RoomKnowledgeController.h
