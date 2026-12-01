@@ -32,6 +32,33 @@ bool login(MockMatrixClient &client)
                  QStringLiteral("alice"), QStringLiteral("x"));
     return spy.wait(kSignalTimeoutMs);
 }
+
+// Holds the answer so a read can outlive its deadline.
+class DeferredWidgetClient : public MockMatrixClient
+{
+public:
+    quint64 roomWidgets(const QString &, const QString &,
+                        const QString &) override
+    {
+        ops.append(++nextOp);
+        return nextOp;
+    }
+    QList<quint64> ops;
+    quint64 nextOp = 400;
+};
+
+class RefusingWidgetClient : public MockMatrixClient
+{
+public:
+    quint64 roomWidgets(const QString &, const QString &,
+                        const QString &) override
+    {
+        ops.append(++nextOp);
+        return ops.size() == 1 ? 0 : nextOp;
+    }
+    QList<quint64> ops;
+    quint64 nextOp = 700;
+};
 }
 
 class WidgetControllerTest : public QObject
@@ -334,6 +361,120 @@ private Q_SLOTS:
         QVERIFY(client.widgetWrites.isEmpty());
     }
 
+
+
+    void aReadThatNeverAnswersStopsLoadingAndALateAnswerStillLands()
+    {
+        DeferredWidgetClient client;
+        WidgetController model;
+        model.setProperty("readDeadlineMs", 1);
+        model.setClient(&client);
+        model.setRoomId(QStringLiteral("!r:mock.local"));
+        model.refresh();
+        QCOMPARE(model.state(), QStringLiteral("loading"));
+        const quint64 op = client.ops.last();
+
+        QTRY_VERIFY_WITH_TIMEOUT(model.state() == QLatin1String("no_answer"),
+                                 2000);
+
+        Q_EMIT client.roomWidgetsReceived(
+            op, QStringLiteral("!r:mock.local"), true, true,
+            { widget(QStringLiteral("w1"),
+                     QStringLiteral("https://ok.example/a")) });
+        QCOMPARE(model.state(), QStringLiteral("ready"));
+        QCOMPARE(model.rowCount({}), 1);
+    }
+
+    void aRetryAfterADeadlineDropsTheOldWidgetTicket()
+    {
+        DeferredWidgetClient client;
+        WidgetController model;
+        model.setProperty("readDeadlineMs", 1);
+        model.setClient(&client);
+        model.setRoomId(QStringLiteral("!r:mock.local"));
+        model.refresh();
+        const quint64 first = client.ops.last();
+        QTRY_VERIFY_WITH_TIMEOUT(model.state() == QLatin1String("no_answer"),
+                                 2000);
+
+        model.refresh();
+        QCOMPARE(client.ops.size(), 2);
+        const quint64 second = client.ops.last();
+        QVERIFY(second != first);
+
+        Q_EMIT client.roomWidgetsReceived(
+            first, QStringLiteral("!r:mock.local"), true, true,
+            { widget(QStringLiteral("old"),
+                     QStringLiteral("https://ok.example/old")) });
+        QCOMPARE(model.rowCount({}), 0);
+
+        Q_EMIT client.roomWidgetsReceived(
+            second, QStringLiteral("!r:mock.local"), true, true,
+            { widget(QStringLiteral("w1"),
+                     QStringLiteral("https://ok.example/a")) });
+        QCOMPARE(model.state(), QStringLiteral("ready"));
+        QCOMPARE(model.rowCount({}), 1);
+
+        Q_EMIT client.roomWidgetsReceived(
+            first, QStringLiteral("!r:mock.local"), true, true,
+            { widget(QStringLiteral("old"),
+                     QStringLiteral("https://ok.example/old")) });
+        QCOMPARE(model.rowCount({}), 1);
+    }
+
+    void aRefusedReadShowsNoSpinnerAndCanBeRetried()
+    {
+        RefusingWidgetClient client;
+        WidgetController model;
+        model.setClient(&client);
+        model.setRoomId(QStringLiteral("!r:mock.local"));
+
+        model.refresh();
+        QCOMPARE(client.ops.size(), 1);
+        QCOMPARE(model.state(), QStringLiteral("error"));
+
+        model.refresh();
+        QCOMPARE(client.ops.size(), 2);
+        QCOMPARE(model.state(), QStringLiteral("loading"));
+        Q_EMIT client.roomWidgetsReceived(
+            client.ops.last(), QStringLiteral("!r:mock.local"), true, true,
+            { widget(QStringLiteral("w1"),
+                     QStringLiteral("https://ok.example/a")) });
+        QCOMPARE(model.state(), QStringLiteral("ready"));
+        QCOMPARE(model.rowCount({}), 1);
+    }
+
+    void aRoomOrAccountChangeDropsTheTimedOutTicket()
+    {
+        DeferredWidgetClient client;
+        WidgetController model;
+        model.setProperty("readDeadlineMs", 1);
+        model.setClient(&client);
+        model.setRoomId(QStringLiteral("!r:mock.local"));
+        model.refresh();
+        const quint64 op = client.ops.last();
+        QTRY_VERIFY_WITH_TIMEOUT(model.state() == QLatin1String("no_answer"),
+                                 2000);
+
+        model.setRoomId(QStringLiteral("!other:mock.local"));
+        QCOMPARE(model.state(), QStringLiteral("idle"));
+        Q_EMIT client.roomWidgetsReceived(
+            op, QStringLiteral("!r:mock.local"), true, true,
+            { widget(QStringLiteral("w1"),
+                     QStringLiteral("https://ok.example/a")) });
+        QCOMPARE(model.rowCount({}), 0);
+        QCOMPARE(model.state(), QStringLiteral("idle"));
+
+        model.refresh();
+        QCOMPARE(model.state(), QStringLiteral("loading"));
+        const quint64 current = client.ops.last();
+        client.logout();
+        Q_EMIT client.roomWidgetsReceived(
+            current, QStringLiteral("!other:mock.local"), true, true,
+            { widget(QStringLiteral("w1"),
+                     QStringLiteral("https://ok.example/a")) });
+        QCOMPARE(model.rowCount({}), 0);
+    }
 };
 
 QTEST_MAIN(WidgetControllerTest)

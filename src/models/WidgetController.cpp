@@ -11,6 +11,10 @@
 WidgetController::WidgetController(QObject *parent)
     : QAbstractListModel(parent)
 {
+    m_readDeadline.setSingleShot(true);
+    m_readDeadline.setTimerType(Qt::PreciseTimer);
+    connect(&m_readDeadline, &QTimer::timeout, this,
+            &WidgetController::checkReadDeadline);
 }
 
 void WidgetController::setClient(MatrixClient *client)
@@ -20,6 +24,7 @@ void WidgetController::setClient(MatrixClient *client)
     if (m_client)
         disconnect(m_client, nullptr, this, nullptr);
     m_client = client;
+    retireReads(true);
     clear();
     if (!m_client) {
         Q_EMIT stateChanged();
@@ -28,10 +33,18 @@ void WidgetController::setClient(MatrixClient *client)
     connect(m_client, &MatrixClient::roomWidgetsReceived, this,
             [this](quint64 opId, const QString &roomId, bool ok,
                    bool canManage, const QVariantList &widgets) {
-        // Check the room as well as the op id: ids are unique per request, not
-        // per room.
-        if (opId != m_pendingOp || roomId != m_roomId)
+        if (m_pendingOp == 0 || roomId != m_roomId)
             return;
+        const auto settled = m_reads.settle(
+            opId, m_lifecycle,
+            ok ? matrix::operations::Outcome::Succeeded
+               : matrix::operations::Outcome::Failed);
+        if (settled.verdict != matrix::pending::Settlement::Won
+            && settled.verdict != matrix::pending::Settlement::Late)
+            return;
+        if (settled.context.roomId != m_roomId)
+            return;
+        m_readDeadline.stop();
         m_pendingOp = 0;
         if (!ok) {
             setState(QStringLiteral("error"));
@@ -86,7 +99,7 @@ void WidgetController::setRoomId(const QString &roomId)
     if (m_roomId == roomId)
         return;
     m_roomId = roomId;
-    m_pendingOp = 0;
+    retireReads(false);
     m_writeOp = 0;
     m_canManage = false;
     if (!m_lastWriteError.isEmpty()) {
@@ -184,13 +197,44 @@ void WidgetController::removeWidget(int row)
 
 void WidgetController::clear()
 {
-    m_pendingOp = 0;
+    retireReads(false);
     m_writeOp = 0;
     m_canManage = false;
     beginResetModel();
     m_rows.clear();
     endResetModel();
     setState(QStringLiteral("idle"));
+}
+
+void WidgetController::retireReads(bool newBridge)
+{
+    m_readDeadline.stop();
+    if (newBridge) {
+        m_reads.retireBridge();
+        m_lifecycle = 1;
+    } else {
+        m_reads.retireLifecycle(m_lifecycle);
+        ++m_lifecycle;
+    }
+    m_pendingOp = 0;
+}
+
+void WidgetController::checkReadDeadline()
+{
+    const QList<matrix::pending::Expired> expired = m_reads.expire();
+    for (const auto &entry : expired) {
+        if (entry.opId == m_pendingOp)
+            setState(QStringLiteral("no_answer"));
+    }
+}
+
+void WidgetController::setReadDeadlineMs(int ms)
+{
+    const int next = ms > 0 ? ms : int(matrix::pending::kReadDefaultMs);
+    if (m_readDeadlineMs == next)
+        return;
+    m_readDeadlineMs = next;
+    Q_EMIT stateChanged();
 }
 
 void WidgetController::setState(const QString &state)
@@ -205,6 +249,18 @@ void WidgetController::refresh()
 {
     if (!supported() || m_roomId.isEmpty())
         return;
+    if (m_pendingOp != 0) {
+        const matrix::pending::State tracked = m_reads.stateOf(m_pendingOp);
+        if (tracked == matrix::pending::State::Tentative
+            || tracked == matrix::pending::State::Pending
+            || tracked == matrix::pending::State::CancelRequested)
+            return;
+        // A retry takes a new identity; the old ticket stays tombstoned so its
+        // late answer is recognised and dropped.
+        m_readDeadline.stop();
+        m_reads.supersedeRead(m_pendingOp);
+        m_pendingOp = 0;
+    }
     const QString language = m_language;
     const QString theme = m_themeName;
     const quint64 op = m_client->roomWidgets(m_roomId, theme, language);
@@ -212,7 +268,19 @@ void WidgetController::refresh()
         setState(QStringLiteral("error"));
         return;
     }
+    const matrix::pending::Timing timing{ matrix::pending::Timing::Mode::Read,
+                                          m_readDeadlineMs };
+    const matrix::operations::Context context{
+        QStringLiteral("room_widgets"), m_roomId
+    };
+    if (m_reads.begin(op, m_lifecycle, timing, context)
+            != matrix::pending::Admission::Accepted
+        || !m_reads.accept(op)) {
+        setState(QStringLiteral("error"));
+        return;
+    }
     m_pendingOp = op;
+    m_readDeadline.start(m_readDeadlineMs + 1);
     setState(QStringLiteral("loading"));
 }
 

@@ -69,6 +69,18 @@ public:
     quint64 nextOp = 100;
 };
 
+class RefusingHistoryClient : public MockMatrixClient
+{
+public:
+    bool supportsMediaHistory() const override { return true; }
+    quint64 requestMediaHistoryPage(const QString &, int, bool) override
+    {
+        ++calls;
+        return 0;
+    }
+    int calls = 0;
+};
+
 class NamedClient : public MockMatrixClient
 {
 public:
@@ -842,6 +854,128 @@ Item {
         QCOMPARE(first->property("mediaHeight").toInt(), 1000);
         for (const QString &w : std::as_const(warnings))
             QVERIFY2(!w.contains(QStringLiteral("MediaBrowserTile")), qPrintable(w));
+    }
+
+    void aPageThatNeverAnswersStopsTheSpinnerAndRetryDropsIt()
+    {
+        WalkingClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+        model.setProperty("readDeadlineMs", 1);
+
+        model.loadMore();
+        QVERIFY(model.loading());
+        const quint64 first = client.lastOp;
+        QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 2000);
+        QVERIFY(model.property("noAnswer").toBool());
+        QCOMPARE(client.pagesRequested, 1);
+
+        model.loadMore();
+        QCOMPARE(client.pagesRequested, 2);
+        const quint64 second = client.lastOp;
+        QVERIFY(second != first);
+
+        Q_EMIT client.mediaHistoryPage(
+            first, room,
+            { keyedEntry(QStringLiteral("$a"), QStringLiteral("image")) },
+            1, 1, 0, true, false);
+        QCOMPARE(model.rowCount(), 0);
+
+        Q_EMIT client.mediaHistoryPage(
+            second, room,
+            { keyedEntry(QStringLiteral("$a"), QStringLiteral("image")) },
+            1, 1, 0, true, false);
+        QCOMPARE(model.rowCount(), 1);
+
+        Q_EMIT client.mediaHistoryPage(
+            first, room,
+            { keyedEntry(QStringLiteral("$a"), QStringLiteral("image")),
+              keyedEntry(QStringLiteral("$b"), QStringLiteral("image")) },
+            2, 2, 0, true, false);
+        QCOMPARE(model.rowCount(), 1);
+    }
+
+    void aLatePageAfterTheDeadlineStillLandsWhenNotRetried()
+    {
+        WalkingClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+        model.setProperty("readDeadlineMs", 1);
+
+        model.loadMore();
+        const quint64 op = client.lastOp;
+        QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 2000);
+        QVERIFY(model.property("noAnswer").toBool());
+
+        Q_EMIT client.mediaHistoryPage(
+            op, room,
+            { keyedEntry(QStringLiteral("$a"), QStringLiteral("image")) },
+            1, 1, 0, true, false);
+        QVERIFY(!model.property("noAnswer").toBool());
+        QCOMPARE(model.rowCount(), 1);
+        QVERIFY(model.complete());
+    }
+
+    void aRefusedPageLeavesNoSpinner()
+    {
+        RefusingHistoryClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        model.setRoomId(QStringLiteral("!r:example.org"));
+
+        model.loadMore();
+        QCOMPARE(client.calls, 1);
+        QVERIFY(!model.loading());
+        model.loadMore();
+        QCOMPARE(client.calls, 2);
+        QVERIFY(!model.loading());
+    }
+
+    void aRoomOrAccountChangeDropsTheTimedOutPage()
+    {
+        WalkingClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        const QString other = QStringLiteral("!other:example.org");
+        model.setRoomId(room);
+        model.setProperty("readDeadlineMs", 1);
+
+        model.loadMore();
+        const quint64 op = client.lastOp;
+        QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 2000);
+        QVERIFY(model.property("noAnswer").toBool());
+
+        model.setRoomId(other);
+        QVERIFY(!model.property("noAnswer").toBool());
+        Q_EMIT client.mediaHistoryPage(
+            op, room,
+            { keyedEntry(QStringLiteral("$old"), QStringLiteral("image")) },
+            1, 1, 0, true, false);
+        QCOMPARE(model.rowCount(), 0);
+
+        model.loadMore();
+        const quint64 current = client.lastOp;
+        Q_EMIT client.mediaHistoryPage(
+            current, other,
+            { keyedEntry(QStringLiteral("$new"), QStringLiteral("image")) },
+            1, 1, 0, true, false);
+        QCOMPARE(model.rowCount(), 1);
+
+        client.logout();
+        Q_EMIT client.mediaHistoryPage(
+            current, other,
+            { keyedEntry(QStringLiteral("$late"), QStringLiteral("image")) },
+            1, 1, 0, true, false);
+        QCOMPARE(model.rowCount(), 0);
     }
 };
 

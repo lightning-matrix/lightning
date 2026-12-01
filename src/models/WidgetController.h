@@ -5,7 +5,10 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantMap>
+
+#include "matrix/PendingOps.h"
 
 class MatrixClient;
 
@@ -19,6 +22,9 @@ class WidgetController : public QAbstractListModel
     Q_PROPERTY(bool canManage READ canManage NOTIFY stateChanged)
     Q_PROPERTY(bool writing READ writing NOTIFY stateChanged)
     Q_PROPERTY(QString lastWriteError READ lastWriteError NOTIFY lastWriteErrorChanged)
+    /// How long a widget read may stay unanswered before it stops loading.
+    Q_PROPERTY(int readDeadlineMs READ readDeadlineMs WRITE setReadDeadlineMs
+                   NOTIFY stateChanged)
 
 public:
     enum Roles {
@@ -44,6 +50,8 @@ public:
     void setRoomId(const QString &roomId);
     QString state() const { return m_state; }
     bool supported() const;
+    int readDeadlineMs() const { return m_readDeadlineMs; }
+    void setReadDeadlineMs(int ms);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -80,6 +88,8 @@ Q_SIGNALS:
 private:
     void setState(const QString &state);
     void clear();
+    void checkReadDeadline();
+    void retireReads(bool newBridge);
 
     MatrixClient *m_client = nullptr;
     QString m_themeName;
@@ -91,4 +101,8 @@ private:
     quint64 m_writeOp = 0;
     QString m_lastWriteError;
     bool m_canManage = false;
+    matrix::pending::PendingTracker m_reads;
+    QTimer m_readDeadline;
+    quint64 m_lifecycle = 1;
+    int m_readDeadlineMs = matrix::pending::kReadDefaultMs;
 };
