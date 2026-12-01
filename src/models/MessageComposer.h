@@ -358,7 +358,6 @@ private:
     bool m_sendTextAsCaption = false;
     QString m_imageMetadataMode = QStringLiteral("location");
     ImageSendPrep m_imagePrep;
-    QHash<quint64, quint64> m_stripGenerations;
     QString m_text;
     QString m_roomId;
     // Bumped on sign-out and client change: a portal answer to a drop made in

@@ -258,7 +258,6 @@ private:
     QString m_imageMetadataMode = QStringLiteral("location");
     bool m_sendTextAsCaption = false;
     ImageSendPrep m_imagePrep;
-    QHash<quint64, quint64> m_stripGenerations;
 
     MatrixClient *m_client = nullptr;
     quint64 m_slashJoinOp = 0;

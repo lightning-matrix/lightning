@@ -4,6 +4,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
@@ -290,6 +291,36 @@ private Q_SLOTS:
         auto reader = store.openReader(id, 2);
         QVERIFY(reader);
         QCOMPARE(reader->readAll(), secondBytes);
+    }
+
+    void retainedRevisionOutlivesStoreAndAccountClear()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        useScratchRoot(root);
+        const auto restore = qScopeGuard(
+            [] { lightning::portable::setMediaScratchRootOverrideForTest({}); });
+        const QByteArray bytes = patternBytes(2048, 11);
+        std::shared_ptr<const void> lease;
+        QString path;
+        {
+            AttachmentArtifactStore store;
+            QSignalSpy ready(&store, &AttachmentArtifactStore::ready);
+            const QString id = store.beginFromBytes(bytes, QStringLiteral("image/png"));
+            QVERIFY(!id.isEmpty());
+            QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 1, 5000);
+            path = store.pathFor(id, 1);
+            lease = store.retainRevision(id, 1);
+            QVERIFY(lease);
+            store.clearAccount();
+            QVERIFY(QFileInfo::exists(path));
+        }
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), bytes);
+        file.close();
+        lease.reset();
+        QVERIFY(!QFileInfo::exists(path));
     }
 
     void openReaderKeepsTheOldRevisionUntilItIsClosed()

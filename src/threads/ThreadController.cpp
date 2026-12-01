@@ -209,7 +209,7 @@ void ThreadController::setClient(MatrixClient *client)
         m_client->disconnect(this);
     ++m_dropGeneration;
     close();
-    m_imagePrep.releaseAll();
+    discardAllAttachments();
     m_pendingThreadReads.clear();
     m_client = client;
     m_slashJoinOp = 0;
@@ -243,14 +243,14 @@ void ThreadController::setClient(MatrixClient *client)
             if (std::exchange(m_pendingPollOp, 0) != 0)
                 Q_EMIT pollCreateFinished(false);
             const quint64 generation = m_client->sessionGeneration();
-            int held = m_attachments->holdInFlight(generation, m_client);
+            int held = m_attachments->detachInFlight(generation);
             for (auto it = m_parkedAttachments.begin();
                  it != m_parkedAttachments.end(); ++it) {
                 for (auto &entry : it.value()) {
                     if (entry.state != QLatin1String("dispatching")
                         || entry.sessionGeneration != generation)
                         continue;
-                    m_attachments->holdEntry(entry, m_client);
+                    m_attachments->detachEntry(entry);
                     if (entry.state == QLatin1String("unresolved"))
                         ++held;
                 }
@@ -260,18 +260,6 @@ void ThreadController::setClient(MatrixClient *client)
                                  << "pending=" << held
                                  << "state=unresolved"
                                  << "generation=" << generation;
-        });
-        connect(m_client, &MatrixClient::backendRetired, this,
-                [this](quint64 generation) {
-            for (auto it = m_stripGenerations.begin();
-                 it != m_stripGenerations.end();) {
-                if (it.value() == generation) {
-                    m_imagePrep.finished(it.key());
-                    it = m_stripGenerations.erase(it);
-                } else {
-                    ++it;
-                }
-            }
         });
         // The room timeline's root summary is the count when the thread
         // model has not loaded the root row.
@@ -307,7 +295,6 @@ void ThreadController::setClient(MatrixClient *client)
             for (const VoiceOp &op : std::as_const(m_voiceOps))
                 QFile::remove(op.localPath);
             m_voiceOps.clear();
-            m_imagePrep.releaseAll();
         });
         connect(m_client, &MatrixClient::timelineReset, this,
                 [this](const QString &timelineId) {
@@ -977,7 +964,7 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
             entry.width, entry.height, entry.replyToEventId);
     } else if (entry.isVideo) {
         opId = m_client->sendThreadVideo(
-            roomId, rootEventId, entry.localPath,
+            roomId, rootEventId, sendPath,
             AttachmentQueueModel::outgoingName(entry, sendPath), entry.mime,
             entry.caption, entry.width, entry.height, entry.durationMs,
             entry.poster, entry.posterWidth, entry.posterHeight,
@@ -1001,9 +988,7 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
         entry.sessionGeneration = m_client->sessionGeneration();
         entry.committed = true;
         entry.threadRootId = rootEventId;
-        m_imagePrep.track(opId, strippedSub);
-        if (!strippedSub.isEmpty())
-            m_stripGenerations.insert(opId, entry.sessionGeneration);
+        m_attachments->retainDispatchSource(entry, sendPath, m_imagePrep, strippedSub);
     }
 }
 
@@ -1055,11 +1040,8 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
                                                  const QString &category)
 {
     Q_UNUSED(category);
-    if (opId == 0)
+    if (!m_client || opId == 0)
         return;
-    m_imagePrep.finished(opId);
-    m_stripGenerations.remove(opId);
-    m_attachments->finishOp(opId);
     if (const auto voiceIt = m_voiceOps.constFind(opId);
         voiceIt != m_voiceOps.constEnd()) {
         const VoiceOp op = voiceIt.value();
@@ -1073,6 +1055,7 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
     auto &entries = m_attachments->entries();
     for (int row = 0; row < entries.size(); ++row) {
         if (entries[row].opId != opId
+            || entries[row].sessionGeneration != m_client->sessionGeneration()
             || (!roomId.isEmpty() && roomId != m_roomId))
             continue;
         if (entries[row].state == QLatin1String("unresolved")) {
@@ -1100,6 +1083,7 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
         for (int row = 0; row < it.value().size(); ++row) {
             auto &entry = it.value()[row];
             if (entry.opId != opId
+                || entry.sessionGeneration != m_client->sessionGeneration()
                 || (!roomId.isEmpty()
                     && MatrixClient::threadTimelineId(roomId, entry.threadRootId)
                            != it.key()))
@@ -1117,7 +1101,6 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
             }
             if (ok) {
                 m_attachments->discardEntries({entry});
-                m_attachments->finishOp(opId);
                 it.value().removeAt(row);
                 if (it.value().isEmpty())
                     m_parkedAttachments.erase(it);

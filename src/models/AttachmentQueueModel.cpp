@@ -67,9 +67,6 @@ constexpr qint64 kInlineArtifactBytes = 16 * 1024 * 1024;
 AttachmentQueueModel::~AttachmentQueueModel()
 {
     cancelFolderReview();
-    const auto &release = lightning::svgraster::hooks().releaseScratchDir;
-    if (m_convertedDir && release)
-        release(m_convertedDir->path());
 }
 
 void AttachmentQueueModel::setClient(MatrixClient *client)
@@ -624,7 +621,8 @@ QString AttachmentQueueModel::renameAt(int row, const QString &baseName)
     if (row < 0 || row >= m_entries.size())
         return tr("The attachment is no longer available.");
     Entry &entry = m_entries[row];
-    if (entry.state == QLatin1String("dispatching"))
+    if (entry.state == QLatin1String("dispatching")
+        || entry.state == QLatin1String("unresolved"))
         return tr("The attachment is already being sent.");
     QString base = matrix::presentable_name::withoutFormatCharacters(baseName);
     for (QChar &c : base) {
@@ -867,8 +865,13 @@ QString AttachmentQueueModel::convertedDirectory()
     namespace svg = lightning::svgraster;
     const QString root = svg::hooks().scratchRoot ? svg::hooks().scratchRoot()
                                                   : QDir::tempPath();
-    m_convertedDir = std::make_unique<QTemporaryDir>(
-        root + QStringLiteral("/lightning-svgsend-XXXXXX"));
+    m_convertedDir = std::shared_ptr<QTemporaryDir>(new QTemporaryDir(
+        root + QStringLiteral("/lightning-svgsend-XXXXXX")),
+        [release = svg::hooks().releaseScratchDir](QTemporaryDir *dir) {
+            if (release)
+                release(dir->path());
+            delete dir;
+        });
     if (!m_convertedDir->isValid()) {
         m_convertedDir.reset();
         return {};
@@ -1080,74 +1083,69 @@ void AttachmentQueueModel::releaseStaged(const Entry &entry)
         ImageSendPrep::discard(entry.strip.sub);
     if (m_stagedImages && !entry.stagedToken.isEmpty())
         m_stagedImages->remove(entry.stagedToken);
-    if (m_artifacts && !entry.artifactId.isEmpty()) {
-        // The SDK send task may still be reading this copy; finishOp or the
-        // retirement owner releases it.
-        if (entry.state == QLatin1String("dispatching") && entry.opId != 0)
-            m_inflightArtifacts.insert(
-                entry.opId, HeldArtifact{entry.artifactId, entry.sessionGeneration});
-        else
-            m_artifacts->release(entry.artifactId);
-    }
+    if (m_artifacts && !entry.artifactId.isEmpty())
+        m_artifacts->release(entry.artifactId);
     if (entry.converted)
         removeOwnedRendition(entry.localPath);
     removeOwnedRendition(entry.editPreviewPath);
 }
 
-void AttachmentQueueModel::finishOp(quint64 opId)
+void AttachmentQueueModel::retainDispatchSource(const Entry &entry,
+                                                const QString &path,
+                                                ImageSendPrep &prep,
+                                                const QString &strippedSub)
 {
-    const HeldArtifact held = m_inflightArtifacts.take(opId);
-    if (!held.id.isEmpty() && m_artifacts)
-        m_artifacts->release(held.id);
+    auto source = m_artifacts->retainRevision(entry.artifactId, entry.artifactRevision);
+    std::shared_ptr<const void> rendition;
+    if (!strippedSub.isEmpty()) {
+        rendition = prep.retain(strippedSub);
+    } else if (entry.reviewedFolder && path == entry.reviewedPath) {
+        // The inspected rendition lives under the converted scratch root.
+        rendition = std::make_shared<std::pair<std::shared_ptr<QTemporaryDir>,
+                                            std::shared_ptr<QTemporaryDir>>>(
+            m_convertedDir, entry.reviewedFolder);
+    }
+    if (rendition) {
+        source = std::make_shared<std::pair<std::shared_ptr<const void>,
+                                            std::shared_ptr<const void>>>(
+            std::move(source), std::move(rendition));
+    }
+    m_client->retainAttachmentSource(entry.opId, std::move(source));
 }
 
-int AttachmentQueueModel::holdInFlight(quint64 generation, MatrixClient *client)
+int AttachmentQueueModel::detachInFlight(quint64 generation)
 {
     int held = 0;
     for (int row = 0; row < m_entries.size(); ++row) {
         Entry &entry = m_entries[row];
-        if (entry.sessionGeneration != generation)
+        if (entry.sessionGeneration != generation
+            || entry.state != QLatin1String("dispatching"))
             continue;
-        holdEntry(entry, client);
-        if (entry.state == QLatin1String("unresolved")) {
-            updateEntry(row);
-            ++held;
-        }
-    }
-    for (auto it = m_inflightArtifacts.begin(); it != m_inflightArtifacts.end();) {
-        if (it.value().generation != generation) {
-            ++it;
-            continue;
-        }
-        if (m_artifacts && !it.value().id.isEmpty())
-            AttachmentRetirementOwner::instance().hold(
-                generation, m_artifacts, it.value().id);
-        it = m_inflightArtifacts.erase(it);
+        detachEntry(entry);
+        updateEntry(row);
         ++held;
-    }
-    if (client) {
-        QObject::connect(client, &MatrixClient::backendRetired,
-                         &AttachmentRetirementOwner::instance(),
-                         &AttachmentRetirementOwner::retire,
-                         Qt::UniqueConnection);
     }
     return held;
 }
 
-void AttachmentQueueModel::holdEntry(Entry &entry, MatrixClient *client)
+void AttachmentQueueModel::detachEntry(Entry &entry)
 {
     if (entry.state != QLatin1String("dispatching"))
         return;
-    if (!client)
-        return;
-    if (m_artifacts && !entry.artifactId.isEmpty())
-        AttachmentRetirementOwner::instance().hold(
-            entry.sessionGeneration, m_artifacts, entry.artifactId);
+    releaseStaged(entry);
+    entry.localPath.clear();
+    entry.sourcePath.clear();
+    entry.data.clear();
+    entry.stagedToken.clear();
+    entry.editPreviewPath.clear();
     entry.artifactId.clear();
     entry.artifactPath.clear();
     entry.artifactRevision = 0;
+    entry.reviewedFolder.reset();
+    entry.reviewedPath.clear();
+    entry.reviewedData.clear();
     entry.state = QStringLiteral("unresolved");
-    entry.error.clear();
+    entry.error = tr("Send outcome unknown. Check the conversation before sending again.");
     entry.retryable = false;
 }
 
@@ -1328,7 +1326,8 @@ QVariantMap AttachmentQueueModel::renderImageEdit(
     Entry &entry = m_entries[row];
     if (!entry.isImage || entry.isSvg || entry.posterPending
         || entry.artifactPending
-        || entry.state == QLatin1String("dispatching"))
+        || entry.state == QLatin1String("dispatching")
+        || entry.state == QLatin1String("unresolved"))
         return fail(tr("This image cannot be edited yet."));
     if (!std::isfinite(left) || !std::isfinite(top) || !std::isfinite(right)
         || !std::isfinite(bottom) || left < 0 || top < 0 || right > 1
@@ -1464,7 +1463,8 @@ bool AttachmentQueueModel::commitImageEdit(int row)
         return false;
     Entry &entry = m_entries[row];
     if (entry.editPreviewPath.isEmpty() || !QFileInfo::exists(entry.editPreviewPath)
-        || entry.state == QLatin1String("dispatching") || entry.editRequest != 0
+        || entry.state == QLatin1String("dispatching")
+        || entry.state == QLatin1String("unresolved") || entry.editRequest != 0
         || entry.posterPending)
         return false;
     entry.inspection = 0;
@@ -1607,7 +1607,8 @@ void AttachmentQueueModel::setSpoilerAt(int row, bool spoiler)
     if (row < 0 || row >= m_entries.size())
         return;
     Entry &entry = m_entries[row];
-    if (entry.state == QLatin1String("dispatching") || entry.spoiler == spoiler)
+    if (entry.state == QLatin1String("dispatching")
+        || entry.state == QLatin1String("unresolved") || entry.spoiler == spoiler)
         return;
     if (spoiler && !spoilerAllowed(entry))
         return;
@@ -1817,7 +1818,8 @@ quint64 AttachmentQueueModel::inspectPhoto(int row, const QString &mode)
     Entry &entry = m_entries[row];
     if (!entry.isImage || entry.isSvg || entry.posterPending
         || entry.artifactPending || entry.sendRequested
-        || entry.state == QLatin1String("dispatching"))
+        || entry.state == QLatin1String("dispatching")
+        || entry.state == QLatin1String("unresolved"))
         return 0;
     const quint64 request = m_nextPosterTag++;
     entry.inspection = request;
@@ -1890,7 +1892,8 @@ quint64 AttachmentQueueModel::inspectPhoto(int row, const QString &mode)
                     || entry.artifactPending
                     || entry.inspectionSourceId != entry.artifactId
                     || entry.inspectionSourceRevision != entry.artifactRevision
-                    || entry.state == QLatin1String("dispatching"))
+                    || entry.state == QLatin1String("dispatching")
+                    || entry.state == QLatin1String("unresolved"))
                     continue;
                 if (!summary.contains(QStringLiteral("error"))) {
                     entry.reviewedMode = mode;

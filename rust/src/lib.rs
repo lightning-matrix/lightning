@@ -1079,6 +1079,7 @@ pub unsafe extern "C" fn mx_rust_destroy_and_report(ptr: *mut c_void) -> *mut c_
 }
 
 fn retire_bridge(bridge: Box<RustClient>) -> storeclose::Released {
+    bridge.timelines.stop_attachment_reads();
     let owner = &*bridge as *const RustClient as usize;
     let probes = storeclose::snapshot_for(&bridge.store_path, owner, Some(bridge.serial));
     let background_queues = bridge

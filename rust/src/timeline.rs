@@ -11,7 +11,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, RwLock,
     },
 };
 
@@ -67,10 +67,40 @@ use serde_json::json;
 
 use crate::enqueue;
 
+// A blocking filesystem read may survive cancellation of its Tokio future.
+// Closing this per-handle gate waits for such reads and excludes queued readers.
+#[derive(Clone, Default)]
+struct AttachmentReads(Arc<RwLock<bool>>);
+
+impl AttachmentReads {
+    fn with_open<T>(&self, read: impl FnOnce() -> T) -> Option<T> {
+        let closed = self.0.read().unwrap_or_else(|e| e.into_inner());
+        if *closed {
+            return None;
+        }
+        let result = read();
+        drop(closed);
+        Some(result)
+    }
+
+    async fn read(&self, path: std::path::PathBuf) -> Option<Vec<u8>> {
+        let reads = self.clone();
+        tokio::task::spawn_blocking(move || {
+            reads.with_open(|| std::fs::read(path).ok()).flatten()
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+
+    fn close(&self) {
+        *self.0.write().unwrap_or_else(|e| e.into_inner()) = true;
+    }
+}
+
 /// What an outgoing attachment send starts from. The SDK derives a File
-/// source's name from the path, so an edited outgoing name is carried by
-/// reading the file inside the send task and using the SDK's Data source —
-/// which reads File sources in full anyway, so this adds no memory.
+/// source's name from the path unless an explicit outgoing name was supplied.
+/// Resolve both file forms under the retirement gate before giving the SDK data.
 pub(crate) enum OutgoingSource {
     Plain(AttachmentSource),
     FileNamed {
@@ -86,15 +116,17 @@ impl From<AttachmentSource> for OutgoingSource {
 }
 
 impl OutgoingSource {
-    /// None when a named file could not be read; the send reports failed.
-    async fn resolve(self) -> Option<AttachmentSource> {
-        match self {
-            Self::Plain(source) => Some(source),
-            Self::FileNamed { path, filename } => tokio::fs::read(&path)
-                .await
-                .ok()
-                .map(|bytes| AttachmentSource::Data { bytes, filename }),
-        }
+    async fn resolve(self, reads: &AttachmentReads) -> Option<AttachmentSource> {
+        let (path, filename) = match self {
+            Self::Plain(AttachmentSource::File(path)) => {
+                let filename = path.file_name()?.to_str()?.to_owned();
+                (path, filename)
+            }
+            Self::Plain(source) => return Some(source),
+            Self::FileNamed { path, filename } => (path, filename),
+        };
+        let bytes = reads.read(path).await?;
+        Some(AttachmentSource::Data { bytes, filename })
     }
 
     /// Resolves and sends on the timeline. Out of line so the callers' async
@@ -107,6 +139,7 @@ impl OutgoingSource {
     async fn send_on(
         self,
         timeline: &Timeline,
+        reads: &AttachmentReads,
         mime: mime::Mime,
         mut config: AttachmentConfig,
     ) -> Option<OwnedTransactionId> {
@@ -115,7 +148,7 @@ impl OutgoingSource {
             .clone()
             .unwrap_or_else(TransactionId::new);
         config.txn_id = Some(transaction_id.clone());
-        let source = self.resolve().await?;
+        let source = self.resolve(reads).await?;
         unwedge_send_queue(timeline);
         timeline
             .send_attachment(source, mime, config)
@@ -632,6 +665,7 @@ pub struct TimelineRegistry {
     export_media: Mutex<HashMap<String, (StoredMedia, bool)>>,
     reaction_inflight: Mutex<std::collections::HashSet<String>>,
     send_lanes: Mutex<HashMap<String, SendLane>>,
+    attachment_reads: AttachmentReads,
     send_lane_seq: AtomicU64,
     backup_download_attempts: Mutex<std::collections::HashMap<String, BackupAttempt>>,
     start_checks: Mutex<std::collections::HashSet<(u64, String)>>,
@@ -699,6 +733,7 @@ impl TimelineRegistry {
             export_media: Mutex::new(HashMap::new()),
             reaction_inflight: Mutex::new(std::collections::HashSet::new()),
             send_lanes: Mutex::new(HashMap::new()),
+            attachment_reads: AttachmentReads::default(),
             send_lane_seq: AtomicU64::new(0),
             backup_download_attempts: Mutex::new(std::collections::HashMap::new()),
             start_checks: Mutex::new(std::collections::HashSet::new()),
@@ -2028,6 +2063,14 @@ impl TimelineRegistry {
         }
     }
 
+    pub(crate) async fn read_attachment_path(&self, path: std::path::PathBuf) -> Option<Vec<u8>> {
+        self.attachment_reads.read(path).await
+    }
+
+    pub(crate) fn stop_attachment_reads(&self) {
+        self.attachment_reads.close();
+    }
+
     pub fn shutdown(&self, runtime: &tokio::runtime::Runtime) {
         self.clear_send_lanes();
         self.lifecycle_gen.fetch_add(1, Ordering::SeqCst);
@@ -2245,7 +2288,9 @@ impl TimelineRegistry {
         let lane = send_lane_key(&room_id, "");
         self.spawn_ordered(runtime, lane, async move {
             let config = attachment_config(info, thumbnail, caption, in_reply_to);
-            let accepted = source.send_on(&timeline, mime, config).await;
+            let accepted = source
+                .send_on(&timeline, &registry.attachment_reads, mime, config)
+                .await;
             if !registry.lifecycle_current(lifecycle) {
                 return;
             }
@@ -2363,13 +2408,12 @@ impl TimelineRegistry {
                     enqueue(&events, result);
                 }
             };
-            let prepared = tokio::time::timeout(
-                crate::spoiler::upload_timeout(upload_bytes),
-                crate::spoiler::prepare_spoiler(&client, &room, request),
+            let prepared = crate::spoiler::prepare_spoiler(
+                &client, &room, request, &registry, upload_bytes,
             )
             .await;
             let content = match prepared {
-                Ok(Ok(content)) if registry.lifecycle_current(lifecycle) => content,
+                Ok(content) if registry.lifecycle_current(lifecycle) => content,
                 _ => {
                     report(false, None);
                     return;
@@ -2443,7 +2487,9 @@ impl TimelineRegistry {
             };
             let accepted = if let Some(timeline) = timeline {
                 let config = attachment_config(info, thumbnail, caption, in_reply_to);
-                source.send_on(&timeline, mime, config).await
+                source
+                    .send_on(&timeline, &registry.attachment_reads, mime, config)
+                    .await
             } else {
                 None
             };
@@ -10977,7 +11023,7 @@ mod poll_queue_tests {
 
 #[cfg(test)]
 mod attachment_handoff_tests {
-    use super::{ActiveTimeline, TimelineRegistry};
+    use super::{ActiveTimeline, AttachmentReads, TimelineRegistry};
     use matrix_sdk::ruma::room_id;
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_ui::timeline::{AttachmentSource, TimelineBuilder};
@@ -10997,6 +11043,41 @@ mod attachment_handoff_tests {
             .filter_map(|e| serde_json::from_str::<Value>(e).ok())
             .filter(|e| e["type"] == kind)
             .collect()
+    }
+
+    #[test]
+    fn timeline_retirement_waits_for_an_active_attachment_reader() {
+        let reads = AttachmentReads::default();
+        let other = AttachmentReads::default();
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let (closing_tx, closing_rx) = std::sync::mpsc::channel();
+        let (closed_tx, closed_rx) = std::sync::mpsc::channel();
+        let reader = reads.clone();
+        let worker = std::thread::spawn(move || {
+            reader.with_open(|| {
+                entered_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+            })
+        });
+        entered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let retiring = reads.clone();
+        let closer = std::thread::spawn(move || {
+            closing_tx.send(()).unwrap();
+            retiring.close();
+            closed_tx.send(()).unwrap();
+        });
+        closing_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let early_close = closed_rx.recv_timeout(Duration::from_millis(50));
+        release_tx.send(()).unwrap();
+        assert_eq!(worker.join().unwrap(), Some(()));
+        closer.join().unwrap();
+        assert!(matches!(
+            early_close,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        ));
+        assert_eq!(reads.with_open::<()>(|| panic!("retired reader ran")), None);
+        assert_eq!(other.with_open(|| 1), Some(1));
     }
 
     #[test]
@@ -11073,11 +11154,14 @@ mod attachment_handoff_tests {
         }
         let echoed = echo_txn.expect("the queue emitted no local echo");
         let reported = results(&events, "attachment_send_result");
+        assert_eq!(reported.len(), 1);
         let result = &reported[0];
         assert_eq!(result["op_id"], 9);
         assert_eq!(result["accepted"], true);
         assert_eq!(result["ok"], true);
-        assert_eq!(result["transaction_id"], echoed);
+        assert_eq!(result["room_id"], ROOM);
+        assert!(!echoed.is_empty());
+        assert_eq!(result["transaction_id"].as_str(), Some(echoed.as_str()));
         assert_eq!(result["category"], "");
         registry.shutdown(&runtime);
         let _ = client;

@@ -873,7 +873,8 @@ void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
                                                 QPointer<RustSdkMatrixClient> sink,
                                                 quint64 retiringGeneration,
                                                 quint64 storeOwnershipSerial,
-                                                lightning::accounts::StoreOwnershipRegistry *storeRegistry)
+                                                lightning::accounts::StoreOwnershipRegistry *storeRegistry,
+                                                AttachmentSources attachmentSources)
 {
     if (!handle)
         return;
@@ -884,7 +885,8 @@ void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
     }
     rustRetirementPool().start([handle, typingRoom, signIn, sink, tracked,
                                 retiringGeneration, storeOwnershipSerial,
-                                storeRegistry] {
+                                storeRegistry,
+                                attachmentSources = std::move(attachmentSources)]() mutable {
         QElapsedTimer teardown;
         teardown.start();
         if (!typingRoom.isEmpty()) {
@@ -912,6 +914,7 @@ void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
         teardown.restart();
         const QString released = takeRustString(mx_rust_destroy_and_report(handle));
         const qint64 destroyMs = teardown.elapsed();
+        attachmentSources.clear();
         bool rotatedWhileClosing = false;
         if (ledger) {
             const QString json = takeRustString(mx_rust_token_ledger_latest(ledger));
@@ -1241,10 +1244,15 @@ void RustSdkMatrixClient::releaseRustHandle()
     clearTimelineInsertBatch();
     if (!m_rustHandle)
         return;
-    Q_EMIT sendsAbandoned();
-
     void *retiring = m_rustHandle;
     const quint64 retiringGeneration = m_handleGeneration;
+    auto attachmentSources = takeAttachmentSources(retiringGeneration);
+    if (!attachmentSources.isEmpty())
+        qCInfo(lcRust) << "attachment sends unresolved at retirement"
+                       << "generation=" << retiringGeneration
+                       << "pending=" << attachmentSources.size();
+    Q_EMIT sendsAbandoned();
+
     const QString typingRoom = m_typingRoom;
     m_typingRoom.clear();
     RetiringSignIn signIn;
@@ -1276,7 +1284,8 @@ void RustSdkMatrixClient::releaseRustHandle()
 
     retireRustHandleAsync(retiring, typingRoom, signIn,
                           QPointer<RustSdkMatrixClient>(this),
-                          retiringGeneration, storeSerial, storeRegistry);
+                          retiringGeneration, storeSerial, storeRegistry,
+                          std::move(attachmentSources));
 }
 
 void RustSdkMatrixClient::login(const QString &homeserver,

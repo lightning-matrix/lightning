@@ -7,6 +7,7 @@
 #include "matrix/TimelineEvent.h"
 
 #include <QByteArray>
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -14,6 +15,8 @@
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
+
+#include <memory>
 
 // Backend interface for Matrix operations. UI and models depend only on this,
 // never on a concrete backend: MockMatrixClient (--mock), CppHttpMatrixClient
@@ -35,7 +38,7 @@ public:
     };
     Q_ENUM(ConnectionState)
 
-    explicit MatrixClient(QObject *parent = nullptr) : QObject(parent) {}
+    explicit MatrixClient(QObject *parent = nullptr);
     ~MatrixClient() override = default;
 
     virtual void login(const QString &homeserver,
@@ -1500,6 +1503,15 @@ public:
     // A retirement names the exact generation that stopped reading sources.
     virtual quint64 sessionGeneration() const { return 0; }
 
+    using AttachmentSources = QHash<quint64, std::shared_ptr<const void>>;
+    void retainAttachmentSource(quint64 opId, std::shared_ptr<const void> source);
+
+protected:
+    AttachmentSources takeAttachmentSources(quint64 generation);
+
+private:
+    QHash<quint64, AttachmentSources> m_attachmentSources;
+
 Q_SIGNALS:
     void spaceCommunityFinished(quint64 opId, const QString &roomId,
                                 const QString &action, bool ok,
@@ -1806,7 +1818,7 @@ Q_SIGNALS:
                                  const QString &category);
     void roomSendFinished(quint64 opId, const QString &roomId, bool ok,
                           const QString &category);
-    // The backend handle went away: no pending send will be answered.
+    // The UI is detaching; the backend may still be reading send sources.
     void sendsAbandoned();
     // The retired handle has stopped reading its sources; the generation is
     // the one it had while it was the active session.

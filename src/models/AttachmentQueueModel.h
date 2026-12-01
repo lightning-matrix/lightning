@@ -193,13 +193,10 @@ public:
     QList<Entry> takeAll();
     void restoreEntries(const QList<Entry> &entries);
     void discardEntries(const QList<Entry> &entries);
-    // A dispatching entry's artifact may still be read by the SDK: holding it
-    // past removal keeps the file alive until the send is settled.
-    void finishOp(quint64 opId);
-    // Detach the UI but leave each artifact with the retirement owner until the
-    // exact backend generation that read it reports its retirement.
-    int holdInFlight(quint64 generation, MatrixClient *client);
-    void holdEntry(Entry &entry, MatrixClient *client);
+    void retainDispatchSource(const Entry &entry, const QString &path,
+                              ImageSendPrep &prep, const QString &strippedSub);
+    int detachInFlight(quint64 generation);
+    void detachEntry(Entry &entry);
 
     static QString humanSize(qint64 bytes);
     // The name a path send goes out under: the edited entry name, else the
@@ -280,16 +277,10 @@ private:
     TakenEntryLookup m_takenLookup;
     TakenArtifactLookup m_takenArtifactLookup;
     std::shared_ptr<AttachmentArtifactStore> m_artifacts;
-    struct HeldArtifact
-    {
-        QString id;
-        quint64 generation = 0;
-    };
-    QHash<quint64, HeldArtifact> m_inflightArtifacts;
     Entry *entryForTag(const QString &tag, int *row);
     void notifyPrepared(int row);
     quint64 m_nextPosterTag = 1;
-    std::unique_ptr<QTemporaryDir> m_convertedDir;
+    std::shared_ptr<QTemporaryDir> m_convertedDir;
     quint64 m_nextConverted = 1;
     QHash<QString, std::shared_ptr<std::atomic<bool>>> m_stripJobs;
     folderarchive::Review m_folderReview;

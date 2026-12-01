@@ -1799,6 +1799,8 @@ Item {
                                 text: {
                                     if (model.state === "failed")
                                         return model.error || qsTr("Failed")
+                                    if (model.state === "unresolved")
+                                        return model.error
                                     if (model.state === "dispatching")
                                         return qsTr("Sending…")
                                     return model.sizeLabel
@@ -1811,7 +1813,8 @@ Item {
                                 textFormat: Text.PlainText
                                 HoverHandler { id: chipErrorHover }
                                 ToolTip.visible: chipErrorHover.hovered
-                                                 && model.state === "failed"
+                                                 && (model.state === "failed"
+                                                     || model.state === "unresolved")
                                                  && (model.error || "").length > 0
                                 ToolTip.delay: 500
                                 ToolTip.text: model.error || ""
@@ -1819,6 +1822,7 @@ Item {
                         }
                         IconButton {
                             visible: model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                                      && model.state !== "sent"
                             implicitWidth: 20; implicitHeight: 20
                             radius: AppTheme.radiusSm
@@ -1845,6 +1849,7 @@ Item {
                         }
                         IconButton {
                             visible: model.isImage && model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                                      && model.previewSource
                                      && (model.mime || "") !== "image/svg+xml"
                             implicitWidth: 20; implicitHeight: 20
@@ -1858,6 +1863,7 @@ Item {
                             objectName: "composerSpoilerToggle"
                             visible: model.spoilerAllowed === true
                                      && model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                             implicitWidth: 20; implicitHeight: 20
                             radius: AppTheme.radiusSm
                             iconName: "visibility_off"

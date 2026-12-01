@@ -71,6 +71,8 @@ public:
     // its last reader is closed; later revisions do not replace its bytes.
     std::unique_ptr<QIODevice> openReader(const QString &id, quint64 revision);
     QString pathFor(const QString &id, quint64 revision) const;
+    // The returned token may outlive this store and be destroyed on a worker.
+    std::shared_ptr<const void> retainRevision(const QString &id, quint64 revision) const;
 
     bool release(const QString &id);
     void cancel(const QString &id);
@@ -96,6 +98,7 @@ private:
     struct Revision
     {
         QString path;
+        std::shared_ptr<const void> file;
         qint64 length = 0;
         QByteArray sha256;
         int readers = 0;
@@ -130,40 +133,10 @@ private:
     QHash<quint64, QString> m_liveTasks;
     quint64 m_nextSerial = 1;
     quint64 m_generation = 0;
-    std::unique_ptr<QTemporaryDir> m_dir;
+    std::shared_ptr<QTemporaryDir> m_dir;
     std::shared_ptr<AttachmentArtifactControl> m_control;
     QThread *m_thread = nullptr;
     AttachmentArtifactWorker *m_worker = nullptr;
-};
-
-
-// Owns an artifact until the backend generation that could still read it has
-// retired. The shared store reference keeps the copy alive after a composer is
-// destroyed; retire() removes it on the GUI thread.
-class AttachmentRetirementOwner : public QObject
-{
-    Q_OBJECT
-public:
-    static AttachmentRetirementOwner &instance();
-
-    void hold(quint64 generation,
-              const std::shared_ptr<AttachmentArtifactStore> &store,
-              const QString &id);
-    void retire(quint64 generation);
-
-    int heldCountForTest() const;
-    void clearForTest();
-
-private:
-    explicit AttachmentRetirementOwner(QObject *parent = nullptr);
-
-    struct Held
-    {
-        std::shared_ptr<AttachmentArtifactStore> store;
-        QString id;
-    };
-    mutable QMutex m_mutex;
-    QHash<quint64, QList<Held>> m_held;
 };
 
 // Declared here because the build has no per-translation-unit moc.

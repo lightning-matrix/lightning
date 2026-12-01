@@ -216,10 +216,6 @@ private:
     }
 
 private Q_SLOTS:
-    void cleanup()
-    {
-        AttachmentRetirementOwner::instance().clearForTest();
-    }
     void completedUploadInParkedThreadReleasesItsStagedImage()
     {
         MockMatrixClient client;
@@ -243,7 +239,8 @@ private Q_SLOTS:
         entry.threadRootId = firstRoot;
         controller.openThread(kDevs, secondRoot);
         QCOMPARE(controller.attachments()->rowCount(), 0);
-        Q_EMIT client.attachmentQueueFinished(991, kGeneral, true, {});
+        Q_EMIT client.attachmentQueueFinished(991, kGeneral, true, {},
+            true, QStringLiteral("txn-%1").arg(991));
         QCOMPARE(staged.count(), 0);
         controller.openThread(kGeneral, firstRoot);
         QCOMPARE(controller.attachments()->rowCount(), 0);
@@ -693,7 +690,8 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
                                   kSignalTimeoutMs);
         QVERIFY(QFileInfo::exists(voice.fileName()));
-        Q_EMIT client.attachmentQueueFinished(777, kGeneral, true, QString());
+        Q_EMIT client.attachmentQueueFinished(777, kGeneral, true, QString(),
+            true, QStringLiteral("txn-%1").arg(777));
         QVERIFY(!QFileInfo::exists(voice.fileName()));
     }
 
@@ -1590,6 +1588,8 @@ private Q_SLOTS:
         QVERIFY(!newArtifact.isEmpty());
         QVERIFY(newArtifact != oldArtifact);
 
+        Q_EMIT client.sendsAbandoned();
+        QCOMPARE(model->entries().at(1).state, QStringLiteral("unresolved"));
         Q_EMIT client.backendRetired(21);
         QVERIFY2(!QFileInfo::exists(oldArtifact),
                  "thread retirement kept the old artifact");
@@ -1599,6 +1599,33 @@ private Q_SLOTS:
             client.lastOp, kGeneral, true, {}, true,
             QStringLiteral("txn-thread"));
         QVERIFY(!QFileInfo::exists(newArtifact));
+    }
+
+    void aThreadSendSurvivesControllerDestruction()
+    {
+        DeferredArtifactClient client;
+        QVERIFY(login(client));
+        QTemporaryFile source(QDir::tempPath() + QStringLiteral("/lightning-XXXXXX.bin"));
+        QVERIFY(source.open());
+        const QByteArray reviewed("thread reviewed bytes");
+        QCOMPARE(source.write(reviewed), qint64(reviewed.size()));
+        QVERIFY(source.flush());
+        {
+            ThreadController controller;
+            controller.setClient(&client);
+            controller.openThread(kGeneral, firstThreadRootId(client, kGeneral));
+            QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                      kSignalTimeoutMs);
+            controller.addAttachment(QUrl::fromLocalFile(source.fileName()));
+            controller.sendText(QString{});
+            QCOMPARE(client.calls, 1);
+        }
+        QByteArray read;
+        QVERIFY(client.readCaptured(&read));
+        QCOMPARE(read, reviewed);
+        Q_EMIT client.attachmentQueueFinished(client.lastOp, kGeneral, true, {},
+                                               true, QStringLiteral("txn-thread-destroyed"));
+        QVERIFY(!QFileInfo::exists(client.path));
     }
 
     void aThreadSpoilerTakesTheSpoilerPathWithItsRoot()
@@ -1829,7 +1856,8 @@ private Q_SLOTS:
         QVERIFY2(client.sends.isEmpty(), "a later file overtook the video awaiting its poster");
         controller.attachments()->applyPoster(tag, {}, {}, {}, 1000);
         QCOMPARE(client.sends, QStringList{QStringLiteral("video/mp4")});
-        Q_EMIT client.attachmentQueueFinished(client.next, kGeneral, true, {});
+        Q_EMIT client.attachmentQueueFinished(client.next, kGeneral, true, {},
+            true, QStringLiteral("txn-%1").arg(client.next));
         QCOMPARE(client.sends,
                  (QStringList{QStringLiteral("video/mp4"), QStringLiteral("image/png")}));
     }

@@ -58,7 +58,8 @@ public:
                                       quint64 retiringGeneration,
                                       quint64 storeOwnershipSerial = 0,
                                       lightning::accounts::StoreOwnershipRegistry *storeRegistry
-                                      = nullptr);
+                                      = nullptr,
+                                      AttachmentSources attachmentSources = {});
 
     void persistRetiredSessionTokens();
 
