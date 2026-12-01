@@ -665,6 +665,7 @@ private:
     void reopenCurrentRoomTimeline();
     void applyReceiptThreading();
     void applyStrictDeviceTrust();
+    friend class PrivacySettingsQmlTest;
     void applyKeepMediaOnDevice();
     bool notificationActionIsForCurrentAccount(const QString &accountUserId);
     void copyImageBytesToClipboard(const QList<quint64> &requestIds, bool ok,
@@ -1007,7 +1008,7 @@ public:
     bool strictDeviceTrustEffective() const;
     bool strictDeviceTrustPendingRestart() const
     { return m_settings
-             && m_settings->strictDeviceTrust() != m_strictDeviceTrustEffective; }
+             && m_settings->strictDeviceTrust() != strictDeviceTrustEffective(); }
     bool sessionVerificationNeeded() const;
     bool sessionVerificationWarning() const;
     // Dismiss the verification badges for the active account (persisted).

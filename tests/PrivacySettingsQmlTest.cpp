@@ -515,6 +515,107 @@ private slots:
 
         m_controller->settings()->setStrictDeviceTrust(false);
     }
+
+    void theStrictTrustPolicyNotifiesOnSessionReplacement()
+    {
+        const bool configuredBefore = m_controller->settings()->strictDeviceTrust();
+        const bool effectiveBefore = m_controller->strictDeviceTrustEffective();
+        m_controller->settings()->setStrictDeviceTrust(effectiveBefore);
+        QVERIFY(!m_controller->strictDeviceTrustPendingRestart());
+        QSignalSpy policyChanged(m_controller,
+                                 &AppController::strictDeviceTrustPolicyChanged);
+        QSignalSpy configuredChanged(m_controller->settings(),
+                                     &SettingsManager::strictDeviceTrustChanged);
+        QSignalSpy loginSucceeded(m_controller->auth(),
+                                  &AuthManager::loginSucceeded);
+
+        m_controller->auth()->logout();
+        QTRY_VERIFY_WITH_TIMEOUT(!m_controller->loggedIn(), 3000);
+        QCOMPARE(policyChanged.count(), 0);
+        m_controller->auth()->login(QStringLiteral("https://mock.local"),
+                                    QStringLiteral("alice"),
+                                    QStringLiteral("mock-password-fixture"));
+        QTRY_COMPARE_WITH_TIMEOUT(loginSucceeded.count(), 1, kSignalTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(m_controller->loggedIn(), 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(policyChanged.count(), 1, 3000);
+        QCOMPARE(configuredChanged.count(), 0);
+        QCOMPARE(m_controller->strictDeviceTrustEffective(), effectiveBefore);
+        QVERIFY(!m_controller->strictDeviceTrustPendingRestart());
+        m_controller->settings()->setStrictDeviceTrust(configuredBefore);
+    }
+
+    void thePendingPolicyUsesTheCurrentRustHandle()
+    {
+#ifdef ENABLE_RUST_SDK_BACKEND
+        m_controller->settings()->setStrictDeviceTrust(true);
+        AppController controller(AppController::RustBackend, true);
+        QVERIFY(!controller.strictDeviceTrustEffective());
+        QVERIFY(controller.strictDeviceTrustPendingRestart());
+        controller.m_verificationFlowId = QStringLiteral("test-own-verification");
+        controller.m_verificationState = QStringLiteral("waiting_for_other_session");
+        const QString trustBefore = controller.sessionTrustState();
+        QVERIFY(controller.verificationActive());
+        controller.cancelVerification();
+        QVERIFY(!controller.verificationActive());
+        QVERIFY(controller.verificationState().isEmpty());
+        QCOMPARE(controller.sessionTrustState(), trustBefore);
+        QVERIFY(controller.settings()->strictDeviceTrust());
+        QVERIFY(controller.strictDeviceTrustPendingRestart());
+        controller.settings()->setStrictDeviceTrust(false);
+        QVERIFY(!controller.strictDeviceTrustPendingRestart());
+        m_controller->settings()->setStrictDeviceTrust(false);
+#else
+        QSKIP("The current Rust handle policy requires the Rust backend.");
+#endif
+    }
+
+    void theStrictTrustVerificationControlsFollowNonterminalState()
+    {
+        m_controller->settings()->setStrictDeviceTrust(true);
+        m_controller->showSettings();
+        m_controller->showSettingsSection(QStringLiteral("privacy"));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            item("strictDeviceTrustVerificationInProgress"), 3000);
+        auto *progress = item("strictDeviceTrustVerificationInProgress");
+        auto *verify = item("strictDeviceTrustVerifyButton");
+        auto *cancel = item("strictDeviceTrustCancelVerificationButton");
+        QVERIFY(verify);
+        QVERIFY(cancel);
+        const QString trustBefore = m_controller->sessionTrustState();
+        const QString deviceBefore = m_controller->sessionDeviceId();
+        const auto setVerification = [&](const QString &state,
+                                         const QString &flowId) {
+            m_controller->m_verificationState = state;
+            m_controller->m_verificationFlowId = flowId;
+            Q_EMIT m_controller->verificationStateChanged();
+        };
+
+        setVerification(QStringLiteral("starting"), {});
+        QTRY_VERIFY(progress->isVisible());
+        QVERIFY(!verify->isVisible());
+        QVERIFY(!cancel->isVisible());
+
+        setVerification(QStringLiteral("waiting_for_other_session"),
+                        QStringLiteral("test-own-verification"));
+        QTRY_VERIFY(cancel->isVisible());
+        QVERIFY(progress->isVisible());
+        QVERIFY(!verify->isVisible());
+
+        for (const QString &terminal : {QStringLiteral("done"),
+                                       QStringLiteral("cancelled"),
+                                       QStringLiteral("failed")}) {
+            setVerification(terminal, QStringLiteral("test-own-verification"));
+            QTRY_VERIFY(!progress->isVisible());
+            QVERIFY(!cancel->isVisible());
+            QVERIFY(verify->isVisible());
+            QVERIFY(m_controller->settings()->strictDeviceTrust());
+            QCOMPARE(m_controller->sessionTrustState(), trustBefore);
+            QCOMPARE(m_controller->sessionDeviceId(), deviceBefore);
+        }
+        setVerification({}, {});
+        m_controller->settings()->setStrictDeviceTrust(false);
+    }
+
 };
 
 int main(int argc, char *argv[])

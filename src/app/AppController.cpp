@@ -7133,11 +7133,17 @@ void AppController::onLoginSucceeded()
     if (lightning::switchtrace::active())
         armSwitchTraceFirstFrame();
     const QString uid = m_auth->currentUserId();
-    // A successful sign-in or restore builds a fresh SDK handle, so it is the
-    // point where the saved strict-trust setting becomes effective.
-    if (m_settings
-        && m_strictDeviceTrustEffective != m_settings->strictDeviceTrust()) {
-        m_strictDeviceTrustEffective = m_settings->strictDeviceTrust();
+    if (m_settings) {
+        bool effective = m_settings->strictDeviceTrust();
+#ifdef ENABLE_RUST_SDK_BACKEND
+        if (m_backend == RustBackend) {
+            if (const auto *rust =
+                    qobject_cast<const RustSdkMatrixClient *>(m_client.get()))
+                effective = rust->strictDeviceTrustEffective();
+        }
+#endif
+        m_strictDeviceTrustEffective = effective;
+        // Replacing a handle can change the getter even when the cache matches.
         Q_EMIT strictDeviceTrustPolicyChanged();
     }
     qCInfo(lcApp) << "login succeeded slug="
