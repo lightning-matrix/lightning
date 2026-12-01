@@ -146,7 +146,9 @@ private slots:
         document.apply(guard.start(1));
         QCOMPARE(document.text, QStringLiteral("unchanged"));
     }
+#endif
 
+#if defined(Q_OS_WIN)
     void nonExecutableHelperIsNotReady()
     {
         QTemporaryDir directory;
@@ -165,9 +167,7 @@ private slots:
         QCOMPARE(result.reason, UnavailableReason::HelperNotExecutable);
         QVERIFY(!guard.ready());
     }
-#endif
 
-#if defined(Q_OS_WIN)
     void appliesLimitsBeforeTheStartFrame()
     {
         WindowsWorkerGuard guard(fixturePath());
