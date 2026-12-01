@@ -2858,6 +2858,7 @@ Item {
                                 Accessible.name: text
                                 MouseArea {
                                     anchors.fill: parent
+                                    enabled: root.rowActionsEnabled
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: root.openSendPolicyRecovery(
                                                    sendPolicyActionLabel)
