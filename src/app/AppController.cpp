@@ -31,6 +31,7 @@
 #include "app/SettingsManager.h"
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
 #include "ai/AiController.h"
+#include "ai/DictationController.h"
 #include "ai/AiPreparers.h"
 #endif
 #include "auth/AccountManager.h"
@@ -3445,6 +3446,10 @@ void AppController::refreshAnimationsSuspended()
 
 AppController::~AppController()
 {
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_ai)
+        m_ai->clearAll();
+#endif
     // Live accounts (Labs): the pool may be destroyed only after its hosts
     // were retired and awaited (SessionPool's contract), and it points at
     // members destroyed before m_client. A quit has done both already
@@ -3897,6 +3902,127 @@ void AppController::playNextVoiceMessage(const QString &roomId,
         m_voicePlayback->setUpNext(run.mid(1));
 }
 
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+void AppController::configureDictation()
+{
+    if (!m_ai)
+        return;
+    auto *dictation = m_ai->dictation();
+    dictation->setSettingsManager(m_settings.get());
+    dictation->setOwnerValidator(
+        [this](const lightning::ai::DictationOwner &owner) {
+            return dictationOwnerInvalidReason(owner.accountId, owner.roomId,
+                                               owner.threadRootId,
+                                               owner.composerGeneration);
+        });
+    dictation->setMicrophoneAcquire([this](const QString &key) -> QString {
+        if (anyCallActive())
+            return QStringLiteral("call_active");
+        if (m_voiceRecorder
+            && (m_voiceRecorder->recording() || m_voiceRecorder->processing()))
+            return QStringLiteral("microphone_busy");
+        if (!m_voiceOwner.isEmpty() && m_voiceOwner != key)
+            return QStringLiteral("microphone_busy");
+        m_voiceOwner = key;
+        Q_EMIT voiceOwnerChanged();
+        return {};
+    });
+    dictation->setMicrophoneRelease([this](const QString &key) {
+        if (m_voiceOwner != key)
+            return;
+        m_voiceOwner.clear();
+        Q_EMIT voiceOwnerChanged();
+    });
+    dictation->setPlaybackPause([this] {
+        if (m_voicePlayback)
+            m_voicePlayback->pause();
+    });
+
+    m_dictationThreadActive = m_thread && m_thread->active();
+    m_dictationThreadRoot = m_dictationThreadActive ? m_thread->rootEventId()
+                                                    : QString();
+    connect(this, &AppController::currentRoomIdChanged, this, [this] {
+        ++m_dictationComposerGeneration;
+        if (m_ai)
+            m_ai->dictation()->revalidate();
+    });
+    if (m_thread) {
+        connect(m_thread.get(), &ThreadController::stateChanged, this, [this] {
+            const bool active = m_thread && m_thread->active();
+            const QString root =
+                active ? m_thread->rootEventId() : QString();
+            if (active == m_dictationThreadActive
+                && root == m_dictationThreadRoot)
+                return;
+            m_dictationThreadActive = active;
+            m_dictationThreadRoot = root;
+            ++m_dictationComposerGeneration;
+            if (m_ai)
+                m_ai->dictation()->revalidate();
+        });
+    }
+    if (m_calls) {
+        connect(m_calls.get(), &CallController::stateChanged, this, [this] {
+            if (m_ai && anyCallActive())
+                m_ai->dictation()->callStateChanged();
+        });
+    }
+    if (m_groupCall) {
+        connect(m_groupCall.get(), &SfuCallController::stateChanged, this,
+                [this] {
+                    if (m_ai && anyCallActive())
+                        m_ai->dictation()->callStateChanged();
+                });
+    }
+    connect(this, &AppController::applicationQuitIntended, this, [this] {
+        if (m_ai)
+            m_ai->dictation()->interrupt(QStringLiteral("window_closed"));
+    });
+}
+
+QVariantMap AppController::dictationOwner(const QString &kind,
+                                          const QString &paneId) const
+{
+    lightning::ai::DictationOwner owner;
+    owner.accountId = m_client ? m_client->currentUserId() : QString();
+    owner.paneId = paneId;
+    owner.roomId = m_currentRoomId;
+    if (kind == QLatin1String("thread") && m_thread && m_thread->active()
+        && m_thread->roomId() == m_currentRoomId) {
+        owner.threadRootId = m_thread->rootEventId();
+    }
+    owner.composerGeneration = m_dictationComposerGeneration;
+    return owner.toVariantMap();
+}
+
+QString AppController::dictationOwnerInvalidReason(
+    const QString &accountId, const QString &roomId,
+    const QString &threadRootId, quint64 composerGeneration) const
+{
+    const QString account = m_client ? m_client->currentUserId() : QString();
+    if (accountId.isEmpty() || accountId != account)
+        return QStringLiteral("account_changed");
+    if (roomId != m_currentRoomId)
+        return QStringLiteral("room_changed");
+    if (!threadRootId.isEmpty()
+        && (!m_thread || !m_thread->active()
+            || m_thread->rootEventId() != threadRootId)) {
+        return QStringLiteral("thread_changed");
+    }
+    if (composerGeneration != m_dictationComposerGeneration)
+        return QStringLiteral("composer_changed");
+    return {};
+}
+
+bool AppController::anyCallActive() const
+{
+    const bool legacy =
+        m_calls && m_calls->state() != CallController::State::Idle
+        && m_calls->state() != CallController::State::Ended;
+    return legacy || (m_groupCall && m_groupCall->active());
+}
+#endif
+
 bool AppController::startVoiceRecording(const QString &owner)
 {
     if (owner != QLatin1String("room") && owner != QLatin1String("thread"))
@@ -3933,7 +4059,8 @@ bool AppController::voiceRecordingBusy() const
 
 void AppController::endVoiceRecording()
 {
-    if (m_voiceOwner.isEmpty())
+    if (m_voiceOwner != QLatin1String("room")
+        && m_voiceOwner != QLatin1String("thread"))
         return;
     m_voiceOwner.clear();
     Q_EMIT voiceOwnerChanged();
@@ -3950,7 +4077,8 @@ bool AppController::discardPreparedVoice(const QString &localPath)
 
 void AppController::cancelVoiceRecording()
 {
-    if (m_voiceOwner.isEmpty())
+    if (m_voiceOwner != QLatin1String("room")
+        && m_voiceOwner != QLatin1String("thread"))
         return;
     if (m_voiceRecorder)
         m_voiceRecorder->cancel();
@@ -4108,6 +4236,7 @@ QObject *AppController::ai()
             return nullptr;
         };
         lightning::ai::registerAvailablePreparers(*m_ai, context);
+        configureDictation();
 
         if (m_client) {
             connect(m_client.get(), &MatrixClient::loggedOut, m_ai.get(), [this] {

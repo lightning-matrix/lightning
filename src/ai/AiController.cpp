@@ -2,6 +2,7 @@
 
 #include "ai/AiJobManager.h"
 #include "ai/AiLog.h"
+#include "ai/DictationController.h"
 #include "ai/AiRuntimeClient.h"
 #include "ai/AiSettings.h"
 
@@ -143,6 +144,18 @@ AiController::~AiController() = default;
 int AiController::spawnCountForTest() const
 {
     return m_registry ? m_registry->spawnCountForTest() : 0;
+}
+
+QObject *AiController::dictationObject()
+{
+    return dictation();
+}
+
+DictationController *AiController::dictation()
+{
+    if (!m_dictation)
+        m_dictation = std::make_unique<DictationController>(this);
+    return m_dictation.get();
 }
 
 bool AiController::enabled() const
@@ -1006,6 +1019,11 @@ QVariantMap AiController::submittedResult(quint64 jobId) const
 void AiController::clearAll()
 {
     ++m_generation;
+    if (m_dictation) {
+        m_dictation->interrupt(m_settings && m_settings->enabled()
+                                   ? QStringLiteral("account_changed")
+                                   : QStringLiteral("capability_disabled"));
+    }
     if (m_jobs)
         m_jobs->cancelAll();
     m_results.clearAll();

@@ -2214,6 +2214,36 @@ Rectangle {
                 anchors.bottomMargin: AppTheme.spacing12
                 spacing: AppTheme.spacingXS
 
+                RowLayout {
+                    objectName: "threadDictationStatus"
+                    visible: panel.dictationActive || panel.dictationProcessing
+                    Layout.fillWidth: true
+                    spacing: AppTheme.spacing6
+
+                    Rectangle {
+                        objectName: "threadDictationDot"
+                        Layout.alignment: Qt.AlignVCenter
+                        width: 8; height: 8; radius: 4
+                        color: AppTheme.dangerFill
+                    }
+                    Label {
+                        objectName: "threadDictationStatusLabel"
+                        Layout.alignment: Qt.AlignVCenter
+                        text: panel.dictationProcessing
+                              ? qsTr("Processing…") : qsTr("Listening…")
+                        color: AppTheme.textPrimary
+                        font.pixelSize: AppTheme.textMeta
+                    }
+                    AudioLevelBar {
+                        objectName: "threadDictationLevel"
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.preferredWidth: 100
+                        implicitHeight: 8
+                        level: panel.dictation ? panel.dictation.level : 0
+                        active: panel.dictationActive
+                    }
+                }
+
                 Label {
                     visible: panel.attachmentNotice.length > 0
                     Layout.fillWidth: true
@@ -2553,6 +2583,13 @@ Rectangle {
                                         event.accepted = true
                                 }
                                 Keys.onPressed: (event) => {
+                                    if (event.key === Qt.Key_Escape
+                                            && (panel.dictationActive
+                                                || panel.dictationProcessing)) {
+                                        panel.stopThreadDictation()
+                                        event.accepted = true
+                                        return
+                                    }
                                     if (panel.vimKey(event, threadRichInput))
                                         return
                                     if (threadRichInput.preeditText !== "")
@@ -2838,6 +2875,13 @@ Rectangle {
                                     event.accepted = true
                             }
                             Keys.onPressed: (event) => {
+                                if (event.key === Qt.Key_Escape
+                                        && (panel.dictationActive
+                                            || panel.dictationProcessing)) {
+                                    panel.stopThreadDictation()
+                                    event.accepted = true
+                                    return
+                                }
                                 if (panel.vimKey(event, threadComposerInput))
                                     return
                                 if (threadComposerInput.preeditText !== "")
@@ -2991,6 +3035,35 @@ Rectangle {
                             ToolTip.visible: hovered
                             ToolTip.delay: 500
                             onClicked: panel.openThreadMediaPicker()
+                        }
+                        IconButton {
+                            id: threadDictationButton
+                            objectName: "threadDictationButton"
+                            Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                            implicitWidth: 24; implicitHeight: 24
+                            radius: AppTheme.radiusControl
+                            iconName: "graphic_eq"
+                            iconSize: 18
+                            visible: panel.dictationAvailable && !panel.voiceActive
+                            enabled: app.thread.state === ThreadController.Ready
+                            checkable: true
+                            active: panel.dictationActive
+                                    || panel.dictationProcessing
+                            Accessible.name: qsTr("Dictate (on this device)")
+                            Accessible.checkable: true
+                            Accessible.checked: panel.dictationActive
+                            ToolTip.text: panel.dictationActive
+                                          || panel.dictationProcessing
+                                          ? qsTr("Stop dictation")
+                                          : qsTr("Dictate")
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                            Binding {
+                                target: threadDictationButton
+                                property: "checked"
+                                value: panel.dictationActive
+                            }
+                            onClicked: panel.toggleThreadDictation()
                         }
                         IconButton {
                             objectName: "threadMicButton"
@@ -3222,10 +3295,54 @@ Rectangle {
     }
 
     property string attachmentNotice: ""
+    property string paneId: ""
+    readonly property var dictation: (typeof app !== "undefined" && app
+                                      && app.ai) ? app.ai.dictation : null
+    readonly property bool dictationAvailable: {
+        if (!panel.dictation || !app.ai || app.ai.revision < 0)
+            return false
+        return app.ai.availability("dictation") === "ready"
+    }
+    property bool dictationStartedHere: false
+    readonly property bool dictationActive: panel.dictationStartedHere
+                                            && panel.dictation
+                                            ? panel.dictation.active : false
+    readonly property bool dictationProcessing: panel.dictationStartedHere
+                                                && panel.dictation
+                                                ? panel.dictation.processing
+                                                : false
+    property int dictationSelectionStart: 0
+    property int dictationSelectionEnd: 0
+    property int dictationCursorPosition: 0
     Timer {
         id: threadNoticeTimer
         interval: 6000
         onTriggered: panel.attachmentNotice = ""
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: panel.dictationActive || panel.dictationProcessing
+        onActivated: panel.stopThreadDictation()
+    }
+    Connections {
+        target: panel.dictation
+        function onStateChanged() {
+            if (panel.dictationStartedHere && panel.dictation
+                    && !panel.dictation.active && !panel.dictation.processing)
+                panel.dictationStartedHere = false
+        }
+        function onStopped(reasonId) {
+            panel.dictationStartedHere = false
+        }
+        function onUtteranceReady(owner, text) {
+            panel.insertThreadDictation(owner, text)
+        }
+        function onErrorChanged() {
+            if (!panel.dictation || panel.dictation.errorText.length === 0)
+                return
+            panel.attachmentNotice = panel.dictation.errorText
+            threadNoticeTimer.restart()
+        }
     }
     Connections {
         target: app.thread
@@ -3545,6 +3662,77 @@ Rectangle {
 
     function activeThreadEditor() {
         return panel.richMode ? threadRichInput : threadComposerInput
+    }
+    function captureThreadDictationCursor() {
+        var editor = panel.activeThreadEditor()
+        panel.dictationSelectionStart = editor.selectionStart
+        panel.dictationSelectionEnd = editor.selectionEnd
+        panel.dictationCursorPosition = editor.cursorPosition
+    }
+    function threadDictationOwnerMatches(owner) {
+        if (!panel.dictation || !owner
+                || typeof app.dictationOwner !== "function")
+            return false
+        if (String(owner.threadRootId || "").length === 0)
+            return false
+        var expected = app.dictationOwner("thread", panel.paneId)
+        return String(owner.accountId || "") === String(expected.accountId || "")
+            && String(owner.roomId || "") === String(expected.roomId || "")
+            && String(owner.paneId || "") === String(expected.paneId || "")
+            && String(owner.threadRootId || "")
+               === String(expected.threadRootId || "")
+            && Number(owner.composerGeneration || 0)
+               === Number(expected.composerGeneration || 0)
+    }
+    function startThreadDictation() {
+        if (!panel.dictation || !panel.dictationAvailable
+                || app.thread.state !== ThreadController.Ready)
+            return
+        panel.captureThreadDictationCursor()
+        if (panel.dictation.start(app.dictationOwner("thread", panel.paneId)))
+            panel.dictationStartedHere = true
+    }
+    function stopThreadDictation() {
+        if (panel.dictation)
+            panel.dictation.stop()
+    }
+    function toggleThreadDictation() {
+        if (!panel.dictation)
+            return
+        if (panel.dictationActive || panel.dictationProcessing)
+            panel.stopThreadDictation()
+        else
+            panel.startThreadDictation()
+    }
+    function insertThreadDictation(owner, text) {
+        if (!panel.threadDictationOwnerMatches(owner))
+            return
+        var editor = panel.activeThreadEditor()
+        var start = Math.min(panel.dictationSelectionStart,
+                             panel.dictationSelectionEnd)
+        var end = Math.max(panel.dictationSelectionStart,
+                           panel.dictationSelectionEnd)
+        if (start === end)
+            start = end = panel.dictationCursorPosition
+        start = Math.max(0, Math.min(start, editor.length))
+        end = Math.max(start, Math.min(end, editor.length))
+        var body = String(text || "").trim()
+        if (body.length === 0)
+            return
+        var before = start > 0 ? editor.text.substring(start - 1, start) : ""
+        if (before.length > 0 && !/\s/.test(before)
+                && ".,!?;:%)]}".indexOf(body.charAt(0)) < 0)
+            body = " " + body
+        editor.remove(start, end)
+        editor.insert(start, body)
+        var caret = start + body.length
+        editor.cursorPosition = caret
+        panel.dictationSelectionStart = caret
+        panel.dictationSelectionEnd = caret
+        panel.dictationCursorPosition = caret
+        if (!panel.richMode)
+            app.thread.text = threadComposerInput.text
+        editor.forceActiveFocus()
     }
     readonly property bool composerFocusable:
         app.thread.state === ThreadController.Ready

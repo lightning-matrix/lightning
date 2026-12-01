@@ -1223,12 +1223,18 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/AiModelManager.cpp
         src/ai/AiController.h
         src/ai/AiController.cpp
+        src/ai/DictationController.h
+        src/ai/DictationController.cpp
         src/ai/AiPreparers.h
         src/ai/AiPreparers.cpp
         src/ai/AudioPcm.h
         src/ai/AudioPcm.cpp
         src/ai/TranscriptionPreparer.h
         src/ai/TranscriptionPreparer.cpp
+        src/ai/DictationAudioInput.h
+        src/ai/DictationAudioInput.cpp
+        src/ai/UtteranceSegmenter.h
+        src/ai/UtteranceSegmenter.cpp
     )
 endif()
 
@@ -2132,6 +2138,16 @@ if(BUILD_TESTING)
         set_tests_properties(ai-model-manager PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        qt_add_executable(ai-utterance-segmenter-test
+            tests/UtteranceSegmenterTest.cpp)
+        target_include_directories(ai-utterance-segmenter-test PRIVATE src)
+        target_link_libraries(ai-utterance-segmenter-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-utterance-segmenter
+            COMMAND ai-utterance-segmenter-test)
+        set_tests_properties(ai-utterance-segmenter PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         qt_add_executable(ai-controller-test tests/AiControllerTest.cpp)
         target_include_directories(ai-controller-test PRIVATE src)
         qt_add_resources(ai-controller-test "ai_catalog"
@@ -2163,6 +2179,18 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME ai-transcription COMMAND ai-transcription-test)
         set_tests_properties(ai-transcription PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-dictation-test
+            tests/DictationControllerTest.cpp)
+        target_include_directories(ai-dictation-test PRIVATE src)
+        target_compile_definitions(ai-dictation-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(ai-dictation-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_dependencies(ai-dictation-test lightning-ai-mock)
+        add_test(NAME ai-dictation COMMAND ai-dictation-test)
+        set_tests_properties(ai-dictation PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(local-ai-settings-qml-test
@@ -2216,6 +2244,19 @@ if(BUILD_TESTING)
         add_test(NAME local-ai-transcript-qml
             COMMAND local-ai-transcript-qml-test)
         set_tests_properties(local-ai-transcript-qml PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(local-ai-dictation-qml-test
+            tests/DictationComposerQmlTest.cpp)
+        lightning_configure_qml_test(local-ai-dictation-qml-test)
+        target_include_directories(local-ai-dictation-qml-test PRIVATE src)
+        target_compile_definitions(local-ai-dictation-qml-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(local-ai-dictation-qml-test PRIVATE Qt6::Test)
+        add_dependencies(local-ai-dictation-qml-test lightning-ai-mock)
+        add_test(NAME local-ai-dictation-qml
+            COMMAND local-ai-dictation-qml-test)
+        set_tests_properties(local-ai-dictation-qml PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
 

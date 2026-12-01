@@ -21,6 +21,7 @@ namespace lightning::ai {
 
 class AiJobManager;
 class AiRuntimeFactory;
+class DictationController;
 class AiSettings;
 class ProcessRuntimeFactory;
 
@@ -40,6 +41,7 @@ class AiController : public QObject
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY settingsChanged)
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
     Q_PROPERTY(QObject *modelManager READ modelManager CONSTANT)
+    Q_PROPERTY(QObject *dictation READ dictationObject CONSTANT)
 
 public:
     explicit AiController(QObject *parent = nullptr,
@@ -88,6 +90,8 @@ public:
                           std::unique_ptr<SourcePreparer> preparer);
 
     AiEngineRegistry *engineRegistry() const { return m_registry; }
+    QObject *dictationObject();
+    DictationController *dictation();
     AiModelManager *modelManager() const { return m_models; }
     AiSettings *settings() const { return m_settings; }
     int revision() const { return m_revision; }
@@ -147,6 +151,7 @@ private:
     QString availabilityFor(Capability capability) const;
 
     std::unique_ptr<ProcessRuntimeFactory> m_ownedRuntimes;
+    std::unique_ptr<DictationController> m_dictation;
     AiRuntimeFactory *m_runtimes = nullptr;
     AiSettings *m_settings = nullptr;
     AiEngineRegistry *m_registry = nullptr;
