@@ -1,0 +1,476 @@
+// Paired plain/keyed SQLCipher workload from docs/store-encryption.md §6.
+// Run explicitly: cargo test -- --ignored search_resource_gate --nocapture
+
+use super::*;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+const MESSAGES: usize = 100_000;
+const ROOMS: usize = 100;
+const SEARCH_SAMPLES: usize = 100;
+const REOPEN_SAMPLES: usize = 7;
+const IDLE_SECONDS: u64 = 30;
+const ROW_CAP: usize = MESSAGES;
+
+#[derive(Clone)]
+struct Row {
+    event_id: String,
+    room_id: String,
+    sender: String,
+    sender_name: String,
+    body: String,
+    ts: i64,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Plain,
+    Keyed,
+}
+
+impl Mode {
+    fn name(self) -> &'static str {
+        match self {
+            Mode::Plain => "plain",
+            Mode::Keyed => "keyed",
+        }
+    }
+}
+
+fn key() -> SearchKey {
+    SearchKey([0x5a; SEARCH_KEY_BYTES])
+}
+
+fn scratch(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "lightning-search-gate-{tag}-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn open(dir: &Path, mode: Mode) -> Result<SearchIndex, String> {
+    match mode {
+        Mode::Plain => SearchIndex::open_with(dir, &SearchAccess::Plain),
+        Mode::Keyed => SearchIndex::open_with(dir, &SearchAccess::Keyed(key())),
+    }
+}
+
+// Latin, Cyrillic, CJK, Arabic and accented Latin share the trigram index.
+const SCRIPTS: [&str; 6] = [
+    "the quick brown fox jumps over the lazy dog near Köln",
+    "быстрая коричневая лиса перепрыгивает через ленивую собаку",
+    "敏捷的棕色狐狸跳过懒狗 这是一条测试消息",
+    "الثعلب البني السريع يقفز فوق الكلب الكسول",
+    "el año pasado el niño comió una acción del corazón",
+    "مرحبا بالعالم quick brown fox 你好 世界",
+];
+
+fn dataset() -> Vec<Row> {
+    (0..MESSAGES)
+        .map(|i| {
+            let room = i % ROOMS;
+            let script = SCRIPTS[i % SCRIPTS.len()];
+            let body = format!("{script} marker{i:06} lorem ipsum dolor sit amet {}", i % 97);
+            Row {
+                event_id: format!("${i:06}"),
+                room_id: format!("!room{room}:fixture"),
+                sender: format!("@user{}:fixture", i % 17),
+                sender_name: format!("User {}", i % 17),
+                body,
+                ts: 1_700_000_000_000 + i as i64,
+            }
+        })
+        .collect()
+}
+
+fn queries() -> Vec<String> {
+    let words = [
+        "quick", "brown", "лиса", "быстрая", "测试", "消息", "الثعلب", "الكلب", "niño", "corazón",
+    ];
+    (0..SEARCH_SAMPLES)
+        .map(|i| words[i % words.len()].to_owned())
+        .collect()
+}
+
+fn write_rows(ix: &SearchIndex, rows: &[Row]) {
+    ix.conn.execute_batch("BEGIN IMMEDIATE;").unwrap();
+    for row in rows {
+        ix.upsert(
+            &row.event_id,
+            &row.room_id,
+            &row.sender,
+            &row.sender_name,
+            &row.body,
+            "m.text",
+            row.ts,
+        )
+        .unwrap();
+    }
+    ix.conn.execute_batch("COMMIT;").unwrap();
+}
+
+fn files(dir: &Path) -> (u64, u64, u64) {
+    let read = |suffix: &str| {
+        fs::metadata(dir.join(format!("{INDEX_FILE}{suffix}")))
+            .map(|meta| meta.len())
+            .unwrap_or(0)
+    };
+    (read(""), read("-wal"), read("-shm"))
+}
+
+fn cpu_time() -> Duration {
+    let stat = fs::read_to_string("/proc/self/stat").unwrap_or_default();
+    let tail = match stat.rfind(')') {
+        Some(pos) => &stat[pos + 1..],
+        None => return Duration::ZERO,
+    };
+    let fields: Vec<&str> = tail.split_whitespace().collect();
+    let ticks: u64 = [11usize, 12]
+        .iter()
+        .filter_map(|index| fields.get(*index))
+        .filter_map(|value| value.parse::<u64>().ok())
+        .sum();
+    Duration::from_millis(ticks * 10)
+}
+
+fn reset_peak_rss() {
+    let _ = fs::write("/proc/self/clear_refs", "5");
+}
+
+fn peak_rss_bytes() -> u64 {
+    let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("VmHWM:") {
+            if let Some(kb) = rest.split_whitespace().next() {
+                return kb.parse::<u64>().unwrap_or(0) * 1024;
+            }
+        }
+    }
+    0
+}
+
+fn current_rss_bytes() -> u64 {
+    let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("VmRSS:") {
+            if let Some(kb) = rest.split_whitespace().next() {
+                return kb.parse::<u64>().unwrap_or(0) * 1024;
+            }
+        }
+    }
+    0
+}
+
+struct Build {
+    wall: Duration,
+    cpu: Duration,
+    peak_rss: u64,
+    rows: i64,
+    db: u64,
+    wal: u64,
+    shm: u64,
+}
+
+fn build(dir: &Path, mode: Mode, rows: &[Row]) -> Build {
+    reset_peak_rss();
+    let cpu = cpu_time();
+    let start = Instant::now();
+    let ix = open(dir, mode).expect("index open");
+    write_rows(&ix, rows);
+    let _ = ix.conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
+    let wall = start.elapsed();
+    let cpu = cpu_time() - cpu;
+    let peak_rss = peak_rss_bytes();
+    let count = ix.stats().unwrap().messages;
+    let (db, wal, shm) = files(dir);
+    assert_eq!(count, ROW_CAP as i64, "{} index row count", mode.name());
+    drop(ix);
+    Build { wall, cpu, peak_rss, rows: count, db, wal, shm }
+}
+
+fn percentile(samples: &mut [Duration], fraction: f64) -> Duration {
+    samples.sort();
+    if samples.is_empty() {
+        return Duration::ZERO;
+    }
+    let index = ((samples.len() as f64 * fraction).ceil() as usize)
+        .saturating_sub(1)
+        .min(samples.len() - 1);
+    samples[index]
+}
+
+fn search_samples(dir: &Path, mode: Mode, queries: &[String]) -> (Duration, Duration, Vec<Duration>) {
+    let ix = open(dir, mode).expect("index reopen");
+    let first = Instant::now();
+    let hits = ix.search(&queries[0], "", 20, 0).unwrap();
+    let cold_query = first.elapsed();
+    assert!(!hits.is_empty(), "{} cold query found nothing", mode.name());
+    let mut warm = Vec::with_capacity(queries.len());
+    for query in queries {
+        let start = Instant::now();
+        let hits = ix.search(query, "", 20, 0).unwrap();
+        warm.push(start.elapsed());
+        assert!(!hits.is_empty(), "{} query {query:?} found nothing", mode.name());
+    }
+    let mut sorted = warm.clone();
+    let p95 = percentile(&mut sorted, 0.95);
+    (cold_query, p95, warm)
+}
+
+fn reopen_samples(dir: &Path, mode: Mode, query: &str) -> (Duration, Duration) {
+    let mut opens = Vec::with_capacity(REOPEN_SAMPLES);
+    let mut firsts = Vec::with_capacity(REOPEN_SAMPLES);
+    for _ in 0..REOPEN_SAMPLES {
+        let start = Instant::now();
+        let ix = open(dir, mode).expect("reopen");
+        opens.push(start.elapsed());
+        let first = Instant::now();
+        assert!(!ix.search(query, "", 20, 0).unwrap().is_empty());
+        firsts.push(first.elapsed());
+        drop(ix);
+    }
+    (percentile(&mut opens, 0.95), percentile(&mut firsts, 0.95))
+}
+
+fn deletion(dir: &Path, mode: Mode) {
+    let ix = open(dir, mode).expect("deletion open");
+    for i in (0..MESSAGES).step_by(1000) {
+        ix.remove_event(&format!("${i:06}")).unwrap();
+    }
+    ix.remove_room("!room0:fixture").unwrap();
+    assert_eq!(ix.prune().unwrap(), 0, "prune below the row cap must be a no-op");
+    let (db, wal, _) = files(dir);
+    println!(
+        "SEARCH_RESOURCE_GATE deletion mode={} db={db} wal={wal}",
+        mode.name()
+    );
+    drop(ix);
+}
+
+fn idle(dir: &Path, mode: Mode) -> u64 {
+    let ix = open(dir, mode).expect("idle open");
+    let _ = ix.search("quick", "", 20, 0);
+    let mut low = u64::MAX;
+    let mut high = 0;
+    for _ in 0..IDLE_SECONDS {
+        std::thread::sleep(Duration::from_secs(1));
+        let rss = current_rss_bytes();
+        low = low.min(rss);
+        high = high.max(rss);
+    }
+    assert!(
+        high.saturating_sub(low) <= 4 * 1024 * 1024,
+        "{} idle RSS grew {} bytes over {IDLE_SECONDS}s",
+        mode.name(),
+        high - low
+    );
+    drop(ix);
+    high
+}
+
+fn concurrent_read_write(dir: &Path, mode: Mode) {
+    let ix = open(dir, mode).expect("concurrent open");
+    let path = dir.join(INDEX_FILE);
+    std::thread::scope(|scope| {
+        let reader = scope.spawn(|| {
+            let conn = Connection::open(&path).unwrap();
+            match mode {
+                Mode::Plain => {}
+                Mode::Keyed => apply_key(&conn, &key()).unwrap(),
+            }
+            let mut found = 0;
+            for _ in 0..20 {
+                let count: i64 = conn
+                    .query_row(
+                        "SELECT count(*) FROM messages_fts WHERE messages_fts MATCH '\"quick\"'",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                assert!(count > 0);
+                found += count;
+            }
+            found
+        });
+        let writer = scope.spawn(|| {
+            let mut more = Vec::new();
+            for i in 0..2_000 {
+                more.push(Row {
+                    event_id: format!("$concurrent{i:06}"),
+                    room_id: "!concurrent:fixture".to_owned(),
+                    sender: "@a:fixture".to_owned(),
+                    sender_name: "Ann".to_owned(),
+                    body: format!("concurrent quick brown fox {i}"),
+                    ts: 1_800_000_000_000 + i,
+                });
+            }
+            write_rows(&ix, &more);
+        });
+        assert!(reader.join().unwrap() > 0);
+        writer.join().unwrap();
+    });
+    println!(
+        "SEARCH_RESOURCE_GATE concurrent mode={} rows={}",
+        mode.name(),
+        open(dir, mode).unwrap().stats().unwrap().messages
+    );
+}
+
+fn p95_ms(value: Duration) -> f64 {
+    value.as_secs_f64() * 1000.0
+}
+
+fn within_gate(keyed: Duration, plain: Duration) -> bool {
+    keyed.as_secs_f64() <= plain.as_secs_f64() * 1.5 + 0.020
+}
+
+#[test]
+#[ignore = "resource gate: run with --ignored search_resource_gate --nocapture"]
+fn paired_plain_and_keyed_workload_meets_resource_budgets() {
+    assert!(cfg!(feature = "sqlcipher"), "the default build must provide SQLCipher");
+    let rows = dataset();
+    let queries = queries();
+    let plain_dir = scratch("plain");
+    let keyed_dir = scratch("keyed");
+
+    // Cold distribution: first build after the directories are created.
+    let plain_cold = build(&plain_dir, Mode::Plain, &rows);
+    let keyed_cold = build(&keyed_dir, Mode::Keyed, &rows);
+    let (plain_cold_query, plain_query_p95, plain_queries) =
+        search_samples(&plain_dir, Mode::Plain, &queries);
+    let (keyed_cold_query, keyed_query_p95, keyed_queries) =
+        search_samples(&keyed_dir, Mode::Keyed, &queries);
+    let (plain_reopen_p95, plain_first_p95) = reopen_samples(&plain_dir, Mode::Plain, "quick");
+    let (keyed_reopen_p95, keyed_first_p95) = reopen_samples(&keyed_dir, Mode::Keyed, "quick");
+
+    // Warm distribution: rebuild the same dataset in the same process.
+    let plain_warm = build(&plain_dir, Mode::Plain, &rows);
+    let keyed_warm = build(&keyed_dir, Mode::Keyed, &rows);
+    let (_, plain_warm_p95, _) = search_samples(&plain_dir, Mode::Plain, &queries);
+    let (_, keyed_warm_p95, _) = search_samples(&keyed_dir, Mode::Keyed, &queries);
+
+    for (mode, dir) in [(Mode::Plain, &plain_dir), (Mode::Keyed, &keyed_dir)] {
+        let (db, wal, _) = files(dir);
+        let bytes = fs::read(dir.join(INDEX_FILE)).unwrap_or_default();
+        let wal_bytes = fs::read(dir.join(format!("{INDEX_FILE}-wal"))).unwrap_or_default();
+        if mode == Mode::Keyed {
+            assert!(
+                !bytes.starts_with(SQLITE_HEADER),
+                "keyed database kept a plaintext SQLite header"
+            );
+            assert!(
+                !wal_bytes.starts_with(SQLITE_HEADER),
+                "keyed WAL kept a plaintext SQLite header"
+            );
+            assert!(
+                !bytes.windows(9).any(|window| window == b"marker000"),
+                "plaintext body in the keyed database"
+            );
+        } else {
+            assert!(bytes.starts_with(SQLITE_HEADER), "plain index lost its header");
+        }
+        println!(
+            "SEARCH_RESOURCE_GATE disk mode={} db={db} wal={wal}",
+            mode.name()
+        );
+    }
+
+    // A wrong key must fail without rewriting any bytes.
+    let before = fs::read(keyed_dir.join(INDEX_FILE)).unwrap();
+    let wrong = SearchKey([0x5b; SEARCH_KEY_BYTES]);
+    assert!(
+        SearchIndex::open_with(&keyed_dir, &SearchAccess::Keyed(wrong)).is_err(),
+        "a wrong key opened the keyed index"
+    );
+    assert_eq!(
+        fs::read(keyed_dir.join(INDEX_FILE)).unwrap(),
+        before,
+        "a wrong-key open rewrote the keyed index"
+    );
+
+    deletion(&keyed_dir, Mode::Keyed);
+    concurrent_read_write(&keyed_dir, Mode::Keyed);
+    let plain_idle = idle(&plain_dir, Mode::Plain);
+    let keyed_idle = idle(&keyed_dir, Mode::Keyed);
+
+    let plain_query_p95 = plain_query_p95.max(plain_warm_p95);
+    let keyed_query_p95 = keyed_query_p95.max(keyed_warm_p95);
+    let plain_cpu = plain_cold.cpu.max(plain_warm.cpu);
+    let keyed_cpu = keyed_cold.cpu.max(keyed_warm.cpu);
+    let rss_allowance = (plain_cold.peak_rss / 5).max(32 * 1024 * 1024);
+    let keyed_rss_growth = keyed_cold.peak_rss.saturating_sub(plain_cold.peak_rss);
+
+    let mut sorted_plain = plain_queries.clone();
+    let mut sorted_keyed = keyed_queries.clone();
+    println!(
+        "SEARCH_RESOURCE_GATE metrics {}",
+        serde_json::json!({
+            "messages": MESSAGES,
+            "rooms": ROOMS,
+            "searches": SEARCH_SAMPLES,
+            "reopens": REOPEN_SAMPLES,
+            "plain": {
+                "build_cold_ms": p95_ms(plain_cold.wall),
+                "build_warm_ms": p95_ms(plain_warm.wall),
+                "cpu_cold_ms": p95_ms(plain_cold.cpu),
+                "cpu_warm_ms": p95_ms(plain_warm.cpu),
+                "peak_rss_cold": plain_cold.peak_rss,
+                "peak_rss_warm": plain_warm.peak_rss,
+                "db": plain_cold.db, "wal": plain_cold.wal, "shm": plain_cold.shm,
+                "query_cold_ms": p95_ms(plain_cold_query),
+                "query_p50_ms": p95_ms(percentile(&mut sorted_plain, 0.50)),
+                "query_p95_ms": p95_ms(plain_query_p95),
+                "reopen_p95_ms": p95_ms(plain_reopen_p95),
+                "first_search_p95_ms": p95_ms(plain_first_p95),
+                "idle_rss": plain_idle,
+            },
+            "keyed": {
+                "build_cold_ms": p95_ms(keyed_cold.wall),
+                "build_warm_ms": p95_ms(keyed_warm.wall),
+                "cpu_cold_ms": p95_ms(keyed_cold.cpu),
+                "cpu_warm_ms": p95_ms(keyed_warm.cpu),
+                "peak_rss_cold": keyed_cold.peak_rss,
+                "peak_rss_warm": keyed_warm.peak_rss,
+                "db": keyed_cold.db, "wal": keyed_cold.wal, "shm": keyed_cold.shm,
+                "query_cold_ms": p95_ms(keyed_cold_query),
+                "query_p50_ms": p95_ms(percentile(&mut sorted_keyed, 0.50)),
+                "query_p95_ms": p95_ms(keyed_query_p95),
+                "reopen_p95_ms": p95_ms(keyed_reopen_p95),
+                "first_search_p95_ms": p95_ms(keyed_first_p95),
+                "idle_rss": keyed_idle,
+            },
+            "budgets": {
+                "query_p95_limit_ms": p95_ms(plain_query_p95) * 1.5 + 20.0,
+                "reopen_p95_limit_ms": p95_ms(plain_reopen_p95) * 1.5 + 20.0,
+                "cpu_limit_ms": p95_ms(plain_cpu) * 1.5,
+                "rss_limit_bytes": plain_cold.peak_rss + rss_allowance,
+                "rss_growth_bytes": keyed_rss_growth,
+                "idle_limit_bytes": 4 * 1024 * 1024,
+            },
+        })
+    );
+
+    assert!(
+        within_gate(keyed_query_p95, plain_query_p95),
+        "keyed query p95 {keyed_query_p95:?} exceeds 1.5x plain {plain_query_p95:?} + 20 ms"
+    );
+    assert!(
+        within_gate(keyed_reopen_p95, plain_reopen_p95),
+        "keyed reopen p95 {keyed_reopen_p95:?} exceeds 1.5x plain {plain_reopen_p95:?} + 20 ms"
+    );
+    assert!(
+        keyed_cpu.as_secs_f64() <= plain_cpu.as_secs_f64() * 1.5 + 0.200,
+        "keyed indexing CPU {keyed_cpu:?} exceeds 1.5x plain {plain_cpu:?}"
+    );
+    assert!(
+        keyed_rss_growth <= rss_allowance,
+        "keyed peak RSS grew {keyed_rss_growth} bytes over plain, allowance {rss_allowance}"
+    );
+
+    let _ = fs::remove_dir_all(&plain_dir);
+    let _ = fs::remove_dir_all(&keyed_dir);
+}
