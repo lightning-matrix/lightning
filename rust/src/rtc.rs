@@ -1415,7 +1415,7 @@ pub(crate) fn request_session(
 ) -> Result<(), String> {
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     if !bridge.spawn_correlated_action(
@@ -1430,7 +1430,7 @@ pub(crate) fn request_session(
             let mut payload = session_payload(&room_id, &session);
             payload["op_id"] = json!(op_id);
             payload["lifecycle"] = json!(lifecycle);
-            enqueue(&events, payload);
+            crate::enqueue_terminal_routed(&terminal, None, None, payload);
         },
     ) {
         return Err("the operation queue is busy".to_owned());
@@ -1444,7 +1444,7 @@ pub(crate) fn request_transports(
     op_id: u64,
 ) -> Result<(), String> {
     let client = require_client(bridge)?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let room = joined_room(&client, &room_id).ok();
@@ -1490,7 +1490,7 @@ pub(crate) fn request_transports(
             let plan = plan_foci(&session_members, &own_identity,
                                  server_transports.first().cloned());
 
-            enqueue(&events, json!({
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "rtc_transports",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -1906,7 +1906,7 @@ pub(crate) fn publish_membership(
     };
 
     let delays = Arc::clone(&bridge.rtc_membership_delays);
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
 
@@ -1933,7 +1933,7 @@ pub(crate) fn publish_membership(
             let publish_key =
                 membership_publish_key(room.room_id().as_str(), &state_key);
             if !registry.accept_operation(&publish_key, op_id) {
-                enqueue(&events, json!({
+                crate::enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "rtc_membership_published", "op_id": op_id,
                     "lifecycle": lifecycle, "room_id": room_id, "ok": false,
                     "category": "cancelled", "event_id": "", "delay_id": "",
@@ -1948,7 +1948,7 @@ pub(crate) fn publish_membership(
             }).await {
                 Ok(id) => id,
                 Err(category) => {
-                    enqueue(&events, json!({
+                    crate::enqueue_terminal_routed(&terminal, None, None, json!({
                         "type": "rtc_membership_published", "op_id": op_id,
                         "lifecycle": lifecycle, "room_id": room_id, "ok": false,
                         "category": category, "event_id": "", "delay_id": previous_delay,
@@ -2089,7 +2089,7 @@ pub(crate) fn publish_membership(
             if !timelines.lifecycle_current(lifecycle) {
                 return;
             }
-            enqueue(&events, json!({
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "rtc_membership_published",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -2304,7 +2304,7 @@ pub(crate) fn retract_membership(
         .to_string();
 
     let delays = Arc::clone(&bridge.rtc_membership_delays);
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
 
@@ -2324,7 +2324,7 @@ pub(crate) fn retract_membership(
 
             let publish_key = membership_publish_key(room.room_id().as_str(), &state_key);
             if !registry.accept_operation(&publish_key, op_id) {
-                enqueue(&events, json!({
+                crate::enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "rtc_membership_retracted", "op_id": op_id,
                     "lifecycle": lifecycle, "room_id": room_id, "ok": false,
                     "category": "cancelled",
@@ -2360,7 +2360,7 @@ pub(crate) fn retract_membership(
                 }
                 Err(_) => (false, "network".to_owned()),
             };
-            enqueue(&events, json!({
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "rtc_membership_retracted",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -2392,7 +2392,7 @@ fn update_delayed(
         "cancel" => UpdateAction::Cancel,
         _ => return Err("unknown delayed action".to_owned()),
     };
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     if !bridge.spawn_correlated_action(
@@ -2414,7 +2414,7 @@ fn update_delayed(
                 }
                 Err(_) => (false, "network".to_owned()),
             };
-            enqueue(&events, json!({
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "rtc_delayed_updated",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -3516,12 +3516,14 @@ mod tests {
     }
 
     fn typed_events(bridge: &RustClient, kind: &str) -> Vec<serde_json::Value> {
-        bridge
-            .events
-            .lock()
-            .expect("events")
-            .iter()
-            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+        [&bridge.events, &bridge.command_events]
+            .into_iter()
+            .flat_map(|queue| {
+                queue.lock().expect("events").iter()
+                    .map(|raw| serde_json::from_str::<serde_json::Value>(raw)
+                        .expect("event JSON"))
+                    .collect::<Vec<_>>()
+            })
             .filter(|event| event["type"] == kind)
             .collect()
     }
@@ -3535,6 +3537,25 @@ mod tests {
             .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
             .filter(|event| event["type"] == "op_outcome")
             .collect()
+    }
+
+    fn assert_protected_terminal(bridge: &RustClient, kind: &str, op: u64) {
+        for i in 0..=crate::EVENT_QUEUE_CAP {
+            enqueue(&bridge.events, json!({ "type": "fixture_update", "index": i }));
+        }
+        for i in 0..=crate::COMMAND_QUEUE_CAP {
+            crate::enqueue_terminal_routed(
+                &bridge.command_events, None, None, json!({
+                    "type": "fixture_legacy_terminal", "op_id": 100_000 + i,
+                }));
+        }
+        let events = typed_events(bridge, kind);
+        assert_eq!(events.iter()
+            .filter(|event| event["op_id"].as_u64() == Some(op)).count(), 1);
+        assert!(generic_terminals(bridge).is_empty());
+        assert!(bridge.command_events.lock().expect("command events").iter()
+            .any(|raw| serde_json::from_str::<serde_json::Value>(raw)
+                .expect("event JSON")["op_id"].as_u64() == Some(op)));
     }
 
     #[test]
@@ -3576,6 +3597,7 @@ mod tests {
         assert!(generic_terminals(&bridge).is_empty());
         assert_eq!(bridge.completions.state(&key), None);
         assert_eq!(bridge.completions.reserved(), 0);
+        assert_protected_terminal(&bridge, "rtc_transports", 9_002);
     }
 
     #[test]
@@ -3602,6 +3624,7 @@ mod tests {
         assert!(generic_terminals(&bridge).is_empty());
         assert_eq!(bridge.completions.state(&key), None);
         assert_eq!(bridge.completions.reserved(), 0);
+        assert_protected_terminal(&bridge, "rtc_delayed_updated", 9_003);
     }
 
     #[test]
