@@ -4269,7 +4269,8 @@ mod search_key_tests {
         }
         let before = search_files(&dir);
         let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x81)), false)
-            .unwrap_err();
+            .err()
+            .expect("a pending rebuild must not open");
         assert!(err.contains("source"), "unexpected error: {err}");
         assert_eq!(search_files(&dir), before, "a pending rebuild changed the plaintext index");
         assert!(status(&dir).contains("pending_source"), "status: {}", status(&dir));
@@ -4330,7 +4331,8 @@ mod search_key_tests {
         let before = search_files(&dir);
         set_rebuild_failpoint(FAIL_BEFORE_ACTIVATION);
         let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x83)), true)
-            .unwrap_err();
+            .err()
+            .expect("a failed rebuild must not open");
         assert!(err.contains("before activation"), "unexpected error: {err}");
         assert_eq!(search_files(&dir), before, "the failed rebuild changed the old index");
         assert!(status(&dir).contains("failed"), "status: {}", status(&dir));
@@ -4360,7 +4362,8 @@ mod search_key_tests {
             let before = search_files(&dir);
             set_rebuild_failpoint(point);
             let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x84)), true)
-                .unwrap_err();
+                .err()
+                .expect("an interrupted activation must not open");
             assert!(err.contains("after"), "unexpected error: {err}");
             assert_eq!(search_files(&dir), before, "the old index was not restored");
             assert!(is_plaintext_sqlite(&dir.join(INDEX_FILE)).unwrap());
@@ -4388,7 +4391,8 @@ mod search_key_tests {
         let before = search_files(&dir);
         set_rebuild_failpoint(FAIL_LEAVE_STAGING);
         let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x85)), true)
-            .unwrap_err();
+            .err()
+            .expect("an interrupted rebuild must not open");
         assert!(err.contains("interrupted"), "unexpected error: {err}");
         assert_eq!(search_files(&dir), before, "the interrupted rebuild changed the old index");
         assert!(dir.join(REBUILD_FILE).exists(), "the simulation left no staging file");
