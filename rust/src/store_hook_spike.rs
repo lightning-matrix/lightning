@@ -10,9 +10,25 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+use matrix_sdk::{
+    attachment::AttachmentConfig,
+    media::MediaRequestParameters,
+    ruma::{DeviceId, RoomId, UserId},
+    Client,
+};
 use matrix_sdk_base::{
-    crypto::{store::CryptoStore as _, EncryptionSettings},
-    media::store::{IgnoreMediaRetentionPolicy, MediaStore},
+    crypto::{
+        store::{
+            types::{Changes, DeviceChanges},
+            CryptoStore as _,
+        },
+        CollectStrategy, DeviceData, EncryptionSettings, LocalTrust, OlmMachine,
+    },
+    media::{
+        store::{IgnoreMediaRetentionPolicy, MediaStore},
+        UniqueKey as _,
+    },
+    store::{DependentQueuedRequestKind, QueuedRequestKind},
     StateStore, StateStoreDataKey, StateStoreDataValue,
 };
 use matrix_sdk_sqlite::{
@@ -362,7 +378,10 @@ fn copy_failure_cleans_only_its_reserved_destination() {
         copy_plain_database_to_encrypted(&source, &destination, &key),
         Err(MigrationError::DestinationExists(_))
     ));
-    assert_eq!(fs::read(&destination).unwrap().as_slice(), existing_destination);
+    assert_eq!(
+        fs::read(&destination).unwrap().as_slice(),
+        existing_destination
+    );
     fs::remove_file(&destination).unwrap();
 
     assert!(copy_plain_database_to_encrypted(&source, &destination, &key).is_err());
@@ -370,27 +389,326 @@ fn copy_failure_cleans_only_its_reserved_destination() {
     assert_eq!(fs::read(&source).unwrap().as_slice(), invalid_source);
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct PreservedState {
+    device_keys: Vec<(String, String)>,
+    custom_value: Option<Vec<u8>>,
+    olm_sessions: Vec<String>,
+    cross_signing: (Option<String>, Option<String>, Option<String>),
+    tracked_users: Vec<String>,
+    tracked_device: Option<String>,
+    megolm_sessions: Vec<String>,
+    queued_requests: Vec<String>,
+    dependent_links: Vec<(String, String, String)>,
+    attachment_cache_key: Option<String>,
+    attachment_bytes: Vec<u8>,
+}
+
+/// Read every category through the pinned SDK's public APIs. Nothing here
+/// touches a crypto table or serializes a pickle.
+async fn capture_preserved_state(
+    client: &Client,
+    room_id: &RoomId,
+    peer_curve: &str,
+    tracked: &UserId,
+    custom_key: &str,
+) -> PreservedState {
+    let (
+        mut device_keys,
+        custom_value,
+        mut olm_sessions,
+        cross_signing,
+        mut tracked_users,
+        tracked_device,
+        mut megolm_sessions,
+    ) = {
+        let guard = client.olm_machine_for_testing().await;
+        let machine = guard.as_ref().expect("olm machine");
+        let device_keys = machine
+            .store()
+            .get_own_device()
+            .await
+            .unwrap()
+            .keys()
+            .iter()
+            .map(|(id, key)| (id.to_string(), key.to_base64()))
+            .collect();
+        let custom_value = machine.store().get_custom_value(custom_key).await.unwrap();
+        let olm_sessions = machine
+            .store()
+            .get_sessions(peer_curve)
+            .await
+            .unwrap()
+            .unwrap_or_default()
+            .iter()
+            .map(|session| session.session_id.to_string())
+            .collect();
+        let export = machine
+            .export_cross_signing_keys()
+            .await
+            .unwrap()
+            .unwrap_or_default();
+        let cross_signing = (
+            export.master_key.clone(),
+            export.self_signing_key.clone(),
+            export.user_signing_key.clone(),
+        );
+        let tracked_users = machine
+            .store()
+            .load_tracked_users()
+            .await
+            .unwrap()
+            .iter()
+            .map(|user| user.user_id.to_string())
+            .collect();
+        let tracked_device = machine
+            .store()
+            .get_user_devices(tracked)
+            .await
+            .unwrap()
+            .values()
+            .find_map(|device| device.curve25519_key())
+            .map(|key| key.to_base64());
+        let megolm_sessions = machine
+            .store()
+            .export_room_keys(|_| true)
+            .await
+            .unwrap()
+            .iter()
+            .map(|key| key.session_id.clone())
+            .collect();
+        (
+            device_keys,
+            custom_value,
+            olm_sessions,
+            cross_signing,
+            tracked_users,
+            tracked_device,
+            megolm_sessions,
+        )
+    };
+    device_keys.sort();
+    olm_sessions.sort();
+    tracked_users.sort();
+    megolm_sessions.sort();
+
+    let requests = client
+        .state_store()
+        .load_send_queue_requests(room_id)
+        .await
+        .unwrap();
+    let mut queued_requests: Vec<String> = requests
+        .iter()
+        .map(|request| request.transaction_id.to_string())
+        .collect();
+    queued_requests.sort();
+    let mut media_request = None;
+    let mut attachment_cache_key = None;
+    for request in &requests {
+        if let QueuedRequestKind::MediaUpload { cache_key, .. } = &request.kind {
+            attachment_cache_key = Some(format!(
+                "{}_{}",
+                cache_key.source.unique_key(),
+                cache_key.format.unique_key()
+            ));
+            media_request = Some(cache_key.clone());
+        }
+    }
+    let mut dependent_links: Vec<(String, String, String)> = client
+        .state_store()
+        .load_dependent_queued_requests(room_id)
+        .await
+        .unwrap()
+        .iter()
+        .filter_map(|dependent| match &dependent.kind {
+            DependentQueuedRequestKind::FinishUpload { file_upload, .. } => Some((
+                dependent.own_transaction_id.to_string(),
+                dependent.parent_transaction_id.to_string(),
+                file_upload.to_string(),
+            )),
+            _ => None,
+        })
+        .collect();
+    dependent_links.sort();
+
+    let attachment_bytes = match &media_request {
+        Some(request) => client
+            .media_store()
+            .lock()
+            .await
+            .unwrap()
+            .get_media_content(request)
+            .await
+            .unwrap()
+            .unwrap_or_default(),
+        None => Vec::new(),
+    };
+
+    PreservedState {
+        device_keys,
+        custom_value,
+        olm_sessions,
+        cross_signing,
+        tracked_users,
+        tracked_device,
+        megolm_sessions,
+        queued_requests,
+        dependent_links,
+        attachment_cache_key,
+        attachment_bytes,
+    }
+}
+
+fn check_preserved(source: &PreservedState, restored: &PreservedState) -> Result<(), &'static str> {
+    if restored.device_keys != source.device_keys || restored.device_keys.is_empty() {
+        return Err("account device identity");
+    }
+    if restored.custom_value != source.custom_value
+        || restored
+            .custom_value
+            .as_deref()
+            .is_none_or(<[u8]>::is_empty)
+    {
+        return Err("custom crypto value");
+    }
+    if restored.olm_sessions != source.olm_sessions || restored.olm_sessions.is_empty() {
+        return Err("Olm session");
+    }
+    if restored.cross_signing != source.cross_signing
+        || restored.cross_signing.0.is_none()
+        || restored.cross_signing.1.is_none()
+        || restored.cross_signing.2.is_none()
+    {
+        return Err("cross-signing secret");
+    }
+    if restored.tracked_users != source.tracked_users
+        || restored.tracked_users.is_empty()
+        || restored.tracked_device != source.tracked_device
+        || restored.tracked_device.is_none()
+    {
+        return Err("tracked user identity");
+    }
+    if restored.megolm_sessions != source.megolm_sessions || restored.megolm_sessions.is_empty() {
+        return Err("Megolm session");
+    }
+    if restored.queued_requests != source.queued_requests || restored.queued_requests.is_empty() {
+        return Err("pending send queue request");
+    }
+    if restored.dependent_links != source.dependent_links || restored.dependent_links.is_empty() {
+        return Err("dependent send queue link");
+    }
+    if restored.attachment_cache_key != source.attachment_cache_key
+        || restored.attachment_cache_key.is_none()
+    {
+        return Err("attachment cache key");
+    }
+    if restored.attachment_bytes != source.attachment_bytes || restored.attachment_bytes.is_empty()
+    {
+        return Err("attachment bytes");
+    }
+    Ok(())
+}
+
+#[test]
+fn omitting_each_preserved_category_is_detected() {
+    let baseline = PreservedState {
+        device_keys: vec![("ed25519:DEVICE".to_owned(), "device-key".to_owned())],
+        custom_value: Some(vec![1, 2, 3]),
+        olm_sessions: vec!["olm-session".to_owned()],
+        cross_signing: (
+            Some("master-seed".to_owned()),
+            Some("self-signing-seed".to_owned()),
+            Some("user-signing-seed".to_owned()),
+        ),
+        tracked_users: vec!["@peer:localhost".to_owned()],
+        tracked_device: Some("peer-curve-key".to_owned()),
+        megolm_sessions: vec!["megolm-session".to_owned()],
+        queued_requests: vec!["upload-txn".to_owned()],
+        dependent_links: vec![(
+            "event-txn".to_owned(),
+            "upload-txn".to_owned(),
+            "upload-txn".to_owned(),
+        )],
+        attachment_cache_key: Some("file_key".to_owned()),
+        attachment_bytes: vec![7, 8, 9],
+    };
+    assert!(check_preserved(&baseline, &baseline).is_ok());
+
+    let mut restored = baseline.clone();
+    restored.device_keys.clear();
+    assert_eq!(
+        check_preserved(&baseline, &restored),
+        Err("account device identity")
+    );
+
+    let mut restored = baseline.clone();
+    restored.custom_value = None;
+    assert_eq!(
+        check_preserved(&baseline, &restored),
+        Err("custom crypto value")
+    );
+
+    let mut restored = baseline.clone();
+    restored.olm_sessions.clear();
+    assert_eq!(check_preserved(&baseline, &restored), Err("Olm session"));
+
+    let mut restored = baseline.clone();
+    restored.cross_signing.1 = None;
+    assert_eq!(
+        check_preserved(&baseline, &restored),
+        Err("cross-signing secret")
+    );
+
+    let mut restored = baseline.clone();
+    restored.tracked_device = None;
+    assert_eq!(
+        check_preserved(&baseline, &restored),
+        Err("tracked user identity")
+    );
+
+    let mut restored = baseline.clone();
+    restored.megolm_sessions.clear();
+    assert_eq!(check_preserved(&baseline, &restored), Err("Megolm session"));
+
+    let mut restored = baseline.clone();
+    restored.queued_requests.clear();
+    assert_eq!(
+        check_preserved(&baseline, &restored),
+        Err("pending send queue request")
+    );
+
+    let mut restored = baseline.clone();
+    restored.dependent_links.clear();
+    assert_eq!(
+        check_preserved(&baseline, &restored),
+        Err("dependent send queue link")
+    );
+
+    let mut restored = baseline.clone();
+    restored.attachment_cache_key = None;
+    assert_eq!(
+        check_preserved(&baseline, &restored),
+        Err("attachment cache key")
+    );
+
+    let mut restored = baseline.clone();
+    restored.attachment_bytes.clear();
+    assert_eq!(
+        check_preserved(&baseline, &restored),
+        Err("attachment bytes")
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
     use matrix_sdk::{
         authentication::matrix::MatrixSession,
-        media::{MediaFormat, MediaRequestParameters},
-        ruma::{
-            events::{
-                room::{message::RoomMessageEventContent, MediaSource},
-                AnyMessageLikeEventContent,
-            },
-            room_id,
-            serde::Raw,
-            user_id, OwnedMxcUri,
-        },
-        send_queue::RoomSendQueueUpdate,
+        ruma::{device_id, events::AnyMessageLikeEventContent, room_id, serde::Raw, user_id},
         store::RoomLoadSettings,
         test_utils::mocks::MatrixMockServer,
-        Client, SessionMeta, SessionTokens,
+        SessionMeta, SessionTokens,
     };
     use serde_json::json;
-    use tokio::time::{timeout, Duration};
 
     if !enabled() {
         return;
@@ -400,12 +718,10 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
     let destination = Scratch::new("fixture-destination");
     let file_key = fixed_key(0x55);
     let room_id = room_id!("!hook:localhost");
-    let tracked = user_id!("@tracked:localhost");
+    let peer_user = user_id!("@peer:localhost");
+    let peer_device = device_id!("PEERDEVICE");
+    let custom_key = "lightning.pj-ehm-09.custom";
     let payload = b"hook-spike-attachment-bytes-7c1e".to_vec();
-    let request = MediaRequestParameters {
-        source: MediaSource::Plain(OwnedMxcUri::from("mxc://example.org/hook-spike")),
-        format: MediaFormat::File,
-    };
 
     let server = MatrixMockServer::new().await;
     let source_config = SqliteStoreConfig::new(&source.0);
@@ -424,12 +740,35 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
 
     let user = client.user_id().unwrap().to_owned();
     let device = client.device_id().unwrap().to_owned();
-    let own_keys;
-    let exported;
-    let transaction_id;
+
+    let peer = OlmMachine::new(peer_user, peer_device).await;
+    let peer_data = DeviceData::new(peer.device_keys(), LocalTrust::Unset);
+    let peer_curve = peer_data.curve25519_key().unwrap().to_base64();
+
     {
         let machine = client.olm_machine_for_testing().await;
         let machine = machine.as_ref().expect("olm machine");
+        machine
+            .store()
+            .save_changes(Changes {
+                devices: DeviceChanges {
+                    new: vec![peer_data.clone()],
+                    ..Default::default()
+                },
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        machine
+            .store()
+            .save_tracked_users(&[(peer_user, true)])
+            .await
+            .unwrap();
+        machine
+            .store()
+            .set_custom_value(custom_key, b"custom-crypto-value-3a5c".to_vec())
+            .await
+            .unwrap();
         machine
             .share_room_key(room_id, std::iter::empty(), EncryptionSettings::default())
             .await
@@ -441,52 +780,51 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
             .encrypt_room_event_raw(room_id, "m.room.message", &content)
             .await
             .unwrap();
-        machine
-            .store()
-            .save_tracked_users(&[(tracked, true)])
+        let (requests, withheld) = machine
+            .encrypt_content_for_devices(
+                vec![peer_data.clone()],
+                "m.test",
+                &json!({ "body": "hook spike" }),
+                CollectStrategy::AllDevices,
+            )
             .await
             .unwrap();
-        own_keys = machine
+        assert!(
+            withheld.is_empty(),
+            "the peer device was withheld: {withheld:?}"
+        );
+        assert!(
+            !requests.is_empty(),
+            "no Olm to-device request was produced"
+        );
+        let sessions = machine
             .store()
-            .get_own_device()
+            .get_sessions(&peer_curve)
             .await
             .unwrap()
-            .keys()
-            .clone();
-        exported = machine.store().export_room_keys(|_| true).await.unwrap();
-        assert!(!exported.is_empty(), "the fixture has no Megolm session");
+            .unwrap_or_default();
+        assert_eq!(sessions.len(), 1, "the Olm session was not persisted");
+        machine.bootstrap_cross_signing(false).await.unwrap();
+        assert!(machine.cross_signing_status().await.is_complete());
     }
 
     {
         let queue = room.send_queue();
         queue.set_enabled(false);
-        let (initial, mut updates) = queue.subscribe().await.unwrap();
-        assert!(initial.is_empty());
         queue
-            .send(RoomMessageEventContent::text_plain("pending hook spike").into())
+            .send_attachment(
+                "hook-spike.bin",
+                mime::APPLICATION_OCTET_STREAM,
+                payload.clone(),
+                AttachmentConfig::new(),
+            )
             .await
             .unwrap();
-        transaction_id = timeout(Duration::from_secs(10), async {
-            loop {
-                match updates.recv().await {
-                    Ok(RoomSendQueueUpdate::NewLocalEvent(echo)) => break echo.transaction_id,
-                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => panic!("no local echo"),
-                }
-            }
-        })
-        .await
-        .unwrap();
     }
 
-    client
-        .media_store()
-        .lock()
-        .await
-        .unwrap()
-        .add_media_content(&request, payload.clone(), IgnoreMediaRetentionPolicy::Yes)
-        .await
-        .unwrap();
+    let source_state =
+        capture_preserved_state(&client, room_id, &peer_curve, peer_user, custom_key).await;
+    assert!(check_preserved(&source_state, &source_state).is_ok());
 
     client.state_store().close().await.unwrap();
     client.event_cache_store().close().await.unwrap();
@@ -543,29 +881,50 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
 
     assert_eq!(restored.user_id(), Some(&*user));
     assert_eq!(restored.device_id(), Some(&*device));
-    let machine = restored.olm_machine_for_testing().await;
-    let machine = machine.as_ref().expect("restored olm machine");
-    let restored_keys = machine
-        .store()
-        .get_own_device()
-        .await
-        .unwrap()
-        .keys()
-        .clone();
-    assert_eq!(restored_keys, own_keys, "device identity changed");
-    let tracked_users = machine.store().load_tracked_users().await.unwrap();
-    assert!(tracked_users
-        .iter()
-        .any(|user| user.user_id.as_str() == tracked.as_str()));
-    let restored_export = machine.store().export_room_keys(|_| true).await.unwrap();
-    let mut before: Vec<_> = exported.iter().map(|key| key.session_id.clone()).collect();
-    let mut after: Vec<_> = restored_export
-        .iter()
-        .map(|key| key.session_id.clone())
-        .collect();
-    before.sort();
-    after.sort();
-    assert_eq!(before, after, "Megolm state changed");
+    let restored_state =
+        capture_preserved_state(&restored, room_id, &peer_curve, peer_user, custom_key).await;
+    check_preserved(&source_state, &restored_state).unwrap();
+
+    // The restored machine must still use the copied Olm session and the copied
+    // cross-signing secrets, not silently create replacements.
+    {
+        let machine = restored.olm_machine_for_testing().await;
+        let machine = machine.as_ref().expect("restored olm machine");
+        assert!(machine.cross_signing_status().await.is_complete());
+        let (requests, withheld) = machine
+            .encrypt_content_for_devices(
+                vec![peer_data.clone()],
+                "m.test",
+                &json!({ "body": "after copy" }),
+                CollectStrategy::AllDevices,
+            )
+            .await
+            .unwrap();
+        assert!(
+            withheld.is_empty(),
+            "the restored peer device was withheld: {withheld:?}"
+        );
+        assert!(
+            !requests.is_empty(),
+            "the restored Olm session could not encrypt"
+        );
+        let sessions = machine
+            .store()
+            .get_sessions(&peer_curve)
+            .await
+            .unwrap()
+            .unwrap_or_default();
+        assert_eq!(
+            sessions.len(),
+            1,
+            "the restored machine created a replacement Olm session"
+        );
+        assert_eq!(
+            sessions[0].session_id.to_string(),
+            source_state.olm_sessions[0],
+            "the restored machine did not reuse the copied Olm session"
+        );
+    }
 
     let restored_room = restored
         .get_room(room_id)
@@ -573,24 +932,16 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
     let queue = restored_room.send_queue();
     queue.set_enabled(false);
     let pending = queue.subscribe().await.unwrap().0;
+    let event_txn = source_state
+        .dependent_links
+        .first()
+        .map(|link| link.0.clone());
     assert!(
         pending
             .iter()
-            .any(|echo| echo.transaction_id == transaction_id),
-        "the pending transaction id was not copied"
+            .any(|echo| Some(echo.transaction_id.to_string()) == event_txn),
+        "the pending attachment event transaction id was not copied"
     );
-
-    let restored_payload = restored
-        .media_store()
-        .lock()
-        .await
-        .unwrap()
-        .get_media_content(&request)
-        .await
-        .unwrap()
-        .expect("attachment bytes were not copied");
-    assert_eq!(restored_payload, payload);
-
 }
 
 #[tokio::test]

@@ -496,13 +496,17 @@ rather than rebuilding a keyless `Manager::new`.
 closed plaintext file through SQLCipher's `sqlcipher_export`, without reading or
 writing any SDK table by name. It:
 
-- refuses a missing source, an existing destination, and a source with a
-  non-empty `-wal` (an open main file alone is never copied);
+- refuses a missing source, an existing destination (including a dangling
+  symlink), and a source with a non-empty `-wal` (an open main file alone is
+  never copied);
+- atomically reserves the destination with `create_new` (owner-only on Unix)
+  before exporting, so only the invocation that created the output may clean
+  it; an existing entry is preserved untouched;
 - copies `page_size` and `auto_vacuum` before the export and `user_version` /
   `application_id` after it, because `sqlcipher_export` does not carry them;
 - reopens the finished file with the key and checks `PRAGMA integrity_check`,
   the metadata and the absence of a plaintext SQLite header;
-- deletes a partial destination on failure.
+- deletes only the partial destination it reserved on failure.
 
 The adapter is generic: it accepts any plaintext SQLite file and makes no claim
 about the rows, so it does not become a crypto-store copy or a serializer.
@@ -514,11 +518,30 @@ every pooled connection and a close/reopen are keyed; a 16-way concurrent read
 over an 8-connection pool succeeds; wrong and missing keys fail without changing
 the file; one unkeyed pool connection fails deterministically; a keyed open of
 plaintext is refused; the copy refuses an open WAL, preserves metadata and
-integrity, and leaves no plaintext marker; and a full SDK fixture (account/device
-identity, Olm identity keys, a Megolm session, tracked users, a queued
-transaction id and media attachment bytes) is observed equal through the
-copied keyed stores with no sync. The SDK value cipher is tested independently
-of the connection key, including rejection of a wrong value key.
+integrity, leaves no plaintext marker, refuses a dangling destination symlink
+and cleans only an output it reserved.
+
+The SDK preservation fixture seeds and then observes, through public SDK APIs
+only (no crypto table access, no pickle serialization):
+
+- a nonempty custom crypto-store value;
+- a persisted Olm session to a peer `OlmMachine`; after the copy the restored
+  machine reuses the same session id to encrypt again, so a replacement
+  session is detected;
+- cross-signing private keys and their exported secret seeds;
+- a tracked user and its persisted device (curve key);
+- a Megolm room-key session;
+- a real queued attachment upload: the media-upload transaction id, the
+  dependent `FinishUpload` link to the event transaction id, the cached media
+  key, and the cached bytes.
+
+The destination client is opened offline from the copied keyed stores with the
+same session and no sync, upload or request loop. `check_preserved` compares
+every category and `omitting_each_preserved_category_is_detected` mutates each
+one in turn to prove the fixture assertions are not vacuous. The fixture is the
+gate for dependent migration cards: they remain blocked until this proof passes
+and the patch is reviewed. The SDK value cipher is tested independently of the
+connection key, including rejection of a wrong value key.
 
 **Limits.** Linux x86-64 is proved; Windows and macOS package lanes remain
 blocked as in section 6.1. The search index is the separate `rusqlite` path from
@@ -721,7 +744,7 @@ assumed from another platform's result.
 | SQLCipher-capable provider selection, single SQLite provider, FTS5 parity, package linkage and byte delta per platform | PJ-EHM-08 | Provider, FTS5 parity and Linux linkage proved (section 6.1); Windows/macOS package lanes and exact package byte gates remain blocked; Opus review pending | search encryption, migration, any package claim |
 | Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | NOT STARTED | enabling SQLCipher search |
 | Preservation prerequisite: rel-2/rel-3 (or an equivalent account-scoped mode) must stop destructive legacy/key-mismatch/layout cleanup before preflight | rel-2, rel-3, migration cards | BASELINE BEHAVIOUR IS DESTRUCTIVE; not in force at `83f82652` | every existing-store migration card |
-| Upstream-compatible connection hook and generic whole-database copy in the pinned SDK SQLite crate, with reviewed patch/licence/provenance and negative tests | PJ-EHM-09 | Hook and Linux copy adapter proved in `rust/src/store_hook_spike.rs`; Opus review of the patch pending; Windows/macOS lanes unproved | every existing-store migration card |
+| Upstream-compatible connection hook and generic whole-database copy in the pinned SDK SQLite crate, with reviewed patch/licence/provenance and negative tests | PJ-EHM-09 | Hook, Linux copy adapter and the SDK preservation fixture (custom value, Olm session, cross-signing secrets, tracked user/device, Megolm, queued attachment upload/dependent link/cached bytes) proved in `rust/src/store_hook_spike.rs`; Opus review of the patch pending; Windows/macOS lanes unproved | dependent existing-store migration cards until this proof and review pass |
 | `age` release pin, source/lock hashes, licence and KDF bounds for the passphrase vault | PJ-EHM-12 | NOT PINNED; no `age` in `rust/Cargo.lock` | keyringless protected path |
 | Keyring and keyringless existing-account migration on packaged builds | PJ-EHM-25 | NOT RUN | any live support claim |
 | Typed key custody (`StoreKeyKind`, six resolution states, confirmed write/read-back) | PJ-EHM-02 | NOT STARTED | fresh protected stores, vault keys |
