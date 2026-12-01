@@ -47,11 +47,11 @@ specification.
 
 ## Totals
 
-- Exported declarations: **332** (308 string/buffer-returning `char*`/`unsigned char*`, 24 handle/status/void/number returns).
-- Kinds: accepted 152, send 67, auth 35, sub 32, sync 26, control 11, job 9.
+- Exported declarations: **336** (312 string/buffer-returning `char*`/`unsigned char*`, 24 handle/status/void/number returns).
+- Kinds: accepted 152, send 67, auth 35, sub 36, sync 26, control 11, job 9.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
-- Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **65**
-  (44 legacy-contract, 21 fire-and-forget).
+- Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **69**
+  (48 legacy-contract, 21 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
   the dependent cards.
 
@@ -134,6 +134,8 @@ mx_rust_timeline_set_threads_in_live	sub	applyPerHandleSettings/setThreadReplies
 mx_rust_timeline_set_show_hidden_events	sub	setShowHiddenEvents	none	checked (error string)	n/a (process-wide synchronous config)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_set_unthreaded_receipts	sub	applyPerHandleSettings/setUnthreadedReadReceipts	none	IGNORED (legacy contract: n/a (synchronous config))	n/a (synchronous config)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_timeline_close	sub	closeRoomTimeline	none	IGNORED (legacy contract: timeline_closed)	timeline_closed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
+mx_rust_timeline_view_open	sub	openRoomView	room_id	checked (error string)	none (no poll event)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
+mx_rust_timeline_view_close	sub	closeRoomView/reopenRoomView	none	IGNORED (fire-and-forget; no terminal)	none (no poll event)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_timeline_paginate_back	sub	loadOlderMessages	room_id	checked (error string)	timeline_pagination	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_timeline_send_text	send	sendTextMessage	room_id only (no op id; additive entry point required)	checked (error string)	SDK timeline_diff (local echo update); timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_timeline_send_reply	send	sendReply	room_id only (no op id; additive entry point required)	checked (error string)	SDK timeline_diff; timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
@@ -142,6 +144,8 @@ mx_rust_context_close	sub	closeEventContext	none	IGNORED (legacy contract: conte
 mx_rust_context_paginate	sub	paginateEventContext	room_id	checked (error string)	context_pagination	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_thread_open	sub	openThread	room_id	checked (error string)	thread_reset, thread_diff, thread_pagination, thread_error	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_thread_close	sub	closeThread	none	IGNORED (legacy contract: thread_closed)	thread_closed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
+mx_rust_thread_view_open	sub	openThreadView	room_id	checked (error string)	none (no poll event)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
+mx_rust_thread_view_close	sub	closeThreadView/reopenThreadView	none	IGNORED (fire-and-forget; no terminal)	none (no poll event)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_thread_paginate_back	sub	loadOlderMessages	room_id	checked (error string)	thread_pagination	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_thread_send_text	send	sendThreadReplyTo	room_id only (no op id; additive entry point required)	checked (error string)	SDK thread_diff (local echo); thread_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_thread_send_text_acked	send	sendThreadTextAcked	op_id	checked (error string)	acked_send_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
@@ -425,6 +429,10 @@ src/matrix/RustSdkMatrixClient.cpp	mx_rust_oauth_logout	logout	legacy-contract	l
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_policy_check	checkPolicyEntity	legacy-contract	policy_check
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_qr_login_cancel	qrLoginCancel	fire-and-forget	none (no poll event; synchronous path)
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_thread_close	closeThread	legacy-contract	thread_closed
+src/matrix/RustSdkMatrixClient.cpp	mx_rust_thread_view_close	closeThreadView	legacy-contract	none (no poll event)
+src/matrix/RustSdkMatrixClient.cpp	mx_rust_timeline_view_close	closeRoomView	legacy-contract	none (no poll event)
+src/matrix/RustSdkMatrixClient.cpp	mx_rust_thread_view_close	reopenThreadView	legacy-contract	none (no poll event)
+src/matrix/RustSdkMatrixClient.cpp	mx_rust_timeline_view_close	reopenRoomView	legacy-contract	none (no poll event)
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_query_crypto_health	queryCryptoHealth	legacy-contract	crypto_health
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_list_devices	requestDeviceList	legacy-contract	device_list
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_thread_list_close	closeThreadList	fire-and-forget	none (no poll event; synchronous path)
