@@ -2867,6 +2867,46 @@ private Q_SLOTS:
         QCOMPARE(keySent.at(0).at(2).toString(), QStringLiteral("timeout"));
         QCOMPARE(sendFinished.count(), 0);
     }
+
+    void legacyUncorrelatedTerminalsStayWithTheirSingleConsumer()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        const QString room = QStringLiteral("!legacy:example.org");
+        QSignalSpy action(&client, &MatrixClient::roomActionFailed);
+        QSignalSpy markRead(&client, &MatrixClient::markRoomReadFailed);
+        QSignalSpy advanced(&client, &MatrixClient::readMarkerAdvanced);
+
+        deliver(client, QJsonObject{ { QStringLiteral("type"),
+                                       QStringLiteral("room_action_error") },
+                                     { QStringLiteral("room_id"), room },
+                                     { QStringLiteral("action"),
+                                       QStringLiteral("favourite") },
+                                     { QStringLiteral("reason"),
+                                       QStringLiteral("forbidden") } });
+        QCOMPARE(action.count(), 1);
+        QCOMPARE(action.at(0).at(0).toString(), QStringLiteral("favourite"));
+        QCOMPARE(action.at(0).at(1).toString(), room);
+
+        deliver(client, QJsonObject{ { QStringLiteral("type"),
+                                       QStringLiteral("room_action_error") },
+                                     { QStringLiteral("room_id"), room },
+                                     { QStringLiteral("action"),
+                                       QStringLiteral("mark_read") },
+                                     { QStringLiteral("reason"),
+                                       QStringLiteral("forbidden") } });
+        QCOMPARE(markRead.count(), 1);
+        QCOMPARE(markRead.at(0).at(0).toString(), room);
+
+        deliver(client, QJsonObject{ { QStringLiteral("type"),
+                                       QStringLiteral("read_marker_advanced") },
+                                     { QStringLiteral("room_id"), room },
+                                     { QStringLiteral("event_id"),
+                                       QStringLiteral("$event:example.org") } });
+        QCOMPARE(advanced.count(), 1);
+        QCOMPARE(advanced.at(0).at(0).toString(), room);
+    }
 #endif
 };
 
