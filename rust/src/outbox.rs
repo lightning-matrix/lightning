@@ -1207,14 +1207,19 @@ mod tests {
             MessageType, RoomMessageEventContent,
         };
         use matrix_sdk::ruma::events::AnyMessageLikeEventContent;
-        use matrix_sdk::ruma::{event_id, room_id, RoomId};
+        use matrix_sdk::ruma::{event_id, mxc_uri, room_id, RoomId};
         use matrix_sdk::send_queue::{LocalEchoContent, RoomSendQueueUpdate};
         use matrix_sdk::test_utils::client::MockClientBuilder;
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
         use matrix_sdk::Client;
+        use std::collections::BTreeMap;
         use std::path::{Path, PathBuf};
         use std::process::{Child, Command, Stdio};
+        use std::sync::{Arc, Mutex};
         use std::time::{Duration as StdDuration, Instant};
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::{TcpListener, TcpStream};
+        use tokio::sync::Notify;
 
         const KEY: [u8; 32] = [0x5C; 32];
         const OWNER: usize = 42_014;
@@ -1288,8 +1293,8 @@ mod tests {
 
         /// A joined room persisted into the store, so a restarted client sees
         /// it without syncing.
-        async fn seed(server: &MatrixMockServer, store: &Path, rid: &RoomId) {
-            let client = open(&server.uri(), store, Some(KEY)).await;
+        async fn seed(server: &MatrixMockServer, server_url: &str, store: &Path, rid: &RoomId) {
+            let client = open(server_url, store, Some(KEY)).await;
             server.sync_joined_room(&client, rid).await;
             server.mock_room_state_encryption().plain().mount().await;
             drop(client);
@@ -1299,7 +1304,7 @@ mod tests {
         fn spawn(
             mode: &str,
             test_name: &str,
-            server: &MatrixMockServer,
+            server_url: &str,
             store: &Path,
             rid: &RoomId,
             marker: &Path,
@@ -1313,7 +1318,7 @@ mod tests {
                 Command::new(std::env::current_exe().expect("test binary"))
                     .args(["--exact", exact.as_str(), "--test-threads=1"])
                     .env("LIGHTNING_OUTBOX_CRASH_CHILD", mode)
-                    .env("LIGHTNING_OUTBOX_CRASH_SERVER", server.uri())
+                    .env("LIGHTNING_OUTBOX_CRASH_SERVER", server_url)
                     .env("LIGHTNING_OUTBOX_CRASH_STORE", store)
                     .env("LIGHTNING_OUTBOX_CRASH_ROOM", rid.as_str())
                     .env("LIGHTNING_OUTBOX_CRASH_MARKER", marker)
@@ -1363,6 +1368,296 @@ mod tests {
             assert!(send_path_has_transaction(path, "txn"));
             assert!(!send_path_has_transaction(&format!("{path}-new"), "txn"));
             assert!(!send_path_has_transaction(&format!("{path}/other"), "txn"));
+        }
+
+        #[derive(Default)]
+        struct AcceptedTransaction {
+            requests: usize,
+            events: Vec<String>,
+        }
+
+        #[derive(Default)]
+        struct AcceptanceLedger {
+            transactions: BTreeMap<(String, String), AcceptedTransaction>,
+            paths: Vec<String>,
+            next_event: usize,
+        }
+
+        impl AcceptanceLedger {
+            fn accept(&mut self, path: &str) -> String {
+                self.paths.push(path.to_owned());
+                let segments: Vec<_> = path.split('/').collect();
+                let ["", "_matrix", "client", "v3", "rooms", room, "send", "m.room.message", txn] =
+                    segments.as_slice()
+                else {
+                    panic!("unexpected room send path");
+                };
+                assert!(!room.is_empty() && !txn.is_empty());
+                let mut room_bytes = Vec::new();
+                let mut bytes = room.as_bytes().iter();
+                while let Some(&byte) = bytes.next() {
+                    if byte == b'%' {
+                        let hex = [*bytes.next().unwrap(), *bytes.next().unwrap()];
+                        room_bytes.push(u8::from_str_radix(std::str::from_utf8(&hex).unwrap(), 16).unwrap());
+                    } else {
+                        room_bytes.push(byte);
+                    }
+                }
+                let room = String::from_utf8(room_bytes).expect("room path segment");
+                let record = self.transactions.entry((room, txn.to_string())).or_default();
+                record.requests += 1;
+                if let Some(event) = record.events.first() {
+                    return event.clone();
+                }
+                self.next_event += 1;
+                let event = format!("$accepted-{}", self.next_event);
+                record.events.push(event.clone());
+                event
+            }
+
+            fn event_for(&self, room: &RoomId, txn: &str) -> Option<&str> {
+                self.transactions
+                    .get(&(room.to_string(), txn.to_owned()))?
+                    .events
+                    .first()
+                    .map(String::as_str)
+            }
+
+            fn verify(
+                &self,
+                room: &RoomId,
+                txn: &str,
+                event: &str,
+                requests: usize,
+            ) -> Result<(), &'static str> {
+                if !self.paths.iter().all(|path| send_path_has_transaction(path, txn)) {
+                    return Err("a room send used a different transaction");
+                }
+                if self.transactions.len() != 1 {
+                    return Err("room sends used more than one room/transaction key");
+                }
+                let record = self.transactions.get(&(room.to_string(), txn.to_owned()))
+                    .ok_or("the original room/transaction was not accepted")?;
+                if record.requests != requests || self.paths.len() != requests {
+                    return Err("unexpected request count for the original transaction");
+                }
+                if self.transactions.values().map(|record| record.events.len()).sum::<usize>() != 1 {
+                    return Err("the server accepted more or fewer than one logical event");
+                }
+                if self.event_for(room, txn) != Some(event) {
+                    return Err("the response did not identify the original accepted event");
+                }
+                Ok(())
+            }
+        }
+
+        #[test]
+        fn outbox_crash_acceptance_ledger_rejects_new_transaction_and_duplicate_event() {
+            let rid = room_id!("!ledger:localhost");
+            let path = format!("/_matrix/client/v3/rooms/{rid}/send/m.room.message/txn");
+            let mut ledger = AcceptanceLedger::default();
+            let first = ledger.accept(&path);
+            assert_eq!(ledger.accept(&path), first);
+            assert_eq!(ledger.verify(rid, "txn", &first, 2), Ok(()));
+            assert_eq!(ledger.verify(rid, "txn", &first, 1),
+                Err("unexpected request count for the original transaction"));
+
+            let mut new_txn = AcceptanceLedger::default();
+            let first = new_txn.accept(&path);
+            assert_ne!(new_txn.accept(&format!("{path}-new")), first);
+            assert_eq!(new_txn.verify(rid, "txn", &first, 2),
+                Err("a room send used a different transaction"));
+
+            let mut other_room = AcceptanceLedger::default();
+            let first = other_room.accept(&path);
+            assert_ne!(other_room.accept(&path.replace(rid.as_str(), "!other:localhost")), first);
+            assert_eq!(other_room.verify(rid, "txn", &first, 2),
+                Err("room sends used more than one room/transaction key"));
+
+            let mut encoded_room = AcceptanceLedger::default();
+            let first = encoded_room.accept(&path);
+            assert_eq!(encoded_room.accept(&path.replace(rid.as_str(), "%21ledger%3Alocalhost")), first);
+            assert_eq!(encoded_room.verify(rid, "txn", &first, 2), Ok(()));
+
+            ledger.transactions.get_mut(&(rid.to_string(), "txn".to_owned()))
+                .unwrap().events.push("$duplicate".to_owned());
+            let first = ledger.event_for(rid, "txn").unwrap();
+            assert_eq!(ledger.verify(rid, "txn", first, 2),
+                Err("the server accepted more or fewer than one logical event"));
+        }
+
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum HoldResponse {
+            Upload,
+            RoomSend,
+        }
+
+        #[derive(Default)]
+        struct GateState {
+            resumed: bool,
+            ledger: AcceptanceLedger,
+        }
+
+        // The SDK exposes upload mocks but not wiremock's response type. Gate their
+        // acknowledgements at the loopback transport without a new dependency.
+        struct ResponseGate {
+            uri: String,
+            state: Arc<Mutex<GateState>>,
+            held: Arc<Notify>,
+            task: tokio::task::JoinHandle<()>,
+        }
+
+        impl ResponseGate {
+            async fn start(server: &MatrixMockServer, hold: HoldResponse) -> Self {
+                let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind response gate");
+                let uri = format!("http://{}", listener.local_addr().unwrap());
+                let upstream = server.uri();
+                let http = reqwest::Client::builder()
+                    .no_proxy()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .build()
+                    .expect("mock forwarding client");
+                let state = Arc::new(Mutex::new(GateState::default()));
+                let held = Arc::new(Notify::new());
+                let task = tokio::spawn({
+                    let state = Arc::clone(&state);
+                    let held = Arc::clone(&held);
+                    async move {
+                        let mut connections = tokio::task::JoinSet::new();
+                        loop {
+                            tokio::select! {
+                                accepted = listener.accept() => {
+                                    let (stream, _) = accepted.expect("accept mock connection");
+                                    connections.spawn(serve_gated_request(
+                                        stream, http.clone(), upstream.clone(), hold,
+                                        Arc::clone(&state), Arc::clone(&held),
+                                    ));
+                                }
+                                finished = connections.join_next(), if !connections.is_empty() => {
+                                    if let Err(error) = finished.unwrap().expect("mock connection task") {
+                                        assert!(matches!(error.kind(),
+                                            std::io::ErrorKind::ConnectionReset |
+                                            std::io::ErrorKind::ConnectionAborted |
+                                            std::io::ErrorKind::BrokenPipe |
+                                            std::io::ErrorKind::UnexpectedEof),
+                                            "mock connection failed: {:?}", error.kind());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+                Self { uri, state, held, task }
+            }
+
+            async fn await_held(&self) {
+                tokio::time::timeout(StdDuration::from_secs(30), self.held.notified())
+                    .await.expect("the mock never withheld a response");
+            }
+
+            fn resume(&self) {
+                self.state.lock().unwrap().resumed = true;
+            }
+        }
+
+        impl Drop for ResponseGate {
+            fn drop(&mut self) {
+                self.task.abort();
+            }
+        }
+
+        async fn serve_gated_request(
+            stream: TcpStream,
+            http: reqwest::Client,
+            upstream: String,
+            hold: HoldResponse,
+            state: Arc<Mutex<GateState>>,
+            held: Arc<Notify>,
+        ) -> std::io::Result<()> {
+            let mut stream = BufReader::new(stream);
+            let mut line = String::new();
+            if stream.read_line(&mut line).await? == 0 {
+                return Ok(());
+            }
+            let mut parts = line.split_whitespace();
+            let method = parts.next().unwrap().parse::<reqwest::Method>().unwrap();
+            let target = parts.next().unwrap().to_owned();
+            assert!(target.starts_with("/_matrix/"));
+            assert_eq!(parts.next(), Some("HTTP/1.1"));
+            let mut length = 0;
+            let mut headers = reqwest::header::HeaderMap::new();
+            loop {
+                line.clear();
+                if stream.read_line(&mut line).await? == 0 {
+                    return Ok(());
+                }
+                if line == "\r\n" {
+                    break;
+                }
+                let (name, value) = line.split_once(':').expect("mock request header");
+                if name.eq_ignore_ascii_case("content-length") {
+                    length = value.trim().parse::<usize>().expect("request length");
+                } else if name.eq_ignore_ascii_case("transfer-encoding") {
+                    panic!("unexpected streamed request framing");
+                } else if name.eq_ignore_ascii_case("authorization") || name.eq_ignore_ascii_case("content-type") {
+                    headers.insert(reqwest::header::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                        reqwest::header::HeaderValue::from_bytes(value.trim().as_bytes()).unwrap());
+                }
+            }
+            assert!(length <= 1024 * 1024, "unexpectedly large mock request");
+            let mut body = vec![0; length];
+            stream.read_exact(&mut body).await?;
+            let path = target.split('?').next().unwrap();
+            let upload = method == reqwest::Method::POST && path == "/_matrix/media/v3/upload";
+            let (status, response, withhold) = if method == reqwest::Method::PUT && path.contains("/send/") {
+                let content: serde_json::Value = serde_json::from_slice(&body)
+                    .expect("room send must contain a JSON event");
+                match hold {
+                    HoldResponse::Upload => {
+                        assert!(content["msgtype"] == "m.file"
+                            && content["url"] == "mxc://localhost/crash-upload",
+                            "the resumed attachment must reference the uploaded media");
+                    }
+                    HoldResponse::RoomSend => {
+                        assert!(content["msgtype"] == "m.text", "expected a text event");
+                    }
+                }
+                let mut state = state.lock().unwrap();
+                let event = state.ledger.accept(path);
+                let response = serde_json::to_vec(&serde_json::json!({"event_id": event})).unwrap();
+                (reqwest::StatusCode::OK, response, hold == HoldResponse::RoomSend && !state.resumed)
+            } else {
+                let response = http.request(method, format!("{upstream}{target}"))
+                    .headers(headers).body(body).send().await.expect("forward to Matrix mock");
+                let status = response.status();
+                let response = response.bytes().await.expect("Matrix mock response").to_vec();
+                if upload {
+                    assert!(status.is_success(), "the mock did not accept the upload");
+                }
+                let withhold = upload && hold == HoldResponse::Upload && !state.lock().unwrap().resumed;
+                (status, response, withhold)
+            };
+            if withhold {
+                held.notify_one();
+                // A restart may enable new responses, but must never release the old socket.
+                let _ = stream.read(&mut [0u8; 1]).await;
+                return Ok(());
+            }
+            let head = format!(
+                "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+                status.as_u16(), status.canonical_reason().unwrap_or(""), response.len(),
+            );
+            stream.get_mut().write_all(head.as_bytes()).await?;
+            stream.get_mut().write_all(&response).await
+        }
+
+        async fn upload_bodies(server: &MatrixMockServer) -> Vec<Vec<u8>> {
+            server.server().received_requests().await.expect("mock requests")
+                .into_iter()
+                .filter(|request| request.method.as_str() == "POST"
+                    && request.url.path() == "/_matrix/media/v3/upload")
+                .map(|request| request.body.clone())
+                .collect()
         }
 
         async fn await_send_request(server: &MatrixMockServer) -> Vec<String> {
@@ -1432,7 +1727,7 @@ mod tests {
                     handle.abort().await.expect("the request is removed");
                     std::fs::write(&marker, txn.as_str()).expect("marker");
                 }
-                "attachment_queued" => {
+                "attachment_queued" | "attachment_upload" => {
                     let queue = room.send_queue();
                     queue
                         .send_attachment(
@@ -1453,6 +1748,9 @@ mod tests {
                         .transaction_id
                         .clone();
                     std::fs::write(&marker, txn.as_str()).expect("marker");
+                    if mode == "attachment_upload" {
+                        client.send_queue().set_enabled(true).await;
+                    }
                 }
                 other => panic!("unknown crash child mode {other}"),
             }
@@ -1461,8 +1759,8 @@ mod tests {
             }
         }
 
-        async fn restarted(server: &MatrixMockServer, store: &Path) -> Client {
-            let client = open(&server.uri(), store, Some(KEY)).await;
+        async fn restarted(server_url: &str, store: &Path) -> Client {
+            let client = open(server_url, store, Some(KEY)).await;
             // A restart must be able to read the queue without draining it.
             client.send_queue().set_enabled(false).await;
             client
@@ -1476,12 +1774,12 @@ mod tests {
             let server = MatrixMockServer::new().await;
             let store = Store::new("before-acceptance");
             let rid = room_id!("!crash-before:localhost");
-            seed(&server, &store.0, rid).await;
+            seed(&server, &server.uri(), &store.0, rid).await;
             let marker = store.0.join("marker");
             let mut child = spawn(
                 "prepared",
                 "outbox_crash_before_the_sdk_accepts_leaves_no_accepted_job",
-                &server,
+                &server.uri(),
                 &store.0,
                 rid,
                 &marker,
@@ -1492,7 +1790,7 @@ mod tests {
                 send_paths(&server).await.is_empty(),
                 "nothing was enqueued, but the server received a send"
             );
-            let client = restarted(&server, &store.0).await;
+            let client = restarted(&server.uri(), &store.0).await;
             let snapshot = Outbox::new().refresh(&client).await;
             assert_eq!(snapshot.health, Health::Healthy);
             assert!(
@@ -1509,12 +1807,12 @@ mod tests {
             let server = MatrixMockServer::new().await;
             let store = Store::new("durable-enqueue");
             let rid = room_id!("!crash-enqueue:localhost");
-            seed(&server, &store.0, rid).await;
+            seed(&server, &server.uri(), &store.0, rid).await;
             let marker = store.0.join("marker");
             let mut child = spawn(
                 "queued_text",
                 "outbox_crash_after_a_durable_enqueue_keeps_the_same_job",
-                &server,
+                &server.uri(),
                 &store.0,
                 rid,
                 &marker,
@@ -1525,7 +1823,7 @@ mod tests {
                 send_paths(&server).await.is_empty(),
                 "a request queued with the queue disabled reached the server"
             );
-            let client = restarted(&server, &store.0).await;
+            let client = restarted(&server.uri(), &store.0).await;
             let snapshot = Outbox::new().refresh(&client).await;
             assert_eq!(snapshot.health, Health::Healthy);
             assert_eq!(snapshot.rows.len(), 1, "the durable job disappeared");
@@ -1543,7 +1841,7 @@ mod tests {
             let server = MatrixMockServer::new().await;
             let store = Store::new("in-flight");
             let rid = room_id!("!crash-inflight:localhost");
-            seed(&server, &store.0, rid).await;
+            seed(&server, &server.uri(), &store.0, rid).await;
             let delay = server
                 .mock_room_send()
                 .ok_with_delay(event_id!("$inflight"), StdDuration::from_secs(30))
@@ -1553,7 +1851,7 @@ mod tests {
             let mut child = spawn(
                 "in_flight_text",
                 "outbox_crash_while_the_send_is_in_flight_keeps_it_queued",
-                &server,
+                &server.uri(),
                 &store.0,
                 rid,
                 &marker,
@@ -1567,7 +1865,7 @@ mod tests {
             child.kill();
             drop(delay);
 
-            let client = restarted(&server, &store.0).await;
+            let client = restarted(&server.uri(), &store.0).await;
             let snapshot = Outbox::new().refresh(&client).await;
             assert_eq!(snapshot.health, Health::Healthy);
             assert_eq!(snapshot.rows.len(), 1, "the in-flight job disappeared");
@@ -1584,46 +1882,12 @@ mod tests {
             );
         }
 
-        #[tokio::test(flavor = "multi_thread")]
-        async fn outbox_crash_after_acceptance_reconciles_the_same_transaction() {
-            if let Some(mode) = child_mode() {
-                return run_child(&mode).await;
-            }
-            let server = MatrixMockServer::new().await;
-            let store = Store::new("accepted-lost-response");
-            let rid = room_id!("!crash-accepted:localhost");
-            seed(&server, &store.0, rid).await;
-            let delay = server
-                .mock_room_send()
-                .ok_with_delay(event_id!("$accepted"), StdDuration::from_secs(30))
-                .mount_as_scoped()
-                .await;
-            let marker = store.0.join("marker");
-            let mut child = spawn(
-                "accepted_text",
-                "outbox_crash_after_acceptance_reconciles_the_same_transaction",
-                &server,
-                &store.0,
-                rid,
-                &marker,
-            );
-            let txn = await_marker(&marker, &store.0).await;
-            await_send_request(&server).await;
-            child.kill();
-            drop(delay);
-            server
-                .mock_room_send()
-                .ok(event_id!("$accepted"))
-                .mount()
-                .await;
-
-            let client = restarted(&server, &store.0).await;
-            let outbox = Outbox::new();
-            let before = outbox.refresh(&client).await;
-            assert_eq!(before.rows.len(), 1, "the unacknowledged job disappeared");
-            assert_eq!(before.rows[0].transaction_id.as_str(), txn);
-            assert_eq!(before.rows[0].state, State::Queued);
-
+        async fn resume_and_await_sent(
+            client: &Client,
+            outbox: &Outbox,
+            rid: &RoomId,
+            txn: &str,
+        ) -> String {
             let mut updates = client.send_queue().subscribe();
             client.send_queue().set_enabled(true).await;
             client
@@ -1631,39 +1895,133 @@ mod tests {
                 .respawn_tasks_for_rooms_with_unsent_requests()
                 .await;
             let deadline = tokio::time::Instant::now() + StdDuration::from_secs(20);
-            let sent = loop {
-                match tokio::time::timeout_at(deadline, updates.recv()).await {
-                    Ok(Ok(update)) => {
-                        if let RoomSendQueueUpdate::SentEvent { transaction_id, .. } =
-                            &update.update
-                        {
-                            if transaction_id.as_str() == txn.as_str() {
-                                break update;
-                            }
-                        }
-                    }
-                    Ok(Err(_)) => {}
-                    Err(_) => panic!("the restarted send was never accepted"),
+            let event = loop {
+                let update = tokio::time::timeout_at(deadline, updates.recv())
+                    .await.expect("the restarted send was never accepted")
+                    .expect("the restarted send lost its queue updates");
+                outbox.apply(&update);
+                if let RoomSendQueueUpdate::SentEvent { transaction_id, event_id } = &update.update {
+                    assert_eq!(update.room_id.as_str(), rid.as_str());
+                    assert_eq!(transaction_id.as_str(), txn, "recovery sent another transaction");
+                    break event_id.to_string();
                 }
+                assert!(outbox.snapshot().rows.iter().all(|row| row.state != State::Sent),
+                    "preparation was reported as sent before a room send acknowledgement");
             };
-            outbox.apply(&sent);
-            let snapshot = outbox.snapshot();
+            let snapshot = outbox.refresh(client).await;
+            assert_eq!(snapshot.health, Health::Healthy);
             assert_eq!(snapshot.rows.len(), 1);
+            assert_eq!(snapshot.rows[0].room_id.as_str(), rid.as_str());
             assert_eq!(snapshot.rows[0].transaction_id.as_str(), txn);
-            assert_eq!(
-                snapshot.rows[0].state,
-                State::Sent,
-                "the missed final response did not reconcile to sent"
+            assert_eq!(snapshot.rows[0].state, State::Sent,
+                "the restarted send did not reconcile to sent");
+            assert!(client.state_store().load_rooms_with_unsent_requests().await
+                .expect("read the recovered queue").is_empty(),
+                "recovery left another unsent request in the store");
+            event
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_while_attachment_upload_is_in_flight_preserves_payload() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let gate = ResponseGate::start(&server, HoldResponse::Upload).await;
+            let store = Store::new("upload-in-flight");
+            let rid = room_id!("!crash-upload:localhost");
+            seed(&server, &gate.uri, &store.0, rid).await;
+            server.mock_authenticated_media_config().ok_default().mount().await;
+            server.mock_upload().ok(mxc_uri!("mxc://localhost/crash-upload")).mount().await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "attachment_upload",
+                "outbox_crash_while_attachment_upload_is_in_flight_preserves_payload",
+                &gate.uri,
+                &store.0,
+                rid,
+                &marker,
             );
-            let paths = send_paths(&server).await;
-            assert!(
-                paths.len() >= 2,
-                "the lost response was not retried: {paths:?}"
+            let txn = await_marker(&marker, &store.0).await;
+            gate.await_held().await;
+            assert_eq!(upload_bodies(&server).await, vec![ATTACHMENT_BYTES.to_vec()],
+                "the parent mock did not receive the attachment before the kill");
+            assert!(gate.state.lock().unwrap().ledger.paths.is_empty(),
+                "the room send was attempted before upload acknowledgement");
+            child.kill();
+
+            let client = restarted(&gate.uri, &store.0).await;
+            let outbox = Outbox::new();
+            let snapshot = outbox.refresh(&client).await;
+            assert_eq!(snapshot.health, Health::Healthy);
+            assert_eq!(snapshot.rows.len(), 1, "the uploading attachment disappeared");
+            let row = &snapshot.rows[0];
+            assert_eq!(row.room_id.as_str(), rid.as_str());
+            assert_eq!(row.transaction_id.as_str(), txn);
+            assert_eq!(row.kind, "attachment");
+            assert_eq!(row.state, State::Queued, "an unacknowledged upload was reported as sent");
+            assert_attachment_preserved(&client, rid, &txn).await;
+            assert_eq!(upload_bodies(&server).await, vec![ATTACHMENT_BYTES.to_vec()],
+                "reading the restarted queue started another upload");
+            assert!(gate.state.lock().unwrap().ledger.paths.is_empty(),
+                "reading the restarted queue sent the attachment");
+
+            gate.resume();
+            let event = resume_and_await_sent(&client, &outbox, rid, &txn).await;
+            assert!(!gate.task.is_finished(), "the mock response gate failed");
+            gate.state.lock().unwrap().ledger.verify(rid, &txn, &event, 1)
+                .expect("attachment recovery must send exactly one logical room event");
+            assert_eq!(upload_bodies(&server).await, vec![ATTACHMENT_BYTES.to_vec(); 2],
+                "the restarted upload did not send the preserved bytes exactly once");
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_after_acceptance_reconciles_the_same_transaction() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let gate = ResponseGate::start(&server, HoldResponse::RoomSend).await;
+            let store = Store::new("accepted-lost-response");
+            let rid = room_id!("!crash-accepted:localhost");
+            seed(&server, &gate.uri, &store.0, rid).await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "accepted_text",
+                "outbox_crash_after_acceptance_reconciles_the_same_transaction",
+                &gate.uri,
+                &store.0,
+                rid,
+                &marker,
             );
-            assert!(
-                paths.iter().all(|path| send_path_has_transaction(path, &txn)),
-                "the retry was sent as a new transaction: {paths:?}"
-            );
+            let txn = await_marker(&marker, &store.0).await;
+            gate.await_held().await;
+            let accepted = {
+                let state = gate.state.lock().unwrap();
+                let event = state.ledger.event_for(rid, &txn).expect("the server accepted no event");
+                state.ledger.verify(rid, &txn, event, 1)
+                    .expect("the server must accept the original transaction before the kill");
+                event.to_owned()
+            };
+            child.kill();
+
+            let client = restarted(&gate.uri, &store.0).await;
+            let outbox = Outbox::new();
+            let before = outbox.refresh(&client).await;
+            assert_eq!(before.health, Health::Healthy);
+            assert_eq!(before.rows.len(), 1, "the unacknowledged job disappeared");
+            assert_eq!(before.rows[0].room_id.as_str(), rid.as_str());
+            assert_eq!(before.rows[0].transaction_id.as_str(), txn);
+            assert_eq!(before.rows[0].state, State::Queued);
+            gate.state.lock().unwrap().ledger.verify(rid, &txn, &accepted, 1)
+                .expect("reading the restarted queue must not retry the accepted transaction");
+
+            gate.resume();
+            let event = resume_and_await_sent(&client, &outbox, rid, &txn).await;
+            assert_eq!(event, accepted, "the retry returned a different event id");
+            assert!(!gate.task.is_finished(), "the mock response gate failed");
+            gate.state.lock().unwrap().ledger.verify(rid, &txn, &accepted, 2)
+                .expect("the two PUTs must identify exactly one accepted logical event");
         }
 
         #[tokio::test(flavor = "multi_thread")]
@@ -1674,12 +2032,12 @@ mod tests {
             let server = MatrixMockServer::new().await;
             let store = Store::new("cancelled");
             let rid = room_id!("!crash-cancelled:localhost");
-            seed(&server, &store.0, rid).await;
+            seed(&server, &server.uri(), &store.0, rid).await;
             let marker = store.0.join("marker");
             let mut child = spawn(
                 "cancelled",
                 "outbox_crash_after_a_cancellation_leaves_nothing_to_send",
-                &server,
+                &server.uri(),
                 &store.0,
                 rid,
                 &marker,
@@ -1691,7 +2049,7 @@ mod tests {
                 send_paths(&server).await.is_empty(),
                 "a cancelled request reached the server"
             );
-            let client = restarted(&server, &store.0).await;
+            let client = restarted(&server.uri(), &store.0).await;
             let snapshot = Outbox::new().refresh(&client).await;
             assert_eq!(snapshot.health, Health::Healthy);
             assert!(
@@ -1741,12 +2099,12 @@ mod tests {
             let server = MatrixMockServer::new().await;
             let store = Store::new("attachment-locked-key");
             let rid = room_id!("!crash-attachment:localhost");
-            seed(&server, &store.0, rid).await;
+            seed(&server, &server.uri(), &store.0, rid).await;
             let marker = store.0.join("marker");
             let mut child = spawn(
                 "attachment_queued",
                 "outbox_crash_keeps_a_queued_attachment_while_the_key_is_locked",
-                &server,
+                &server.uri(),
                 &store.0,
                 rid,
                 &marker,
@@ -1758,7 +2116,7 @@ mod tests {
                 "a queued attachment reached the server before its upload"
             );
 
-            let client = restarted(&server, &store.0).await;
+            let client = restarted(&server.uri(), &store.0).await;
             let room = client.get_room(rid).expect("the room is loaded");
             let snapshot = Outbox::new().refresh(&client).await;
             assert_eq!(snapshot.rows.len(), 1, "the durable attachment disappeared");
@@ -1853,7 +2211,7 @@ mod tests {
             drop(locked);
             tokio::time::sleep(StdDuration::from_millis(100)).await;
 
-            let unlocked = restarted(&server, &store.0).await;
+            let unlocked = restarted(&server.uri(), &store.0).await;
             let preserved = Outbox::new().refresh(&unlocked).await;
             assert_eq!(preserved.rows.len(), 1, "the blocked attachment disappeared");
             assert_eq!(preserved.rows[0].transaction_id.as_str(), txn);
