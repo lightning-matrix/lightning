@@ -6005,11 +6005,6 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
         m_operations.settle(opId, eventGeneration, wired->family, outcome);
     if (settled.verdict == matrix::operations::Settlement::Won)
         return true;
-    // rtc_send_result can answer an operation outside this ledger; that
-    // typed delivery is still kept.
-    if (type == QLatin1String("rtc_send_result")
-        && settled.verdict == matrix::operations::Settlement::Unknown)
-        return true;
     qCInfo(lcRust) << "rejected operation terminal"
                    << "type=" << type
                    << "verdict=" << static_cast<int>(settled.verdict);

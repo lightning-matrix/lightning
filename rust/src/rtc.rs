@@ -1555,7 +1555,7 @@ pub(crate) fn send_notification(
         call_intent: Some(intent.to_owned()),
     };
 
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     if !bridge.spawn_correlated_action(
@@ -1581,7 +1581,7 @@ pub(crate) fn send_notification(
                 ),
                 Err(_) => (false, "network".to_owned(), String::new()),
             };
-            enqueue(&events, json!({
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "rtc_send_result",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -2558,7 +2558,7 @@ pub(crate) fn read_raised_hands(
 
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let now_ms = now_ms();
@@ -2626,7 +2626,7 @@ pub(crate) fn read_raised_hands(
                     break;
                 }
             }
-            enqueue(&events, json!({
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "rtc_hands",
                 "op_id": op_id,
                 "lifecycle": lifecycle,

@@ -1065,7 +1065,7 @@ private Q_SLOTS:
         QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
     }
 
-    void rtcNotifyTypedResultStaysUncorrelatedButDelivered()
+    void unadmittedRtcNotifyResultIsDropped()
     {
         SettingsManager settings;
         settings.setSecretStore(nullptr);
@@ -1073,9 +1073,8 @@ private Q_SLOTS:
         QSignalSpy sendFinished(&client, &MatrixClient::rtcSendFinished);
         deliver(client, rtcSendResultEvent(93, true, QString(),
                                            QStringLiteral("$event")));
-        QCOMPARE(sendFinished.count(), 1);
-        QCOMPARE(sendFinished.at(0).at(0).toULongLong(), 93ull);
-        QCOMPARE(sendFinished.at(0).at(1).toBool(), true);
+        QCOMPARE(sendFinished.count(), 0);
+        QCOMPARE(client.operationDiagnosticsForTest().unknown, 1ull);
     }
 
     void rtcHandTerminalsSettleOnceAndKeepTheirKind()
@@ -1242,6 +1241,20 @@ private Q_SLOTS:
                                            QStringLiteral("$event")));
         QCOMPARE(sendFinished.count(), 1);
         QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
+
+        const matrix::operations::OperationLedger bounds;
+        for (quint64 op = 1000; op < 1000 + bounds.capacity(); ++op) {
+            QCOMPARE(client.admitOperationForTest(
+                         op, matrix::operations::Family::Calls,
+                         QStringLiteral("rtc_read_hands")),
+                     op);
+            deliver(client, rtcHandsEvent(op, QStringLiteral("!room:example.org")));
+        }
+        const auto unknown = client.operationDiagnosticsForTest().unknown;
+        deliver(client, rtcSendResultEvent(99, true, QString(),
+                                           QStringLiteral("$event")));
+        QCOMPARE(client.operationDiagnosticsForTest().unknown, unknown + 1);
+        QCOMPARE(sendFinished.count(), 1);
     }
 
     void rtcNotifyAndReadHandsGenericFailureUsesTheirFamilySignals()
