@@ -26,6 +26,7 @@
 #include "app/SettingsManager.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/MessageHtml.h"
+#include "models/TimelineModel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1659,6 +1660,228 @@ private Q_SLOTS:
                      "facepile (starts at %2) — the avatars paint over its "
                      "buttons and the buttons cannot be pressed")
                      .arg(barRight).arg(pileLeft)));
+    }
+
+    void inlineThreadTagSharesTheTrailingRail_data()
+    {
+        QTest::addColumn<int>("layout");
+        QTest::addColumn<bool>("own");
+        QTest::addColumn<bool>("rtl");
+        QTest::addColumn<bool>("tall");
+        struct Shape { const char *name; int layout; bool own; };
+        const Shape shapes[] = {
+            {"modern", 0, false}, {"bubble-other", 1, false},
+            {"bubble-own", 1, true}, {"compact", 2, false},
+            {"small-avatar", 3, false},
+        };
+        for (const auto &shape : shapes) {
+            for (const bool rtl : {false, true}) {
+                for (const bool tall : {false, true}) {
+                    const QByteArray name = QByteArray(shape.name)
+                        + (rtl ? "-rtl" : "-ltr") + (tall ? "-tall" : "-short");
+                    QTest::newRow(name.constData()) << shape.layout << shape.own << rtl << tall;
+                }
+            }
+        }
+    }
+
+    void inlineThreadTagSharesTheTrailingRail()
+    {
+        QFETCH(int, layout);
+        QFETCH(bool, own);
+        QFETCH(bool, rtl);
+        QFETCH(bool, tall);
+        AppController app(AppController::MockBackend);
+        app.settings()->setMessageLayout(layout);
+        app.settings()->setTimelineReadReceipts(SettingsManager::kTimelineShow);
+        app.settings()->setTimelineMessageActions(SettingsManager::kTimelineShow);
+        app.timeline()->setThreadRepliesInline(false);
+        app.timeline()->setHideThreadReplies(false);
+
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("isOwn"), own);
+        f.insert(QStringLiteral("showSenderIdentity"), tall);
+        f.insert(QStringLiteral("readReceipts"), receipts(4));
+        f.insert(QStringLiteral("readReceiptsTotal"), 4);
+        f.insert(QStringLiteral("isThreadRoot"), tall);
+        f.insert(QStringLiteral("threadRootId"), tall ? QString{} : QStringLiteral("$rail-root"));
+        f.insert(QStringLiteral("threadReplyCount"), tall ? 4 : 0);
+        if (tall) {
+            f.insert(QStringLiteral("body"), QStringLiteral("A line\n").repeated(6));
+            f.insert(QStringLiteral("formattedBody"),
+                     QStringLiteral("<p>A line<br>A line<br>A line<br>A line<br>A line<br>A line</p>"));
+        }
+
+        Delegate d;
+        QVERIFY(build(app, f, d, kRowWidth, true, rtl));
+        QCOMPARE(d.root->property("rtl").toBool(), rtl);
+        QCOMPARE(d.root->property("timelineLayout").toInt(), layout);
+        QCOMPARE(d.root->property("bubbleMode").toBool(), layout == 1);
+        QVERIFY(!findVisual(d.root, QStringLiteral("threadTag")));
+        QTest::qWait(50);
+        const qreal heightWithoutTag = d.root->implicitHeight();
+        QVERIFY(heightWithoutTag > 0);
+
+        app.timeline()->setThreadRepliesInline(true);
+        QTRY_VERIFY(d.root->property("threadInline").toBool());
+        QTRY_VERIFY(findVisual(d.root, QStringLiteral("threadTag")));
+        auto *tag = findVisual(d.root, QStringLiteral("threadTag"));
+        auto *body = findVisual(d.root, QStringLiteral("messageBody"));
+        auto *bubble = findVisual(d.root, QStringLiteral("messageContentColumn"));
+        auto *pile = findVisual(d.root, QStringLiteral("readReceiptRow"));
+        auto *bar = forceActionBar(d.root);
+        QVERIFY(tag && body && bubble && pile && bar);
+        QTRY_VERIFY(tag->isVisible() && tag->width() > 0 && tag->height() > 0
+                    && body->width() > 0 && pile->width() > 0 && bar->width() > 0);
+        QVERIFY(pile->isVisible() && bar->isVisible());
+        QTest::qWait(50);
+
+        const auto rectOf = [&d](QQuickItem *item) {
+            return item->mapRectToItem(d.root, QRectF(0, 0, item->width(), item->height()));
+        };
+        const QRectF tagRect = rectOf(tag);
+        const QRectF rowRect(0, 0, d.root->width(), d.root->height());
+        QVERIFY2(rowRect.adjusted(-0.5, -0.5, 0.5, 0.5).contains(tagRect),
+                 "the tag extends outside its delegate");
+        QVERIFY2(rtl ? tagRect.left() <= 12 : rowRect.right() - tagRect.right() <= 12,
+                 "the tag is not at the trailing edge");
+        auto *firstLine = findVisual(d.root, QStringLiteral("senderIdentityHeader"));
+        if (!firstLine || !firstLine->isVisible())
+            firstLine = body;
+        QVERIFY2(qAbs(tagRect.top() - rectOf(firstLine).top()) <= 2.0,
+                 "the tag does not align with the first line");
+        for (QQuickItem *other : {bubble, body, bar, pile}) {
+            const QRectF otherRect = rectOf(other);
+            QVERIFY2(rtl ? otherRect.left() >= tagRect.right() - 0.5
+                         : otherRect.right() <= tagRect.left() + 0.5,
+                     qPrintable(QStringLiteral("%1 crosses the tag rail")
+                                    .arg(other->objectName())));
+            QVERIFY2(!tagRect.intersects(otherRect),
+                     qPrintable(QStringLiteral("%1 overlaps the tag").arg(other->objectName())));
+        }
+        QVERIFY2(!rectOf(bar).intersects(rectOf(pile)),
+                 "the action bar overlaps the receipt pile");
+        QVERIFY2(tall ? body->height() > 60 : body->height() < 30,
+                 "the fixture did not produce the requested body height");
+        QTRY_VERIFY2(qAbs(d.root->implicitHeight() - heightWithoutTag) <= 0.5,
+                     "the tag adds height to the row");
+
+        auto *icon = findVisual(tag, QStringLiteral("threadTagIcon"));
+        auto *label = findVisual(tag, QStringLiteral("threadTagLabel"));
+        QVERIFY(icon && icon->isVisible() && label && label->isVisible());
+        if (tall)
+            QVERIFY(label->property("text").toString().contains(QLatin1Char('4')));
+        const QRectF tagBounds = tagRect.adjusted(-0.5, -0.5, 0.5, 0.5);
+        QVERIFY(tagBounds.contains(rectOf(icon)) && tagBounds.contains(rectOf(label)));
+
+        app.timeline()->setThreadRepliesInline(false);
+        QTRY_VERIFY(!findVisual(d.root, QStringLiteral("threadTag")));
+        QTRY_VERIFY(qAbs(d.root->implicitHeight() - heightWithoutTag) <= 0.5);
+    }
+
+    void inlineThreadTagKeepsIdentityAndContrastOnEveryPreset()
+    {
+        AppController app(AppController::MockBackend);
+        app.settings()->setMessageLayout(0);
+        app.timeline()->setThreadRepliesInline(true);
+        app.timeline()->setHideThreadReplies(false);
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("threadRootId"), QStringLiteral("$thread-0"));
+        Delegate d;
+        QVERIFY(build(app, f, d));
+        auto *tag = findVisual(d.root, QStringLiteral("threadTag"));
+        QVERIFY(tag && tag->isVisible());
+        auto *fillItem = tag->property("background").value<QQuickItem *>();
+        QVERIFY(fillItem);
+        QVERIFY2(fillItem->property("color").value<QColor>().alpha() == 255,
+                 "the thread marker must have a solid identity fill");
+        auto *icon = findVisual(tag, QStringLiteral("threadTagIcon"));
+        auto *label = findVisual(tag, QStringLiteral("threadTagLabel"));
+        QVERIFY(icon && label && label->isVisible());
+
+        int checked = 0;
+        for (int mode = 1; mode <= 11; ++mode) {
+            QQmlExpression set(qmlContext(d.root), d.root,
+                               QStringLiteral("AppTheme.mode = %1").arg(mode));
+            set.evaluate();
+            QVERIFY2(!set.hasError(), qPrintable(set.error().toString()));
+            QSet<int> identitySlots;
+            for (int i = 0; i < 9; ++i) {
+                f.insert(QStringLiteral("threadRootId"), QStringLiteral("$thread-%1").arg(i));
+                d.engine->rootContext()->setContextProperty("model", f);
+                QCoreApplication::processEvents();
+                QQmlExpression index(qmlContext(d.root), d.root,
+                                     QStringLiteral("AppTheme.identityIndex(rowThreadId)"));
+                identitySlots.insert(index.evaluate().toInt());
+                QVERIFY(!index.hasError());
+                QQmlExpression expected(qmlContext(d.root), d.root,
+                                        QStringLiteral("AppTheme.userColor(rowThreadId)"));
+                const QColor identity = expected.evaluate().value<QColor>();
+                QVERIFY(!expected.hasError());
+                const QColor fill = fillItem->property("color").value<QColor>();
+                QVERIFY(fill.isValid() && fill.alpha() == 255);
+                QCOMPARE(fill, identity);
+                for (const QString &ground : {QStringLiteral("background"), QStringLiteral("surface"),
+                                              QStringLiteral("cardElevated"), QStringLiteral("incomingBubble")}) {
+                    QQmlExpression value(qmlContext(d.root), d.root,
+                                         QStringLiteral("AppTheme.") + ground);
+                    const QColor bg = value.evaluate().value<QColor>();
+                    QVERIFY(!value.hasError() && bg.isValid());
+                    QVERIFY2(contrastRatio(fill, bg) >= 3.0,
+                             qPrintable(QStringLiteral("theme %1: marker on %2").arg(mode).arg(ground)));
+                }
+                for (QQuickItem *part : {icon, label}) {
+                    const QColor ink = part->property("color").value<QColor>();
+                    QVERIFY(ink.isValid() && ink.alpha() == 255);
+                    QVERIFY2(contrastRatio(ink, fill) >= 4.5,
+                             qPrintable(QStringLiteral("theme %1: slot %2, %3 on tag")
+                                            .arg(mode).arg(i).arg(part->objectName())));
+                }
+                ++checked;
+            }
+            QCOMPARE(identitySlots.size(), 9);
+        }
+        QCOMPARE(checked, 11 * 9);
+    }
+
+    void inlineThreadTagFallsBackToItsIconWhenSpaceIsLimited()
+    {
+        AppController app(AppController::MockBackend);
+        app.settings()->setMessageLayout(0);
+        app.timeline()->setThreadRepliesInline(true);
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("showSenderIdentity"), false);
+        f.insert(QStringLiteral("isThreadRoot"), true);
+        f.insert(QStringLiteral("threadReplyCount"), 1234);
+        f.insert(QStringLiteral("readReceipts"), receipts(4));
+        f.insert(QStringLiteral("readReceiptsTotal"), 4);
+        Delegate d;
+        QVERIFY(build(app, f, d));
+        auto *tag = findVisual(d.root, QStringLiteral("threadTag"));
+        QVERIFY(tag);
+        auto *label = findVisual(tag, QStringLiteral("threadTagLabel"));
+        auto *icon = findVisual(tag, QStringLiteral("threadTagIcon"));
+        QVERIFY(label && icon && label->isVisible());
+        const qreal fullWidth = tag->width();
+        d.root->setWidth(fullWidth * 3);
+        QTRY_VERIFY(!label->isVisible() && icon->isVisible());
+        QVERIFY(tag->width() < fullWidth);
+        QVERIFY(tag->width() > 0 && icon->width() > 0);
+        const auto rectOf = [&d](QQuickItem *item) {
+            return item->mapRectToItem(d.root, QRectF(0, 0, item->width(), item->height()));
+        };
+        auto *bar = forceActionBar(d.root);
+        auto *pile = findVisual(d.root, QStringLiteral("readReceiptRow"));
+        auto *body = findVisual(d.root, QStringLiteral("messageBody"));
+        QVERIFY(bar && pile && body);
+        QTRY_VERIFY(bar->width() > 0 && pile->width() > 0 && body->width() > 0);
+        const QRectF tagRect = rectOf(tag);
+        QVERIFY(tagRect.adjusted(-0.5, -0.5, 0.5, 0.5).contains(rectOf(icon)));
+        for (QQuickItem *other : {bar, pile, body})
+            QVERIFY(!tagRect.intersects(rectOf(other)));
+        d.root->setWidth(kRowWidth);
+        QTRY_VERIFY(label->isVisible());
+        QTRY_COMPARE(tag->width(), fullWidth);
     }
 
     void theSentCheckClearsTheActionBarOnAShortRow()
