@@ -7920,9 +7920,18 @@ async fn enqueue_unread_gap_events(
     notify: &syncnotify::SyncNotify,
     lifecycle: u64,
     current: &(dyn Fn() -> bool + Send + Sync),
+    announce_gap: bool,
 ) {
     let room_lock = notify.gap_room_lock(room.room_id());
     let _room_owner = room_lock.lock().await;
+    if !current() {
+        return;
+    }
+    if announce_gap {
+        enqueue(events, json!({
+            "type": "room_gap", "room_id": room.room_id().as_str(),
+        }));
+    }
     let verdicts = push_verdict::SyncVerdicts::default();
     for held in unread_gap_events(room, since_ms).await {
         let Some(mut event) = held_event_json(room, &held, true, &verdicts).await else {
@@ -7956,7 +7965,6 @@ async fn enqueue_unread_gap_events(
             let decrypted = decrypted_event_json(room, event_id, true, &verdicts).await;
             if !current() {
                 notify.abandon_gap_utd(room.room_id(), event_id);
-                notify.take_utd(room.room_id(), event_id);
                 return;
             }
             if let Some(mut decrypted) = decrypted {
@@ -8063,7 +8071,7 @@ fn fetch_unread_events(bridge: &RustClient, room_id: OwnedRoomId) -> Result<(), 
     let lifecycle = timelines.lifecycle();
     bridge.spawn_room_action(async move {
         let current = move || timelines.lifecycle_current(lifecycle);
-        enqueue_unread_gap_events(&room, 0, &events, &notify, lifecycle, &current).await;
+        enqueue_unread_gap_events(&room, 0, &events, &notify, lifecycle, &current, false).await;
     });
     Ok(())
 }
@@ -8168,10 +8176,6 @@ async fn drain_queued_gaps(
     current: Arc<dyn Fn() -> bool + Send + Sync>,
 ) {
     while let Some(gap) = queued.recv().await {
-        if !current() {
-            continue;
-        }
-        enqueue(&events, json!({ "type": "room_gap", "room_id": gap.room.room_id().to_string() }));
         enqueue_unread_gap_events(
             &gap.room,
             gap.since_ms,
@@ -8179,6 +8183,7 @@ async fn drain_queued_gaps(
             &notify,
             lifecycle,
             current.as_ref(),
+            true,
         )
         .await;
     }
@@ -23399,7 +23404,11 @@ mod utd_recovery_tests {
             .expect("queue gap");
         drop(sender);
 
-        let current: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(|| false);
+        let room_lock = bridge.sync_notify.gap_room_lock(gap_room());
+        let current: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || {
+            assert!(room_lock.try_lock().is_err(), "lifecycle checked outside the fetch owner");
+            false
+        });
         let worker = tokio::spawn(super::drain_queued_gaps(
             queued,
             Arc::clone(&bridge.events),
@@ -23407,9 +23416,10 @@ mod utd_recovery_tests {
             1,
             current,
         ));
-        let _ = tokio::time::timeout(Duration::from_secs(2), worker)
+        tokio::time::timeout(Duration::from_secs(2), worker)
             .await
-            .expect("the stale gap worker did not stop");
+            .expect("the stale gap worker did not stop")
+            .expect("the stale gap worker panicked");
 
         assert!(
             emitted(&bridge.events, "room_gap").is_empty(),
