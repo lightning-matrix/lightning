@@ -143,7 +143,8 @@ AppDialog {
             id: warningList
             objectName: "identityReviewList"
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(360, contentHeight)
+            Layout.preferredHeight: visible
+                ? Math.min(360, Math.max(120, root.entries.length * 120)) : 0
             visible: root.entries.length > 0
             clip: true
             spacing: AppTheme.spacing8
