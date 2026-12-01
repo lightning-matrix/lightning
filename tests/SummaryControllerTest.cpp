@@ -49,6 +49,67 @@ public:
         Q_UNUSED(roomId);
     }
 
+    void sendTextMessage(const QString &roomId, const QString &body) override
+    {
+        ++roomSends;
+        MockMatrixClient::sendTextMessage(roomId, body);
+    }
+    void sendReply(const QString &roomId, const QString &replyToEventId,
+                   const QString &body) override
+    {
+        ++roomSends;
+        MockMatrixClient::sendReply(roomId, replyToEventId, body);
+    }
+    void sendThreadReply(const QString &roomId, const QString &threadRootEventId,
+                         const QString &body) override
+    {
+        ++threadSends;
+        MockMatrixClient::sendThreadReply(roomId, threadRootEventId, body);
+    }
+    void sendThreadReplyTo(const QString &roomId, const QString &threadRootEventId,
+                           const QString &inReplyToEventId,
+                           const QString &body) override
+    {
+        // The mock forwards an empty reply target to sendThreadReply().
+        if (!inReplyToEventId.isEmpty())
+            ++threadSends;
+        MockMatrixClient::sendThreadReplyTo(roomId, threadRootEventId,
+                                            inReplyToEventId, body);
+    }
+    quint64 sendRoomTextAcked(const QString &roomId, const QString &body) override
+    {
+        ++roomSends;
+        return MockMatrixClient::sendRoomTextAcked(roomId, body);
+    }
+    quint64 sendThreadTextAcked(const QString &roomId, const QString &threadRootId,
+                                const QString &body) override
+    {
+        ++threadSends;
+        return MockMatrixClient::sendThreadTextAcked(roomId, threadRootId, body);
+    }
+    quint64 sendRoomContent(const QString &roomId, const QString &contentJson,
+                            const QString &transactionId) override
+    {
+        ++roomSends;
+        return MockMatrixClient::sendRoomContent(roomId, contentJson, transactionId);
+    }
+    quint64 sendRoomMessage(const QString &roomId, const QString &body,
+                            const QVariantMap &bodySpec,
+                            const QStringList &mentionUserIds,
+                            const QString &replyToEventId,
+                            const QString &threadRootEventId,
+                            const QString &transactionId) override
+    {
+        if (threadRootEventId.isEmpty())
+            ++roomSends;
+        else
+            ++threadSends;
+        return MockMatrixClient::sendRoomMessage(roomId, body, bodySpec,
+            mentionUserIds, replyToEventId, threadRootEventId, transactionId);
+    }
+
+    int roomSends = 0;
+    int threadSends = 0;
     int receipts = 0;
     int roomReads = 0;
 };
@@ -486,20 +547,67 @@ void SummaryControllerTest::dismissDropsLateResult()
 void SummaryControllerTest::noReadOrSendSideEffects()
 {
     Fixture f;
-    const int sends = f.client.property("roomTextSends").toInt();
+    MatrixClient &client = f.client;
+    const QString controlRoom = QStringLiteral("!control:test");
+    const QString root = QStringLiteral("$control-root");
+    const QString body = QStringLiteral("Synthetic send");
+    f.client.resetTimelineForTest(controlRoom, {makeEvent(root, body, 1)}, 0);
+
+    QCOMPARE(f.client.roomSends, 0);
+    QCOMPARE(f.client.threadSends, 0);
+    client.sendTextMessage(controlRoom, body, {}, {});
+    QCOMPARE(f.client.roomSends, 1);
+    client.sendReply(controlRoom, root, body, {}, {});
+    QCOMPARE(f.client.roomSends, 2);
+    client.sendThreadReply(controlRoom, root, body);
+    QCOMPARE(f.client.threadSends, 1);
+    client.sendThreadReplyTo(controlRoom, root, root, body, {}, {});
+    QCOMPARE(f.client.threadSends, 2);
+    client.sendThreadReplyTo(controlRoom, root, QString(), body, {}, {});
+    QCOMPARE(f.client.threadSends, 3);
+    QCOMPARE(client.timeline(controlRoom).size(), qsizetype(6));
+    QCOMPARE(client.timeline(controlRoom).last().threadRootId, root);
+
+    client.sendRoomTextAcked(controlRoom, body);
+    QCOMPARE(f.client.roomSends, 3);
+    client.sendThreadTextAcked(controlRoom, root, body);
+    QCOMPARE(f.client.threadSends, 4);
+    client.sendRoomContent(controlRoom,
+                           QStringLiteral(R"({"msgtype":"m.text","body":"Synthetic send"})"),
+                           QStringLiteral("control-txn"));
+    QCOMPARE(f.client.roomSends, 4);
+    client.sendRoomMessage(controlRoom, body, {}, {}, {}, {},
+                           QStringLiteral("control-room-txn"));
+    QCOMPARE(f.client.roomSends, 5);
+    client.sendRoomMessage(controlRoom, body, {}, {}, {}, root,
+                           QStringLiteral("control-thread-txn"));
+    QCOMPARE(f.client.threadSends, 5);
+
+    const int roomSends = f.client.roomSends;
+    const int threadSends = f.client.threadSends;
     const int receipts = f.client.receipts;
     const int roomReads = f.client.roomReads;
     const int threadReads = f.client.markThreadReadCallsForTest();
     const int redactions = f.client.redactionCallsForTest();
 
     f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 1);
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
     f.deliver(QStringLiteral("- First [m1]\n- Second [m2]\n"));
-    f.controller.citationTarget(0, 0);
-    f.controller.copyText();
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    const QVariantMap target = f.controller.citationTarget(0, 0);
+    QVERIFY(target.value(QStringLiteral("valid")).toBool());
+    QCOMPARE(target.value(QStringLiteral("eventId")).toString(), f.eventIds.first());
+    QVERIFY(f.controller.copyText().contains(QStringLiteral("First")));
     f.controller.regenerate();
+    QCOMPARE(f.submits, 2);
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
     f.deliver(QStringLiteral("- Again [m1]\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    QCOMPARE(claimsOf(f.controller), QStringList{QStringLiteral("Again")});
 
-    QCOMPARE(f.client.property("roomTextSends").toInt(), sends);
+    QCOMPARE(f.client.roomSends, roomSends);
+    QCOMPARE(f.client.threadSends, threadSends);
     QCOMPARE(f.client.receipts, receipts);
     QCOMPARE(f.client.roomReads, roomReads);
     QCOMPARE(f.client.markThreadReadCallsForTest(), threadReads);
