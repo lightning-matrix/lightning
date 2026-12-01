@@ -196,7 +196,10 @@ private Q_SLOTS:
         QVERIFY2(golden.open(QIODevice::ReadOnly),
                  "tests/data/flag-off-switch-golden.txt is missing: capture it "
                  "on 34d76bc8 (see the header of this file)");
-        QCOMPARE(recorded, QString::fromUtf8(golden.readAll()));
+        const QString expected = QString::fromUtf8(golden.readAll());
+        QVERIFY2(recorded == expected,
+                 qPrintable(QStringLiteral("Recorded:\n%1\nExpected:\n%2")
+                                .arg(recorded, expected)));
     }
 
 #ifndef FLAG_OFF_GOLDEN_CAPTURE

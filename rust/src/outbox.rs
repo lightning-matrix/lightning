@@ -1660,6 +1660,40 @@ mod tests {
                 .collect()
         }
 
+        fn is_media_upload_path(path: &str) -> bool {
+            path.strip_prefix("/_matrix/media/")
+                .and_then(|path| path.split_once('/'))
+                .is_some_and(|(_, endpoint)| {
+                    endpoint == "upload" || endpoint.starts_with("upload/")
+                })
+        }
+
+        #[test]
+        fn outbox_crash_media_upload_detection_excludes_key_uploads() {
+            for path in [
+                "/_matrix/media/v3/upload",
+                "/_matrix/media/r0/upload",
+                "/_matrix/media/v3/upload/localhost/media-id",
+            ] {
+                assert!(
+                    is_media_upload_path(path),
+                    "missed media upload endpoint: {path}"
+                );
+            }
+            for path in [
+                "/_matrix/client/v3/keys/upload",
+                "/_matrix/client/v3/keys/device_signing/upload",
+                "/_matrix/client/v3/keys/signatures/upload",
+                "/_matrix/media/v3/download/localhost/upload",
+                "/_matrix/client/v1/media/config",
+            ] {
+                assert!(
+                    !is_media_upload_path(path),
+                    "not a media upload endpoint: {path}"
+                );
+            }
+        }
+
         async fn await_send_request(server: &MatrixMockServer) -> Vec<String> {
             let deadline = Instant::now() + StdDuration::from_secs(30);
             loop {
@@ -2171,11 +2205,20 @@ mod tests {
                     Ok(Ok(update)) => {
                         if let RoomSendQueueUpdate::SendError {
                             transaction_id,
+                            error,
                             is_recoverable: false,
-                            ..
                         } = &update.update
                         {
                             if transaction_id.as_str() == txn.as_str() {
+                                assert_eq!(update.room_id.as_str(), rid.as_str());
+                                assert!(
+                                    matches!(
+                                        error.as_ref(),
+                                        matrix_sdk::Error::SendQueueWedgeError(wedge)
+                                            if matches!(wedge.as_ref(), matrix_sdk::QueueWedgeError::MissingMediaContent)
+                                    ),
+                                    "the attachment must be blocked by missing media bytes"
+                                );
                                 break update;
                             }
                         }
@@ -2196,9 +2239,9 @@ mod tests {
             );
             let requests = server.server().received_requests().await.expect("mock requests");
             assert!(
-                requests.iter().all(|request| {
-                    !request.url.path().split('/').any(|segment| segment == "upload")
-                }),
+                requests
+                    .iter()
+                    .all(|request| !is_media_upload_path(request.url.path())),
                 "a payload without its key reached a media upload endpoint"
             );
             assert_eq!(

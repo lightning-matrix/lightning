@@ -42,6 +42,7 @@
 #include "app/ShortcutRegistry.h"
 #include "matrix/MockMatrixClient.h"
 #include "auth/AuthManager.h"
+#include "storage/InMemorySecretStore.h"
 #include "gif/GifSearchController.h"
 #include "gif/GifStarredStore.h"
 #include "models/TimelineModel.h"
@@ -278,7 +279,13 @@ private slots:
             QStringLiteral("settings-shell-qml-test"));
         QSettings().clear();
 
-        m_controller = new AppController(AppController::MockBackend);
+        m_controller = new AppController(
+            AppController::MockBackend, false, [](QObject *parent) {
+                return std::make_unique<InMemorySecretStore>(parent);
+            });
+        QVERIFY(m_controller->settings()->saveSession(
+            QStringLiteral("https://mock.local"), QStringLiteral("@alice:mock.local"),
+            QStringLiteral("ALICEDEVICE"), QStringLiteral("alice-fixture-token")));
         m_engine = new QQmlApplicationEngine;
         connect(m_engine, &QQmlEngine::warnings, this,
                 [this](const QList<QQmlError> &warnings) {
@@ -311,6 +318,8 @@ private slots:
                                     QStringLiteral("mock-password-fixture"));
         QVERIFY(loginSpy.wait(kSignalTimeoutMs));
         QTRY_VERIFY(m_controller->loggedIn());
+        QCOMPARE(m_controller->accounts()->activeUserId(),
+                 QStringLiteral("@alice:mock.local"));
         m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
         QCoreApplication::processEvents();
     }
@@ -518,6 +527,20 @@ private slots:
     {
         auto *mock = m_controller->findChild<MockMatrixClient *>();
         QVERIFY(mock);
+        const auto restoreView = qScopeGuard([&] {
+            mock->deferMediaClear = false;
+            if (auto *loader = m_window->findChild<QQuickItem *>(
+                    QStringLiteral("settingsViewLoader"))) {
+                if (auto *screen = loader->property("item").value<QObject *>()) {
+                    screen->setProperty("storedMediaStatus", QString());
+                    screen->setProperty("storedMediaClearing", false);
+                    screen->setProperty("storedMediaClearOp", 0);
+                }
+            }
+            m_controller->showSettingsSection(QStringLiteral("appearance"));
+            QCoreApplication::processEvents();
+            m_controller->showMain();
+        });
         m_controller->showSettings();
         m_controller->showSettingsSection(QStringLiteral("privacy"));
         QCoreApplication::processEvents();
@@ -591,15 +614,21 @@ private slots:
         const QString originalAccount = m_controller->accounts()->activeUserId();
         QVERIFY(!originalAccount.isEmpty());
         const QString otherAccount = QStringLiteral("@bob:mock.local");
-        m_controller->settings()->saveSession(
+        QVERIFY(m_controller->settings()->saveSession(
             QStringLiteral("https://mock.local"), otherAccount,
-            QStringLiteral("BOBDEVICE"), QStringLiteral("bob-fixture-token"));
+            QStringLiteral("BOBDEVICE"), QStringLiteral("bob-fixture-token")));
+        const auto restoreAccount = qScopeGuard([&] {
+            m_controller->accounts()->setActiveUser(originalAccount);
+            m_controller->settings()->clearSessionForAccount(otherAccount);
+        });
+        m_controller->accounts()->setActiveUser(originalAccount);
+        QCOMPARE(m_controller->accounts()->activeUserId(), originalAccount);
         mock->mediaClearOp = 0;
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         const quint64 stale = mock->mediaClearOp;
         QVERIFY(stale != 0);
         m_controller->accounts()->setActiveUser(otherAccount);
-        QVERIFY(m_controller->accounts()->activeUserId() != originalAccount);
+        QCOMPARE(m_controller->accounts()->activeUserId(), otherAccount);
         Q_EMIT mock->storedMediaCleared(stale, true, 0, 0,
                                         QStringLiteral("nothing_to_clean"));
         QCoreApplication::processEvents();
@@ -618,17 +647,6 @@ private slots:
         QTRY_VERIFY(status->property("text").toString().contains(
                         QStringLiteral("Kept media removed")));
         QTRY_COMPARE(button->property("enabled").toBool(), true);
-        m_controller->settings()->clearSessionForAccount(otherAccount);
-
-        mock->deferMediaClear = false;
-        if (auto *loader = m_window->findChild<QQuickItem *>(
-                QStringLiteral("settingsViewLoader"))) {
-            if (auto *screen = loader->property("item").value<QObject *>())
-                screen->setProperty("storedMediaStatus", QString());
-        }
-        m_controller->showSettingsSection(QStringLiteral("appearance"));
-        QCoreApplication::processEvents();
-        m_controller->showMain();
     }
 
     void settingsTakesOverTheFullContentArea()
