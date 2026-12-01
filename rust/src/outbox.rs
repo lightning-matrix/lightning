@@ -1380,7 +1380,7 @@ mod tests {
     }
 
     fn json_restarted(row: &Row) -> bool {
-        row.json()["progress_restarted"] == json!(true)
+        row.json()["progress_restarted"].as_bool() == Some(true)
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1450,7 +1450,8 @@ mod tests {
                 "note.txt".to_owned(),
                 mxc_uri!("mxc://example.org/uploaded").to_owned(),
             )));
-        let new_content = SerializableEventContent::new(&content.into()).unwrap();
+        let event: matrix_sdk::ruma::events::AnyMessageLikeEventContent = content.into();
+        let new_content = SerializableEventContent::new(&event).unwrap();
         assert!(outbox.apply(&update(
             rid,
             RoomSendQueueUpdate::ReplacedLocalEvent {
