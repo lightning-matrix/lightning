@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QList>
 #include <QMutex>
 #include <QObject>
 #include <QSet>
@@ -133,6 +134,36 @@ private:
     std::shared_ptr<AttachmentArtifactControl> m_control;
     QThread *m_thread = nullptr;
     AttachmentArtifactWorker *m_worker = nullptr;
+};
+
+
+// Owns an artifact until the backend generation that could still read it has
+// retired. The shared store reference keeps the copy alive after a composer is
+// destroyed; retire() removes it on the GUI thread.
+class AttachmentRetirementOwner : public QObject
+{
+    Q_OBJECT
+public:
+    static AttachmentRetirementOwner &instance();
+
+    void hold(quint64 generation,
+              const std::shared_ptr<AttachmentArtifactStore> &store,
+              const QString &id);
+    void retire(quint64 generation);
+
+    int heldCountForTest() const;
+    void clearForTest();
+
+private:
+    explicit AttachmentRetirementOwner(QObject *parent = nullptr);
+
+    struct Held
+    {
+        std::shared_ptr<AttachmentArtifactStore> store;
+        QString id;
+    };
+    mutable QMutex m_mutex;
+    QHash<quint64, QList<Held>> m_held;
 };
 
 // Declared here because the build has no per-translation-unit moc.

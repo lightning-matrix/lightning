@@ -6,6 +6,7 @@
 
 #include "app/GuiStallTracer.h"
 #include "matrix/MockMatrixClient.h"
+#include "media/AttachmentArtifact.h"
 #include "models/AttachmentQueueModel.h"
 #include "media/StagedImageStore.h"
 #include "models/PaginationController.h"
@@ -17,6 +18,7 @@
 #include <QBuffer>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QScopeGuard>
@@ -127,6 +129,42 @@ public:
     }
 };
 
+/// Holds a thread attachment's source open until the test reads it, across UI
+/// detachment and the backend generation's retirement.
+class DeferredArtifactClient final : public MockMatrixClient
+{
+    Q_OBJECT
+public:
+    quint64 generation = 21;
+    quint64 next = 700;
+    quint64 lastOp = 0;
+    int calls = 0;
+    QString path;
+
+    quint64 sessionGeneration() const override { return generation; }
+
+    quint64 sendThreadAttachment(const QString &, const QString &,
+                                 const QString &localPath,
+                                 const QString &, const QString &, const QString &,
+                                 int, int, bool, qint64,
+                                 const QString &) override
+    {
+        ++calls;
+        path = localPath;
+        lastOp = ++next;
+        return lastOp;
+    }
+
+    bool readCaptured(QByteArray *bytes)
+    {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            return false;
+        *bytes = file.readAll();
+        return true;
+    }
+};
+
 class ThreadControllerTest : public QObject
 {
     Q_OBJECT
@@ -178,6 +216,10 @@ private:
     }
 
 private Q_SLOTS:
+    void cleanup()
+    {
+        AttachmentRetirementOwner::instance().clearForTest();
+    }
     void completedUploadInParkedThreadReleasesItsStagedImage()
     {
         MockMatrixClient client;
@@ -1500,6 +1542,63 @@ private Q_SLOTS:
 
         const QVariantMap details = model->messageDetails(replyId);
         QCOMPARE(details.value(QStringLiteral("roomId")).toString(), kGeneral);
+    }
+
+    void aThreadSendKeepsItsArtifactUntilBackendRetirement()
+    {
+        DeferredArtifactClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        const QString rootId = firstThreadRootId(client, kGeneral);
+        controller.openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+
+        QTemporaryFile first(QDir::tempPath()
+                             + QStringLiteral("/lightning-XXXXXX.bin"));
+        QVERIFY(first.open());
+        const QByteArray reviewed = QByteArrayLiteral("thread reviewed\n")
+            + QByteArray(16, 'a');
+        QCOMPARE(first.write(reviewed), qint64(reviewed.size()));
+        first.flush();
+        controller.addAttachment(QUrl::fromLocalFile(first.fileName()));
+        auto *model = controller.attachments();
+        const QString oldArtifact = model->entries().at(0).artifactPath;
+        QVERIFY(!oldArtifact.isEmpty());
+        controller.sendText(QString{});
+        QCOMPARE(client.calls, 1);
+
+        Q_EMIT client.sendsAbandoned();
+        QCOMPARE(model->entries().at(0).state, QStringLiteral("unresolved"));
+        QVERIFY(QFileInfo::exists(oldArtifact));
+        QByteArray read;
+        QVERIFY(client.readCaptured(&read));
+        QCOMPARE(read, reviewed);
+
+        client.generation = 22;
+        QTemporaryFile second(QDir::tempPath()
+                              + QStringLiteral("/lightning-XXXXXX.bin"));
+        QVERIFY(second.open());
+        const QByteArray fresh = QByteArrayLiteral("new thread session\n");
+        QCOMPARE(second.write(fresh), qint64(fresh.size()));
+        second.flush();
+        controller.addAttachment(QUrl::fromLocalFile(second.fileName()));
+        controller.sendText(QString{});
+        QCOMPARE(client.calls, 2);
+        const QString newArtifact = model->entries().at(1).artifactPath;
+        QVERIFY(!newArtifact.isEmpty());
+        QVERIFY(newArtifact != oldArtifact);
+
+        Q_EMIT client.backendRetired(21);
+        QVERIFY2(!QFileInfo::exists(oldArtifact),
+                 "thread retirement kept the old artifact");
+        QVERIFY2(QFileInfo::exists(newArtifact),
+                 "thread retirement released a newer session's artifact");
+        Q_EMIT client.attachmentQueueFinished(
+            client.lastOp, kGeneral, true, {}, true,
+            QStringLiteral("txn-thread"));
+        QVERIFY(!QFileInfo::exists(newArtifact));
     }
 
     void aThreadSpoilerTakesTheSpoilerPathWithItsRoot()

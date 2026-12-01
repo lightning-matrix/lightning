@@ -561,6 +561,58 @@ void AttachmentArtifactStore::onCopyFinished(
     Q_EMIT ready(id, revision, byteLength, sha256);
 }
 
+AttachmentRetirementOwner &AttachmentRetirementOwner::instance()
+{
+    static AttachmentRetirementOwner *owner = new AttachmentRetirementOwner;
+    return *owner;
+}
+
+AttachmentRetirementOwner::AttachmentRetirementOwner(QObject *parent)
+    : QObject(parent)
+{
+}
+
+void AttachmentRetirementOwner::hold(
+    quint64 generation,
+    const std::shared_ptr<AttachmentArtifactStore> &store,
+    const QString &id)
+{
+    if (!store || id.isEmpty())
+        return;
+    QMutexLocker locker(&m_mutex);
+    m_held[generation].append(Held{store, id});
+}
+
+void AttachmentRetirementOwner::retire(quint64 generation)
+{
+    QList<Held> retiring;
+    {
+        QMutexLocker locker(&m_mutex);
+        retiring = m_held.take(generation);
+    }
+    for (const Held &held : std::as_const(retiring))
+        held.store->release(held.id);
+    if (!retiring.isEmpty())
+        qCInfo(lcAttachmentArtifact) << "attachment artifacts released"
+                                     << "generation=" << generation
+                                     << "count=" << retiring.size();
+}
+
+int AttachmentRetirementOwner::heldCountForTest() const
+{
+    QMutexLocker locker(&m_mutex);
+    int count = 0;
+    for (const auto &list : m_held)
+        count += int(list.size());
+    return count;
+}
+
+void AttachmentRetirementOwner::clearForTest()
+{
+    QMutexLocker locker(&m_mutex);
+    m_held.clear();
+}
+
 AttachmentArtifactWorker::AttachmentArtifactWorker(
     std::shared_ptr<AttachmentArtifactControl> control, QObject *parent)
     : QObject(parent)

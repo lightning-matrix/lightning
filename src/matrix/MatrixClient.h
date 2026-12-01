@@ -1496,6 +1496,9 @@ public:
     virtual void cancelMediaFetch(quint64 opId) { Q_UNUSED(opId); }
 
     virtual qint64 maxUploadSize() const { return 0; }
+    // Identifies the backend handle an attachment send was dispatched under.
+    // A retirement names the exact generation that stopped reading sources.
+    virtual quint64 sessionGeneration() const { return 0; }
 
 Q_SIGNALS:
     void spaceCommunityFinished(quint64 opId, const QString &roomId,
@@ -1805,6 +1808,9 @@ Q_SIGNALS:
                           const QString &category);
     // The backend handle went away: no pending send will be answered.
     void sendsAbandoned();
+    // The retired handle has stopped reading its sources; the generation is
+    // the one it had while it was the active session.
+    void backendRetired(quint64 sessionGeneration);
     // `encrypted`: the content carries file keys and must stay in memory.
     void scheduledMediaPrepared(quint64 opId, const QString &roomId, bool ok,
                                 bool encrypted, const QString &contentJson);

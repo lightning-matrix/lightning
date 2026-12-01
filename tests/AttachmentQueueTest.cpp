@@ -53,9 +53,24 @@ public:
     bool rejectSends = false;
     bool capturePathBytes = false;
     bool rejectUnreadablePaths = false;
+    bool deferredRead = false;
+    QString deferredPath;
+    quint64 generation = 0;
     QByteArray lastPathBytes;
     QByteArray handedBytes;
     int handoffs = 0;
+
+    quint64 sessionGeneration() const override { return generation; }
+
+    bool readDeferred()
+    {
+        QFile file(deferredPath);
+        if (!file.open(QIODevice::ReadOnly))
+            return false;
+        lastPathBytes = file.readAll();
+        recordBytes(lastPathBytes);
+        return true;
+    }
 
     void recordBytes(const QByteArray &bytes)
     {
@@ -125,6 +140,16 @@ public:
     {
         if (rejectSends)
             return 0;
+        if (deferredRead) {
+            ++fileSends;
+            sent << room + QLatin1Char('|') + path;
+            deferredPath = path;
+            lastFilePath = path;
+            lastFilename = filename;
+            lastMime = mime;
+            lastOpId = nextOp++;
+            return lastOpId;
+        }
         if (!readPath(path) && rejectUnreadablePaths)
             return 0;
         ++fileSends;
@@ -1699,7 +1724,8 @@ private Q_SLOTS:
         QCOMPARE(model->rowCount(), 0);
 
         Q_EMIT client.attachmentQueueFinished(
-            client.lastOpId, QStringLiteral("!room:example.org"), true, {});
+            client.lastOpId, QStringLiteral("!room:example.org"), true, {},
+            true, QStringLiteral("txn-accepted"));
         QVERIFY2(!QFileInfo::exists(artifact),
                  "the artifact outlived its accepted callback");
         QCOMPARE(model->artifactStoreForTest()->ownedFileCountForTest(), 0);
@@ -1720,10 +1746,12 @@ private Q_SLOTS:
 
         const quint64 op = client.lastOpId;
         Q_EMIT client.attachmentQueueFinished(
-            op, QStringLiteral("!room:example.org"), true, {});
+            op, QStringLiteral("!room:example.org"), true, {}, true,
+            QStringLiteral("txn-duplicate"));
         QCOMPARE(model->rowCount(), 0);
         Q_EMIT client.attachmentQueueFinished(
-            op, QStringLiteral("!room:example.org"), true, {});
+            op, QStringLiteral("!room:example.org"), true, {}, true,
+            QStringLiteral("txn-duplicate"));
         QCOMPARE(model->rowCount(), 0);
         QCOMPARE(model->artifactStoreForTest()->ownedFileCountForTest(), 0);
         QCOMPARE(client.fileSends, 1);
@@ -1782,9 +1810,67 @@ private Q_SLOTS:
         QVERIFY2(QFileInfo::exists(artifact),
                  "the artifact was freed during an account switch");
         Q_EMIT client.sendsAbandoned();
+        QVERIFY2(QFileInfo::exists(artifact),
+                 "UI detach freed a source the backend may still read");
+        Q_EMIT client.backendRetired(client.generation);
         QVERIFY2(!QFileInfo::exists(artifact),
-                 "the abandoned artifact was never released");
+                 "the retired backend never released its copy");
         QCOMPARE(model->artifactStoreForTest()->ownedFileCountForTest(), 0);
+    }
+
+    void aDelayedReaderKeepsTheArtifactUntilBackendRetirement()
+    {
+        FakeClient client;
+        client.generation = 11;
+        client.deferredRead = true;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QByteArray reviewed = QByteArrayLiteral("reviewed bytes\n")
+            + QByteArray(32, 'a');
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("notes.txt"), reviewed)));
+        auto *model = composer.attachments();
+        const QString oldArtifact = model->entries().at(0).artifactPath;
+        QVERIFY(!oldArtifact.isEmpty());
+
+        client.capturePathBytes = true;
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.payload(), QByteArray());
+
+        // Detach the UI: the reader has not run yet.
+        Q_EMIT client.sendsAbandoned();
+        QCOMPARE(model->entries().at(0).state, QStringLiteral("unresolved"));
+        QVERIFY(!model->entries().at(0).retryable);
+        QVERIFY2(QFileInfo::exists(oldArtifact),
+                 "UI detach removed a source before the reader ran");
+        QVERIFY(client.readDeferred());
+        QCOMPARE(client.payload(), reviewed);
+
+        // A new session's artifact must survive the old generation's retirement.
+        client.generation = 12;
+        client.deferredRead = false;
+        const QByteArray fresh = QByteArrayLiteral("new session bytes\n");
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("fresh.txt"), fresh)));
+        composer.send();
+        QCOMPARE(client.fileSends, 2);
+        const QString newArtifact = model->entries().at(1).artifactPath;
+        QVERIFY(!newArtifact.isEmpty());
+        QVERIFY(newArtifact != oldArtifact);
+
+        Q_EMIT client.backendRetired(11);
+        QVERIFY2(!QFileInfo::exists(oldArtifact),
+                 "retiring generation 11 left its artifact behind");
+        QVERIFY2(QFileInfo::exists(newArtifact),
+                 "retiring generation 11 released a newer session's artifact");
+
+        Q_EMIT client.attachmentQueueFinished(
+            client.lastOpId, QStringLiteral("!room:example.org"), true, {},
+            true, QStringLiteral("txn-new"));
+        QVERIFY(!QFileInfo::exists(newArtifact));
     }
 
     void aSymlinkSourceRetargetedAfterReviewStillSendsTheReviewedBytes()
@@ -1895,7 +1981,8 @@ private Q_SLOTS:
         composer.send();
         QCOMPARE(client.fileSends, 1);
         Q_EMIT client.attachmentQueueFinished(
-            client.lastOpId, QStringLiteral("!room:example.org"), true, {});
+            client.lastOpId, QStringLiteral("!room:example.org"), true, {},
+            true, QStringLiteral("txn-source-gone"));
         QVERIFY(QFile::remove(path));
         QCOMPARE(model->rowCount(), 0);
         QCOMPARE(model->artifactStoreForTest()->ownedFileCountForTest(), 0);
@@ -2615,7 +2702,11 @@ private Q_SLOTS:
     }
 
     void init() { lightning::svgraster::hooks() = {}; }
-    void cleanup() { lightning::svgraster::hooks() = {}; }
+    void cleanup()
+    {
+        lightning::svgraster::hooks() = {};
+        AttachmentRetirementOwner::instance().clearForTest();
+    }
 
     void svgScreenRefusesAnythingThatReachesOutsideTheDocument()
     {

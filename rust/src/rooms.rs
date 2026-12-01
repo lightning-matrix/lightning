@@ -9471,8 +9471,16 @@ mod rel_s04 {
         let (after_txn, after_file, after_thumbnail) =
             queued_attachment(&client, room_id).await;
         assert_eq!(after_txn, transaction_id, "the send-queue transaction changed");
-        assert_eq!(after_file, file, "the attachment was re-keyed");
-        assert_eq!(after_thumbnail, thumbnail, "the thumbnail was re-keyed");
+        assert_eq!(
+            serde_json::to_value(&after_file).unwrap(),
+            serde_json::to_value(&file).unwrap(),
+            "the attachment was re-keyed"
+        );
+        assert_eq!(
+            serde_json::to_value(&after_thumbnail).unwrap(),
+            serde_json::to_value(&thumbnail).unwrap(),
+            "the thumbnail was re-keyed"
+        );
         assert_eq!(
             store_bytes(&client, &after_file).await.as_deref(),
             Some(&b"queued attachment bytes"[..]),

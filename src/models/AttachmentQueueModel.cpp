@@ -50,7 +50,7 @@
 
 AttachmentQueueModel::AttachmentQueueModel(QObject *parent)
     : QAbstractListModel(parent)
-    , m_artifacts(std::make_unique<AttachmentArtifactStore>())
+    , m_artifacts(std::make_shared<AttachmentArtifactStore>())
 {
     connect(m_artifacts.get(), &AttachmentArtifactStore::ready, this,
             &AttachmentQueueModel::onArtifactReady);
@@ -1081,10 +1081,11 @@ void AttachmentQueueModel::releaseStaged(const Entry &entry)
     if (m_stagedImages && !entry.stagedToken.isEmpty())
         m_stagedImages->remove(entry.stagedToken);
     if (m_artifacts && !entry.artifactId.isEmpty()) {
-        // The SDK send task may still be reading this copy; the accepted
-        // result releases it through finishOp/abandonInFlight.
+        // The SDK send task may still be reading this copy; finishOp or the
+        // retirement owner releases it.
         if (entry.state == QLatin1String("dispatching") && entry.opId != 0)
-            m_inflightArtifacts.insert(entry.opId, entry.artifactId);
+            m_inflightArtifacts.insert(
+                entry.opId, HeldArtifact{entry.artifactId, entry.sessionGeneration});
         else
             m_artifacts->release(entry.artifactId);
     }
@@ -1095,39 +1096,59 @@ void AttachmentQueueModel::releaseStaged(const Entry &entry)
 
 void AttachmentQueueModel::finishOp(quint64 opId)
 {
-    const QString id = m_inflightArtifacts.take(opId);
-    if (!id.isEmpty() && m_artifacts)
-        m_artifacts->release(id);
+    const HeldArtifact held = m_inflightArtifacts.take(opId);
+    if (!held.id.isEmpty() && m_artifacts)
+        m_artifacts->release(held.id);
 }
 
-void AttachmentQueueModel::abandonInFlight()
+int AttachmentQueueModel::holdInFlight(quint64 generation, MatrixClient *client)
 {
-    const QList<QString> ids = m_inflightArtifacts.values();
-    m_inflightArtifacts.clear();
-    if (!m_artifacts)
-        return;
-    for (const QString &id : ids)
-        m_artifacts->release(id);
-    if (!ids.isEmpty())
-        qCInfo(lcAttach) << "attachment sends abandoned"
-                         << "artifacts_released=" << ids.size();
-}
-
-int AttachmentQueueModel::failDispatching()
-{
-    int failed = 0;
+    int held = 0;
     for (int row = 0; row < m_entries.size(); ++row) {
         Entry &entry = m_entries[row];
-        if (entry.state != QLatin1String("dispatching"))
+        if (entry.sessionGeneration != generation)
             continue;
-        entry.state = QStringLiteral("failed");
-        entry.error = tr("This attachment could not be prepared for sending. Retry or remove it.");
-        entry.opId = 0;
-        entry.retryable = true;
-        updateEntry(row);
-        ++failed;
+        holdEntry(entry, client);
+        if (entry.state == QLatin1String("unresolved")) {
+            updateEntry(row);
+            ++held;
+        }
     }
-    return failed;
+    for (auto it = m_inflightArtifacts.begin(); it != m_inflightArtifacts.end();) {
+        if (it.value().generation != generation) {
+            ++it;
+            continue;
+        }
+        if (m_artifacts && !it.value().id.isEmpty())
+            AttachmentRetirementOwner::instance().hold(
+                generation, m_artifacts, it.value().id);
+        it = m_inflightArtifacts.erase(it);
+        ++held;
+    }
+    if (client) {
+        QObject::connect(client, &MatrixClient::backendRetired,
+                         &AttachmentRetirementOwner::instance(),
+                         &AttachmentRetirementOwner::retire,
+                         Qt::UniqueConnection);
+    }
+    return held;
+}
+
+void AttachmentQueueModel::holdEntry(Entry &entry, MatrixClient *client)
+{
+    if (entry.state != QLatin1String("dispatching"))
+        return;
+    if (!client)
+        return;
+    if (m_artifacts && !entry.artifactId.isEmpty())
+        AttachmentRetirementOwner::instance().hold(
+            entry.sessionGeneration, m_artifacts, entry.artifactId);
+    entry.artifactId.clear();
+    entry.artifactPath.clear();
+    entry.artifactRevision = 0;
+    entry.state = QStringLiteral("unresolved");
+    entry.error.clear();
+    entry.retryable = false;
 }
 
 namespace {

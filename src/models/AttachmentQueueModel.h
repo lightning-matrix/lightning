@@ -71,6 +71,8 @@ public:
         QString error;
         bool retryable = true;
         quint64 opId = 0;
+        // The backend handle this send was dispatched under.
+        quint64 sessionGeneration = 0;
         // The SDK send queue's job id once it owns the payload; not delivery.
         QString sdkTransactionId;
         bool committed = false;
@@ -194,8 +196,10 @@ public:
     // A dispatching entry's artifact may still be read by the SDK: holding it
     // past removal keeps the file alive until the send is settled.
     void finishOp(quint64 opId);
-    void abandonInFlight();
-    int failDispatching();
+    // Detach the UI but leave each artifact with the retirement owner until the
+    // exact backend generation that read it reports its retirement.
+    int holdInFlight(quint64 generation, MatrixClient *client);
+    void holdEntry(Entry &entry, MatrixClient *client);
 
     static QString humanSize(qint64 bytes);
     // The name a path send goes out under: the edited entry name, else the
@@ -275,8 +279,13 @@ private:
     PosterCancelHook m_posterCancelHook;
     TakenEntryLookup m_takenLookup;
     TakenArtifactLookup m_takenArtifactLookup;
-    std::unique_ptr<AttachmentArtifactStore> m_artifacts;
-    QHash<quint64, QString> m_inflightArtifacts;
+    std::shared_ptr<AttachmentArtifactStore> m_artifacts;
+    struct HeldArtifact
+    {
+        QString id;
+        quint64 generation = 0;
+    };
+    QHash<quint64, HeldArtifact> m_inflightArtifacts;
     Entry *entryForTag(const QString &tag, int *row);
     void notifyPrepared(int row);
     quint64 m_nextPosterTag = 1;

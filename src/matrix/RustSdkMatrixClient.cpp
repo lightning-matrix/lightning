@@ -864,13 +864,14 @@ RetiredSignIns &retiredSignIns()
 void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
                                                 const QString &typingRoom)
 {
-    retireRustHandleAsync(handle, typingRoom, RetiringSignIn{}, {});
+    retireRustHandleAsync(handle, typingRoom, RetiringSignIn{}, {}, 0);
 }
 
 void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
                                                 const QString &typingRoom,
                                                 const RetiringSignIn &signIn,
                                                 QPointer<RustSdkMatrixClient> sink,
+                                                quint64 retiringGeneration,
                                                 quint64 storeOwnershipSerial,
                                                 lightning::accounts::StoreOwnershipRegistry *storeRegistry)
 {
@@ -970,6 +971,13 @@ void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
             QMetaObject::invokeMethod(QCoreApplication::instance(), [sink] {
                 if (sink)
                     sink->persistRetiredSessionTokens();
+            }, Qt::QueuedConnection);
+        }
+        if (QCoreApplication::instance()) {
+            QMetaObject::invokeMethod(QCoreApplication::instance(),
+                                      [sink, retiringGeneration] {
+                if (sink)
+                    Q_EMIT sink->backendRetired(retiringGeneration);
             }, Qt::QueuedConnection);
         }
     });
@@ -1235,6 +1243,7 @@ void RustSdkMatrixClient::releaseRustHandle()
     Q_EMIT sendsAbandoned();
 
     void *retiring = m_rustHandle;
+    const quint64 retiringGeneration = m_handleGeneration;
     const QString typingRoom = m_typingRoom;
     m_typingRoom.clear();
     RetiringSignIn signIn;
@@ -1265,8 +1274,8 @@ void RustSdkMatrixClient::releaseRustHandle()
     m_pagination.clear();
 
     retireRustHandleAsync(retiring, typingRoom, signIn,
-                          QPointer<RustSdkMatrixClient>(this), storeSerial,
-                          storeRegistry);
+                          QPointer<RustSdkMatrixClient>(this),
+                          retiringGeneration, storeSerial, storeRegistry);
 }
 
 void RustSdkMatrixClient::login(const QString &homeserver,
