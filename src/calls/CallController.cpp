@@ -1006,10 +1006,18 @@ bool CallController::noticeAllowed(const QString &roomId,
 
 void CallController::onCallSignal(const CallSignal &signal)
 {
-    if (m_endingSession) {
+    // Arrival order decides meaning, so nothing may overtake a queued signal
+    // or a teardown it arrived during.
+    if (m_endingSession || m_dispatchingDeferredSignals
+        || !m_deferredSignals.isEmpty()) {
         deferSignal(signal);
         return;
     }
+    handleCallSignal(signal);
+}
+
+void CallController::handleCallSignal(const CallSignal &signal)
+{
     switch (signal.kind) {
     case CallSignal::Kind::Invite:          handleInvite(signal); break;
     case CallSignal::Kind::Answer:          handleAnswer(signal); break;
@@ -1128,7 +1136,12 @@ void CallController::handleInvite(const CallSignal &signal)
                 }
                 glareAnswer = !m_session.invitee.isEmpty();
                 glareVideo = m_session.video;
+                const quint64 accountGeneration = m_accountGeneration;
                 endSession(EndReason::GlareReplaced);
+                // A terminal observer may have retired the account while the
+                // winner was still uninstalled.
+                if (m_accountGeneration != accountGeneration)
+                    return;
             } else {
                 if (m_client) {
                     trackOp(m_client->callReject(signal.roomId, signal.callId,
@@ -1589,17 +1602,37 @@ void CallController::deferSignal(const CallSignal &signal)
     if (m_deferredSignals.size() >= kMaxDeferredSignals)
         return;
     m_deferredSignals.append({signal, m_accountGeneration});
+    scheduleDeferredDispatch();
+}
+
+void CallController::scheduleDeferredDispatch()
+{
+    if (m_deferredDispatchPending || m_dispatchingDeferredSignals
+        || m_endingSession || m_deferredSignals.isEmpty())
+        return;
+    m_deferredDispatchPending = true;
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+            m_deferredDispatchPending = false;
+            dispatchDeferredSignals();
+        },
+        Qt::QueuedConnection);
 }
 
 void CallController::dispatchDeferredSignals()
 {
-    const QList<DeferredSignal> pending = m_deferredSignals;
-    m_deferredSignals.clear();
-    for (const DeferredSignal &entry : pending) {
-        if (entry.accountGeneration != m_accountGeneration || m_endingSession)
+    if (m_endingSession || m_dispatchingDeferredSignals)
+        return;
+    m_dispatchingDeferredSignals = true;
+    while (!m_deferredSignals.isEmpty() && !m_endingSession) {
+        const DeferredSignal entry = m_deferredSignals.takeFirst();
+        if (entry.accountGeneration != m_accountGeneration)
             continue;
-        onCallSignal(entry.signal);
+        handleCallSignal(entry.signal);
     }
+    m_dispatchingDeferredSignals = false;
+    scheduleDeferredDispatch();
 }
 
 void CallController::endSession(EndReason reason)
@@ -1646,10 +1679,7 @@ void CallController::endSession(EndReason reason)
     setMediaConnectionWarning(false);
     setPacketStallWarning(false);
     m_endingSession = false;
-    if (!m_deferredSignals.isEmpty()) {
-        QMetaObject::invokeMethod(
-            this, [this] { dispatchDeferredSignals(); }, Qt::QueuedConnection);
-    }
+    scheduleDeferredDispatch();
 }
 
 void CallController::setState(State state)

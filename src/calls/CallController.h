@@ -305,8 +305,10 @@ private:
     bool recentlyEnded(const QString &callId) const;
     void rememberEnded(const QString &callId);
     bool installSession(Session &session, State state);
+    void handleCallSignal(const CallSignal &signal);
     void deferSignal(const CallSignal &signal);
     void dispatchDeferredSignals();
+    void scheduleDeferredDispatch();
     void setEndReason(EndReason reason);
     void endSession(EndReason reason);
     void setState(State state);
@@ -323,6 +325,8 @@ private:
     State m_state = State::Idle;
     EndReason m_endReason = EndReason::None;
     bool m_endingSession = false;
+    bool m_dispatchingDeferredSignals = false;
+    bool m_deferredDispatchPending = false;
     quint64 m_accountGeneration = 0;
     quint64 m_callGeneration = 0;
     Session m_session;

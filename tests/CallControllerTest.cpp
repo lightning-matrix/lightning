@@ -9866,6 +9866,52 @@ false);
         QCOMPARE(result.at(6).toBool(), false);
     }
 
+    void aGlareWinnerIsDiscardedWhenTheTerminalObserverRetiresTheAccount()
+    {
+        RecordingCallClient client;
+        RecordingCallClient replacement;
+        FakeMediaBackend media;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QSignalSpy incoming(&calls, &CallController::incomingCallEnded);
+        QSignalSpy started(&calls, &CallController::incomingCallStarted);
+
+        QVERIFY(calls.placeCallWithOffer(QStringLiteral("!r:x"),
+                                         QStringLiteral("v=0 sdp"), 60000,
+                                         QStringLiteral("@peer:x")));
+        const QString replaced = calls.activeCallId();
+        const CallSignal winner = freshInvite(QStringLiteral("0000-smaller"));
+        replacement.storedDescriptions.insert(winner.eventId,
+                                              QStringLiteral("v=0 offer"));
+
+        bool swapped = false;
+        const QMetaObject::Connection swap = connect(
+            &calls, &CallController::callEnded, &calls, [&] {
+                if (swapped)
+                    return;
+                swapped = true;
+                calls.setClient(&replacement);
+            });
+        client.emitSignal(winner);
+        disconnect(swap);
+
+        QVERIFY(swapped);
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(terminal.at(0).at(3).toString(), replaced);
+        QCOMPARE(terminal.at(0).at(5).toInt(),
+                 static_cast<int>(CallController::EndReason::GlareReplaced));
+        QCOMPARE(incoming.count(), 0);
+        QCOMPARE(started.count(), 0);
+        QCOMPARE(calls.state(), CallController::State::Ended);
+        QVERIFY(calls.activeCallId().isEmpty());
+        QVERIFY(replacement.takenDescriptions.isEmpty());
+        QVERIFY(replacement.sent.isEmpty());
+        QVERIFY(media.prepared.isEmpty());
+        QVERIFY(media.answerRequests.isEmpty());
+    }
+
     void aReentrantHangupFromTheEndReasonDoesNotEndAgain()
     {
         RecordingCallClient client;
@@ -9997,6 +10043,7 @@ false);
         media.deliverConnected(oldInvite.callId);
         QCOMPARE(calls.state(), CallController::State::Active);
 
+        QSignalSpy started(&calls, &CallController::incomingCallStarted);
         const QString freshCallId = QStringLiteral("fresh-call");
         int callbacks = 0;
         const QMetaObject::Connection reentry = connect(
@@ -10004,14 +10051,15 @@ false);
                 if (++callbacks != 1)
                     return;
                 client.emitSignal(freshInvite(freshCallId));
-                client.emitSignal(peerCallSignal(
-                    CallSignal::Kind::Hangup, freshCallId,
-                    QStringLiteral("fresh-hangup")));
             });
 
         client.emitSignal(peerCallSignal(CallSignal::Kind::Hangup,
                                          oldInvite.callId,
                                          QStringLiteral("old-hangup")));
+        // The matching hangup arrives after the teardown returned but before
+        // the queued invite was dispatched.
+        client.emitSignal(peerCallSignal(CallSignal::Kind::Hangup, freshCallId,
+                                         QStringLiteral("fresh-hangup")));
         disconnect(reentry);
 
         QCOMPARE(callbacks, 1);
@@ -10020,6 +10068,8 @@ false);
         QCOMPARE(calls.state(), CallController::State::Ended);
         QVERIFY(calls.activeCallId().isEmpty());
         QCOMPARE(incoming.count(), 2);
+        QCOMPARE(started.count(), 1);
+        QCOMPARE(started.at(0).at(1).toString(), freshCallId);
         int freshResults = 0;
         for (const QList<QVariant> &row : terminal) {
             if (row.at(3).toString() == freshCallId) {
@@ -10033,6 +10083,62 @@ false);
         QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired",
                                           Qt::DirectConnection));
         QCOMPARE(terminal.count(), before);
+    }
+
+    void aSignalRaisedWhileAnEntryIsDispatchedStaysBehindOlderEntries()
+    {
+        RecordingCallClient client;
+        FakeMediaBackend media;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QSignalSpy incoming(&calls, &CallController::incomingCallEnded);
+
+        CallSignal oldInvite = freshInvite(QStringLiteral("call-active"));
+        client.storedDescriptions.insert(oldInvite.eventId,
+                                         QStringLiteral("v=0 offer"));
+        client.emitSignal(oldInvite);
+        QVERIFY(calls.answer());
+        media.deliverAnswer(oldInvite.callId, QStringLiteral("v=0 answer"));
+        media.deliverConnected(oldInvite.callId);
+        QCOMPARE(calls.state(), CallController::State::Active);
+
+        const QString freshCallId = QStringLiteral("fresh-call");
+        int callbacks = 0;
+        const QMetaObject::Connection reentry = connect(
+            &calls, &CallController::endReasonChanged, &calls, [&] {
+                if (++callbacks == 1) {
+                    client.emitSignal(freshInvite(freshCallId));
+                    client.emitSignal(ownCallSignal(
+                        CallSignal::Kind::Reject, freshCallId,
+                        QStringLiteral("own-decline")));
+                } else if (callbacks == 2) {
+                    client.emitSignal(peerCallSignal(
+                        CallSignal::Kind::Hangup, freshCallId,
+                        QStringLiteral("mid-drain-hangup")));
+                }
+            });
+
+        client.emitSignal(peerCallSignal(CallSignal::Kind::Hangup,
+                                         oldInvite.callId,
+                                         QStringLiteral("old-hangup")));
+
+        QTRY_COMPARE_WITH_TIMEOUT(terminal.count(), 2, 2000);
+        disconnect(reentry);
+        QCOMPARE(callbacks, 3);
+        QCOMPARE(incoming.count(), 2);
+        QCOMPARE(calls.state(), CallController::State::Ended);
+        int freshResults = 0;
+        for (const QList<QVariant> &row : terminal) {
+            if (row.at(3).toString() == freshCallId) {
+                ++freshResults;
+                QCOMPARE(row.at(5).toInt(),
+                         static_cast<int>(
+                             CallController::EndReason::DeclinedElsewhere));
+            }
+        }
+        QCOMPARE(freshResults, 1);
     }
 
     void aDeferredRtcRingAndOwnDeviceDeclineKeepArrivalOrder()
@@ -10054,17 +10160,19 @@ false);
                 client.emitSignal(rtcAnnouncement(
                     QStringLiteral("!r:x"), rtcCallId,
                     QStringLiteral("@peer:x"), QStringLiteral("ring"), true));
-                CallSignal decline;
-                decline.kind = CallSignal::Kind::RtcDecline;
-                decline.roomId = QStringLiteral("!r:x");
-                decline.eventId = QStringLiteral("$decline-1");
-                decline.sender = QStringLiteral("@me:x");
-                decline.own = true;
-                decline.targetEventId = rtcCallId;
-                client.emitSignal(decline);
             });
 
         QVERIFY(calls.hangup());
+        // The decline arrives after the teardown returned but before the
+        // queued ring was dispatched.
+        CallSignal decline;
+        decline.kind = CallSignal::Kind::RtcDecline;
+        decline.roomId = QStringLiteral("!r:x");
+        decline.eventId = QStringLiteral("$decline-1");
+        decline.sender = QStringLiteral("@me:x");
+        decline.own = true;
+        decline.targetEventId = rtcCallId;
+        client.emitSignal(decline);
         disconnect(reentry);
 
         QCOMPARE(callbacks, 1);
