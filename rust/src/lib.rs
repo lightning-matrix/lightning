@@ -18220,7 +18220,7 @@ mod tests {
             }
         }
         rows.sort_unstable();
-        assert_eq!(rows, (0..pages).collect::<Vec<u64>>());
+        assert_eq!(rows, (0..pages as u64).collect::<Vec<u64>>());
         assert_eq!(finals, 1);
         assert_eq!(other_finals, 1);
         assert!(queue.lock().unwrap().is_empty());
