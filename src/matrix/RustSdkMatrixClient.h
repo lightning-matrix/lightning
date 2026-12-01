@@ -1106,13 +1106,17 @@ private:
     quint64 admitOperationForTest(quint64 opId,
                                   matrix::operations::Family family,
                                   const QString &kind = QString(),
-                                  const QString &roomId = QString())
+                                  const QString &roomId = QString(),
+                                  const QString &mediaKey = QString(),
+                                  int mediaKind = 0)
     {
         const quint64 generation = m_lifecycle.acceptsActive(
                                        m_lifecycle.activeGeneration())
             ? m_lifecycle.activeGeneration()
             : m_lifecycle.beginSession();
-        if (m_operations.begin(opId, generation, family, { kind, roomId })
+        if (m_operations.begin(
+                opId, generation, family,
+                { kind, roomId, mediaKey, mediaKind })
             != matrix::operations::Admission::Accepted)
             return 0;
         return m_operations.accept(opId) ? opId : 0;
@@ -1224,8 +1228,9 @@ private:
     quint64 m_sfuSessionGeneration = 0;
 
     quint64 nextOpId() { return ++m_opCounter; }
-    bool handleRoomCommandEvent(const QString &type, const QJsonObject &event);
-    void handleMediaReady(const QJsonObject &event);
+    bool handleRoomCommandEvent(const QString &type, const QJsonObject &event,
+                                quint64 eventGeneration);
+    void handleMediaReady(const QJsonObject &event, quint64 eventGeneration);
     void handleSendOk(const QJsonObject &event);
     void handleSendFailed(const QJsonObject &event);
     void handleEncryptedSendOk(const QJsonObject &event);

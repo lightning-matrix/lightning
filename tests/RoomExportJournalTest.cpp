@@ -282,6 +282,31 @@ private Q_SLOTS:
                  "the superseded partial export was not cleaned up");
     }
 
+    void aLogoutRetirementSettlesThePendingExportOnce()
+    {
+        JournalClient client;
+        RoomExportController controller;
+        controller.setClient(&client);
+        QTemporaryDir outDir;
+        const QString target = outDir.filePath(QStringLiteral("logout.html"));
+        QSignalSpy finished(&controller, &RoomExportController::finished);
+        QCOMPARE(controller.start(htmlJob(target)), QString());
+        QVERIFY(controller.busy());
+
+        client.logout();
+        QVERIFY(!controller.busy());
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.first().at(0).toBool(), false);
+        QVERIFY(!QFileInfo::exists(target));
+
+        client.emitPage({ textRow(QStringLiteral("$late"),
+                                  QStringLiteral("late-body")) },
+                        true);
+        QTest::qWait(20);
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!QFileInfo::exists(target));
+    }
+
     void aCancelDoesNotReplaceAnExistingFileAtTheTarget()
     {
         JournalClient client;

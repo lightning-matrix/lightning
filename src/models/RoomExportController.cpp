@@ -123,7 +123,7 @@ void RoomExportController::setClient(MatrixClient *client)
         return;
     if (m_client) {
         if (m_busy)
-            forceCancel();
+            retireForClientChange();
         disconnect(m_client, nullptr, this, nullptr);
     }
     m_client = client;
@@ -321,7 +321,7 @@ void RoomExportController::onPage(quint64 opId, const QString &roomId,
         // been committed, so the cancellation still wins.
         m_walkOp = 0;
         if (m_fetchOp == 0)
-            finishCancel();
+            finishCancel(true);
         return;
     }
     for (const QVariant &value : rows)
@@ -360,7 +360,7 @@ void RoomExportController::onWalkFailed(quint64 opId, const QString &roomId,
     qCWarning(lcRoomExport) << "history walk failed";
     m_walkOp = 0;
     if (m_cancelPending) {
-        finishCancel();
+        finishCancel(true);
         return;
     }
     fail(tr("Could not read the room's history. Try again later."));
@@ -552,7 +552,7 @@ void RoomExportController::onMediaReady(quint64 opId, const QByteArray &bytes)
         return;
     m_fetchOp = 0;
     if (m_cancelPending) {
-        finishCancel();
+        finishCancel(true);
         return;
     }
     ++m_attachmentsDone;
@@ -579,7 +579,7 @@ void RoomExportController::onMediaFailed(quint64 opId)
         return;
     m_fetchOp = 0;
     if (m_cancelPending) {
-        finishCancel();
+        finishCancel(true);
         return;
     }
     ++m_attachmentsDone;
@@ -713,7 +713,7 @@ void RoomExportController::cancel()
     qCInfo(lcRoomExport) << "room export cancelled phase=" << m_phase;
     requestBackendCancel();
     if (m_busy && m_cancelPending && m_walkOp == 0 && m_fetchOp == 0)
-        finishCancel();
+        finishCancel(true);
 }
 
 void RoomExportController::requestBackendCancel()
@@ -733,10 +733,21 @@ void RoomExportController::forceCancel()
     m_cancelPending = true;
     requestBackendCancel();
     if (m_busy)
-        finishCancel();
+        finishCancel(true);
 }
 
-void RoomExportController::finishCancel()
+void RoomExportController::retireForClientChange()
+{
+    if (!m_busy)
+        return;
+    m_cancelPending = true;
+    // The old worker is asked to stop, but its confirmation cannot be awaited
+    // once the client is replaced. Detach without announcing a stopped worker.
+    requestBackendCancel();
+    finishCancel(false);
+}
+
+void RoomExportController::finishCancel(bool announce)
 {
     if (!m_busy)
         return;
@@ -776,6 +787,8 @@ void RoomExportController::finishCancel()
         ? tr("Export cancelled. No file was written.")
         : tr("Export cancelled. The partial export was kept as %1.")
               .arg(QFileInfo(partial).fileName());
+    if (!announce)
+        return;
     Q_EMIT stateChanged();
     Q_EMIT finished(false, m_resultMessage);
 }
@@ -791,7 +804,7 @@ void RoomExportController::onOperationCancelled(quint64 opId)
     else
         return;
     if (m_walkOp == 0 && m_fetchOp == 0)
-        finishCancel();
+        finishCancel(true);
 }
 
 void RoomExportController::clearResult()

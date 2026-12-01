@@ -67,6 +67,9 @@ enum class Settlement {
 struct Context {
     QString kind;
     QString roomId;
+    // Media failures carry their own identity; a panic envelope has none.
+    QString mediaKey;
+    int mediaKind = 0;
 };
 
 struct Diagnostics {
@@ -118,6 +121,10 @@ public:
 
     Settled settle(quint64 opId, quint64 lifecycle, Family family,
                    Outcome outcome);
+
+    // Settles with the family recorded at admission, for typed events whose
+    // wire payload does not repeat it.
+    Settled settleTracked(quint64 opId, quint64 lifecycle, Outcome outcome);
 
     // Drops every record for one ended generation and refuses it for the rest
     // of the bridge.

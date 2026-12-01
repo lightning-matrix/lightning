@@ -258,6 +258,15 @@ Settled OperationLedger::settle(quint64 opId, quint64 lifecycle, Family family,
     return result;
 }
 
+Settled OperationLedger::settleTracked(quint64 opId, quint64 lifecycle,
+                                       Outcome outcome)
+{
+    const auto it = m_entries.constFind(opId);
+    if (it == m_entries.constEnd())
+        return settle(opId, lifecycle, Family::Generic, outcome);
+    return settle(opId, lifecycle, it->family, outcome);
+}
+
 int OperationLedger::retireLifecycle(quint64 lifecycle)
 {
     if (lifecycle == 0)

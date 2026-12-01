@@ -6052,6 +6052,16 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
         else
             Q_EMIT roomWidgetsReceived(opId, settled.context.roomId, ok, false, {});
         break;
+    case matrix::operations::Family::Media:
+    case matrix::operations::Family::LinkMedia:
+        if (!ok)
+            Q_EMIT mediaFailed(opId, settled.context.mediaKey,
+                               settled.context.mediaKind, error);
+        break;
+    case matrix::operations::Family::Export:
+        if (!ok)
+            Q_EMIT roomExportFailed(opId, settled.context.roomId, error);
+        break;
     default:
         qCInfo(lcRust) << "operation outcome has no family signal"
                        << "family=" << matrix::operations::familyLabel(settled.family);
@@ -7469,7 +7479,7 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
 
-    if (handleRoomCommandEvent(type, event))
+    if (handleRoomCommandEvent(type, event, eventGeneration))
         return;
 
     if (type == QLatin1String("error")) {
@@ -8838,6 +8848,12 @@ quint64 RustSdkMatrixClient::fetchLinkMedia(const QString &url,
         || !url.trimmed().toLower().startsWith(QLatin1String("https://")))
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(
+            opId, m_lifecycle.activeGeneration(),
+            matrix::operations::Family::LinkMedia,
+            { QStringLiteral("link"), QString(), linkKey, 0 })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray target = url.toUtf8();
     const QByteArray key = linkKey.toUtf8();
     const QString result = takeRustString(mx_rust_link_media_fetch(
@@ -8845,9 +8861,11 @@ quint64 RustSdkMatrixClient::fetchLinkMedia(const QString &url,
         static_cast<unsigned int>(qBound(0, expect, 1)),
         static_cast<unsigned int>(qBound(0, timeoutClass, 2)), opId));
     if (!result.isEmpty()) {
+        m_operations.refuse(opId);
         qCWarning(lcRust) << "link media fetch refused reason=" << result;
         return 0;
     }
+    m_operations.accept(opId);
     return opId;
 }
 
@@ -9568,6 +9586,12 @@ quint64 RustSdkMatrixClient::startRoomExport(const QString &roomId, int mode,
     if (!m_rustHandle || roomId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(
+            opId, m_lifecycle.activeGeneration(),
+            matrix::operations::Family::Export,
+            { QStringLiteral("export"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QString error = takeRustString(mx_rust_room_export_start(
         m_rustHandle, room.constData(), mode,
@@ -9575,8 +9599,11 @@ quint64 RustSdkMatrixClient::startRoomExport(const QString &roomId, int mode,
         static_cast<unsigned long long>(qMax<qint64>(0, fromMs)),
         static_cast<unsigned long long>(qMax<qint64>(0, toMs)),
         static_cast<unsigned long long>(opId)));
-    if (!error.isEmpty())
+    if (!error.isEmpty()) {
+        m_operations.refuse(opId);
         return 0;
+    }
+    m_operations.accept(opId);
     return opId;
 }
 
@@ -11432,16 +11459,24 @@ quint64 RustSdkMatrixClient::fetchMedia(const QString &mediaKey, int kind,
     if (!m_rustHandle || mediaKey.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(
+            opId, m_lifecycle.activeGeneration(),
+            matrix::operations::Family::Media,
+            { QStringLiteral("media"), QString(), mediaKey, kind })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray key = mediaKey.toUtf8();
     const QString result = takeRustString(mx_rust_media_fetch(
         m_rustHandle, key.constData(),
         static_cast<unsigned int>(qBound(0, kind, 2)), opId,
         static_cast<unsigned int>(qBound(0, timeoutClass, 2))));
     if (!result.isEmpty()) {
+        m_operations.refuse(opId);
         qCWarning(lcRust) << "media fetch refused kind=" << kind
                                 << "reason=" << result;
         return 0;
     }
+    m_operations.accept(opId);
     return opId;
 }
 
@@ -11458,29 +11493,53 @@ quint64 RustSdkMatrixClient::fetchMxcThumbnail(const QString &mxc,
     if (!m_rustHandle || !mxc.startsWith(QLatin1String("mxc://")))
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(
+            opId, m_lifecycle.activeGeneration(),
+            matrix::operations::Family::Media,
+            { QStringLiteral("mxc"), QString(), mxc, 2 })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray uri = mxc.toUtf8();
     const QString result = takeRustString(mx_rust_media_fetch_mxc(
         m_rustHandle, uri.constData(),
         static_cast<unsigned long long>(qMax(0, width)),
         static_cast<unsigned long long>(qMax(0, height)), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
-void RustSdkMatrixClient::handleMediaReady(const QJsonObject &event)
+void RustSdkMatrixClient::handleMediaReady(const QJsonObject &event,
+                                           quint64 eventGeneration)
 {
     const quint64 opId =
         static_cast<quint64>(event.value(QStringLiteral("op_id")).toDouble());
     size_t len = 0;
     unsigned char *raw = mx_rust_media_take(m_rustHandle, opId, &len);
+    // The parked bytes are freed even when a generic terminal already ended
+    // this consumer; only the outward signal is suppressed.
+    const matrix::operations::Settled settled =
+        m_operations.settleTracked(opId, eventGeneration,
+                                   matrix::operations::Outcome::Succeeded);
+    const bool accepted =
+        settled.verdict == matrix::operations::Settlement::Won
+        || settled.verdict == matrix::operations::Settlement::Unknown;
     if (!raw || len == 0) {
-        Q_EMIT mediaFailed(opId, event.value(QStringLiteral("key")).toString(),
-                           event.value(QStringLiteral("kind")).toInt(),
-                           QStringLiteral("gone"));
+        if (accepted)
+            Q_EMIT mediaFailed(
+                opId, event.value(QStringLiteral("key")).toString(),
+                event.value(QStringLiteral("kind")).toInt(),
+                QStringLiteral("gone"));
         return;
     }
     QByteArray bytes(reinterpret_cast<const char *>(raw),
                      static_cast<qsizetype>(len));
     mx_rust_media_free(raw, len);
+    if (!accepted)
+        return;
     Q_EMIT mediaReady(opId, event.value(QStringLiteral("key")).toString(),
                       event.value(QStringLiteral("kind")).toInt(), bytes,
                       event.value(QStringLiteral("mimetype")).toString(),
@@ -11515,11 +11574,30 @@ QVariantMap discoveryRoomRow(const QJsonObject &row)
 }
 
 bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
-                                                 const QJsonObject &event)
+                                                 const QJsonObject &event,
+                                                 quint64 eventGeneration)
 {
     const auto opId = [&event]() {
         return static_cast<quint64>(
             event.value(QStringLiteral("op_id")).toDouble());
+    };
+    const auto typedSettled = [&](matrix::operations::Outcome outcome) {
+        const quint64 op = opId();
+        if (op == 0)
+            return false;
+        const qint64 noted =
+            event.value(QStringLiteral("lifecycle")).toInteger(0);
+        const quint64 lifecycle =
+            noted > 0 ? static_cast<quint64>(noted) : eventGeneration;
+        const matrix::operations::Settled settled =
+            m_operations.settleTracked(op, lifecycle, outcome);
+        if (settled.verdict == matrix::operations::Settlement::Won
+            || settled.verdict == matrix::operations::Settlement::Unknown)
+            return true;
+        qCInfo(lcRust) << "rejected typed operation terminal"
+                       << "type=" << type
+                       << "verdict=" << static_cast<int>(settled.verdict);
+        return false;
     };
 
     if (type == QLatin1String("call_candidates")) {
@@ -13208,6 +13286,9 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                   row.value(QStringLiteral("media_key")).toString() },
             });
         }
+        if (event.value(QStringLiteral("done")).toBool()
+            && !typedSettled(matrix::operations::Outcome::Succeeded))
+            return true;
         Q_EMIT roomExportPage(
             opId(), event.value(QStringLiteral("room_id")).toString(), rows,
             static_cast<qint64>(
@@ -13224,6 +13305,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         return true;
     }
     if (type == QLatin1String("room_export_failed")) {
+        if (!typedSettled(matrix::operations::Outcome::Failed))
+            return true;
         Q_EMIT roomExportFailed(
             opId(), event.value(QStringLiteral("room_id")).toString(),
             event.value(QStringLiteral("message")).toString());
@@ -14443,16 +14526,20 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
     }
 
     if (type == QLatin1String("operation_cancelled")) {
+        if (!typedSettled(matrix::operations::Outcome::Cancelled))
+            return true;
         Q_EMIT operationCancelled(opId());
         return true;
     }
 
     if (type == QLatin1String("media_ready")) {
-        handleMediaReady(event);
+        handleMediaReady(event, eventGeneration);
         return true;
     }
 
     if (type == QLatin1String("media_failed")) {
+        if (!typedSettled(matrix::operations::Outcome::Failed))
+            return true;
         Q_EMIT mediaFailed(opId(),
                            event.value(QStringLiteral("key")).toString(),
                            event.value(QStringLiteral("kind")).toInt(),

@@ -138,8 +138,9 @@ private:
     void onMediaFailed(quint64 opId);
     void onOperationCancelled(quint64 opId);
     void requestBackendCancel();
-    void finishCancel();
+    void finishCancel(bool announce);
     void forceCancel();
+    void retireForClientChange();
 
     void beginWriting();
     void writeTextOrJson();
