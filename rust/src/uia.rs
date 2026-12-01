@@ -2059,11 +2059,21 @@ mod cross_signing_server_tests {
             let _ = release_rx.await;
             SsssKeyId::public("first-public-key")
         };
+        let first_attempt = first.attempt();
         let task = tokio::spawn(async move { settle_attempt(&mut first, lookup, || true).await });
         started_rx.await.expect("the lookup must start");
-        let second =
-            SetupMarker::begin(&store, SetupAction::ResetKey, RecoveryFacts::unknown()).unwrap();
-        let second_attempt = second.attempt();
+        let blocked = SetupMarker::begin(&store, SetupAction::ResetKey, RecoveryFacts::unknown());
+        assert!(
+            matches!(blocked, Err(crate::recovery::ClaimError::Busy)),
+            "a second claim while this attempt is in flight is Busy"
+        );
+        let second_attempt = first_attempt + 1;
+        SetupMarker::overwrite_for_test(
+            &store,
+            SetupAction::ResetKey,
+            SetupPhase::Prepared,
+            second_attempt,
+        );
         release.send(()).unwrap();
         assert!(
             !task.await.unwrap(),
@@ -2077,7 +2087,6 @@ mod cross_signing_server_tests {
             }
             other => panic!("expected the second record, got {other:?}"),
         }
-        drop(second);
         let _ = std::fs::remove_dir_all(&store);
     }
 

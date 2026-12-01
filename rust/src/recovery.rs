@@ -548,6 +548,31 @@ impl SetupMarker {
         })
     }
 
+    /// Test seam for a record a second process wrote while this attempt is
+    /// still held in memory and therefore in flight here.
+    #[cfg(test)]
+    pub(crate) fn overwrite_for_test(
+        store: &Path,
+        action: SetupAction,
+        phase: SetupPhase,
+        attempt: u64,
+    ) {
+        let Some(path) = marker_path(store) else { return };
+        write_record(
+            &path,
+            &SetupRecord {
+                v: MARKER_VERSION,
+                action,
+                phase,
+                attempt,
+                pre: RecoveryFacts::unknown(),
+                post_key_id: None,
+                started_ms: 0,
+            },
+        )
+        .expect("test marker write");
+    }
+
     /// Claim the marker only while `still_current` is true and the marker is
     /// still the snapshot taken before the preflight. The lifecycle check and
     /// the write share the marker lock, so a retired lifecycle or a newer
