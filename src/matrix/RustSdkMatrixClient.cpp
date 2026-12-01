@@ -9605,8 +9605,7 @@ MediaEvictionReport RustSdkMatrixClient::evictEventMedia(
     }
     const QJsonObject out = QJsonDocument::fromJson(result.toUtf8()).object();
     report.keys = out.value(QStringLiteral("keys")).toInt();
-    report.blobs = out.value(QStringLiteral("removed")).toInt();
-    report.failures = out.value(QStringLiteral("failed")).toInt();
+    report.queued = out.value(QStringLiteral("queued")).toInt();
     return report;
 }
 
@@ -13224,6 +13223,17 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             static_cast<qint64>(
                 event.value(QStringLiteral("bytes")).toDouble()),
             event.value(QStringLiteral("outcome")).toString());
+        return true;
+    }
+    if (type == QLatin1String("event_media_evicted")) {
+        const int removed = event.value(QStringLiteral("removed")).toInt();
+        const int failed = event.value(QStringLiteral("failed")).toInt();
+        if (failed > 0) {
+            qCWarning(lcRust) << "event media eviction incomplete failed="
+                              << failed << "removed=" << removed;
+        } else {
+            qCInfo(lcRust) << "event media eviction removed=" << removed;
+        }
         return true;
     }
     if (type == QLatin1String("search_index_stats")) {

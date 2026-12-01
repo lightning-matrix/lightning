@@ -16,11 +16,12 @@
 #include <QVariantMap>
 
 // Outcome of releasing one event's media. `keys` counts the event's media
-// source entries dropped, including gallery items and edited-file keys; `blobs`
-// only counts payloads the backend's media store actually evicted.
+// source entries dropped, including gallery items and edited-file keys;
+// `queued` counts payloads handed to the backend's store; `failures` is an
+// immediate refusal the caller must report (the Rust store completes later).
 struct MediaEvictionReport {
     int keys = 0;
-    int blobs = 0;
+    int queued = 0;
     int failures = 0;
 };
 

@@ -10631,10 +10631,13 @@ pub unsafe extern "C" fn mx_rust_media_take(
     result.unwrap_or(std::ptr::null_mut())
 }
 
-/// Releases the media keys an event owns and evicts their on-disk payloads
-/// through the SDK media store. A URI another media key still references is
-/// kept; local unsent attachments are never offered. Failed evictions are
-/// retried on the next release.
+/// Releases the media keys an event owns and hands the still-exclusive URIs to
+/// the SDK media store. A URI another live key references, an unsent local
+/// attachment, or an unprovable ownership keeps its bytes. The store deletion
+/// runs off the caller's thread and rechecks ownership before each delete.
+/// Answers immediately with JSON {"keys":n,"queued":n}; the outcome arrives as
+/// an `event_media_evicted` command event. Failed URIs are retried on the next
+/// release.
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_forget_event_media(
     ptr: *mut c_void,
@@ -10646,42 +10649,46 @@ pub unsafe extern "C" fn mx_rust_forget_event_media(
         let _room_id = unsafe { cstr_arg(room_id) }?;
         let event_id = unsafe { cstr_arg(event_id) }?;
         let (keys, uris) = bridge.timelines.take_event_media(&event_id);
-        if uris.is_empty() {
-            return Ok(json!({
-                "keys": keys, "removed": 0, "failed": 0,
-            })
-            .to_string());
+        let queued = uris.len();
+        if queued == 0 {
+            return Ok(json!({ "keys": keys, "queued": 0 }).to_string());
         }
         let client = match rooms::require_client(bridge) {
-            Ok(client) => client,
+            Ok(client) => client.clone(),
             Err(err) => {
                 bridge.timelines.retry_media_eviction(uris);
                 return Err(err);
             }
         };
-        let (removed, failed) = bridge.runtime.block_on(async {
-            let guard = match client.media_store().lock().await {
-                Ok(guard) => guard,
-                Err(_) => return (0usize, uris.clone()),
-            };
+        let timelines = Arc::clone(&bridge.timelines);
+        let events = Arc::clone(&bridge.events);
+        bridge.spawn_room_action(async move {
             let mut removed = 0usize;
             let mut failed: Vec<String> = Vec::new();
-            for uri in &uris {
-                let uri = matrix_sdk::ruma::OwnedMxcUri::from(uri.as_str());
-                match guard.remove_media_content_for_uri(&uri).await {
-                    Ok(()) => removed += 1,
-                    Err(_) => failed.push(uri.to_string()),
+            let guard = client.media_store().lock().await;
+            for uri in uris {
+                if !timelines.uri_exclusively_owned(&uri) {
+                    continue;
+                }
+                let target = matrix_sdk::ruma::OwnedMxcUri::from(uri.as_str());
+                let ok = match &guard {
+                    Ok(guard) => guard.remove_media_content_for_uri(&target).await.is_ok(),
+                    Err(_) => false,
+                };
+                if ok {
+                    removed += 1;
+                } else {
+                    failed.push(uri);
                 }
             }
-            (removed, failed)
+            timelines.retry_media_eviction(failed.clone());
+            enqueue(&events, json!({
+                "type": "event_media_evicted",
+                "removed": removed,
+                "failed": failed.len(),
+            }));
         });
-        bridge.timelines.retry_media_eviction(failed.clone());
-        Ok(json!({
-            "keys": keys,
-            "removed": removed,
-            "failed": failed.len(),
-        })
-        .to_string())
+        Ok(json!({ "keys": keys, "queued": queued }).to_string())
     })
 }
 

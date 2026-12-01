@@ -440,6 +440,18 @@ void CacheStore::updateEvent(const TimelineEvent &e)
         deleteEvent(e.eventId);
         return;
     }
+    bool wasRedacted = false;
+    {
+        QSqlQuery check(database());
+        check.prepare(QStringLiteral(
+            "SELECT redacted FROM events WHERE event_id=:id"));
+        check.bindValue(QStringLiteral(":id"), e.eventId);
+        if (check.exec() && check.next())
+            wasRedacted = check.value(0).toBool();
+    }
+    // A stale projection must not restore a redacted body, and an event that
+    // arrives already redacted is stored as a tombstone.
+    const bool scrub = wasRedacted || e.redacted;
     QSqlQuery q(database());
     q.prepare(QStringLiteral(
         "INSERT INTO events "
@@ -472,23 +484,26 @@ void CacheStore::updateEvent(const TimelineEvent &e)
                 e.timestamp.isValid() ? e.timestamp.toMSecsSinceEpoch() : 0);
     q.bindValue(QStringLiteral(":type"),    static_cast<int>(e.type));
     q.bindValue(QStringLiteral(":status"),  static_cast<int>(e.status));
-    q.bindValue(QStringLiteral(":body"),    e.body);
-    q.bindValue(QStringLiteral(":edited"),  e.edited ? 1 : 0);
-    q.bindValue(QStringLiteral(":redacted"),e.redacted ? 1 : 0);
-    q.bindValue(QStringLiteral(":reply"),   e.replyToEventId);
-    q.bindValue(QStringLiteral(":replyS"),  e.replyToSender);
-    q.bindValue(QStringLiteral(":replyP"),  e.replyToPreview);
-    q.bindValue(QStringLiteral(":mxc"),     e.mediaMxcUrl);
-    q.bindValue(QStringLiteral(":mime"),    e.mediaMimetype);
-    q.bindValue(QStringLiteral(":fname"),   e.mediaFilename);
-    q.bindValue(QStringLiteral(":size"),    e.mediaSize);
-    q.bindValue(QStringLiteral(":w"),       e.mediaWidth);
-    q.bindValue(QStringLiteral(":h"),       e.mediaHeight);
-    q.bindValue(QStringLiteral(":thumb"),   e.mediaThumbnailMxcUrl);
-    q.bindValue(QStringLiteral(":react"),   encodeReactions(e.reactions));
+    q.bindValue(QStringLiteral(":body"),    scrub ? QString() : e.body);
+    q.bindValue(QStringLiteral(":edited"),
+                scrub ? 0 : (e.edited ? 1 : 0));
+    q.bindValue(QStringLiteral(":redacted"), scrub ? 1 : 0);
+    q.bindValue(QStringLiteral(":reply"),   scrub ? QString() : e.replyToEventId);
+    q.bindValue(QStringLiteral(":replyS"),  scrub ? QString() : e.replyToSender);
+    q.bindValue(QStringLiteral(":replyP"),  scrub ? QString() : e.replyToPreview);
+    q.bindValue(QStringLiteral(":mxc"),     scrub ? QString() : e.mediaMxcUrl);
+    q.bindValue(QStringLiteral(":mime"),    scrub ? QString() : e.mediaMimetype);
+    q.bindValue(QStringLiteral(":fname"),   scrub ? QString() : e.mediaFilename);
+    q.bindValue(QStringLiteral(":size"),    scrub ? 0 : e.mediaSize);
+    q.bindValue(QStringLiteral(":w"),       scrub ? 0 : e.mediaWidth);
+    q.bindValue(QStringLiteral(":h"),       scrub ? 0 : e.mediaHeight);
+    q.bindValue(QStringLiteral(":thumb"),
+                scrub ? QString() : e.mediaThumbnailMxcUrl);
+    q.bindValue(QStringLiteral(":react"),
+                scrub ? QStringLiteral("[]") : encodeReactions(e.reactions));
     q.bindValue(QStringLiteral(":thread"),  textNonNull(e.threadRootId));
     if (!q.exec())
-        qCWarning(lcCache) << "updateEvent" << q.lastError().text();
+        qCWarning(lcCache) << "event cache update failed";
 }
 
 void CacheStore::markEventRedacted(const QString &eventId)
@@ -506,7 +521,8 @@ void CacheStore::markEventRedacted(const QString &eventId)
         "   reactions='[]'"
         " WHERE event_id=:id"));
     q.bindValue(QStringLiteral(":id"), eventId);
-    q.exec();
+    if (!q.exec())
+        qCWarning(lcCache) << "event redaction scrub failed";
 }
 
 void CacheStore::deleteEvent(const QString &eventId)

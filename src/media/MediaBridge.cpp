@@ -1057,31 +1057,60 @@ QString MediaBridge::requestVideoPoster(const QString &mediaKey, double sizeByte
     return {};
 }
 
-void MediaBridge::abortFetch(const QString &cacheKey)
+void MediaBridge::abortFetch(const QString &cacheKey, bool cancelStar)
 {
     m_prefetchWanted.remove(cacheKey);
     m_posterWanted.remove(cacheKey);
     if (m_playableWriting.remove(cacheKey) > 0 && m_playableWriter)
         m_playableWriter->cancel(cacheKey);
+    QSet<QString> settledStars;
+    const auto settleStar = [this, &settledStars](const Pending &pending) {
+        if (!pending.starRequest || settledStars.contains(pending.mediaKey))
+            return;
+        settledStars.insert(pending.mediaKey);
+        Q_EMIT mediaBytesForStar(pending.mediaKey, false, {},
+                                 QStringLiteral("removed"));
+    };
     for (int i = m_queue.size() - 1; i >= 0; --i) {
         const Pending &p = m_queue.at(i);
-        if (p.cacheKey == cacheKey && !p.saveRequest && !p.starRequest)
-            m_queue.removeAt(i);
+        if (p.cacheKey != cacheKey || p.saveRequest
+            || (p.starRequest && !cancelStar))
+            continue;
+        settleStar(p);
+        m_queue.removeAt(i);
     }
-    for (auto it = m_inflight.begin(); it != m_inflight.end(); ++it) {
-        if (it->cacheKey == cacheKey && !it->saveRequest && !it->starRequest) {
-            const quint64 opId = it.key();
-            m_inflight.erase(it);
-            ++m_statCancelled;
-            qCDebug(lcMediaTrace, "cancel %s opId=%llu",
-                    qUtf8Printable(keyTag(cacheKey)),
-                    static_cast<unsigned long long>(opId));
-            if (m_client)
-                m_client->cancelMediaFetch(opId);
-            break;
+    for (int i = m_parked.size() - 1; i >= 0; --i) {
+        const Pending &p = m_parked.at(i);
+        if (p.cacheKey != cacheKey || p.saveRequest
+            || (p.starRequest && !cancelStar))
+            continue;
+        settleStar(p);
+        m_parked.removeAt(i);
+    }
+    for (auto it = m_inflight.begin(); it != m_inflight.end();) {
+        if (it->cacheKey != cacheKey || it->saveRequest
+            || (it->starRequest && !cancelStar)) {
+            ++it;
+            continue;
         }
+        const quint64 opId = it.key();
+        settleStar(it.value());
+        it = m_inflight.erase(it);
+        ++m_statCancelled;
+        qCDebug(lcMediaTrace, "cancel %s opId=%llu",
+                qUtf8Printable(keyTag(cacheKey)),
+                static_cast<unsigned long long>(opId));
+        if (m_client)
+            m_client->cancelMediaFetch(opId);
     }
     pump();
+}
+
+void MediaBridge::removeScratchFile(const QString &path, QStringList &failed)
+{
+    if (path.isEmpty() || QFile::remove(path) || !QFileInfo::exists(path))
+        return;
+    failed.append(path);
 }
 
 bool MediaBridge::hasPrefetch(const QString &mediaKey) const
@@ -2813,7 +2842,7 @@ void MediaBridge::clear()
         write.cancelled->store(true);
     m_saveWrites.clear();
     m_failed.clear();
-    m_failedEvictions.clear();
+    m_failedScratchRemovals.clear();
     m_animatedFiles.clear();
     m_animatedSizes.clear();
     m_animatedLru.clear();
@@ -2874,6 +2903,7 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
 {
     if (eventId.isEmpty())
         return;
+    retryMediaEviction();
 
     QSet<QString> keys;
     const auto note = [&keys, &eventId](const QString &key) {
@@ -2941,11 +2971,8 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
             m_revision.remove(key);
         }
     }
-    m_parked.removeIf([&eventId](const Pending &p) {
-        return cacheKeyBelongsToEvent(p.cacheKey, eventId);
-    });
     for (const QString &key : std::as_const(keys)) {
-        abortFetch(key);
+        abortFetch(key, true);
         m_playableWanted.remove(key);
         m_prefetchWanted.remove(key);
         m_posterWanted.remove(key);
@@ -2955,12 +2982,13 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
         m_failed.remove(key);
         m_pinnedPlayables.remove(key);
     }
+    QStringList failedScratch;
     for (auto it = m_playableFiles.begin(); it != m_playableFiles.end();) {
         if (!cacheKeyBelongsToEvent(it.key(), eventId)) {
             ++it;
             continue;
         }
-        QFile::remove(it.value());
+        removeScratchFile(it.value(), failedScratch);
         m_playableSizes.remove(it.key());
         m_playableLru.removeAll(it.key());
         it = m_playableFiles.erase(it);
@@ -2970,10 +2998,20 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
             ++it;
             continue;
         }
-        QFile::remove(it.value());
+        removeScratchFile(it.value(), failedScratch);
         m_animatedSizes.remove(it.key());
         m_animatedLru.removeAll(it.key());
         it = m_animatedFiles.erase(it);
+    }
+    if (!failedScratch.isEmpty()) {
+        qCWarning(lcMedia) << "media scratch removal failed count="
+                           << failedScratch.size();
+        for (const QString &path : std::as_const(failedScratch)) {
+            if (m_failedScratchRemovals.size() >= 64)
+                m_failedScratchRemovals.removeFirst();
+            if (!m_failedScratchRemovals.contains(path))
+                m_failedScratchRemovals.append(path);
+        }
     }
     for (auto it = m_posterExtracting.begin(); it != m_posterExtracting.end();) {
         if (!mediaKeyBelongsToEvent(it.key(), eventId)) {
@@ -2985,49 +3023,38 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
         it = m_posterExtracting.erase(it);
     }
 
-    MediaEvictionReport report;
-    if (m_client)
-        report = m_client->evictEventMedia(roomId, eventId);
+    const MediaEvictionReport report =
+        m_client ? m_client->evictEventMedia(roomId, eventId)
+                 : MediaEvictionReport{};
     if (report.failures > 0) {
-        qCWarning(lcMedia) << "media eviction incomplete keys=" << report.keys
-                           << "blobs=" << report.blobs
+        qCWarning(lcMedia) << "media eviction refused keys=" << report.keys
+                           << "queued=" << report.queued
                            << "failures=" << report.failures;
-        const bool known = std::any_of(
-            m_failedEvictions.cbegin(), m_failedEvictions.cend(),
-            [&roomId, &eventId](const FailedEviction &f) {
-                return f.roomId == roomId && f.eventId == eventId;
-            });
-        if (!known) {
-            if (m_failedEvictions.size() >= 64)
-                m_failedEvictions.removeFirst();
-            m_failedEvictions.append({ roomId, eventId });
-        }
     } else {
         qCInfo(lcMedia) << "media invalidated keys=" << report.keys
-                        << "blobs=" << report.blobs << "cached=" << dropped;
+                        << "queued=" << report.queued << "cached=" << dropped;
     }
     Q_EMIT eventMediaInvalidated(roomId, eventId);
 }
 
 void MediaBridge::retryMediaEviction()
 {
-    if (!m_client || m_failedEvictions.isEmpty())
+    if (m_failedScratchRemovals.isEmpty())
         return;
-    const QList<FailedEviction> pending = m_failedEvictions;
-    m_failedEvictions.clear();
-    for (const FailedEviction &failed : pending) {
-        const MediaEvictionReport report =
-            m_client->evictEventMedia(failed.roomId, failed.eventId);
-        if (report.failures > 0) {
-            qCWarning(lcMedia) << "media eviction retry still failing failures="
-                               << report.failures;
-            if (m_failedEvictions.size() < 64)
-                m_failedEvictions.append(failed);
-        } else {
-            qCInfo(lcMedia) << "media eviction retry recovered blobs="
-                            << report.blobs;
-        }
+    QStringList remaining;
+    int recovered = 0;
+    for (const QString &path : std::as_const(m_failedScratchRemovals)) {
+        if (QFile::remove(path) || !QFileInfo::exists(path))
+            ++recovered;
+        else
+            remaining.append(path);
     }
+    m_failedScratchRemovals = remaining;
+    if (recovered > 0)
+        qCInfo(lcMedia) << "media scratch removal retried count=" << recovered;
+    if (!remaining.isEmpty())
+        qCWarning(lcMedia) << "media scratch removal still failing count="
+                           << remaining.size();
 }
 
 void MediaBridge::retryAvatar(const QString &mxcUri)

@@ -147,6 +147,10 @@ public:
     {
         return m_playableWriting.size();
     }
+    int failedScratchRemovalsForTest() const
+    {
+        return int(m_failedScratchRemovals.size());
+    }
     void setPlayablePendingBudgetForTest(qint64 bytes) { m_playablePendingBudget = bytes; }
     // Runs on the save-writing thread before each write.
     void setSaveWriteHookForTest(std::function<void()> hook) { m_saveWriteHook = std::move(hook); }
@@ -239,7 +243,8 @@ private Q_SLOTS:
 
 private:
     QByteArray cachedBytesForSource(const QString &source) const;
-    void abortFetch(const QString &cacheKey);
+    void abortFetch(const QString &cacheKey, bool cancelStar = false);
+    void removeScratchFile(const QString &path, QStringList &failed);
     static bool cacheKeyBelongsToEvent(const QString &cacheKey,
                                        const QString &eventId);
     struct Pending {
@@ -356,8 +361,8 @@ private:
         qint64 retryAfterMs = 0;
     };
     QHash<QString, FailureMark> m_failed;
-    struct FailedEviction { QString roomId; QString eventId; };
-    QList<FailedEviction> m_failedEvictions;
+    // Scratch files QFile could not remove; retried by retryMediaEviction().
+    QStringList m_failedScratchRemovals;
     QElapsedTimer m_failureClock;
     qint64 m_failureRetryMs = 60 * 1000;
 

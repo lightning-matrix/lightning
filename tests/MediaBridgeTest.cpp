@@ -4816,6 +4816,94 @@ true),
         QCOMPARE(bridge.stagedAnimationSource(prefix + QStringLiteral("1")), url);
     }
 
+    void invalidateEventSettlesAHeldStarredRequest()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString key = QStringLiteral("$starred");
+        QSignalSpy star(&bridge, &MediaBridge::mediaBytesForStar);
+
+        bridge.fetchFullForStar(key);
+        QCOMPARE(client.fetches.size(), 1);
+        const quint64 op = client.fetches.first().opId;
+
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), key);
+        QCOMPARE(star.count(), 1);
+        QCOMPARE(star.at(0).at(0).toString(), key);
+        QCOMPARE(star.at(0).at(1).toBool(), false);
+        QCOMPARE(star.at(0).at(3).toString(), QStringLiteral("removed"));
+        QVERIFY(client.cancels.contains(op));
+        QVERIFY(bridge.cachedBytes(QStringLiteral("full:") + key).isEmpty());
+
+        client.succeed(op, pngBytes());
+        QCOMPARE(star.count(), 1);
+        QVERIFY(bridge.cachedBytes(QStringLiteral("full:") + key).isEmpty());
+    }
+
+    void invalidateEventRetriesAFailedScratchRemoval()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString key = QStringLiteral("$scratch");
+        bridge.animatedSource(key);
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.first().opId, makeGif(64, 64, 2),
+                       QStringLiteral("image/gif"));
+        const QString url = bridge.animatedSource(key);
+        QVERIFY(url.startsWith(QStringLiteral("file://")));
+        const QString path = QUrl(url).toLocalFile();
+        QVERIFY(QFileInfo::exists(path));
+
+        // A directory at the file path makes QFile::remove fail on any uid.
+        QVERIFY(QFile::remove(path));
+        QVERIFY(QDir().mkpath(path));
+        QFile child(path + QStringLiteral("/keep"));
+        QVERIFY(child.open(QIODevice::WriteOnly));
+        child.close();
+
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), key);
+        QVERIFY(QFileInfo(path).isDir());
+        QCOMPARE(bridge.failedScratchRemovalsForTest(), 1);
+
+        QVERIFY(QDir(path).removeRecursively());
+        QVERIFY(!QFileInfo::exists(path));
+        bridge.retryMediaEviction();
+        QCOMPARE(bridge.failedScratchRemovalsForTest(), 0);
+    }
+
+    void invalidateEventKeepsASaveAsDestination()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString key = QStringLiteral("$saved");
+        QCOMPARE(bridge.mediaSource(key, QStringLiteral("full")), QString());
+        client.succeed(client.fetches.first().opId, pngBytes());
+        QVERIFY(!bridge.cachedSource(QStringLiteral("full:") + key).isEmpty());
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("export.png"));
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        bridge.saveAs(key, QUrl::fromLocalFile(path));
+        QVERIFY(saved.count() > 0 || saved.wait(5000));
+        QVERIFY(saved.first().at(0).toBool());
+        QFile before(path);
+        QVERIFY(before.open(QIODevice::ReadOnly));
+        const QByteArray exported = before.readAll();
+        before.close();
+        QVERIFY(!exported.isEmpty());
+
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), key);
+
+        QVERIFY2(QFileInfo::exists(path), "a Save As export was removed");
+        QFile after(path);
+        QVERIFY(after.open(QIODevice::ReadOnly));
+        QCOMPARE(after.readAll(), exported);
+    }
+
     void onlyTheBridgesOwnFilesCanBeHeld()
     {
         FakeClient client;

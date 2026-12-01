@@ -232,6 +232,54 @@ void CacheStoreSecurityTest::aRedactedEventScrubsReplyAndMediaFields()
     QVERIFY(redacted.mediaThumbnailMxcUrl.isEmpty());
     QVERIFY(redacted.reactions.isEmpty());
     QCOMPARE(other.body, QStringLiteral("still here"));
+
+    const auto find = [this](const QString &eventId) {
+        for (const TimelineEvent &e : m_store->loadTimeline(kRoom)) {
+            if (e.eventId == eventId)
+                return e;
+        }
+        return TimelineEvent{};
+    };
+    const auto assertScrubbed = [](const TimelineEvent &e) {
+        QVERIFY(e.redacted);
+        QCOMPARE(e.body, QString());
+        QCOMPARE(e.replyToEventId, QString());
+        QCOMPARE(e.replyToSender, QString());
+        QCOMPARE(e.replyToPreview, QString());
+        QVERIFY(e.mediaMxcUrl.isEmpty());
+        QVERIFY(e.mediaMimetype.isEmpty());
+        QVERIFY(e.mediaFilename.isEmpty());
+        QCOMPARE(e.mediaSize, qint64(0));
+        QCOMPARE(e.mediaWidth, 0);
+        QCOMPARE(e.mediaHeight, 0);
+        QVERIFY(e.mediaThumbnailMxcUrl.isEmpty());
+        QVERIFY(e.reactions.isEmpty());
+    };
+
+    TimelineEvent stale = media;
+    stale.body = QStringLiteral("stale secret");
+    stale.replyToPreview = QStringLiteral("stale quote");
+    stale.mediaFilename = QStringLiteral("stale.png");
+    stale.reactions = media.reactions;
+    m_store->updateEvent(stale);
+    m_store->appendEvent(stale);
+    assertScrubbed(find(QStringLiteral("$media")));
+
+    TimelineEvent already = plainEvent(QStringLiteral("$already"),
+                                       QStringLiteral("already secret"));
+    already.redacted = true;
+    already.replyToPreview = QStringLiteral("already quoted");
+    already.mediaMxcUrl = QStringLiteral("mxc://example.org/already");
+    already.mediaFilename = QStringLiteral("already.png");
+    already.mediaSize = 99;
+    m_store->appendEvent(already);
+    assertScrubbed(find(QStringLiteral("$already")));
+
+    m_store->close();
+    QVERIFY(m_store->openFor(QStringLiteral("@cache-test:example.org")));
+    assertScrubbed(find(QStringLiteral("$media")));
+    assertScrubbed(find(QStringLiteral("$already")));
+    QCOMPARE(find(QStringLiteral("$other")).body, QStringLiteral("still here"));
 }
 
 void CacheStoreSecurityTest::markerNeverAppearsInDatabaseFile()

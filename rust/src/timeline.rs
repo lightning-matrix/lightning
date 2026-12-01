@@ -414,11 +414,20 @@ struct MediaRegistry {
     order: VecDeque<(u64, String)>,
     clock: u64,
     cap: usize,
+    // A key was forgotten (cap, overflow or clear), so an absent key no
+    // longer proves nothing else owns its URI.
+    lost: bool,
 }
 
 impl MediaRegistry {
     fn with_cap(cap: usize) -> Self {
-        Self { entries: HashMap::new(), order: VecDeque::new(), clock: 0, cap: cap.max(1) }
+        Self {
+            entries: HashMap::new(),
+            order: VecDeque::new(),
+            clock: 0,
+            cap: cap.max(1),
+            lost: false,
+        }
     }
 
     fn stamp(&mut self, key: &str) -> u64 {
@@ -440,6 +449,7 @@ impl MediaRegistry {
             let Some((stamp, key)) = self.order.pop_front() else { break };
             if self.entries.get(&key).map(|(_, t)| *t) == Some(stamp) {
                 self.entries.remove(&key);
+                self.lost = true;
             }
         }
     }
@@ -467,6 +477,7 @@ impl MediaRegistry {
     fn clear(&mut self) {
         self.entries.clear();
         self.order.clear();
+        self.lost = false;
     }
 }
 
@@ -909,16 +920,17 @@ impl TimelineRegistry {
             key == event_id
                 || key.strip_prefix(event_id).is_some_and(|rest| rest.starts_with('#'))
         };
-        let mut retry = self
+        let pending = self
             .pending_media_evictions
             .lock()
             .map(|mut pending| std::mem::take(&mut *pending))
             .unwrap_or_default();
+        let Ok(mut sources) = self.media_sources.lock() else {
+            self.retry_media_eviction(pending);
+            return (0, Vec::new());
+        };
         let keys;
         {
-            let Ok(mut sources) = self.media_sources.lock() else {
-                return (0, retry);
-            };
             let removed_keys: Vec<String> = sources
                 .entries
                 .keys()
@@ -932,26 +944,76 @@ impl TimelineRegistry {
                 }
             }
             keys = removed.len();
-            for media in &removed {
-                for uri in stored_media_uris(media) {
-                    if retry.contains(&uri) || is_local_media_uri(&uri) {
-                        continue;
-                    }
-                    let shared = sources
-                        .entries
-                        .values()
-                        .any(|(media, _)| stored_media_uris(media).contains(&uri));
-                    if !shared && !retry.contains(&uri) {
+            // Ownership is only provable while no key was forgotten and the
+            // export map can be read; otherwise keep every payload.
+            let export = match self.export_media.lock() {
+                Ok(export) => export,
+                Err(_) => {
+                    self.retry_media_eviction(pending);
+                    return (keys, Vec::new());
+                }
+            };
+            let known = !sources.lost;
+            let referenced = |uri: &str| {
+                sources.entries.values().any(|(media, _)| {
+                    stored_media_uris(media).iter().any(|u| u == uri)
+                }) || export.values().any(|(media, _)| {
+                    stored_media_uris(media).iter().any(|u| u == uri)
+                })
+            };
+            let mut retry = Vec::new();
+            for uri in pending {
+                if known && !is_local_media_uri(&uri) && !referenced(&uri)
+                    && !retry.contains(&uri)
+                {
+                    retry.push(uri);
+                }
+            }
+            if known {
+                for media in &removed {
+                    for uri in stored_media_uris(media) {
+                        if is_local_media_uri(&uri) || retry.contains(&uri)
+                            || referenced(&uri)
+                        {
+                            continue;
+                        }
                         retry.push(uri);
                     }
                 }
             }
+            if let Ok(mut marks) = self.encrypted_room_media.lock() {
+                marks.keys.retain(|key| !owned(key));
+                marks.unpinned.retain(|key| !owned(key));
+            }
+            (keys, retry)
         }
-        if let Ok(mut marks) = self.encrypted_room_media.lock() {
-            marks.keys.retain(|key| !owned(key));
-            marks.unpinned.retain(|key| !owned(key));
+    }
+
+    /// Whether `uri` has exactly one owner left: none besides the keys already
+    /// released. False whenever ownership is not provable.
+    pub(crate) fn uri_exclusively_owned(&self, uri: &str) -> bool {
+        if uri.is_empty() || is_local_media_uri(uri) {
+            return false;
         }
-        (keys, retry)
+        let Ok(sources) = self.media_sources.lock() else {
+            return false;
+        };
+        if sources.lost {
+            return false;
+        }
+        if sources
+            .entries
+            .values()
+            .any(|(media, _)| stored_media_uris(media).iter().any(|u| u == uri))
+        {
+            return false;
+        }
+        let Ok(export) = self.export_media.lock() else {
+            return false;
+        };
+        !export
+            .values()
+            .any(|(media, _)| stored_media_uris(media).iter().any(|u| u == uri))
     }
 
     /// Puts failed store deletions back for the next release to retry.
@@ -1063,6 +1125,7 @@ impl TimelineRegistry {
         };
         if marks.overflowed || marks.unpinned_lost {
             sources.clear();
+            sources.lost = true;
             *marks = EncryptedRoomMedia::default();
             return;
         }
@@ -10391,7 +10454,7 @@ mod gallery_tests {
     }
 
     #[test]
-    fn releasing_an_event_keeps_a_uri_another_event_still_uses() {
+    fn event_media_release_keeps_a_uri_another_event_still_uses() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
         registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/shared"));
         registry.remember_media("$b".to_owned(), media_at("mxc://sable.example/shared"));
@@ -10403,7 +10466,7 @@ mod gallery_tests {
     }
 
     #[test]
-    fn releasing_an_event_offers_an_unreferenced_uri_once() {
+    fn event_media_release_offers_an_unreferenced_uri_once() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
         registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/one"));
         registry.remember_media("$a#item1".to_owned(), media_at("mxc://sable.example/one"));
@@ -10415,7 +10478,7 @@ mod gallery_tests {
     }
 
     #[test]
-    fn releasing_an_event_never_offers_an_unsent_local_uri() {
+    fn event_media_release_never_offers_an_unsent_local_uri() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
         registry.remember_media(
             "$a".to_owned(),
@@ -10427,7 +10490,7 @@ mod gallery_tests {
     }
 
     #[test]
-    fn a_failed_eviction_is_retried_on_the_next_release() {
+    fn event_media_retry_recovers_the_same_uri() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
         registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/one"));
         let (_, uris) = registry.take_event_media("$a");
@@ -10436,6 +10499,98 @@ mod gallery_tests {
         let (keys, retried) = registry.take_event_media("$unrelated");
         assert_eq!(keys, 0);
         assert_eq!(retried, vec!["mxc://sable.example/one".to_owned()]);
+    }
+
+    #[test]
+    fn event_media_release_keeps_bytes_when_the_registry_lost_keys() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/lost"));
+        registry.media_sources.lock().unwrap().lost = true;
+        let (keys, uris) = registry.take_event_media("$a");
+        assert_eq!(keys, 1);
+        assert!(uris.is_empty(), "unprovable ownership must keep the bytes");
+    }
+
+    #[test]
+    fn event_media_release_keeps_a_uri_an_export_still_uses() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/exported"));
+        assert!(registry.remember_export_media(
+            "export:1".to_owned(),
+            media_at("mxc://sable.example/exported"),
+            false,
+        ));
+        let (keys, uris) = registry.take_event_media("$a");
+        assert_eq!(keys, 1);
+        assert!(uris.is_empty(), "an export still owns the URI: {uris:?}");
+    }
+
+    #[test]
+    fn event_media_retry_rechecks_a_new_live_owner() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let uri = "mxc://sable.example/retry";
+        registry.remember_media("$a".to_owned(), media_at(uri));
+        let (_, uris) = registry.take_event_media("$a");
+        assert_eq!(uris, vec![uri.to_owned()]);
+        registry.retry_media_eviction(uris);
+        registry.remember_media("$b".to_owned(), media_at(uri));
+        let (_, retried) = registry.take_event_media("$unrelated");
+        assert!(retried.is_empty(), "a new live owner must cancel the retry");
+        assert!(!registry.uri_exclusively_owned(uri));
+    }
+
+    #[test]
+    fn event_media_rechecks_before_deletion() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let uri = "mxc://sable.example/recheck";
+        registry.remember_media("$a".to_owned(), media_at(uri));
+        let (_, uris) = registry.take_event_media("$a");
+        assert_eq!(uris, vec![uri.to_owned()]);
+        assert!(registry.uri_exclusively_owned(uri));
+        registry.remember_media("$b".to_owned(), media_at(uri));
+        assert!(!registry.uri_exclusively_owned(uri));
+    }
+
+    #[tokio::test]
+    async fn event_media_pinned_store_entry_is_not_evicted() {
+        use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
+        use matrix_sdk::ruma::OwnedMxcUri;
+        use matrix_sdk::{SqliteMediaStore, SqliteStoreConfig};
+        use matrix_sdk_base::media::store::{IgnoreMediaRetentionPolicy, MediaStore};
+
+        let dir = std::env::temp_dir()
+            .join(format!("lightning-event-media-pin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = SqliteMediaStore::open_with_config(&SqliteStoreConfig::new(&dir))
+            .await
+            .unwrap();
+        let uri = "mxc://send-queue.localhost/txn1";
+        let request = MediaRequestParameters {
+            source: MediaSource::Plain(OwnedMxcUri::from(uri)),
+            format: MediaFormat::File,
+        };
+        store
+            .add_media_content(
+                &request,
+                b"pinned attachment".to_vec(),
+                IgnoreMediaRetentionPolicy::Yes,
+            )
+            .await
+            .unwrap();
+
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        registry.remember_media("$a".to_owned(), media_at(uri));
+        let (keys, uris) = registry.take_event_media("$a");
+        assert_eq!(keys, 1);
+        assert!(uris.is_empty(), "a pinned local attachment must stay");
+        assert_eq!(
+            store.get_media_content(&request).await.unwrap(),
+            Some(b"pinned attachment".to_vec())
+        );
+
+        store.close().await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
