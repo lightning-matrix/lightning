@@ -6,7 +6,6 @@
 
 #include <QCryptographicHash>
 #include <QLoggingCategory>
-#include <QSet>
 
 #include <algorithm>
 #include <iterator>

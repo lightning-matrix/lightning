@@ -220,7 +220,6 @@ private Q_SLOTS:
     {
         FakeEngine engine;
         engine.availability = QStringLiteral("disabled");
-        FakeSource fake;
         int providerCalls = 0;
         SummaryController controller;
         controller.setEngine(engine.engine());
