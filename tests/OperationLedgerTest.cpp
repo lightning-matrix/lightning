@@ -267,6 +267,30 @@ private Q_SLOTS:
         QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
     }
 
+    void roomJoinSuccessSettlesOnceAndDropsADuplicate()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        const QString room = QStringLiteral("!joined:example.org");
+        QCOMPARE(client.admitOperationForTest(
+                     65, matrix::operations::Family::Rooms,
+                     QStringLiteral("room_join"), room),
+                 65ull);
+        QSignalSpy joined(&client, &MatrixClient::roomJoinFinished);
+        deliver(client, typedRoomResult(QStringLiteral("room_join_result"),
+                                        65, true, room));
+        QCOMPARE(joined.count(), 1);
+        QCOMPARE(joined.at(0).at(0).toULongLong(), 65ull);
+        QCOMPARE(joined.at(0).at(1).toBool(), true);
+        QCOMPARE(joined.at(0).at(2).toString(), room);
+
+        deliver(client, typedRoomResult(QStringLiteral("room_join_result"),
+                                        65, true, room));
+        QCOMPARE(joined.count(), 1);
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
+    }
+
     void lateRoomJoinTerminalAfterRetirementIsDropped()
     {
         SettingsManager settings;
