@@ -315,6 +315,8 @@ void RoomExportController::onPage(quint64 opId, const QString &roomId,
     if (!m_busy || opId == 0 || opId != m_walkOp || roomId != m_job.roomId)
         return;
     if (m_cancelPending) {
+        if (!done)
+            return;
         // The walk finished before the stop was confirmed; no final file has
         // been committed, so the cancellation still wins.
         m_walkOp = 0;

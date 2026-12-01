@@ -728,6 +728,13 @@ private Q_SLOTS:
         controller.cancel();
         QCOMPARE(client.cancelledExports.count(op), 1);
 
+        client.page(op, { walkRow(QStringLiteral("$queued"), QStringLiteral("text"),
+                                  1, QStringLiteral("queued before cancellation")) },
+                    false);
+        QVERIFY(controller.busy());
+        QCOMPARE(finished.size(), 0);
+        QVERIFY(leftovers(dir).isEmpty());
+
         client.finishCancel(op);
         QVERIFY(!controller.busy());
         QCOMPARE(finished.size(), 1);

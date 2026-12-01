@@ -902,7 +902,11 @@ impl CompletionGuard {
     /// A typed family event is the outward success payload, so the ledger
     /// record is released instead of becoming an undelivered generic terminal.
     pub(crate) fn finish_typed(&self) -> Settlement {
-        let settlement = self.finish(Terminal::Succeeded);
+        self.finish_typed_as(Terminal::Succeeded)
+    }
+
+    pub(crate) fn finish_typed_as(&self, terminal: Terminal) -> Settlement {
+        let settlement = self.finish(terminal);
         if settlement == Settlement::Won {
             let _ = self.0.ledger.take_terminal(&self.0.key);
         }
