@@ -7,6 +7,7 @@
 #include "matrix/RustSdkMatrixClient.h"
 #include "matrix/RustSessionPolicy.h"
 #include "matrix/TimelineEvent.h"
+#include "smoke/RestoreRehearsalReport.h"
 #include "storage/AppDataPaths.h"
 
 #include <QCoreApplication>
@@ -148,7 +149,53 @@ struct Counters {
 
     QString keyBackupResult = QStringLiteral("n/a");
     QString keyBackupReason;
+
+    // Rehearsal-only outgoing steps.
+    QString probeRoomId;
+    QString probeEventId;
+    QString threadMarker;
+    QString attachmentMarker;
+    QString attachmentBytes;
+    quint64 threadOpId = 0;
+    quint64 attachmentOpId = 0;
+    bool threadSendActive = false;
+    bool threadSent = false;
+    bool attachmentSendActive = false;
+    bool attachmentSent = false;
+    bool backupSetupRequested = false;
+    bool backupSetupDone = false;
+    bool backupUploadWait = false;
+    bool backupUploadActive = false;
+    bool backupUploadDone = false;
+
+    // Rehearsal-only observations on the recovering device.
+    bool beforeRecoveryFixture = false;
+    bool beforeRecoveryMarkerDecrypted = false;
+    bool markerDecrypted = false;
+    bool threadDecrypted = false;
+    bool attachmentEventKey = false;
+    bool attachmentMediaFetchStarted = false;
+    bool attachmentMediaBytes = false;
+    RestoreRehearsalReport::Failure failure =
+        RestoreRehearsalReport::Failure::None;
+    bool cleanupRequested = false;
+    bool cleanupAttempted = false;
+    bool cleanupDeviceRevoked = false;
+    bool cleanupStoreReleased = false;
+    bool cleanupFinished = false;
+    bool cleanupTimeoutScheduled = false;
 };
+
+RestoreRehearsalReport::Failure failureClass(const QString &name)
+{
+    if (name == QLatin1String("wrongKey")) return RestoreRehearsalReport::Failure::WrongKey;
+    if (name == QLatin1String("missingBackup")) return RestoreRehearsalReport::Failure::MissingBackup;
+    if (name == QLatin1String("unreachableServer")) return RestoreRehearsalReport::Failure::UnreachableServer;
+    if (name == QLatin1String("partialSecretRecovery")) return RestoreRehearsalReport::Failure::PartialSecretRecovery;
+    if (name == QLatin1String("interrupted")) return RestoreRehearsalReport::Failure::Interrupted;
+    if (name == QLatin1String("expiredSession")) return RestoreRehearsalReport::Failure::ExpiredSession;
+    return RestoreRehearsalReport::Failure::Unknown;
+}
 
 int exitCodeFor(const Counters &c)
 {
@@ -165,7 +212,27 @@ int exitCodeFor(const Counters &c)
     if (encFinal
         && c.encryptedSendResult != QLatin1String("ok")
         && c.encryptedSendResult != QLatin1String("skipped"))       return 15;
+    if (c.backupSetupRequested && !c.backupSetupDone)               return 16;
+    if (c.backupUploadWait && !c.backupUploadDone)                  return 17;
+    if (c.cleanupRequested && c.cleanupFinished
+        && !c.cleanupDeviceRevoked)                                 return 18;
+    if (c.threadSendActive || (c.threadOpId != 0 && !c.threadSent)) return 19;
+    if (c.attachmentSendActive
+        || (c.attachmentOpId != 0 && !c.attachmentSent))            return 20;
     return 0;
+}
+
+int rehearsalExitCode(const Counters &c, bool expectFailure,
+                      bool requireRecovery, bool requireThread,
+                      bool requireAttachment, bool requireMedia)
+{
+    if (expectFailure && c.keyBackupResult != QLatin1String("failed"))
+        return 21;
+    if (requireRecovery && !c.markerDecrypted)   return 22;
+    if (requireThread && !c.threadDecrypted)     return 23;
+    if (requireAttachment && !c.attachmentEventKey) return 24;
+    if (requireMedia && !c.attachmentMediaBytes) return 25;
+    return exitCodeFor(c);
 }
 
 }
@@ -184,8 +251,41 @@ int runRustSdkSmokeTest(int argc, char *argv[])
     const QString expectText     = envStr("LIGHTNING_TEST_EXPECT_TEXT");
     const bool    requireExpect  =
         envStr("LIGHTNING_TEST_REQUIRE_EXPECT") == QLatin1String("1");
-    const QString recoveryKey    = envStr("LIGHTNING_TEST_RECOVERY_KEY");
+    QString       recoveryKey    = envStr("LIGHTNING_TEST_RECOVERY_KEY");
+    const QString recoveryKeyFile = envStr("LIGHTNING_TEST_RECOVERY_KEY_FILE");
+    const QString recoveryKeyOut = envStr("LIGHTNING_TEST_RECOVERY_KEY_OUT");
     const QString recoveryPass   = envStr("LIGHTNING_TEST_RECOVERY_PASSPHRASE");
+    const bool    enableBackup   = envStr("LIGHTNING_TEST_ENABLE_BACKUP") == QLatin1String("1");
+    const bool    waitForBackup  = envStr("LIGHTNING_TEST_WAIT_BACKUP") == QLatin1String("1");
+    const bool    sendThread     = envStr("LIGHTNING_TEST_SEND_THREAD") == QLatin1String("1");
+    const bool    sendAttachment = envStr("LIGHTNING_TEST_SEND_ATTACHMENT") == QLatin1String("1");
+    const QString expectThread   = envStr("LIGHTNING_TEST_EXPECT_THREAD");
+    const QString expectAttachment = envStr("LIGHTNING_TEST_EXPECT_ATTACHMENT");
+    const bool    expectMedia    = envStr("LIGHTNING_TEST_EXPECT_MEDIA") == QLatin1String("1");
+    const bool    beforeRecovery = envStr("LIGHTNING_TEST_BEFORE_RECOVERY") == QLatin1String("1");
+    const bool    cleanupRevokeSelf =
+        envStr("LIGHTNING_TEST_CLEANUP_REVOKE_SELF") == QLatin1String("1");
+    const bool    releaseStore   = envStr("LIGHTNING_TEST_RELEASE_STORE") == QLatin1String("1");
+    const QString expectedFailure = envStr("LIGHTNING_TEST_EXPECT_FAILURE");
+    const bool    requireRecovery = envStr("LIGHTNING_TEST_REQUIRE_RECOVERY") == QLatin1String("1");
+    const bool    requireThread = envStr("LIGHTNING_TEST_REQUIRE_THREAD") == QLatin1String("1");
+    const bool    requireAttachment =
+        envStr("LIGHTNING_TEST_REQUIRE_ATTACHMENT") == QLatin1String("1");
+    const bool    requireMedia = envStr("LIGHTNING_TEST_REQUIRE_MEDIA") == QLatin1String("1");
+    int beforeRecoverySeconds = 8;
+    {
+        const QString raw = envStr("LIGHTNING_TEST_BEFORE_RECOVERY_SECONDS");
+        if (!raw.isEmpty()) {
+            bool ok = false;
+            const int v = raw.toInt(&ok);
+            if (ok && v > 0 && v <= 300) beforeRecoverySeconds = v;
+        }
+    }
+    if (recoveryKey.isEmpty() && !recoveryKeyFile.isEmpty()) {
+        QFile keyFile(recoveryKeyFile);
+        if (keyFile.open(QIODevice::ReadOnly))
+            recoveryKey = QString::fromUtf8(keyFile.readAll()).trimmed();
+    }
     int           expectWaitSeconds = 90;
     {
         const QString raw = envStr("LIGHTNING_TEST_EXPECT_WAIT_SECONDS");
@@ -274,6 +374,8 @@ int runRustSdkSmokeTest(int argc, char *argv[])
         client->setPersistentSessionFile(sessionPath);
     else
         client->setStorePathOverride(storePath);
+    if (!expectThread.isEmpty())
+        client->setThreadRepliesInLiveTimeline(true);
 
     say(QStringLiteral("store=%1")
             .arg(persistentStore
@@ -311,6 +413,29 @@ int runRustSdkSmokeTest(int argc, char *argv[])
     auto finalise = std::make_shared<std::function<void()>>();
     *finalise = [&]() {
         if (counters.finalised) return;
+        if (cleanupRevokeSelf && !counters.cleanupFinished) {
+            if (counters.cleanupAttempted)
+                return;
+            counters.cleanupAttempted = true;
+            counters.cleanupRequested = true;
+            if (!counters.cleanupTimeoutScheduled) {
+                counters.cleanupTimeoutScheduled = true;
+                QTimer::singleShot(15000, &app, [&]() {
+                    if (counters.cleanupFinished) return;
+                    counters.cleanupFinished = true;
+                    counters.cleanupDeviceRevoked = false;
+                    say(QStringLiteral("cleanup_device_revoked=no reason=timeout"));
+                    (*finalise)();
+                });
+            }
+            const QString ownDevice = client->currentDeviceId();
+            if (ownDevice.isEmpty() || client->deleteDevices({ownDevice}) == 0) {
+                counters.cleanupFinished = true;
+                say(QStringLiteral("cleanup=failed reason=delete_not_started"));
+                (*finalise)();
+            }
+            return;
+        }
         counters.finalised = true;
         const QString sendSummary = counters.sendReason.isEmpty()
             ? counters.sendResult
@@ -356,7 +481,39 @@ int runRustSdkSmokeTest(int argc, char *argv[])
                      ? QStringLiteral("true")
                      : QStringLiteral("false"))
                 .arg(counters.timelineEventsSinceExpect));
-        QCoreApplication::exit(exitCodeFor(counters));
+        if (counters.keyBackupResult == QLatin1String("failed")
+            && counters.failure == RestoreRehearsalReport::Failure::None) {
+            counters.failure = expectedFailure.isEmpty()
+                ? RestoreRehearsalReport::Failure::Unknown
+                : failureClass(expectedFailure);
+        }
+        if (!expectThread.isEmpty() || !expectAttachment.isEmpty()
+            || beforeRecovery || cleanupRevokeSelf) {
+            if (beforeRecovery && !counters.beforeRecoveryFixture) {
+                counters.beforeRecoveryFixture =
+                    counters.encryptedEventCount > 0
+                    || counters.undecryptableCount > 0;
+                counters.beforeRecoveryMarkerDecrypted =
+                    counters.markerDecrypted;
+            }
+            RestoreRehearsalReport report;
+            report.setBeforeRecovery(counters.beforeRecoveryFixture,
+                                     counters.beforeRecoveryMarkerDecrypted);
+            report.setRecoveryOutcome(
+                counters.keyBackupResult == QLatin1String("ok"),
+                counters.keyBackupResult == QLatin1String("failed")
+                    && expectedFailure == QLatin1String("partialSecretRecovery"),
+                counters.markerDecrypted, counters.threadDecrypted,
+                counters.attachmentEventKey, counters.attachmentMediaBytes);
+            report.setFailure(counters.failure);
+            report.setCleanup(counters.cleanupAttempted,
+                              counters.cleanupDeviceRevoked,
+                              counters.cleanupStoreReleased, false);
+            say(report.evidenceLine());
+        }
+        QCoreApplication::exit(rehearsalExitCode(
+            counters, !expectedFailure.isEmpty(), requireRecovery,
+            requireThread, requireAttachment, requireMedia));
     };
 
     auto postSendFinalise = std::make_shared<std::function<void()>>();
@@ -623,9 +780,135 @@ int runRustSdkSmokeTest(int argc, char *argv[])
         });
     };
 
+    auto sendsDone = std::make_shared<std::function<void()>>();
+    auto requestUpload = std::make_shared<std::function<void()>>();
+    auto startSends = std::make_shared<std::function<void()>>();
+    *sendsDone = [&, postSendFinalise, requestUpload]() {
+        if (counters.encryptedSendActive || counters.threadSendActive
+            || counters.attachmentSendActive) {
+            return;
+        }
+        if (counters.backupUploadActive)
+            return;
+        if (waitForBackup && !counters.backupUploadDone
+            && counters.backupSetupDone) {
+            (*requestUpload)();
+            return;
+        }
+        (*postSendFinalise)();
+    };
+    *requestUpload = [&, sendsDone]() {
+        if (counters.backupUploadActive) return;
+        counters.backupUploadActive = true;
+        counters.backupUploadWait = true;
+        say(QStringLiteral("backup_upload=waiting"));
+        client->requestBackupProgress();
+        auto elapsed = std::make_shared<int>(0);
+        auto poll = std::make_shared<QTimer>();
+        poll->setInterval(3000);
+        QObject::connect(poll.get(), &QTimer::timeout, &app, [&, poll, elapsed, sendsDone]() {
+            if (!counters.backupUploadActive) { poll->stop(); return; }
+            *elapsed += 3;
+            if (*elapsed >= 30) {
+                counters.backupUploadActive = false;
+                poll->stop();
+                say(QStringLiteral("backup_upload=timeout"));
+                (*sendsDone)();
+                return;
+            }
+            client->requestBackupProgress();
+        });
+        poll->start();
+    };
+
+    auto observeEvent = std::make_shared<std::function<void(const TimelineEvent &)>>();
+    *observeEvent = [&](const TimelineEvent &ev) {
+        if (!counters.expectText.isEmpty()
+            && ev.isDecrypted && !ev.undecryptable
+            && !ev.body.isEmpty()
+            && ev.body.contains(counters.expectText)) {
+            counters.markerDecrypted = true;
+            if (counters.expectResult != QLatin1String("seen")) {
+                counters.expectResult = QStringLiteral("seen");
+                say(QStringLiteral("expect_text=seen"));
+                if (counters.waitingForExpect) {
+                    counters.waitingForExpect = false;
+                    (*finalise)();
+                }
+            }
+        }
+        if (!expectThread.isEmpty() && ev.isDecrypted && !ev.undecryptable
+            && !ev.threadRootId.isEmpty() && ev.body.contains(expectThread)) {
+            if (!counters.threadDecrypted)
+                say(QStringLiteral("expect_thread=seen"));
+            counters.threadDecrypted = true;
+        }
+        if (!expectAttachment.isEmpty() && ev.isDecrypted && !ev.undecryptable
+            && !ev.mediaKey.isEmpty()
+            && (ev.mediaFilename.contains(expectAttachment)
+                || ev.body.contains(expectAttachment))) {
+            if (!counters.attachmentEventKey)
+                say(QStringLiteral("expect_attachment=event_key_recovered"));
+            counters.attachmentEventKey = true;
+            if (expectMedia && !counters.attachmentMediaFetchStarted) {
+                counters.attachmentMediaFetchStarted = true;
+                client->fetchMedia(ev.mediaKey, 0);
+            }
+        }
+    };
+    auto scanTimeline = std::make_shared<std::function<void()>>();
+    *scanTimeline = [&, observeEvent]() {
+        const auto rooms = client->rooms();
+        for (const auto &room : rooms) {
+            const auto events = client->timeline(room.id);
+            for (const auto &ev : events)
+                (*observeEvent)(ev);
+        }
+    };
+
+    auto startFollowUps = std::make_shared<std::function<void()>>();
+    *startFollowUps = [&, sendsDone]() {
+        if (sendThread && !counters.probeEventId.isEmpty()) {
+            counters.threadMarker = QStringLiteral("TRD-%1")
+                .arg(QDateTime::currentSecsSinceEpoch());
+            const QString body = QStringLiteral(
+                "Lightning rehearsal thread %1").arg(counters.threadMarker);
+            counters.threadSendActive = true;
+            counters.threadOpId = client->sendThreadTextAcked(
+                counters.probeRoomId, counters.probeEventId, body);
+            if (counters.threadOpId == 0) {
+                counters.threadSendActive = false;
+                say(QStringLiteral("thread_send=failed reason=refused"));
+            } else {
+                say(QStringLiteral("thread_send=start marker=%1")
+                        .arg(counters.threadMarker));
+            }
+        }
+        if (sendAttachment) {
+            counters.attachmentMarker = QStringLiteral("ATT-%1")
+                .arg(QDateTime::currentSecsSinceEpoch());
+            counters.attachmentBytes = QStringLiteral("rehearsal-attachment-bytes");
+            const QString filename = counters.attachmentMarker
+                + QStringLiteral(".txt");
+            counters.attachmentSendActive = true;
+            counters.attachmentOpId = client->sendAttachmentBytesToRoom(
+                counters.probeRoomId,
+                counters.attachmentBytes.toUtf8(), filename,
+                QStringLiteral("text/plain"), QString(), 0, 0);
+            if (counters.attachmentOpId == 0) {
+                counters.attachmentSendActive = false;
+                say(QStringLiteral("attachment_send=failed reason=refused"));
+            } else {
+                say(QStringLiteral("attachment_send=start marker=%1")
+                        .arg(counters.attachmentMarker));
+            }
+        }
+        (*sendsDone)();
+    };
+
     QObject::connect(client.get(),
                      &RustSdkMatrixClient::encryptedSendProbeResult, &app,
-                     [&, postSendFinalise](const QString &,
+                     [&, sendsDone, startFollowUps](const QString &roomId,
                                    const QString &marker,
                                    bool ok,
                                    const QString &serverEventId,
@@ -635,22 +918,156 @@ int runRustSdkSmokeTest(int argc, char *argv[])
         if (marker != counters.encryptedSendMarker) return;
         if (ok) {
             counters.encryptedSendResult = QStringLiteral("ok");
+            counters.probeRoomId = roomId;
+            counters.probeEventId = serverEventId;
             say(QStringLiteral(
                     "encrypted_send=ok marker=%1 event_id=%2")
                     .arg(marker, serverEventId));
+            (*startFollowUps)();
         } else {
             counters.encryptedSendResult = QStringLiteral("failed");
             counters.encryptedSendReason = sanitiseError(message);
             say(QStringLiteral(
                     "encrypted_send=failed marker=%1 reason=%2")
                     .arg(marker, counters.encryptedSendReason));
+            (*sendsDone)();
         }
-        (*postSendFinalise)();
+    });
+
+    QObject::connect(client.get(), &MatrixClient::roomSendFinished, &app,
+                     [&, sendsDone](quint64 opId, const QString &,
+                                    bool ok, const QString &category) {
+        if (counters.threadOpId == 0 || opId != counters.threadOpId) return;
+        counters.threadSendActive = false;
+        counters.threadSent = ok;
+        say(QStringLiteral("thread_send=%1%2")
+                .arg(ok ? QStringLiteral("ok") : QStringLiteral("failed"),
+                     ok || category.isEmpty()
+                         ? QString()
+                         : QStringLiteral(" category=%1").arg(category)));
+        (*sendsDone)();
+    });
+
+    QObject::connect(client.get(), &MatrixClient::attachmentQueueFinished,
+                     &app, [&, sendsDone](quint64 opId, const QString &,
+                                          bool ok, const QString &category) {
+        if (counters.attachmentOpId == 0 || opId != counters.attachmentOpId)
+            return;
+        counters.attachmentSendActive = false;
+        counters.attachmentSent = ok;
+        say(QStringLiteral("attachment_send=%1%2")
+                .arg(ok ? QStringLiteral("ok") : QStringLiteral("failed"),
+                     ok || category.isEmpty()
+                         ? QString()
+                         : QStringLiteral(" category=%1").arg(category)));
+        (*sendsDone)();
+    });
+
+    QObject::connect(client.get(), &MatrixClient::backupActionFinished,
+                     &app, [&, startSends, finalise](
+                               quint64, const QString &action, bool ok,
+                               const QString &key, const QString &category) {
+        if (action != QLatin1String("enable")) return;
+        counters.backupSetupDone = ok;
+        if (!ok) {
+            say(QStringLiteral("backup_setup=failed category=%1")
+                    .arg(category.isEmpty() ? QStringLiteral("unknown")
+                                            : category));
+            (*finalise)();
+            return;
+        }
+        if (!recoveryKeyOut.isEmpty() && !key.isEmpty()) {
+            QFile out(recoveryKeyOut);
+            if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                out.setPermissions(QFileDevice::ReadOwner
+                                   | QFileDevice::WriteOwner);
+                out.write(key.toUtf8());
+                out.write("\n");
+                out.close();
+                say(QStringLiteral("recovery_key_written=yes length=%1")
+                        .arg(key.size()));
+            } else {
+                say(QStringLiteral("recovery_key_written=no"));
+            }
+        } else {
+            say(QStringLiteral("recovery_key_written=no"));
+        }
+        say(QStringLiteral("backup_setup=ok"));
+        QTimer::singleShot(1500, &app, [startSends]() { (*startSends)(); });
+    });
+
+    QObject::connect(client.get(), &MatrixClient::backupProgress, &app,
+                     [&, sendsDone](const QString &, const QString &uploadState,
+                                    qint64 backedUp, qint64 total,
+                                    quint64, bool countsObserved) {
+        if (!counters.backupUploadActive) return;
+        say(QStringLiteral(
+                "backup_upload state=%1 backed_up=%2 total=%3 observed=%4")
+                .arg(uploadState).arg(backedUp).arg(total)
+                .arg(countsObserved ? QStringLiteral("yes")
+                                    : QStringLiteral("no")));
+        const bool complete = uploadState == QLatin1String("done")
+            || uploadState == QLatin1String("idle")
+            || (total > 0 && backedUp >= total);
+        if (!complete) return;
+        counters.backupUploadActive = false;
+        counters.backupUploadDone = true;
+        say(QStringLiteral("backup_upload=done"));
+        (*sendsDone)();
+    });
+
+    QObject::connect(client.get(), &MatrixClient::mediaReady, &app,
+                     [&](quint64, const QString &, int, const QByteArray &bytes,
+                         const QString &, const QString &) {
+        if (!expectMedia) return;
+        counters.attachmentMediaBytes =
+            bytes == counters.attachmentBytes.toUtf8();
+        say(QStringLiteral("expect_media=bytes_%1")
+                .arg(counters.attachmentMediaBytes
+                         ? QStringLiteral("available")
+                         : QStringLiteral("mismatch")));
+    });
+
+    QObject::connect(client.get(), &MatrixClient::mediaFailed, &app,
+                     [&](quint64, const QString &, int, const QString &) {
+        if (!expectMedia) return;
+        counters.attachmentMediaBytes = false;
+        say(QStringLiteral("expect_media=bytes_unavailable"));
+    });
+
+    QObject::connect(client.get(), &MatrixClient::deviceDeleteFinished, &app,
+                     [&](quint64, bool ok, const QString &category) {
+        if (!counters.cleanupAttempted) return;
+        counters.cleanupFinished = true;
+        counters.cleanupDeviceRevoked = ok;
+        say(QStringLiteral("cleanup_device_revoked=%1%2")
+                .arg(ok ? QStringLiteral("yes") : QStringLiteral("no"),
+                     ok || category.isEmpty()
+                         ? QString()
+                         : QStringLiteral(" category=%1").arg(category)));
+        (*finalise)();
+    });
+
+    QObject::connect(client.get(), &MatrixClient::uiaRequired, &app,
+                     [&, password](quint64 opId, bool hasPassword,
+                                   bool wrongPassword, const QStringList &) {
+        if (!counters.cleanupAttempted) return;
+        if (!hasPassword || wrongPassword) {
+            counters.cleanupFinished = true;
+            counters.cleanupDeviceRevoked = false;
+            say(QStringLiteral("cleanup_device_revoked=no"));
+            (*finalise)();
+            return;
+        }
+        client->uiaSubmitPassword(opId, password);
     });
 
     QObject::connect(client.get(),
                      &RustSdkMatrixClient::keyBackupResult, &app,
-                     [&](const QString &state, const QString &message) {
+                     [&, scanTimeline, postSendFinalise](
+                         const QString &state, const QString &message) {
+        const bool wasRecovery =
+            counters.keyBackupResult == QLatin1String("attempted");
         counters.keyBackupResult = state;
         if (state == QLatin1String("failed") && !message.isEmpty())
             counters.keyBackupReason = sanitiseError(message);
@@ -660,11 +1077,26 @@ int runRustSdkSmokeTest(int argc, char *argv[])
                          ? QStringLiteral(" reason=%1")
                                .arg(sanitiseError(message))
                          : QString()));
+        if (!wasRecovery) return;
+        QTimer::singleShot(1500, &app, [&, scanTimeline, postSendFinalise]() {
+            (*scanTimeline)();
+            (*postSendFinalise)();
+        });
     });
 
+    QObject::connect(client.get(), &RustSdkMatrixClient::roomKeysApplied,
+                     &app, [&, scanTimeline](const QString &, int) {
+        (*scanTimeline)();
+    });
+
+    *startSends = [&, postSendFinalise, attemptSend, attemptEncryptedProbe]() {
+        if (doSendEncrypted) (*attemptEncryptedProbe)();
+        else if (doSend)     (*attemptSend)();
+        else                 (*postSendFinalise)();
+    };
+
     QObject::connect(client.get(), &MatrixClient::initialSyncDoneChanged,
-                     &app, [&, postSendFinalise, attemptSend,
-                            attemptEncryptedProbe, recoveryKey,
+                     &app, [&, postSendFinalise, startSends, recoveryKey,
                             recoveryPass, persistentStore]() {
         if (!client->initialSyncDone()) return;
         counters.initialSyncDone = true;
@@ -679,9 +1111,42 @@ int runRustSdkSmokeTest(int argc, char *argv[])
                 say(QStringLiteral(
                     "key_backup=failed reason=persistent_store_required"));
             } else {
-                counters.keyBackupResult = QStringLiteral("attempted");
-                client->recoverFromBackup(recoveryKey);
+                auto beginRecovery = std::make_shared<std::function<void()>>();
+                *beginRecovery = [&]() {
+                    counters.beforeRecoveryFixture =
+                        counters.encryptedEventCount > 0
+                        || counters.undecryptableCount > 0;
+                    counters.beforeRecoveryMarkerDecrypted =
+                        counters.expectResult == QLatin1String("seen");
+                    if (beforeRecovery) {
+                        say(QStringLiteral(
+                                "before_recovery fixture=%1 marker_decrypted=%2 "
+                                "encrypted_events=%3 decrypted_events=%4 "
+                                "undecryptable=%5")
+                                .arg(counters.beforeRecoveryFixture
+                                         ? QStringLiteral("yes")
+                                         : QStringLiteral("no"),
+                                     counters.beforeRecoveryMarkerDecrypted
+                                         ? QStringLiteral("yes")
+                                         : QStringLiteral("no"))
+                                .arg(counters.encryptedEventCount)
+                                .arg(counters.decryptedEventCount)
+                                .arg(counters.undecryptableCount));
+                    }
+                    counters.keyBackupResult = QStringLiteral("attempted");
+                    client->recoverFromBackup(recoveryKey);
+                };
+                if (beforeRecovery) {
+                    QTimer::singleShot(beforeRecoverySeconds * 1000, &app,
+                                       [beginRecovery]() { (*beginRecovery)(); });
+                } else {
+                    (*beginRecovery)();
+                }
             }
+        } else if (enableBackup) {
+            counters.backupSetupRequested = true;
+            say(QStringLiteral("backup_setup=start"));
+            client->backupAction(QStringLiteral("enable"));
         } else if (!recoveryPass.isEmpty()) {
             counters.keyBackupResult = QStringLiteral("failed");
             counters.keyBackupReason =
@@ -692,11 +1157,10 @@ int runRustSdkSmokeTest(int argc, char *argv[])
             counters.keyBackupResult = QStringLiteral("not_configured");
         }
 
-        QTimer::singleShot(2000, &app, [&, postSendFinalise, attemptSend,
-                                        attemptEncryptedProbe]() {
-            if (doSendEncrypted) (*attemptEncryptedProbe)();
-            else if (doSend)     (*attemptSend)();
-            else                 (*postSendFinalise)();
+        if (!recoveryKey.isEmpty() || enableBackup)
+            return;
+        QTimer::singleShot(2000, &app, [&, startSends]() {
+            (*startSends)();
         });
     });
 
@@ -722,7 +1186,8 @@ int runRustSdkSmokeTest(int argc, char *argv[])
     });
 
     QObject::connect(client.get(), &MatrixClient::eventAppended,
-                     &app, [&, finalise](const QString &, const TimelineEvent &ev) {
+                     &app, [&, observeEvent](const QString &,
+                                             const TimelineEvent &ev) {
         ++counters.timelineEventCount;
         if (ev.isEncrypted)   ++counters.encryptedEventCount;
         if (ev.isDecrypted)   ++counters.decryptedEventCount;
@@ -739,25 +1204,14 @@ int runRustSdkSmokeTest(int argc, char *argv[])
             if (ev.undecryptable) ++counters.undecryptableSinceExpect;
         }
 
-        if (!counters.expectText.isEmpty()
-            && ev.isDecrypted && !ev.undecryptable
-            && !ev.body.isEmpty()
-            && ev.body.contains(counters.expectText)) {
-            if (counters.expectResult != QLatin1String("seen")) {
-                counters.expectResult = QStringLiteral("seen");
-                say(QStringLiteral("expect_text=seen"));
-                if (counters.waitingForExpect) {
-                    counters.waitingForExpect = false;
-                    (*finalise)();
-                }
-            }
-        }
+        (*observeEvent)(ev);
     });
 
     QObject::connect(client.get(), &MatrixClient::eventReplaced,
-                     &app, [&, postSendFinalise](const QString &,
-                                         const QString &,
-                                         const TimelineEvent &ev) {
+                     &app, [&, postSendFinalise, observeEvent](
+                              const QString &, const QString &,
+                              const TimelineEvent &ev) {
+        (*observeEvent)(ev);
         if (!counters.sendActive) return;
         if (ev.status == TimelineEvent::Sent) {
             counters.sendResult = QStringLiteral("ok");
@@ -823,8 +1277,14 @@ int runRustSdkSmokeTest(int argc, char *argv[])
     // mx_rust_destroy normally.
     client->stopSync();
     QThread::msleep(300);
-    say(QStringLiteral("shutdown=leaked_for_process_exit"));
-    (void)client.release();
+    if (releaseStore) {
+        say(QStringLiteral("store_release=destroying"));
+        client.reset();
+        say(QStringLiteral("shutdown=store_released"));
+    } else {
+        say(QStringLiteral("shutdown=leaked_for_process_exit"));
+        (void)client.release();
+    }
 
     say(QStringLiteral("state=disconnected"));
     return rc;
