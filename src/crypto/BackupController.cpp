@@ -459,6 +459,16 @@ void BackupController::dismissRecoveryKey()
     Q_EMIT stateChanged();
 }
 
+void BackupController::acknowledgeSavedRecoveryKey()
+{
+    if (!m_recoveryKey.isEmpty()) {
+        m_recoveryKey.clear();
+        Q_EMIT stateChanged();
+    }
+    if (m_client)
+        m_client->acknowledgeInterruptedSetup();
+}
+
 void BackupController::submitPassword(const QString &password)
 {
     if (!m_client || m_op == 0 || !m_passwordRequired || m_cancelling

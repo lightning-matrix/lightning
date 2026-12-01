@@ -533,6 +533,36 @@ private Q_SLOTS:
         QVERIFY(c.error().isEmpty());
     }
 
+    void acknowledgeSavedRecoveryKeyClearsTheKeyAndAcknowledgesTheMarker()
+    {
+        FakeBackupClient client;
+        BackupController c;
+        c.setClient(&client);
+        c.runAction(QStringLiteral("enable"));
+        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("enable"),
+                                           true, QStringLiteral("EsTx saved key"),
+                                           QString());
+        QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx saved key"));
+        QCOMPARE(client.acknowledged, 0);
+        QVERIFY(QMetaObject::invokeMethod(&c, "acknowledgeSavedRecoveryKey"));
+        QVERIFY(c.recoveryKey().isEmpty());
+        QCOMPARE(client.acknowledged, 1);
+    }
+
+    void dismissRecoveryKeyDoesNotAcknowledgeTheMarker()
+    {
+        FakeBackupClient client;
+        BackupController c;
+        c.setClient(&client);
+        c.runAction(QStringLiteral("enable"));
+        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("enable"),
+                                           true, QStringLiteral("EsTx saved key"),
+                                           QString());
+        c.dismissRecoveryKey();
+        QVERIFY(c.recoveryKey().isEmpty());
+        QCOMPARE(client.acknowledged, 0);
+    }
+
     void everyRecoveryFailureHasItsOwnPlainText()
     {
         const QStringList categories = {

@@ -336,6 +336,23 @@ char *mx_rust_recover_from_backup(void *client,
 void mx_rust_acknowledge_interrupted_setup(void *client);
 
 /*
+ * The user confirmed they saved the recovery key identified by the public
+ * SSSS key ID they were shown. The current key is read again before the
+ * account store's acknowledgement record is written, so a key that rotated
+ * in between is refused instead of being acknowledged. A changed key,
+ * unavailable facts, a newer setup attempt or a failed write leaves the
+ * saved-key fact unset and the interruption marker in place. Answers on the
+ * poll queue as
+ *   {"type":"backup_action_result","op_id":...,"lifecycle":...,
+ *    "action":"ack_recovery_key","ok":true}
+ * or false with category key_changed | facts_unavailable | stale_attempt |
+ * local_storage. The record holds only the schema version and public key ID.
+ */
+char *mx_rust_ack_recovery_key(void *client,
+                               const char *key_id,
+                               unsigned long long op_id);
+
+/*
  * Interactive device verification (v0.5.0; QR added post-0.6.5).
  * Receive-first flow: the Rust bridge installs a to-device
  * verification-request handler at install_event_handlers time and emits

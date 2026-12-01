@@ -67,6 +67,7 @@ public:
                                            int backupOnServer,
                                            const QVariantList &devices) const;
     Q_INVOKABLE void dismissRecoveryKey();
+    Q_INVOKABLE void acknowledgeSavedRecoveryKey();
 
 Q_SIGNALS:
     void stateChanged();

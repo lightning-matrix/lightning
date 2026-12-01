@@ -510,6 +510,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("auth_discovery", UiOnly),
         ("backup_action_result", UiOnly),
         ("backup_progress", UiOnly),
+        ("op_outcome", UiOnly),
         ("cache_compacted", UiOnly),
         ("call_answer", UiOnly),
         ("call_candidates", UiOnly),
