@@ -31,6 +31,8 @@ Popup {
     property bool completedCopyOk: true
     property string completedCopyMessage: ""
     property bool saveNoticeIsCopy: false
+    property string ocrCopyFeedback: ""
+    property bool currentMediaHidden: false
 
     function dropPendingCopy() {
         pendingCopyRequestId = 0
@@ -61,6 +63,40 @@ Popup {
         if (requestId !== 0 && completedCopyRequestId === requestId)
             showCopyResult(requestId, completedCopyOk, completedCopyMessage)
     }
+    function dropOcrFeedback() {
+        ocrCopyFeedback = ""
+        ocrCopyTimer.stop()
+    }
+    function refreshCurrentMediaHidden() {
+        if (typeof app === "undefined" || !app || !app.mediaVisibility) {
+            currentMediaHidden = false
+            return
+        }
+        currentMediaHidden = mediaVisibilityKey.length > 0
+                              && app.mediaVisibility.isHidden(mediaVisibilityKey)
+    }
+    function extractText() {
+        if (!ocrActionAvailable)
+            return
+        ocrCopyFeedback = ""
+        ai.runForEvent("ocr", app.currentRoomId, currentEventId,
+                       ({ revealed: true }))
+    }
+    function copyOcrText() {
+        if (!currentOcrDone || !ocrActionAvailable)
+            return
+        var text = currentOcrState.text || ""
+        if (text.length === 0)
+            return
+        var helper = Qt.createQmlObject(
+                    "import QtQuick; TextEdit { visible: false }", viewer)
+        helper.text = text
+        helper.selectAll()
+        helper.copy()
+        helper.destroy()
+        ocrCopyFeedback = qsTr("Copied")
+        ocrCopyTimer.restart()
+    }
     objectName: "imageViewerOverlay"
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -89,6 +125,13 @@ Popup {
     readonly property var current:
         (currentIndex >= 0 && currentIndex < entries.length)
         ? entries[currentIndex] : null
+    readonly property string currentEventId:
+        current !== null ? (current.eventId || "") : ""
+    readonly property string mediaVisibilityKey:
+        current === null ? ""
+        : ((current.mediaKey || "").length > 0
+           ? current.mediaKey : currentEventId)
+    onMediaVisibilityKeyChanged: refreshCurrentMediaHidden()
 
     property real zoom: 1.0
     readonly property real minZoom: 0.1
@@ -132,6 +175,34 @@ Popup {
     // Don't play (MotionPolicy), Reduce motion and Play on hover included.
     readonly property bool animateGifs: MotionPolicy.allowed
     readonly property bool solidBackground: app.settings.imageViewerBlackBackground
+    readonly property var ai: (typeof app !== "undefined" && app) ? app.ai : null
+    readonly property int aiRevision: ai !== null ? ai.revision : -1
+    readonly property bool collapseEmbedsSetting:
+        typeof app !== "undefined" && app && app.settings
+        && app.settings.collapseEmbeds === true
+    readonly property bool currentSpoilerCovered: coveredSpoiler(current)
+    // Read aiRevision so a capability/model or result change re-evaluates it.
+    readonly property bool ocrActionAvailable:
+        ai !== null && aiRevision >= 0
+        && currentEventId.length > 0
+        && !currentSpoilerCovered
+        && !currentMediaHidden
+        && !collapseEmbedsSetting
+        && app.currentRoomId.length > 0
+        && ai.canRun("ocr", app.currentRoomId, currentEventId)
+    readonly property var currentOcrState: {
+        var revision = aiRevision
+        if (revision < 0 || currentEventId.length === 0)
+            return ({ state: "none", text: "" })
+        return ai.result(currentEventId, "ocr")
+    }
+    readonly property bool currentOcrDone:
+        currentOcrState.state === "done"
+        && (currentOcrState.text || "").length > 0
+    readonly property string ocrNoticeText:
+        ocrCopyFeedback.length > 0 ? ocrCopyFeedback
+        : (currentOcrDone && ocrActionAvailable
+           ? qsTr("Text extracted — shown under the message") : "")
 
     function coveredSpoiler(entry) {
         return !!entry && entry.spoiler === true
@@ -155,6 +226,8 @@ Popup {
         entries = shown
         currentIndex = at
         viewer.dropPendingCopy()
+        viewer.dropOcrFeedback()
+        viewer.refreshCurrentMediaHidden()
         resetView()
         open()
         loadCurrent()
@@ -289,6 +362,8 @@ Popup {
             return
         currentIndex = index
         viewer.dropPendingCopy()
+        viewer.dropOcrFeedback()
+        viewer.refreshCurrentMediaHidden()
         resetView()
         loadCurrent()
     }
@@ -372,10 +447,15 @@ Popup {
 
     onOpened: {
         viewer.dropPendingCopy()
+        viewer.dropOcrFeedback()
+        viewer.refreshCurrentMediaHidden()
         if (viewer.usesBridge && viewer.bridgeSource === "")
             viewer.loadCurrent()
     }
-    onClosed: viewer.dropPendingCopy()
+    onClosed: {
+        viewer.dropPendingCopy()
+        viewer.dropOcrFeedback()
+    }
 
     Connections {
         target: app.mediaBridge
@@ -416,6 +496,14 @@ Popup {
         }
     }
 
+    Connections {
+        target: (typeof app !== "undefined" && app) ? app.mediaVisibility : null
+        function onHiddenChanged(key, hidden) {
+            if (key === viewer.mediaVisibilityKey)
+                viewer.currentMediaHidden = hidden
+        }
+    }
+
     AppMenu {
         id: viewerMenu
         objectName: "imageViewerContextMenu"
@@ -432,6 +520,13 @@ Popup {
             text: qsTr("Save image as…")
             enabled: viewer.actionKey.length > 0 && app.mediaBridge.supported
             onTriggered: viewer.saveCurrent(true)
+        }
+        AppMenuItem {
+            objectName: "viewerExtractText"
+            iconName: "description"
+            text: qsTr("Extract text")
+            visible: viewer.ocrActionAvailable
+            onTriggered: viewer.extractText()
         }
         AppMenuItem {
             objectName: "viewerOpenLinkInBrowser"
@@ -1192,10 +1287,33 @@ Popup {
             anchors.bottom: parent.bottom
             anchors.margins: AppTheme.spacing8
             visible: opacity > 0
-            opacity: chrome.shown || saveNotice.text.length > 0 ? 1.0 : 0.0
+            opacity: chrome.shown || saveNotice.text.length > 0
+                     || viewer.ocrNoticeText.length > 0 ? 1.0 : 0.0
             Behavior on opacity {
                 enabled: !AppTheme.reducedMotion
                 NumberAnimation { duration: 180 }
+            }
+            RowLayout {
+                spacing: AppTheme.spacing8
+                visible: viewer.ocrNoticeText.length > 0
+                Label {
+                    id: ocrNotice
+                    objectName: "imageViewerOcrNotice"
+                    text: viewer.ocrNoticeText
+                    color: AppTheme.scrimInkMuted
+                    font.pixelSize: AppTheme.textMeta
+                    Timer {
+                        id: ocrCopyTimer
+                        interval: 4000
+                        onTriggered: viewer.ocrCopyFeedback = ""
+                    }
+                }
+                AppButton {
+                    objectName: "viewerCopyText"
+                    visible: viewer.currentOcrDone && viewer.ocrActionAvailable
+                    text: qsTr("Copy text")
+                    onClicked: viewer.copyOcrText()
+                }
             }
             Label {
                 id: saveNotice

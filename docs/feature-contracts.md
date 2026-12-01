@@ -4144,6 +4144,18 @@ live, and the server answers presence. Research and design: vault note
   total, 50 per event), a redacted or deleted clip forgets its bookmarks, and
   sign-out deletes the file.
 
+### Extracting text from an image (Local AI OCR, 2026-12-01)
+
+- The image viewer offers Extract text only for the image it is showing,
+  addressed by its event id and the current room. A covered spoiler, hidden
+  media or collapsed embed refuses the action; the request passes
+  `revealed: true` only because the viewer itself shows the revealed image.
+- The result is the generic Local AI block under that event. The viewer shows
+  where it went and can copy the text; it keeps no second OCR cache, and the
+  source image and its message are unchanged.
+- OCR text is transient plain text: it never enters the local search index or
+  logs, and Copy/Discard act on the in-memory result only.
+
 ## Performance budgets
 
 Budgets are deterministic gates unless a measured baseline is given; a
