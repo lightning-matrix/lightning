@@ -10362,9 +10362,13 @@ mod gallery_tests {
         });
         *bridge.client.lock().unwrap() = Some(client.clone());
         test(&bridge, &client);
-        drop(client);
+        // The store close spawns tasks, so both clients drop inside the runtime.
+        bridge.runtime.block_on(async {
+            drop(client);
+            *bridge.client.lock().unwrap() = None;
+            drop(server);
+        });
         drop(bridge);
-        drop(server);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
