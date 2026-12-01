@@ -197,8 +197,13 @@ void CallController::setClient(MatrixClient *client)
 {
     if (m_client == client)
         return;
+    const quint64 accountGeneration = m_accountGeneration;
     if (sessionLive())
         endSession(EndReason::SessionLost);
+    // A terminal observer may have chosen a newer client or retired the
+    // account; its choice must stand.
+    if (m_accountGeneration != accountGeneration)
+        return;
     if (m_mediaBackend && (m_client || m_turnOp != 0 || m_turnExpiryMs != 0))
         m_mediaBackend->setIceServers({}, {}, {});
     if (m_client) {
@@ -1179,15 +1184,28 @@ void CallController::handleInvite(const CallSignal &signal)
     session.remoteVideoMuted = signal.remoteVideoMuted;
     if (!installSession(session, State::Ringing))
         return;
+    const quint64 accountGeneration = m_accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
+    const auto currentSession = [this, accountGeneration, callGeneration] {
+        return sessionLive() && m_accountGeneration == accountGeneration
+            && m_session.callGeneration == callGeneration;
+    };
     Q_EMIT videoStateChanged();
+    if (!currentSession())
+        return;
     armLifetimeTimer(remaining);
     if (m_client
         && m_client->roomInfo(signal.roomId)
-               .members.value(signal.sender).displayName.isEmpty())
+               .members.value(signal.sender).displayName.isEmpty()) {
         m_client->requestRoomMembers(signal.roomId);
+        if (!currentSession())
+            return;
+    }
     if (glareAnswer) {
         qCInfo(lcCalls) << "glare: answering the surviving call";
         if (answer(glareVideo))
+            return;
+        if (!currentSession())
             return;
     }
     Q_EMIT incomingCallStarted(signal.roomId, signal.callId, signal.sender,
