@@ -1317,6 +1317,16 @@ char *mx_rust_set_keep_media(int enabled);
 char *mx_rust_set_media_store_key(void *client, const unsigned char *key,
                                   unsigned long long key_len,
                                   int admit_encrypted);
+/* The local search index's key and protection state for this handle, before
+ * the first search. `state` 0: unprotected, the plaintext FTS5 index stays as
+ * it was; 1: keyed, `key_len` 32 selects SQLCipher and replaces an old
+ * plaintext index (derived data only); 2: locked, a protected account whose
+ * key is unavailable, so no index is opened or created. A wrong or missing key
+ * never rewrites an encrypted index and never touches the SDK stores. The
+ * caller scrubs `key`; nothing is logged or echoed. Returns "" or
+ * "error: ...". */
+char *mx_rust_set_search_store_key(void *client, const unsigned char *key,
+                                   unsigned long long key_len, int state);
 /* This handle's network route (rust/src/route.rs), right after mx_rust_create
  * (or mx_rust_create_background) and before any sign-in or restore, like the
  * media store key. `route_json`: {"state":"none"}, {"state":"unavailable"}, or
