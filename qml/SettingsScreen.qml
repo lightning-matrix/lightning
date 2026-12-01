@@ -6081,6 +6081,8 @@ Item {
                                         Layout.fillWidth: true
                                         visible: app.verificationActive
                                         wrapMode: Text.WordWrap
+                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeightMode: Text.ProportionalHeight
                                         color: AppTheme.stormTextMuted
                                         font.pixelSize: AppTheme.settingsHintSize
                                         text: qsTr("Verification is in progress. "

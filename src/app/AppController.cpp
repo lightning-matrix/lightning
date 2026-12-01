@@ -7135,7 +7135,8 @@ void AppController::onLoginSucceeded()
     const QString uid = m_auth->currentUserId();
     // A successful sign-in or restore builds a fresh SDK handle, so it is the
     // point where the saved strict-trust setting becomes effective.
-    if (m_settings) {
+    if (m_settings
+        && m_strictDeviceTrustEffective != m_settings->strictDeviceTrust()) {
         m_strictDeviceTrustEffective = m_settings->strictDeviceTrust();
         Q_EMIT strictDeviceTrustPolicyChanged();
     }
