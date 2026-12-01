@@ -935,6 +935,11 @@ public:
 
     Q_INVOKABLE void startOwnVerification();
 
+    // Route a locally refused send to its recovery flow; never resends.
+    Q_INVOKABLE bool openSendPolicyRecovery(const QString &accountUserId,
+                                            const QString &category,
+                                            const QStringList &userIds);
+
     Q_INVOKABLE void requestEncryptionKeys();
 
     Q_INVOKABLE void refreshSessionTrustState();
