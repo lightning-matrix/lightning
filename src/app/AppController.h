@@ -34,6 +34,7 @@
 #include "crypto/CryptoBootstrapModel.h"
 #include "crypto/CryptoHealthModel.h"
 #include "crypto/CryptoManager.h"
+#include "crypto/RecoveryCenterModel.h"
 #include "crypto/QrImageProvider.h"
 #include "app/AboutController.h"
 #include "app/PolicyListController.h"
@@ -140,6 +141,7 @@
 
 namespace lightning {
 class MouseNavigationFilter;
+class ResourcePolicy;
 }
 
 class MatrixClient;
@@ -343,6 +345,7 @@ class AppController : public QObject
     Q_PROPERTY(ModerationQueueController* moderationQueue READ moderationQueue CONSTANT)
     Q_PROPERTY(AboutController* about READ about CONSTANT)
     Q_PROPERTY(CryptoHealthModel* cryptoHealth READ cryptoHealth CONSTANT)
+    Q_PROPERTY(RecoveryCenterModel* recoveryCenter READ recoveryCenter CONSTANT)
     Q_PROPERTY(QObject* backup READ backup CONSTANT)
     Q_PROPERTY(QObject* accountPrefs READ accountPrefs CONSTANT)
     Q_PROPERTY(QObject* scheduledSends READ scheduledSends CONSTANT)
@@ -603,6 +606,7 @@ public:
     ModerationQueueController *moderationQueue() const { return m_moderationQueue.get(); }
     AboutController *about() const { return m_about.get(); }
     CryptoHealthModel *cryptoHealth() const { return m_cryptoHealth.get(); }
+    RecoveryCenterModel *recoveryCenter() const { return m_recoveryCenter.get(); }
     QObject *backup() const;
     QObject *accountPrefs() const;
     QObject *scheduledSends() const;
@@ -1363,6 +1367,7 @@ private:
     std::unique_ptr<CryptoManager> m_crypto;
     std::unique_ptr<CryptoHealthModel> m_cryptoHealth;
     std::unique_ptr<class BackupController> m_backup;
+    std::unique_ptr<RecoveryCenterModel> m_recoveryCenter;
     std::unique_ptr<class AccountPrefsController> m_accountPrefs;
     std::unique_ptr<class ScheduledSendController> m_scheduledSends;
     std::unique_ptr<class ActivityModel> m_activity;
@@ -1379,6 +1384,7 @@ private:
     // Published by TimelinePane: state a timeline reset would destroy.
     bool m_idleTrimBlocked = false;
     bool m_timelineWindowActive = true;
+    std::unique_ptr<lightning::ResourcePolicy> m_resourcePolicy;
     void armIdleLiveTrim();
     void onIdleLiveTrimTimeout();
     std::unique_ptr<CryptoBootstrapModel> m_cryptoBootstrap;
