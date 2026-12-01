@@ -476,6 +476,8 @@ struct ActiveContext {
 
 const CONTEXT_EVENTS: u16 = 20;
 const CONTEXT_PAGE: u16 = 20;
+const MAX_ROOM_VIEWS: usize = 4;
+const MAX_THREAD_VIEWS: usize = 4;
 
 struct ActiveThreadList {
     room_id: String,
@@ -611,8 +613,8 @@ impl StartCheckClaim<'_> {
 
 pub struct TimelineRegistry {
     events: EventQueue,
-    active: Mutex<Option<ActiveTimeline>>,
-    active_thread: Mutex<Option<ActiveThread>>,
+    views: Mutex<HashMap<String, ActiveTimeline>>,
+    thread_views: Mutex<HashMap<(String, String), ActiveThread>>,
     active_thread_list: Mutex<Option<ActiveThreadList>>,
     active_context: Mutex<Option<ActiveContext>>,
     context_gen: AtomicU64,
@@ -628,14 +630,14 @@ pub struct TimelineRegistry {
     send_lane_seq: AtomicU64,
     backup_download_attempts: Mutex<std::collections::HashMap<String, BackupAttempt>>,
     start_checks: Mutex<std::collections::HashSet<(u64, String)>>,
-    /// The open room, and the `origin_server_ts` of the newest event our own
+    /// Per open room: the `origin_server_ts` of the newest event our own
     /// UNTHREADED read receipt (public or private) points at. By spec such a
     /// receipt covers every thread too, so a thread whose latest reply is no
     /// newer reads as read (finding 134). `None` inside: no such receipt, or its
     /// event is not in the local cache — then only threaded receipts count
     /// (conservative, §8). Never a MAIN-thread receipt: that one covers the main
     /// timeline only. Identifiers and a timestamp only.
-    unthreaded_read_cover: Mutex<Option<(String, Option<u64>)>>,
+    unthreaded_read_cover: Mutex<HashMap<String, Option<u64>>>,
     thread_auto_subscriptions: Mutex<Vec<tokio::task::AbortHandle>>,
     threads_in_live: AtomicBool,
     unthreaded_receipts: AtomicBool,
@@ -678,8 +680,8 @@ impl TimelineRegistry {
     pub fn new(events: EventQueue) -> Self {
         Self {
             events,
-            active: Mutex::new(None),
-            active_thread: Mutex::new(None),
+            views: Mutex::new(HashMap::new()),
+            thread_views: Mutex::new(HashMap::new()),
             active_thread_list: Mutex::new(None),
             active_context: Mutex::new(None),
             context_gen: AtomicU64::new(0),
@@ -695,7 +697,7 @@ impl TimelineRegistry {
             send_lane_seq: AtomicU64::new(0),
             backup_download_attempts: Mutex::new(std::collections::HashMap::new()),
             start_checks: Mutex::new(std::collections::HashSet::new()),
-            unthreaded_read_cover: Mutex::new(None),
+            unthreaded_read_cover: Mutex::new(HashMap::new()),
             thread_auto_subscriptions: Mutex::new(Vec::new()),
             threads_in_live: AtomicBool::new(false),
             unthreaded_receipts: AtomicBool::new(false),
@@ -723,20 +725,12 @@ impl TimelineRegistry {
 
     fn unthreaded_read_cover_ms(&self, room_id: &str) -> Option<u64> {
         let guard = self.unthreaded_read_cover.lock().ok()?;
-        match guard.as_ref() {
-            Some((room, cover)) if room == room_id => *cover,
-            _ => None,
-        }
+        guard.get(room_id).copied().flatten()
     }
 
     fn set_unthreaded_read_cover(&self, room_id: &str, cover: Option<u64>) -> Option<u64> {
         let Ok(mut guard) = self.unthreaded_read_cover.lock() else { return None };
-        let previous = match guard.as_ref() {
-            Some((room, previous)) if room == room_id => *previous,
-            _ => None,
-        };
-        *guard = Some((room_id.to_owned(), cover));
-        previous
+        guard.insert(room_id.to_owned(), cover).flatten()
     }
 
     fn mark_backup_attempt(&self, key: &str) -> bool {
@@ -796,24 +790,53 @@ impl TimelineRegistry {
         }
     }
 
+    /// The most recently opened room view, oldest generation last.
     pub fn active_room_id(&self) -> Option<String> {
-        let guard = self.active.lock().ok()?;
-        guard.as_ref().map(|active| active.room_id.clone())
+        self.open_room_ids().into_iter().next()
+    }
+
+    /// Room ids of every open view, most recently opened first.
+    pub(crate) fn open_room_ids(&self) -> Vec<String> {
+        let Ok(guard) = self.views.lock() else { return Vec::new() };
+        let mut views: Vec<&ActiveTimeline> = guard.values().collect();
+        views.sort_by_key(|view| std::cmp::Reverse(view.room_gen));
+        views.into_iter().map(|view| view.room_id.clone()).collect()
     }
 
     pub(crate) fn any_view_open(&self) -> bool {
         fn held<T>(slot: &Mutex<Option<T>>) -> bool {
             slot.lock().map_or(true, |guard| guard.is_some())
         }
-        held(&self.active)
-            || held(&self.active_thread)
+        self.views.lock().map_or(true, |guard| !guard.is_empty())
+            || self.thread_views.lock().map_or(true, |guard| !guard.is_empty())
             || held(&self.active_thread_list)
             || held(&self.active_context)
     }
 
-    fn is_current(&self, room_gen: u64, lifecycle: u64) -> bool {
-        self.room_gen.load(Ordering::SeqCst) == room_gen
-            && self.lifecycle_gen.load(Ordering::SeqCst) == lifecycle
+    fn view_current(&self, room_id: &str, room_gen: u64, lifecycle: u64) -> bool {
+        if self.lifecycle_gen.load(Ordering::SeqCst) != lifecycle {
+            return false;
+        }
+        let Ok(guard) = self.views.lock() else { return false };
+        guard
+            .get(room_id)
+            .is_some_and(|view| view.room_gen == room_gen)
+    }
+
+    fn thread_view_current(
+        &self,
+        room_id: &str,
+        root_event_id: &str,
+        thread_gen: u64,
+        lifecycle: u64,
+    ) -> bool {
+        if self.lifecycle_gen.load(Ordering::SeqCst) != lifecycle {
+            return false;
+        }
+        let Ok(guard) = self.thread_views.lock() else { return false };
+        guard
+            .get(&(room_id.to_owned(), root_event_id.to_owned()))
+            .is_some_and(|view| view.thread_gen == thread_gen)
     }
 
     /// Once per room per lifecycle: a start the server confirms again is believed.
@@ -935,12 +958,11 @@ impl TimelineRegistry {
 
     // The view keeps rows of an earlier visit and asks for their media before
     // the reopened timeline has listed them, so keys outlive a room switch.
-    // An unmarked key is judged by the active room: pin that answer before the
-    // active room changes.
-    fn retire_media(&self, client: &Client) {
-        let private = self
-            .active_room_id()
-            .and_then(|id| RoomId::parse(id).ok())
+    // An unmarked key is judged by the room being closed: pin that answer
+    // before its view goes away.
+    fn retire_media_for(&self, client: &Client, room_id: &str) {
+        let private = RoomId::parse(room_id)
+            .ok()
             .and_then(|id| client.get_room(&id))
             .map_or(true, |room| {
                 let state = room.encryption_state();
@@ -986,13 +1008,31 @@ impl TimelineRegistry {
             .map_or(true, |guard| guard.overflowed || guard.keys.contains(key))
     }
 
-    fn take_active(&self) -> Option<(Option<tokio::task::JoinHandle<()>>, String)> {
-        let mut guard = self.active.lock().ok()?;
-        let active = guard.take()?;
-        if let Some(task) = &active.task {
+    fn take_room_view(
+        &self,
+        room_id: &str,
+    ) -> Option<(Option<tokio::task::JoinHandle<()>>, String, u64)> {
+        let mut guard = self.views.lock().ok()?;
+        let view = guard.remove(room_id)?;
+        if let Some(task) = &view.task {
             task.abort();
         }
-        Some((active.task, active.room_id))
+        Some((view.task, view.room_id, view.room_gen))
+    }
+
+    fn take_all_room_views(
+        &self,
+    ) -> Vec<(Option<tokio::task::JoinHandle<()>>, String, u64)> {
+        let Ok(mut guard) = self.views.lock() else { return Vec::new() };
+        std::mem::take(&mut *guard)
+            .into_values()
+            .map(|view| {
+                if let Some(task) = &view.task {
+                    task.abort();
+                }
+                (view.task, view.room_id, view.room_gen)
+            })
+            .collect()
     }
 
     pub fn open_room(
@@ -1020,58 +1060,106 @@ impl TimelineRegistry {
         room_id: String,
         shrink_first: bool,
     ) {
-        self.close_thread();
+        self.close_thread_views();
         self.close_context();
         self.close_thread_list();
-        let room_gen = self.room_gen.fetch_add(1, Ordering::SeqCst) + 1;
-        let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
-        self.retire_media(&client);
-
-        // Keep the previous task's handle when shrinking: the event-cache
-        // subscriber lives in it, and abort() only requests cancellation.
-        let mut previous_task: Option<tokio::task::JoinHandle<()>> = None;
-        if let Some((task, old_room)) = self.take_active() {
-            if shrink_first {
-                previous_task = task;
+        let mut closed = self.take_all_room_views();
+        if let Ok(mut covers) = self.unthreaded_read_cover.lock() {
+            for (_, closed_room, _) in &closed {
+                covers.remove(closed_room);
             }
+        }
+        for (_, closed_room, _) in &closed {
+            self.retire_media_for(&client, closed_room);
             enqueue(
                 &self.events,
                 json!({
                     "type": "timeline_closed",
-                    "room_id": old_room,
+                    "room_id": closed_room,
                 }),
             );
         }
+        // Keep the most recent task's handle when shrinking: the event-cache
+        // subscriber lives in it, and abort() only requests cancellation.
+        let previous_task = if shrink_first {
+            let mut latest: Option<usize> = None;
+            for index in 0..closed.len() {
+                if latest.map_or(true, |best| closed[index].2 > closed[best].2) {
+                    latest = Some(index);
+                }
+            }
+            latest.and_then(|index| closed[index].0.take())
+        } else {
+            None
+        };
+        self.spawn_room_view(runtime, client, room_id, previous_task);
+    }
 
+    /// Opens one more room view without disturbing the others.
+    pub fn open_room_view(
+        self: &Arc<Self>,
+        runtime: &tokio::runtime::Runtime,
+        client: Client,
+        room_id: String,
+    ) -> Result<(), String> {
+        {
+            let guard = self
+                .views
+                .lock()
+                .map_err(|_| "timeline registry lock poisoned".to_owned())?;
+            if guard.contains_key(&room_id) {
+                return Ok(());
+            }
+            if guard.len() >= MAX_ROOM_VIEWS {
+                return Err("view_limit".to_owned());
+            }
+        }
+        self.spawn_room_view(runtime, client, room_id, None);
+        Ok(())
+    }
+
+    fn spawn_room_view(
+        self: &Arc<Self>,
+        runtime: &tokio::runtime::Runtime,
+        client: Client,
+        room_id: String,
+        previous_task: Option<tokio::task::JoinHandle<()>>,
+    ) {
+        let room_gen = self.room_gen.fetch_add(1, Ordering::SeqCst) + 1;
+        let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
         let pagination_busy = Arc::new(AtomicBool::new(false));
         let reached_start = Arc::new(AtomicBool::new(false));
-        if let Ok(mut guard) = self.active.lock() {
-            *guard = Some(ActiveTimeline {
+        let Ok(mut guard) = self.views.lock() else { return };
+        guard.insert(
+            room_id.clone(),
+            ActiveTimeline {
                 room_id: room_id.clone(),
                 room_gen,
                 timeline: None,
                 task: None,
                 pagination_busy: Arc::clone(&pagination_busy),
                 reached_start: Arc::clone(&reached_start),
-            });
-        }
+            },
+        );
+        drop(guard);
 
         let registry = Arc::clone(self);
         let events = Arc::clone(&self.events);
+        let shrinking = previous_task.is_some();
         let handle = runtime.spawn(open_room_task(
             registry,
             client,
-            room_id,
+            room_id.clone(),
             room_gen,
             lifecycle,
             events,
-            shrink_first,
+            shrinking,
             previous_task,
         ));
 
-        if let Ok(mut guard) = self.active.lock() {
-            match guard.as_mut() {
-                Some(active) if active.room_gen == room_gen => active.task = Some(handle),
+        if let Ok(mut guard) = self.views.lock() {
+            match guard.get_mut(&room_id) {
+                Some(view) if view.room_gen == room_gen => view.task = Some(handle),
                 _ => handle.abort(),
             }
         } else {
@@ -1079,34 +1167,123 @@ impl TimelineRegistry {
         }
     }
 
-    pub fn close(&self) {
-        self.close_thread();
-        self.close_context();
-        self.close_thread_list();
-        self.room_gen.fetch_add(1, Ordering::SeqCst);
-        if let Some((_task, old_room)) = self.take_active() {
+    /// Closes one room view, its threads, and the context/thread list if they
+    /// belong to that room.
+    pub fn close_room_view(&self, client: Option<&Client>, room_id: &str) {
+        if let Some((_task, closed_room, _)) = self.take_room_view(room_id) {
+            if let Some(client) = client {
+                self.retire_media_for(client, &closed_room);
+            }
             enqueue(
                 &self.events,
                 json!({
                     "type": "timeline_closed",
-                    "room_id": old_room,
+                    "room_id": closed_room,
+                }),
+            );
+        }
+        if let Ok(mut guard) = self.unthreaded_read_cover.lock() {
+            guard.remove(room_id);
+        }
+        self.close_thread_views_for_room(room_id);
+        let context_room = self
+            .active_context
+            .lock()
+            .ok()
+            .and_then(|guard| guard.as_ref().map(|ctx| ctx.room_id.clone()));
+        if context_room.as_deref() == Some(room_id) {
+            self.close_context();
+        }
+        let list_room = self
+            .active_thread_list
+            .lock()
+            .ok()
+            .and_then(|guard| guard.as_ref().map(|list| list.room_id.clone()));
+        if list_room.as_deref() == Some(room_id) {
+            self.close_thread_list();
+        }
+    }
+
+    pub fn close(&self) {
+        self.close_thread_views();
+        self.close_context();
+        self.close_thread_list();
+        self.room_gen.fetch_add(1, Ordering::SeqCst);
+        let closed = self.take_all_room_views();
+        if let Ok(mut covers) = self.unthreaded_read_cover.lock() {
+            for (_, room, _) in &closed {
+                covers.remove(room);
+            }
+        }
+        for (_, room, _) in closed {
+            enqueue(
+                &self.events,
+                json!({
+                    "type": "timeline_closed",
+                    "room_id": room,
                 }),
             );
         }
     }
 
-    fn take_active_thread(&self) -> Option<(Option<tokio::task::JoinHandle<()>>, String, String)> {
-        let mut guard = self.active_thread.lock().ok()?;
-        let thread = guard.take()?;
-        if let Some(task) = &thread.task {
+    fn take_thread_view(
+        &self,
+        room_id: &str,
+        root_event_id: &str,
+    ) -> Option<(Option<tokio::task::JoinHandle<()>>, String, String, u64)> {
+        let key = (room_id.to_owned(), root_event_id.to_owned());
+        let mut guard = self.thread_views.lock().ok()?;
+        let view = guard.remove(&key)?;
+        if let Some(task) = &view.task {
             task.abort();
         }
-        Some((thread.task, thread.room_id, thread.root_event_id))
+        Some((view.task, view.room_id, view.root_event_id, view.thread_gen))
     }
 
-    fn thread_current(&self, thread_gen: u64, lifecycle: u64) -> bool {
-        self.thread_gen.load(Ordering::SeqCst) == thread_gen
-            && self.lifecycle_gen.load(Ordering::SeqCst) == lifecycle
+    fn take_all_thread_views(
+        &self,
+    ) -> Vec<(Option<tokio::task::JoinHandle<()>>, String, String, u64)> {
+        let Ok(mut guard) = self.thread_views.lock() else { return Vec::new() };
+        std::mem::take(&mut *guard)
+            .into_values()
+            .map(|view| {
+                if let Some(task) = &view.task {
+                    task.abort();
+                }
+                (view.task, view.room_id, view.root_event_id, view.thread_gen)
+            })
+            .collect()
+    }
+
+    fn emit_thread_closed(&self, room_id: &str, root_event_id: &str) {
+        enqueue(
+            &self.events,
+            json!({
+                "type": "thread_closed",
+                "room_id": room_id,
+                "thread_root_id": root_event_id,
+            }),
+        );
+    }
+
+    fn close_thread_views_for_room(&self, room_id: &str) {
+        let keys: Vec<(String, String)> = match self.thread_views.lock() {
+            Ok(guard) => guard
+                .keys()
+                .filter(|key| key.0.as_str() == room_id)
+                .cloned()
+                .collect(),
+            Err(_) => return,
+        };
+        for (room, root) in keys {
+            self.close_thread_view(&room, &root);
+        }
+    }
+
+    fn close_thread_views(&self) {
+        for (_, room, root, _) in self.take_all_thread_views() {
+            self.emit_thread_closed(&room, &root);
+        }
     }
 
     pub fn open_thread(
@@ -1116,24 +1293,49 @@ impl TimelineRegistry {
         room_id: String,
         root_event_id: String,
     ) {
+        self.close_thread_views();
+        let _ = self.open_thread_view(runtime, client, room_id, root_event_id);
+    }
+
+    /// Opens one more thread view without disturbing the others.
+    pub fn open_thread_view(
+        self: &Arc<Self>,
+        runtime: &tokio::runtime::Runtime,
+        client: Client,
+        room_id: String,
+        root_event_id: String,
+    ) -> Result<(), String> {
+        {
+            let guard = self
+                .thread_views
+                .lock()
+                .map_err(|_| "thread registry lock poisoned".to_owned())?;
+            if guard.contains_key(&(room_id.clone(), root_event_id.clone())) {
+                return Ok(());
+            }
+            if guard.len() >= MAX_THREAD_VIEWS {
+                return Err("view_limit".to_owned());
+            }
+        }
+        self.spawn_thread_view(runtime, client, room_id, root_event_id);
+        Ok(())
+    }
+
+    fn spawn_thread_view(
+        self: &Arc<Self>,
+        runtime: &tokio::runtime::Runtime,
+        client: Client,
+        room_id: String,
+        root_event_id: String,
+    ) {
         let thread_gen = self.thread_gen.fetch_add(1, Ordering::SeqCst) + 1;
         let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
-
-        if let Some((_task, old_room, old_root)) = self.take_active_thread() {
-            enqueue(
-                &self.events,
-                json!({
-                    "type": "thread_closed",
-                    "room_id": old_room,
-                    "thread_root_id": old_root,
-                }),
-            );
-        }
-
         let pagination_busy = Arc::new(AtomicBool::new(false));
         let reached_start = Arc::new(AtomicBool::new(false));
-        if let Ok(mut guard) = self.active_thread.lock() {
-            *guard = Some(ActiveThread {
+        let Ok(mut guard) = self.thread_views.lock() else { return };
+        guard.insert(
+            (room_id.clone(), root_event_id.clone()),
+            ActiveThread {
                 room_id: room_id.clone(),
                 root_event_id: root_event_id.clone(),
                 thread_gen,
@@ -1142,28 +1344,39 @@ impl TimelineRegistry {
                 pagination_busy: Arc::clone(&pagination_busy),
                 reached_start: Arc::clone(&reached_start),
                 clear_epoch: Arc::new(AtomicU64::new(0)),
-            });
-        }
+            },
+        );
+        drop(guard);
 
         let registry = Arc::clone(self);
         let events = Arc::clone(&self.events);
         let handle = runtime.spawn(open_thread_task(
             registry,
             client,
-            room_id,
-            root_event_id,
+            room_id.clone(),
+            root_event_id.clone(),
             thread_gen,
             lifecycle,
             events,
         ));
 
-        if let Ok(mut guard) = self.active_thread.lock() {
-            match guard.as_mut() {
-                Some(thread) if thread.thread_gen == thread_gen => thread.task = Some(handle),
+        if let Ok(mut guard) = self.thread_views.lock() {
+            match guard.get_mut(&(room_id, root_event_id)) {
+                Some(thread) if thread.thread_gen == thread_gen => {
+                    thread.task = Some(handle)
+                }
                 _ => handle.abort(),
             }
         } else {
             handle.abort();
+        }
+    }
+
+    pub fn close_thread_view(&self, room_id: &str, root_event_id: &str) {
+        if let Some((_task, room, root, _)) =
+            self.take_thread_view(room_id, root_event_id)
+        {
+            self.emit_thread_closed(&room, &root);
         }
     }
 
@@ -1465,25 +1678,16 @@ impl TimelineRegistry {
 
     pub fn close_thread(&self) {
         self.thread_gen.fetch_add(1, Ordering::SeqCst);
-        if let Some((_task, old_room, old_root)) = self.take_active_thread() {
-            enqueue(
-                &self.events,
-                json!({
-                    "type": "thread_closed",
-                    "room_id": old_room,
-                    "thread_root_id": old_root,
-                }),
-            );
-        }
+        self.close_thread_views();
     }
 
-    fn open_thread_timeline_in_room(&self, room_id: &str) -> Option<Arc<Timeline>> {
-        let guard = self.active_thread.lock().ok()?;
-        let thread = guard.as_ref()?;
-        if thread.room_id != room_id {
-            return None;
-        }
-        thread.timeline.clone()
+    fn thread_timelines_in_room(&self, room_id: &str) -> Vec<Arc<Timeline>> {
+        let Ok(guard) = self.thread_views.lock() else { return Vec::new() };
+        guard
+            .values()
+            .filter(|thread| thread.room_id == room_id)
+            .filter_map(|thread| thread.timeline.clone())
+            .collect()
     }
 
     fn thread_timeline_for(
@@ -1491,11 +1695,8 @@ impl TimelineRegistry {
         room_id: &str,
         root_event_id: &str,
     ) -> Option<(Arc<Timeline>, u64, u64)> {
-        let guard = self.active_thread.lock().ok()?;
-        let thread = guard.as_ref()?;
-        if thread.room_id != room_id || thread.root_event_id != root_event_id {
-            return None;
-        }
+        let guard = self.thread_views.lock().ok()?;
+        let thread = guard.get(&(room_id.to_owned(), root_event_id.to_owned()))?;
         let timeline = thread.timeline.clone()?;
         Some((timeline, thread.thread_gen, self.lifecycle_gen.load(Ordering::SeqCst)))
     }
@@ -1506,14 +1707,19 @@ impl TimelineRegistry {
         room_id: &str,
         resolved: &[String],
     ) -> usize {
-        let open = self.active_thread.lock().ok().and_then(|guard| {
-            guard.as_ref().and_then(|thread| {
-                (thread.room_id == room_id).then(|| {
+        let open: Vec<(String, Arc<Timeline>)> = {
+            let Ok(guard) = self.thread_views.lock() else { return 0 };
+            guard
+                .values()
+                .filter(|thread| thread.room_id == room_id)
+                .filter_map(|thread| {
                     Some((thread.root_event_id.clone(), thread.timeline.clone()?))
-                })?
-            })
-        });
-        let Some((root, timeline)) = open else { return 0 };
+                })
+                .collect()
+        };
+        if open.is_empty() {
+            return 0;
+        }
         let Ok(room_ref) = RoomId::parse(room_id) else { return 0 };
         let Some(room) = client.get_room(&room_ref) else { return 0 };
         let Ok((cache, _drop_handles)) = room.event_cache().await else { return 0 };
@@ -1521,9 +1727,13 @@ impl TimelineRegistry {
         for id in resolved {
             let Ok(event_id) = matrix_sdk::ruma::EventId::parse(id) else { continue };
             let Ok(Some(event)) = cache.find_event(&event_id).await else { continue };
-            if decrypted_thread_root(event.raw()).as_deref() != Some(root.as_str()) {
+            let root = decrypted_thread_root(event.raw());
+            let Some((_, timeline)) = open
+                .iter()
+                .find(|(known, _)| Some(known.as_str()) == root.as_deref())
+            else {
                 continue;
-            }
+            };
             if timeline.item_by_event_id(&event_id).await.is_none() {
                 missing += 1;
             }
@@ -1545,10 +1755,12 @@ impl TimelineRegistry {
         };
         let (busy, reached, epoch) = {
             let guard = self
-                .active_thread
+                .thread_views
                 .lock()
                 .map_err(|_| "thread registry lock poisoned".to_owned())?;
-            let thread = guard.as_ref().ok_or("thread timeline gone")?;
+            let thread = guard
+                .get(&(room_id.clone(), root_event_id.clone()))
+                .ok_or("thread timeline gone")?;
             (Arc::clone(&thread.pagination_busy), Arc::clone(&thread.reached_start),
              Arc::clone(&thread.clear_epoch))
         };
@@ -1624,9 +1836,9 @@ impl TimelineRegistry {
         };
         let events = Arc::clone(&self.events);
         let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
-        let thread_gen = self.thread_gen.load(Ordering::SeqCst);
         let registry = Arc::clone(self);
         let open_thread = self.thread_timeline_for(&room_id, &root_event_id);
+        let open_thread_gen = open_thread.as_ref().map(|(_, gen, _)| *gen);
         let lane = send_lane_key(&room_id, &root_event_id);
         self.spawn_ordered(runtime, lane, async move {
             let watcher = bounded(watch_thread_send(&client, &room_id))
@@ -1695,7 +1907,13 @@ impl TimelineRegistry {
                 );
                 return;
             }
-            if !sent && registry.thread_current(thread_gen, lifecycle) {
+            if !sent
+                && open_thread_gen.is_some_and(|generation| {
+                    registry.thread_view_current(
+                        &room_id, &root_event_id, generation, lifecycle,
+                    )
+                })
+            {
                 enqueue(
                     &events,
                     json!({
@@ -1751,7 +1969,9 @@ impl TimelineRegistry {
                 let queued = timeline.send(content).await.is_ok();
                 if op_id != 0 {
                     registry.report_queued(&room_id, op_id, queued, failure_category, lifecycle);
-                } else if !queued && registry.is_current(room_gen, lifecycle) {
+                } else if !queued
+                    && registry.view_current(&room_id, room_gen, lifecycle)
+                {
                     enqueue(
                         &events,
                         json!({
@@ -1769,9 +1989,9 @@ impl TimelineRegistry {
 
         let events = Arc::clone(&self.events);
         let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
-        let thread_gen = self.thread_gen.load(Ordering::SeqCst);
         let registry = Arc::clone(self);
         let open_thread = self.thread_timeline_for(&room_id, &thread_root_id);
+        let open_thread_gen = open_thread.as_ref().map(|(_, gen, _)| *gen);
         let lane = send_lane_key(&room_id, &thread_root_id);
         self.spawn_ordered(runtime, lane, async move {
             let watcher = bounded(watch_thread_send(&client, &room_id))
@@ -1801,7 +2021,13 @@ impl TimelineRegistry {
             }
             if op_id != 0 {
                 registry.report_queued(&room_id, op_id, sent, failure_category, lifecycle);
-            } else if !sent && registry.thread_current(thread_gen, lifecycle) {
+            } else if !sent
+                && open_thread_gen.is_some_and(|generation| {
+                    registry.thread_view_current(
+                        &room_id, &thread_root_id, generation, lifecycle,
+                    )
+                })
+            {
                 enqueue(
                     &events,
                     json!({
@@ -2042,7 +2268,7 @@ impl TimelineRegistry {
         // Each holds a Client of the departing session. After the lifecycle
         // bump above, so register_thread_auto_subscription() can tell.
         self.abort_thread_auto_subscriptions();
-        if let Some((task, _room, _root)) = self.take_active_thread() {
+        for (task, _room, _root, _) in self.take_all_thread_views() {
             if let Some(task) = task {
                 let _ = runtime.block_on(async {
                     tokio::time::timeout(
@@ -2053,7 +2279,7 @@ impl TimelineRegistry {
                 });
             }
         }
-        if let Some((task, _room)) = self.take_active() {
+        for (task, _room, _) in self.take_all_room_views() {
             if let Some(task) = task {
                 let _ = runtime.block_on(async {
                     tokio::time::timeout(
@@ -2068,13 +2294,10 @@ impl TimelineRegistry {
     }
 
     fn timeline_for(&self, room_id: &str) -> Option<(Arc<Timeline>, u64, u64)> {
-        let guard = self.active.lock().ok()?;
-        let active = guard.as_ref()?;
-        if active.room_id != room_id {
-            return None;
-        }
-        let timeline = active.timeline.clone()?;
-        Some((timeline, active.room_gen, self.lifecycle_gen.load(Ordering::SeqCst)))
+        let guard = self.views.lock().ok()?;
+        let view = guard.get(room_id)?;
+        let timeline = view.timeline.clone()?;
+        Some((timeline, view.room_gen, self.lifecycle_gen.load(Ordering::SeqCst)))
     }
 
     pub fn paginate_back(
@@ -2088,11 +2311,11 @@ impl TimelineRegistry {
         };
         let (busy, reached) = {
             let guard = self
-                .active
+                .views
                 .lock()
                 .map_err(|_| "timeline registry lock poisoned".to_owned())?;
-            let active = guard.as_ref().ok_or("timeline gone")?;
-            (Arc::clone(&active.pagination_busy), Arc::clone(&active.reached_start))
+            let view = guard.get(&room_id).ok_or("timeline gone")?;
+            (Arc::clone(&view.pagination_busy), Arc::clone(&view.reached_start))
         };
         if reached.load(Ordering::SeqCst) {
             return Ok(());
@@ -2122,7 +2345,7 @@ impl TimelineRegistry {
                 &timeline,
                 count,
                 crate::pagewalk::FILTERED_RUN_WALK,
-                || registry.is_current(room_gen, lifecycle),
+                || registry.view_current(&room_id, room_gen, lifecycle),
                 &registry.start_check_claim(&room_id, lifecycle),
             )
             .await;
@@ -2133,7 +2356,7 @@ impl TimelineRegistry {
                 .unwrap_or(crate::pagewalk::StartCheck::NotAsked);
             let result = walk.map(|walk| walk.outcome.hit_start);
             busy.store(false, Ordering::SeqCst);
-            if !registry.is_current(room_gen, lifecycle) {
+            if !registry.view_current(&room_id, room_gen, lifecycle) {
                 return;
             }
             match result {
@@ -2196,7 +2419,7 @@ impl TimelineRegistry {
             let content = AnyMessageLikeEventContent::RoomMessage(message);
             unwedge_send_queue(&timeline);
             if timeline.send(content).await.is_err()
-                && registry.is_current(room_gen, lifecycle)
+                && registry.view_current(&room_id, room_gen, lifecycle)
             {
                 enqueue(
                     &events,
@@ -2281,7 +2504,7 @@ impl TimelineRegistry {
             unwedge_send_queue(&timeline);
             // Never timed: see the thread reply path.
             if timeline.send_reply(content, reply_to).await.is_err()
-                && registry.is_current(room_gen, lifecycle)
+                && registry.view_current(&room_id, room_gen, lifecycle)
             {
                 enqueue(
                     &events,
@@ -2488,9 +2711,11 @@ impl TimelineRegistry {
             unwedge_send_queue(&timeline);
             if timeline.edit(&item_id, content).await.is_err() {
                 let current = if in_thread {
-                    registry.thread_current(timeline_gen, lifecycle)
+                    registry.thread_view_current(
+                        &room_id, &thread_root_id, timeline_gen, lifecycle,
+                    )
                 } else {
-                    registry.is_current(timeline_gen, lifecycle)
+                    registry.view_current(&room_id, timeline_gen, lifecycle)
                 };
                 if current {
                     enqueue(
@@ -2538,7 +2763,7 @@ impl TimelineRegistry {
         }
         let registry = Arc::clone(self);
         let events = Arc::clone(&self.events);
-        let thread_gen = self.thread_gen.load(Ordering::SeqCst);
+        let thread_gen_for_report = open_thread.as_ref().map(|(_, g, _)| *g);
         let room_gen_for_report =
             open_room_timeline.as_ref().map(|(_, g, _)| *g).unwrap_or_else(
                 || self.room_gen.load(Ordering::SeqCst));
@@ -2590,9 +2815,15 @@ impl TimelineRegistry {
             registry.end_reaction(&guard_key);
             if let Ok(Ok(false)) = outcome {
                 let stale = if in_thread {
-                    !registry.thread_current(thread_gen, lifecycle)
+                    thread_gen_for_report.is_none_or(|generation| {
+                        !registry.thread_view_current(
+                            &report_room_id, &report_thread_root, generation, lifecycle,
+                        )
+                    })
                 } else {
-                    !registry.is_current(room_gen_for_report, lifecycle)
+                    !registry.view_current(
+                        &report_room_id, room_gen_for_report, lifecycle,
+                    )
                 };
                 if !stale {
                     enqueue(
@@ -2853,7 +3084,7 @@ impl TimelineRegistry {
         let Some((timeline, room_gen, lifecycle)) = self.timeline_for(&room_id) else {
             return Err("No live timeline is open for that room.".to_owned());
         };
-        let thread_timeline = self.open_thread_timeline_in_room(&room_id);
+        let thread_timelines = self.thread_timelines_in_room(&room_id);
         let registry = Arc::clone(self);
         let events = Arc::clone(&self.events);
         runtime.spawn(async move {
@@ -2877,12 +3108,15 @@ impl TimelineRegistry {
             }
             let mut handle = scan(&timeline.items().await, &transaction_id);
             if handle.is_none() {
-                if let Some(thread) = thread_timeline.as_ref() {
+                for thread in &thread_timelines {
                     handle = scan(&thread.items().await, &transaction_id);
+                    if handle.is_some() {
+                        break;
+                    }
                 }
             }
             let Some(handle) = handle else {
-                if registry.is_current(room_gen, lifecycle) {
+                if registry.view_current(&room_id, room_gen, lifecycle) {
                     enqueue(
                         &events,
                         json!({
@@ -2911,7 +3145,7 @@ impl TimelineRegistry {
         let Some((timeline, room_gen, lifecycle)) = self.timeline_for(&room_id) else {
             return Err("No live timeline is open for that room.".to_owned());
         };
-        let thread_timeline = self.open_thread_timeline_in_room(&room_id);
+        let thread_timelines = self.thread_timelines_in_room(&room_id);
         let registry = Arc::clone(self);
         let events = Arc::clone(&self.events);
         runtime.spawn(async move {
@@ -2930,18 +3164,20 @@ impl TimelineRegistry {
             }
             async fn find(
                 timeline: &Timeline,
-                thread: Option<&Arc<Timeline>>,
+                threads: &[Arc<Timeline>],
                 txn: &str,
             ) -> Option<EventTimelineItem> {
-                match scan(&timeline.items().await, txn) {
-                    Some(item) => Some(item),
-                    None => match thread {
-                        Some(thread) => scan(&thread.items().await, txn),
-                        None => None,
-                    },
+                if let Some(item) = scan(&timeline.items().await, txn) {
+                    return Some(item);
                 }
+                for thread in threads {
+                    if let Some(item) = scan(&thread.items().await, txn) {
+                        return Some(item);
+                    }
+                }
+                None
             }
-            let target = find(&timeline, thread_timeline.as_ref(), &transaction_id).await;
+            let target = find(&timeline, &thread_timelines, &transaction_id).await;
             let outcome = match target.as_ref().and_then(|item| item.local_echo_send_handle()) {
                 None => None,
                 Some(handle) => {
@@ -2965,7 +3201,7 @@ impl TimelineRegistry {
                 Some(crate::sendrecovery::CancelOutcome::TooLate(sent)) => {
                     event_id = match sent {
                         Some(id) => Some(id.to_string()),
-                        None => find(&timeline, thread_timeline.as_ref(), &transaction_id)
+                        None => find(&timeline, &thread_timelines, &transaction_id)
                             .await
                             .or(target)
                             .and_then(|item| item.event_id().map(|id| id.to_string())),
@@ -2974,7 +3210,7 @@ impl TimelineRegistry {
                 }
             };
             if let Some(category) = category {
-                if registry.is_current(room_gen, lifecycle) {
+                if registry.view_current(&room_id, room_gen, lifecycle) {
                     enqueue(
                         &events,
                         json!({
@@ -3002,23 +3238,13 @@ impl TimelineRegistry {
         let Some((timeline, room_gen, lifecycle)) = self.timeline_for(&room_id) else {
             return Err("No live timeline is open for that room.".to_owned());
         };
-        let thread_timeline = {
-            let guard = self
-                .active_thread
-                .lock()
-                .map_err(|_| "thread registry lock poisoned".to_owned())?;
-            guard.as_ref().and_then(|thread| {
-                (thread.room_id == room_id)
-                    .then(|| thread.timeline.clone())
-                    .flatten()
-            })
-        };
+        let thread_timelines = self.thread_timelines_in_room(&room_id);
         let context_timeline = self.context_timeline_for(&room_id);
         let registry = Arc::clone(self);
         let events = Arc::clone(&self.events);
         runtime.spawn(async move {
             let mut session_ids = utd_session_ids(&timeline).await;
-            if let Some(thread) = &thread_timeline {
+            for thread in &thread_timelines {
                 for id in utd_session_ids(thread).await {
                     if !session_ids.contains(&id) {
                         session_ids.push(id);
@@ -3061,13 +3287,13 @@ impl TimelineRegistry {
                 }
             }
             timeline.retry_decryption(session_ids.iter().cloned()).await;
-            if let Some(thread) = &thread_timeline {
+            for thread in &thread_timelines {
                 thread.retry_decryption(session_ids.iter().cloned()).await;
             }
             if let Some(context) = &context_timeline {
                 context.retry_decryption(session_ids.iter().cloned()).await;
             }
-            if !registry.is_current(room_gen, lifecycle) {
+            if !registry.view_current(&room_id, room_gen, lifecycle) {
                 return;
             }
             enqueue(
@@ -3104,77 +3330,64 @@ impl TimelineRegistry {
             }
         }
 
-        let thread_timeline = self.active_thread.lock().ok().and_then(|guard| {
-            guard.as_ref().and_then(|thread| {
-                Some((thread.timeline.clone()?, thread.room_id.clone()))
-            })
-        });
-
-        let Some((timeline, room_gen, lifecycle, room_id)) = ({
-            let guard = self.active.lock().ok();
-            guard.and_then(|g| {
-                g.as_ref().and_then(|active| {
-                    let timeline = active.timeline.clone()?;
-                    Some((
-                        timeline,
-                        active.room_gen,
-                        self.lifecycle_gen.load(Ordering::SeqCst),
-                        active.room_id.clone(),
-                    ))
+        let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
+        let views: Vec<(String, u64, Arc<Timeline>)> = {
+            let Ok(guard) = self.views.lock() else { return };
+            guard
+                .values()
+                .filter_map(|view| {
+                    Some((view.room_id.clone(), view.room_gen, view.timeline.clone()?))
                 })
-            })
-        }) else {
-            if let Some((thread, thread_room)) = thread_timeline {
-                let wanted = sessions_for_room(sessions_by_room, &thread_room);
-                if !wanted.is_empty() {
-                    thread.retry_decryption(wanted.iter().cloned()).await;
-                }
-            }
-            return;
+                .collect()
         };
-
-        let Some((_, session_ids)) =
-            sessions_by_room.iter().find(|(room, _)| *room == room_id)
-        else {
-            return;
-        };
-        if session_ids.is_empty() {
-            return;
+        for (room_id, room_gen, timeline) in views {
+            let session_ids = sessions_for_room(sessions_by_room, &room_id);
+            if session_ids.is_empty() {
+                continue;
+            }
+            enqueue(
+                &self.events,
+                json!({
+                    "type": "timeline_retry_decryption",
+                    "room_id": room_id,
+                    "room_generation": room_gen,
+                    "lifecycle": lifecycle,
+                    "state": "started",
+                    "sessions": session_ids.len(),
+                }),
+            );
+            timeline.retry_decryption(session_ids.iter().cloned()).await;
+            if !self.view_current(&room_id, room_gen, lifecycle) {
+                continue;
+            }
+            enqueue(
+                &self.events,
+                json!({
+                    "type": "timeline_retry_decryption",
+                    "room_id": room_id,
+                    "room_generation": room_gen,
+                    "lifecycle": lifecycle,
+                    "state": "done",
+                    "sessions": session_ids.len(),
+                }),
+            );
         }
 
-        enqueue(
-            &self.events,
-            json!({
-                "type": "timeline_retry_decryption",
-                "room_id": room_id,
-                "room_generation": room_gen,
-                "lifecycle": lifecycle,
-                "state": "started",
-                "sessions": session_ids.len(),
-            }),
-        );
-        timeline.retry_decryption(session_ids.iter().cloned()).await;
-        // The open thread is its own Timeline, so the room retry cannot reach
-        // its rows.
-        if let Some((thread, thread_room)) = &thread_timeline {
-            if thread_room == &room_id {
-                thread.retry_decryption(session_ids.iter().cloned()).await;
+        let threads: Vec<(String, Arc<Timeline>)> = {
+            let Ok(guard) = self.thread_views.lock() else { return };
+            guard
+                .values()
+                .filter_map(|thread| {
+                    Some((thread.room_id.clone(), thread.timeline.clone()?))
+                })
+                .collect()
+        };
+        for (room_id, timeline) in threads {
+            let session_ids = sessions_for_room(sessions_by_room, &room_id);
+            if !session_ids.is_empty() {
+                timeline.retry_decryption(session_ids.iter().cloned()).await;
             }
         }
-        if !self.is_current(room_gen, lifecycle) {
-            return;
-        }
-        enqueue(
-            &self.events,
-            json!({
-                "type": "timeline_retry_decryption",
-                "room_id": room_id,
-                "room_generation": room_gen,
-                "lifecycle": lifecycle,
-                "state": "done",
-                "sessions": session_ids.len(),
-            }),
-        );
     }
 }
 
@@ -3280,8 +3493,8 @@ async fn open_room_task(
     let (items, mut stream) = timeline.subscribe().await;
 
     {
-        let Ok(mut guard) = registry.active.lock() else { return };
-        match guard.as_mut() {
+        let Ok(mut guard) = registry.views.lock() else { return };
+        match guard.get_mut(&room_id) {
             Some(active) if active.room_gen == room_gen => {
                 active.timeline = Some(Arc::clone(&timeline));
             }
@@ -3291,10 +3504,11 @@ async fn open_room_task(
 
     if crate::missingtrace::enabled() {
         let trace_registry = Arc::clone(&registry);
+        let trace_room = room_id.clone();
         tokio::spawn(crate::missingtrace::check_open_room(
             Arc::downgrade(&timeline),
             events.clone(),
-            move || trace_registry.is_current(room_gen, lifecycle),
+            move || trace_registry.view_current(&trace_room, room_gen, lifecycle),
         ));
     }
 
@@ -3303,10 +3517,13 @@ async fn open_room_task(
         let watch_client = client.clone();
         let watch_registry = Arc::clone(&registry);
         let watch_room = room_id.clone();
+        let watch_registry_room = room_id.clone();
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-                if !watch_registry.is_current(room_gen, lifecycle) {
+                if !watch_registry.view_current(
+                    &watch_registry_room, room_gen, lifecycle,
+                ) {
                     break;
                 }
                 let mut in_flight: Vec<String> = Vec::new();
@@ -3426,7 +3643,7 @@ send queue owes nothing for them: {in_flight:?}"
                     own_receipts_open = false;
                     continue;
                 }
-                if !registry.is_current(room_gen, lifecycle) {
+                if !registry.view_current(&room_id, room_gen, lifecycle) {
                     break;
                 }
                 let Some(own) = client.user_id() else { continue };
@@ -3445,14 +3662,14 @@ send queue owes nothing for them: {in_flight:?}"
                 }
             }
             polls = stable_polls.next_update(), if stable_polls.watching() => {
-                if !registry.is_current(room_gen, lifecycle) {
+                if !registry.view_current(&room_id, room_gen, lifecycle) {
                     break;
                 }
                 poll_view.refresh(&mut stable_polls, &polls, &tail).await;
             }
             maybe_diffs = stream.next() => {
                 let Some(diffs) = maybe_diffs else { break };
-                if !registry.is_current(room_gen, lifecycle) {
+                if !registry.view_current(&room_id, room_gen, lifecycle) {
                     break;
                 }
                 let mut push_context = None;
@@ -3517,8 +3734,12 @@ struct StablePollRepaint<'a> {
 impl StablePollRepaint<'_> {
     fn current(&self) -> bool {
         match self.thread_root {
-            Some(_) => self.registry.thread_current(self.room_gen, self.lifecycle),
-            None => self.registry.is_current(self.room_gen, self.lifecycle),
+            Some(root) => self.registry.thread_view_current(
+                self.room_id, root, self.room_gen, self.lifecycle,
+            ),
+            None => self.registry.view_current(
+                self.room_id, self.room_gen, self.lifecycle,
+            ),
         }
     }
 
@@ -3641,8 +3862,8 @@ async fn open_thread_task(
     let (items, mut stream) = timeline.subscribe().await;
 
     {
-        let Ok(mut guard) = registry.active_thread.lock() else { return };
-        match guard.as_mut() {
+        let Ok(mut guard) = registry.thread_views.lock() else { return };
+        match guard.get_mut(&(room_id.clone(), root_event_id.clone())) {
             Some(thread) if thread.thread_gen == thread_gen => {
                 thread.timeline = Some(Arc::clone(&timeline));
             }
@@ -3656,7 +3877,11 @@ async fn open_thread_task(
 
     recover_keys_for_utds(
         &registry, &client, &room_id, &timeline,
-        utd_sessions_in(items.iter()), RecoveryScope::Thread(thread_gen),
+        utd_sessions_in(items.iter()),
+        RecoveryScope::Thread {
+            root_event_id: root_event_id.clone(),
+            generation: thread_gen,
+        },
         lifecycle,
     );
 
@@ -3717,14 +3942,18 @@ async fn open_thread_task(
                 members_fetched = true;
             }
             polls = stable_polls.next_update(), if stable_polls.watching() => {
-                if !registry.thread_current(thread_gen, lifecycle) {
+                if !registry.thread_view_current(
+                    &room_id, &root_event_id, thread_gen, lifecycle,
+                ) {
                     break;
                 }
                 poll_view.refresh(&mut stable_polls, &polls, &tail).await;
             }
             maybe_diffs = stream.next() => {
                 let Some(diffs) = maybe_diffs else { break };
-                if !registry.thread_current(thread_gen, lifecycle) {
+                if !registry.thread_view_current(
+                    &room_id, &root_event_id, thread_gen, lifecycle,
+                ) {
                     break;
                 }
                 let mut push_context = None;
@@ -3745,7 +3974,11 @@ async fn open_thread_task(
                     recover_keys_for_utds(
                         &registry, &client, &room_id, &timeline,
                         utd_sessions_in(changed.iter()),
-                        RecoveryScope::Thread(thread_gen), lifecycle,
+                        RecoveryScope::Thread {
+                            root_event_id: root_event_id.clone(),
+                            generation: thread_gen,
+                        },
+                        lifecycle,
                     );
                     let base = json!({
                         "type": "thread_diff",
@@ -3815,15 +4048,17 @@ fn backfill_thread(
     lifecycle: u64,
     restart: bool,
 ) -> bool {
-    let (busy, reached, epoch) = match registry.active_thread.lock() {
-        Ok(guard) => match guard.as_ref() {
-            Some(thread) if thread.thread_gen == thread_gen => (
-                Arc::clone(&thread.pagination_busy),
-                Arc::clone(&thread.reached_start),
-                Arc::clone(&thread.clear_epoch),
-            ),
-            _ => return false,
-        },
+    let (busy, reached, epoch) = match registry.thread_views.lock() {
+        Ok(guard) => {
+            match guard.get(&(room_id.to_owned(), root_event_id.to_owned())) {
+                Some(thread) if thread.thread_gen == thread_gen => (
+                    Arc::clone(&thread.pagination_busy),
+                    Arc::clone(&thread.reached_start),
+                    Arc::clone(&thread.clear_epoch),
+                ),
+                _ => return false,
+            }
+        }
         Err(_) => return false,
     };
     if restart {
@@ -3875,7 +4110,7 @@ fn finish_thread_pagination(
     started: u64,
     result: Result<bool, ()>,
 ) {
-    if !registry.thread_current(thread_gen, lifecycle) {
+    if !registry.thread_view_current(room_id, root_event_id, thread_gen, lifecycle) {
         return;
     }
     let cleared_meanwhile = epoch.load(Ordering::SeqCst) != started;
@@ -7638,10 +7873,9 @@ fn classify_backup_error(err: &matrix_sdk::Error) -> BackupOutcome {
     }
 }
 
-#[derive(Clone, Copy)]
 pub(crate) enum RecoveryScope {
     Room(u64),
-    Thread(u64),
+    Thread { root_event_id: String, generation: u64 },
 }
 
 fn recover_keys_for_utds(
@@ -7664,12 +7898,14 @@ fn recover_keys_for_utds(
         // Room and thread timelines have separate generations; answering to the
         // wrong one lets a late callback mutate the next timeline. The caller
         // names which.
-        let current = |registry: &Arc<TimelineRegistry>| match scope {
+        let current = |registry: &Arc<TimelineRegistry>| match &scope {
             RecoveryScope::Room(generation) => {
-                registry.is_current(generation, lifecycle)
+                registry.view_current(&room_id, *generation, lifecycle)
             }
-            RecoveryScope::Thread(generation) => {
-                registry.thread_current(generation, lifecycle)
+            RecoveryScope::Thread { root_event_id, generation } => {
+                registry.thread_view_current(
+                    &room_id, root_event_id, *generation, lifecycle,
+                )
             }
         };
         if !current(&registry) {
@@ -8112,8 +8348,8 @@ mod tests {
             .unwrap_or_else(|| panic!("{import_def} has no end"));
         let after_import = &after[..cut];
         assert!(
-            after_import.contains("active_thread")
-                && after_import.contains("thread.retry_decryption("),
+            after_import.contains("thread_views")
+                && after_import.contains("timeline.retry_decryption("),
             "retry_decryption_after_import no longer retries the open thread",
         );
     }
@@ -8257,22 +8493,24 @@ mod tests {
             (then_arm, else_arm)
         };
         assert!(
-            then_arm.contains("registry.thread_current(timeline_gen, lifecycle)"),
-            "the THREAD arm does not check the thread generation, so a \
+            then_arm.contains("registry.thread_view_current(")
+                && then_arm.contains("timeline_gen, lifecycle"),
+            "the THREAD arm does not check the thread view generation, so a \
              rejected thread edit reports nothing: {then_arm:?}"
         );
         assert!(
-            !then_arm.contains("registry.is_current("),
-            "the THREAD arm checks the ROOM counter — this IS the original \
+            !then_arm.contains("registry.view_current("),
+            "the THREAD arm checks the ROOM view — this IS the original \
              defect: {then_arm:?}"
         );
         assert!(
-            else_arm.contains("registry.is_current(timeline_gen, lifecycle)"),
-            "the ROOM arm does not check the room generation: {else_arm:?}"
+            else_arm.contains("registry.view_current(")
+                && else_arm.contains("timeline_gen, lifecycle"),
+            "the ROOM arm does not check the room view generation: {else_arm:?}"
         );
         assert!(
-            !else_arm.contains("registry.thread_current("),
-            "the ROOM arm checks the thread counter: {else_arm:?}"
+            !else_arm.contains("registry.thread_view_current("),
+            "the ROOM arm checks the thread view: {else_arm:?}"
         );
         assert!(
             !body.contains("let Some((timeline, room_gen, lifecycle))"),
@@ -10677,7 +10915,8 @@ mod thread_read_tests {
         assert_eq!(registry.unthreaded_read_cover_ms("!b:x"), None);
         assert_eq!(registry.set_unthreaded_read_cover("!a:x", Some(9)), Some(7));
         assert_eq!(registry.set_unthreaded_read_cover("!b:x", None), None);
-        assert_eq!(registry.unthreaded_read_cover_ms("!a:x"), None);
+        assert_eq!(registry.unthreaded_read_cover_ms("!a:x"), Some(9));
+        assert_eq!(registry.unthreaded_read_cover_ms("!b:x"), None);
     }
 
     #[test]
@@ -10764,6 +11003,10 @@ mod thread_auto_subscription_tests {
         assert_eq!(thread_root_of_content(&json!({ "body": "x" })), None);
     }
 }
+
+#[cfg(test)]
+#[path = "multiview_tests.rs"]
+mod multiview_tests;
 
 #[cfg(test)]
 #[path = "edit_regression_tests.rs"]
@@ -10921,14 +11164,17 @@ mod poll_queue_tests {
         };
         assert!(send(7).is_err(), "no live timeline must refuse before any queue");
 
-        *registry.active.lock().unwrap() = Some(ActiveTimeline {
-            room_id: ROOM.to_owned(),
-            room_gen: 0,
-            timeline: Some(timeline),
-            task: None,
-            pagination_busy: Arc::new(AtomicBool::new(false)),
-            reached_start: Arc::new(AtomicBool::new(false)),
-        });
+        registry.views.lock().unwrap().insert(
+            ROOM.to_owned(),
+            ActiveTimeline {
+                room_id: ROOM.to_owned(),
+                room_gen: 0,
+                timeline: Some(timeline),
+                task: None,
+                pagination_busy: Arc::new(AtomicBool::new(false)),
+                reached_start: Arc::new(AtomicBool::new(false)),
+            },
+        );
         send(7).expect("a live timeline takes the poll");
         let deadline = Instant::now() + Duration::from_secs(10);
         while of_type(&events, "acked_send_result").is_empty() {

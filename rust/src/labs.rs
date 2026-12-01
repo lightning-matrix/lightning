@@ -543,6 +543,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("gif_download_result", UiOnly),
         ("gif_response", UiOnly),
         ("homeserver_info", UiOnly),
+        ("identity_warnings", UiOnly),
         ("ignore_user_result", UiOnly),
         ("invite_policy_support", UiOnly),
         ("invite_state_update", UiOnly),

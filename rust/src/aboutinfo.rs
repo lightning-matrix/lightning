@@ -473,6 +473,7 @@ pub unsafe extern "C" fn mx_rust_account_data_listing(
 
 const CLIENT_COUNT_CAP: usize = 64;
 const CLIENT_NAME_CAP: usize = 80;
+const USER_CLIENTS_QUERY_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(crate) fn clean_client_name(name: &str) -> String {
     name.chars().filter(|c| !c.is_control()).take(CLIENT_NAME_CAP).collect::<String>().trim().to_owned()
@@ -489,9 +490,40 @@ pub(crate) fn user_clients(
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     bridge.spawn_room_action(async move {
+        let own_user = client.user_id().map(|u| u.to_owned());
+        let own_device = client.device_id().map(|d| d.to_owned());
+        let is_own_user = own_user.as_ref() == Some(&uid);
+
+        // One key query for the requested profile only; the SDK keeps the
+        // room's other members out of this path.
+        let queried = tokio::time::timeout(
+            USER_CLIENTS_QUERY_TIMEOUT,
+            client.encryption().request_user_identity(&uid),
+        )
+        .await
+        .map(|result| result.is_ok())
+        .unwrap_or(false);
+
+        let identity = client.encryption().get_user_identity(&uid).await.ok().flatten();
+        let mut identity_facts = json!({ "known": identity.is_some() });
+        if let Some(identity) = &identity {
+            // Kept separate: local/SAS trust, owner cross-signing and a past
+            // verification are different SDK predicates, not one badge.
+            identity_facts["verified"] = json!(identity.is_verified());
+            identity_facts["previously_verified"] =
+                json!(identity.was_previously_verified());
+            identity_facts["verification_violation"] =
+                json!(identity.has_verification_violation());
+        }
+
         let mut event = json!({
             "type": "user_clients", "op_id": op_id, "lifecycle": lifecycle,
-            "user_id": user_id, "ok": false, "devices": [],
+            "user_id": user_id,
+            "account_user_id": own_user.map(|u| u.to_string()).unwrap_or_default(),
+            "is_own_user": is_own_user,
+            "identity_query": if queried { "ready" } else { "failed" },
+            "identity": identity_facts,
+            "ok": false, "devices": [],
         });
         if let Ok(devices) = client.encryption().get_user_devices(&uid).await {
             let mut rows: Vec<Value> = devices
@@ -500,6 +532,15 @@ pub(crate) fn user_clients(
                     json!({
                         "device_id": d.device_id().as_str(),
                         "name": d.display_name().map(clean_client_name).unwrap_or_default(),
+                        "known": true,
+                        "is_current": is_own_user
+                            && own_device.as_ref().map(|id| id.as_str())
+                                == Some(d.device_id().as_str()),
+                        "verified": d.is_verified(),
+                        "locally_trusted": d.is_locally_trusted(),
+                        "cross_signed": d.is_cross_signed_by_owner(),
+                        "verified_with_cross_signing":
+                            d.is_verified_with_cross_signing(),
                     })
                 })
                 .collect();
@@ -539,6 +580,409 @@ pub unsafe extern "C" fn mx_rust_event_cache_clear(ptr: *mut c_void, op_id: u64)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use matrix_sdk::ruma::api::client::keys::get_keys;
+    use matrix_sdk::ruma::serde::Raw;
+    use matrix_sdk::ruma::{device_id, TransactionId};
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use matrix_sdk::Client;
+    use matrix_sdk_base::crypto::{LocalTrust, OlmMachine};
+    use std::collections::BTreeMap;
+
+    async fn client_as_built(server: &MatrixMockServer) -> Client {
+        let client = server
+            .client_builder()
+            .on_builder(|builder| {
+                builder.with_encryption_settings(crate::encryption_settings())
+            })
+            .build()
+            .await;
+        client.encryption().wait_for_e2ee_initialization_tasks().await;
+        client
+    }
+
+    fn test_bridge() -> crate::RustClient {
+        crate::RustClient::new(std::path::PathBuf::new()).expect("bridge")
+    }
+
+    fn bridge_and_server() -> (crate::RustClient, MatrixMockServer) {
+        let bridge = test_bridge();
+        let server = bridge.runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            server.mock_query_keys().ok().mount().await;
+            let client = client_as_built(&server).await;
+            *bridge.client.lock().expect("client slot") = Some(client);
+            server
+        });
+        (bridge, server)
+    }
+
+    fn client_of(bridge: &crate::RustClient) -> Client {
+        bridge
+            .client
+            .lock()
+            .expect("client slot")
+            .clone()
+            .expect("client")
+    }
+
+    fn request_clients(bridge: &crate::RustClient, user: &str) -> Value {
+        bridge.runtime.block_on(async {
+            user_clients(bridge, user.to_owned(), 7).expect("request accepted");
+            let deadline =
+                tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                let event = {
+                    let mut queue = bridge.events.lock().expect("events");
+                    let index = queue.iter().position(|line| {
+                        serde_json::from_str::<Value>(line)
+                            .map(|value| value["type"] == "user_clients")
+                            .unwrap_or(false)
+                    });
+                    index.map(|index| {
+                        let line = queue.remove(index).expect("queued event");
+                        serde_json::from_str::<Value>(&line).expect("event json")
+                    })
+                };
+                if let Some(event) = event {
+                    return event;
+                }
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "no user_clients event arrived"
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+    }
+
+    async fn add_own_device(client: &Client, trusted: bool) {
+        let user = client.user_id().expect("logged in").to_owned();
+        let other_id = device_id!("OTHERDEVICE");
+        let other = OlmMachine::new(&user, other_id).await;
+        let keys = other
+            .get_device(&user, other_id, None)
+            .await
+            .expect("store")
+            .expect("own device")
+            .as_device_keys()
+            .clone();
+        let mut response = get_keys::v3::Response::new();
+        response.device_keys.insert(
+            user.clone(),
+            BTreeMap::from([(
+                other_id.to_owned(),
+                Raw::from_json(serde_json::value::to_raw_value(&keys).unwrap()),
+            )]),
+        );
+        let machine = client.olm_machine_for_testing().await;
+        machine
+            .as_ref()
+            .expect("olm machine")
+            .mark_request_as_sent(&TransactionId::new(), &response)
+            .await
+            .expect("keys query answer accepted");
+        if trusted {
+            let machine = client.olm_machine_for_testing().await;
+            let device = machine
+                .as_ref()
+                .expect("olm machine")
+                .get_device(&user, other_id, None)
+                .await
+                .expect("store")
+                .expect("second device");
+            device
+                .set_local_trust(LocalTrust::Verified)
+                .await
+                .expect("trust stored");
+        }
+    }
+
+    async fn add_own_device_signed_by_an_unverified_identity(client: &Client) {
+        let user = client.user_id().expect("logged in").to_owned();
+        let other_id = device_id!("SIGNEDDEVICE");
+        let other = OlmMachine::new(&user, other_id).await;
+        let bootstrap = other.bootstrap_cross_signing(false).await.expect("bootstrap");
+        let keys = bootstrap.upload_signing_keys_req;
+        let device = other
+            .get_device(&user, other_id, None)
+            .await
+            .expect("store")
+            .expect("own device");
+        let signed = device.verify().await.expect("signed by our self-signing key");
+        let signed_keys = serde_json::to_value(&signed.signed_keys).unwrap();
+        let ssk_signatures =
+            signed_keys[user.as_str()][other_id.as_str()]["signatures"][user.as_str()].clone();
+        let mut device_json = serde_json::to_value(device.as_device_keys()).unwrap();
+        for (key_id, signature) in ssk_signatures.as_object().expect("an SSK signature") {
+            device_json["signatures"][user.as_str()][key_id] = signature.clone();
+        }
+        let device_json = device_json.to_string();
+        let cross = |key: Option<matrix_sdk_base::crypto::types::CrossSigningKey>| {
+            Raw::from_json_string(serde_json::to_string(&key.expect("key")).unwrap()).unwrap()
+        };
+        let mut response = get_keys::v3::Response::new();
+        response.device_keys.insert(
+            user.clone(),
+            BTreeMap::from([(
+                other_id.to_owned(),
+                Raw::from_json_string(device_json).unwrap(),
+            )]),
+        );
+        response.master_keys.insert(user.clone(), cross(keys.master_key));
+        response.self_signing_keys.insert(user.clone(), cross(keys.self_signing_key));
+        response.user_signing_keys.insert(user.clone(), cross(keys.user_signing_key));
+        let machine = client.olm_machine_for_testing().await;
+        machine
+            .as_ref()
+            .expect("olm machine")
+            .mark_request_as_sent(&TransactionId::new(), &response)
+            .await
+            .expect("keys query answer accepted");
+    }
+
+    async fn add_local_and_owner_signed_devices(client: &Client) {
+        let user = client.user_id().expect("logged in").to_owned();
+        let local_id = device_id!("OTHERDEVICE");
+        let local = OlmMachine::new(&user, local_id).await;
+        let local_keys = local
+            .get_device(&user, local_id, None)
+            .await
+            .expect("store")
+            .expect("local device")
+            .as_device_keys()
+            .clone();
+
+        let signed_id = device_id!("SIGNEDDEVICE");
+        let signed_machine = OlmMachine::new(&user, signed_id).await;
+        let bootstrap = signed_machine
+            .bootstrap_cross_signing(false)
+            .await
+            .expect("bootstrap");
+        let keys = bootstrap.upload_signing_keys_req;
+        let device = signed_machine
+            .get_device(&user, signed_id, None)
+            .await
+            .expect("store")
+            .expect("signed device");
+        let signed = device.verify().await.expect("signed by our self-signing key");
+        let signed_keys = serde_json::to_value(&signed.signed_keys).unwrap();
+        let ssk_signatures =
+            signed_keys[user.as_str()][signed_id.as_str()]["signatures"]
+                [user.as_str()]
+                .clone();
+        let mut signed_json = serde_json::to_value(device.as_device_keys()).unwrap();
+        for (key_id, signature) in ssk_signatures.as_object().expect("an SSK signature") {
+            signed_json["signatures"][user.as_str()][key_id] = signature.clone();
+        }
+        let cross = |key: Option<matrix_sdk_base::crypto::types::CrossSigningKey>| {
+            Raw::from_json_string(serde_json::to_string(&key.expect("key")).unwrap()).unwrap()
+        };
+        let mut response = get_keys::v3::Response::new();
+        response.device_keys.insert(
+            user.clone(),
+            BTreeMap::from([
+                (
+                    local_id.to_owned(),
+                    Raw::from_json(
+                        serde_json::value::to_raw_value(&local_keys).unwrap(),
+                    ),
+                ),
+                (
+                    signed_id.to_owned(),
+                    Raw::from_json_string(signed_json.to_string()).unwrap(),
+                ),
+            ]),
+        );
+        response.master_keys.insert(user.clone(), cross(keys.master_key));
+        response.self_signing_keys.insert(user.clone(), cross(keys.self_signing_key));
+        response.user_signing_keys.insert(user.clone(), cross(keys.user_signing_key));
+        let machine = client.olm_machine_for_testing().await;
+        let machine = machine.as_ref().expect("olm machine");
+        machine
+            .mark_request_as_sent(&TransactionId::new(), &response)
+            .await
+            .expect("keys query answer accepted");
+        let local = machine
+            .get_device(&user, local_id, None)
+            .await
+            .expect("store")
+            .expect("local device");
+        local
+            .set_local_trust(LocalTrust::Verified)
+            .await
+            .expect("trust stored");
+    }
+
+    async fn mark_own_identity_verified(client: &Client) {
+        let user = client.user_id().expect("logged in").to_owned();
+        let machine = client.olm_machine_for_testing().await;
+        let identity = machine
+            .as_ref()
+            .expect("olm machine")
+            .get_identity(&user, None)
+            .await
+            .expect("store")
+            .expect("own identity");
+        let own = identity.own().expect("own identity");
+        // Saves the verified latch before signing, which this fixture's account
+        // has no private cross-signing key for.
+        let _ = own.verify().await;
+        let reread = client
+            .encryption()
+            .get_user_identity(&user)
+            .await
+            .expect("store")
+            .expect("own identity");
+        assert!(reread.is_verified(), "fixture: own identity verified");
+    }
+
+    fn device<'a>(event: &'a Value, id: &str) -> &'a Value {
+        event["devices"]
+            .as_array()
+            .expect("devices")
+            .iter()
+            .find(|row| row["device_id"] == id)
+            .unwrap_or_else(|| panic!("device {id} missing from {event}"))
+    }
+
+    #[test]
+    fn the_current_device_reports_local_trust_not_cross_signing() {
+        let (bridge, server) = bridge_and_server();
+        let own = client_of(&bridge)
+            .user_id()
+            .expect("logged in")
+            .to_owned()
+            .to_string();
+        let event = request_clients(&bridge, &own);
+        drop(server);
+        drop(bridge);
+
+        assert_eq!(event["ok"], true, "{event}");
+        assert_eq!(event["identity_query"], "ready");
+        assert_eq!(event["is_own_user"], true);
+        assert_eq!(event["account_user_id"], own.as_str());
+        assert_eq!(event["identity"]["known"], false);
+        assert!(
+            event["identity"].get("verified").is_none(),
+            "absent identity must not read as unverified: {event}"
+        );
+
+        let current = event["devices"]
+            .as_array()
+            .expect("devices")
+            .iter()
+            .find(|row| row["is_current"] == true)
+            .expect("the current device is listed");
+        assert_eq!(current["known"], true);
+        assert_eq!(current["verified"], true, "this device is locally trusted");
+        assert_eq!(current["locally_trusted"], true);
+        assert_eq!(current["cross_signed"], false, "no cross-signing here");
+        assert_eq!(current["verified_with_cross_signing"], false);
+    }
+
+    #[test]
+    fn local_trust_is_separate_from_cross_signing_and_overall_verification() {
+        let (bridge, server) = bridge_and_server();
+        let client = client_of(&bridge);
+        bridge
+            .runtime
+            .block_on(add_local_and_owner_signed_devices(&client));
+        let own = client.user_id().expect("logged in").to_owned().to_string();
+        let event = request_clients(&bridge, &own);
+        drop(server);
+        drop(bridge);
+
+        let local = device(&event, "OTHERDEVICE");
+        let signed = device(&event, "SIGNEDDEVICE");
+        assert_eq!(local["is_current"], false);
+        assert_eq!(signed["is_current"], false);
+        // Same SDK cross-signing verdict; the local-trust fact is independent.
+        assert_eq!(local["verified_with_cross_signing"], false);
+        assert_eq!(signed["verified_with_cross_signing"], false);
+        assert_eq!(local["locally_trusted"], true);
+        assert_eq!(signed["locally_trusted"], false);
+        // Overall verification follows local trust; owner signing stays apart.
+        assert_eq!(local["verified"], true);
+        assert_eq!(signed["verified"], false);
+        assert_eq!(local["cross_signed"], false);
+        assert_eq!(signed["cross_signed"], true);
+    }
+
+    #[test]
+    fn another_sas_only_device_is_verified_but_not_cross_signed() {
+        let (bridge, server) = bridge_and_server();
+        let client = client_of(&bridge);
+        bridge.runtime.block_on(add_own_device(&client, true));
+        let own = client.user_id().expect("logged in").to_owned().to_string();
+        let event = request_clients(&bridge, &own);
+        drop(server);
+        drop(bridge);
+
+        let device = device(&event, "OTHERDEVICE");
+        assert_eq!(device["is_current"], false);
+        assert_eq!(device["verified"], true, "SAS local trust");
+        assert_eq!(device["cross_signed"], false);
+        assert_eq!(device["verified_with_cross_signing"], false);
+    }
+
+    #[test]
+    fn a_cross_signed_device_under_an_unverified_owner_is_not_verified() {
+        let (bridge, server) = bridge_and_server();
+        let client = client_of(&bridge);
+        bridge
+            .runtime
+            .block_on(add_own_device_signed_by_an_unverified_identity(&client));
+        let own = client.user_id().expect("logged in").to_owned().to_string();
+        let event = request_clients(&bridge, &own);
+        drop(server);
+        drop(bridge);
+
+        assert_eq!(event["identity"]["known"], true);
+        assert_eq!(event["identity"]["verified"], false);
+        let device = device(&event, "SIGNEDDEVICE");
+        assert_eq!(device["cross_signed"], true, "signed by our self-signing key");
+        assert_eq!(device["verified"], false, "the owner identity is not trusted");
+        assert_eq!(device["verified_with_cross_signing"], false);
+    }
+
+    #[test]
+    fn a_verified_identity_is_reported_as_verified() {
+        let (bridge, server) = bridge_and_server();
+        let client = client_of(&bridge);
+        bridge
+            .runtime
+            .block_on(add_own_device_signed_by_an_unverified_identity(&client));
+        bridge.runtime.block_on(mark_own_identity_verified(&client));
+        let own = client.user_id().expect("logged in").to_owned().to_string();
+        let event = request_clients(&bridge, &own);
+        drop(server);
+        drop(bridge);
+
+        assert_eq!(event["identity"]["known"], true);
+        assert_eq!(event["identity"]["verified"], true);
+        let device = device(&event, "SIGNEDDEVICE");
+        assert_eq!(device["verified"], true);
+        assert_eq!(device["verified_with_cross_signing"], true);
+        assert_eq!(device["cross_signed"], true);
+    }
+
+    #[test]
+    fn an_absent_identity_is_unknown_not_unverified() {
+        let (bridge, server) = bridge_and_server();
+        let event = request_clients(&bridge, "@ghost:example.org");
+        drop(server);
+        drop(bridge);
+
+        assert_eq!(event["ok"], true, "{event}");
+        assert_eq!(event["identity_query"], "ready");
+        assert_eq!(event["is_own_user"], false);
+        assert_eq!(event["identity"]["known"], false);
+        assert!(
+            event["identity"].get("verified").is_none(),
+            "absent identity must stay unknown: {event}"
+        );
+        assert_eq!(event["devices"].as_array().expect("devices").len(), 0);
+    }
 
     #[test]
     fn a_session_name_loses_control_characters_and_is_bounded() {

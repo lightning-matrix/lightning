@@ -726,7 +726,7 @@ async fn an_open_thread_refills_after_its_room_cache_is_cleared() {
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.thread_gen.store(1, Ordering::SeqCst);
     let reached = Arc::new(AtomicBool::new(true));
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
+    registry.thread_views.lock().unwrap().insert((ROOM.to_owned(), "$root".to_owned()), ActiveThread {
         room_id: ROOM.to_owned(),
         root_event_id: "$root".to_owned(),
         thread_gen: 1,
@@ -758,8 +758,10 @@ async fn an_open_thread_refills_after_its_room_cache_is_cleared() {
 
     // A pagination that began before a clear must not mark the new thread as started.
     let (timeline, epoch, busy) = {
-        let guard = registry.active_thread.lock().unwrap();
-        let thread = guard.as_ref().unwrap();
+        let guard = registry.thread_views.lock().unwrap();
+        let thread = guard
+            .get(&(ROOM.to_owned(), "$root".to_owned()))
+            .unwrap();
         (thread.timeline.clone().unwrap(), Arc::clone(&thread.clear_epoch),
          Arc::clone(&thread.pagination_busy))
     };
@@ -919,7 +921,7 @@ async fn a_stable_poll_thread_root_in_the_panel_gets_its_tally_live() {
     let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.thread_gen.store(1, Ordering::SeqCst);
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
+    registry.thread_views.lock().unwrap().insert((ROOM.to_owned(), "$root".to_owned()), ActiveThread {
         room_id: ROOM.to_owned(),
         root_event_id: "$root".to_owned(),
         thread_gen: 1,
@@ -997,7 +999,7 @@ async fn open_thread_over(
     let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.thread_gen.store(1, Ordering::SeqCst);
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
+    registry.thread_views.lock().unwrap().insert((ROOM.to_owned(), "$root".to_owned()), ActiveThread {
         room_id: ROOM.to_owned(),
         root_event_id: "$root".to_owned(),
         thread_gen: 1,
