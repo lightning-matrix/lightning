@@ -6,6 +6,7 @@
 #include <utility>
 #include <QHash>
 #include <QList>
+#include <QPair>
 #include <QSet>
 
 class SettingsManager;
@@ -314,6 +315,20 @@ public:
     QString lastUserWalkFromForTest() const { return m_lastUserWalkFrom; }
     int userWalksForTest() const { return m_userWalks; }
     void setHoldRedactionsForTest(bool on) { m_holdRedactionsForTest = on; }
+    bool supportsScheduledRedaction() const override
+    { return m_scheduledRedactionSupported; }
+    void setScheduledRedactionSupportedForTest(bool on)
+    { m_scheduledRedactionSupported = on; }
+    quint64 requestScheduledOwnRedaction(const QString &roomId,
+                                         const QString &eventId) override;
+    void deliverScheduledRedactionForTest(quint64 opId, bool ok,
+                                          const QString &category,
+                                          qint64 retryAfterMs = 0);
+    int scheduledRedactionCallsForTest() const
+    { return m_scheduledRedactionCalls; }
+    quint64 lastScheduledRedactionOpForTest() const
+    { return m_scheduledOpCounter; }
+    void setConnectionStateForTest(ConnectionState s) { setState(s); }
     void releaseHeldRedactionForTest();
     int redactionCallsForTest() const { return m_redactionCallsForTest; }
     QString lastRedactionReasonForTest() const { return m_lastRedactionReason; }
@@ -462,6 +477,10 @@ private:
     QString m_lastUserWalkFrom;
     bool m_holdRedactionsForTest = false;
     int m_redactionCallsForTest = 0;
+    bool m_scheduledRedactionSupported = false;
+    quint64 m_scheduledOpCounter = 0;
+    int m_scheduledRedactionCalls = 0;
+    QHash<quint64, QPair<QString, QString>> m_scheduledTargets;
     QString m_lastRedactionReason;
     QHash<QString, int> m_paginationRemaining; // roomId → mock pages left
     QSet<QString> m_paginating;
