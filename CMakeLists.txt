@@ -2145,6 +2145,20 @@ if(BUILD_TESTING)
         set_tests_properties(summary-card-qml PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        qt_add_executable(reporting-summaries-privacy-test
+            tests/ReportingSummariesPrivacyTest.cpp)
+        lightning_configure_qml_test(reporting-summaries-privacy-test)
+        target_include_directories(reporting-summaries-privacy-test PRIVATE src)
+        target_compile_definitions(reporting-summaries-privacy-test PRIVATE
+            QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+            LIGHTNING_SUMMARY_INJECTION_JSON="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/summary/injection.json")
+        target_link_libraries(reporting-summaries-privacy-test
+            PRIVATE Qt6::Test)
+        add_test(NAME reporting-summaries-privacy
+            COMMAND reporting-summaries-privacy-test)
+        set_tests_properties(reporting-summaries-privacy PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         qt_add_executable(local-ai-settings-qml-test
             tests/LocalAiSettingsQmlTest.cpp)
         lightning_configure_qml_test(local-ai-settings-qml-test)
