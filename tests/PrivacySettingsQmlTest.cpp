@@ -394,14 +394,17 @@ private slots:
         m_controller->showSettingsSection(QStringLiteral("privacy"));
         QCoreApplication::processEvents();
 
+        QTRY_VERIFY_WITH_TIMEOUT(item("strictDeviceTrustCheck"), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            item("strictDeviceTrustConfiguredValue"), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            item("strictDeviceTrustEffectiveValue"), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            item("strictDeviceTrustPendingNotice"), 3000);
         auto *check = item("strictDeviceTrustCheck");
         auto *configured = item("strictDeviceTrustConfiguredValue");
         auto *effective = item("strictDeviceTrustEffectiveValue");
         auto *pending = item("strictDeviceTrustPendingNotice");
-        QVERIFY2(check, "the Device trust toggle is missing");
-        QVERIFY2(configured, "the configured policy is not shown");
-        QVERIFY2(effective, "the effective policy is not shown");
-        QVERIFY2(pending, "the restart notice is not shown");
         QCOMPARE(check->property("checked").toBool(), false);
         QCOMPARE(configured->property("text").toString(),
                  QStringLiteral("Configured: Off"));
@@ -447,10 +450,12 @@ private slots:
         m_controller->showSettingsSection(QStringLiteral("privacy"));
         QCoreApplication::processEvents();
 
+        QTRY_VERIFY_WITH_TIMEOUT(
+            item("strictDeviceTrustEffectiveValue"), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            item("strictDeviceTrustPendingNotice"), 3000);
         auto *effectiveAfter = item("strictDeviceTrustEffectiveValue");
         auto *pendingAfter = item("strictDeviceTrustPendingNotice");
-        QVERIFY2(effectiveAfter, "the effective policy is not shown");
-        QVERIFY2(pendingAfter, "the restart notice is not shown");
         QTRY_COMPARE_WITH_TIMEOUT(
             effectiveAfter->property("text").toString(),
             QStringLiteral("In effect in this session: On"), 3000);
@@ -466,8 +471,8 @@ private slots:
         m_controller->showSettingsSection(QStringLiteral("privacy"));
         QCoreApplication::processEvents();
 
+        QTRY_VERIFY_WITH_TIMEOUT(item("strictDeviceTrustCheck"), 3000);
         auto *check = item("strictDeviceTrustCheck");
-        QVERIFY(check);
         if (!m_controller->settings()->strictDeviceTrust()) {
             QTest::mouseClick(
                 m_window, Qt::LeftButton, Qt::NoModifier,
@@ -477,12 +482,15 @@ private slots:
                 m_controller->settings()->strictDeviceTrust(), 3000);
         }
 
+        QTRY_VERIFY_WITH_TIMEOUT(
+            item("strictDeviceTrustVerificationNotice"), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            item("strictDeviceTrustVerifyButton"), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            item("strictDeviceTrustCancelVerificationButton"), 3000);
         auto *notice = item("strictDeviceTrustVerificationNotice");
         auto *verify = item("strictDeviceTrustVerifyButton");
         auto *cancel = item("strictDeviceTrustCancelVerificationButton");
-        QVERIFY2(notice, "the own-session verification offer is missing");
-        QVERIFY2(verify, "the own-session verification action is missing");
-        QVERIFY2(cancel, "the verification cancel action is missing");
         QVERIFY(notice->isVisible());
         QVERIFY(verify->isVisible());
         QVERIFY(!cancel->isVisible());
