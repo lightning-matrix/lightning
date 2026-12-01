@@ -150,10 +150,8 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
         Q_EMIT settingsChanged();
         bump();
     });
-    connect(m_registry, &AiEngineRegistry::enginesChanged, this, [this] {
-        m_jobs->forgetLoadedModels();
-        bump();
-    });
+    connect(m_registry, &AiEngineRegistry::enginesChanged, this,
+            [this] { bump(); });
     connect(m_models, &AiModelManager::modelsChanged, this, [this] { bump(); });
     connect(m_models, &AiModelManager::downloadProgress, this,
             [this](const QString &id, qint64 received, qint64 total) {
