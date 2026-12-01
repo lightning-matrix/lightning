@@ -17,10 +17,7 @@ use matrix_sdk::{
     Client,
 };
 use matrix_sdk_base::{
-    crypto::{
-        store::types::{Changes, DeviceChanges},
-        CollectStrategy, DeviceData, EncryptionSettings, LocalTrust, OlmMachine,
-    },
+    crypto::{CollectStrategy, EncryptionSettings},
     media::{
         store::{IgnoreMediaRetentionPolicy, MediaStore},
         UniqueKey as _,
@@ -700,16 +697,10 @@ fn omitting_each_preserved_category_is_detected() {
 async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
     use matrix_sdk::{
         authentication::matrix::MatrixSession,
-        ruma::{
-            device_id, events::AnyMessageLikeEventContent, room_id, serde::Raw, user_id,
-            DeviceKeyAlgorithm, DeviceKeyId,
-        },
+        ruma::{device_id, events::AnyMessageLikeEventContent, room_id, serde::Raw, user_id},
         store::RoomLoadSettings,
         test_utils::mocks::MatrixMockServer,
         SessionMeta, SessionTokens,
-    };
-    use matrix_sdk_base::crypto::types::{
-        DeviceKey, DeviceKeys, EventEncryptionAlgorithm, Signatures,
     };
     use serde_json::json;
 
@@ -721,20 +712,26 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
     let destination = Scratch::new("fixture-destination");
     let file_key = fixed_key(0x55);
     let room_id = room_id!("!hook:localhost");
-    let peer_user = user_id!("@peer:localhost");
-    let peer_device = device_id!("PEERDEVICE");
+    let peer_user = user_id!("@bob:example.org");
+    let peer_device = device_id!("B0B0B0B0B");
     let custom_key = "lightning.pj-ehm-09.custom";
     let payload = b"hook-spike-attachment-bytes-7c1e".to_vec();
 
     let server = MatrixMockServer::new().await;
+    server.mock_crypto_endpoints_preset().await;
     let source_config = SqliteStoreConfig::new(&source.0);
     let client = server
-        .client_builder()
+        .client_builder_for_crypto_end_to_end(user_id!("@alice:example.org"), device_id!("4L1C3"))
         .on_builder(|builder| {
             builder.sqlite_store_with_config_and_cache_path(source_config, None::<PathBuf>)
         })
         .build()
         .await;
+    let peer = server
+        .client_builder_for_crypto_end_to_end(peer_user, peer_device)
+        .build()
+        .await;
+    server.exchange_e2ee_identities(&client, &peer).await;
     client
         .encryption()
         .wait_for_e2ee_initialization_tasks()
@@ -743,42 +740,22 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
 
     let user = client.user_id().unwrap().to_owned();
     let device = client.device_id().unwrap().to_owned();
-
-    let peer = OlmMachine::new(peer_user, peer_device).await;
-    let identity = peer.identity_keys();
-    let mut peer_keys = std::collections::BTreeMap::new();
-    peer_keys.insert(
-        DeviceKeyId::from_parts(DeviceKeyAlgorithm::Curve25519, peer_device).to_owned(),
-        DeviceKey::Curve25519(identity.curve25519),
-    );
-    peer_keys.insert(
-        DeviceKeyId::from_parts(DeviceKeyAlgorithm::Ed25519, peer_device).to_owned(),
-        DeviceKey::Ed25519(identity.ed25519),
-    );
-    let peer_keys = DeviceKeys::new(
-        peer_user.to_owned(),
-        peer_device.to_owned(),
-        vec![EventEncryptionAlgorithm::OlmV1Curve25519AesSha2],
-        peer_keys,
-        Signatures::new(),
-    );
-    let peer_data = DeviceData::new(peer_keys, LocalTrust::Unset);
-    let peer_curve = peer_data.curve25519_key().unwrap().to_base64();
+    let peer_curve = {
+        let machine = client.olm_machine_for_testing().await;
+        let machine = machine.as_ref().expect("olm machine");
+        machine
+            .get_device(peer_user, peer_device)
+            .await
+            .unwrap()
+            .expect("peer device was not downloaded")
+            .curve25519_key()
+            .unwrap()
+            .to_base64()
+    };
 
     {
         let machine = client.olm_machine_for_testing().await;
         let machine = machine.as_ref().expect("olm machine");
-        machine
-            .store()
-            .save_changes(Changes {
-                devices: DeviceChanges {
-                    new: vec![peer_data.clone()],
-                    ..Default::default()
-                },
-                ..Default::default()
-            })
-            .await
-            .unwrap();
         machine
             .store()
             .save_tracked_users(&[(peer_user, true)])
@@ -800,19 +777,32 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
             .encrypt_room_event_raw(room_id, "m.room.message", &content)
             .await
             .unwrap();
+        if let Some((transaction_id, request)) = machine
+            .get_missing_sessions(std::iter::once(peer_user))
+            .await
+            .unwrap()
+        {
+            let response = client.send(request).await.unwrap();
+            machine
+                .mark_request_as_sent(&transaction_id, response)
+                .await
+                .unwrap();
+        }
+        let peer_data = machine
+            .get_device(peer_user, peer_device)
+            .await
+            .unwrap()
+            .expect("peer device was not persisted");
         let (requests, withheld) = machine
             .encrypt_content_for_devices(
-                vec![peer_data.clone()],
+                vec![peer_data],
                 "m.test",
                 &json!({ "body": "hook spike" }),
                 CollectStrategy::AllDevices,
             )
             .await
             .unwrap();
-        assert!(
-            withheld.is_empty(),
-            "the peer device was withheld: {withheld:?}"
-        );
+        assert!(withheld.is_empty(), "the peer device was withheld");
         assert!(
             !requests.is_empty(),
             "no Olm to-device request was produced"
@@ -911,19 +901,21 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
         let machine = restored.olm_machine_for_testing().await;
         let machine = machine.as_ref().expect("restored olm machine");
         assert!(machine.cross_signing_status().await.is_complete());
+        let peer_data = machine
+            .get_device(peer_user, peer_device)
+            .await
+            .unwrap()
+            .expect("the copied crypto store lost the peer device");
         let (requests, withheld) = machine
             .encrypt_content_for_devices(
-                vec![peer_data.clone()],
+                vec![peer_data],
                 "m.test",
                 &json!({ "body": "after copy" }),
                 CollectStrategy::AllDevices,
             )
             .await
             .unwrap();
-        assert!(
-            withheld.is_empty(),
-            "the restored peer device was withheld: {withheld:?}"
-        );
+        assert!(withheld.is_empty(), "the restored peer device was withheld");
         assert!(
             !requests.is_empty(),
             "the restored Olm session could not encrypt"
