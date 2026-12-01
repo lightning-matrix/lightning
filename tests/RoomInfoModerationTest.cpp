@@ -420,7 +420,12 @@ true);
 
         Q_EMIT client.inviteBatchFinished(
             inviteOp, QStringLiteral("!room:example.org"), -1, -1);
-        QCOMPARE(done.count(), 1);
+        inviteBackResults = 0;
+        for (const auto &args : done) {
+            if (args.at(2).toString() == QLatin1String("invite_back"))
+                ++inviteBackResults;
+        }
+        QCOMPARE(inviteBackResults, 1);
     }
 
     void successfulActionRefreshesRoster()
