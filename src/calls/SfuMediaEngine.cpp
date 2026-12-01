@@ -11040,22 +11040,12 @@ void SfuMediaEngine::attachCaptionTap(GstElement *bin, const QString &trackKey)
                     || tap->streamId != stream) {
                     tap->counters->late.fetch_add(quint64(count));
                 } else {
-                    // PTS is stream time; the sink's segment gives the
-                    // running time, and base time puts it on the same system
-                    // clock as every other receive track and connection.
-                    const GstSegment *segment = nullptr;
-                    if (GstPad *sinkPad = gst_element_get_static_pad(
-                            sinkElement, "sink")) {
-                        GstEvent *event = gst_pad_get_sticky_event(
-                            sinkPad, GST_EVENT_SEGMENT, 0);
-                        if (event) {
-                            gst_event_parse_segment(event, &segment);
-                            gst_event_unref(event);
-                        }
-                        gst_object_unref(sinkPad);
-                    }
+                    // A queued sample retains its own segment across pad
+                    // segment changes and flushes.
+                    const GstSegment *segment = gst_sample_get_segment(sample);
                     guint64 running = GST_CLOCK_TIME_NONE;
-                    if (segment && GST_BUFFER_PTS_IS_VALID(buffer))
+                    if (segment && segment->format == GST_FORMAT_TIME
+                        && GST_BUFFER_PTS_IS_VALID(buffer))
                         running = gst_segment_to_running_time(
                             segment, GST_FORMAT_TIME, GST_BUFFER_PTS(buffer));
                     qint64 arrivalUs = -1;

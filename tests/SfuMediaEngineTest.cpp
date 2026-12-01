@@ -6288,15 +6288,15 @@ true,2147483,
         QTRY_VERIFY_WITH_TIMEOUT(mixer->pendingUs() > 0, 10000);
         QCOMPARE(mixer->trackCount(), 1);
         QVERIFY(!mixer->tainted());
-        const quint64 pending = mixer->pendingUs();
-
-        // The old bin finishes detaching after the replacement has queued
-        // audio for the same key and stream.
-        engine.detachCaptionTap(binA, key);
-        QCOMPARE(mixer->pendingUs(), pending);
-        QCOMPARE(mixer->trackCount(), 1);
-        QVERIFY2(!mixer->tainted(),
-                 "a delayed old detach tainted the replacement track");
+        {
+            QMutexLocker lock(&newTap->mutex);
+            const quint64 pending = mixer->pendingUs();
+            engine.detachCaptionTap(binA, key);
+            QCOMPARE(mixer->pendingUs(), pending);
+            QCOMPARE(mixer->trackCount(), 1);
+            QVERIFY2(!mixer->tainted(),
+                     "a delayed old detach tainted the replacement track");
+        }
         oldTap->holdForTest.store(false);
         QTest::qWait(200);
         QCOMPARE(mixer->trackCount(), 1);
@@ -6378,16 +6378,96 @@ true,2147483,
             gst_element_set_state(pipeline, GST_STATE_PLAYING);
         QVERIFY(started == GST_STATE_CHANGE_SUCCESS
                 || started == GST_STATE_CHANGE_ASYNC);
-        QTRY_VERIFY_WITH_TIMEOUT(tapA->firstArrivalUs > 0, 10000);
+        const auto firstArrival = [](const auto &tap) {
+            QMutexLocker lock(&tap->mutex);
+            return tap->firstArrivalUs;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(firstArrival(tapA) > 0, 10000);
         QTRY_VERIFY_WITH_TIMEOUT(tapB->heldForTest.load(), 10000);
         QTest::qWait(300);
         tapB->holdForTest.store(false);
-        QTRY_VERIFY_WITH_TIMEOUT(tapB->firstArrivalUs > 0, 10000);
-        QVERIFY2(qAbs(tapA->firstArrivalUs - tapB->firstArrivalUs) <= 100000,
+        QTRY_VERIFY_WITH_TIMEOUT(firstArrival(tapB) > 0, 10000);
+        const qint64 firstA = firstArrival(tapA);
+        const qint64 firstB = firstArrival(tapB);
+        QVERIFY2(qAbs(firstA - firstB) <= 100000,
                  qPrintable(QStringLiteral("equal running time mapped to %1 "
                                            "and %2 after a delayed callback")
-                                .arg(tapA->firstArrivalUs)
-                                .arg(tapB->firstArrivalUs)));
+                                .arg(firstA)
+                                .arg(firstB)));
+    }
+
+    void aHeldCaptionSampleKeepsItsOwnSegment()
+    {
+        auto mixer = std::make_shared<CaptionAudioMixer>();
+        SfuMediaEngine engine;
+        engine.setCaptionMixer(mixer);
+        admitCaptionStream(engine, *mixer);
+        engine.setCaptionTapEnabled(true);
+        const QString key = QStringLiteral("TR_sample_segment");
+        GError *error = nullptr;
+        GstElement *pipeline = gst_parse_launch(
+            "appsrc name=caption_source is-live=true format=time "
+            "caps=\"audio/x-raw,format=S16LE,rate=16000,channels=1,"
+            "layout=interleaved\" ! appsink name=capsink sync=false async=false",
+            &error);
+        QVERIFY2(pipeline, error ? error->message : "no caption pipeline");
+        if (error)
+            g_error_free(error);
+        GstElement *source =
+            gst_bin_get_by_name(GST_BIN(pipeline), "caption_source");
+        GstElement *sink = gst_bin_get_by_name(GST_BIN(pipeline), "capsink");
+        GstPad *pad = sink ? gst_element_get_static_pad(sink, "sink") : nullptr;
+        std::shared_ptr<SfuMediaEngine::CaptionTapState> tap;
+        const auto cleanup = qScopeGuard([&] {
+            if (tap)
+                tap->holdForTest.store(false);
+            engine.detachCaptionTap(pipeline, key);
+            gst_element_set_state(pipeline, GST_STATE_NULL);
+            if (pad)
+                gst_object_unref(pad);
+            if (sink)
+                gst_object_unref(sink);
+            if (source)
+                gst_object_unref(source);
+            gst_object_unref(pipeline);
+        });
+        QVERIFY(source);
+        QVERIFY(sink);
+        QVERIFY(pad);
+        engine.attachCaptionTap(pipeline, key);
+        {
+            QMutexLocker lock(&engine.m_captionMutex);
+            tap = engine.m_captionTaps.value(pipeline);
+        }
+        QVERIFY(tap);
+        tap->holdForTest.store(true);
+        QVERIFY(gst_element_set_state(pipeline, GST_STATE_PLAYING)
+                != GST_STATE_CHANGE_FAILURE);
+        GstBuffer *buffer = gst_buffer_new_allocate(nullptr, 320 * 2, nullptr);
+        QVERIFY(buffer);
+        gst_buffer_memset(buffer, 0, 0, 320 * 2);
+        GST_BUFFER_PTS(buffer) = GST_SECOND;
+        GST_BUFFER_DURATION(buffer) = 20 * GST_MSECOND;
+        QCOMPARE(gst_app_src_push_buffer(GST_APP_SRC(source), buffer),
+                 GST_FLOW_OK);
+        QTRY_VERIFY_WITH_TIMEOUT(tap->heldForTest.load(), 10000);
+        const qint64 expectedUs = qint64(
+            (gst_element_get_base_time(pipeline) + GST_SECOND) / 1000);
+
+        GstSegment newer;
+        gst_segment_init(&newer, GST_FORMAT_TIME);
+        newer.base = 5 * GST_SECOND;
+        GstEvent *event = gst_event_new_segment(&newer);
+        const GstFlowReturn stored = gst_pad_store_sticky_event(pad, event);
+        gst_event_unref(event);
+        QCOMPARE(stored, GST_FLOW_OK);
+        tap->holdForTest.store(false);
+        const auto firstArrival = [&tap] {
+            QMutexLocker lock(&tap->mutex);
+            return tap->firstArrivalUs;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(firstArrival() >= 0, 10000);
+        QCOMPARE(firstArrival(), expectedUs);
     }
 
     void aRetiredPublicationStaysFencedAcrossRebuilds()
@@ -6632,7 +6712,6 @@ true,2147483,
                 if (GstEvent *event = gst_pad_get_sticky_event(
                         pad, GST_EVENT_SEGMENT, 0)) {
                     gst_event_parse_segment(event, &segment);
-                    gst_event_unref(event);
                     const guint64 running = segment
                         ? gst_segment_to_running_time(
                               segment, GST_FORMAT_TIME,
@@ -6645,6 +6724,7 @@ true,2147483,
                         clock->timesUs.append(
                             qint64((base + running) / 1000));
                     }
+                    gst_event_unref(event);
                 }
                 return GST_PAD_PROBE_OK;
             },
