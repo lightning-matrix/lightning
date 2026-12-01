@@ -1094,12 +1094,12 @@ private Q_SLOTS:
             request.payload = QByteArrayLiteral("hello");
             request.payloadInfo.insert(QStringLiteral("kind"),
                                        QStringLiteral("text"));
-            const quint64 id = m_controller->submit(request);
-            QTRY_VERIFY(m_controller->submitResult(id).has_value());
-            return id;
+            return m_controller->submit(request);
         };
         const quint64 first = submitOne(QStringLiteral("$bytes-a"));
+        QTRY_VERIFY(m_controller->submitResult(first).has_value());
         const quint64 second = submitOne(QStringLiteral("$bytes-b"));
+        QTRY_VERIFY(m_controller->submitResult(second).has_value());
         QVERIFY(!m_controller->submitResult(first).has_value());
         QVERIFY(m_controller->submitResult(second).has_value());
     }
@@ -1147,12 +1147,12 @@ private Q_SLOTS:
             request.payload = QByteArrayLiteral("hello");
             request.payloadInfo.insert(QStringLiteral("kind"),
                                        QStringLiteral("text"));
-            const quint64 id = m_controller->submit(request);
-            QTRY_VERIFY(m_controller->submitResult(id).has_value());
-            return id;
+            return m_controller->submit(request);
         };
         const quint64 first = submitOne(QStringLiteral("$budget-a"));
+        QTRY_VERIFY(m_controller->submitResult(first).has_value());
         const quint64 second = submitOne(QStringLiteral("$budget-b"));
+        QTRY_VERIFY(m_controller->submitResult(second).has_value());
         QVERIFY(!m_controller->submitResult(first).has_value());
         QVERIFY(m_controller->submitResult(second).has_value());
     }
