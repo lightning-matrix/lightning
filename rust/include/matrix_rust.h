@@ -336,6 +336,23 @@ char *mx_rust_recover_from_backup(void *client,
 void mx_rust_acknowledge_interrupted_setup(void *client);
 
 /*
+ * The user confirmed they saved the recovery key identified by the public
+ * SSSS key ID they were shown. The current key is read again before the
+ * account store's acknowledgement record is written, so a key that rotated
+ * in between is refused instead of being acknowledged. A changed key,
+ * unavailable facts, a newer setup attempt or a failed write leaves the
+ * saved-key fact unset and the interruption marker in place. Answers on the
+ * poll queue as
+ *   {"type":"backup_action_result","op_id":...,"lifecycle":...,
+ *    "action":"ack_recovery_key","ok":true}
+ * or false with category key_changed | facts_unavailable | stale_attempt |
+ * local_storage. The record holds only the schema version and public key ID.
+ */
+char *mx_rust_ack_recovery_key(void *client,
+                               const char *key_id,
+                               unsigned long long op_id);
+
+/*
  * Interactive device verification (v0.5.0; QR added post-0.6.5).
  * Receive-first flow: the Rust bridge installs a to-device
  * verification-request handler at install_event_handlers time and emits
@@ -655,9 +672,10 @@ char *mx_rust_list_devices(void *client);
  * device_renamed {op_id, ok, category}. Backup actions: enable |
  * create_backup | reset_key | disable_and_delete | disable_recovery —
  * every one the SDK's own recovery/backup flow; answers on
- * backup_action_result {op_id, action, ok, recovery_key, category}, where
- * recovery_key is set ONCE for enable/reset_key and must be shown, never
- * logged or stored. Progress snapshot answers on backup_progress
+ * backup_action_result {op_id, action, ok, recovery_key, key_id, category},
+ * where recovery_key is set ONCE for enable/reset_key and must be shown, never
+ * logged or stored, and key_id is the public SSSS identity to pass back to
+ * mx_rust_ack_recovery_key. Progress snapshot answers on backup_progress
  * {backup_state, upload_state, backed_up, total}. */
 char *mx_rust_rename_device(void *client,
                             const char *device_id,
@@ -676,8 +694,9 @@ char *mx_rust_request_backup_progress(void *client,
  * one they do not have; with neither, the job ends with category
  * recovery_key_required before any key is created. May raise uia_required or
  * cross_signing_approval first; mx_rust_uia_cancel stops a parked or polling
- * job, which still ends in exactly one backup_action_result. The key is
- * scrubbed after use and never logged. */
+ * job, which still ends in exactly one backup_action_result carrying the same
+ * recovery_key and key_id fields. The key is scrubbed after use and never
+ * logged. */
 char *mx_rust_cross_signing_action(void *client,
                                    const char *action,
                                    const char *recovery_key,

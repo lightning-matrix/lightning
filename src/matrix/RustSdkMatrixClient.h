@@ -571,6 +571,7 @@ public:
     { return m_rustHandle != nullptr; }
     quint64 renameDevice(const QString &deviceId, const QString &name) override;
     quint64 backupAction(const QString &action) override;
+    quint64 ackRecoveryKey(const QString &keyId) override;
     quint64 crossSigningAction(const QString &action, const QString &recoveryKey,
                                bool replaceRecoveryKeyConfirmed) override;
     quint64 requestBackupProgress() override;
