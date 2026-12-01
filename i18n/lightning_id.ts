@@ -1094,7 +1094,7 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+7579"/>
+        <location filename="../src/app/AppController.cpp" line="+7882"/>
         <source>Room invitation</source>
         <translation>Undangan ruang</translation>
     </message>
@@ -1214,7 +1214,7 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
         <translation>Panggilan masuk</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-5791"/>
+        <location filename="../src/app/AppController.cpp" line="-6065"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>Keluar dibatalkan karena akun berubah. Tidak ada yang diatur ulang.</translation>
     </message>
@@ -1266,13 +1266,13 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+4339"/>
-        <location line="+972"/>
+        <location line="+4604"/>
+        <location line="+981"/>
         <source>Not connected</source>
         <translation>Tidak terhubung</translation>
     </message>
     <message>
-        <location line="-5352"/>
+        <location line="-5626"/>
         <source>Connecting…</source>
         <translation>Menghubungkan…</translation>
     </message>
@@ -1317,7 +1317,7 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
         <translation>%1 ingin memverifikasi sebuah sesi. Buka Lightning untuk meninjaunya.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+250"/>
+        <location filename="../src/app/AppController.cpp" line="+348"/>
         <source>Imported room keys applied to the open timeline.</source>
         <translation>Kunci ruang yang diimpor diterapkan pada linimasa yang terbuka.</translation>
     </message>
@@ -1333,29 +1333,29 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3136"/>
+        <location line="+3303"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning tidak dapat membaca berkas yang dipilih.</translation>
     </message>
     <message>
-        <location line="-3142"/>
+        <location line="-3309"/>
         <source>A room-key import is already in progress.</source>
         <translation>Impor kunci ruang sedang berlangsung.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4134"/>
+        <location line="+4310"/>
         <source>Not signed in.</source>
         <translation>Belum masuk.</translation>
     </message>
     <message>
-        <location line="-4132"/>
+        <location line="-4308"/>
         <source>Room-key import failed.</source>
         <translation>Impor kunci ruang gagal.</translation>
     </message>
     <message>
-        <location line="+1618"/>
+        <location line="+1671"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>Gambar terlalu besar — maksimal %1×%1.</translation>
     </message>
@@ -1375,13 +1375,13 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
         <translation>Gunakan tanggal yang valid dengan format YYYY-MM-DD, dengan “Dari” tidak setelah “Sampai”.</translation>
     </message>
     <message>
-        <location line="-4934"/>
-        <location line="+2829"/>
+        <location line="-5085"/>
+        <location line="+2927"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-2828"/>
+        <location line="-2926"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>Ini adalah notifikasi uji. Jika Anda dapat membacanya, notifikasi desktop berfungsi.</translation>
     </message>
@@ -1406,7 +1406,7 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
         <translation>Bergabung ke %1</translation>
     </message>
     <message>
-        <location line="+858"/>
+        <location line="+956"/>
         <source>That notification was for a different account, so nothing was sent. Switch back to that account and try again.</source>
         <translation>Notifikasi itu untuk akun yang berbeda, jadi tidak ada yang dikirim. Beralih kembali ke akun itu dan coba lagi.</translation>
     </message>
@@ -1446,7 +1446,57 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
         <translation>Kamera Anda tidak dapat dinyalakan. Panggilan tetap berlanjut tanpanya.</translation>
     </message>
     <message>
-        <location line="+160"/>
+        <location line="+149"/>
+        <source>The security check did not match, so nothing was verified. Someone may be intercepting the connection: do not trust it until you know why.</source>
+        <translation type="unfinished">Pemeriksaan keamanan tidak cocok, sehingga tidak ada yang diverifikasi. Seseorang mungkin menyadap koneksi: jangan percayai sampai Anda tahu penyebabnya.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Verification timed out. Start it again to try once more.</source>
+        <translation type="unfinished">Verifikasi habis waktu. Mulai lagi untuk mencoba sekali lagi.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The other session cancelled the verification. Start it again when both sessions are ready.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>You cancelled the verification. Start it again when both sessions are ready.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This verification method is not supported by one of the sessions. Try another session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This session has no cross-signing identity yet, so it cannot verify another session. Set up cross-signing, then try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Lightning could not reach the server to complete verification. Check your connection and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>That account has no cross-signing identity to verify yet. They need to set up cross-signing first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Verification cancelled.</source>
+        <translation type="unfinished">Verifikasi dibatalkan.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Verification failed. Start it again, or try another session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+38"/>
         <source>Modern room list</source>
         <translation>Daftar ruang modern</translation>
     </message>
@@ -1477,14 +1527,14 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
     </message>
     <message>
         <location line="+8"/>
-        <location line="+1869"/>
+        <location line="+1983"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation>Build ini tidak memiliki backend Rust SDK.</translation>
     </message>
     <message>
-        <location line="-1820"/>
+        <location line="-1934"/>
         <source>Choose a local image file.</source>
         <translation>Pilih berkas gambar lokal.</translation>
     </message>
@@ -1559,17 +1609,25 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
         <translation>Papan klip tidak tersedia.</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+178"/>
+        <location line="+36"/>
+        <location line="+39"/>
         <source>Verification is only available on the Rust backend.</source>
         <translation>Verifikasi hanya tersedia pada backend Rust.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-65"/>
+        <location line="+36"/>
         <source>A verification is already in progress.</source>
         <translation>Verifikasi sedang berlangsung.</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+5"/>
+        <source>Choose another person to verify.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+118"/>
         <location line="+9"/>
         <source>Key requests are only available on the Rust backend.</source>
         <translation>Permintaan kunci hanya tersedia pada backend Rust.</translation>
@@ -1613,7 +1671,7 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
     </message>
     <message>
         <location line="+530"/>
-        <location line="+962"/>
+        <location line="+971"/>
         <location line="+755"/>
         <location line="+15"/>
         <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
@@ -1705,10 +1763,10 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2341"/>
+        <location filename="../src/app/AppController.cpp" line="-2350"/>
         <location line="+25"/>
         <location line="+561"/>
-        <location line="+454"/>
+        <location line="+463"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning tidak dapat membaca sesi masuk tersimpan di perangkat ini saat ini — gantungan kunci sistem terkunci atau tidak tersedia. Buka kuncinya dan coba lagi.</translation>
     </message>
@@ -23027,7 +23085,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
 <context>
     <name>RustSdkMatrixClient</name>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+605"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+615"/>
         <source>Lightning could not create its local storage directory for this account. Check filesystem permissions and free space.</source>
         <translation>Lightning tidak dapat membuat direktori penyimpanan lokalnya untuk akun ini. Periksa izin sistem berkas dan ruang kosong.</translation>
     </message>
@@ -23238,24 +23296,23 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <location line="+191"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+4811"/>
-        <location line="+69"/>
-        <location line="+13"/>
+        <location line="+4848"/>
+        <location line="+112"/>
         <location line="+47"/>
         <location line="+32"/>
         <source>Not signed in.</source>
         <translation>Belum masuk.</translation>
     </message>
     <message>
-        <location line="-5167"/>
+        <location line="-5234"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+4974"/>
+        <location line="+5041"/>
         <source>Unknown room: %1</source>
         <translation>Ruang tidak dikenal: %1</translation>
     </message>
     <message>
-        <location line="-5169"/>
+        <location line="-5236"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -23263,13 +23320,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+817"/>
-        <location line="+2726"/>
+        <location line="+2733"/>
         <location line="+72"/>
         <source>The sticker could not be sent.</source>
         <translation>Stiker tidak dapat dikirim.</translation>
     </message>
     <message>
-        <location line="-1473"/>
+        <location line="-1480"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning belum dapat mengirim itu.</translation>
     </message>
@@ -23284,7 +23341,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Sesi Lightning lokal telah direset. Anda dapat masuk lagi.</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+308"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 sudah ada di perangkat ini, jadi proses masuk ini tidak disimpan dan akun yang tersimpan tidak diubah. Beralihlah ke akun tersebut dari menu akun, atau masuk dengan ID Matrix lengkap %1. Server kini mencantumkan sesi yang tidak digunakan dari percobaan ini; Anda dapat mengeluarkannya melalui Sesi.</translation>
     </message>
@@ -23361,7 +23418,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Tindakan jajak pendapat tidak dapat diselesaikan.</translation>
     </message>
     <message>
-        <location line="-6693"/>
+        <location line="-6700"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Data akun ini masih digunakan oleh sesi latar belakang. Tunggu sebentar lalu coba lagi.</translation>
     </message>
@@ -23391,7 +23448,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Masukkan kata sandi Anda.</translation>
     </message>
     <message>
-        <location line="+5822"/>
+        <location line="+5829"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>Pesan tidak dapat dikirim. Anda dapat mencoba lagi dari tindakan Coba lagi pada pesan.</translation>
     </message>
@@ -23401,12 +23458,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Linimasa ruang tidak dapat dibuka.</translation>
     </message>
     <message>
-        <location line="+103"/>
+        <location line="+119"/>
         <source>Room-key import failed.</source>
         <translation>Impor kunci ruang gagal.</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+118"/>
         <source>Rust SDK sync failed.</source>
         <translation>Sinkronisasi Rust SDK gagal.</translation>
     </message>
@@ -23443,7 +23500,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Pemulihan tidak dapat dimulai: sesi ini belum masuk.</translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+149"/>
         <source>No file selected.</source>
         <translation>Tidak ada berkas yang dipilih.</translation>
     </message>
@@ -39141,12 +39198,12 @@ Audiens yang diusulkan
     <name>VerificationPanel</name>
     <message>
         <location filename="../qml/VerificationPanel.qml" line="+76"/>
-        <location line="+36"/>
+        <location line="+44"/>
         <source>Confirming verification…</source>
         <translation>Mengonfirmasi verifikasi…</translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-42"/>
         <source>Your other device scanned the code. Confirm below only if that device says the verification succeeded.</source>
         <translation>Perangkat lain Anda memindai kodenya. Konfirmasikan di bawah hanya jika perangkat itu menyatakan verifikasi berhasil.</translation>
     </message>
@@ -39157,16 +39214,26 @@ Audiens yang diusulkan
     </message>
     <message>
         <location line="+5"/>
+        <source>Check the name and user ID before you start.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Sending verification request…</source>
         <translation>Mengirim permintaan verifikasi…</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
+        <source>Verification request sent. Ask them to accept it in their Matrix client.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Verification request sent. Accept it in another session, such as Element.</source>
         <translation>Permintaan verifikasi terkirim. Terima di sesi lain, misalnya Element.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Incoming verification request from %1, session %2</source>
         <translation>Permintaan verifikasi masuk dari %1, sesi %2</translation>
     </message>
@@ -39211,37 +39278,17 @@ Audiens yang diusulkan
         <translation>Verifikasi selesai. Lightning sedang menyegarkan status kepercayaan dan meminta kunci enkripsi.</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>The security check did not match, so nothing was verified. Someone may be intercepting the connection: do not trust it until you know why.</source>
-        <translation>Pemeriksaan keamanan tidak cocok, sehingga tidak ada yang diverifikasi. Seseorang mungkin menyadap koneksi: jangan percayai sampai Anda tahu penyebabnya.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Verification timed out. Start it again to try once more.</source>
-        <translation>Verifikasi habis waktu. Mulai lagi untuk mencoba sekali lagi.</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Verification cancelled.</source>
-        <translation>Verifikasi dibatalkan.</translation>
-    </message>
-    <message>
         <location line="+7"/>
-        <source>Verification failed: %1</source>
-        <translation>Verifikasi gagal: %1</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Verification failed.</source>
-        <translation>Verifikasi gagal.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
         <source>Waiting…</source>
         <translation>Menunggu…</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+49"/>
+        <source>Starting may open a private conversation with this person or send them an invitation. Only continue if this is the person you meant to verify.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+34"/>
         <source>Verification QR code — scan with your other device</source>
         <translation>Kode QR verifikasi — pindai dengan perangkat lain Anda</translation>
     </message>
@@ -39282,6 +39329,11 @@ Audiens yang diusulkan
     </message>
     <message>
         <location line="+11"/>
+        <source>Start verification</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Cancel verification</source>
         <translation>Batalkan verifikasi</translation>
     </message>
