@@ -1,5 +1,6 @@
 #include <QtTest/QtTest>
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -158,8 +159,12 @@ private:
     void click(QQuickItem *button)
     {
         QVERIFY(button);
+        QTRY_VERIFY(button->isVisible());
         QVERIFY(button->isEnabled());
-        QMetaObject::invokeMethod(button, "click");
+        const QPoint point = button->mapToScene(
+            QPointF(button->width() / 2, button->height() / 2)).toPoint();
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, point);
+        QCoreApplication::processEvents();
     }
 
 private slots:
