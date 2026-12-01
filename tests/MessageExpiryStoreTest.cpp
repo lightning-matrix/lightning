@@ -11,10 +11,14 @@
 #include <QtTest/QtTest>
 
 #include <algorithm>
+#include <type_traits>
 #include <utility>
 
 #ifdef Q_OS_UNIX
 #include <sys/stat.h>
+#endif
+#ifdef Q_OS_WIN
+#include <QProcess>
 #endif
 
 namespace {
@@ -64,6 +68,9 @@ QByteArray readFile(const QString &path)
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 }
+
+static_assert(!std::is_copy_constructible_v<MessageExpiryStore>);
+static_assert(!std::is_copy_assignable_v<MessageExpiryStore>);
 
 class MessageExpiryStoreTest : public QObject
 {
@@ -801,6 +808,279 @@ private Q_SLOTS:
         QCOMPARE(readFile(outsideFile), QByteArrayLiteral("outside-keep"));
     }
 
+    void aDirectoryChangeAfterValidationIsRefused()
+    {
+#ifdef Q_OS_UNIX
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString moved = dir.filePath(QStringLiteral("moved"));
+        const QString outsideDir = dir.filePath(QStringLiteral("outside"));
+        QVERIFY(QDir().mkpath(outsideDir));
+        const QString outsideFile =
+            outsideDir + QStringLiteral("/message-expiry.json");
+        QVERIFY(writeFile(outsideFile, QByteArrayLiteral("outside-keep")));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.schedule(makeJob(1)), ScheduleResult::Ok);
+        const QByteArray oldBytes = readFile(path);
+        QVERIFY(!oldBytes.isEmpty());
+
+        bool hookRan = false;
+        store.setBeforeWriteForTest([&] {
+            hookRan = true;
+            QDir().rename(root, moved);
+            QFile::link(outsideDir, root);
+        });
+        QCOMPARE(store.schedule(makeJob(2)), ScheduleResult::PersistFailed);
+        QVERIFY(hookRan);
+        store.setBeforeWriteForTest({});
+
+        QCOMPARE(store.jobs().size(), 1);
+        QCOMPARE(store.jobs().first().jobId, QStringLiteral("job-1"));
+        QCOMPARE(readFile(moved + QStringLiteral("/message-expiry.json")),
+                 oldBytes);
+        QCOMPARE(readFile(outsideFile), QByteArrayLiteral("outside-keep"));
+#else
+        QSKIP("the directory-descriptor race hook is POSIX-only");
+#endif
+    }
+
+    void aChangeBeforeFirstBindingIsRefused()
+    {
+#ifdef Q_OS_UNIX
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString outsideDir = dir.filePath(QStringLiteral("outside"));
+        QVERIFY(QDir().mkpath(outsideDir));
+        const QString outsideFile =
+            outsideDir + QStringLiteral("/message-expiry.json");
+        QVERIFY(writeFile(outsideFile, QByteArrayLiteral("outside-keep")));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.openStatus(), ExpiryOpenStatus::NotFound);
+
+        bool hookRan = false;
+        store.setBeforeBindForTest([&] {
+            hookRan = true;
+            QFile::link(outsideDir, root);
+        });
+        QCOMPARE(store.schedule(makeJob(1)), ScheduleResult::PersistFailed);
+        QVERIFY(hookRan);
+        store.setBeforeBindForTest({});
+
+        QVERIFY(store.jobs().isEmpty());
+        QCOMPARE(readFile(outsideFile), QByteArrayLiteral("outside-keep"));
+#else
+        QSKIP("the directory-chain bind is POSIX-only");
+#endif
+    }
+
+    void startupReadIsRefusedAfterValidation()
+    {
+#ifdef Q_OS_UNIX
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        QVERIFY(QDir().mkpath(root));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        QVERIFY(writeFile(path, QByteArrayLiteral("{\"version\":1,\"jobs\":[]}")));
+        const QString outside = dir.filePath(QStringLiteral("outside.json"));
+        QVERIFY(writeFile(outside, QByteArrayLiteral("outside-keep")));
+
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        store.setBeforeReadForTest([&] {
+            QVERIFY(QFile::remove(path));
+            QVERIFY(QFile::link(outside, path));
+        });
+        QVERIFY(!store.open(path));
+        QCOMPARE(store.openStatus(), ExpiryOpenStatus::PathRejected);
+        store.setBeforeReadForTest({});
+        QVERIFY(store.jobs().isEmpty());
+        QCOMPARE(readFile(outside), QByteArrayLiteral("outside-keep"));
+#else
+        QSKIP("the startup read is bound by a POSIX directory descriptor");
+#endif
+    }
+
+    void aChangedTargetDuringRemovalIsRefused()
+    {
+#ifdef Q_OS_UNIX
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        QVERIFY(QDir().mkpath(root));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        QVERIFY(writeFile(path, QByteArrayLiteral("previous")));
+        const QString outside = dir.filePath(QStringLiteral("outside.json"));
+        QVERIFY(writeFile(outside, QByteArrayLiteral("outside-keep")));
+
+        bool hookRan = false;
+        MessageExpiryStore::setBeforeRemovalForTest([&] {
+            hookRan = true;
+            QVERIFY(QFile::remove(path));
+            QVERIFY(QFile::link(outside, path));
+        });
+        QCOMPARE(MessageExpiryStore::removeStore(root, path),
+                 StoreRemoval::Refused);
+        MessageExpiryStore::setBeforeRemovalForTest({});
+        QVERIFY(hookRan);
+        QCOMPARE(readFile(outside), QByteArrayLiteral("outside-keep"));
+        QVERIFY(QFileInfo(path).isSymLink());
+#else
+        QSKIP("removal is bound by a POSIX directory descriptor");
+#endif
+    }
+
+    void aWindowsChangeAfterValidationIsRefused()
+    {
+#ifdef Q_OS_WIN
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        QVERIFY(QDir().mkpath(root));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        const QByteArray original =
+            QJsonDocument(QJsonObject{
+                { QStringLiteral("version"),
+                  MessageExpiryStore::kSchemaVersion },
+                { QStringLiteral("jobs"), QJsonArray{ jobJson(makeJob(1)) } },
+            }).toJson(QJsonDocument::Compact);
+        QVERIFY(writeFile(path, original));
+
+        const QString moved = dir.filePath(QStringLiteral("moved"));
+        const QString outsideDir = dir.filePath(QStringLiteral("outside"));
+        QVERIFY(QDir().mkpath(outsideDir));
+        const QString outsideFile =
+            outsideDir + QStringLiteral("/message-expiry.json");
+        QVERIFY(writeFile(outsideFile, QByteArrayLiteral("outside-keep")));
+
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.openStatus(), ExpiryOpenStatus::Ok);
+        QCOMPARE(store.jobs().size(), 1);
+
+        bool hookRan = false;
+        store.setBeforeWriteForTest([&] {
+            hookRan = true;
+            QVERIFY(QDir().rename(root, moved));
+            QProcess mklink;
+            mklink.start(QStringLiteral("cmd"),
+                         QStringList{ QStringLiteral("/c"),
+                                      QStringLiteral("mklink"),
+                                      QStringLiteral("/J"),
+                                      QDir::toNativeSeparators(root),
+                                      QDir::toNativeSeparators(outsideDir) });
+            QVERIFY(mklink.waitForFinished(15000));
+            QCOMPARE(mklink.exitCode(), 0);
+        });
+        QCOMPARE(store.schedule(makeJob(2)), ScheduleResult::PersistFailed);
+        QVERIFY(hookRan);
+        store.setBeforeWriteForTest({});
+
+        QCOMPARE(store.jobs().size(), 1);
+        QCOMPARE(store.jobs().first().jobId, QStringLiteral("job-1"));
+        QCOMPARE(readFile(moved + QStringLiteral("/message-expiry.json")),
+                 original);
+        QCOMPARE(readFile(outsideFile), QByteArrayLiteral("outside-keep"));
+#else
+        QSKIP("the fail-closed Windows writer is Windows-only");
+#endif
+    }
+
+    void boundaryPrefixesPreserveNativeRoots()
+    {
+#ifdef Q_OS_WIN
+        const QStringList drive =
+            MessageExpiryStore::boundaryPrefixes(
+                QStringLiteral("C:\\Users\\me\\account"));
+        QVERIFY(!drive.isEmpty());
+        QCOMPARE(drive.first(), QStringLiteral("C:/"));
+        QCOMPARE(drive.last(), QStringLiteral("C:/Users/me/account"));
+
+        const QStringList unc =
+            MessageExpiryStore::boundaryPrefixes(
+                QStringLiteral("//server/share/team/account"));
+        QVERIFY(!unc.isEmpty());
+        QCOMPARE(unc.first(), QStringLiteral("//server/share"));
+        QCOMPARE(unc.last(), QStringLiteral("//server/share/team/account"));
+
+        QVERIFY(MessageExpiryStore::boundaryPrefixes(
+                    QStringLiteral("C:\\data\\..\\account"))
+                    .isEmpty());
+#else
+        QSKIP("this case asserts native Windows drive and UNC prefixes");
+#endif
+    }
+
+    void boundaryPrefixesNormalizeRedundantSeparators()
+    {
+#ifndef Q_OS_WIN
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QStringList plain = MessageExpiryStore::boundaryPrefixes(root);
+        const QStringList redundant =
+            MessageExpiryStore::boundaryPrefixes(root + QStringLiteral("//"));
+        QCOMPARE(plain, redundant);
+        QCOMPARE(plain.constLast(), QDir::cleanPath(root));
+        QVERIFY(MessageExpiryStore::boundaryPrefixes(
+                    root + QStringLiteral("/../outside"))
+                    .isEmpty());
+#endif
+    }
+
+    void aWindowsJunctionAncestorIsRefused()
+    {
+#ifdef Q_OS_WIN
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString realBase = dir.filePath(QStringLiteral("real"));
+        QVERIFY(QDir().mkpath(realBase + QStringLiteral("/mid/account")));
+        const QString linkedBase = dir.filePath(QStringLiteral("linked"));
+        QProcess mklink;
+        mklink.start(QStringLiteral("cmd"),
+                     { QStringLiteral("/c"), QStringLiteral("mklink"),
+                       QStringLiteral("/J"),
+                       QDir::toNativeSeparators(linkedBase),
+                       QDir::toNativeSeparators(realBase) });
+        QVERIFY(mklink.waitForFinished(15000));
+        QCOMPARE(mklink.exitCode(), 0);
+        QVERIFY(QFileInfo(linkedBase).isJunction());
+
+        const QString root = linkedBase + QStringLiteral("/mid/account");
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        const QString target =
+            realBase + QStringLiteral("/mid/account/message-expiry.json");
+        QVERIFY(writeFile(target, QByteArrayLiteral("outside-keep")));
+
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        QVERIFY(!store.open(path));
+        QCOMPARE(store.openStatus(), ExpiryOpenStatus::PathRejected);
+        QCOMPARE(store.schedule(makeJob(1)), ScheduleResult::PersistFailed);
+        QCOMPARE(MessageExpiryStore::removeStore(root, path),
+                 StoreRemoval::Refused);
+        QCOMPARE(readFile(target), QByteArrayLiteral("outside-keep"));
+#else
+        QSKIP("directory junctions are a Windows filesystem feature");
+#endif
+    }
+
     void anOpenStoreCannotBeRebound()
     {
         QTemporaryDir dir;
@@ -929,6 +1209,16 @@ private Q_SLOTS:
         QCOMPARE(matrix::app_data::messageExpiryFile(
                      native + QDir::separator()),
                  expected);
+    }
+
+    void setAccountRootRejectsTraversal()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        MessageExpiryStore store;
+        QVERIFY(!store.setAccountRoot(root + QStringLiteral("/../outside")));
+        QVERIFY(store.setAccountRoot(root));
     }
 
     void anUnboundStoreRefusesToOpen()
@@ -1084,6 +1374,89 @@ private Q_SLOTS:
         // History is kept, but the confirmed row no longer blocks capacity.
         QCOMPARE(store.jobs().size(), 3);
         QCOMPARE(store.jobs().first().state, ExpiryJob::State::Confirmed);
+    }
+
+    void aCancelledRowDoesNotHideItsReplacementAfterRestart()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.schedule(makeJob(1)), ScheduleResult::Ok);
+
+        ExpiryJob cancelled = store.jobs().first();
+        cancelled.state = ExpiryJob::State::Cancelled;
+        QVERIFY(store.update(cancelled));
+        ExpiryJob replacement = makeJob(1);
+        replacement.jobId = QStringLiteral("replacement");
+        QCOMPARE(store.schedule(replacement), ScheduleResult::Ok);
+        QCOMPARE(store.jobs().size(), 2);
+        store.close();
+
+        QVERIFY(store.open(path));
+        QCOMPARE(store.jobs().size(), 2);
+        bool sawReplacement = false;
+        bool sawCancelled = false;
+        for (const ExpiryJob &job : store.jobs()) {
+            if (job.jobId == QStringLiteral("replacement")) {
+                sawReplacement = true;
+                QCOMPARE(job.state, ExpiryJob::State::Scheduled);
+            } else if (job.jobId == QStringLiteral("job-1")) {
+                sawCancelled = true;
+                QCOMPARE(job.state, ExpiryJob::State::Cancelled);
+            }
+        }
+        QVERIFY(sawReplacement);
+        QVERIFY(sawCancelled);
+    }
+
+    void activeRowsSurviveATerminalHeavyFileAtTheCapacityBoundary()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        QJsonArray records;
+        records.append(jobJson(makeJob(0)));
+        records.append(jobJson(makeJob(1)));
+        for (int i = 0;
+             i < MessageExpiryStore::kMaxTerminalHistory + 5; ++i) {
+            ExpiryJob terminal = makeJob(100 + i);
+            terminal.state = ExpiryJob::State::Confirmed;
+            records.append(jobJson(terminal));
+        }
+        const QJsonObject document{
+            { QStringLiteral("version"), MessageExpiryStore::kSchemaVersion },
+            { QStringLiteral("jobs"), records },
+        };
+        QVERIFY(writeFile(path,
+                          QJsonDocument(document).toJson(QJsonDocument::Compact)));
+
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        store.setMaxJobsForTest(2);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.jobs().size(),
+                 2 + MessageExpiryStore::kMaxTerminalHistory);
+        QCOMPARE(store.droppedRecords(), 5);
+        int active = 0;
+        bool sawZero = false;
+        bool sawOne = false;
+        for (const ExpiryJob &job : store.jobs()) {
+            if (job.state == ExpiryJob::State::Confirmed)
+                continue;
+            ++active;
+            sawZero = sawZero || job.jobId == QStringLiteral("job-0");
+            sawOne = sawOne || job.jobId == QStringLiteral("job-1");
+        }
+        QCOMPARE(active, 2);
+        QVERIFY(sawZero);
+        QVERIFY(sawOne);
     }
 };
 

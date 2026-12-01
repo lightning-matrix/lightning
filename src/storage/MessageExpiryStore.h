@@ -1,8 +1,11 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 #include <QVector>
 #include <QtGlobal>
+
+#include <functional>
 
 class QJsonObject;
 
@@ -59,11 +62,16 @@ class MessageExpiryStore
 {
 public:
     static constexpr int kMaxJobs = 1000;
+    // Confirmed/cancelled history is bounded so the file cannot grow forever.
+    static constexpr int kMaxTerminalHistory = 200;
     static constexpr int kSchemaVersion = 1;
     static constexpr qint64 kMaxDueUtcMs = 253402300799999;
     static constexpr qint64 kMaxStoreBytes = 4 * 1024 * 1024;
 
     MessageExpiryStore() = default;
+    ~MessageExpiryStore();
+    MessageExpiryStore(const MessageExpiryStore &) = delete;
+    MessageExpiryStore &operator=(const MessageExpiryStore &) = delete;
 
     bool open(const QString &filePath);
     void close();
@@ -88,6 +96,10 @@ public:
     // becomes "other".
     static QString sanitizedCategory(const QString &category);
 
+    // Every native prefix of an absolute path, preserving a Windows drive or
+    // UNC share; empty for a relative path or one containing "..".
+    static QStringList boundaryPrefixes(const QString &path);
+
     ExpiryOpenStatus openStatus() const { return m_openStatus; }
     int droppedRecords() const { return m_droppedRecords; }
     QString filePath() const { return m_path; }
@@ -95,12 +107,32 @@ public:
     void setWriteFailureForTest(bool fail) { m_writeFailureForTest = fail; }
     void setCommitFailureForTest(bool fail) { m_commitFailureForTest = fail; }
     void setMaxJobsForTest(int max) { m_maxJobs = max; }
+    // Runs after the directory is validated and again checked before the
+    // atomic replacement, so a race can be exercised deterministically.
+    void setBeforeWriteForTest(std::function<void()> hook)
+    {
+        m_beforeWriteForTest = std::move(hook);
+    }
+    // Runs before the first directory-chain bind.
+    void setBeforeBindForTest(std::function<void()> hook)
+    {
+        m_beforeBindForTest = std::move(hook);
+    }
+    // Runs after the directory chain is bound and before the startup read.
+    void setBeforeReadForTest(std::function<void()> hook)
+    {
+        m_beforeReadForTest = std::move(hook);
+    }
+    // Static removal has no store instance; the test sets and clears this.
+    static void setBeforeRemovalForTest(std::function<void()> hook);
 
 private:
     bool pathAllowed(const QString &cleanPath) const;
     bool validateForSchedule(const ExpiryJob &job) const;
     bool decodeJob(const QJsonObject &object, ExpiryJob *job) const;
     bool write();
+    bool bindDirectory(bool create = false);
+    bool directoryMatchesPath();
 
     QVector<ExpiryJob> m_jobs;
     QString m_path;
@@ -113,4 +145,10 @@ private:
     ExpiryOpenStatus m_openStatus = ExpiryOpenStatus::NotOpened;
     int m_droppedRecords = 0;
     int m_maxJobs = kMaxJobs;
+    int m_dirFd = -1;
+    quint64 m_tempCounter = 0;
+    std::function<void()> m_beforeWriteForTest;
+    std::function<void()> m_beforeBindForTest;
+    std::function<void()> m_beforeReadForTest;
+    static std::function<void()> s_beforeRemovalForTest;
 };
