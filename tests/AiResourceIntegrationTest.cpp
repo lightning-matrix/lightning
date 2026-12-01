@@ -136,6 +136,8 @@ public:
     bool finishOnCancel = false;
     bool autoFinishLoad = true;
     bool staleReplyDuringLoad = false;
+    bool holdHello = false;
+    quint64 lastHelloId = 0;
     bool loadOk = true;
     QString loadError;
 
