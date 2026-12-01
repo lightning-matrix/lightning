@@ -12613,6 +12613,11 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             v.isBool()) {
             facts.insert(QStringLiteral("canSendMessages"), v.toBool());
         }
+        if (const QJsonValue v =
+                event.value(QStringLiteral("own_can_send_call_invite"));
+            v.isBool()) {
+            facts.insert(QStringLiteral("canSendCallInvite"), v.toBool());
+        }
         if (const QJsonValue v = event.value(QStringLiteral("own_can_redact_other"));
             v.isBool()) {
             facts.insert(QStringLiteral("canRedactOthers"), v.toBool());

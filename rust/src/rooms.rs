@@ -2520,6 +2520,22 @@ fn own_send_and_redact(
     (can_send_message, can_redact_other)
 }
 
+fn own_send_call_invite(
+    room: &matrix_sdk::Room,
+    own_member: Option<&matrix_sdk::room::RoomMember>,
+) -> Option<bool> {
+    use matrix_sdk::ruma::events::MessageLikeEventType;
+    own_member.map(|m| {
+        // An encrypted room sends the invite inside m.room.encrypted.
+        let event_type = if room.encryption_state().is_encrypted() {
+            MessageLikeEventType::from("m.room.encrypted")
+        } else {
+            MessageLikeEventType::from("m.call.invite")
+        };
+        m.can_send_message(event_type)
+    })
+}
+
 fn own_moderation_facts(
     own_member: Option<&matrix_sdk::room::RoomMember>,
 ) -> [Option<bool>; 6] {
@@ -2569,6 +2585,7 @@ async fn own_permissions_payload(
         return json!({
             "own_membership": own_membership,
             "own_can_send_message": null,
+            "own_can_send_call_invite": null,
             "own_can_redact_other": null,
             "own_can_kick": null,
             "own_can_ban": null,
@@ -2584,11 +2601,13 @@ async fn own_permissions_payload(
     };
     let (can_send_message, can_redact_other) =
         own_send_and_redact(room, own_member.as_ref());
+    let can_send_call_invite = own_send_call_invite(room, own_member.as_ref());
     let [kick, ban, unban, invite, edit_topic, edit_name] =
         own_moderation_facts(own_member.as_ref());
     json!({
         "own_membership": own_membership,
         "own_can_send_message": can_send_message,
+        "own_can_send_call_invite": can_send_call_invite,
         "own_can_redact_other": can_redact_other,
         "own_can_kick": kick,
         "own_can_ban": ban,
@@ -8465,7 +8484,7 @@ mod member_freshness_tests {
             })), vec![]).await;
             let mut state = joined(json!({
                 "events_default": 50, "redact": 50, "users_default": 0,
-                "events": { "m.room.message": 0 },
+                "events": { "m.room.message": 0, "m.call.invite": 0 },
             }));
             state.push(json!({
                 "type": "m.room.encryption", "state_key": "", "sender": me,
@@ -8527,35 +8546,40 @@ mod member_freshness_tests {
             (
                 answer["own_membership"].clone(),
                 answer["own_can_send_message"].clone(),
+                answer["own_can_send_call_invite"].clone(),
                 answer["own_can_redact_other"].clone(),
             )
         };
         let joined = json!("joined");
         let cases = [
-            (gated, 1, json!(false), json!(true)),
-            (lowered, 2, json!(true), json!(false)),
-            (raised, 3, json!(false), json!(false)),
-            (encrypted, 4, json!(false), json!(false)),
-            (below, 5, json!(false), json!(false)),
-            (at, 6, json!(true), json!(true)),
-            (by_default, 10, json!(true), json!(true)),
-            (state_only, 11, json!(true), json!(false)),
+            (gated, 1, json!(false), json!(false), json!(true)),
+            (lowered, 2, json!(true), json!(false), json!(false)),
+            (raised, 3, json!(false), json!(true), json!(false)),
+            (encrypted, 4, json!(false), json!(false), json!(false)),
+            (below, 5, json!(false), json!(false), json!(false)),
+            (at, 6, json!(true), json!(true), json!(true)),
+            (by_default, 10, json!(true), json!(true), json!(true)),
+            (state_only, 11, json!(true), json!(true), json!(false)),
         ];
-        for (room, op, send, redact) in cases {
+        for (room, op, send, call, redact) in cases {
             let answer = ask(room, op);
             assert_eq!(answer["room_id"], json!(room.as_str()), "{answer}");
             assert_eq!(
                 facts(&answer),
-                (joined.clone(), send, redact),
+                (joined.clone(), send, call, redact),
                 "{room}: {answer}"
             );
         }
         let gone = ask(left, 7);
-        assert_eq!(facts(&gone), (json!("left"), json!(null), json!(null)), "{gone}");
+        assert_eq!(
+            facts(&gone),
+            (json!("left"), json!(null), json!(null), json!(null)),
+            "{gone}"
+        );
         let pending = ask(invited, 8);
         assert_eq!(
             facts(&pending),
-            (json!("invited"), json!(null), json!(null)),
+            (json!("invited"), json!(null), json!(null), json!(null)),
             "{pending}"
         );
         assert!(room_own_permissions(&bridge, "!nowhere:example.org".to_owned(), 9).is_err());

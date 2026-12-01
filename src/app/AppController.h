@@ -254,6 +254,10 @@ class AppController : public QObject
     /// re-evaluate.
     Q_PROPERTY(int callGateRevision READ callGateRevision
                    NOTIFY callGateRevisionChanged)
+    // Bumped whenever the per-room outbound call result changes, so QML
+    // bindings that call callResultNotice() re-evaluate.
+    Q_PROPERTY(quint64 callResultRevision READ callResultRevision
+                   NOTIFY callResultRevisionChanged)
     Q_PROPERTY(int roomKeyImportImportedCount READ roomKeyImportImportedCount NOTIFY roomKeyImportStateChanged)
     Q_PROPERTY(int roomKeyImportTotalCount READ roomKeyImportTotalCount NOTIFY roomKeyImportStateChanged)
     Q_PROPERTY(int roomKeyImportAffectedRoomCount READ roomKeyImportAffectedRoomCount NOTIFY roomKeyImportStateChanged)
@@ -635,6 +639,13 @@ public:
     QString legacyCallPeer(const QString &roomId) const;
     Q_INVOKABLE QVariantMap callFormats(const QString &roomId) const;
     Q_INVOKABLE QString preferredCallLane(const QString &roomId) const;
+    /// Latest terminal outbound result for a room, or an empty map. Memory
+    /// only: it survives room changes for this account and never persists.
+    Q_INVOKABLE QVariantMap callResultNotice(const QString &roomId) const;
+    Q_INVOKABLE void dismissCallResultNotice(const QString &roomId);
+    Q_INVOKABLE bool canRedialCall(const QString &roomId) const;
+    Q_INVOKABLE bool redialCall(const QString &roomId);
+    quint64 callResultRevision() const { return m_callResultRevision; }
     int callGateRevision() const { return m_callGateRevision; }
     RtcController *rtc() const;
     SfuCallController *groupCall() const;
@@ -1069,6 +1080,7 @@ Q_SIGNALS:
     void encryptionIdentityBrokenChanged();
     void roomKeyImportStateChanged();
     void callGateRevisionChanged();
+    void callResultRevisionChanged();
     void roomKeyImportCompleted(int imported, int total, int affectedRooms);
 
 private:
@@ -1092,6 +1104,27 @@ private:
     void armStatusErrorExpiry(quint64 seq);
     void clearStatusError(bool keepCallNotice);
     bool statusErrorIsRunningCallNotice() const;
+    struct CallResult {
+        quint64 accountGeneration = 0;
+        quint64 callGeneration = 0;
+        CallController::EndReason reason = CallController::EndReason::None;
+        QString category;
+        QString text;
+        bool video = false;
+        quint64 permissionRevision = 0;
+    };
+    static constexpr int kCallResultRoomCap = 64;
+    void recordCallResult(quint64 accountGeneration, quint64 callGeneration,
+                          const QString &roomId,
+                          CallController::EndReason reason, bool wasActive,
+                          const QString &category, bool video);
+    bool dispatchLegacyCall(const QString &roomId, bool withVideo);
+    QString callResultText(CallController::EndReason reason,
+                           const QString &category, bool wasActive) const;
+    static QString finiteCallCategory(const QString &category);
+    void clearCallResult(const QString &roomId);
+    void clearCallResults();
+    void notifyCallResultChanged();
     void closeCurrentRoomNoLongerIn(const QString &roomId);
     bool callAcceptOffered(const QString &roomId, bool rtcLane) const;
     void routeNotificationOpen(const QString &roomId, const QString &eventId,
@@ -1410,6 +1443,16 @@ private:
     lightning::calls::LegacyFallbackArm m_legacyFallback;
     lightning::calls::CallFailureNotice m_callNotice;
     void withdrawCallFailure();
+    QHash<QString, CallResult> m_callResults;
+    QList<QString> m_callResultOrder;
+    quint64 m_callResultRevision = 0;
+    quint64 m_callResultAccountGeneration = 0;
+    QString m_pendingSendCategory;
+    QString m_pendingSendRoom;
+    QString m_mediaFailureRoom;
+    bool m_mediaFailureOutbound = false;
+    QString m_pendingOutboundRoom;
+    bool m_pendingOutboundVideo = false;
     std::unique_ptr<RtcController> m_rtc;
     std::unique_ptr<SfuCallController> m_groupCall;
     std::unique_ptr<CallDeviceController> m_callDevices;

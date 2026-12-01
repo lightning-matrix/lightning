@@ -302,6 +302,9 @@ private:
     std::atomic<int> m_micSwaps{0};
     std::shared_ptr<std::atomic<int>> m_speakerSwaps =
         std::make_shared<std::atomic<int>>(0);
+    // A late failure from a replaced output must not report as the current one.
+    std::shared_ptr<std::atomic<quint64>> m_audioDeviceGeneration =
+        std::make_shared<std::atomic<quint64>>(0);
     std::atomic<quint64> m_decodedBuffers{0};
     std::atomic<int> m_receivedVideoPackets{0};
     std::atomic<int> m_decodedVideoFrames{0};

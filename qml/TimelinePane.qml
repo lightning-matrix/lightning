@@ -1908,6 +1908,103 @@ Rectangle {
         }
 
         Rectangle {
+            id: callResultNotice
+            objectName: "timelineCallResultNotice"
+
+            readonly property var result: {
+                var _ = app.callResultRevision
+                return app.callResultNotice(app.currentRoomId)
+            }
+            readonly property bool shown: result
+                && result.text !== undefined
+                && String(result.text).length > 0
+            readonly property bool canRedial: {
+                var _ = app.callResultRevision
+                var _gate = app.callGateRevision
+                var _state = app.calls.state
+                var _group = app.groupCall.active
+                var _media = app.calls.mediaBackendAvailable
+                var _video = app.calls.videoSupported
+                var _route = app.networkRoute ? app.networkRoute.route : null
+                // Redial follows the room's call-invite permission too.
+                var _permRoom = app.openRoomPermissions
+                    ? app.openRoomPermissions.roomId : null
+                var _permKnown = app.openRoomPermissions
+                    ? app.openRoomPermissions.callSendKnown : false
+                var _canSend = app.openRoomPermissions
+                    ? app.openRoomPermissions.canSendCallInvite : false
+                return shown && app.canRedialCall(app.currentRoomId)
+            }
+
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.spacing16
+            Layout.rightMargin: AppTheme.spacing16
+            Layout.topMargin: visible ? AppTheme.spacing8 : 0
+            Layout.bottomMargin: visible ? AppTheme.spacing8 : 0
+            visible: shown
+            implicitHeight: visible
+                ? callResultRow.implicitHeight + AppTheme.spacing12 * 2 : 0
+            radius: AppTheme.radiusLg
+            color: AppTheme.chipWarningFill
+            border.color: AppTheme.chipWarningBorder
+            border.width: 1
+
+            RowLayout {
+                id: callResultRow
+                anchors.fill: parent
+                anchors.margins: AppTheme.spacing12
+                spacing: AppTheme.spacingS
+
+                Icon {
+                    objectName: "callResultNoticeIcon"
+                    Layout.alignment: Qt.AlignVCenter
+                    name: "call"
+                    size: 18
+                    color: AppTheme.chipWarningInk
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: callResultNotice.result
+                        && callResultNotice.result.text
+                        ? callResultNotice.result.text : ""
+                }
+                Text {
+                    objectName: "callResultNoticeText"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    textFormat: Text.PlainText
+                    text: callResultNotice.result
+                        && callResultNotice.result.text
+                        ? callResultNotice.result.text : ""
+                    color: AppTheme.textPrimary
+                    font.pixelSize: AppTheme.textBody
+                    font.family: AppTheme.uiFont
+                    wrapMode: Text.WordWrap
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: text
+                }
+                AppButton {
+                    objectName: "callResultNoticeRedial"
+                    text: qsTr("Redial")
+                    kind: "primary"
+                    size: "sm"
+                    visible: callResultNotice.canRedial
+                    enabled: visible
+                    onClicked: app.redialCall(app.currentRoomId)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Redial")
+                }
+                AppButton {
+                    objectName: "callResultNoticeDismiss"
+                    text: qsTr("Dismiss")
+                    kind: "secondary"
+                    size: "sm"
+                    onClicked: app.dismissCallResultNotice(app.currentRoomId)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Dismiss this call notice")
+                }
+            }
+        }
+
+        Rectangle {
             id: roomUpgradeBanner
             objectName: "roomUpgradeBanner"
             Layout.fillWidth: true
