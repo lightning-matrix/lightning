@@ -30,10 +30,12 @@ void WidgetController::setClient(MatrixClient *client)
         Q_EMIT stateChanged();
         return;
     }
+    const quint64 bridge = m_reads.bridge();
     connect(m_client, &MatrixClient::roomWidgetsReceived, this,
-            [this](quint64 opId, const QString &roomId, bool ok,
+            [this, bridge](quint64 opId, const QString &roomId, bool ok,
                    bool canManage, const QVariantList &widgets) {
-        if (m_pendingOp == 0 || roomId != m_roomId)
+        if (bridge != m_reads.bridge() || m_pendingOp == 0
+            || opId != m_pendingOp || roomId != m_roomId)
             return;
         const auto settled = m_reads.settle(
             opId, m_lifecycle,
@@ -59,17 +61,23 @@ void WidgetController::setClient(MatrixClient *client)
         setState(QStringLiteral("ready"));
     });
     connect(m_client, &MatrixClient::roomWidgetWritten, this,
-            [this](quint64 opId, const QString &roomId, bool ok,
+            [this, bridge](quint64 opId, const QString &roomId, bool ok,
                    const QString &category) {
-        if (opId == 0 || opId != m_writeOp)
+        if (bridge != m_reads.bridge() || opId == 0 || opId != m_writeOp)
             return;
         m_writeOp = 0;
         if (roomId != m_roomId) {
             Q_EMIT stateChanged();
             return;
         }
-        if (ok)
+        if (ok) {
+            if (m_pendingOp != 0) {
+                m_readDeadline.stop();
+                m_reads.supersedeRead(m_pendingOp);
+                m_pendingOp = 0;
+            }
             refresh();
+        }
         const QString error = ok ? QString() : category;
         if (error != m_lastWriteError) {
             m_lastWriteError = error;
@@ -78,7 +86,10 @@ void WidgetController::setClient(MatrixClient *client)
         Q_EMIT stateChanged();
         Q_EMIT writeFinished(ok, category);
     });
-    connect(m_client, &MatrixClient::loggedOut, this, [this] { clear(); });
+    connect(m_client, &MatrixClient::loggedOut, this, [this, bridge] {
+        if (bridge == m_reads.bridge())
+            clear();
+    });
     Q_EMIT stateChanged();
 }
 

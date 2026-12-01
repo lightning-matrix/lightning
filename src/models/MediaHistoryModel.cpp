@@ -35,14 +35,31 @@ void MediaHistoryModel::setClient(MatrixClient *client)
     retireReads(true);
     clearAll();
     if (m_client) {
-        connect(m_client, &MatrixClient::mediaHistoryPage,
-                this, &MediaHistoryModel::onPage);
-        connect(m_client, &MatrixClient::mediaHistoryFailed,
-                this, &MediaHistoryModel::onFailed);
-        connect(m_client, &MatrixClient::eventRedacted,
-                this, &MediaHistoryModel::onEventRedacted);
+        const quint64 bridge = m_reads.bridge();
+        connect(m_client, &MatrixClient::mediaHistoryPage, this,
+                [this, bridge](quint64 opId, const QString &roomId,
+                               const QVariantList &entries, qint64 scanned,
+                               qint64 scannedTotal, qint64 undecryptable,
+                               bool complete, bool encryptedRoom) {
+                    if (bridge == m_reads.bridge())
+                        onPage(opId, roomId, entries, scanned, scannedTotal,
+                               undecryptable, complete, encryptedRoom);
+                });
+        connect(m_client, &MatrixClient::mediaHistoryFailed, this,
+                [this, bridge](quint64 opId, const QString &roomId,
+                               const QString &message) {
+                    if (bridge == m_reads.bridge())
+                        onFailed(opId, roomId, message);
+                });
+        connect(m_client, &MatrixClient::eventRedacted, this,
+                [this, bridge](const QString &roomId, const QString &eventId) {
+                    if (bridge == m_reads.bridge())
+                        onEventRedacted(roomId, eventId);
+                });
         connect(m_client, &MatrixClient::loggedOut, this,
-                [this] {
+                [this, bridge] {
+                    if (bridge != m_reads.bridge())
+                        return;
                     m_roomId.clear();
                     retireReads(false);
                     clearAll();
@@ -50,10 +67,13 @@ void MediaHistoryModel::setClient(MatrixClient *client)
                     Q_EMIT availableChanged();
                 });
         connect(m_client, &MatrixClient::loginSucceeded, this,
-                [this] { Q_EMIT availableChanged(); });
+                [this, bridge] {
+                    if (bridge == m_reads.bridge())
+                        Q_EMIT availableChanged();
+                });
         connect(m_client, &MatrixClient::membersChanged, this,
-                [this](const QString &roomId) {
-                    if (roomId != m_roomId)
+                [this, bridge](const QString &roomId) {
+                    if (bridge != m_reads.bridge() || roomId != m_roomId)
                         return;
                     ++m_sendersRevision;
                     if (!m_shown.isEmpty())

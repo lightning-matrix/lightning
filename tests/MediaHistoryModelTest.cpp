@@ -3,6 +3,7 @@
 #include "models/MediaHistoryModel.h"
 
 #include <QDateTime>
+#include <QEvent>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -11,6 +12,8 @@
 #include <QSignalSpy>
 #include <QTimeZone>
 #include <QtTest/QtTest>
+
+#include <thread>
 
 namespace {
 constexpr int kTimeoutMs = 3000;
@@ -854,6 +857,42 @@ Item {
         QCOMPARE(first->property("mediaHeight").toInt(), 1000);
         for (const QString &w : std::as_const(warnings))
             QVERIFY2(!w.contains(QStringLiteral("MediaBrowserTile")), qPrintable(w));
+    }
+
+    void queuedOldClientSignalsCannotCompleteAReusedPage()
+    {
+        WalkingClient oldClient;
+        WalkingClient newClient;
+        MediaHistoryModel model;
+        const QString room = QStringLiteral("!r:example.org");
+        model.setClient(&oldClient);
+        model.setRoomId(room);
+        model.loadMore();
+        const quint64 oldOp = oldClient.lastOp;
+        std::thread emitter([&] {
+            Q_EMIT oldClient.mediaHistoryPage(
+                oldOp, room,
+                { keyedEntry(QStringLiteral("$old"), QStringLiteral("image")) },
+                1, 1, 0, true, false);
+            Q_EMIT oldClient.mediaHistoryFailed(oldOp, room, QStringLiteral("old failure"));
+        });
+        emitter.join();
+
+        model.setClient(&newClient);
+        model.loadMore();
+        QCOMPARE(newClient.lastOp, oldOp);
+        QCoreApplication::sendPostedEvents(&model, QEvent::MetaCall);
+        QCOMPARE(model.roomId(), room);
+        QVERIFY(model.loading());
+        QCOMPARE(model.rowCount(), 0);
+        QVERIFY(model.lastError().isEmpty());
+        Q_EMIT newClient.mediaHistoryPage(
+            newClient.lastOp, room,
+            { keyedEntry(QStringLiteral("$new"), QStringLiteral("image")) },
+            1, 1, 0, true, false);
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.entryAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$new"));
     }
 
     void aPageThatNeverAnswersStopsTheSpinnerAndRetryDropsIt()
