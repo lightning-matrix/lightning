@@ -76,11 +76,16 @@ Popup {
                               && app.mediaVisibility.isHidden(mediaVisibilityKey)
     }
     function extractText() {
-        if (!ocrActionAvailable)
+        if (!ocrActionAvailable || !currentImageReady)
+            return
+        var eventId = currentEventId
+        var roomId = app.currentRoomId
+        var source = currentImageSource
+        if (eventId.length === 0 || roomId.length === 0
+                || source !== loadedImageSource)
             return
         ocrCopyFeedback = ""
-        ai.runForEvent("ocr", app.currentRoomId, currentEventId,
-                       ({ revealed: true }))
+        ai.runForEvent("ocr", roomId, eventId, ({ revealed: true }))
     }
     function copyOcrText() {
         if (!currentOcrDone || !ocrActionAvailable)
@@ -128,6 +133,21 @@ Popup {
         ? entries[currentIndex] : null
     readonly property string currentEventId:
         current !== null ? (current.eventId || "") : ""
+    // The URL or bridge path the viewer is displaying; metadata alone is not
+    // proof that this source reached the screen.
+    readonly property string currentImageSource:
+        current === null ? ""
+        : (animatedSource.length > 0 && animateGifs ? animatedSource
+           : usesBridge ? bridgeSource
+           : String(current.httpUrl || ""))
+    property string loadedImageSource: ""
+    function markImageLoaded(source) {
+        if (source.length > 0 && source === currentImageSource)
+            loadedImageSource = source
+    }
+    function markImageUnloaded() {
+        loadedImageSource = ""
+    }
     readonly property string mediaVisibilityKey:
         current === null ? ""
         : ((current.mediaKey || "").length > 0
@@ -182,6 +202,12 @@ Popup {
         typeof app !== "undefined" && app && app.settings
         && app.settings.collapseEmbeds === true
     readonly property bool currentSpoilerCovered: coveredSpoiler(current)
+    // A source is actionable only after the viewer rendered THIS entry, not
+    // merely because the entry carries media metadata.
+    readonly property bool currentImageReady:
+        opened && loadedImageSource.length > 0
+        && loadedImageSource === currentImageSource
+        && !bridgeFailed && !tooLarge
     // Read aiRevision so a capability/model or result change re-evaluates it.
     readonly property bool ocrActionAvailable:
         ai !== null && aiRevision >= 0
@@ -189,6 +215,7 @@ Popup {
         && !currentSpoilerCovered
         && !currentMediaHidden
         && !collapseEmbedsSetting
+        && currentImageReady
         && app.currentRoomId.length > 0
         && ai.canRun("ocr", app.currentRoomId, currentEventId)
     readonly property var currentOcrState: {
@@ -691,8 +718,15 @@ Popup {
                                                         ? viewer.current.httpUrl : ""))
                                 : ""
                         onStatusChanged: {
-                            if (status === Image.Ready && viewer.baseWidth === 0)
-                                viewer.fitImage(implicitWidth, implicitHeight)
+                            if (status === Image.Ready) {
+                                if (viewer.baseWidth === 0)
+                                    viewer.fitImage(implicitWidth, implicitHeight)
+                                viewer.markImageLoaded(
+                                    staticImage.source.toString())
+                            } else if (viewer.currentImageSource
+                                       === staticImage.source.toString()) {
+                                viewer.markImageUnloaded()
+                            }
                         }
                     }
                     AnimatedImage {
@@ -712,8 +746,15 @@ Popup {
                         // Keeps the bridge from evicting the file mid-play.
                         AnimationFileHold {}
                         onStatusChanged: {
-                            if (status === Image.Ready && viewer.baseWidth === 0)
-                                viewer.fitImage(implicitWidth, implicitHeight)
+                            if (status === Image.Ready) {
+                                if (viewer.baseWidth === 0)
+                                    viewer.fitImage(implicitWidth, implicitHeight)
+                                viewer.markImageLoaded(
+                                    animatedImage.source.toString())
+                            } else if (viewer.currentImageSource
+                                       === animatedImage.source.toString()) {
+                                viewer.markImageUnloaded()
+                            }
                         }
                     }
                 }

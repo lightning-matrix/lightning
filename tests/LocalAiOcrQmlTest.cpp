@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -20,6 +21,7 @@
 #include <QSignalSpy>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QUrl>
 
 #include <functional>
 #include <memory>
@@ -204,6 +206,8 @@ class LocalAiOcrQmlTest : public QObject
 private:
     QTemporaryDir m_configHome;
     QTemporaryDir m_dataHome;
+    QTemporaryDir m_imageDir;
+    QString m_imageOne;
     std::unique_ptr<AppController> m_controller;
     std::unique_ptr<QQmlEngine> m_engine;
     QQuickWindow *m_window = nullptr;
@@ -339,7 +343,8 @@ private:
         return call("noticeText").toString();
     }
 
-    static QVariantMap imageEntry(const QString &eventId, bool spoiler = false)
+    static QVariantMap imageEntry(const QString &eventId, bool spoiler = false,
+                                  const QString &imagePath = QString())
     {
         return QVariantMap{
             { QStringLiteral("row"), 0 },
@@ -350,7 +355,8 @@ private:
             { QStringLiteral("senderId"), QStringLiteral("@bob:mock.local") },
             { QStringLiteral("timestamp"), QDateTime::currentDateTimeUtc() },
             { QStringLiteral("mime"), QStringLiteral("image/png") },
-            { QStringLiteral("httpUrl"), QUrl{} },
+            { QStringLiteral("httpUrl"),
+              imagePath.isEmpty() ? QUrl{} : QUrl::fromLocalFile(imagePath) },
             { QStringLiteral("isImage"), true },
             { QStringLiteral("isVideo"), false },
             { QStringLiteral("isVisual"), true },
@@ -379,6 +385,11 @@ private Q_SLOTS:
     {
         QVERIFY(m_configHome.isValid());
         QVERIFY(m_dataHome.isValid());
+        QVERIFY(m_imageDir.isValid());
+        QImage first(8, 6, QImage::Format_ARGB32_Premultiplied);
+        first.fill(Qt::white);
+        m_imageOne = m_imageDir.path() + QStringLiteral("/one.png");
+        QVERIFY(first.save(m_imageOne, "PNG"));
         qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
         qputenv("XDG_DATA_HOME", m_dataHome.path().toUtf8());
         qputenv("LIGHTNING_AI_ALLOW_MOCK", "1");
@@ -406,21 +417,37 @@ private Q_SLOTS:
     void extractTextIsOfferedOnlyForAViewerEvent()
     {
         loadScene();
-        QVERIFY(openImage(imageEntry(QStringLiteral("$visible"))));
+        QVERIFY(openImage(imageEntry(QStringLiteral("$visible"), false,
+                                     m_imageOne)));
         QVERIFY(call("isOpen").toBool());
         openMenu();
-        QVERIFY(menuItemVisible(QStringLiteral("viewerExtractText")));
+        QTRY_VERIFY(menuItemVisible(QStringLiteral("viewerExtractText")));
 
         // Gallery tiles and profile pictures have no event to attach a result to.
-        QVERIFY(openImage(imageEntry(QString())));
+        QVERIFY(openImage(imageEntry(QString(), false, m_imageOne)));
         openMenu();
         QVERIFY(!menuItemVisible(QStringLiteral("viewerExtractText")));
+    }
+
+    void aSourceWithoutARenderedImageNeverReachesThePreparer()
+    {
+        loadScene();
+        QVERIFY(openImage(imageEntry(QStringLiteral("$placeholder"))));
+        QVERIFY(call("isOpen").toBool());
+        openMenu();
+        QVERIFY(!menuItemVisible(QStringLiteral("viewerExtractText")));
+        QMetaObject::invokeMethod(m_root, "extractText");
+        QTest::qWait(50);
+        QCOMPARE(m_preparer->prepareCount, 0);
     }
 
     void extractTextUsesTheShownSourceAndReveal()
     {
         loadScene();
-        QVERIFY(openImage(imageEntry(QStringLiteral("$shown"))));
+        QVERIFY(openImage(imageEntry(QStringLiteral("$shown"), false,
+                                     m_imageOne)));
+        openMenu();
+        QTRY_VERIFY(menuItemVisible(QStringLiteral("viewerExtractText")));
         QMetaObject::invokeMethod(m_root, "extractText");
         QTRY_COMPARE(m_preparer->prepareCount, 1);
         QCOMPARE(m_preparer->lastRoom, kRoomId);
@@ -432,7 +459,8 @@ private Q_SLOTS:
     void aCoveredSpoilerHasNoActionUntilRevealed()
     {
         loadScene();
-        const QVariantMap covered = imageEntry(QStringLiteral("$spoiler"), true);
+        const QVariantMap covered =
+            imageEntry(QStringLiteral("$spoiler"), true, m_imageOne);
         QVERIFY(openImage(covered));
         QVERIFY(!call("isOpen").toBool());
 
@@ -441,15 +469,16 @@ private Q_SLOTS:
         QVERIFY(openImage(covered));
         QVERIFY(call("isOpen").toBool());
         openMenu();
-        QVERIFY(menuItemVisible(QStringLiteral("viewerExtractText")));
+        QTRY_VERIFY(menuItemVisible(QStringLiteral("viewerExtractText")));
     }
 
     void hiddenMediaAndCollapsedEmbedsRefuseTheAction()
     {
         loadScene();
-        QVERIFY(openImage(imageEntry(QStringLiteral("$hidden"))));
+        QVERIFY(openImage(imageEntry(QStringLiteral("$hidden"), false,
+                                     m_imageOne)));
         openMenu();
-        QVERIFY(menuItemVisible(QStringLiteral("viewerExtractText")));
+        QTRY_VERIFY(menuItemVisible(QStringLiteral("viewerExtractText")));
 
         m_controller->mediaVisibility()->setHidden(QStringLiteral("$hidden"), true);
         QTRY_VERIFY(!menuItemVisible(QStringLiteral("viewerExtractText")));
@@ -466,15 +495,22 @@ private Q_SLOTS:
     {
         loadScene();
         m_preparer->hold = true;
-        const QVariantList entries{ imageEntry(QStringLiteral("$first")),
-                                    imageEntry(QStringLiteral("$second")) };
+        const QVariantList entries{
+            imageEntry(QStringLiteral("$first"), false, m_imageOne),
+            imageEntry(QStringLiteral("$second")) };
         QVERIFY(openImages(entries, 0));
+        openMenu();
+        QTRY_VERIFY(menuItemVisible(QStringLiteral("viewerExtractText")));
         QMetaObject::invokeMethod(m_root, "extractText");
         QTRY_COMPARE(m_preparer->prepareCount, 1);
 
         QMetaObject::invokeMethod(m_root, "showAt",
                                   Q_ARG(QVariant, QVariant(1)));
         QCOMPARE(call("currentEvent").toString(), QStringLiteral("$second"));
+        QTRY_VERIFY(!menuItemVisible(QStringLiteral("viewerExtractText")));
+        QMetaObject::invokeMethod(m_root, "extractText");
+        QTest::qWait(50);
+        QCOMPARE(m_preparer->prepareCount, 1);
 
         m_preparer->finish();
         QTRY_COMPARE(ai()->result(QStringLiteral("$first"), QStringLiteral("ocr"))

@@ -4146,10 +4146,11 @@ live, and the server answers presence. Research and design: vault note
 
 ### Extracting text from an image (Local AI OCR, 2026-12-01)
 
-- The image viewer offers Extract text only for the image it is showing,
-  addressed by its event id and the current room. A covered spoiler, hidden
-  media or collapsed embed refuses the action; the request passes
-  `revealed: true` only because the viewer itself shows the revealed image.
+- The image viewer offers Extract text only after it has rendered the image
+  it is showing, addressed by that entry's source identity, event id and the
+  current room. A covered spoiler, hidden media, collapsed embed or a source
+  that has not loaded refuses the action; the request passes `revealed: true`
+  only because the viewer itself shows the revealed image.
 - The result is the generic Local AI block under that event. The viewer shows
   where it went and can copy the text; it keeps no second OCR cache, and the
   source image and its message are unchanged.
