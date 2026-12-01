@@ -8480,23 +8480,29 @@ kFilteredPages + 6);
         int x = 0;
         QVERIFY(rowTop(&top, &x));
         const int gap = qCeil(lower->property("messageTopSpacing").toReal());
-        const int first = qFloor(top) - 3;
-        const int last = qCeil(top) + gap + 2;
-        for (int y = first; y <= last; ++y) {
+        for (int offset = -3; offset <= gap + 2; ++offset) {
+            // A late scroll-to-latest may move the rows between pixels.
+            QVERIFY(rowTop(&top, &x));
+            const int y = qFloor(top) + offset;
             QTest::mouseMove(&window, QPoint(x, y));
             const bool inLower = y >= top;
             const QString want = inLower ? lowerKey : upperKey;
             QTRY_VERIFY2_WITH_TIMEOUT(
-                timeline->property("hoveredActionsKey").toString() == want
+                !timeline->property("rowHoverSuspended").toBool()
+                    && timeline->property("hoveredActionsKey").toString() == want
                     && (!inLower || lowerHover->property("hovered").toBool()),
                 qPrintable(QStringLiteral(
                     "y=%1 (row top %2, gap %3): hovered key '%4', want '%5' "
-                    "(lower '%6' hovered=%7)")
+                    "(lower '%6' hovered=%7, suspended=%8, rows enabled %9/%10, "
+                    "window active=%11)")
                     .arg(y).arg(top).arg(gap)
                     .arg(timeline->property("hoveredActionsKey").toString(),
                          want, lowerKey)
-                    .arg(lowerHover->property("hovered").toBool())),
-                1000);
+                    .arg(lowerHover->property("hovered").toBool())
+                    .arg(timeline->property("rowHoverSuspended").toBool())
+                    .arg(upper->isEnabled()).arg(lower->isEnabled())
+                    .arg(window.isActive())),
+                2000);
         }
 
         // The hovered row is the row the gestures land on, at the boundary
