@@ -276,7 +276,7 @@ private slots:
         budget.pollIntervalMs = 2;
         budget.exchangeDeadlineMs = 12000;
         MacWorkerGuard guard(fixturePath(), budget,
-                             QStringList{QStringLiteral("memory")});
+                             QStringList{QStringLiteral("--document-worker-fixture=memory")});
         QCOMPARE(guard.prepare().state, GuardState::Ready);
         QVERIFY(startSucceeded(guard.start(1)));
         const qint64 pid = guard.processId();
@@ -305,7 +305,7 @@ private slots:
         budget.pollIntervalMs = 5;
         budget.exchangeDeadlineMs = 12000;
         MacWorkerGuard guard(fixturePath(), budget,
-                             QStringList{QStringLiteral("cpu")});
+                             QStringList{QStringLiteral("--document-worker-fixture=cpu")});
         QCOMPARE(guard.prepare().state, GuardState::Ready);
         QVERIFY(startSucceeded(guard.start(1)));
         const qint64 pid = guard.processId();
@@ -331,7 +331,7 @@ private slots:
         MacWorkerBudget budget;
         budget.exchangeDeadlineMs = 500;
         MacWorkerGuard guard(fixturePath(), budget,
-                             QStringList{QStringLiteral("hang")});
+                             QStringList{QStringLiteral("--document-worker-fixture=hang")});
         QCOMPARE(guard.prepare().state, GuardState::Ready);
         QVERIFY(startSucceeded(guard.start(1)));
         const qint64 pid = guard.processId();
@@ -357,7 +357,7 @@ private slots:
         MacWorkerBudget budget;
         budget.exchangeDeadlineMs = 3000;
         MacWorkerGuard guard(fixturePath(), budget,
-                             QStringList{QStringLiteral("exit-start")});
+                             QStringList{QStringLiteral("--document-worker-fixture=exit-start")});
         QCOMPARE(guard.prepare().state, GuardState::Ready);
         const qint64 pid = guard.processId();
         DocumentProbe document;
