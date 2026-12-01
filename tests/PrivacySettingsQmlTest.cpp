@@ -411,7 +411,10 @@ private slots:
 
         const QString trustBefore = m_controller->sessionTrustState();
         const QString deviceBefore = m_controller->sessionDeviceId();
-        QMetaObject::invokeMethod(check, "toggle");
+        QTest::mouseClick(
+            m_window, Qt::LeftButton, Qt::NoModifier,
+            check->mapToScene(QPointF(check->width() / 2,
+                                      check->height() / 2)).toPoint());
         QTRY_VERIFY_WITH_TIMEOUT(
             m_controller->settings()->strictDeviceTrust(), 3000);
         QTRY_COMPARE_WITH_TIMEOUT(configured->property("text").toString(),
@@ -466,7 +469,10 @@ private slots:
         auto *check = item("strictDeviceTrustCheck");
         QVERIFY(check);
         if (!m_controller->settings()->strictDeviceTrust()) {
-            QMetaObject::invokeMethod(check, "toggle");
+            QTest::mouseClick(
+                m_window, Qt::LeftButton, Qt::NoModifier,
+                check->mapToScene(QPointF(check->width() / 2,
+                                          check->height() / 2)).toPoint());
             QTRY_VERIFY_WITH_TIMEOUT(
                 m_controller->settings()->strictDeviceTrust(), 3000);
         }
