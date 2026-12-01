@@ -55,6 +55,7 @@
 #include "app/NotificationNotices.h"
 #include "text/SpellChecker.h"
 
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QTimer>
 
@@ -678,6 +679,7 @@ public:
     void setLiveAccountsQuitBudgetMsForTest(int ms)
     { m_liveAccountsQuitBudgetMs = ms; }
     void setParkedOpenTimeoutMsForTest(int ms) { m_parkedOpenTimeoutMs = ms; }
+    void setMatrixLinkResolveBudgetMsForTest(int ms) { m_matrixLinkResolveBudgetMs = ms; }
     bool hasParkedOpenForTest() const { return m_parkedOpen.has_value(); }
     void setParkedOpenForTest(const QString &userId, const QString &roomId,
                               const QString &eventId,
@@ -795,6 +797,12 @@ public Q_SLOTS:
     { return m_pendingMatrixLink.has_value() && m_pendingMatrixLink->choosing; }
     Q_INVOKABLE bool chooseMatrixLinkAccount(const QString &accountUserId);
     Q_INVOKABLE void cancelMatrixLinkChoice();
+    Q_INVOKABLE bool matrixLinkCurrent(const QString &request) const;
+    Q_INVOKABLE bool resolveMatrixLink(const QString &request);
+    Q_INVOKABLE bool completeMatrixLink(const QString &request);
+    Q_INVOKABLE bool joinMatrixLink(const QString &request);
+    Q_INVOKABLE bool knockMatrixLink(const QString &request, const QString &reason);
+    Q_INVOKABLE void cancelMatrixLink(const QString &request);
 
     void openSpaceHome(const QString &spaceId);
     Q_INVOKABLE void openLobby();
@@ -1050,7 +1058,8 @@ Q_SIGNALS:
     void errorReported(const QString &message);
     void noticeReported(const QString &message);
     void callStartRefused(const QString &message);
-    void matrixLinkRequested(const QString &link);
+    void matrixLinkRequested(const QString &link, const QString &request);
+    void matrixLinkNavigationEnded(const QString &request);
     // No account information in the URI and more than one eligible account:
     // the existing account switcher must choose one before anything resolves.
     void matrixLinkAccountChoiceRequested(const QString &link,
@@ -1178,7 +1187,12 @@ private:
     void routeMatrixLink(const QString &link, bool external);
     void dispatchMatrixLink();
     void clearPendingMatrixLink();
-    void armMatrixLinkNavigation(const QString &accountUserId);
+    void beginMatrixLinkNavigation(const QString &link, const QString &accountUserId,
+                                   quint64 serial);
+    void retireMatrixLinkNavigation();
+    struct MatrixLinkTarget;
+    std::optional<MatrixLinkTarget> resolvedMatrixLinkTarget(const QString &request) const;
+    void navigateMatrixLink(const QString &request, const QString &roomId, bool isSpace);
     QStringList matrixLinkAccounts() const;
     struct ParkedOpen;
     void dispatchAccountAction(const ParkedOpen &action);
@@ -1372,9 +1386,25 @@ private:
     std::optional<PendingMatrixLink> m_pendingMatrixLink;
     quint64 m_matrixLinkSerial = 0;
     quint64 m_matrixLinkSwitchAttempt = 0;
-    QString m_matrixLinkRoomAccount;
-    std::unique_ptr<QTimer> m_matrixLinkRoomTimer;
-    static constexpr int kMatrixLinkResolveBudgetMs = 30000;
+    struct MatrixLinkTarget {
+        QString target;
+        QString roomId;
+        QString eventId;
+        QStringList via;
+        QString membership;
+        bool isSpace = false;
+    };
+    struct MatrixLinkNavigation {
+        QString request;
+        QString userId;
+        QString link;
+        quint64 generation = 0;
+        QDeadlineTimer deadline;
+        std::optional<MatrixLinkTarget> target;
+        bool navigating = false;
+    };
+    std::optional<MatrixLinkNavigation> m_matrixLinkNavigation;
+    int m_matrixLinkResolveBudgetMs = 30000;
     QSet<QString> m_liveRemovals;
     QStringList m_liveAccountsSteps;
     std::unique_ptr<MatrixClient> m_client;

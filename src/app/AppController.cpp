@@ -2637,6 +2637,8 @@ true, ringSeconds, acceptOffered,
         Q_EMIT noticeReported(name.isEmpty() ? tr("Joined the space")
                                              : tr("Joined %1").arg(name));
     });
+    connect(m_discovery.get(), &RoomDiscoveryController::matrixLinkJoined,
+            this, &AppController::navigateMatrixLink);
     m_roomUpgrade->setDiscovery(m_discovery.get());
     m_roomUpgrade->setSpaces(m_spaces.get());
     connect(m_roomUpgrade.get(), &RoomUpgradeController::navigateRequested,
@@ -2700,8 +2702,14 @@ true, ringSeconds, acceptOffered,
     connect(m_auth.get(), &AuthManager::lastErrorChanged, this,
             &AppController::signInErrorExplainedByCardChanged);
     connect(m_auth.get(), &AuthManager::isLoggingInChanged, this, [this] {
-        if (m_auth->isLoggingIn())
+        if (m_auth->isLoggingIn()) {
+            retireMatrixLinkNavigation();
             m_backgroundRestore = false;
+        }
+    });
+    connect(m_auth.get(), &AuthManager::logoutPendingChanged, this, [this] {
+        if (m_auth->logoutPending())
+            retireMatrixLinkNavigation();
     });
     connect(m_auth.get(), &AuthManager::loginFailed, this,
             [this](const QString &reason) {
@@ -3739,11 +3747,16 @@ void AppController::routeMatrixLink(const QString &link, bool external)
 {
     if (link.trimmed().isEmpty())
         return;
+    const quint64 serial = ++m_matrixLinkSerial;
+    retireMatrixLinkNavigation();
+    if (serial != m_matrixLinkSerial)
+        return;
     // A person's link is presentation, not a room: any signed-in account can
     // show the profile, and it neither joins nor sends.
     if (!MessageHtml::userIdFromLink(link).isEmpty()) {
         clearPendingMatrixLink();
-        Q_EMIT matrixLinkRequested(link);
+        if (serial == m_matrixLinkSerial)
+            Q_EMIT matrixLinkRequested(link, QString{});
         return;
     }
     // Clicked inside an account's own UI: that session is the choice, even
@@ -3752,9 +3765,7 @@ void AppController::routeMatrixLink(const QString &link, bool external)
         const QString captured = m_client && m_client->isLoggedIn()
             ? m_client->currentUserId() : QString{};
         clearPendingMatrixLink();
-        if (!captured.isEmpty())
-            armMatrixLinkNavigation(captured);
-        Q_EMIT matrixLinkRequested(link);
+        beginMatrixLinkNavigation(link, captured, serial);
         return;
     }
     const QStringList eligible = matrixLinkAccounts();
@@ -3765,18 +3776,13 @@ void AppController::routeMatrixLink(const QString &link, bool external)
             tr("No signed-in account can open this link."));
         return;
     }
-    const QString active = m_settings->activeAccountUserId();
     QString target;
-    if (!external && eligible.contains(active) && m_client
-        && m_client->isLoggedIn() && m_client->currentUserId() == active) {
-        // Clicked inside an account's own UI: that account is the choice.
-        target = active;
-    } else if (eligible.size() == 1) {
+    if (eligible.size() == 1) {
         target = eligible.first();
     } else {
         m_matrixLinkSwitchAttempt = 0;
         m_pendingMatrixLink = PendingMatrixLink{
-            link, QString{}, eligible, ++m_matrixLinkSerial, true };
+            link, QString{}, eligible, serial, true };
         Q_EMIT matrixLinkAccountChoiceChanged();
         Q_EMIT matrixLinkAccountChoiceRequested(link, eligible);
         qCInfo(lcApp) << "matrix link needs an account choice accounts="
@@ -3785,7 +3791,7 @@ void AppController::routeMatrixLink(const QString &link, bool external)
     }
     m_matrixLinkSwitchAttempt = 0;
     m_pendingMatrixLink = PendingMatrixLink{
-        link, target, eligible, ++m_matrixLinkSerial, false };
+        link, target, eligible, serial, false };
     Q_EMIT matrixLinkAccountChoiceChanged();
     dispatchMatrixLink();
 }
@@ -3831,23 +3837,181 @@ void AppController::dispatchMatrixLink()
     }
     m_pendingMatrixLink.reset();
     Q_EMIT matrixLinkAccountChoiceChanged();
-    armMatrixLinkNavigation(pending.userId);
     qCInfo(lcApp) << "matrix link dispatched acct="
                   << matrix::app_data::safeUserSlug(pending.userId);
-    Q_EMIT matrixLinkRequested(pending.link);
+    beginMatrixLinkNavigation(pending.link, pending.userId, pending.request);
 }
 
-void AppController::armMatrixLinkNavigation(const QString &accountUserId)
+void AppController::beginMatrixLinkNavigation(const QString &link,
+                                              const QString &accountUserId,
+                                              quint64 serial)
 {
-    m_matrixLinkRoomAccount = accountUserId;
-    if (!m_matrixLinkRoomTimer) {
-        m_matrixLinkRoomTimer = std::make_unique<QTimer>();
-        m_matrixLinkRoomTimer->setSingleShot(true);
-        connect(m_matrixLinkRoomTimer.get(), &QTimer::timeout, this, [this] {
-            m_matrixLinkRoomAccount.clear();
-        });
+    if (serial != m_matrixLinkSerial || m_pendingMatrixLink)
+        return;
+    const QString request = QString::number(serial);
+    m_matrixLinkNavigation = MatrixLinkNavigation{
+        request, accountUserId, link, m_auth->sessionGeneration(),
+        QDeadlineTimer(m_matrixLinkResolveBudgetMs, Qt::PreciseTimer),
+        std::nullopt, false };
+    if (!matrixLinkCurrent(request)) {
+        retireMatrixLinkNavigation();
+        Q_EMIT errorReported(tr("That account can't open this link. Nothing was opened."));
+        return;
     }
-    m_matrixLinkRoomTimer->start(kMatrixLinkResolveBudgetMs);
+    QTimer::singleShot(m_matrixLinkResolveBudgetMs, Qt::PreciseTimer, this,
+                       [this, request] {
+        if (!m_matrixLinkNavigation || m_matrixLinkNavigation->request != request)
+            return;
+        cancelMatrixLink(request);
+        Q_EMIT errorReported(tr("Opening this link timed out."));
+    });
+    Q_EMIT matrixLinkRequested(link, request);
+}
+
+bool AppController::matrixLinkCurrent(const QString &request) const
+{
+    if (request.isEmpty() || !m_matrixLinkNavigation
+        || m_matrixLinkNavigation->request != request)
+        return false;
+    const auto &navigation = *m_matrixLinkNavigation;
+    if (m_accountActivity) {
+        if (m_accountActivity->isRemoved(navigation.userId))
+            return false;
+    }
+    return !navigation.deadline.hasExpired() && !m_shuttingDown
+        && !m_accountSwitching && m_liveSwitchTarget.isEmpty()
+        && m_auth && !m_auth->logoutPending() && !m_auth->isLoggingIn()
+        && m_auth->sessionGeneration() == navigation.generation
+        && m_client && m_client->isLoggedIn() && !navigation.userId.isEmpty()
+        && m_client->currentUserId() == navigation.userId
+        && !m_liveRemovals.contains(navigation.userId);
+}
+
+void AppController::cancelMatrixLink(const QString &request)
+{
+    if (m_matrixLinkNavigation && m_matrixLinkNavigation->request == request)
+        retireMatrixLinkNavigation();
+}
+
+void AppController::retireMatrixLinkNavigation()
+{
+    if (!m_matrixLinkNavigation)
+        return;
+    const QString request = m_matrixLinkNavigation->request;
+    m_matrixLinkNavigation.reset();
+    m_discovery->cancelLinkResolution(request);
+    Q_EMIT matrixLinkNavigationEnded(request);
+}
+
+bool AppController::resolveMatrixLink(const QString &request)
+{
+    if (!matrixLinkCurrent(request) || m_matrixLinkNavigation->navigating
+        || (m_matrixLinkNavigation->target && m_discovery->busy()))
+        return false;
+    m_matrixLinkNavigation->target.reset();
+    const QString link = m_matrixLinkNavigation->link;
+    return m_discovery->resolveForLink(link, request);
+}
+
+std::optional<AppController::MatrixLinkTarget>
+AppController::resolvedMatrixLinkTarget(const QString &request) const
+{
+    if (!matrixLinkCurrent(request) || m_matrixLinkNavigation->navigating
+        || m_discovery->resolvedLinkRequest() != request
+        || m_discovery->resolveState() != QLatin1String("resolved"))
+        return std::nullopt;
+    const QVariantMap result = m_discovery->resolved();
+    MatrixLinkTarget target;
+    target.target = result.value(QStringLiteral("target")).toString();
+    target.roomId = result.value(QStringLiteral("roomId")).toString();
+    if (target.roomId.isEmpty() && target.target.startsWith(QLatin1Char('!')))
+        target.roomId = target.target;
+    if (target.target.isEmpty() || (!target.roomId.isEmpty()
+                                    && !target.roomId.startsWith(QLatin1Char('!'))))
+        return std::nullopt;
+    target.eventId = result.value(QStringLiteral("eventId")).toString();
+    target.via = result.value(QStringLiteral("via")).toStringList();
+    if (result.value(QStringLiteral("previewOk")).toBool()) {
+        target.membership = result.value(QStringLiteral("membership")).toString();
+        target.isSpace = result.value(QStringLiteral("isSpace")).toBool();
+    }
+    return target;
+}
+
+bool AppController::completeMatrixLink(const QString &request)
+{
+    const auto target = resolvedMatrixLinkTarget(request);
+    if (!target || target->membership != QLatin1String("joined")
+        || target->roomId.isEmpty())
+        return false;
+    m_matrixLinkNavigation->target = target;
+    navigateMatrixLink(request, target->roomId, target->isSpace);
+    return true;
+}
+
+bool AppController::joinMatrixLink(const QString &request)
+{
+    const auto target = resolvedMatrixLinkTarget(request);
+    if (!target || m_discovery->busy() || target->membership == QLatin1String("joined")
+        || target->membership == QLatin1String("knocked")
+        || target->membership == QLatin1String("banned")
+        || m_discovery->resolved().value(QStringLiteral("previewCategory")).toString()
+            == QLatin1String("not_found"))
+        return false;
+    m_matrixLinkNavigation->target = target;
+    // Prefer the resolved room ID: an alias can change between preview and join.
+    return m_discovery->joinForLink(request,
+        target->roomId.isEmpty() ? target->target : target->roomId,
+        target->via, target->isSpace);
+}
+
+bool AppController::knockMatrixLink(const QString &request, const QString &reason)
+{
+    const auto target = resolvedMatrixLinkTarget(request);
+    if (!target || target->membership == QLatin1String("joined")
+        || target->membership == QLatin1String("invited")
+        || target->membership == QLatin1String("knocked")
+        || target->membership == QLatin1String("banned"))
+        return false;
+    return m_discovery->knockForLink(request,
+        target->roomId.isEmpty() ? target->target : target->roomId,
+        target->via, reason);
+}
+
+void AppController::navigateMatrixLink(const QString &request,
+                                       const QString &roomId, bool isSpace)
+{
+    if (!matrixLinkCurrent(request) || m_matrixLinkNavigation->navigating
+        || !m_matrixLinkNavigation->target)
+        return;
+    const MatrixLinkTarget target = *m_matrixLinkNavigation->target;
+    if (!roomId.startsWith(QLatin1Char('!'))
+        || (!target.roomId.isEmpty() && target.roomId != roomId)) {
+        cancelMatrixLink(request);
+        return;
+    }
+    m_matrixLinkNavigation->navigating = true;
+    if (isSpace || m_client->roomInfo(roomId).isSpace) {
+        if (m_spaces)
+            m_spaces->selectJoinedSpace(roomId);
+        setCurrentRoomId(QString{});
+        cancelMatrixLink(request);
+        return;
+    }
+    const quint64 roomSerial = m_currentRoomOpenSerial + (m_currentRoomId != roomId);
+    openRoom(roomId);
+    if (target.eventId.isEmpty()) {
+        cancelMatrixLink(request);
+        return;
+    }
+    // Keep the deferred event landing on the same request and room incarnation.
+    QMetaObject::invokeMethod(this, [this, request, roomId, roomSerial,
+                                     eventId = target.eventId] {
+        if (matrixLinkCurrent(request) && m_currentRoomId == roomId
+            && m_currentRoomOpenSerial == roomSerial)
+            m_pagination->jumpToEvent(eventId);
+        cancelMatrixLink(request);
+    }, Qt::QueuedConnection);
 }
 
 bool AppController::chooseMatrixLinkAccount(const QString &accountUserId)
@@ -4938,6 +5102,7 @@ void AppController::showLogin()
         qCInfo(lcApp) << "add account refused: a sign-out is in progress";
         return;
     }
+    retireMatrixLinkNavigation();
     if (m_client->isLoggedIn())
         m_addAccountReturnTo = m_settings->activeAccountUserId();
     clearQueuedAccountSwitch("add-account");
@@ -5549,21 +5714,6 @@ void AppController::routeNotificationOpen(const QString &roomId,
 
 void AppController::openRoom(const QString &roomId)
 {
-    // A Matrix URI resolved asynchronously: if the account changed while the
-    // resolver ran, the result belongs to the account that started it.
-    if (!m_matrixLinkRoomAccount.isEmpty()) {
-        const QString captured = std::exchange(m_matrixLinkRoomAccount, {});
-        if (m_matrixLinkRoomTimer)
-            m_matrixLinkRoomTimer->stop();
-        if (m_client && m_client->isLoggedIn()
-            && m_client->currentUserId() != captured) {
-            qCInfo(lcApp) << "matrix link result dropped: account changed";
-            Q_EMIT errorReported(
-                tr("The account changed while this link was opening. "
-                   "Nothing was opened."));
-            return;
-        }
-    }
     // Do not reopen the room that is already open: that restarts the SDK
     // subscription and forces a full timeline reset. Explicit refresh goes
     // through reloadCurrentRoomTimeline().
@@ -7111,6 +7261,7 @@ void AppController::armRestoreRoom(const QString &roomId)
 
 void AppController::onLoginSucceeded()
 {
+    retireMatrixLinkNavigation();
     lightning::switchtrace::markLoginSucceeded();
     const lightning::switchtrace::StepScope traceS10(
         lightning::switchtrace::Step::S10);
@@ -7350,6 +7501,7 @@ void AppController::refreshTrayUnread()
 
 void AppController::onLoggedOut()
 {
+    retireMatrixLinkNavigation();
     m_currentRoomId.clear();
     m_externalMatrixLink.clear();
     ++m_currentRoomOpenSerial;
@@ -7866,6 +8018,7 @@ void AppController::switchToAccount(const QString &userId)
         Q_EMIT errorReported(tr("That account is not signed in on this device."));
         return;
     }
+    retireMatrixLinkNavigation();
     if (m_sessionPool && beginLiveAccountSwitch(target))
         return;
     const bool adopting = std::exchange(m_adoptTarget, QString{}) == target
@@ -8347,6 +8500,8 @@ void AppController::removeAccount(const QString &userId)
     }
     if (!m_settings->hasSavedAccount(target))
         return;
+    if (m_matrixLinkNavigation && m_matrixLinkNavigation->userId == target)
+        retireMatrixLinkNavigation();
     if (m_pagination)
         m_pagination->forgetAccount(target);
     if (m_stickers)
