@@ -5734,6 +5734,8 @@ if(BUILD_TESTING)
             src/calls/GstBootstrap.cpp
             src/calls/SfuMediaEngine.h
             src/calls/SfuMediaEngine.cpp
+            src/calls/captions/CaptionAudioMixer.h
+            src/calls/captions/CaptionAudioMixer.cpp
             src/calls/noise/EchoReference.cpp
             src/calls/WebrtcRetirer.h
             src/calls/WebrtcRetirer.cpp

@@ -1295,6 +1295,113 @@ private Q_SLOTS:
         QCOMPARE(c.newest(), key);
     }
 
+    void aRemovedAudioPublicationRetiresItsCaptionGeneration()
+    {
+        KeyLaneCall c({QStringLiteral("ADEV")});
+        const QString identity = KeyLaneCall::identityFor(QStringLiteral("ADEV"));
+        QVariantMap audio = sfuTrack(QStringLiteral("microphone"),
+                                     QStringLiteral("TR_caption_audio"), false);
+        audio.insert(QStringLiteral("kind"), QStringLiteral("audio"));
+        QVariantMap video = sfuTrack(QStringLiteral("camera"),
+                                     QStringLiteral("TR_caption_video"), false);
+        video.insert(QStringLiteral("kind"), QStringLiteral("video"));
+        c.deliver({sfuParticipant(identity, QStringLiteral("publisher-sid"),
+                                  {audio, video})});
+        QVERIFY(c.call.remoteTrackMuteTrackedForTest(
+            QStringLiteral("TR_caption_audio")));
+        QVERIFY(c.call.retiredCaptionTracksForTest().isEmpty());
+
+        // The publication disappears while the media pad may still exist.
+        c.deliver({sfuParticipant(identity, QStringLiteral("publisher-sid"),
+                                  {video})});
+        QCOMPARE(c.call.retiredCaptionTracksForTest(),
+                 QStringList{QStringLiteral("TR_caption_audio")});
+        QVERIFY(!c.call.remoteTrackMuteTrackedForTest(
+            QStringLiteral("TR_caption_audio")));
+
+        // Reappearing unmuted is a fresh publication, not another retirement.
+        c.deliver({sfuParticipant(identity, QStringLiteral("publisher-sid"),
+                                  {audio, video})});
+        QCOMPARE(c.call.retiredCaptionTracksForTest(),
+                 QStringList{QStringLiteral("TR_caption_audio")});
+
+        // A disconnection retires everything the participant still published.
+        QVariantMap extra = sfuTrack(QStringLiteral("microphone"),
+                                     QStringLiteral("TR_caption_extra"), false);
+        extra.insert(QStringLiteral("kind"), QStringLiteral("audio"));
+        c.deliver({sfuParticipant(identity, QStringLiteral("publisher-sid"),
+                                  {audio, extra, video})});
+        QVariantMap gone = sfuParticipant(identity, QString(), {});
+        gone.insert(QStringLiteral("state"), QStringLiteral("disconnected"));
+        c.deliver({gone});
+        QVERIFY(c.call.retiredCaptionTracksForTest().contains(
+            QStringLiteral("TR_caption_extra")));
+        QVERIFY(!c.call.remoteTrackMuteTrackedForTest(
+            QStringLiteral("TR_caption_extra")));
+    }
+
+    void aResumeDeltaDoesNotRetireRetainedCaptionPublications()
+    {
+        KeyLaneCall c({ QStringLiteral("ADEV"), QStringLiteral("BDEV") });
+        const QString a = KeyLaneCall::identityFor(QStringLiteral("ADEV"));
+        const QString b = KeyLaneCall::identityFor(QStringLiteral("BDEV"));
+        QVariantMap aAudio = sfuTrack(QStringLiteral("microphone"),
+                                      QStringLiteral("TR_resume_a"), false);
+        aAudio.insert(QStringLiteral("kind"), QStringLiteral("audio"));
+        QVariantMap bAudio = sfuTrack(QStringLiteral("microphone"),
+                                      QStringLiteral("TR_resume_b"), false);
+        bAudio.insert(QStringLiteral("kind"), QStringLiteral("audio"));
+        c.deliver({ sfuParticipant(a, QStringLiteral("PA_A"), { aAudio }),
+                    sfuParticipant(b, QStringLiteral("PA_B"), { bAudio }) });
+        QVERIFY(c.call.remoteTrackMuteTrackedForTest(
+            QStringLiteral("TR_resume_a")));
+        QVERIFY(c.call.remoteTrackMuteTrackedForTest(
+            QStringLiteral("TR_resume_b")));
+
+        c.client.emitSfuState(QStringLiteral("resumed"),
+                              QStringLiteral("signal_lost"));
+        // A one-participant publisher delta is not the resume snapshot: the
+        // participant it omits is retained, not retired.
+        c.deliver({ sfuParticipant(b, QStringLiteral("PA_B"), { bAudio }) });
+        QVERIFY(!c.call.retiredCaptionTracksForTest().contains(
+            QStringLiteral("TR_resume_a")));
+        QVERIFY(c.call.remoteTrackMuteTrackedForTest(
+            QStringLiteral("TR_resume_a")));
+        QVERIFY(!c.call.retiredCaptionTracksForTest().contains(
+            QStringLiteral("TR_resume_b")));
+
+        // The real snapshot lists us and A; B left meanwhile.
+        const QVariantMap me = sfuParticipant(
+            QStringLiteral("@me:example.org:MEDEV"), QStringLiteral("PA_ME"),
+            {});
+        c.deliver({ me,
+                    sfuParticipant(a, QStringLiteral("PA_A"), { aAudio }) });
+        QVERIFY(!c.call.retiredCaptionTracksForTest().contains(
+            QStringLiteral("TR_resume_a")));
+        QVERIFY(c.call.remoteTrackMuteTrackedForTest(
+            QStringLiteral("TR_resume_a")));
+        QVERIFY(c.call.retiredCaptionTracksForTest().contains(
+            QStringLiteral("TR_resume_b")));
+        QVERIFY(!c.call.remoteTrackMuteTrackedForTest(
+            QStringLiteral("TR_resume_b")));
+
+        // An explicit disconnect may still carry the old track list; it is
+        // not a live publication and must not re-admit or re-track A.
+        QVariantMap gone = sfuParticipant(a, QStringLiteral("PA_A"),
+                                          { aAudio });
+        gone.insert(QStringLiteral("state"), QStringLiteral("disconnected"));
+        c.deliver({ gone });
+        QVERIFY(c.call.retiredCaptionTracksForTest().contains(
+            QStringLiteral("TR_resume_a")));
+        QVERIFY(!c.call.remoteTrackMuteTrackedForTest(
+            QStringLiteral("TR_resume_a")));
+
+        // Authoritative live publication state restores the bookkeeping.
+        c.deliver({ sfuParticipant(a, QStringLiteral("PA_A"), { aAudio }) });
+        QVERIFY(c.call.remoteTrackMuteTrackedForTest(
+            QStringLiteral("TR_resume_a")));
+    }
+
     void duplicateTrackRowsPreferAdvertisedFocus()
     {
         KeyLaneCall c({QStringLiteral("ADEV")});
@@ -7219,35 +7326,91 @@ false);
         call.setCameraChoiceForTest(QStringLiteral("camera-b"));
         QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
                                           Qt::DirectConnection));
-        QCOMPARE(call.cameraPublishesForTest(), 2);
-        const QString second = call.cameraCidForTest();
-        QVERIFY(second != first);
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+        QVERIFY(call.cameraSwitchPendingForTest());
 
         call.setCameraChoiceForTest(QStringLiteral("camera-c"));
         QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
                                           Qt::DirectConnection));
-        QCOMPARE(call.cameraPublishesForTest(), 3);
-        const QString third = call.cameraCidForTest();
-        QVERIFY(third != second);
+        QCOMPARE(call.cameraPublishesForTest(), 1);
         QCOMPARE(log.started,
                  (QStringList{QStringLiteral("camera-b"),
                               QStringLiteral("camera-c")}));
 
         QVERIFY(QMetaObject::invokeMethod(
-            &call, "onCameraCaptureReady", Qt::DirectConnection,
-            Q_ARG(QString, second)));
-        QVERIFY2(log.applied.isEmpty(),
-                 "the superseded camera's first frame completed the switch");
-        QVERIFY(call.cameraSwitchPendingForTest());
-        QVERIFY(call.cameraOn());
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(call.cameraPublishesForTest(), 2);
+        const QString third = call.cameraCidForTest();
+        QVERIFY(third != first);
 
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReady", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QVERIFY(log.applied.isEmpty());
+        QVERIFY(call.cameraSwitchPendingForTest());
         QVERIFY(QMetaObject::invokeMethod(
             &call, "onCameraCaptureReady", Qt::DirectConnection,
             Q_ARG(QString, third)));
         QCOMPARE(log.applied, QStringList{QStringLiteral("camera-c")});
         QVERIFY(!call.cameraSwitchPendingForTest());
-        QVERIFY(call.cameraOn());
+
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(call.cameraPublishesForTest(), 2);
         call.leave();
+    }
+
+    void aNewPortalPickSupersedesTheCancelledRequest()
+    {
+#ifndef Q_OS_UNIX
+        QSKIP("portal descriptors exist on Unix only");
+#endif
+        CameraSwitchLog log;
+        CameraPortalCall c;
+        c.call.setCameraSwitchReporter(reporterFor(log));
+        c.call.setCameraOn(true);
+        const int firstFd = CameraPortalCall::portalFd();
+        QVERIFY(firstFd >= 0);
+        Q_EMIT c.portal.ready(firstFd);
+        const QString first = c.call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
+        QCOMPARE(c.published, QList<int>{firstFd});
+
+        c.call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&c.call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QVERIFY(QMetaObject::invokeMethod(
+            &c.call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(c.requests, 2);
+        QVERIFY(c.call.cameraAwaitingPortalForTest());
+        c.portal.setBusyForTest(true);
+
+        c.call.setCameraChoiceForTest(QStringLiteral("camera-c"));
+        QVERIFY(QMetaObject::invokeMethod(&c.call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QVERIFY2(c.call.cameraOn(),
+                 "superseding a pending portal request turned the camera off");
+        QVERIFY(c.call.cameraSwitchPendingForTest());
+        QVERIFY2(log.failed.isEmpty(),
+                 "the lane reported its own cancellation as a denial");
+        QCOMPARE(c.published, QList<int>{firstFd});
+        QCOMPARE(c.requests, 3);
+
+        const int thirdFd = CameraPortalCall::portalFd();
+        QVERIFY(thirdFd >= 0);
+        Q_EMIT c.portal.ready(thirdFd);
+        QCOMPARE(c.published, (QList<int>{firstFd, thirdFd}));
+        const QString third = c.call.cameraCidForTest();
+        QCOMPARE(log.applied.size(), 0);
+        QVERIFY(QMetaObject::invokeMethod(
+            &c.call, "onCameraCaptureReady", Qt::DirectConnection,
+            Q_ARG(QString, third)));
+        QCOMPARE(log.applied, QStringList{QStringLiteral("camera-c")});
+        QVERIFY(!c.call.cameraSwitchPendingForTest());
+        c.call.leave();
     }
 
     void aDeniedPortalSwitchLeavesTheCameraOffAndDropsTheRelease()
@@ -7259,40 +7422,39 @@ false);
         CameraPortalCall c;
         c.call.setCameraSwitchReporter(reporterFor(log));
         c.call.setCameraOn(true);
-        QCOMPARE(c.requests, 1);
-        const int fd = CameraPortalCall::portalFd();
-        QVERIFY(fd >= 0);
-        Q_EMIT c.portal.ready(fd);
-        QCOMPARE(c.published, QList<int>{fd});
-        const QString retired = c.call.cameraCidForTest();
-        QVERIFY(!retired.isEmpty());
-        QVERIFY(c.call.cameraViaPortalForTest());
+        const int firstFd = CameraPortalCall::portalFd();
+        QVERIFY(firstFd >= 0);
+        Q_EMIT c.portal.ready(firstFd);
+        const QString first = c.call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
 
         c.call.setCameraChoiceForTest(QStringLiteral("camera-b"));
         QVERIFY(QMetaObject::invokeMethod(&c.call, "onCameraChoiceChanged",
                                           Qt::DirectConnection));
-        QVERIFY(c.call.cameraSwitchPendingForTest());
-        QCOMPARE(c.published.size(), 1);
+        QVERIFY(QMetaObject::invokeMethod(
+            &c.call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(c.requests, 2);
+        QVERIFY(c.call.cameraAwaitingPortalForTest());
         Q_EMIT c.portal.failed(QStringLiteral("not_allowed"));
 
         QCOMPARE(log.failed, QStringList{QStringLiteral("denied")});
         QVERIFY(!c.call.cameraOn());
         QVERIFY(!c.call.cameraSwitchPendingForTest());
-        QCOMPARE(c.published.size(), 1);
-        QCOMPARE(c.requests, 1);
+        QCOMPARE(c.published, QList<int>{firstFd});
+        QCOMPARE(c.requests, 2);
         QVERIFY(!c.call.microphoneMuted());
         for (const auto &mute : c.client.muteRequests)
             QVERIFY2(mute.first != QLatin1String("audio-sid"),
                      "the denied camera muted the microphone track");
 
-        c.call.releaseCameraPortalForTest(retired);
+        QVERIFY(QMetaObject::invokeMethod(
+            &c.call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        c.call.releaseCameraPortalForTest(first);
         QTest::qWait(50);
-        QCOMPARE(c.published.size(), 1);
-        QCOMPARE(c.requests, 1);
-
-        QVERIFY(QMetaObject::invokeMethod(&c.call, "onCameraChoiceChanged",
-                                          Qt::DirectConnection));
-        QCOMPARE(c.requests, 1);
+        QCOMPARE(c.published, QList<int>{firstFd});
+        QCOMPARE(c.requests, 2);
         c.call.leave();
     }
 
@@ -7306,11 +7468,11 @@ false);
         c.call.setCameraSwitchReporter(reporterFor(log));
         c.call.setCameraSwitchWindowForTest(100);
         c.call.setCameraOn(true);
-        const int fd = CameraPortalCall::portalFd();
-        QVERIFY(fd >= 0);
-        Q_EMIT c.portal.ready(fd);
-        const QString retired = c.call.cameraCidForTest();
-        QVERIFY(!retired.isEmpty());
+        const int firstFd = CameraPortalCall::portalFd();
+        QVERIFY(firstFd >= 0);
+        Q_EMIT c.portal.ready(firstFd);
+        const QString first = c.call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
 
         c.call.setCameraChoiceForTest(QStringLiteral("camera-b"));
         QVERIFY(QMetaObject::invokeMethod(&c.call, "onCameraChoiceChanged",
@@ -7319,13 +7481,90 @@ false);
             log.failed, QStringList{QStringLiteral("timeout")}, 3000);
         QVERIFY(!c.call.cameraOn());
         QVERIFY(!c.call.cameraSwitchPendingForTest());
-        QCOMPARE(c.published, QList<int>{fd});
+        QCOMPARE(c.published, QList<int>{firstFd});
 
-        c.call.releaseCameraPortalForTest(retired);
+        QVERIFY(QMetaObject::invokeMethod(
+            &c.call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
         QTest::qWait(50);
         QCOMPARE(c.requests, 1);
-        QCOMPARE(c.published, QList<int>{fd});
+        QCOMPARE(c.published, QList<int>{firstFd});
         c.call.leave();
+    }
+
+    void aDirectCameraSwitchWaitsForTheStoppedSource()
+    {
+        CameraSwitchLog log;
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!cam:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setCameraPathForTest([](int) {}, [] {}, false, false);
+        call.setCameraRouteForTest(false, false, true);
+        call.setCameraSwitchReporter(reporterFor(log));
+        call.setCameraOn(true);
+        const QString first = call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
+
+        call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QVERIFY(call.cameraSwitchPendingForTest());
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, QStringLiteral("not-this-camera"))));
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(call.cameraPublishesForTest(), 2);
+        const QString second = call.cameraCidForTest();
+        QVERIFY(second != first);
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(call.cameraPublishesForTest(), 2);
+
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReady", Qt::DirectConnection,
+            Q_ARG(QString, second)));
+        QCOMPARE(log.applied, QStringList{QStringLiteral("camera-b")});
+        QVERIFY(!call.cameraSwitchPendingForTest());
+        call.leave();
+    }
+
+    void aDirectCameraSwitchWithoutAReleaseTimesOut()
+    {
+        CameraSwitchLog log;
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!cam:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setCameraPathForTest([](int) {}, [] {}, false, false);
+        call.setCameraRouteForTest(false, false, true);
+        call.setCameraSwitchReporter(reporterFor(log));
+        call.setCameraSwitchWindowForTest(100);
+        call.setCameraOn(true);
+        const QString first = call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
+
+        call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            log.failed, QStringList{QStringLiteral("timeout")}, 3000);
+        QVERIFY(!call.cameraOn());
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+        QCOMPARE(log.failed, QStringList{QStringLiteral("timeout")});
+        call.leave();
     }
 
     void aCallEndDropsAPendingCameraSwitchAndItsLateRelease()
@@ -7351,7 +7590,9 @@ false);
         QVERIFY(!c.call.cameraSwitchPendingForTest());
         QVERIFY(!log.ended.isEmpty());
 
-        c.call.releaseCameraPortalForTest(retired);
+        QVERIFY(QMetaObject::invokeMethod(
+            &c.call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, retired)));
         QTest::qWait(50);
         QCOMPARE(c.requests, 1);
         QCOMPARE(c.published, QList<int>{fd});
@@ -7377,18 +7618,229 @@ false);
         call.setCameraChoiceForTest(QStringLiteral("camera-b"));
         QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
                                           Qt::DirectConnection));
-        const QString second = call.cameraCidForTest();
-        QVERIFY(second != first);
         QVERIFY(call.cameraSwitchPendingForTest());
 
         call.setCameraOn(false);
         QVERIFY(!call.cameraSwitchPendingForTest());
         QVERIFY(!log.ended.isEmpty());
         QVERIFY(QMetaObject::invokeMethod(
-            &call, "onCameraCaptureReady", Qt::DirectConnection,
-            Q_ARG(QString, second)));
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(call.cameraPublishesForTest(), 1);
         QVERIFY(log.applied.isEmpty());
         QVERIFY(!call.cameraOn());
+        call.leave();
+    }
+
+    void aCameraRetryAfterATimedOutSwitchWaitsForTheRetiredCid()
+    {
+        CameraSwitchLog log;
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!cam:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setCameraPathForTest([](int) {}, [] {}, false, false);
+        call.setCameraRouteForTest(false, false, true);
+        call.setCameraSwitchReporter(reporterFor(log));
+        call.setCameraSwitchWindowForTest(100);
+        call.setCameraOn(true);
+        const QString first = call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
+
+        call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            log.failed, QStringList{QStringLiteral("timeout")}, 3000);
+        QVERIFY(!call.cameraOn());
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+
+        call.setCameraChoiceForTest(QStringLiteral("camera-c"));
+        call.setCameraOn(true);
+        QVERIFY(call.cameraOn());
+        QTest::qWait(150);
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, QStringLiteral("not-this-camera"))));
+        QTest::qWait(20);
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(call.cameraPublishesForTest(), 2);
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(call.cameraPublishesForTest(), 2);
+        QVERIFY(call.cameraOn());
+        QVERIFY(log.applied.isEmpty());
+        call.leave();
+    }
+
+    void aCameraOffThenOnWaitsForTheRetiredCid()
+    {
+        CameraSwitchLog log;
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!cam:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setCameraPathForTest([](int) {}, [] {}, false, false);
+        call.setCameraRouteForTest(false, false, true);
+        call.setCameraSwitchReporter(reporterFor(log));
+        call.setCameraOn(true);
+        const QString first = call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
+
+        call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QVERIFY(call.cameraSwitchPendingForTest());
+        call.setCameraOn(false);
+        QVERIFY(!call.cameraSwitchPendingForTest());
+        QVERIFY(!log.ended.isEmpty());
+        QVERIFY(!call.cameraOn());
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+
+        call.setCameraOn(true);
+        QVERIFY(call.cameraOn());
+        QTest::qWait(150);
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(call.cameraPublishesForTest(), 2);
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(call.cameraPublishesForTest(), 2);
+        QVERIFY(call.cameraOn());
+        call.leave();
+    }
+
+    void aCancelledCameraRetryStaysOffUntilTheRetiredCidReleases()
+    {
+        CameraSwitchLog log;
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!cam:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setCameraPathForTest([](int) {}, [] {}, false, false);
+        call.setCameraRouteForTest(false, false, true);
+        call.setCameraSwitchReporter(reporterFor(log));
+        call.setCameraSwitchWindowForTest(100);
+        call.setCameraOn(true);
+        const QString first = call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
+
+        call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            log.failed, QStringList{QStringLiteral("timeout")}, 3000);
+
+        call.setCameraOn(true);
+        QVERIFY(call.cameraOn());
+        QTest::qWait(100);
+        call.setCameraOn(false);
+        QVERIFY(!call.cameraOn());
+        QVERIFY(!call.cameraSwitchPendingForTest());
+
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QTest::qWait(50);
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+        QVERIFY(!call.cameraOn());
+
+        call.setCameraOn(true);
+        QCOMPARE(call.cameraPublishesForTest(), 2);
+        QTest::qWait(50);
+        QCOMPARE(call.cameraPublishesForTest(), 2);
+        QVERIFY(call.cameraOn());
+        call.leave();
+    }
+
+    void aReconnectFencesAPendingCameraSwitch()
+    {
+        CameraSwitchLog log;
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!cam:x"), QString());
+        QVERIFY(call.beginMembershipPublishForTest(
+                    QStringLiteral("!cam:x"),
+                    QStringLiteral("https://sfu.example.org"))
+                != 0);
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setReconnectTimingForTest(5000, 5000, 10000);
+        call.setCameraPathForTest([](int) {}, [] {}, false, false);
+        call.setCameraRouteForTest(false, false, true);
+        call.setCameraSwitchReporter(reporterFor(log));
+        call.setCameraSwitchWindowForTest(100);
+        call.setCameraOn(true);
+        const QString first = call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
+
+        call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QVERIFY(call.cameraSwitchPendingForTest());
+
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onEngineTransportState", Qt::DirectConnection,
+            Q_ARG(int, 0), Q_ARG(QString, QStringLiteral("failed"))));
+        QVERIFY(!call.cameraSwitchPendingForTest());
+        QVERIFY(!log.ended.isEmpty());
+        QVERIFY(log.failed.isEmpty());
+
+        call.setCameraOn(false);
+        QVERIFY(!call.cameraOn());
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+        QTest::qWait(300);
+        QVERIFY(log.failed.isEmpty());
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+        call.leave();
+    }
+
+    void aMissingCameraRouteFailsTheSwitchTerminally()
+    {
+        CameraSwitchLog log;
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!cam:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setCameraPathForTest([](int) {}, [] {}, false, false);
+        call.setCameraRouteForTest(false, false, true);
+        call.setCameraSwitchReporter(reporterFor(log));
+        call.setCameraOn(true);
+        const QString first = call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
+
+        call.setCameraPathForTest([](int) {}, [] {}, true, true);
+        call.setCameraRouteForTest(true, true, false);
+        call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QVERIFY(call.cameraSwitchPendingForTest());
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReleased", Qt::DirectConnection,
+            Q_ARG(QString, first)));
+
+        QCOMPARE(log.failed, QStringList{QStringLiteral("start_failed")});
+        QVERIFY(!call.cameraOn());
+        QVERIFY(!call.cameraSwitchPendingForTest());
+        QCOMPARE(call.cameraPublishesForTest(), 1);
         call.leave();
     }
 

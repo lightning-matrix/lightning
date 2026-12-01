@@ -40,6 +40,8 @@ public:
     CaptionAudioMixer *mixer() { return &m_mixer; }
     bool wantsAudio() const;
     bool drainActive() const { return m_timer.isActive(); }
+    // The tap captures this at attach time and passes it to every push().
+    CaptionStreamId streamId() const;
 
 Q_SIGNALS:
     void stateChanged();
@@ -64,7 +66,6 @@ private:
     void onLagging(const CaptionStreamId &id, bool lagging);
     void onFailed(const CaptionStreamId &id, const QString &category);
     void onRecognizerDestroyed();
-    CaptionStreamId streamId() const;
     static QString sanitize(const QString &text);
 
     QPointer<CaptionRecognizer> m_recognizer;

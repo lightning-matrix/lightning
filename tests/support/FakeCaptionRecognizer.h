@@ -28,6 +28,10 @@ public:
         ++feedCount;
         fedSamples += chunk.pcm16.size() / 2;
         lastChunk = chunk;
+        if (m_failOnFeed) {
+            m_failOnFeed = false;
+            Q_EMIT failed(chunk.id, m_failCategory);
+        }
     }
     void stop() override
     {
@@ -50,6 +54,11 @@ public:
         m_availabilityText = text;
     }
     void setHang(bool hang) { m_hang = hang; }
+    void failOnNextFeed(const QString &category)
+    {
+        m_failOnFeed = true;
+        m_failCategory = category;
+    }
     void scheduleRunning(int delayMs = 0)
     {
         const CaptionStreamId id = startedId();
@@ -103,4 +112,6 @@ private:
     CaptionSegment m_segmentOnStop;
     bool m_emitSegmentOnStop = false;
     bool m_hang = false;
+    bool m_failOnFeed = false;
+    QString m_failCategory = QStringLiteral("engine_failed");
 };

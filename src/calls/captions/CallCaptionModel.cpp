@@ -71,6 +71,17 @@ void CallCaptionModel::append(const CaptionSegment &segment)
     const int row = provisionalRow(segment);
     if (row >= 0) {
         m_segments[row] = segment;
+        const qint64 recognizedMs =
+            segment.endMs >= 0 ? segment.endMs : segment.startMs;
+        qint64 spanMs = std::max(recognizedMs, m_insertedMs.at(row));
+        if (row > 0)
+            spanMs = std::max(spanMs, m_spanMs.at(row - 1));
+        m_spanMs[row] = spanMs;
+        for (int later = row + 1; later < m_spanMs.size(); ++later) {
+            m_spanMs[later] =
+                std::max(m_spanMs.at(later), m_spanMs.at(later - 1));
+        }
+        m_lastSpanMs = std::max(m_lastSpanMs, m_spanMs.last());
         const QModelIndex changed = index(row);
         Q_EMIT dataChanged(changed, changed,
                            { TextRole, FinalRole, StartMsRole, SequenceRole });

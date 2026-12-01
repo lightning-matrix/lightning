@@ -55,6 +55,7 @@ public:
     bool wasCancelled() const { return m_cancelled; }
     bool busy() const { return m_busy; }
     void setRequestTimeoutMsForTest(int ms) { m_requestTimeout.setInterval(ms); }
+    void setBusyForTest(bool busy) { m_busy = busy; }
 
 Q_SIGNALS:
     void ready(int pipewireFd);

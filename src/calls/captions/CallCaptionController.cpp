@@ -215,7 +215,6 @@ void CallCaptionController::drain()
         if (wasStarted)
             m_recognizer->stop();
         m_model.dropProvisional();
-        m_mixer.clear();
         setGap(true);
         startStream();
         return;
@@ -223,9 +222,15 @@ void CallCaptionController::drain()
 
     const bool gapBefore = m_mixer.gap();
     const QList<CaptionPcmChunk> chunks = m_mixer.take(streamId(), kDrainUs);
-    for (const CaptionPcmChunk &chunk : chunks)
+    bool sawGap = gapBefore || m_mixer.gap();
+    for (const CaptionPcmChunk &chunk : chunks) {
+        if (!m_recognizer || !m_streamStarted || chunk.id != streamId())
+            break;
+        if (chunk.gapBefore)
+            sawGap = true;
         m_recognizer->feed(chunk);
-    if (gapBefore && !m_gap) {
+    }
+    if (sawGap && !m_gap && m_streamStarted) {
         setGap(true);
         if (m_state == QStringLiteral("running"))
             setState(QStringLiteral("lagging"));
@@ -236,7 +241,7 @@ void CallCaptionController::startStream()
 {
     ++m_requestSerial;
     Q_EMIT announcementStreamReset();
-    m_mixer.clear();
+    m_mixer.beginStream(streamId());
     m_streamStarted = true;
     m_timer.start();
     setState(QStringLiteral("loading"));
@@ -270,7 +275,7 @@ void CallCaptionController::stopStream()
     if (wasStarted && m_recognizer)
         m_recognizer->stop();
     ++m_requestSerial;
-    m_mixer.clear();
+    m_mixer.endStream();
     m_model.clear();
     setGap(false);
 }
@@ -366,8 +371,10 @@ void CallCaptionController::onFailed(const CaptionStreamId &id,
         return;
     m_streamStarted = false;
     m_timer.stop();
+    m_userEnabled = false;
     if (m_recognizer)
         m_recognizer->stop();
+    m_mixer.endStream();
     const QString bounded = boundedFailureCategory(category);
     qCInfo(lcCallCaptions) << "recognition failed" << bounded;
     setState(bounded == QStringLiteral("unsupported_language")
@@ -382,7 +389,7 @@ void CallCaptionController::onRecognizerDestroyed()
     m_streamStarted = false;
     m_timer.stop();
     ++m_requestSerial;
-    m_mixer.clear();
+    m_mixer.endStream();
     m_model.clear();
     setGap(false);
     setState(QStringLiteral("unavailable"));

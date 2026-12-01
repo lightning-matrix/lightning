@@ -496,6 +496,14 @@ public:
     quint64 beginMembershipPublishForTest(const QString &roomId,
                                           const QString &focusUrl,
                                           bool announce = false);
+    QStringList retiredCaptionTracksForTest() const
+    {
+        return m_retiredCaptionTracks;
+    }
+    bool remoteTrackMuteTrackedForTest(const QString &trackSid) const
+    {
+        return m_remoteTrackMuted.contains(trackSid);
+    }
     QStringList connectionFocusUrlsForTest() const
     { return m_connectionFocusUrls; }
     void setConnectionFocusUrlsForTest(const QStringList &urls)
@@ -573,6 +581,7 @@ public:
     { m_releaseCameraPortalOnUnpublishForTest = on; }
     bool cameraFellBackForTest() const { return m_cameraFellBack; }
     QString cameraCidForTest() const { return m_cameraCid; }
+    quint64 callGenerationForTest() const { return m_callGeneration; }
     bool cameraFellBackToPortalForTest() const
     {
         return m_cameraFellBackToPortal;
@@ -672,6 +681,7 @@ private Q_SLOTS:
     void onSignalResumed();
     void onEnginePublishFailed(const QString &cid, const QString &category);
     void onCameraChoiceChanged();
+    void onCameraCaptureReleased(const QString &cid);
     void onCameraCaptureReady(const QString &cid);
     void onRemotePlaybackFailed(bool failed);
     void onMediaKeyReceived(const QString &roomId, const QString &sender,
@@ -764,7 +774,13 @@ private:
                               const QString &source) const;
 
     bool mergeParticipants(const QVariantList &updates);
-    void noteRemoteTrackMutes(const QVariantList &updates);
+    void noteRemoteTrackMutes(const QVariantList &updates,
+                              int connection = 0);
+    void retireRemovedCaptionTracks(int connection,
+                                    const QVariantList &previous,
+                                    const QVariantList &current,
+                                    bool snapshot);
+    void retireRemoteCaptionTrack(int connection, const QString &trackKey);
     void rebuildModels();
     void rebuildShareModel();
 
@@ -797,7 +813,9 @@ private:
     void beginCameraSwitch(const QString &requestedId);
     void startCameraSwitchCapture();
     void finishCameraSwitch(const QString &category);
+    void cancelCameraRequest();
     void endCameraSwitchForCall();
+    void retireCameraCapture();
     static QString cameraSwitchFailure(const QString &category);
     void abandonPendingCamera();
     bool cameraDeviceNodeVisible() const;
@@ -807,6 +825,7 @@ private:
     bool cameraPortalWired() const;
     void requestCameraAccess();
     bool cameraChosen() const;
+    bool cameraCaptureRegistered(const QString &cid) const;
     void fallBackToPortalCamera(const QString &category);
     void fallBackToDeviceCamera(const QString &category,
                                 const QString &retiredCid = {});
@@ -863,11 +882,13 @@ private:
     CameraSwitchReporter m_cameraSwitchReporter;
     QString m_testCameraChoice;
     QString m_cameraSwitchRequestedId;
-    QString m_cameraSwitchRetiredCid;
+    QString m_cameraRetiringCid;
+    bool m_cameraOpenAfterRelease = false;
     quint64 m_cameraSwitchSerial = 0;
     quint64 m_cameraSwitchGeneration = 0;
     quint64 m_cameraSwitchNextSerial = 0;
     bool m_cameraSwitchPending = false;
+    bool m_cameraSwitchCancellingPortal = false;
     int m_cameraSwitchWindowMs = 5000;
     int m_cameraChosenForTest = -1;
     int m_deviceNodeVisibleForTest = -1;
@@ -970,8 +991,10 @@ private:
     struct RemoteTrackMute {
         bool muted = false;
         int changes = 0;
+        quint64 captionGeneration = 0;
     };
     QHash<QString, RemoteTrackMute> m_remoteTrackMuted;
+    QStringList m_retiredCaptionTracks;
     bool m_microphoneSilent = false;
     QString m_noiseSuppressionFailedMode;
     bool m_noiseSuppressionFallbackToWebrtc = false;
