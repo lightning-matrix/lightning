@@ -1326,7 +1326,7 @@ mod tests {
         assert!(sends[0].url.path().contains(txn.as_str()));
         let body: serde_json::Value = sends[0].body_json().expect("event body");
         assert_eq!(body["msgtype"], serde_json::json!("m.file"));
-        assert_eq!(body["filename"], serde_json::json!("note.txt"));
+        assert_eq!(body["body"], serde_json::json!("note.txt"));
         server.server().verify().await;
     }
 
