@@ -1276,6 +1276,18 @@ private Q_SLOTS:
         QCOMPARE(probe.at(0).at(2).value<CallMediaBackend::TransportHealth>(),
                  CallMediaBackend::TransportHealth::Connected);
 
+        // The same retained Connected transport must not answer a probe whose
+        // stats evidence is unusable.
+        probe.clear();
+        QMetaObject::invokeMethod(&pair.caller,
+                                  "setHealthProbeUnusableForTest",
+                                  Qt::DirectConnection, Q_ARG(bool, true));
+        pair.caller.requestTransportHealthAfterResume(pair.callId, 78);
+        QTRY_VERIFY_WITH_TIMEOUT(probe.count() > 0, 15000);
+        QCOMPARE(probe.at(0).at(1).toULongLong(), quint64(78));
+        QCOMPARE(probe.at(0).at(2).value<CallMediaBackend::TransportHealth>(),
+                 CallMediaBackend::TransportHealth::Disconnected);
+
         pair.caller.close(pair.callId);
         pair.caller.requestTransportHealth(pair.callId);
         QCOMPARE(health.count(), 1);

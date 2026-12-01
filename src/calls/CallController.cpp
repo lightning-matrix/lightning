@@ -116,16 +116,26 @@ void CallController::applyTransportHealth(const QString &callId, int health,
         const bool wasConnecting = m_state == State::Connecting;
         const quint64 accountGeneration = m_session.accountGeneration;
         const quint64 callGeneration = m_session.callGeneration;
-        clearDisconnectDeadline();
+        // Consume the probe before the warning clear, whose slots run
+        // synchronously and may start their own probe.
         if (fresh)
             m_resumeProbeId = 0;
+        clearDisconnectDeadline();
         if (!sessionLive() || callId != m_session.callId
-            || m_state != State::Connecting
+            || m_state != (wasConnecting ? State::Connecting : State::Active)
             || m_session.accountGeneration != accountGeneration
             || m_session.callGeneration != callGeneration)
             break;
-        if (wasConnecting && !m_lifetimeTimer.isActive())
+        if (!wasConnecting)
+            break;
+        if (fresh) {
+            m_lifetimeTimer.stop();
+            m_session.reachedActive = true;
+            setState(State::Active);
+            applyAudioStateToBackend();
+        } else if (!m_lifetimeTimer.isActive()) {
             armLifetimeTimer(m_mediaConnectionTimeoutMs);
+        }
         break;
     }
     case CallMediaBackend::TransportHealth::Disconnected:
@@ -1510,6 +1520,10 @@ void CallController::onMediaAnswerReady(const QString &callId,
 void CallController::onMediaConnected(const QString &callId)
 {
     if (m_state != State::Connecting || callId != m_session.callId)
+        return;
+    // A pre-wake connection-state callback carries no probe id, so it cannot
+    // complete a call while the resume probe is still pending.
+    if (m_resumeProbeId != 0)
         return;
     if (disconnectDeadlineReached()) {
         onMediaFailed(callId, QStringLiteral("media_connection"));

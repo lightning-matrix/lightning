@@ -51,6 +51,8 @@ public:
     void reportConnectionStateForTest(quintptr token, int state,
                                       quint64 probeId = 0)
     { handleConnectionState(token, state, probeId); }
+    Q_INVOKABLE void setHealthProbeUnusableForTest(bool unusable)
+    { m_healthProbeUnusable.store(unusable, std::memory_order_relaxed); }
     void reportStatsForTest(quintptr token, quint64 inboundAudio,
                             quint64 inboundAudioBytes, qint64 inboundLost,
                             quint64 outboundAudio, quint64 inboundOther,
@@ -285,6 +287,7 @@ private:
     // first.
     std::atomic<bool> m_outputMuted{false};
     std::atomic<quint64> m_wakeProbeId{0};
+    std::atomic<bool> m_healthProbeUnusable{false};
     std::atomic<int> m_receivedAudioPackets{0};
     std::atomic<int> m_drainedPads{0};
     std::atomic<int> m_receivedPeakMilli{0};

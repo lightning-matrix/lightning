@@ -2361,11 +2361,17 @@ void GstCallMediaBackend::requestHealthProbe(quint64 probeId)
             GstCallMediaBackend *backend = ctx->backend;
             const quintptr token = ctx->token;
             const quint64 probeId = ctx->probeId;
-            (void)gst_promise_wait(promise);
+            const bool replied =
+                gst_promise_wait(promise) == GST_PROMISE_RESULT_REPLIED
+                && gst_promise_get_reply(promise) != nullptr;
+            const bool usable =
+                replied
+                && !backend->m_healthProbeUnusable.exchange(
+                    false, std::memory_order_relaxed);
             gst_promise_unref(promise);
-            marshal(backend, [backend, token, probeId] {
+            marshal(backend, [backend, token, probeId, usable] {
                 int ice = -1;
-                if (backend->tokenMatchesLiveSession(token)
+                if (usable && backend->tokenMatchesLiveSession(token)
                     && backend->m_session.webrtc) {
                     GstWebRTCICEConnectionState state =
                         GST_WEBRTC_ICE_CONNECTION_STATE_NEW;
@@ -2567,13 +2573,14 @@ void GstCallMediaBackend::onConnectionNotify(GstElement *webrtc, void *pspec,
     Q_UNUSED(pspec);
     auto *backend = static_cast<GstCallMediaBackend *>(userData);
     const quintptr token = reinterpret_cast<quintptr>(webrtc);
+    // Tag at the source: a callback queued before the wake probe carries the
+    // older probe id (usually 0) and cannot answer it. Read it before the
+    // property so a pre-wake value cannot pick up a newer request.
+    const quint64 probeId =
+        backend->m_wakeProbeId.load(std::memory_order_relaxed);
     GstWebRTCPeerConnectionState state;
     g_object_get(webrtc, "connection-state", &state, nullptr);
     const int value = static_cast<int>(state);
-    // Tag at the source: a callback queued before the wake probe carries the
-    // older probe id (usually 0) and cannot answer it.
-    const quint64 probeId =
-        backend->m_wakeProbeId.load(std::memory_order_relaxed);
     marshal(backend, [backend, token, value, probeId] {
         backend->handleConnectionState(token, value, probeId);
     });
