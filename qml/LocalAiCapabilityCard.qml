@@ -142,9 +142,13 @@ Rectangle {
                         text: modelData.state === "installed"
                               ? qsTr("Installed")
                               : modelData.state === "downloading"
-                                ? qsTr("Downloading")
+                                ? (modelData.downloadState === "held"
+                                   ? qsTr("Waiting for resources")
+                                   : qsTr("Downloading"))
                                 : modelData.state === "failed"
-                                  ? qsTr("Failed")
+                                  ? (modelData.downloadState === "paused"
+                                     ? qsTr("Paused · restart required")
+                                     : qsTr("Failed"))
                                   : qsTr("Not downloaded")
                         color: AppTheme.stormTextMuted
                         font.pixelSize: AppTheme.settingsHintSize
@@ -206,6 +210,7 @@ Rectangle {
                 AppProgressBar {
                     Layout.fillWidth: true
                     visible: modelData.state === "downloading"
+                             && modelData.downloadState !== "held"
                     value: root.ai ? root.ai.modelProgress(modelData.id) : 0
                 }
 
@@ -276,8 +281,10 @@ Rectangle {
 
                 Dialog {
                     id: removeDialog
+                    objectName: "localAiRemoveDialog_" + modelData.id
                     title: qsTr("Remove this model?")
                     modal: true
+                    width: Math.max(280, Math.min(420, root.width - AppTheme.spacing16 * 2))
                     anchors.centerIn: parent
                     contentItem: ColumnLayout {
                         Label {

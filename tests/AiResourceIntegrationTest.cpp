@@ -51,9 +51,21 @@ public:
     quint64 loadModels(const QStringList &, Capability, int) override
     {
         const quint64 id = ++m_nextLoad;
-        emit loadFinished(id, true, QString());
+        loads.append(id);
+        if (autoFinishLoad)
+            emit loadFinished(id, loadOk, loadError);
+        else
+            pendingLoads.append(id);
         return id;
     }
+    void ackLoad(bool ok = true)
+    {
+        if (pendingLoads.isEmpty())
+            return;
+        emit loadFinished(pendingLoads.takeFirst(), ok,
+                          ok ? QString() : QStringLiteral("load_failed"));
+    }
+    void emitExited() { emit exited(); }
     void run(quint64 jobId, const JobRequest &request) override
     {
         runs.append(qMakePair(jobId, request));
@@ -78,14 +90,24 @@ public:
     {
         runs.clear();
         cancels.clear();
+        loads.clear();
+        pendingLoads.clear();
         shutdowns = 0;
         finishOnCancel = false;
+        autoFinishLoad = true;
+        loadOk = true;
+        loadError.clear();
     }
 
     QList<QPair<quint64, JobRequest>> runs;
     QList<quint64> cancels;
+    QList<quint64> loads;
+    QList<quint64> pendingLoads;
     int shutdowns = 0;
     bool finishOnCancel = false;
+    bool autoFinishLoad = true;
+    bool loadOk = true;
+    QString loadError;
 
 private:
     quint64 m_nextLoad = 0;
@@ -158,6 +180,93 @@ public:
 
 private:
     Capability m_capability;
+};
+
+class StealingPreparer final : public lightning::ai::SourcePreparer
+{
+public:
+    explicit StealingPreparer(Capability capability) : m_capability(capability) {}
+
+    bool accepts(const QString &roomId, const QString &eventId) const override
+    {
+        return !roomId.isEmpty() && !eventId.isEmpty();
+    }
+
+    void prepare(const QString &roomId, const QString &eventId,
+                 const QVariantMap &,
+                 std::function<void(std::optional<JobRequest>, ErrorCode)> done) override
+    {
+        ++prepares;
+        JobRequest request;
+        request.capability = m_capability;
+        request.origin = WorkOrigin::CallCaptions;
+        request.source.accountId = QStringLiteral("@a:example.org");
+        request.source.roomId = roomId;
+        request.source.eventIds = { eventId };
+        request.payload = QByteArrayLiteral("prepared");
+        request.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("text"));
+        done(request, ErrorCode::None);
+    }
+
+    int prepares = 0;
+
+private:
+    Capability m_capability;
+};
+
+class DelayedPreparer final : public lightning::ai::SourcePreparer
+{
+public:
+    using Done = std::function<void(std::optional<JobRequest>, ErrorCode)>;
+
+    explicit DelayedPreparer(Capability capability) : m_capability(capability) {}
+
+    bool accepts(const QString &roomId, const QString &eventId) const override
+    {
+        return !roomId.isEmpty() && !eventId.isEmpty();
+    }
+
+    void prepare(const QString &roomId, const QString &eventId,
+                 const QVariantMap &, Done done) override
+    {
+        m_roomId = roomId;
+        m_eventId = eventId;
+        m_done = std::move(done);
+    }
+
+    void resolve(const QString &account)
+    {
+        if (!m_done)
+            return;
+        JobRequest request;
+        request.capability = m_capability;
+        request.source.accountId = account;
+        request.source.roomId = m_roomId;
+        request.source.eventIds = { m_eventId };
+        request.payload = QByteArrayLiteral("delayed");
+        request.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("text"));
+        auto done = std::move(m_done);
+        m_done = nullptr;
+        done(request, ErrorCode::None);
+    }
+
+    Done m_done;
+
+private:
+    Capability m_capability;
+    QString m_roomId;
+    QString m_eventId;
+};
+
+class MultiRuntimeFactory final : public AiRuntimeFactory
+{
+public:
+    AiRuntime *runtimeFor(const QString &engineId, const QString &) override
+    {
+        return runtimes.value(engineId, nullptr);
+    }
+
+    QHash<QString, ResourceRuntime *> runtimes;
 };
 
 } // namespace
@@ -346,6 +455,11 @@ private Q_SLOTS:
                  QStringLiteral("held"));
         QVERIFY(!m_controller->modelManager()->isDownloading(
             QStringLiteral("mock-model")));
+        QVariantMap row = m_controller->models(QStringLiteral("transcription")).first().toMap();
+        QCOMPARE(row.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("downloading"));
+        QCOMPARE(row.value(QStringLiteral("downloadState")).toString(),
+                 QStringLiteral("held"));
         // Let the coalesced policy signal for the hold arrive before it lifts.
         QTest::qWait(80);
 
@@ -372,6 +486,12 @@ private Q_SLOTS:
             QStringLiteral("mock-model")));
         QCOMPARE(m_controller->modelAdmissionState(QStringLiteral("mock-model")),
                  QStringLiteral("paused"));
+        row = m_controller->models(QStringLiteral("transcription")).first().toMap();
+        QCOMPARE(row.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("failed"));
+        QCOMPARE(row.value(QStringLiteral("downloadState")).toString(),
+                 QStringLiteral("paused"));
+        QVERIFY(row.value(QStringLiteral("downloadRequiresRetry")).toBool());
 
         m_controller->downloadModel(QStringLiteral("mock-model"));
         QTRY_VERIFY(m_controller->modelManager()->isDownloading(
@@ -401,6 +521,7 @@ private Q_SLOTS:
         const quint64 oldJob = m_controller->submit(old);
         QVERIFY(oldJob != 0);
         QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        const quint64 oldInternal = m_factory.runtime.runs.first().first;
 
         m_controller->setAccount(QStringLiteral("@new:example.org"));
         QVERIFY(m_policy->aiHeavySlotBusy());
@@ -417,18 +538,293 @@ private Q_SLOTS:
         QVERIFY(captionJob != oldJob);
         QCOMPARE(m_factory.runtime.runs.size(), 1);
 
-        m_factory.runtime.finish(oldJob, ErrorCode::None);
+        m_factory.runtime.finish(oldInternal, ErrorCode::None);
         QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
-        QCOMPARE(m_factory.runtime.runs.at(1).first, captionJob);
         QCOMPARE(m_factory.runtime.runs.at(1).second.source.accountId,
                  QStringLiteral("@new:example.org"));
+        QCOMPARE(m_factory.runtime.runs.at(1).second.source.sessionGeneration,
+                 quint64(3));
 
+        // The old direct submission is published only with its own public id;
+        // its result must not surface, and its permit must not release again.
         const auto oldResult = m_controller->submitResult(oldJob);
-        QVERIFY(!oldResult || oldResult->source.accountId
-                                  != QStringLiteral("@new:example.org"));
-        QVERIFY(!m_policy->releaseAiWork(oldJob, QStringLiteral("@old:example.org"),
-                                        2, 0));
+        QVERIFY(!oldResult);
+        QVERIFY(!m_policy->releaseAiWork(oldInternal,
+                                        QStringLiteral("@old:example.org"), 2, 0));
+
+        JobRequest stale = old;
+        stale.source.accountId = QStringLiteral("@old:example.org");
+        stale.source.sessionGeneration = 2;
+        const quint64 staleId = m_controller->submit(stale);
+        const auto staleResult = m_controller->submitResult(staleId);
+        QVERIFY(staleResult);
+        QCOMPARE(int(staleResult->error), int(ErrorCode::SourceUnavailable));
         QCOMPARE(m_factory.runtime.runs.size(), 2);
+    }
+
+    void foregroundDescriptorWaitsForConfirmedReleaseWithoutPolicyToggle()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        auto preparer = std::make_unique<StealingPreparer>(
+            Capability::Transcription);
+        StealingPreparer *preparerPtr = preparer.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(preparer));
+
+        JobRequest longJob = request(Capability::Transcription,
+                                     WorkOrigin::DeferrableWork,
+                                     QStringLiteral("!r:example.org"),
+                                     QStringLiteral("$long"), 40);
+        longJob.params.insert(QStringLiteral("modelIds"),
+                              QJsonArray{ QStringLiteral("mock-model") });
+        m_controller->submit(longJob);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        const quint64 longInternal = m_factory.runtime.runs.first().first;
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$foreground"));
+        QTest::qWait(60);
+        QCOMPARE(preparerPtr->prepares, 0);
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+        QCOMPARE(m_factory.runtime.cancels, QList<quint64>{ longInternal });
+
+        m_factory.runtime.finish(longInternal, ErrorCode::Cancelled);
+        QTRY_COMPARE(preparerPtr->prepares, 1);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        QCOMPARE(m_factory.runtime.runs.at(1).second.origin,
+                 WorkOrigin::UserMessage);
+    }
+
+    void preparedByteBudgetDelaysPreparation()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        auto preparer = std::make_unique<StealingPreparer>(
+            Capability::Transcription);
+        StealingPreparer *preparerPtr = preparer.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(preparer));
+
+        JobRequest longJob = request(Capability::Transcription,
+                                     WorkOrigin::DeferrableWork,
+                                     QStringLiteral("!r:example.org"),
+                                     QStringLiteral("$long"), 124);
+        longJob.params.insert(QStringLiteral("modelIds"),
+                              QJsonArray{ QStringLiteral("mock-model") });
+        m_controller->submit(longJob);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        const quint64 longInternal = m_factory.runtime.runs.first().first;
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$waiting"));
+        QTest::qWait(60);
+        QCOMPARE(preparerPtr->prepares, 0);
+        QCOMPARE(m_factory.runtime.cancels.size(), 0);
+
+        m_factory.runtime.finish(longInternal, ErrorCode::Cancelled);
+        QTRY_COMPARE(preparerPtr->prepares, 1);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+    }
+
+    void typedCaptionPathOnlyComesFromCpp()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        auto preparer = std::make_unique<StealingPreparer>(
+            Capability::Transcription);
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(preparer));
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$manual"));
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        QCOMPARE(m_factory.runtime.runs.at(0).second.origin,
+                 WorkOrigin::UserMessage);
+        m_factory.runtime.finish(m_factory.runtime.runs.at(0).first);
+
+        m_controller->runForCallCaptions(QStringLiteral("!r:example.org"),
+                                         QStringLiteral("$captions"));
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        QCOMPARE(m_factory.runtime.runs.at(1).second.origin,
+                 WorkOrigin::CallCaptions);
+    }
+
+    void staleProducerAfterAccountSwitchIsDropped()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@old:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        auto preparer = std::make_unique<DelayedPreparer>(
+            Capability::Transcription);
+        DelayedPreparer *preparerPtr = preparer.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(preparer));
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$stale"));
+        QVERIFY(preparerPtr->m_done);
+        m_controller->setAccount(QStringLiteral("@new:example.org"));
+        preparerPtr->resolve(QStringLiteral("@old:example.org"));
+        QTest::qWait(60);
+
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+        QCOMPARE(m_controller->result(QStringLiteral("$stale"),
+                                      QStringLiteral("transcription"))
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("none"));
+    }
+
+    void modelStartFailureReleasesTransferGrant()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+
+        m_controller->downloadModel(QStringLiteral("mock-model"));
+        QCOMPARE(m_policy->aiPreparedBytesUsed(), qint64(0));
+        QVERIFY(!m_controller->modelManager()->isDownloading(
+            QStringLiteral("mock-model")));
+        QCOMPARE(m_controller->modelAdmissionState(QStringLiteral("mock-model")),
+                 QString());
+    }
+
+    void cancelDuringLoadHoldsGrantUntilTheWorkerSettles()
+    {
+        AiJobManager manager(&m_factory, resolved, m_policy.get());
+        manager.setCapabilityEnabled(Capability::Transcription, true);
+        m_factory.runtime.autoFinishLoad = false;
+        QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+
+        const quint64 job = manager.submit(request(
+            Capability::Transcription, WorkOrigin::UserMessage,
+            QStringLiteral("!r:example.org"), QStringLiteral("$load"), 1));
+        QCOMPARE(m_factory.runtime.loads.size(), 1);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+        QVERIFY(m_policy->aiHeavySlotBusy());
+
+        manager.cancel(job);
+        QVERIFY(m_policy->aiHeavySlotBusy());
+        QCOMPARE(m_factory.runtime.shutdowns, 1);
+        QCOMPARE(finished.count(), 0);
+
+        m_factory.runtime.ackLoad(true);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+        QVERIFY(!m_policy->aiHeavySlotBusy());
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(int(finished.takeFirst().at(0).value<JobResult>().error),
+                 int(ErrorCode::Cancelled));
+    }
+
+    void processExitForcesTheSameModelToLoadAgain()
+    {
+        AiJobManager manager(&m_factory, resolved, m_policy.get());
+        manager.setCapabilityEnabled(Capability::Transcription, true);
+
+        const quint64 first = manager.submit(request(
+            Capability::Transcription, WorkOrigin::UserMessage,
+            QStringLiteral("!r:example.org"), QStringLiteral("$one"), 1));
+        QCOMPARE(m_factory.runtime.loads.size(), 1);
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+        m_factory.runtime.finish(first);
+        m_factory.runtime.emitExited();
+
+        manager.submit(request(Capability::Transcription, WorkOrigin::UserMessage,
+                               QStringLiteral("!r:example.org"),
+                               QStringLiteral("$two"), 1));
+        QTRY_COMPARE(m_factory.runtime.loads.size(), 2);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+    }
+
+    void lateLoadAcknowledgmentFromTheOldProcessIsDropped()
+    {
+        AiJobManager manager(&m_factory, resolved, m_policy.get());
+        manager.setCapabilityEnabled(Capability::Transcription, true);
+        m_factory.runtime.autoFinishLoad = false;
+
+        manager.submit(request(Capability::Transcription, WorkOrigin::UserMessage,
+                               QStringLiteral("!r:example.org"),
+                               QStringLiteral("$one"), 1));
+        QCOMPARE(m_factory.runtime.loads.size(), 1);
+        m_factory.runtime.emitExited();
+        QTRY_VERIFY(!m_policy->aiHeavySlotBusy());
+
+        manager.submit(request(Capability::Transcription, WorkOrigin::UserMessage,
+                               QStringLiteral("!r:example.org"),
+                               QStringLiteral("$two"), 1));
+        QCOMPARE(m_factory.runtime.loads.size(), 2);
+        m_factory.runtime.ackLoad(true);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+        m_factory.runtime.ackLoad(true);
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+    }
+
+    void twoRuntimesKeepIndependentLoadedState()
+    {
+        ResourceRuntime firstRuntime;
+        ResourceRuntime secondRuntime;
+        MultiRuntimeFactory factory;
+        factory.runtimes.insert(QStringLiteral("mock-a"), &firstRuntime);
+        factory.runtimes.insert(QStringLiteral("mock-b"), &secondRuntime);
+        QString engineId = QStringLiteral("mock-a");
+        const auto resolve = [&engineId](Capability capability)
+            -> std::optional<std::pair<lightning::ai::EngineInfo, QString>> {
+            lightning::ai::EngineInfo info;
+            info.id = engineId;
+            info.path = QStringLiteral("/runtimes/") + engineId;
+            info.version = QStringLiteral("1.0.0");
+            info.installed = true;
+            info.capabilities = { capability };
+            return std::make_pair(info, QStringLiteral("/models/mock"));
+        };
+        AiJobManager manager(&factory, resolve, m_policy.get());
+        manager.setCapabilityEnabled(Capability::Transcription, true);
+
+        const quint64 first = manager.submit(request(
+            Capability::Transcription, WorkOrigin::UserMessage,
+            QStringLiteral("!r:example.org"), QStringLiteral("$a"), 1));
+        QCOMPARE(firstRuntime.runs.size(), 1);
+        firstRuntime.finish(first);
+
+        engineId = QStringLiteral("mock-b");
+        const quint64 second = manager.submit(request(
+            Capability::Transcription, WorkOrigin::UserMessage,
+            QStringLiteral("!r:example.org"), QStringLiteral("$b"), 1));
+        QCOMPARE(secondRuntime.runs.size(), 1);
+        secondRuntime.finish(second);
+
+        engineId = QStringLiteral("mock-a");
+        manager.submit(request(Capability::Transcription,
+                               WorkOrigin::UserMessage,
+                               QStringLiteral("!r:example.org"),
+                               QStringLiteral("$c"), 1));
+        QTRY_COMPARE(firstRuntime.runs.size(), 2);
+        QCOMPARE(firstRuntime.loads.size(), 1);
     }
 
     void masterOffKeepsRuntimeAndProbeCountsZero()

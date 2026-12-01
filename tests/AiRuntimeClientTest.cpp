@@ -93,9 +93,9 @@ void AiRuntimeClientTest::helloReportsProtocolAndCapabilities()
     client.hello();
     QVERIFY(hello.wait(15000));
     const QList<QVariant> arguments = hello.takeFirst();
-    QVERIFY(arguments.at(0).toBool());
+    QVERIFY(arguments.at(1).toBool());
 
-    const QJsonObject info = arguments.at(1).toJsonObject();
+    const QJsonObject info = arguments.at(2).toJsonObject();
     QCOMPARE(info.value(QStringLiteral("protocol")).toInt(), 1);
     QStringList capabilities;
     const QJsonArray array = info.value(QStringLiteral("capabilities")).toArray();

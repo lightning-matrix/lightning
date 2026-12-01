@@ -38,6 +38,9 @@ public:
     bool isRunning(quint64 jobId) const;
     bool isAdmitted(quint64 jobId) const;
     lightning::AiAdmission admissionForJob(quint64 jobId) const;
+    qint64 queuedPreparedBytes() const;
+    void terminate(quint64 jobId);
+    void forgetLoadedModels();
 
     // Re-evaluates holds and preemption deadlines; the production timer calls
     // this, and tests advance an injected clock then call it directly.
@@ -61,6 +64,7 @@ private:
         lightning::AiAdmission admission;
         bool granted = false;
         bool started = false;
+        bool cancelRequested = false;
         bool cancelSent = false;
         bool terminateSent = false;
     };
@@ -68,6 +72,8 @@ private:
     struct LoadState
     {
         quint64 jobId = 0;
+        quint64 requestId = 0;
+        quint64 generation = 0;
         Capability capability = Capability::Transcription;
         QStringList paths;
     };
@@ -81,7 +87,9 @@ private:
     void scheduleOnce();
     void connectRuntime(AiRuntime *runtime);
     void onRuntimeFinished(AiRuntime *runtime, const JobResult &result);
-    void onLoadFinished(AiRuntime *runtime, bool ok, const QString &errorId);
+    void onRuntimeExited(AiRuntime *runtime);
+    void onLoadFinished(AiRuntime *runtime, quint64 requestId, bool ok,
+                        const QString &errorId);
     void cancelRunning(AiRuntime *runtime, quint64 jobId);
     void dropQueued(quint64 jobId);
     bool authorize(Job &job);
@@ -101,6 +109,7 @@ private:
     QHash<AiRuntime *, quint64> m_running;
     QHash<AiRuntime *, LoadState> m_loads;
     QHash<AiRuntime *, QPair<Capability, QStringList>> m_loaded;
+    QHash<AiRuntime *, quint64> m_processGeneration;
     QSet<AiRuntime *> m_connected;
     QSet<Capability> m_enabled;
     quint64 m_nextJobId = 0;

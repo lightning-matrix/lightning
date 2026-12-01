@@ -167,9 +167,11 @@ void AiJobManager::connectRuntime(AiRuntime *runtime)
                 onRuntimeFinished(runtime, result);
             });
     connect(runtime, &AiRuntime::loadFinished, this,
-            [this, runtime](quint64, bool ok, const QString &errorId) {
-                onLoadFinished(runtime, ok, errorId);
+            [this, runtime](quint64 requestId, bool ok, const QString &errorId) {
+                onLoadFinished(runtime, requestId, ok, errorId);
             });
+    connect(runtime, &AiRuntime::exited, this,
+            [this, runtime] { onRuntimeExited(runtime); });
 }
 
 bool AiJobManager::authorize(Job &job)
@@ -232,19 +234,32 @@ void AiJobManager::startJob(quint64 jobId)
 
     LoadState load;
     load.jobId = jobId;
+    load.generation = m_processGeneration.value(runtime);
     load.capability = job.request.capability;
     load.paths = paths;
-    m_loads.insert(job.runtime, load);
-    job.runtime->loadModels(paths, job.request.capability, 0);
+    m_loads.insert(runtime, load);
+    const quint64 requestId =
+        job.runtime->loadModels(paths, job.request.capability, 0);
+    auto pending = m_loads.find(runtime);
+    if (pending != m_loads.end() && pending->jobId == jobId
+        && pending->requestId == 0) {
+        pending->requestId = requestId;
+    }
 }
 
-void AiJobManager::onLoadFinished(AiRuntime *runtime, bool ok,
-                                  const QString &errorId)
+void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
+                                  bool ok, const QString &errorId)
 {
-    const auto loadIt = m_loads.find(runtime);
+    auto loadIt = m_loads.find(runtime);
     if (loadIt == m_loads.end())
         return;
-    const LoadState load = loadIt.value();
+    LoadState load = loadIt.value();
+    if (load.generation != m_processGeneration.value(runtime))
+        return;
+    if (load.requestId != 0 && requestId != load.requestId)
+        return;
+    if (load.requestId == 0)
+        load.requestId = requestId;
     m_loads.erase(loadIt);
 
     auto it = m_jobs.find(load.jobId);
@@ -254,6 +269,19 @@ void AiJobManager::onLoadFinished(AiRuntime *runtime, bool ok,
     }
     Job &job = it.value();
     if (m_running.value(runtime) != load.jobId) {
+        schedule();
+        return;
+    }
+    if (job.cancelRequested) {
+        release(job);
+        JobResult result;
+        result.jobId = job.id;
+        result.capability = job.request.capability;
+        result.error = ErrorCode::Cancelled;
+        result.source = job.request.source;
+        m_jobs.erase(it);
+        m_running.remove(runtime);
+        emit jobFinished(result);
         schedule();
         return;
     }
@@ -274,6 +302,41 @@ void AiJobManager::onLoadFinished(AiRuntime *runtime, bool ok,
     m_loaded.insert(runtime, qMakePair(load.capability, load.paths));
     emit jobStarted(load.jobId);
     job.runtime->run(load.jobId, job.request);
+}
+
+void AiJobManager::onRuntimeExited(AiRuntime *runtime)
+{
+    ++m_processGeneration[runtime];
+    m_loaded.remove(runtime);
+    const auto loadIt = m_loads.find(runtime);
+    if (loadIt == m_loads.end()) {
+        schedule();
+        return;
+    }
+    const LoadState load = loadIt.value();
+    m_loads.erase(loadIt);
+    auto it = m_jobs.find(load.jobId);
+    if (it == m_jobs.end()) {
+        schedule();
+        return;
+    }
+    Job &job = it.value();
+    release(job);
+    JobResult result;
+    result.jobId = job.id;
+    result.capability = job.request.capability;
+    result.error = job.cancelRequested ? ErrorCode::Cancelled
+                                       : ErrorCode::RuntimeCrashed;
+    result.source = job.request.source;
+    m_jobs.erase(it);
+    m_running.remove(runtime);
+    emit jobFinished(result);
+    schedule();
+}
+
+void AiJobManager::forgetLoadedModels()
+{
+    m_loaded.clear();
 }
 
 void AiJobManager::release(Job &job)
@@ -320,20 +383,11 @@ void AiJobManager::cancelRunning(AiRuntime *runtime, quint64 jobId)
     const auto load = m_loads.find(runtime);
     if (load != m_loads.end() && load->jobId == jobId) {
         auto it = m_jobs.find(jobId);
-        if (it != m_jobs.end()) {
-            Job &job = it.value();
-            release(job);
-            JobResult result;
-            result.jobId = job.id;
-            result.capability = job.request.capability;
-            result.error = ErrorCode::Cancelled;
-            result.source = job.request.source;
-            m_jobs.erase(it);
-            emit jobFinished(result);
-        }
-        m_loads.erase(load);
-        m_running.remove(runtime);
-        schedule();
+        if (it != m_jobs.end())
+            it->cancelRequested = true;
+        // A load cannot be cancelled in place; stop the process and keep the
+        // permit until its exit or load acknowledgement settles the job.
+        runtime->shutdown();
         return;
     }
     m_running.remove(runtime);
@@ -540,6 +594,22 @@ AiAdmission AiJobManager::admissionForJob(quint64 jobId) const
 {
     const auto it = m_jobs.constFind(jobId);
     return it == m_jobs.constEnd() ? AiAdmission{} : it->admission;
+}
+
+qint64 AiJobManager::queuedPreparedBytes() const
+{
+    qint64 bytes = 0;
+    for (const quint64 id : m_queue) {
+        const auto it = m_jobs.constFind(id);
+        if (it != m_jobs.constEnd())
+            bytes += qMax<qint64>(0, it->request.payload.size());
+    }
+    return bytes;
+}
+
+void AiJobManager::terminate(quint64 jobId)
+{
+    terminateTarget(jobId);
 }
 
 void AiJobManager::recheckAdmissions()

@@ -26,7 +26,12 @@ class AiFakeRuntime : public AiRuntime
 public:
     using AiRuntime::AiRuntime;
 
-    void hello() override { emit helloFinished(true, QJsonObject{{QStringLiteral("protocol"), 1}}); }
+    quint64 hello() override
+    {
+        const quint64 id = ++m_nextRequest;
+        emit helloFinished(id, true, QJsonObject{{QStringLiteral("protocol"), 1}});
+        return id;
+    }
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &, Capability, int) override { return 0; }
     quint64 loadModels(const QStringList &paths, Capability, int) override
