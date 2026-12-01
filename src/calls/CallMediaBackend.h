@@ -70,10 +70,10 @@ public:
     virtual void requestTransportHealth(const QString &callId)
     { Q_UNUSED(callId); }
 
-    // After wake, the current connection-state property can still repeat the
-    // pre-wake value. A backend with a real transport must observe it again
-    // and report that observation, tagged with probeId, on
-    // transportHealthProbeResult.
+    // After wake, the retained connection-state value can still repeat the
+    // pre-wake result. A backend with a real transport must confirm peer
+    // traffic received after this request and report that observation, tagged
+    // with probeId, on transportHealthProbeResult.
     virtual void requestTransportHealthAfterResume(const QString &callId,
                                                    quint64 probeId)
     {

@@ -1267,26 +1267,27 @@ private Q_SLOTS:
 
         pair.caller.setMicrophoneMuted(pair.callId, true);
         pair.callee.setMicrophoneMuted(pair.callId, true);
+
+        // The retained property still says Connected, but a probe must not
+        // take that as peer reachability. Suppress the peer's RTCP reports so
+        // no fresh transport evidence can arrive.
+        pair.caller.setTransportLivenessSuppressedForTest(true);
         QSignalSpy probe(&pair.caller,
                          &CallMediaBackend::transportHealthProbeResult);
         pair.caller.requestTransportHealthAfterResume(pair.callId, 77);
-        QTRY_VERIFY_WITH_TIMEOUT(probe.count() > 0, 15000);
-        QCOMPARE(probe.at(0).at(0).toString(), pair.callId);
-        QCOMPARE(probe.at(0).at(1).toULongLong(), quint64(77));
-        QCOMPARE(probe.at(0).at(2).value<CallMediaBackend::TransportHealth>(),
-                 CallMediaBackend::TransportHealth::Connected);
+        QTest::qWait(1500);
+        QCOMPARE(probe.count(), 0);
+        QCOMPARE(health.count(), 1);
 
-        // The same retained Connected transport must not answer a probe whose
-        // stats evidence is unusable.
-        probe.clear();
-        QMetaObject::invokeMethod(&pair.caller,
-                                  "setHealthProbeUnusableForTest",
-                                  Qt::DirectConnection, Q_ARG(bool, true));
+        // RTCP received after the request proves the transport is live even
+        // with both microphones muted.
+        pair.caller.setTransportLivenessSuppressedForTest(false);
         pair.caller.requestTransportHealthAfterResume(pair.callId, 78);
-        QTRY_VERIFY_WITH_TIMEOUT(probe.count() > 0, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(probe.count() > 0, 12000);
+        QCOMPARE(probe.at(0).at(0).toString(), pair.callId);
         QCOMPARE(probe.at(0).at(1).toULongLong(), quint64(78));
         QCOMPARE(probe.at(0).at(2).value<CallMediaBackend::TransportHealth>(),
-                 CallMediaBackend::TransportHealth::Disconnected);
+                 CallMediaBackend::TransportHealth::Connected);
 
         pair.caller.close(pair.callId);
         pair.caller.requestTransportHealth(pair.callId);
@@ -1309,9 +1310,7 @@ private Q_SLOTS:
             token,
             static_cast<int>(GST_WEBRTC_PEER_CONNECTION_STATE_CONNECTED));
         QCOMPARE(results.count(), 0);
-        engine.reportConnectionStateForTest(
-            token,
-            static_cast<int>(GST_WEBRTC_PEER_CONNECTION_STATE_CONNECTED), 91);
+        engine.reportTransportLivenessForTest(token);
         QCOMPARE(results.count(), 1);
         QCOMPARE(results.at(0).at(0).toString(), callId);
         QCOMPARE(results.at(0).at(1).toULongLong(), quint64(91));

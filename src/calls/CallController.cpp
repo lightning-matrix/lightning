@@ -160,21 +160,25 @@ void CallController::requestTransportHealthAfterResume()
     const quint64 callGeneration = m_session.callGeneration;
     const QString callId = m_session.callId;
     CallMediaBackend *const probeBackend = m_mediaBackend.data();
+    // Claim the probe before the synchronous warning so an observer's old
+    // untagged Connected cannot clear the budget this request owns.
+    const quint64 probeId = probeBackend ? ++m_resumeProbeSeq : 0;
+    if (probeId != 0)
+        m_resumeProbeId = probeId;
     if (m_session.disconnectDeadlineMs == 0)
         beginDisconnectDeadline();
-    // The warning is synchronous; a slot may retire or replace the call, or
-    // swap the backend, before the probe goes out.
-    if (accountGeneration != m_accountGeneration
+    if (!probeBackend)
+        return;
+    // A warning slot may retire or replace the call, swap the backend, or
+    // start a newer probe; only then may this request reach the backend.
+    if (m_resumeProbeId != probeId
+        || accountGeneration != m_accountGeneration
         || callGeneration != m_session.callGeneration
         || callId != m_session.callId
         || probeBackend != m_mediaBackend.data()
         || !sessionLive() || m_session.rtc
         || (m_state != State::Connecting && m_state != State::Active))
         return;
-    if (!probeBackend)
-        return;
-    const quint64 probeId = ++m_resumeProbeSeq;
-    m_resumeProbeId = probeId;
     probeBackend->requestTransportHealthAfterResume(callId, probeId);
 }
 
