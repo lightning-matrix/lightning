@@ -786,13 +786,17 @@ Item {
           anchor: "labsRefreshRoomButton" },
 
         { title: qsTr("Export and import settings"),
-          keywords: QT_TR_NOOP("export import backup settings file restore"),
-          section: "account", breadcrumb: qsTr("Account · Settings file"),
+          keywords: QT_TR_NOOP("export import backup settings file restore recovery bundle"),
+          section: "privacy", breadcrumb: qsTr("Privacy & security · Settings file"),
           anchor: "settingsFileCard" },
         { title: qsTr("Sync settings across your devices"),
           keywords: QT_TR_NOOP("sync settings devices account data backup"),
-          section: "account", breadcrumb: qsTr("Account · Sync"),
+          section: "privacy", breadcrumb: qsTr("Privacy & security · Sync"),
           anchor: "settingsSyncCard" },
+        { title: qsTr("Back up this account"),
+          keywords: QT_TR_NOOP("recovery bundle room keys backup restore passphrase encrypted history"),
+          section: "privacy", breadcrumb: qsTr("Privacy & security · Recovery bundle"),
+          anchor: "recoveryBundleCard" },
 
         { title: qsTr("About"), keywords: QT_TR_NOOP("about version license"),
           section: "about", breadcrumb: qsTr("About"),
@@ -9183,9 +9187,6 @@ Item {
                             }
                         }
 
-                        SettingsBackupSection {
-                            Layout.fillWidth: true
-                        }
                         }
                     }
 
@@ -10849,6 +10850,10 @@ Item {
                                         "for message history. These are separate operations.")
                                 }
                             }
+                        }
+
+                        SettingsBackupSection {
+                            Layout.fillWidth: true
                         }
 
                         SettingsCard {

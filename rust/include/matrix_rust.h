@@ -513,6 +513,21 @@ char *mx_rust_import_room_keys(void *client,
                                const char *file_path,
                                const char *passphrase);
 
+/* Same import slot, with a caller-provided operation id included in every
+ * room_key_import_* event and in the durable terminal record. When
+ * authenticate_only is nonzero the SDK decrypts and authenticates the same
+ * bytes without importing them, emitting room_key_auth_* events instead. */
+char *mx_rust_import_room_keys_op(void *client,
+                                  const char *file_path,
+                                  const char *passphrase,
+                                  unsigned long long op_id,
+                                  int authenticate_only);
+
+/* Last terminal record for op_id as JSON, or an empty string. The bounded
+ * event queue may drop a terminal; this record is the reconciliation route. */
+char *mx_rust_import_room_key_terminal(void *client,
+                                       unsigned long long op_id);
+
 /* 0 = no import active, 1 = one in progress. Used by the C++ side to
  * gate sign-out and duplicate imports. Read-only. */
 int mx_rust_room_key_import_active(void *client);
@@ -539,6 +554,39 @@ char *mx_rust_export_room_keys(void *client,
                                const char *file_path,
                                const char *passphrase,
                                unsigned long long op_id);
+
+/* Room-key export limited to `room_ids_json` (a JSON array of room IDs,
+ * duplicates ignored). The set is captured before the SDK walk starts, so a
+ * later selection change cannot widen it. An empty array is refused with
+ * "error: empty_selection" instead of exporting every session; a malformed
+ * array or room ID is "error: invalid_room_ids". The file format, events and
+ * correlation are the same as mx_rust_export_room_keys. */
+char *mx_rust_export_room_keys_scoped(void *client,
+                                      const char *file_path,
+                                      const char *passphrase,
+                                      const char *room_ids_json,
+                                      unsigned long long op_id);
+
+/* Strict backup variants: the export is written only into a private sibling
+ * staging file and atomically renamed; a staging failure is reported and the
+ * destination is never opened directly. Correlation, scope and file format
+ * match the ordinary entry points. */
+char *mx_rust_export_room_keys_strict(void *client,
+                                      const char *file_path,
+                                      const char *staging_dir,
+                                      const char *passphrase,
+                                      unsigned long long op_id);
+char *mx_rust_export_room_keys_scoped_strict(void *client,
+                                             const char *file_path,
+                                             const char *staging_dir,
+                                             const char *passphrase,
+                                             const char *room_ids_json,
+                                             unsigned long long op_id);
+
+/* Durable terminal lookup for a retired export: removes and returns the JSON
+ * result ("type":"room_key_export_result",...) once the writer has stopped,
+ * independent of the GUI handle lifecycle. Empty means still running. */
+char *mx_rust_take_export_terminal(unsigned long long op_id);
 
 /*
  * Live SDK timeline (v0.5.7). Rust owns a persistent matrix-sdk-ui Timeline

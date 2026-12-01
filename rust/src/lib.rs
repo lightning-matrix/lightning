@@ -96,6 +96,7 @@ mod indexall;
 mod invites;
 mod membership_lost;
 mod keyexport;
+mod keyimport;
 mod localsearch;
 mod location;
 mod mediafetch;
@@ -239,6 +240,8 @@ struct RustClient {
     verification_tasks: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     verification_shutdown: Arc<AtomicBool>,
     import_active: Arc<AtomicBool>,
+    import_terminals: Arc<Mutex<VecDeque<(u64, String)>>>,
+    pub(crate) export_active: Arc<AtomicBool>,
     // Parked media payloads for the take/free bridge, keyed by op id, between
     // `media_ready` and `mx_rust_media_take`. Cleared on shutdown so decrypted
     // media never outlives the session.
@@ -326,6 +329,8 @@ impl RustClient {
             verification_tasks: Mutex::new(Vec::new()),
             verification_shutdown: Arc::new(AtomicBool::new(false)),
             import_active: Arc::new(AtomicBool::new(false)),
+            import_terminals: Arc::new(Mutex::new(VecDeque::new())),
+            export_active: Arc::new(AtomicBool::new(false)),
             media_results: Arc::new(Mutex::new(HashMap::new())),
             personal_background_results: Arc::new(Mutex::new(HashMap::new())),
             personal_switch_cache: Arc::new(tokio::sync::Mutex::new(None)),
@@ -5143,10 +5148,12 @@ pub unsafe extern "C" fn mx_rust_request_missing_secrets(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn mx_rust_import_room_keys(
+pub unsafe extern "C" fn mx_rust_import_room_keys_op(
     ptr: *mut c_void,
     file_path: *const c_char,
     passphrase: *const c_char,
+    op_id: u64,
+    authenticate_only: c_int,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -5154,6 +5161,7 @@ pub unsafe extern "C" fn mx_rust_import_room_keys(
         // matrix-sdk wraps the passphrase in Zeroizing before decrypting; this is
         // the only other copy we keep.
         let passphrase = unsafe { cstr_arg(passphrase) }?;
+        let authenticate_only = authenticate_only != 0;
 
         let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
             return Ok("error: Rust SDK session is not logged in.".to_owned());
@@ -5170,84 +5178,195 @@ pub unsafe extern "C" fn mx_rust_import_room_keys(
             let events = Arc::clone(&bridge.events);
             enqueue(&events, json!({
                 "type": "room_key_import_failed",
+                "op_id": op_id,
                 "category": "already_running",
                 "message": "A room-key import is already in progress.",
             }));
             return Ok(String::new());
         }
 
+        let Some(permit) = keyimport::try_acquire_import_permit() else {
+            bridge.import_active.store(false, Ordering::SeqCst);
+            let events = Arc::clone(&bridge.events);
+            enqueue(&events, json!({
+                "type": "room_key_import_failed",
+                "op_id": op_id,
+                "category": "already_running",
+                "message": "A room-key import is already in progress.",
+            }));
+            return Ok(String::new());
+        };
+
         let events = Arc::clone(&bridge.events);
+        let terminals = Arc::clone(&bridge.import_terminals);
         let import_flag = Arc::clone(&bridge.import_active);
         let registry = Arc::clone(&bridge.timelines);
         let handle = bridge.runtime.spawn(async move {
+                let permit = permit;
+                let started_type = if authenticate_only {
+                    "room_key_auth_started"
+                } else {
+                    "room_key_import_started"
+                };
                 enqueue(&events, json!({
-                    "type": "room_key_import_started",
+                    "type": started_type,
+                    "op_id": op_id,
                 }));
-                let path_buf = PathBuf::from(&file_path);
-                match std::fs::metadata(&path_buf) {
-                    Ok(md) if md.is_dir() => {
-                        enqueue(&events, json!({
-                            "type": "room_key_import_failed",
-                            "category": "invalid_file",
-                            "message": "Selected path is a directory, not a file.",
-                        }));
-                        import_flag.store(false, Ordering::SeqCst);
-                        return;
-                    }
-                    Ok(_) => {}
-                    Err(err) => {
-                        enqueue(&events, json!({
-                            "type": "room_key_import_failed",
-                            "category": "read_failed",
-                            "message": format!("Failed to read the selected file: {err}"),
-                        }));
-                        import_flag.store(false, Ordering::SeqCst);
-                        return;
-                    }
-                }
-
-                let result = client
-                    .encryption()
-                    .import_room_keys(path_buf, &passphrase)
+                if authenticate_only {
+                    let outcome = keyimport::with_snapshot(
+                        Path::new(&file_path),
+                        |snapshot| async move {
+                            tokio::task::spawn_blocking(move || {
+                                let file = std::fs::File::open(snapshot)
+                                    .map_err(|err| err.to_string())?;
+                                matrix_sdk_base::crypto::decrypt_room_key_export(
+                                    file,
+                                    &passphrase,
+                                )
+                                .map(|_| ())
+                                .map_err(|err| err.to_string())
+                            })
+                            .await
+                            .unwrap_or_else(|err| Err(err.to_string()))
+                        },
+                    )
                     .await;
-                match result {
-                    Ok(import) => {
-                        let mut room_ids: Vec<String> = Vec::new();
-                        for room in import.keys.keys() {
-                            room_ids.push(room.to_string());
+                    match outcome {
+                        Err(error) => {
+                            let value = json!({
+                                "type": "room_key_auth_failed",
+                                "op_id": op_id,
+                                "ok": false,
+                                "kind": "authenticate",
+                                "category": error.category(),
+                                "message": error.message(),
+                            });
+                            record_import_terminal(&terminals, op_id, &value);
+                            enqueue(&events, value);
                         }
-                        enqueue(&events, json!({
-                            "type": "room_key_import_progress",
-                            "imported": import.imported_count,
-                            "total": import.total_count,
-                        }));
-                        enqueue(&events, json!({
-                            "type": "room_key_import_done",
-                            "imported": import.imported_count,
-                            "total": import.total_count,
-                            "affected_rooms": room_ids.len(),
-                            "room_ids": room_ids,
-                        }));
-                        let sessions_by_room =
-                            timeline::sessions_by_room_from_import(&import.keys);
-                        registry
-                            .retry_decryption_after_import(&sessions_by_room)
-                            .await;
+                        Ok(Err(display)) => {
+                            let category = classify_import_error(&display);
+                            let value = json!({
+                                "type": "room_key_auth_failed",
+                                "op_id": op_id,
+                                "ok": false,
+                                "kind": "authenticate",
+                                "category": category,
+                                "message": display,
+                            });
+                            record_import_terminal(&terminals, op_id, &value);
+                            enqueue(&events, value);
+                        }
+                        Ok(Ok(())) => {
+                            let value = json!({
+                                "type": "room_key_auth_done",
+                                "op_id": op_id,
+                                "ok": true,
+                                "kind": "authenticate",
+                            });
+                            record_import_terminal(&terminals, op_id, &value);
+                            enqueue(&events, value);
+                        }
                     }
-                    Err(err) => {
-                        let display = err.to_string();
-                        let category = classify_import_error(&display);
-                        enqueue(&events, json!({
-                            "type": "room_key_import_failed",
-                            "category": category,
-                            "message": display,
-                        }));
+                } else {
+                    let outcome = keyimport::with_snapshot(
+                        Path::new(&file_path),
+                        |snapshot| async {
+                            client
+                                .encryption()
+                                .import_room_keys(snapshot, &passphrase)
+                                .await
+                        },
+                    )
+                    .await;
+                    match outcome {
+                        Err(error) => {
+                            let value = json!({
+                                "type": "room_key_import_failed",
+                                "op_id": op_id,
+                                "ok": false,
+                                "kind": "import",
+                                "category": error.category(),
+                                "message": error.message(),
+                            });
+                            record_import_terminal(&terminals, op_id, &value);
+                            enqueue(&events, value);
+                        }
+                        Ok(Ok(import)) => {
+                            let mut room_ids: Vec<String> = Vec::new();
+                            for room in import.keys.keys() {
+                                room_ids.push(room.to_string());
+                            }
+                            enqueue(&events, json!({
+                                "type": "room_key_import_progress",
+                                "op_id": op_id,
+                                "imported": import.imported_count,
+                                "total": import.total_count,
+                            }));
+                            let value = json!({
+                                "type": "room_key_import_done",
+                                "op_id": op_id,
+                                "ok": true,
+                                "kind": "import",
+                                "imported": import.imported_count,
+                                "total": import.total_count,
+                                "affected_rooms": room_ids.len(),
+                                "room_ids": room_ids,
+                            });
+                            record_import_terminal(&terminals, op_id, &value);
+                            enqueue(&events, value);
+                            let sessions_by_room =
+                                timeline::sessions_by_room_from_import(&import.keys);
+                            registry
+                                .retry_decryption_after_import(&sessions_by_room)
+                                .await;
+                        }
+                        Ok(Err(err)) => {
+                            let display = err.to_string();
+                            let category = classify_import_error(&display);
+                            let value = json!({
+                                "type": "room_key_import_failed",
+                                "op_id": op_id,
+                                "ok": false,
+                                "kind": "import",
+                                "category": category,
+                                "message": display,
+                            });
+                            record_import_terminal(&terminals, op_id, &value);
+                            enqueue(&events, value);
+                        }
                     }
                 }
                 import_flag.store(false, Ordering::SeqCst);
+                permit.release();
         });
         if let Ok(mut guard) = bridge.import_task.lock() {
             *guard = Some(handle);
+        }
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_import_room_keys(
+    ptr: *mut c_void,
+    file_path: *const c_char,
+    passphrase: *const c_char,
+) -> *mut c_char {
+    unsafe { mx_rust_import_room_keys_op(ptr, file_path, passphrase, 0, 0) }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_import_room_key_terminal(
+    ptr: *mut c_void,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        if let Ok(guard) = bridge.import_terminals.lock() {
+            if let Some((_, raw)) = guard.iter().rev().find(|(id, _)| *id == op_id) {
+                return Ok(raw.clone());
+            }
         }
         Ok(String::new())
     })
@@ -15737,6 +15856,22 @@ pub(crate) mod switchtrace {
     }
 }
 
+fn record_import_terminal(
+    terminals: &Arc<Mutex<VecDeque<(u64, String)>>>,
+    op_id: u64,
+    value: &serde_json::Value,
+) {
+    let Ok(raw) = serde_json::to_string(value) else {
+        return;
+    };
+    if let Ok(mut guard) = terminals.lock() {
+        guard.push_back((op_id, raw));
+        while guard.len() > 8 {
+            guard.pop_front();
+        }
+    }
+}
+
 pub(crate) fn enqueue(events: &Arc<Mutex<VecDeque<String>>>, value: serde_json::Value) {
     let value = if labs::active() {
         match bgsession::admit(events, value) {
@@ -22892,4 +23027,162 @@ pub unsafe extern "C" fn mx_rust_space_community(
         let payload = unsafe { cstr_arg(payload_json) }?;
         community::dispatch(bridge, room_id, action, payload, op_id).map(|_| String::new())
     })
+}
+
+#[cfg(test)]
+pub(crate) static IMPORT_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
+mod keyimport_ffi_tests {
+    use std::ffi::{CStr, CString};
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
+
+    use base64::Engine as _;
+    use matrix_sdk::{
+        authentication::matrix::MatrixSession,
+        ruma::{OwnedDeviceId, OwnedUserId},
+        store::RoomLoadSettings,
+        Client, SessionMeta, SessionTokens,
+    };
+
+    use super::*;
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(tag: &str) -> Self {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let dir = std::env::temp_dir().join(format!(
+                "lightning-keyimport-ffi-{tag}-{}-{nanos}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&dir).expect("scratch dir");
+            Scratch(dir)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    async fn client_on_store(store: &Path, device: &str) -> Client {
+        let client = Client::builder()
+            .homeserver_url("http://127.0.0.1:9")
+            .sqlite_store(store, None)
+            .build()
+            .await
+            .expect("client");
+        let session = MatrixSession {
+            meta: SessionMeta {
+                user_id: OwnedUserId::try_from("@me:example.org").expect("user id"),
+                device_id: OwnedDeviceId::from(device),
+            },
+            tokens: SessionTokens {
+                access_token: "test-token".to_owned(),
+                refresh_token: None,
+            },
+        };
+        client
+            .matrix_auth()
+            .restore_session(session, RoomLoadSettings::default())
+            .await
+            .expect("restore");
+        client
+    }
+
+    fn export_with_rounds(rounds: u32) -> String {
+        let mut payload = vec![1u8];
+        payload.extend([0x11u8; 16]);
+        payload.extend([0x22u8; 16]);
+        payload.extend(rounds.to_be_bytes());
+        payload.extend(b"ciphertext");
+        payload.extend([0x33u8; 32]);
+        let encoded =
+            base64::engine::general_purpose::STANDARD_NO_PAD.encode(payload);
+        format!(
+            "-----BEGIN MEGOLM SESSION DATA-----\n{encoded}\n\
+             -----END MEGOLM SESSION DATA-----"
+        )
+    }
+
+    #[test]
+    fn keyimport_rejects_an_unbounded_work_factor_before_the_sdk_kdf() {
+        let _lock = IMPORT_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let scratch = Scratch::new("unbounded");
+        let bridge = RustClient::new(scratch.0.join("bridge")).expect("bridge");
+        let client = bridge.runtime.block_on(client_on_store(
+            &scratch.0.join("store"),
+            "DEVICE",
+        ));
+        *bridge.client.lock().unwrap() = Some(client);
+
+        let file = scratch.0.join("keys.txt");
+        std::fs::write(&file, export_with_rounds(0)).unwrap();
+        let path = CString::new(file.to_string_lossy().as_bytes()).unwrap();
+        let passphrase = CString::new("not used for a rejected file").unwrap();
+        let ptr = &bridge as *const RustClient as *mut c_void;
+        let returned = unsafe {
+            mx_rust_import_room_keys(ptr, path.as_ptr(), passphrase.as_ptr())
+        };
+        assert!(!returned.is_null(), "dispatch must return a string");
+        assert_eq!(
+            unsafe { CStr::from_ptr(returned) }.to_str().unwrap(),
+            "",
+            "dispatch must not fail synchronously"
+        );
+        unsafe { mx_rust_free_cstring(returned) };
+
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let event = bridge.runtime.block_on(async {
+            loop {
+                let found = {
+                    let queue = bridge.events.lock().unwrap();
+                    queue
+                        .iter()
+                        .rev()
+                        .filter_map(|raw| {
+                            serde_json::from_str::<serde_json::Value>(raw).ok()
+                        })
+                        .find(|value| {
+                            value["type"] == "room_key_import_failed"
+                                || value["type"] == "room_key_import_done"
+                        })
+                };
+                if let Some(value) = found {
+                    return value;
+                }
+                if Instant::now() >= deadline {
+                    return serde_json::Value::Null;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
+
+        assert_eq!(event["type"], "room_key_import_failed");
+        assert_eq!(
+            event["category"], "unsupported_work_factor",
+            "an over-budget file must be rejected by the preflight, not the SDK: {event}"
+        );
+
+        while bridge.import_active.load(Ordering::SeqCst)
+            && Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        // The sqlite pool finishes its shutdown with spawn_blocking, so the
+        // client must be dropped inside a runtime.
+        let client = bridge.client.lock().unwrap().take();
+        if let Some(client) = client {
+            bridge.runtime.block_on(async move { drop(client) });
+        }
+    }
 }

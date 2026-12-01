@@ -14,6 +14,7 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QFile>
+#include <QHash>
 #include <QIODevice>
 #include <QList>
 #include <QString>
@@ -142,7 +143,34 @@ struct ZipEntry {
     QByteArray data;
 };
 QByteArray writeZip(const QList<ZipEntry> &entries, const QDateTime &when);
+
+// Defaults fit the three-file log export. A caller reading someone else's
+// archive (the recovery bundle) passes its own strict limits.
+struct ZipLimits {
+    qint64 maxArchiveBytes = 64LL * 1024 * 1024;
+    qint64 maxEntryBytes = 32LL * 1024 * 1024;
+    qint64 maxTotalBytes = 64LL * 1024 * 1024;
+    int maxEntries = 4096;
+    int maxNameLength = 512;
+    int maxPathDepth = 32;
+    // Empty: any safe relative name. Otherwise only these names may appear,
+    // and every name in requiredNames must be present.
+    QStringList allowedNames;
+    QStringList requiredNames;
+    // Per-name cap overriding maxEntryBytes.
+    QHash<QString, qint64> perEntryBytes;
+};
+
+struct ZipReadStats {
+    // Output bytes actually produced. A failed parse stops at the budget
+    // rather than after inflating the whole entry.
+    qint64 inflatedBytes = 0;
+    int entries = 0;
+};
+
 QList<ZipEntry> readZip(const QByteArray &zip, bool *ok = nullptr);
+QList<ZipEntry> readZip(const QByteArray &zip, const ZipLimits &limits,
+                        ZipReadStats *stats = nullptr, bool *ok = nullptr);
 
 struct ExportInputs {
     QByteArray rawLog;

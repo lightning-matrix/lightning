@@ -18,6 +18,7 @@
 #include <QTemporaryDir>
 
 #include <atomic>
+#include <array>
 #include <memory>
 #include <tuple>
 
@@ -78,6 +79,195 @@ QByteArray sampleRawLog()
         "2026-10-13T10:00:04.000Z info matrix.app: typed body=my private message\n"
         "2026-10-13T10:00:05.000Z info matrix.app: recovery_key=EsTc 1234 abcd 5678 efgh 9012 ijkl 3456 mnop 7890 qrst 1234\n"
         "2026-10-13T10:00:06.000Z info matrix.calls: call state active\n");
+}
+
+quint32 testCrc32(const QByteArray &data)
+{
+    static const auto table = [] {
+        std::array<quint32, 256> t{};
+        for (quint32 i = 0; i < 256; ++i) {
+            quint32 c = i;
+            for (int k = 0; k < 8; ++k)
+                c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+            t[i] = c;
+        }
+        return t;
+    }();
+    quint32 c = 0xFFFFFFFFu;
+    for (const char ch : data)
+        c = table[(c ^ quint8(ch)) & 0xFF] ^ (c >> 8);
+    return c ^ 0xFFFFFFFFu;
+}
+
+void appendU16(QByteArray &out, quint32 v)
+{
+    out += char(v & 0xFF);
+    out += char((v >> 8) & 0xFF);
+}
+
+void appendU32(QByteArray &out, quint32 v)
+{
+    appendU16(out, v);
+    appendU16(out, v >> 16);
+}
+
+QByteArray rawDeflate(const QByteArray &data)
+{
+    const QByteArray framed = qCompress(data, 9);
+    if (framed.size() < 10)
+        return {};
+    return framed.mid(6, framed.size() - 10);
+}
+
+struct TestZipEntry {
+    QByteArray name;
+    QByteArray contents;
+    QByteArray payload;
+    bool deflated = false;
+    quint16 flags = 0x0800;
+    quint16 madeBy = 20;
+    quint16 diskStart = 0;
+    quint32 externalAttributes = 0;
+    qint64 declaredBytes = -1;
+    qint64 declaredCompressed = -1;
+    QByteArray localName;
+};
+
+struct TestZipMember {
+    QByteArray name;
+    QByteArray payload;
+    quint32 crc = 0;
+    quint32 csize = 0;
+    quint32 usize = 0;
+};
+
+TestZipMember memberOf(const TestZipEntry &e)
+{
+    TestZipMember m;
+    m.name = e.localName.isEmpty() ? e.name : e.localName;
+    m.payload = e.payload;
+    if (m.payload.isEmpty() && !e.deflated)
+        m.payload = e.contents;
+    m.crc = testCrc32(e.contents);
+    m.csize = quint32(e.declaredCompressed >= 0 ? e.declaredCompressed
+                                                : m.payload.size());
+    m.usize = quint32(e.declaredBytes >= 0 ? e.declaredBytes
+                                          : e.contents.size());
+    return m;
+}
+
+QByteArray localHeaderBytes(const TestZipEntry &e, const TestZipMember &m)
+{
+    const quint16 method = e.deflated ? 8 : 0;
+    QByteArray out;
+    appendU32(out, 0x04034b50);
+    appendU16(out, 20);
+    appendU16(out, e.flags);
+    appendU16(out, method);
+    appendU16(out, 0);
+    appendU16(out, 0);
+    appendU32(out, m.crc);
+    appendU32(out, m.csize);
+    appendU32(out, m.usize);
+    appendU16(out, quint32(m.name.size()));
+    appendU16(out, 0);
+    out += m.name;
+    out += m.payload;
+    return out;
+}
+
+void appendCentralEntry(QByteArray &central, const TestZipEntry &e,
+                        const TestZipMember &m, quint32 offset)
+{
+    appendU32(central, 0x02014b50);
+    appendU16(central, e.madeBy);
+    appendU16(central, 20);
+    appendU16(central, e.flags);
+    appendU16(central, e.deflated ? 8 : 0);
+    appendU16(central, 0);
+    appendU16(central, 0);
+    appendU32(central, m.crc);
+    appendU32(central, m.csize);
+    appendU32(central, m.usize);
+    appendU16(central, quint32(e.name.size()));
+    appendU16(central, 0);
+    appendU16(central, 0);
+    appendU16(central, e.diskStart);
+    appendU16(central, 0);
+    appendU32(central, e.externalAttributes);
+    appendU32(central, offset);
+    central += e.name;
+}
+
+QByteArray makeZip(const QList<TestZipEntry> &entries)
+{
+    QByteArray body;
+    QByteArray central;
+    for (const TestZipEntry &e : entries) {
+        const TestZipMember m = memberOf(e);
+        const quint32 offset = quint32(body.size());
+        body += localHeaderBytes(e, m);
+        appendCentralEntry(central, e, m, offset);
+    }
+    const quint32 cdOffset = quint32(body.size());
+    body += central;
+    appendU32(body, 0x06054b50);
+    appendU16(body, 0);
+    appendU16(body, 0);
+    appendU16(body, quint32(entries.size()));
+    appendU16(body, quint32(entries.size()));
+    appendU32(body, quint32(central.size()));
+    appendU32(body, cdOffset);
+    appendU16(body, 0);
+    return body;
+}
+
+QByteArray overlappingZip()
+{
+    TestZipEntry b;
+    b.name = QByteArray("b.txt");
+    b.contents = QByteArray("B");
+    const TestZipMember bm = memberOf(b);
+    const QByteArray bLocal = localHeaderBytes(b, bm);
+
+    TestZipEntry a;
+    a.name = QByteArray("a.txt");
+    a.contents = QByteArray("pad") + bLocal + QByteArray("tail");
+    const TestZipMember am = memberOf(a);
+
+    QByteArray zip = localHeaderBytes(a, am);
+    const quint32 bOffset = quint32(30 + a.name.size() + 3);
+    QByteArray central;
+    appendCentralEntry(central, a, am, 0);
+    appendCentralEntry(central, b, bm, bOffset);
+    const quint32 cdOffset = quint32(zip.size());
+    zip += central;
+    appendU32(zip, 0x06054b50);
+    appendU16(zip, 0);
+    appendU16(zip, 0);
+    appendU16(zip, 2);
+    appendU16(zip, 2);
+    appendU32(zip, quint32(central.size()));
+    appendU32(zip, cdOffset);
+    appendU16(zip, 0);
+    return zip;
+}
+
+lx::ZipLimits recoveryBundleLimits()
+{
+    lx::ZipLimits limits;
+    limits.maxArchiveBytes = 64LL * 1024 * 1024;
+    limits.maxTotalBytes = 60LL * 1024 * 1024 + 256 * 1024 + 512 * 1024;
+    limits.maxEntryBytes = 60LL * 1024 * 1024;
+    limits.maxEntries = 3;
+    limits.allowedNames = {QStringLiteral("manifest.json"),
+                           QStringLiteral("room-keys.txt"),
+                           QStringLiteral("settings.json")};
+    limits.requiredNames = {QStringLiteral("manifest.json"),
+                            QStringLiteral("room-keys.txt")};
+    limits.perEntryBytes.insert(QStringLiteral("manifest.json"), 256 * 1024);
+    limits.perEntryBytes.insert(QStringLiteral("settings.json"), 512 * 1024);
+    return limits;
 }
 
 }
@@ -593,6 +783,261 @@ private Q_SLOTS:
         ok = true;
         lx::readZip(bad, &ok);
         QVERIFY2(!ok, "a corrupted archive must not read back");
+    }
+
+    void zipRejectsUnsafeEntryNames()
+    {
+        for (const char *name :
+             {"../escape.txt", "/etc/passwd", "C:/windows/x.dll", "a\\b.txt",
+              "dir//x"}) {
+            TestZipEntry e;
+            e.name = QByteArray(name);
+            e.contents = QByteArray("payload");
+            bool ok = true;
+            const auto out = lx::readZip(makeZip({e}), &ok);
+            QVERIFY2(!ok, name);
+            QVERIFY(out.isEmpty());
+        }
+    }
+
+    void zipRejectsDuplicateAndMismatchedNames()
+    {
+        TestZipEntry a;
+        a.name = QByteArray("a.txt");
+        a.contents = QByteArray("one");
+        TestZipEntry b = a;
+        b.contents = QByteArray("two");
+        bool ok = true;
+        QVERIFY(lx::readZip(makeZip({a, b}), &ok).isEmpty());
+        QVERIFY(!ok);
+
+        TestZipEntry mismatched;
+        mismatched.name = QByteArray("central.txt");
+        mismatched.localName = QByteArray("local.txt");
+        mismatched.contents = QByteArray("x");
+        ok = true;
+        QVERIFY(lx::readZip(makeZip({mismatched}), &ok).isEmpty());
+        QVERIFY(!ok);
+    }
+
+    void zipRejectsSymlinksAndUnsupportedFlags()
+    {
+        bool ok = true;
+        for (const quint16 madeBy : {quint16(20), quint16(0x0314)}) {
+            TestZipEntry link;
+            link.name = QByteArray("link");
+            link.contents = QByteArray("/etc/shadow");
+            link.madeBy = madeBy;
+            link.externalAttributes = quint32(0xA1FF) << 16;
+            ok = true;
+            QVERIFY(lx::readZip(makeZip({link}), &ok).isEmpty());
+            QVERIFY(!ok);
+        }
+
+        TestZipEntry encrypted;
+        encrypted.name = QByteArray("secret");
+        encrypted.contents = QByteArray("x");
+        encrypted.flags = 0x0801;
+        ok = true;
+        QVERIFY(lx::readZip(makeZip({encrypted}), &ok).isEmpty());
+        QVERIFY(!ok);
+
+        TestZipEntry descriptor;
+        descriptor.name = QByteArray("descriptor");
+        descriptor.contents = QByteArray("x");
+        descriptor.flags = 0x0808;
+        ok = true;
+        QVERIFY(lx::readZip(makeZip({descriptor}), &ok).isEmpty());
+        QVERIFY(!ok);
+    }
+
+    void zipRejectsInconsistentTrailingStructure()
+    {
+        TestZipEntry e;
+        e.name = QByteArray("a.txt");
+        e.contents = QByteArray("hello");
+        QByteArray zip = makeZip({e});
+        zip += QByteArray("JUNK");
+        bool ok = true;
+        QVERIFY(lx::readZip(zip, &ok).isEmpty());
+        QVERIFY(!ok);
+    }
+
+    void zipRejectsTrailingCompressedBytes()
+    {
+        const QByteArray plain(4096, 'D');
+        QByteArray packed = rawDeflate(plain);
+        QVERIFY(!packed.isEmpty());
+        packed += QByteArray(1, '\0');
+        TestZipEntry e;
+        e.name = QByteArray("a.txt");
+        e.contents = plain;
+        e.payload = packed;
+        e.deflated = true;
+        lx::ZipReadStats stats;
+        bool ok = true;
+        QVERIFY(lx::readZip(makeZip({e}), lx::ZipLimits{}, &stats, &ok)
+                    .isEmpty());
+        QVERIFY(!ok);
+        QCOMPARE(stats.inflatedBytes, qint64(plain.size()));
+    }
+
+    void zipRejectsOverlappingMemberSpans()
+    {
+        bool ok = true;
+        QVERIFY(lx::readZip(overlappingZip(), &ok).isEmpty());
+        QVERIFY(!ok);
+    }
+
+    void zipRejectsNonzeroEntryStartDisk()
+    {
+        TestZipEntry e;
+        e.name = QByteArray("a.txt");
+        e.contents = QByteArray("x");
+        e.diskStart = 1;
+        bool ok = true;
+        QVERIFY(lx::readZip(makeZip({e}), &ok).isEmpty());
+        QVERIFY(!ok);
+    }
+
+    void zipRejectsAnEntryAboveTheDefaultBudget()
+    {
+        const QByteArray plain(32 * 1024 * 1024 + 1, '\0');
+        const QByteArray packed = rawDeflate(plain);
+        QVERIFY(!packed.isEmpty());
+        TestZipEntry e;
+        e.name = QByteArray("bomb.bin");
+        e.contents = plain;
+        e.payload = packed;
+        e.deflated = true;
+        bool ok = true;
+        QVERIFY(lx::readZip(makeZip({e}), &ok).isEmpty());
+        QVERIFY(!ok);
+    }
+
+    void zipRejectsTruncatedStructures()
+    {
+        TestZipEntry e;
+        e.name = QByteArray("a.txt");
+        e.contents = QByteArray("hello");
+        const QByteArray zip = makeZip({e});
+        for (qsizetype keep : {zip.size() - 10, qsizetype(30)}) {
+            bool ok = true;
+            const auto out = lx::readZip(zip.left(keep), &ok);
+            QVERIFY(!ok);
+            QVERIFY(out.isEmpty());
+        }
+    }
+
+    void zipStopsInflatingAtTheDeclaredBudget()
+    {
+        const QByteArray plain(256 * 1024, 'A');
+        const QByteArray packed = rawDeflate(plain);
+        QVERIFY(!packed.isEmpty());
+        TestZipEntry e;
+        e.name = QByteArray("payload.bin");
+        e.contents = plain;
+        e.payload = packed;
+        e.deflated = true;
+        e.declaredBytes = 128;
+
+        lx::ZipLimits limits;
+        limits.maxEntryBytes = 1024 * 1024;
+        limits.maxTotalBytes = 1024 * 1024;
+        lx::ZipReadStats stats;
+        bool ok = true;
+        QVERIFY(lx::readZip(makeZip({e}), limits, &stats, &ok).isEmpty());
+        QVERIFY(!ok);
+        QVERIFY(stats.inflatedBytes > 0);
+        QVERIFY(stats.inflatedBytes <= 128);
+        QVERIFY(stats.inflatedBytes < plain.size());
+        QCOMPARE(stats.entries, 0);
+
+        e.declaredBytes = plain.size();
+        lx::ZipReadStats fullStats;
+        ok = false;
+        const auto out = lx::readZip(makeZip({e}), limits, &fullStats, &ok);
+        QVERIFY(ok);
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(out.first().data, plain);
+        QCOMPARE(fullStats.inflatedBytes, qint64(plain.size()));
+        QCOMPARE(fullStats.entries, 1);
+    }
+
+    void zipRejectsAnEntryAboveTheBudgetBeforeInflating()
+    {
+        const QByteArray plain(4096, 'B');
+        const QByteArray packed = rawDeflate(plain);
+        QVERIFY(!packed.isEmpty());
+        TestZipEntry e;
+        e.name = QByteArray("payload.bin");
+        e.contents = plain;
+        e.payload = packed;
+        e.deflated = true;
+
+        lx::ZipLimits limits;
+        limits.maxEntryBytes = 1024;
+        limits.maxTotalBytes = 1024;
+        lx::ZipReadStats stats;
+        bool ok = true;
+        QVERIFY(lx::readZip(makeZip({e}), limits, &stats, &ok).isEmpty());
+        QVERIFY(!ok);
+        QCOMPARE(stats.inflatedBytes, qint64(0));
+        QCOMPARE(stats.entries, 0);
+    }
+
+    void zipHonoursTheRecoveryBundleLimits()
+    {
+        const lx::ZipLimits limits = recoveryBundleLimits();
+        const auto entry = [](const char *name, const QByteArray &data) {
+            TestZipEntry e;
+            e.name = QByteArray(name);
+            e.contents = data;
+            return e;
+        };
+        const QByteArray manifest = QByteArray("{}");
+        const QByteArray roomKeys = QByteArray("keys");
+        const QByteArray settings = QByteArray("{}");
+
+        lx::ZipReadStats stats;
+        bool ok = false;
+        auto out = lx::readZip(makeZip({entry("manifest.json", manifest),
+                                        entry("room-keys.txt", roomKeys)}),
+                               limits, &stats, &ok);
+        QVERIFY(ok);
+        QCOMPARE(out.size(), 2);
+        QCOMPARE(stats.entries, 2);
+
+        ok = false;
+        out = lx::readZip(makeZip({entry("manifest.json", manifest),
+                                   entry("room-keys.txt", roomKeys),
+                                   entry("settings.json", settings)}),
+                          limits, &stats, &ok);
+        QVERIFY(ok);
+        QCOMPARE(out.size(), 3);
+
+        ok = true;
+        QVERIFY(lx::readZip(makeZip({entry("manifest.json", manifest),
+                                     entry("room-keys.txt", roomKeys),
+                                     entry("extra.bin", QByteArray("x"))}),
+                            limits, &stats, &ok)
+                    .isEmpty());
+        QVERIFY(!ok);
+
+        ok = true;
+        QVERIFY(lx::readZip(makeZip({entry("manifest.json", manifest)}), limits,
+                            &stats, &ok)
+                    .isEmpty());
+        QVERIFY(!ok);
+
+        const QByteArray oversizedManifest(256 * 1024 + 1, 'm');
+        ok = true;
+        QVERIFY(lx::readZip(makeZip({entry("manifest.json", oversizedManifest),
+                                     entry("room-keys.txt", roomKeys)}),
+                            limits, &stats, &ok)
+                    .isEmpty());
+        QVERIFY(!ok);
+        QCOMPARE(stats.inflatedBytes, qint64(0));
     }
 
     void zipIsAcceptedByAnIndependentReader()

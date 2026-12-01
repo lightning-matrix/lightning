@@ -17,6 +17,7 @@
 #include <QElapsedTimer>
 #include <QTimer>
 #include <QVariantList>
+#include <QVariantMap>
 #include <functional>
 
 class SettingsManager;
@@ -146,10 +147,18 @@ public:
     void checkOwnIdentityKey();
 
     // Encrypted Megolm room-key import. The path goes to Rust unchanged; the
-    // passphrase is forwarded once and never logged. Results flow through the
-    // roomKeyImport* signals. One import at a time per client.
-    void importRoomKeys(const QString &filePath, const QString &passphrase);
+    // passphrase is forwarded once and never logged. The caller-provided opId
+    // is echoed in every result so a late terminal cannot settle another
+    // operation. One import slot at a time per client.
+    void importRoomKeys(const QString &filePath, const QString &passphrase,
+                        quint64 opId);
+    // Decrypt/authenticate the same bytes through the SDK without importing
+    // them; the key store is unchanged. Results flow through roomKeyAuth*.
+    void authenticateRoomKeys(const QString &filePath, const QString &passphrase,
+                              quint64 opId);
     bool roomKeyImportActive() const;
+    // Last durable terminal record for opId, as JSON, or empty.
+    QVariantMap roomKeyImportTerminal(quint64 opId) const;
 
     void login(const QString &homeserver,
                const QString &user,
@@ -729,6 +738,17 @@ public:
     bool supportsRoomKeyExport() const override { return true; }
     quint64 exportRoomKeys(const QString &filePath,
                            const QString &passphrase) override;
+    quint64 exportSelectedRoomKeys(const QString &filePath,
+                                   const QString &passphrase,
+                                   const QStringList &roomIds) override;
+    quint64 exportRoomKeysStrict(const QString &filePath,
+                                 const QString &stagingDir,
+                                 const QString &passphrase) override;
+    quint64 exportSelectedRoomKeysStrict(const QString &filePath,
+                                         const QString &stagingDir,
+                                         const QString &passphrase,
+                                         const QStringList &roomIds) override;
+    QString takeRoomKeyExportTerminal(quint64 opId) override;
     quint64 addRoomToSpace(const QString &spaceId, const QString &roomId) override;
     quint64 setSpaceChildOrder(const QString &spaceId, const QStringList &roomIds) override;
     quint64 setSpaceChildSuggested(const QString &spaceId,
@@ -888,13 +908,18 @@ Q_SIGNALS:
                                 bool hasUserSigningKey);
     void ownDeviceIdentityKeyChecked(bool established, bool matchesServer);
 
-    void roomKeyImportStarted();
-    void roomKeyImportProgress(int imported, int total);
-    void roomKeyImportDone(int imported,
+    void roomKeyImportStarted(quint64 opId);
+    void roomKeyImportProgress(quint64 opId, int imported, int total);
+    void roomKeyImportDone(quint64 opId, int imported,
                            int total,
                            int affectedRooms,
                            const QStringList &roomIds);
-    void roomKeyImportFailed(const QString &category, const QString &message);
+    void roomKeyImportFailed(quint64 opId, const QString &category,
+                             const QString &message);
+    void roomKeyAuthStarted(quint64 opId);
+    void roomKeyAuthDone(quint64 opId);
+    void roomKeyAuthFailed(quint64 opId, const QString &category,
+                           const QString &message);
 
     void roomKeysApplied(const QString &roomId, int sessionCount);
 
@@ -1171,6 +1196,10 @@ private:
     quint64 m_sfuSessionGeneration = 0;
 
     quint64 nextOpId() { return ++m_opCounter; }
+    quint64 startRoomKeyExport(const QString &filePath,
+                               const QString &passphrase,
+                               const QByteArray *roomIdsJson,
+                               const QString &stagingDir);
     bool handleRoomCommandEvent(const QString &type, const QJsonObject &event);
     void handleMediaReady(const QJsonObject &event);
     void handleSendOk(const QJsonObject &event);
