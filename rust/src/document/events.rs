@@ -1108,8 +1108,8 @@ mod tests {
     fn document_events_redacted_root_removes_entry_and_resists_late_change() {
         let mut reducer = reducer();
         let (_root, _creator, init) = open_root(&mut reducer);
-        let redaction = event(ROOT_ID, DOCUMENT, ALICE, &json!({}));
-        let mut redaction = redaction;
+        let empty = json!({});
+        let mut redaction = event(ROOT_ID, DOCUMENT, ALICE, &empty);
         redaction.redacted = true;
         assert_eq!(
             reducer.ingest(&redaction),
@@ -1135,7 +1135,8 @@ mod tests {
     #[test]
     fn document_events_redacted_root_before_creation_never_opens() {
         let mut reducer = reducer();
-        let mut redaction = event(ROOT_ID, DOCUMENT, ALICE, &json!({}));
+        let empty = json!({});
+        let mut redaction = event(ROOT_ID, DOCUMENT, ALICE, &empty);
         redaction.redacted = true;
         assert_eq!(
             reducer.ingest(&redaction),
@@ -1159,7 +1160,8 @@ mod tests {
             reducer.ingest(&event("$c:localhost", CHANGE, BOB, &content)),
             Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied))
         );
-        let mut redaction = event("$c:localhost", CHANGE, BOB, &json!({}));
+        let empty = json!({});
+        let mut redaction = event("$c:localhost", CHANGE, BOB, &empty);
         redaction.redacted = true;
         assert_eq!(
             reducer.ingest(&redaction),

@@ -122,6 +122,9 @@ mod search;
 mod sso;
 mod stablepoll;
 pub mod document;
+// The credential-free document helper compiles document/mod.rs without this.
+#[path = "document/events.rs"]
+pub mod document_events;
 mod stickers;
 mod uia;
 mod warm_rooms;
