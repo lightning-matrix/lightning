@@ -5329,12 +5329,18 @@ Item {
     height: 260
     Repeater {
         model: app.groupCall.participantModel
-        CallParticipantTile {
+        Item {
             width: 160; height: 100
-            identity: model.identity
-            displayName: model.displayName
-            mediaBlockReason: model.mediaBlockReason
-            objectName: "tile_" + model.identity
+            required property string identity
+            required property string displayName
+            required property string mediaBlockReason
+            objectName: "tile_" + identity
+            CallParticipantTile {
+                anchors.fill: parent
+                identity: parent.identity
+                displayName: parent.displayName
+                mediaBlockReason: parent.mediaBlockReason
+            }
         }
     }
 }
