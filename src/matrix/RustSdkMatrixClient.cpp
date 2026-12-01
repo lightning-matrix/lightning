@@ -883,7 +883,8 @@ void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
         ++retiredSignIns().retiring[signIn.userId];
     }
     rustRetirementPool().start([handle, typingRoom, signIn, sink, tracked,
-                                storeOwnershipSerial, storeRegistry] {
+                                retiringGeneration, storeOwnershipSerial,
+                                storeRegistry] {
         QElapsedTimer teardown;
         teardown.start();
         if (!typingRoom.isEmpty()) {
