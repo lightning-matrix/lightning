@@ -482,6 +482,41 @@ private Q_SLOTS:
             !threadPane->readReceipts()->timelineVisible(), 3000);
     }
 
+    void choosingAnotherConversationRetargetsAnUnavailablePane()
+    {
+        QVERIFY(startMock(workspaceJson(QStringLiteral("p2"),
+                                        { { kGeneral, QString() },
+                                          { kDevs, QString() } })));
+        auto *mock = this->mock();
+        QVERIFY(mock);
+        mock->setRoomMembershipForTest(kDevs, RoomInfo::Left);
+        ConversationPane *left = m_app->panes()->paneForRoom(kDevs);
+        QVERIFY(left);
+        QTRY_COMPARE_WITH_TIMEOUT(left->availability(),
+                                  int(ConversationPane::Unavailable), 3000);
+        QQuickItem *choose = visibleItem(QStringLiteral("paneUnavailableChoose"));
+        QVERIFY(choose);
+        qInfo("retarget stage 1 clicking choose");
+        QMetaObject::invokeMethod(choose, "click");
+        QObject *switcher = m_root->findChild<QObject *>(
+            QStringLiteral("quickSwitcher"));
+        QVERIFY(switcher);
+        QTRY_VERIFY(switcher->property("opened").toBool());
+        QCOMPARE(switcher->property("replacePaneId").toString(),
+                 left->paneId());
+        QVERIFY(m_app->quickSwitcher()->indexOfRoom(kDm) >= 0);
+        const int row = m_app->quickSwitcher()->indexOfRoom(kDm);
+        QVERIFY(QMetaObject::invokeMethod(switcher, "selectRow",
+                                          Q_ARG(QVariant, row)));
+        qInfo("retarget stage 2 pressing Enter");
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE_WITH_TIMEOUT(left->roomId(), kDm, 3000);
+        qInfo("retarget stage 3 retargeted");
+        QTRY_COMPARE_WITH_TIMEOUT(left->availability(),
+                                  int(ConversationPane::Available), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(mock->openRoomViews().contains(kDm), 3000);
+    }
+
     void unavailableRoomShowsAPlaceholderAndRejoinOrRetargetRecovers()
     {
         m_leakScene = true;
@@ -545,42 +580,6 @@ private Q_SLOTS:
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QCoreApplication::processEvents();
         qInfo("unavailable stage 5 removed");
-    }
-
-    void choosingAnotherConversationRetargetsAnUnavailablePane()
-    {
-        m_leakScene = true;
-        QVERIFY(startMock(workspaceJson(QStringLiteral("p2"),
-                                        { { kGeneral, QString() },
-                                          { kDevs, QString() } })));
-        auto *mock = this->mock();
-        QVERIFY(mock);
-        mock->setRoomMembershipForTest(kDevs, RoomInfo::Left);
-        ConversationPane *left = m_app->panes()->paneForRoom(kDevs);
-        QVERIFY(left);
-        QTRY_COMPARE_WITH_TIMEOUT(left->availability(),
-                                  int(ConversationPane::Unavailable), 3000);
-        QQuickItem *choose = visibleItem(QStringLiteral("paneUnavailableChoose"));
-        QVERIFY(choose);
-        qInfo("retarget stage 1 clicking choose");
-        QMetaObject::invokeMethod(choose, "click");
-        QObject *switcher = m_root->findChild<QObject *>(
-            QStringLiteral("quickSwitcher"));
-        QVERIFY(switcher);
-        QTRY_VERIFY(switcher->property("opened").toBool());
-        QCOMPARE(switcher->property("replacePaneId").toString(),
-                 left->paneId());
-        QVERIFY(m_app->quickSwitcher()->indexOfRoom(kDm) >= 0);
-        const int row = m_app->quickSwitcher()->indexOfRoom(kDm);
-        QVERIFY(QMetaObject::invokeMethod(switcher, "selectRow",
-                                          Q_ARG(QVariant, row)));
-        qInfo("retarget stage 2 pressing Enter");
-        QTest::keyClick(m_window, Qt::Key_Return);
-        QTRY_COMPARE_WITH_TIMEOUT(left->roomId(), kDm, 3000);
-        qInfo("retarget stage 3 retargeted");
-        QTRY_COMPARE_WITH_TIMEOUT(left->availability(),
-                                  int(ConversationPane::Available), 3000);
-        QTRY_VERIFY_WITH_TIMEOUT(mock->openRoomViews().contains(kDm), 3000);
     }
 
 private:
