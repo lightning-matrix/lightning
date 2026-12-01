@@ -117,6 +117,7 @@ private:
         bool visible = false;
         bool atLatest = false;
         bool threadFailed = false;
+        bool panelOwned = false;
         QString threadRoot;
     };
 

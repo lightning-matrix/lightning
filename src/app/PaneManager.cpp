@@ -240,8 +240,13 @@ void PaneManager::syncThread(Entry &entry)
     if (!entry.pane)
         return;
     ThreadController *thread = entry.pane->thread();
-    if (!thread || !entry.visible || entry.threadRoot.isEmpty()) {
+    if (!thread || !entry.visible) {
         if (thread && thread->active())
+            thread->close();
+        return;
+    }
+    if (entry.threadRoot.isEmpty()) {
+        if (entry.panelOwned && thread->active())
             thread->close();
         return;
     }
@@ -463,6 +468,7 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
         entry.id = record.id;
         entry.size = record.size;
         entry.threadRoot = record.thread;
+        entry.panelOwned = record.threadPanel;
         if (previous.contains(entry.pane)) {
             entry.visible = previous.value(entry.pane).visible;
             entry.rendered = previous.value(entry.pane).rendered;
@@ -628,8 +634,13 @@ void PaneManager::setThreadPanel(const QString &paneId, const QString &root,
         return;
     Entry &entry = m_entries[index];
     entry.threadRoot = open ? root : QString();
-    if (entry.visible)
-        syncThread(entry);
+    entry.panelOwned = open;
+    if (entry.visible) {
+        if (!open && entry.pane && entry.pane->thread()->active())
+            entry.pane->thread()->close();
+        else
+            syncThread(entry);
+    }
     const QModelIndex idx = this->index(index, 0);
     Q_EMIT dataChanged(idx, idx, { PaneRole });
 }
