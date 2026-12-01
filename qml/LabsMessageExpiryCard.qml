@@ -22,6 +22,27 @@ ColumnLayout {
         ? app.messageExpiry.pending : []
     readonly property bool hasPending: root.pendingJobs.length > 0
 
+    ListModel { id: jobModel }
+    onJobsChanged: root.syncJobs()
+    Component.onCompleted: root.syncJobs()
+    function syncJobs() {
+        jobModel.clear()
+        const list = root.jobs || []
+        for (let i = 0; i < list.length; ++i) {
+            const job = list[i]
+            jobModel.append({
+                "jobId": job.jobId || "",
+                "roomId": job.roomId || "",
+                "eventId": job.eventId || "",
+                "threadRootId": job.threadRootId || "",
+                "dueUtcMs": job.dueUtcMs || 0,
+                "nextRetryUtcMs": job.nextRetryUtcMs || 0,
+                "state": job.state || "",
+                "category": job.category || ""
+            })
+        }
+    }
+
     component SettingsCard: Pane {
         Layout.fillWidth: true
         background: Rectangle {
@@ -55,8 +76,8 @@ ColumnLayout {
                                  + (app.settings ? app.settings.clockTimeFormat
                                                  : "HH:mm"))
     }
-    function statusText(job) {
-        switch (job.state) {
+    function statusText(state, nextRetryMs) {
+        switch (state) {
         case "scheduled":
             return qsTr("Scheduled")
         case "waitingAccount":
@@ -66,7 +87,7 @@ ColumnLayout {
         case "requesting":
             return qsTr("Removal requested")
         case "retryWait":
-            return qsTr("Retrying at %1").arg(root.formatDue(job.nextRetryUtcMs))
+            return qsTr("Retrying at %1").arg(root.formatDue(nextRetryMs))
         case "confirmed":
             return qsTr("Removed")
         case "failed":
@@ -76,12 +97,12 @@ ColumnLayout {
         }
         return ""
     }
-    function canCancel(job) {
-        return job.state === "scheduled" || job.state === "waitingAccount"
-            || job.state === "waitingConnection" || job.state === "retryWait"
+    function canCancel(state) {
+        return state === "scheduled" || state === "waitingAccount"
+            || state === "waitingConnection" || state === "retryWait"
     }
-    function canRetry(job) {
-        return job.state === "failed" || job.state === "outcomeUnknown"
+    function canRetry(state) {
+        return state === "failed" || state === "outcomeUnknown"
     }
     function cancelAll() {
         const count = app.messageExpiry.cancelAllPending()
@@ -158,20 +179,25 @@ ColumnLayout {
             }
             Repeater {
                 objectName: "labsMessageExpiryRows"
-                model: root.jobs
+                model: jobModel
                 delegate: ColumnLayout {
                     id: jobRow
-                    required property var modelData
+                    required property string jobId
+                    required property string roomId
+                    required property string eventId
+                    required property string threadRootId
+                    required property double dueUtcMs
+                    required property double nextRetryUtcMs
+                    required property string state
                     Layout.fillWidth: true
                     spacing: AppTheme.spacing4
                     objectName: "scheduledRemovalRow"
-                    readonly property string scheduledEventId:
-                        modelData.eventId || ""
+                    readonly property string scheduledEventId: eventId
 
                     Label {
                         objectName: "scheduledRemovalDue"
                         Layout.fillWidth: true
-                        text: qsTr("Due %1").arg(root.formatDue(modelData.dueUtcMs))
+                        text: qsTr("Due %1").arg(root.formatDue(dueUtcMs))
                         textFormat: Text.PlainText
                         color: AppTheme.stormText
                         font.pixelSize: AppTheme.textBody
@@ -179,11 +205,11 @@ ColumnLayout {
                     Label {
                         objectName: "scheduledRemovalStatus"
                         Layout.fillWidth: true
-                        text: root.statusText(modelData)
+                        text: root.statusText(state, nextRetryUtcMs)
                         textFormat: Text.PlainText
                         wrapMode: Text.WordWrap
-                        color: modelData.state === "failed"
-                               || modelData.state === "outcomeUnknown"
+                        color: state === "failed"
+                               || state === "outcomeUnknown"
                                ? AppTheme.stormDanger : AppTheme.stormTextMuted
                         font.pixelSize: AppTheme.textMeta
                     }
@@ -196,28 +222,26 @@ ColumnLayout {
                             kind: "ghost"
                             size: "sm"
                             Accessible.name: qsTr("Open the scheduled message")
-                            onClicked: app.activity.openEvent(modelData.roomId,
-                                                              modelData.eventId,
-                                                              modelData.threadRootId
-                                                              || "")
+                            onClicked: app.activity.openEvent(roomId, eventId,
+                                                              threadRootId)
                         }
                         AppButton {
                             objectName: "scheduledRemovalCancel"
-                            visible: root.canCancel(modelData)
+                            visible: root.canCancel(state)
                             text: qsTr("Cancel")
                             kind: "ghost"
                             size: "sm"
                             Accessible.name: qsTr("Cancel this scheduled removal")
-                            onClicked: app.messageExpiry.cancel(modelData.jobId)
+                            onClicked: app.messageExpiry.cancel(jobId)
                         }
                         AppButton {
                             objectName: "scheduledRemovalRetry"
-                            visible: root.canRetry(modelData)
+                            visible: root.canRetry(state)
                             text: qsTr("Retry")
                             kind: "secondary"
                             size: "sm"
                             Accessible.name: qsTr("Retry this removal")
-                            onClicked: app.messageExpiry.retry(modelData.jobId)
+                            onClicked: app.messageExpiry.retry(jobId)
                         }
                     }
                 }
