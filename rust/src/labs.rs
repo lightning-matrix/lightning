@@ -674,6 +674,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("rtc_key_discarded", UiOnly),
         ("rtc_key_received", UiOnly),
         ("rtc_key_sent", UiOnly),
+        ("rtc_media_key_trust_refused", UiOnly),
         ("rtc_membership_published", UiOnly),
         ("rtc_membership_retracted", UiOnly),
         ("rtc_send_result", UiOnly),

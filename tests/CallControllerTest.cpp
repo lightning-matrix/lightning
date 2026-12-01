@@ -1273,6 +1273,125 @@ private Q_SLOTS:
         QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
     }
 
+    void theAuthoritativeTrustRefusalWarnsOnlyTheAuthenticatedPeer()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QSignalSpy blockedChanged(&call,
+                                  &SfuCallController::remoteMediaBlockedChanged);
+        QSignalSpy participantsChanged(&call,
+                                       &SfuCallController::participantsChanged);
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QVERIFY(blockedChanged.count() > 0);
+        QVERIFY(participantsChanged.count() > 0);
+        QVERIFY(call.remoteMediaBlocked());
+        QVERIFY(call.mediaBlockedFor(kBlockedAlice));
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("device_trust_refused"));
+        QVERIFY(!call.mediaBlockedFor(kBlockedBob));
+        QVERIFY(mediaBlockReason(call, kBlockedBob).isEmpty());
+        QCOMPARE(unidentifiedMediaBlocks(call), 0);
+        auto *model = call.participantModel();
+        const int alice = participantRowFor(model, kBlockedAlice);
+        const int bob = participantRowFor(model, kBlockedBob);
+        QVERIFY(alice >= 0 && bob >= 0);
+        QCOMPARE(participantRoleNamed(model, alice, "mediaBlockReason")
+                     .toString(),
+                 QStringLiteral("device_trust_refused"));
+        QVERIFY(participantRoleNamed(model, bob, "mediaBlockReason")
+                    .toString().isEmpty());
+    }
+
+    void aTrustRefusalForANonParticipantNamesNobody()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QSignalSpy blockedChanged(&call,
+                                  &SfuCallController::remoteMediaBlockedChanged);
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            QStringLiteral("@mallory:example.org"),
+            QStringLiteral("MALLORYDEV"));
+        QCOMPARE(blockedChanged.count(), 0);
+        QVERIFY(!call.remoteMediaBlocked());
+        QVERIFY(!call.mediaBlockedFor(kBlockedAlice));
+        QVERIFY(!call.mediaBlockedFor(kBlockedBob));
+        QCOMPARE(unidentifiedMediaBlocks(call), 0);
+    }
+
+    void aTrustRefusalFromAReplacedAccountChangesNothing()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        RecordingCallClient second;
+        call.setClient(&second);
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QVERIFY(!call.remoteMediaBlocked());
+        QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
+    }
+
+    void aTrustRefusalCannotOutliveItsCallGeneration()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QVERIFY(call.mediaBlockedFor(kBlockedAlice));
+        QVERIFY(setMediaBlockGeneration(call, 8));
+        QVERIFY(!call.remoteMediaBlocked());
+        QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
+        QVERIFY(!call.mediaBlockedFor(kBlockedBob));
+    }
+
+    void anAuthenticatedKeyWithdrawsTheTrustRefusal()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QVERIFY(call.mediaBlockedFor(kBlockedAlice));
+        Q_EMIT fixture.client.rtcMediaKeyReceived(
+            fixture.room, QStringLiteral("@alice:example.org"),
+            QStringLiteral("ALICEDEV"), 0,
+            QString::fromLatin1(QByteArray(16, 'e').toBase64()));
+        QVERIFY(!call.remoteMediaBlocked());
+        QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
+    }
+
+    void aTrustRefusalIsNotMaskedByADownstreamMissingKey()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QVERIFY(ingestMediaBlock(call, kBlockedAliceStream,
+                                 QStringLiteral("no_key")));
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("missing_key"));
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("device_trust_refused"));
+        QVERIFY(!call.mediaBlockedFor(kBlockedBob));
+    }
+
+    void aTrustRefusalSurvivesAStreamRemapOfTheSamePeer()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QVERIFY(call.mediaBlockedFor(kBlockedAlice));
+        QVERIFY(deliverSfuParticipants(
+            call,
+            { sfuParticipant(kBlockedAlice, QStringLiteral("PA_ALICE_NEW"), {}),
+              sfuParticipant(kBlockedBob, kBlockedBobStream, {}) }));
+        QVERIFY(call.remoteMediaBlocked());
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("device_trust_refused"));
+        QVERIFY(!call.mediaBlockedFor(kBlockedBob));
+        QCOMPARE(unidentifiedMediaBlocks(call), 0);
+    }
+
     void twoBlockedTracksOfOnePeerNeedBothToRecover()
     {
         BlockedMediaCall fixture;

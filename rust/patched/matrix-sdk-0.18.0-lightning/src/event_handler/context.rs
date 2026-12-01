@@ -16,7 +16,10 @@
 use std::ops::Deref;
 
 use matrix_sdk_base::deserialized_responses::EncryptionInfo;
-use matrix_sdk_common::{SendOutsideWasm, SyncOutsideWasm};
+use matrix_sdk_common::{
+    SendOutsideWasm, SyncOutsideWasm,
+    deserialized_responses::ToDeviceUnableToDecryptReason,
+};
 use ruma::push::Action;
 use serde_json::value::RawValue as RawJsonValue;
 
@@ -80,6 +83,12 @@ impl EventHandlerContext for RawEvent {
 impl EventHandlerContext for Option<EncryptionInfo> {
     fn from_data(data: &EventHandlerData<'_>) -> Option<Self> {
         Some(data.encryption_info.cloned())
+    }
+}
+
+impl EventHandlerContext for ToDeviceUnableToDecryptReason {
+    fn from_data(data: &EventHandlerData<'_>) -> Option<Self> {
+        data.to_device_utd_reason.cloned()
     }
 }
 

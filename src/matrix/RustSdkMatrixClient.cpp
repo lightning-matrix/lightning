@@ -11490,6 +11490,12 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             event.value(QStringLiteral("key")).toString());
         return true;
     }
+    if (type == QLatin1String("rtc_media_key_trust_refused")) {
+        Q_EMIT rtcMediaKeyTrustRefused(
+            event.value(QStringLiteral("sender")).toString(),
+            event.value(QStringLiteral("device_id")).toString());
+        return true;
+    }
     if (type == QLatin1String("rtc_key_discarded")) {
         static QHash<QString, qint64> lastSaid;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();

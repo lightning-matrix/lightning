@@ -224,7 +224,19 @@ public:
     bool handRaised() const { return m_handRaised; }
     /// True only when every frame we publish is encrypted. Never optimistic.
     bool mediaEncrypted() const { return m_mediaEncrypted; }
-    bool remoteMediaBlocked() const { return !m_blockedMediaTracks.isEmpty(); }
+    bool remoteMediaBlocked() const
+    {
+        if (!m_blockedMediaTracks.isEmpty())
+            return true;
+        const quint64 generation = m_mediaBlockTestGeneration
+            ? m_mediaBlockGenerationForTest : m_callGeneration;
+        for (auto it = m_trustRefusedPeers.cbegin();
+             it != m_trustRefusedPeers.cend(); ++it) {
+            if (generation != 0 && it.value() == generation)
+                return true;
+        }
+        return false;
+    }
     bool microphoneSilent() const { return m_microphoneSilent; }
     QString noiseSuppressionFailedMode() const
     {
@@ -636,6 +648,8 @@ private Q_SLOTS:
     void onMediaKeyReceived(const QString &roomId, const QString &sender,
                             const QString &claimedDeviceId, int keyIndex,
                             const QString &keyBase64);
+    void onMediaKeyTrustRefused(const QString &sender,
+                                const QString &deviceId);
     void onMembershipRetracted(quint64 opId, bool ok, const QString &category);
     void refreshMembership();
     void reconcileKeyLane();
@@ -911,6 +925,9 @@ private:
         QString reason;
     };
     QHash<QString, BlockedMediaTrack> m_blockedMediaTracks;
+    /// Authenticated senders whose media keys the SDK refused on trust, with
+    /// the call generation that observed the refusal.
+    QHash<QString, quint64> m_trustRefusedPeers;
     QHash<QString, quint64> m_retiredProbeLimits;
     QHash<QString, QString> m_streamOwners;
     void applyRemoteMediaBlock(const QString &streamId, const QString &trackId,
@@ -923,6 +940,8 @@ private:
     quint64 m_mediaProbeSequenceForTest = 0;
     bool m_mediaBlockTestGeneration = false;
     QString identityForStreamId(const QString &streamId) const;
+    QString mediaKeyPeerIdentity(const QString &sender,
+                                 const QString &deviceId) const;
     quint64 m_mediaBlockGenerationForTest = 0;
     QSet<QString> m_unsupportedCodecLogged;
     int m_participantsRevision = 0;

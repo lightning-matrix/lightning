@@ -1923,6 +1923,11 @@ Q_SIGNALS:
     void rtcMediaKeyReceived(const QString &roomId, const QString &sender,
                              const QString &claimedDeviceId, int keyIndex,
                              const QString &keyBase64);
+    /// The SDK refused an Olm-encrypted media key because the authenticated
+    /// sender device failed strict trust. `sender` and `deviceId` are the
+    /// authenticated pair; no key material or room claim is carried.
+    void rtcMediaKeyTrustRefused(const QString &sender,
+                                 const QString &deviceId);
 
     void sfuStateChanged(const QString &state, const QString &category);
     void sfuConnectionEvent(const QVariantMap &event);

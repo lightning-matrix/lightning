@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use matrix_sdk::deserialized_responses::{EncryptionInfo, RawAnySyncOrStrippedState};
+use matrix_sdk::deserialized_responses::{
+    EncryptionInfo, RawAnySyncOrStrippedState, ToDeviceUnableToDecryptReason,
+};
 use matrix_sdk::event_handler::EventHandlerDropGuard;
 use matrix_sdk::ruma::events::macros::EventContent;
 use matrix_sdk::ruma::events::relation::Reference;
@@ -3337,11 +3339,11 @@ pub(crate) fn register_rtc_handlers(
     // A media key whose Olm message failed never reaches the handler above:
     // matrix-sdk hands undecryptable to-device events to handlers as the
     // `m.room.encrypted` envelope (event_handler/mod.rs), so the typed handler
-    // is never called. This reports that loss for peers we sent a media key
-    // to; it does not retry or soften a refusal.
+    // is never called.
     //
-    // It cannot tell the cause apart (`ToDeviceUnableToDecryptInfo` never
-    // reaches handlers):
+    // The SDK's typed refusal reason is the only authoritative trust signal;
+    // every other Olm failure stays a generic diagnostic because the cause
+    // is ambiguous:
     //
     //   * the sender encrypted to an identity key we no longer hold
     //     (`MissingCiphertext`); the SDK only re-establishes sessions on
@@ -3359,7 +3361,8 @@ pub(crate) fn register_rtc_handlers(
         let timelines = Arc::clone(timelines);
         let handle = client.add_event_handler(
             move |ev: matrix_sdk::ruma::events::room::encrypted::ToDeviceRoomEncryptedEvent,
-                  client: Client| {
+                  client: Client,
+                  utd: Option<ToDeviceUnableToDecryptReason>| {
                 let events = Arc::clone(&events);
                 let timelines = Arc::clone(&timelines);
                 async move {
@@ -3367,6 +3370,21 @@ pub(crate) fn register_rtc_handlers(
                     else {
                         return;
                     };
+                    let lifecycles = timelines.lifecycle();
+                    if matches!(
+                        utd.as_ref(),
+                        Some(ToDeviceUnableToDecryptReason::UnverifiedSenderDevice)
+                    ) {
+                        let device = media_key_sender_device(
+                            &client, &ev.sender, &ev.content.scheme)
+                            .await;
+                        if let Some(refusal) = media_key_trust_refusal_event(
+                            utd.as_ref(), sender, device.as_deref(), lifecycles)
+                        {
+                            enqueue(&events, refusal);
+                            return;
+                        }
+                    }
                     let is_peer = match device_refresh_marks().lock() {
                         Ok(marks) => marks.contains_key(sender),
                         Err(_) => true,
@@ -3402,7 +3420,7 @@ pub(crate) fn register_rtc_handlers(
                     );
                     enqueue(&events, json!({
                         "type": "rtc_key_discarded",
-                        "lifecycle": timelines.lifecycle(),
+                        "lifecycle": lifecycles,
                         "reason": format!(
                             "an olm to-device message from them would not \
                              decrypt on this device, so if it was carrying \
@@ -3417,6 +3435,47 @@ pub(crate) fn register_rtc_handlers(
     }
 
     RtcHandlerGuards { _guards: guards }
+}
+
+async fn media_key_sender_device(
+    client: &Client,
+    sender: &matrix_sdk::ruma::OwnedUserId,
+    scheme: &matrix_sdk::ruma::events::room::encrypted::EncryptedEventScheme,
+) -> Option<String> {
+    use matrix_sdk::ruma::events::room::encrypted::EncryptedEventScheme;
+    let EncryptedEventScheme::OlmV1Curve25519AesSha2(olm) = scheme else {
+        return None;
+    };
+    let devices = client.encryption().get_user_devices(sender).await.ok()?;
+    devices
+        .devices()
+        .find(|device| {
+            device
+                .curve25519_key()
+                .map(|key| key.to_base64())
+                .as_deref()
+                == Some(olm.sender_key.as_str())
+        })
+        .map(|device| device.device_id().to_string())
+}
+
+fn media_key_trust_refusal_event(
+    reason: Option<&ToDeviceUnableToDecryptReason>,
+    sender: &str,
+    device_id: Option<&str>,
+    lifecycle: u64,
+) -> Option<serde_json::Value> {
+    if !matches!(reason, Some(ToDeviceUnableToDecryptReason::UnverifiedSenderDevice)) {
+        return None;
+    }
+    let device_id = device_id?;
+    Some(json!({
+        "type": "rtc_media_key_trust_refused",
+        "lifecycle": lifecycle,
+        "sender": sender,
+        "device_id": device_id,
+        "category": "device_trust_refused",
+    }))
 }
 
 fn olm_envelope_cause(
@@ -3467,6 +3526,53 @@ mod tests {
         assert!(olm_envelope_cause(&scheme, Some("theirs"))
             .contains("addressed to this device"));
         assert!(olm_envelope_cause(&scheme, None).contains("unavailable"));
+    }
+
+    #[test]
+    fn media_key_trust_refusal_is_typed_but_generic_olm_is_not() {
+        use matrix_sdk::deserialized_responses::ToDeviceUnableToDecryptReason;
+        let refusal = media_key_trust_refusal_event(
+            Some(
+                &ToDeviceUnableToDecryptReason::UnverifiedSenderDevice,
+            ),
+            "@alice:example.org",
+            Some("ALICEDEV"),
+            7,
+        )
+        .expect("a trusted-device refusal must be typed");
+        assert_eq!(refusal["type"], "rtc_media_key_trust_refused");
+        assert_eq!(refusal["lifecycle"], 7u64);
+        assert_eq!(refusal["sender"], "@alice:example.org");
+        assert_eq!(refusal["device_id"], "ALICEDEV");
+        assert_eq!(refusal["category"], "device_trust_refused");
+        for reason in [
+            ToDeviceUnableToDecryptReason::DecryptionFailure,
+            ToDeviceUnableToDecryptReason::NoOlmMachine,
+            ToDeviceUnableToDecryptReason::EncryptionIsDisabled,
+        ] {
+            assert!(
+                media_key_trust_refusal_event(
+                    Some(&reason),
+                    "@alice:example.org",
+                    Some("ALICEDEV"),
+                    7,
+                )
+                .is_none(),
+                "an ambiguous Olm failure must not become a trust refusal",
+            );
+        }
+        assert!(
+            media_key_trust_refusal_event(
+                Some(
+                    &ToDeviceUnableToDecryptReason::UnverifiedSenderDevice,
+                ),
+                "@alice:example.org",
+                None,
+                7,
+            )
+            .is_none(),
+            "a trust refusal without an authenticated device cannot name a peer",
+        );
     }
 
     #[tokio::test]
