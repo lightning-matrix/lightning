@@ -24,7 +24,7 @@
         <translation>होमसर्वर ने उपयोग योग्य उत्तर नहीं दिया।</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+76"/>
         <source>Commit</source>
         <translation>कमिट</translation>
     </message>
@@ -39,33 +39,33 @@
         <translation>पैकेज</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+52"/>
         <source>Nothing was cleared: you are not signed in.</source>
         <translation>कुछ भी साफ़ नहीं किया गया: आप साइन इन नहीं हैं।</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+24"/>
+        <location line="+26"/>
         <location line="+29"/>
         <source>media cache</source>
         <translation>मीडिया कैश</translation>
     </message>
     <message>
-        <location line="-48"/>
-        <location line="+47"/>
-        <location line="+61"/>
+        <location line="-50"/>
         <location line="+49"/>
+        <location line="+61"/>
+        <location line="+60"/>
         <source>event cache</source>
         <translation>इवेंट कैश</translation>
     </message>
     <message>
-        <location line="-155"/>
+        <location line="-168"/>
         <location line="+2"/>
         <source>search index</source>
         <translation>खोज इंडेक्स</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+69"/>
         <source>Disk use of those caches went from %1 to %2.</source>
         <translation>इन कैश का डिस्क उपयोग %1 से घटकर %2 हो गया।</translation>
     </message>
@@ -90,12 +90,22 @@
         <translation>साफ़ करना पूरा नहीं हुआ। कैश का कुछ हिस्सा अब भी डिस्क पर हो सकता है; आप दोबारा कोशिश कर सकते हैं।</translation>
     </message>
     <message>
+        <location line="+5"/>
+        <source>Cleared the event cache and the search index; the media cache had nothing to remove. Your sign-in and encryption keys were not touched.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+4"/>
+        <source>Cleared the event cache and the search index. The media cache clear could not be verified. Your sign-in and encryption keys were not touched.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Cleared the event cache, the media cache and the search index. Your sign-in and encryption keys were not touched.</source>
         <translation>इवेंट कैश, मीडिया कैश और खोज इंडेक्स साफ़ कर दिए गए। आपका साइन-इन और एन्क्रिप्शन कुंजियाँ छुई नहीं गईं।</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Nothing was cleared (%1). Your sign-in and encryption keys were not touched.</source>
         <translation>कुछ भी साफ़ नहीं किया गया (%1)। आपका साइन-इन और एन्क्रिप्शन कुंजियाँ छुई नहीं गईं।</translation>
     </message>
@@ -531,7 +541,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>ActivityCenterPanel</name>
     <message>
-        <location filename="../qml/ActivityCenterPanel.qml" line="+178"/>
+        <location filename="../qml/ActivityCenterPanel.qml" line="+188"/>
         <source>custom emoji</source>
         <translation>कस्टम इमोजी</translation>
     </message>
@@ -592,12 +602,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+47"/>
-        <location line="+360"/>
+        <location line="+378"/>
         <source>Activity</source>
         <translation>गतिविधि</translation>
     </message>
     <message numerus="yes">
-        <location line="-350"/>
+        <location line="-368"/>
         <source>%n new</source>
         <translation>
             <numerusform>%n नया</numerusform>
@@ -677,14 +687,24 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+3"/>
-        <location line="+35"/>
+        <location line="+47"/>
         <source>To do</source>
         <translation>करने योग्य</translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-46"/>
         <source>Messages you marked as needing a reply or waiting</source>
         <translation>वे संदेश जिन्हें आपने जवाब ज़रूरी या जवाब की प्रतीक्षा के रूप में चिह्नित किया है</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unsent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Messages and files that have not reached the server yet</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
@@ -702,7 +722,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>कीवर्ड</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+35"/>
         <source>Unread</source>
         <translation>अपठित</translation>
     </message>
@@ -718,12 +738,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+1"/>
-        <location line="+518"/>
+        <location line="+524"/>
         <source>Following</source>
         <translation>निम्नलिखित</translation>
     </message>
     <message>
-        <location line="-516"/>
+        <location line="-522"/>
         <source>Threads you marked, saved or set a reminder in</source>
         <translation>वे थ्रेड जिनमें आपने कुछ चिह्नित किया, सहेजा या रिमाइंडर सेट किया</translation>
     </message>
@@ -738,7 +758,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>इस खाते की गतिविधि में मिले थ्रेड। पुराने या असंबंधित थ्रेड शायद न दिखें। म्यूट किए गए रूम छिपे रहते हैं। इस सूची को खोलने से थ्रेड पढ़े हुए चिह्नित नहीं होते।</translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location line="+80"/>
         <source>Unseen only</source>
         <translation>केवल अनदेखी</translation>
     </message>
@@ -753,7 +773,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>केवल अनदेखी गतिविधि दिखाएँ</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Favourites only</source>
         <translation>केवल पसंदीदा</translation>
     </message>
@@ -768,12 +788,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>केवल पसंदीदा रूम की गतिविधि दिखाएँ</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+33"/>
         <source>Older activity is not available from this server.</source>
         <translation>इस सर्वर से पुरानी गतिविधि उपलब्ध नहीं है।</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>Nothing to do. Mark a message as needing a reply from its menu and it stays here until you mark it done.</source>
         <translation>करने को कुछ नहीं। किसी संदेश को उसके मेनू से जवाब ज़रूरी के रूप में चिह्नित करें, और वह तब तक यहाँ रहेगा जब तक आप उसे पूरा चिह्नित नहीं करते।</translation>
     </message>
@@ -853,7 +873,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>अभी यहाँ कुछ नहीं है। आपके मेंशन, उत्तर और प्रतिक्रियाएँ आते ही यहाँ दिखेंगी।</translation>
     </message>
     <message>
-        <location line="+321"/>
+        <location line="+322"/>
         <source>Needs reply</source>
         <translation>जवाब ज़रूरी</translation>
     </message>
@@ -873,12 +893,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>रिमाइंडर: %1</translation>
     </message>
     <message>
-        <location line="-466"/>
+        <location line="-471"/>
         <source>Search loaded activity</source>
         <translation>लोड की गई गतिविधि खोजें</translation>
     </message>
     <message>
-        <location line="+354"/>
+        <location line="+359"/>
         <source>Threads activity</source>
         <translation>थ्रेड्स गतिविधि</translation>
     </message>
@@ -926,12 +946,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>उल्लेख करें</translation>
     </message>
     <message>
-        <location line="-735"/>
+        <location line="-753"/>
         <source>encrypted message</source>
         <translation>एन्क्रिप्टेड संदेश</translation>
     </message>
     <message>
-        <location line="+244"/>
+        <location line="+256"/>
         <source>Keywords are managed in Settings, under Notifications.</source>
         <translation>कीवर्ड सेटिंग्स में, सूचनाएँ के अंतर्गत प्रबंधित होते हैं।</translation>
     </message>
@@ -941,12 +961,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>कीवर्ड सेटिंग्स खोलें</translation>
     </message>
     <message>
-        <location line="+160"/>
+        <location line="+165"/>
         <source>No keywords are set. Add some in Settings, under Notifications.</source>
         <translation>कोई कीवर्ड सेट नहीं है। सेटिंग्स में, सूचनाएँ के अंतर्गत जोड़ें।</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+184"/>
         <location line="+83"/>
         <location line="+35"/>
         <source>Encrypted message</source>
@@ -1104,7 +1124,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+7579"/>
+        <location filename="../src/app/AppController.cpp" line="+7621"/>
         <source>Room invitation</source>
         <translation>रूम का आमंत्रण</translation>
     </message>
@@ -1225,7 +1245,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>आने वाली कॉल</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-5791"/>
+        <location filename="../src/app/AppController.cpp" line="-5830"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>खाता बदलने के कारण साइन-आउट रद्द कर दिया गया। कुछ भी रीसेट नहीं हुआ।</translation>
     </message>
@@ -1245,7 +1265,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>%1 में आपसे एक वॉइस कॉल छूट गई</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+703"/>
+        <location filename="../src/app/AppController.cpp" line="+728"/>
         <source>The room was created, but adding it to the Space failed.</source>
         <translation>रूम बन गया, लेकिन उसे स्पेस में जोड़ा नहीं जा सका।</translation>
     </message>
@@ -1277,13 +1297,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+4339"/>
-        <location line="+972"/>
+        <location line="+4352"/>
+        <location line="+973"/>
         <source>Not connected</source>
         <translation>कनेक्ट नहीं है</translation>
     </message>
     <message>
-        <location line="-5352"/>
+        <location line="-5366"/>
         <source>Connecting…</source>
         <translation>कनेक्ट हो रहा है…</translation>
     </message>
@@ -1344,34 +1364,34 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3136"/>
+        <location line="+3149"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning चुनी गई फ़ाइल पढ़ नहीं सका।</translation>
     </message>
     <message>
-        <location line="-3142"/>
+        <location line="-3155"/>
         <source>A room-key import is already in progress.</source>
         <translation>रूम-कुंजी आयात पहले से चल रहा है।</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4134"/>
+        <location line="+4148"/>
         <source>Not signed in.</source>
         <translation>साइन इन नहीं है।</translation>
     </message>
     <message>
-        <location line="-4132"/>
+        <location line="-4146"/>
         <source>Room-key import failed.</source>
         <translation>रूम-कुंजी आयात विफल रहा।</translation>
     </message>
     <message>
-        <location line="+1618"/>
+        <location line="+1625"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>छवि बहुत बड़ी है — अधिकतम %1×%1।</translation>
     </message>
     <message>
-        <location line="+676"/>
+        <location line="+682"/>
         <source>Enter a size limit from 1 to 2000 MB.</source>
         <translation>1 से 2000 MB के बीच आकार सीमा दर्ज करें।</translation>
     </message>
@@ -1386,13 +1406,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>YYYY-MM-DD प्रारूप में वास्तविक तिथियाँ दें, जहाँ “से” तिथि “तक” तिथि के बाद की न हो।</translation>
     </message>
     <message>
-        <location line="-4934"/>
-        <location line="+2829"/>
+        <location line="-4972"/>
+        <location line="+2854"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-2828"/>
+        <location line="-2853"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>यह एक टेस्ट सूचना है। यदि आप इसे पढ़ पा रहे हैं, तो डेस्कटॉप सूचनाएँ काम कर रही हैं।</translation>
     </message>
@@ -1407,7 +1427,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>कॉल शुरू हुई</translation>
     </message>
     <message>
-        <location line="+965"/>
+        <location line="+990"/>
         <source>Joined the space</source>
         <translation>स्पेस में शामिल हुए</translation>
     </message>
@@ -1422,7 +1442,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>वह सूचना किसी दूसरे खाते के लिए थी, इसलिए कुछ नहीं भेजा गया। उस खाते पर वापस जाएँ और फिर कोशिश करें।</translation>
     </message>
     <message>
-        <location line="+674"/>
+        <location line="+681"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>जब तक यह खाता प्रॉक्सी का उपयोग करता है, कॉल उपलब्ध नहीं हैं।</translation>
     </message>
@@ -1488,14 +1508,14 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+1869"/>
+        <location line="+1875"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation>इस बिल्ड में Rust SDK बैकएंड नहीं है।</translation>
     </message>
     <message>
-        <location line="-1820"/>
+        <location line="-1826"/>
         <source>Choose a local image file.</source>
         <translation>कोई स्थानीय इमेज फ़ाइल चुनें।</translation>
     </message>
@@ -1534,7 +1554,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>आइकन सहेजा नहीं जा सका।</translation>
     </message>
     <message>
-        <location line="+430"/>
+        <location line="+436"/>
         <source>You are no longer in that room, so it cannot be opened.</source>
         <translation>आप अब उस रूम में नहीं हैं, इसलिए उसे खोला नहीं जा सकता।</translation>
     </message>
@@ -1624,7 +1644,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+530"/>
-        <location line="+962"/>
+        <location line="+963"/>
         <location line="+755"/>
         <location line="+15"/>
         <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
@@ -1716,10 +1736,10 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2341"/>
+        <location filename="../src/app/AppController.cpp" line="-2342"/>
         <location line="+25"/>
         <location line="+561"/>
-        <location line="+454"/>
+        <location line="+455"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning अभी इस डिवाइस के सहेजे हुए साइन-इन नहीं पढ़ सकता — सिस्टम कीरिंग लॉक है या उपलब्ध नहीं है। उसे अनलॉक करें और फिर कोशिश करें।</translation>
     </message>
@@ -1944,7 +1964,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AttachmentQueueModel</name>
     <message>
-        <location filename="../src/models/AttachmentQueueModel.cpp" line="+87"/>
+        <location filename="../src/models/AttachmentQueueModel.cpp" line="+99"/>
         <source>The file is larger than the server&apos;s upload limit (%1).</source>
         <translation>फ़ाइल सर्वर की अपलोड सीमा (%1) से बड़ी है।</translation>
     </message>
@@ -1979,12 +1999,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>वह फ़ाइल पहले से अटैच है।</translation>
     </message>
     <message>
-        <location line="+347"/>
+        <location line="+515"/>
         <source>The converted picture couldn&apos;t be saved.</source>
         <translation>बदली हुई तस्वीर सहेजी नहीं जा सकी।</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+99"/>
         <source>The clipboard image is empty.</source>
         <translation>क्लिपबोर्ड की इमेज खाली है।</translation>
     </message>
@@ -1994,13 +2014,23 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>इमेज सर्वर की अपलोड सीमा (%1) से बड़ी है।</translation>
     </message>
     <message>
-        <location line="-374"/>
-        <location line="+592"/>
+        <location line="-416"/>
+        <location line="+681"/>
         <source>The attachment is no longer available.</source>
         <translation>अनुलग्नक अब उपलब्ध नहीं है।</translation>
     </message>
     <message>
-        <location line="-589"/>
+        <location line="-797"/>
+        <location line="+23"/>
+        <location line="+21"/>
+        <location line="+48"/>
+        <location line="+523"/>
+        <location line="+358"/>
+        <source>This attachment could not be prepared for sending. Retry or remove it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-854"/>
         <source>The attachment is already being sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2025,7 +2055,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+561"/>
+        <location line="+304"/>
+        <source>The converted picture couldn&apos;t be prepared for sending.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+347"/>
         <source>This image cannot be edited yet.</source>
         <translation>इस छवि को अभी तक संपादित नहीं किया जा सकता है।</translation>
     </message>
@@ -2035,12 +2070,17 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>अमान्य छवि संपादन।</translation>
     </message>
     <message>
-        <location line="+391"/>
+        <location line="+91"/>
+        <source>This attachment changed before the edit finished.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+337"/>
         <source>The folder review is no longer available. Choose the folder again.</source>
         <translation>फ़ोल्डर की समीक्षा अब उपलब्ध नहीं है। फ़ोल्डर फिर से चुनें।</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+82"/>
         <source>Inspection requires a readable photo of 16 MiB or less.</source>
         <translation>जाँच के लिए 16 MiB या उससे छोटी पढ़ने योग्य फ़ोटो चाहिए।</translation>
     </message>
@@ -2071,18 +2111,18 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>समीक्षित प्रति तैयार नहीं की जा सकी।</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+26"/>
         <source>This attachment changed before inspection finished.</source>
         <translation>जाँच पूरी होने से पहले यह अटैचमेंट बदल गया।</translation>
     </message>
     <message>
-        <location line="-639"/>
-        <location line="+147"/>
+        <location line="-686"/>
+        <location line="+149"/>
         <source>This image is too large to edit.</source>
         <translation>यह छवि संपादित करने के लिए बहुत बड़ी है।</translation>
     </message>
     <message>
-        <location line="-165"/>
+        <location line="-167"/>
         <source>This image format cannot be edited.</source>
         <translation>इस छवि प्रारूप को संपादित नहीं किया जा सकता।</translation>
     </message>
@@ -2104,7 +2144,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>छवि संपादन विफल रहा।</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+64"/>
         <source>Too many annotation points.</source>
         <translation>बहुत अधिक एनोटेशन बिंदु।</translation>
     </message>
@@ -2114,11 +2154,11 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>अमान्य एनोटेशन बिंदु।</translation>
     </message>
     <message>
-        <location line="-64"/>
+        <location line="-65"/>
         <location line="+5"/>
         <location line="+5"/>
         <location line="+8"/>
-        <location line="+59"/>
+        <location line="+61"/>
         <source>The image edit could not be saved.</source>
         <translation>छवि संपादन सहेजा नहीं जा सका।</translation>
     </message>
@@ -12888,18 +12928,18 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1453"/>
-        <location line="+692"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1555"/>
+        <location line="+711"/>
         <source>The file could not be downloaded.</source>
         <translation>फ़ाइल डाउनलोड नहीं हो सकी।</translation>
     </message>
     <message>
-        <location line="-537"/>
+        <location line="-557"/>
         <source>The download timed out.</source>
         <translation>डाउनलोड में समय समाप्त हो गया।</translation>
     </message>
     <message>
-        <location line="+535"/>
+        <location line="+555"/>
         <source>The media server is unreachable. Try again in a few minutes.</source>
         <translation>मीडिया सर्वर तक पहुँचा नहीं जा सकता। कुछ मिनट बाद फिर कोशिश करें।</translation>
     </message>
@@ -13959,7 +13999,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageComposer</name>
     <message>
-        <location filename="../src/models/MessageComposer.cpp" line="+311"/>
+        <location filename="../src/models/MessageComposer.cpp" line="+342"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>इस बैकएंड पर अटैचमेंट समर्थित नहीं हैं।</translation>
@@ -13975,7 +14015,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>क्लिपबोर्ड की इमेज पढ़ी नहीं जा सकी।</translation>
     </message>
     <message>
-        <location line="+212"/>
+        <location line="+231"/>
         <source>Photo details could not be removed from this image, so it was not sent. You can change this under Settings, Privacy.</source>
         <translation>इस तस्वीर से फ़ोटो विवरण हटाए नहीं जा सके, इसलिए यह नहीं भेजी गई। आप इसे सेटिंग्स, गोपनीयता में बदल सकते हैं।</translation>
     </message>
@@ -13987,18 +14027,19 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+16"/>
         <location line="+30"/>
-        <location line="+81"/>
+        <location line="+100"/>
         <source>The voice message could not be sent.</source>
         <translation>वॉइस संदेश भेजा नहीं जा सका।</translation>
     </message>
     <message>
-        <location line="-104"/>
+        <location line="-123"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>वॉइस संदेश सर्वर की अपलोड सीमा (%1) से बड़ा है।</translation>
     </message>
     <message>
-        <location line="+122"/>
-        <location line="+78"/>
+        <location line="-509"/>
+        <location line="+650"/>
+        <location line="+80"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>अपलोड विफल। फिर कोशिश करें या हटाएं।</translation>
     </message>
@@ -15740,7 +15781,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageSearchController</name>
     <message>
-        <location filename="../src/models/MessageSearchController.cpp" line="+750"/>
+        <location filename="../src/models/MessageSearchController.cpp" line="+754"/>
         <location line="+8"/>
         <source>Saved searches could not be read. The file was left untouched.</source>
         <translation type="unfinished"></translation>
@@ -15916,7 +15957,7 @@ Signing out and signing in again is the only fix.</source>
         <location line="+33"/>
         <location line="+28"/>
         <location line="+46"/>
-        <location line="+831"/>
+        <location line="+837"/>
         <location line="+26"/>
         <source>Unknown room: %1</source>
         <translation>अज्ञात रूम: %1</translation>
@@ -17803,6 +17844,105 @@ Signing out and signing in again is the only fix.</source>
         <location line="+15"/>
         <source>Finishing sign-in</source>
         <translation>साइन-इन पूरा हो रहा है</translation>
+    </message>
+</context>
+<context>
+    <name>OutboxList</name>
+    <message>
+        <location filename="../qml/OutboxList.qml" line="+39"/>
+        <source>Uploading %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <location line="+6"/>
+        <source>Retrying from the start</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-5"/>
+        <source>Queued (kept across restarts)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Queued for this session only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Sending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Uploaded, waiting for the server to accept the message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Waiting to retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Needs attention</source>
+        <translation type="unfinished">ध्यान देने की ज़रूरत</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Cancelling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sent</source>
+        <translation type="unfinished">भेजा गया</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Outcome unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>This message cannot be retried.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This message can no longer be cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Unsent messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>The send queue cannot be read right now. Showing the last known items.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Some rooms could not be read, so this list may be incomplete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+108"/>
+        <source>Open conversation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Cancel</source>
+        <translation type="unfinished">रद्द करें</translation>
     </message>
 </context>
 <context>
@@ -23143,7 +23283,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+41"/>
-        <location line="+962"/>
+        <location line="+969"/>
         <source>Failed to create Rust SDK backend handle.</source>
         <translation>Rust SDK बैकएंड हैंडल नहीं बनाया जा सका।</translation>
     </message>
@@ -23330,12 +23470,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+7"/>
         <location line="+10"/>
         <location line="+50"/>
-        <location line="+2833"/>
+        <location line="+2836"/>
         <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
         <translation>Lightning इस खाते का स्थानीय सेशन पूरी तरह रीसेट नहीं कर सका। ऐप्लिकेशन लॉग और फ़ाइल सिस्टम की अनुमतियाँ जाँचें, फिर दोबारा कोशिश करें।</translation>
     </message>
     <message>
-        <location line="-2847"/>
+        <location line="-2850"/>
         <source>Local Lightning session rebuilt. The previous encryption store was moved aside, not deleted, and is still in this account&apos;s data directory. You can sign in again.</source>
         <translation>स्थानीय Lightning सेशन फिर से बना दिया गया। पिछला एन्क्रिप्शन स्टोर हटाया नहीं गया, सिर्फ़ अलग रख दिया गया है और अब भी इस खाते की डेटा डायरेक्टरी में है। आप दोबारा साइन इन कर सकते हैं।</translation>
     </message>
@@ -23345,10 +23485,10 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>उस खाते के लिए Lightning के पास कोई सहेजा हुआ सेशन या स्थानीय डेटा नहीं है, इसलिए रीसेट करने को कुछ नहीं था। Matrix यूज़र आईडी जाँचें और साइन इन करके देखें।</translation>
     </message>
     <message>
-        <location line="+191"/>
+        <location line="+192"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+4811"/>
+        <location line="+4936"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+47"/>
@@ -23357,15 +23497,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>साइन इन नहीं हैं।</translation>
     </message>
     <message>
-        <location line="-5167"/>
+        <location line="-5292"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+4974"/>
+        <location line="+5099"/>
         <source>Unknown room: %1</source>
         <translation>अज्ञात रूम: %1</translation>
     </message>
     <message>
-        <location line="-5169"/>
+        <location line="-5294"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -23373,13 +23513,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+817"/>
-        <location line="+2726"/>
+        <location line="+2815"/>
         <location line="+72"/>
         <source>The sticker could not be sent.</source>
         <translation>स्टीकर नहीं भेजा जा सका.</translation>
     </message>
     <message>
-        <location line="-1473"/>
+        <location line="-1560"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning अभी वह भेज नहीं सकता।</translation>
     </message>
@@ -23394,7 +23534,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>स्थानीय Lightning सेशन रीसेट कर दिया गया। आप दोबारा साइन इन कर सकते हैं।</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+384"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 इस डिवाइस पर पहले से मौजूद है, इसलिए यह साइन इन सहेजा नहीं गया और सहेजे गए खाते में कोई बदलाव नहीं हुआ। खाता मेन्यू से उस खाते पर जाएँ या पूरी Matrix ID %1 से साइन इन करें। इस प्रयास से बना एक अप्रयुक्त सेशन अब सर्वर की सूची में है; आप सेशन अनुभाग से इसे साइन आउट कर सकते हैं।</translation>
     </message>
@@ -23429,7 +23569,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>आमंत्रण की कार्रवाई विफल रही। फिर कोशिश करें।</translation>
     </message>
     <message>
-        <location line="+317"/>
+        <location line="+321"/>
         <location line="+45"/>
         <source>The reaction could not be applied.</source>
         <translation>प्रतिक्रिया लागू नहीं की जा सकी।</translation>
@@ -23471,7 +23611,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>पोल की कार्रवाई पूरी नहीं हो सकी।</translation>
     </message>
     <message>
-        <location line="-6693"/>
+        <location line="-6790"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>इस खाते का डेटा अभी किसी बैकग्राउंड सेशन में उपयोग में है। थोड़ी देर रुककर दोबारा कोशिश करें।</translation>
     </message>
@@ -23486,7 +23626,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>इस खाते का नेटवर्क रूट लागू नहीं किया जा सका, इसलिए Lightning इसे सीधे कनेक्ट नहीं करेगा। सेटिंग्स में प्रॉक्सी जाँचें।</translation>
     </message>
     <message>
-        <location line="+594"/>
+        <location line="+601"/>
         <source>Enter your username.</source>
         <translation>अपना यूज़रनेम दर्ज करें।</translation>
     </message>
@@ -23501,7 +23641,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>अपना पासवर्ड दर्ज करें।</translation>
     </message>
     <message>
-        <location line="+5822"/>
+        <location line="+5912"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>संदेश भेजा नहीं जा सका। आप संदेश के “फिर कोशिश करें” विकल्प से दोबारा भेज सकते हैं।</translation>
     </message>
@@ -23538,7 +23678,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>[अभी डिक्रिप्ट नहीं हो सका]</translation>
     </message>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+572"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+608"/>
         <source>Rust SDK send failed.</source>
         <translation>Rust SDK से भेजना विफल रहा।</translation>
     </message>
@@ -24527,7 +24667,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>SendLaterDialog</name>
     <message>
-        <location filename="../qml/SendLaterDialog.qml" line="+143"/>
+        <location filename="../qml/SendLaterDialog.qml" line="+147"/>
         <source>Send later</source>
         <translation>बाद में भेजें</translation>
     </message>
@@ -25024,7 +25164,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>SettingsScreen</name>
     <message>
-        <location filename="../qml/SettingsScreen.qml" line="+69"/>
+        <location filename="../qml/SettingsScreen.qml" line="+70"/>
         <location line="+1"/>
         <location line="+4"/>
         <location line="+4"/>
@@ -25032,34 +25172,34 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+3"/>
         <location line="+1532"/>
         <location line="+892"/>
-        <location line="+5582"/>
+        <location line="+5634"/>
         <source>Account</source>
         <translation>खाता</translation>
     </message>
     <message>
-        <location line="-8022"/>
+        <location line="-8074"/>
         <source>account profile</source>
         <translation>खाता अकाउंट प्रोफ़ाइल</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+9057"/>
+        <location line="+9109"/>
         <source>Homeserver</source>
         <translation>होमसर्वर</translation>
     </message>
     <message>
-        <location line="-9057"/>
+        <location line="-9109"/>
         <source>homeserver server url</source>
         <translation>होमसर्वर सर्वर पता यूआरएल</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+9092"/>
+        <location line="+9144"/>
         <source>Start minimized</source>
         <translation>मिनिमाइज़ करके शुरू करें</translation>
     </message>
     <message>
-        <location line="-9092"/>
+        <location line="-9144"/>
         <source>startup minimized</source>
         <translation>स्टार्टअप मिनिमाइज़ शुरुआत छोटा</translation>
     </message>
@@ -25451,13 +25591,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+28"/>
-        <location line="+7420"/>
+        <location line="+7472"/>
         <location line="+10"/>
         <source>Album art</source>
         <translation>एल्बम आर्ट</translation>
     </message>
     <message>
-        <location line="-7425"/>
+        <location line="-7477"/>
         <location line="+562"/>
         <source>Camera</source>
         <translation>कैमरा</translation>
@@ -25471,13 +25611,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+24"/>
         <location line="+518"/>
         <location line="+1286"/>
-        <location line="+4934"/>
+        <location line="+4986"/>
         <location line="+207"/>
         <source>Desktop notifications</source>
         <translation>डेस्कटॉप सूचनाएँ</translation>
     </message>
     <message>
-        <location line="-6944"/>
+        <location line="-6996"/>
         <source>notifications desktop enable</source>
         <translation>सूचनाएँ डेस्कटॉप चालू</translation>
     </message>
@@ -25493,12 +25633,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+5"/>
         <location line="+1074"/>
         <location line="+941"/>
-        <location line="+4673"/>
+        <location line="+4725"/>
         <source>Notifications</source>
         <translation>सूचनाएँ</translation>
     </message>
     <message>
-        <location line="-6905"/>
+        <location line="-6957"/>
         <location line="+2081"/>
         <location line="+2309"/>
         <source>Keep the room list still while I use it</source>
@@ -25529,12 +25669,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+150"/>
-        <location line="+6728"/>
+        <location line="+6780"/>
         <source>Notification preview</source>
         <translation>सूचना का पूर्वावलोकन</translation>
     </message>
     <message>
-        <location line="-6727"/>
+        <location line="-6779"/>
         <source>notification preview privacy sender message</source>
         <translation>सूचना पूर्वावलोकन निजता भेजने वाला संदेश</translation>
     </message>
@@ -25550,12 +25690,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6784"/>
+        <location line="+6836"/>
         <source>Notification sound</source>
         <translation>सूचना की ध्वनि</translation>
     </message>
     <message>
-        <location line="-6783"/>
+        <location line="-6835"/>
         <source>notification sound mute</source>
         <translation>सूचना ध्वनि म्यूट</translation>
     </message>
@@ -25685,13 +25825,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+5"/>
         <location line="+872"/>
         <location line="+896"/>
-        <location line="+7089"/>
+        <location line="+7141"/>
         <location line="+509"/>
         <source>Sessions</source>
         <translation>सेशन</translation>
     </message>
     <message>
-        <location line="-9457"/>
+        <location line="-9509"/>
         <location line="+1643"/>
         <location line="+4298"/>
         <source>Automatically load previews in unencrypted rooms</source>
@@ -25772,12 +25912,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+8558"/>
+        <location line="+8610"/>
         <source>Security status</source>
         <translation>सुरक्षा की स्थिति</translation>
     </message>
     <message>
-        <location line="-8557"/>
+        <location line="-8609"/>
         <source>e2ee encryption status cross-signing backup</source>
         <translation>एन्क्रिप्शन स्थिति क्रॉस-साइनिंग बैकअप</translation>
     </message>
@@ -25791,12 +25931,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-5182"/>
-        <location line="+9911"/>
+        <location line="+9963"/>
         <source>Recovery key or passphrase</source>
         <translation>रिकवरी कुंजी या पासफ़्रेज़</translation>
     </message>
     <message>
-        <location line="-9910"/>
+        <location line="-9962"/>
         <source>recovery key passphrase backup restore</source>
         <translation>रिकवरी कुंजी पासफ़्रेज़ बैकअप पुनर्स्थापित</translation>
     </message>
@@ -25810,23 +25950,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-11"/>
-        <location line="+9922"/>
+        <location line="+9974"/>
         <source>Import room keys</source>
         <translation>रूम कुंजियाँ आयात करें</translation>
     </message>
     <message>
-        <location line="-9921"/>
+        <location line="-9973"/>
         <source>import room keys export</source>
         <translation>रूम कुंजियाँ आयात निर्यात</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+10140"/>
+        <location line="+10192"/>
         <source>Danger Zone</source>
         <translation>जोखिम वाला क्षेत्र</translation>
     </message>
     <message>
-        <location line="-10139"/>
+        <location line="-10191"/>
         <source>reset danger local session</source>
         <translation>रीसेट जोखिम स्थानीय सेशन</translation>
     </message>
@@ -25837,34 +25977,34 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+9686"/>
+        <location line="+9738"/>
         <source>Current session</source>
         <translation>मौजूदा सेशन</translation>
     </message>
     <message>
-        <location line="-9685"/>
+        <location line="-9737"/>
         <source>device id session status</source>
         <translation>डिवाइस आईडी सेशन स्थिति</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+8888"/>
+        <location line="+8940"/>
         <source>Sign in another device</source>
         <translation>दूसरे डिवाइस में साइन इन करें</translation>
     </message>
     <message>
-        <location line="-8887"/>
+        <location line="-8939"/>
         <source>qr code scan sign in another device phone link msc4108 login</source>
         <translation>क्यूआर कोड स्कैन दूसरे डिवाइस में साइन इन फ़ोन लिंक लॉगिन qr code scan sign in another device phone link msc4108 login</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+9731"/>
+        <location line="+9783"/>
         <source>Verify this session</source>
         <translation>इस सेशन को सत्यापित करें</translation>
     </message>
     <message>
-        <location line="-9730"/>
+        <location line="-9782"/>
         <source>verify verification sas cross-signing</source>
         <translation>सत्यापन सत्यापित करें क्रॉस-साइनिंग</translation>
     </message>
@@ -25889,12 +26029,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+4"/>
         <location line="+841"/>
         <location line="+949"/>
-        <location line="+8394"/>
+        <location line="+8446"/>
         <source>Labs</source>
         <translation>लैब्स</translation>
     </message>
     <message>
-        <location line="-10192"/>
+        <location line="-10244"/>
         <source>Sync mode</source>
         <translation>सिंक मोड</translation>
     </message>
@@ -25915,12 +26055,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10309"/>
+        <location line="+10361"/>
         <source>Refresh current room</source>
         <translation>मौजूदा रूम रीफ़्रेश करें</translation>
     </message>
     <message>
-        <location line="-10308"/>
+        <location line="-10360"/>
         <source>refresh reload timeline</source>
         <translation>रीफ़्रेश दोबारा लोड टाइमलाइन</translation>
     </message>
@@ -25930,12 +26070,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+830"/>
         <location line="+987"/>
         <location line="+11"/>
-        <location line="+8512"/>
+        <location line="+8564"/>
         <source>About</source>
         <translation>परिचय</translation>
     </message>
     <message>
-        <location line="-10341"/>
+        <location line="-10393"/>
         <source>about version license</source>
         <translation>परिचय संस्करण लाइसेंस</translation>
     </message>
@@ -25974,14 +26114,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+48"/>
-        <location line="+7038"/>
+        <location line="+7090"/>
         <location line="+183"/>
         <location line="+1404"/>
         <source>Cancel</source>
         <translation>रद्द करें</translation>
     </message>
     <message>
-        <location line="-8363"/>
+        <location line="-8415"/>
         <source>Needs attention</source>
         <translation>ध्यान देने की ज़रूरत</translation>
     </message>
@@ -26013,14 +26153,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1"/>
-        <location line="+6425"/>
+        <location line="+6477"/>
         <location line="+370"/>
         <location line="+1989"/>
         <source>Clear</source>
         <translation>साफ़ करें</translation>
     </message>
     <message>
-        <location line="-8774"/>
+        <location line="-8826"/>
         <source>Remove every provider GIF you&apos;ve saved on this device? GIFs you saved out of chats are unaffected. This cannot be undone.</source>
         <translation>इस डिवाइस पर सहेजे गए हर प्रोवाइडर GIF को हटा दें? चैट से सहेजे गए GIF पर कोई असर नहीं होगा। इसे पहले जैसा नहीं किया जा सकता।</translation>
     </message>
@@ -26102,12 +26242,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="-2132"/>
         <location line="+2133"/>
         <location line="+67"/>
-        <location line="+3469"/>
+        <location line="+3521"/>
         <source>Compact</source>
         <translation>कॉम्पैक्ट</translation>
     </message>
     <message>
-        <location line="-5449"/>
+        <location line="-5501"/>
         <source>theme</source>
         <translation>थीम</translation>
     </message>
@@ -26310,32 +26450,17 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>इस डिवाइस पर रखा मीडिया</translation>
     </message>
     <message>
-        <location line="+111"/>
+        <location line="+125"/>
         <source>Clear kept media</source>
         <translation>रखा गया मीडिया साफ़ करें</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Nothing was cleared: no account is signed in.</source>
         <translation>कुछ भी साफ़ नहीं किया गया: कोई खाता साइन इन नहीं है।</translation>
     </message>
     <message>
-        <location line="+21"/>
-        <source>Some kept media could not be removed. Try again.</source>
-        <translation>रखा गया कुछ मीडिया हटाया नहीं जा सका। फिर कोशिश करें।</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Kept media removed, including %1 of large files.</source>
-        <translation>रखा गया मीडिया हटा दिया गया, जिसमें %1 की बड़ी फ़ाइलें शामिल हैं।</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Kept media removed. It downloads again when you open it.</source>
-        <translation>रखा गया मीडिया हटा दिया गया। खोलने पर वह दोबारा डाउनलोड होता है।</translation>
-    </message>
-    <message>
-        <location line="+139"/>
+        <location line="+205"/>
         <source>Sender and message is the default: a notification carries the message text. Sender only shows who wrote and never what they wrote, and Private withholds the sender and the room as well. Encrypted messages that cannot be decrypted always show a generic notification. Notifications are suppressed while the room is open, focused, and at the latest message.</source>
         <translation>भेजने वाला और संदेश डिफ़ॉल्ट है: सूचना में संदेश का टेक्स्ट होता है। केवल भेजने वाला दिखाता है कि किसने लिखा, कभी यह नहीं कि क्या लिखा, और निजी भेजने वाले और रूम को भी रोक लेता है। जो एन्क्रिप्टेड संदेश डिक्रिप्ट नहीं हो सकते उनके लिए हमेशा सामान्य सूचना दिखती है। जब रूम खुला हो, फ़ोकस में हो और नवीनतम संदेश पर हो तो सूचनाएँ रोक दी जाती हैं।</translation>
     </message>
@@ -26355,8 +26480,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>सूचना ध्वनि की शैली</translation>
     </message>
     <message>
-        <location line="-3056"/>
-        <location line="+3068"/>
+        <location line="-3108"/>
+        <location line="+3120"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
@@ -26559,7 +26684,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>रीसेट इस खाते के लिए केवल Lightning का स्थानीय Rust SDK स्टोर हटाता है (टर्मिनल से भी उपलब्ध: lightning-matrix --reset-crypto-store)। यह सर्वर के संदेशों या Element के डेटा को नहीं छूता। इसके बाद आपको दोबारा साइन इन करना होगा।</translation>
     </message>
     <message>
-        <location line="-8096"/>
+        <location line="-8148"/>
         <source>Moss Light</source>
         <translation>मॉस लाइट</translation>
     </message>
@@ -26631,13 +26756,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+7371"/>
+        <location line="+7423"/>
         <location line="+20"/>
         <source>Media playback volume</source>
         <translation>मीडिया प्लेबैक वॉल्यूम</translation>
     </message>
     <message>
-        <location line="-7390"/>
+        <location line="-7442"/>
         <source>volume sound audio video voice message playback level media loud</source>
         <translation>वॉल्यूम ध्वनि ऑडियो वीडियो वॉइस संदेश प्लेबैक स्तर मीडिया तेज़ volume sound audio video voice message playback level media loud</translation>
     </message>
@@ -26655,12 +26780,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+3"/>
         <location line="+560"/>
-        <location line="+6882"/>
+        <location line="+6934"/>
         <source>Call sounds</source>
         <translation>कॉल की ध्वनियाँ</translation>
     </message>
     <message>
-        <location line="-7441"/>
+        <location line="-7493"/>
         <source>call sounds join leave mute deafen unmute screen share hand chime beep effects</source>
         <translation>कॉल ध्वनियाँ शामिल छोड़ना म्यूट डीफ़ अनम्यूट स्क्रीन शेयर हाथ घंटी बीप प्रभाव call sounds join leave mute deafen unmute screen share hand chime beep effects</translation>
     </message>
@@ -26672,13 +26797,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-3"/>
-        <location line="+7540"/>
+        <location line="+7592"/>
         <location line="+28"/>
         <source>Ringer volume</source>
         <translation>रिंगर वॉल्यूम</translation>
     </message>
     <message>
-        <location line="-7567"/>
+        <location line="-7619"/>
         <source>ringer ringtone ring volume incoming call loud</source>
         <translation>रिंगर रिंगटोन रिंग वॉल्यूम आने वाली कॉल तेज़ ringer ringtone ring volume incoming call loud</translation>
     </message>
@@ -26716,12 +26841,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+941"/>
         <location line="+946"/>
-        <location line="+5161"/>
+        <location line="+5213"/>
         <source>Sound &amp; video</source>
         <translation>ध्वनि और वीडियो</translation>
     </message>
     <message>
-        <location line="-5470"/>
+        <location line="-5522"/>
         <location line="+2375"/>
         <source>Regions</source>
         <translation>क्षेत्र</translation>
@@ -27003,12 +27128,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+67"/>
-        <location line="+6585"/>
+        <location line="+6637"/>
         <source>Always ask where to save files</source>
         <translation>फ़ाइलें कहाँ सहेजनी हैं, हमेशा पूछें</translation>
     </message>
     <message>
-        <location line="-6584"/>
+        <location line="-6636"/>
         <source>download downloads save folder location directory ask where file</source>
         <translation>डाउनलोड सहेजना फ़ोल्डर स्थान डायरेक्टरी पूछना फ़ाइल कहाँ download downloads save folder location directory ask where file</translation>
     </message>
@@ -27020,13 +27145,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+145"/>
-        <location line="+7019"/>
+        <location line="+7071"/>
         <location line="+3210"/>
         <source>Microphone noise suppression</source>
         <translation>माइक्रोफ़ोन शोर दमन</translation>
     </message>
     <message>
-        <location line="-10228"/>
+        <location line="-10280"/>
         <source>noise suppression cancellation microphone background webrtc rnnoise deepfilternet denoise</source>
         <translation>शोर दमन रद्दीकरण माइक्रोफ़ोन बैकग्राउंड webrtc rnnoise deepfilternet डीनॉइज़ noise suppression cancellation microphone background webrtc rnnoise deepfilternet denoise</translation>
     </message>
@@ -27115,12 +27240,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+24"/>
-        <location line="+5103"/>
+        <location line="+5155"/>
         <source>Choose image…</source>
         <translation>इमेज चुनें…</translation>
     </message>
     <message>
-        <location line="-5096"/>
+        <location line="-5148"/>
         <source>Reset to Lightning default</source>
         <translation>Lightning के डिफ़ॉल्ट पर लौटाएँ</translation>
     </message>
@@ -27500,7 +27625,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>आपके खोले हुए चित्र, वीडियो और फ़ाइलें इस खाते के फ़ोल्डर में रखी जाती हैं, ताकि वे बिना डाउनलोड के दोबारा खुलें: लगभग 2 GB तक, आपके आखिरी बार खोलने के 60 दिन तक, और साइन आउट करने पर हट जाती हैं। वे एन्क्रिप्टेड रखी जाती हैं, और कुंजी आपकी सिस्टम कीरिंग में रखी जाती है। एन्क्रिप्टेड रूम में आपके खोले मीडिया केवल तभी रखे जाते हैं; macOS पर, पोर्टेबल इंस्टॉल में और ऐसे डेस्कटॉप पर जिसमें सिस्टम कीरिंग नहीं है, कुंजी इसी डिस्क पर रखी जाती है, और एन्क्रिप्टेड रूम के आपके खोले मीडिया नहीं रखे जाते। कीरिंग लॉक होने पर, और किसी खाते के पहले सत्र में, कुछ भी नहीं रखा जाता। बिना एन्क्रिप्शन वाले रूम की 100 MB से बड़ी फ़ाइलें बिना एन्क्रिप्शन के रखी जाती हैं; एन्क्रिप्टेड रूम की 100 MB से बड़ी फ़ाइलें हर सत्र में दोबारा डाउनलोड होती हैं। आपके भेजे अटैचमेंट, किसी भी रूम से, अपलोड होने तक और फिर 60 दिन तक इसी तरह रखे जाते हैं, इस सेटिंग से अलग। इसे बंद करने पर आपके खोले मीडिया रखना बंद हो जाता है; साफ़ करें जो पहले से रखा है उसे हटाता है।</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+133"/>
         <source>Downloads</source>
         <translation>डाउनलोड</translation>
     </message>
@@ -27549,8 +27674,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>निजी</translation>
     </message>
     <message>
-        <location line="-3224"/>
-        <location line="+3244"/>
+        <location line="-3276"/>
+        <location line="+3296"/>
         <location line="+322"/>
         <source>Off</source>
         <translation>बंद</translation>
@@ -27581,8 +27706,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>कॉल में आपके माइक्रोफ़ोन से बैकग्राउंड शोर छानता है। एक समय में एक तरीक़ा चलता है, और बदलाव चल रही कॉल पर लागू होता है।</translation>
     </message>
     <message>
-        <location line="-10488"/>
-        <location line="+6935"/>
+        <location line="-10540"/>
+        <location line="+6987"/>
         <source>Ring for incoming voice calls</source>
         <translation>आने वाली वॉइस कॉल पर घंटी बजाएँ</translation>
     </message>
@@ -27635,7 +27760,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>बदलें</translation>
     </message>
     <message>
-        <location line="-4974"/>
+        <location line="-5026"/>
         <source>When on, Lightning follows the system scheme: Moss Light in light mode, Indigo Night in dark mode.</source>
         <translation>चालू होने पर, Lightning सिस्टम स्कीम का पालन करता है: लाइट मोड में मॉस लाइट, डार्क मोड में इंडिगो नाइट।</translation>
     </message>
@@ -27678,7 +27803,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>आपका होमसर्वर पूर्वावलोकन लोड करता है, इसलिए लिंक की गई साइट आपके बजाय आपके सर्वर को देखती है। यदि आपका सर्वर ऐसा नहीं कर सकता - कई लोगों ने पूर्वावलोकन बंद कर दिए हैं - Lightning इसे सीधे लोड करता है, जो आपके आईपी पते को प्रकट कर सकता है और प्रेषक द्वारा चुनी गई साइट पर समय का अनुरोध कर सकता है। अपने होमसर्वर से पूछने पर यह भी पता चलता है कि किस लिंक का पूर्वावलोकन किया गया था, जो एन्क्रिप्टेड रूम में अन्यथा उसे पता नहीं चलेगा। कोई जावास्क्रिप्ट निष्पादित नहीं है. दोनों स्विच डिफ़ॉल्ट रूप से बंद हैं; उन्हें छोड़ दें और एक समय में एक निर्णय लेने के लिए प्रत्येक संदेश के लिंक कार्ड पर &quot;शो&quot; बटन का उपयोग करें।</translation>
     </message>
     <message>
-        <location line="+1623"/>
+        <location line="+1675"/>
         <source>Edit display name</source>
         <translation>डिस्प्ले नाम बदलें</translation>
     </message>
@@ -27731,9 +27856,9 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>एक प्रोफ़ाइल चित्र चुनें</translation>
     </message>
     <message>
-        <location line="-8560"/>
+        <location line="-8612"/>
         <location line="+925"/>
-        <location line="+7660"/>
+        <location line="+7712"/>
         <source>About you</source>
         <translation>आपके बारे में</translation>
     </message>
@@ -27778,14 +27903,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>कोई बैनर नहीं</translation>
     </message>
     <message>
-        <location line="-5224"/>
-        <location line="+4802"/>
+        <location line="-5276"/>
+        <location line="+4854"/>
         <location line="+441"/>
         <source>Remove</source>
         <translation>हटाएँ</translation>
     </message>
     <message>
-        <location line="-8905"/>
+        <location line="-8957"/>
         <source>chat background wallpaper picture image photo backdrop room conversation own set custom others shared hide</source>
         <translation>चैट बैकग्राउंड वॉलपेपर तस्वीर चित्र फ़ोटो पृष्ठभूमि रूम बातचीत अपना सेट कस्टम दूसरों का साझा छिपाना chat background wallpaper picture image photo backdrop room conversation own set custom others shared hide</translation>
     </message>
@@ -28273,23 +28398,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+32"/>
         <location line="+519"/>
-        <location line="+6565"/>
+        <location line="+6617"/>
         <source>Unread dot</source>
         <translation>अपठित बिंदु</translation>
     </message>
     <message>
-        <location line="-7083"/>
+        <location line="-7135"/>
         <source>unread dot badge indicator room list bold muted mentions hide</source>
         <translation>अपठित बिंदु बैज संकेतक रूम सूची बोल्ड म्यूट मेंशन छिपाएँ unread dot badge indicator room list bold muted mentions hide</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+7112"/>
+        <location line="+7164"/>
         <source>Mark all rooms read automatically</source>
         <translation>सभी रूम अपने आप पढ़े हुए चिह्नित करें</translation>
     </message>
     <message>
-        <location line="-7111"/>
+        <location line="-7163"/>
         <source>mark all read automatically auto timer interval minutes unread clear</source>
         <translation>सभी पढ़ा हुआ चिह्नित अपने आप टाइमर अंतराल मिनट अपठित साफ़ mark all read automatically auto timer interval minutes unread clear</translation>
     </message>
@@ -28397,12 +28522,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+8"/>
-        <location line="+10275"/>
+        <location line="+10327"/>
         <source>Music activity</source>
         <translation>संगीत गतिविधि</translation>
     </message>
     <message>
-        <location line="-10274"/>
+        <location line="-10326"/>
         <source>listening music spotify song status presence activity</source>
         <translation>सुन रहे listening संगीत music spotify गाना song स्थिति status उपस्थिति presence गतिविधि activity</translation>
     </message>
@@ -28564,12 +28689,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2"/>
-        <location line="+9544"/>
+        <location line="+9596"/>
         <source>Recovery key</source>
         <translation>रिकवरी कुंजी</translation>
     </message>
     <message>
-        <location line="-9083"/>
+        <location line="-9135"/>
         <source>Collapse %1</source>
         <translation>%1 को समेटें</translation>
     </message>
@@ -28919,7 +29044,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>प्रदाता को केवल वे शब्द जाते हैं जो आप खोजते हैं। आपकी Matrix ID, रूम और संदेश कभी नहीं जाते।</translation>
     </message>
     <message>
-        <location line="+618"/>
+        <location line="+670"/>
         <source>Lightning does not register for push, so its notifications arrive only while it is running, in the window or the tray.</source>
         <translation>Lightning पुश के लिए पंजीकरण नहीं करता, इसलिए उसकी सूचनाएँ केवल तब आती हैं जब वह चल रहा हो, विंडो में या ट्रे में।</translation>
     </message>
@@ -29068,13 +29193,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>नहीं</translation>
     </message>
     <message>
-        <location line="-8545"/>
-        <location line="+8545"/>
+        <location line="-8597"/>
+        <location line="+8597"/>
         <source>Unknown</source>
         <translation>अज्ञात</translation>
     </message>
     <message>
-        <location line="-8853"/>
+        <location line="-8905"/>
         <source>Mute all notifications</source>
         <translation>सभी सूचनाएँ म्यूट करें</translation>
     </message>
@@ -29150,12 +29275,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+185"/>
-        <location line="+10269"/>
+        <location line="+10321"/>
         <source>Game activity</source>
         <translation>गेम गतिविधि</translation>
     </message>
     <message>
-        <location line="-10268"/>
+        <location line="-10320"/>
         <source>playing game status steam presence activity</source>
         <translation>गेम खेलना स्थिति steam उपस्थिति गतिविधि</translation>
     </message>
@@ -29435,7 +29560,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>स्पॉइलर ब्लर की तीव्रता</translation>
     </message>
     <message>
-        <location line="+639"/>
+        <location line="+691"/>
         <source>Lightning plays its own chime, and mentions get a slightly more urgent one; the desktop&apos;s notification sound is turned off. It stays quiet during calls. Choose System default to let the desktop play its own, where the desktop can; on macOS it cannot, and Lightning&apos;s chime plays instead.</source>
         <translation>Lightning अपनी खुद की चाइम बजाता है, और मेंशन पर थोड़ी अधिक तत्काल चाइम बजती है; डेस्कटॉप की सूचना ध्वनि बंद कर दी जाती है। कॉल के दौरान यह शांत रहता है। जहाँ डेस्कटॉप सक्षम हो, वहाँ उसे अपनी ध्वनि बजाने देने के लिए सिस्टम डिफ़ॉल्ट चुनें; macOS पर यह संभव नहीं है, इसलिए Lightning की चाइम बजती है।</translation>
     </message>
@@ -29445,8 +29570,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>आने वाली वॉइस कॉल बजते समय कॉल की ध्वनि दोहराएँ। यह सूचना ध्वनि से स्वतंत्र है: रिंग केवल इसी सेटिंग का पालन करती है। इसे बंद करने पर भी कॉल दिखती है — केवल रिंग शांत होती है।</translation>
     </message>
     <message>
-        <location line="-3039"/>
-        <location line="+3201"/>
+        <location line="-3091"/>
+        <location line="+3253"/>
         <source>All rooms</source>
         <translation>सभी रूम</translation>
     </message>
@@ -29456,13 +29581,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>केवल वे रूम जिनमें सूचनाएँ चालू हैं</translation>
     </message>
     <message>
-        <location line="-1479"/>
-        <location line="+1480"/>
+        <location line="-1531"/>
+        <location line="+1532"/>
         <source>Never</source>
         <translation>कभी नहीं</translation>
     </message>
     <message>
-        <location line="-7143"/>
+        <location line="-7195"/>
         <source>Pause on audio output loss</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29484,12 +29609,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+70"/>
         <location line="+488"/>
-        <location line="+6448"/>
+        <location line="+6500"/>
         <source>Muted people</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6935"/>
+        <location line="-6987"/>
         <source>mute muted people person users senders silence no notifications from user</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29571,7 +29696,42 @@ Escape और कुछ कुंजियाँ जिन्हें Lightning
         <translation>आप अधिकतम %1 तस्वीरें छिपा सकते हैं। जगह खाली करने के लिए कोई तस्वीर दिखाएँ।</translation>
     </message>
     <message>
-        <location line="+523"/>
+        <location line="+127"/>
+        <source>Clearing removes media you have downloaded, so it downloads again when you open it. Attachments that have not been uploaded yet are kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+43"/>
+        <source>Protected pending data: attachments that have not been uploaded yet are kept. This screen cannot show how much space they use.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Some kept media could not be removed. Try again. Attachments that have not been uploaded were kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>No kept media needed removing. Attachments that have not been uploaded were kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Cleaning finished. This build cannot verify how much media was removed. Attachments that have not been uploaded were kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Kept media removed, including %1 of large files. Attachments that have not been uploaded were kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Kept media removed. It downloads again when you open it. Attachments that have not been uploaded were kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+365"/>
         <source>Nobody is muted. Mute a person from their profile card or a member list.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30079,15 +30239,15 @@ Escape और कुछ कुंजियाँ जिन्हें Lightning
         <translation>यह सेशन</translation>
     </message>
     <message>
-        <location line="-9406"/>
-        <location line="+9312"/>
+        <location line="-9458"/>
+        <location line="+9364"/>
         <location line="+100"/>
         <source>Verified</source>
         <translation>सत्यापित</translation>
     </message>
     <message>
-        <location line="-9411"/>
-        <location line="+9413"/>
+        <location line="-9463"/>
+        <location line="+9465"/>
         <source>Not verified</source>
         <translation>सत्यापित नहीं</translation>
     </message>
@@ -30243,14 +30403,14 @@ Note: importing keys does not verify this session.</source>
         <translation>सत्यापन से इस सेशन पर भरोसा स्थापित होता है। सिक्योर बैकअप और रूम-कुंजी आयात पुराने संदेशों को डिक्रिप्ट करने की कुंजियाँ देते हैं। ये अलग-अलग काम हैं।</translation>
     </message>
     <message>
-        <location line="-10780"/>
-        <location line="+10814"/>
+        <location line="-10832"/>
+        <location line="+10866"/>
         <source>Hide</source>
         <translation>छिपाएँ</translation>
     </message>
     <message>
-        <location line="-10816"/>
-        <location line="+10816"/>
+        <location line="-10868"/>
+        <location line="+10868"/>
         <source>Show</source>
         <translation>दिखाएँ</translation>
     </message>
@@ -30330,7 +30490,7 @@ Note: importing keys does not verify this session.</source>
         <translation>लाइसेंस: GPL-3.0-or-later</translation>
     </message>
     <message>
-        <location line="-10900"/>
+        <location line="-10952"/>
         <location line="+3842"/>
         <source>Disable cursor blinking</source>
         <translation>कर्सर का झपकना बंद करें</translation>
@@ -36923,7 +37083,7 @@ Proposed audience
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="+773"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+792"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>इस बैकएंड पर अटैचमेंट समर्थित नहीं हैं।</translation>
@@ -36951,18 +37111,19 @@ Proposed audience
     <message>
         <location line="+19"/>
         <location line="+26"/>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>The voice message could not be sent.</source>
         <translation>वॉइस मैसेज नहीं भेजा जा सका।</translation>
     </message>
     <message>
-        <location line="-42"/>
+        <location line="-43"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>वॉइस मैसेज सर्वर की अपलोड सीमा (%1) से बड़ा है।</translation>
     </message>
     <message>
-        <location line="+55"/>
-        <location line="+24"/>
+        <location line="-759"/>
+        <location line="+815"/>
+        <location line="+25"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>अपलोड विफल। फिर से कोशिश करें या हटा दें।</translation>
     </message>
