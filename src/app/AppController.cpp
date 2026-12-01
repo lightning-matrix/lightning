@@ -4658,6 +4658,9 @@ QObject *AppController::ai()
             -> TimelineModel * {
             return aiModelForSource(scope, eventId);
         };
+        context.isMediaHidden = [this](const QString &key) {
+            return m_mediaVisibility && m_mediaVisibility->isHidden(key);
+        };
         lightning::ai::registerAvailablePreparers(*m_ai, context);
 
         m_ai->setSourceResolver(

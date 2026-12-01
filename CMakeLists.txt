@@ -213,6 +213,8 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
     Widgets
     # Inline video/audio playback.
     Multimedia
+    # Off-GUI image/audio preparation for local AI.
+    Concurrent
 )
 # Qt SVG library to rasterise SVGs the user picks to upload. Linking it makes the
 # deploy tools add the qsvg image PLUGIN, which the AppImage, macOS and Windows
@@ -1225,6 +1227,8 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/AiController.cpp
         src/ai/AiPreparers.h
         src/ai/AiPreparers.cpp
+        src/ai/OcrPreparer.h
+        src/ai/OcrPreparer.cpp
     )
 endif()
 
@@ -1716,6 +1720,7 @@ function(_lightning_configure_qml_module target _scope)
         Qt6::Sql
         Qt6::Widgets
         Qt6::Multimedia
+        Qt6::Concurrent
         OpenSSL::Crypto
     )
     # Importing a sticker pack reads a user-supplied ZIP with the updater's
@@ -2126,6 +2131,14 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME ai-controller COMMAND ai-controller-test)
         set_tests_properties(ai-controller PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-ocr-test tests/AiOcrTest.cpp)
+        target_include_directories(ai-ocr-test PRIVATE src tests)
+        target_link_libraries(ai-ocr-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-ocr COMMAND ai-ocr-test)
+        set_tests_properties(ai-ocr PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(ai-lifecycle-test tests/AiLifecycleTest.cpp)
