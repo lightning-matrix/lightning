@@ -2365,7 +2365,9 @@ void GstCallMediaBackend::handleTransportLiveness(quintptr token,
         return;
     if (m_wakeProbeAnswered.exchange(true, std::memory_order_relaxed))
         return;
-    Q_EMIT transportHealthProbeResult(m_session.callId, probeId,
+    // A slot may close or replace the session before the emit returns.
+    const QString callId = m_session.callId;
+    Q_EMIT transportHealthProbeResult(callId, probeId,
                                       TransportHealth::Connected);
 }
 
