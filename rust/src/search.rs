@@ -128,14 +128,35 @@ pub(crate) fn search_messages(
                         .get("sender")
                         .and_then(|v| v.as_str())
                         .unwrap_or_default();
-                    let body = value
-                        .pointer("/content/body")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or_default();
+                    let body = crate::timeline::strip_reply_fallback(
+                        value
+                            .pointer("/content/body")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default(),
+                    );
                     let msgtype = value
                         .pointer("/content/msgtype")
                         .and_then(|v| v.as_str())
                         .unwrap_or_default();
+                    let relates = value.pointer("/content/m.relates_to");
+                    let rel_type = relates
+                        .and_then(|r| r.get("rel_type"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default();
+                    let reply_to_event_id = relates
+                        .and_then(|r| r.get("m.in_reply_to"))
+                        .and_then(|r| r.get("event_id"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default();
+                    let edit_id = if rel_type == "m.replace" { event_id } else { "" };
+                    let edit_target_event_id = if rel_type == "m.replace" {
+                        relates
+                            .and_then(|r| r.get("event_id"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default()
+                    } else {
+                        ""
+                    };
                     let event_type = value
                         .get("type")
                         .and_then(|v| v.as_str())
@@ -197,6 +218,9 @@ pub(crate) fn search_messages(
                         "mention_user_ids": mention_user_ids,
                         "has_link": has_link,
                         "body": body,
+                        "reply_to_event_id": reply_to_event_id,
+                        "edit_id": edit_id,
+                        "edit_target_event_id": edit_target_event_id,
                     }));
                 }
                 enqueue(&events, json!({

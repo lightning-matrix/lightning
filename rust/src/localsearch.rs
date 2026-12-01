@@ -20,6 +20,7 @@ pub(crate) struct Hit {
     pub msgtype: String,
     pub ts: i64,
     pub filename: String,
+    pub edit_id: String,
 }
 
 const MAX_FILENAME_BYTES: usize = 255;
@@ -597,7 +598,8 @@ impl SearchIndex {
 
         let sql = if room_id.is_empty() {
             "SELECT m.event_id, m.room_id, m.sender, m.sender_name, m.body,
-                    m.msgtype, m.ts, ifnull(m.filename, '')
+                    m.msgtype, m.ts, ifnull(m.filename, ''),
+                    ifnull(m.edit_id, '')
              FROM messages m
              WHERE (m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?1)
                  OR m.id IN (SELECT rowid FROM messages_fn_fts WHERE messages_fn_fts MATCH ?1))
@@ -605,7 +607,8 @@ impl SearchIndex {
              LIMIT ?2 OFFSET ?3"
         } else {
             "SELECT m.event_id, m.room_id, m.sender, m.sender_name, m.body,
-                    m.msgtype, m.ts, ifnull(m.filename, '')
+                    m.msgtype, m.ts, ifnull(m.filename, ''),
+                    ifnull(m.edit_id, '')
              FROM messages m
              WHERE (m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?1)
                  OR m.id IN (SELECT rowid FROM messages_fn_fts WHERE messages_fn_fts MATCH ?1))
@@ -625,6 +628,7 @@ impl SearchIndex {
                 msgtype: row.get(5)?,
                 ts: row.get(6)?,
                 filename: row.get(7)?,
+                edit_id: row.get(8)?,
             })
         };
         let rows = if room_id.is_empty() {
@@ -2905,6 +2909,134 @@ mod tests {
         assert!(ix.search("redacted", "", 10, 0).unwrap().is_empty());
     }
 
+    fn temp_index_dir(tag: &str) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-localsearch-{tag}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_redaction_survives_reopening_the_index() {
+        let dir = temp_index_dir("restart");
+        let id = "$restart-secret";
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            ix.upsert(id, "!r:x", "@a:x", "Ann", "secret before restart", "m.text", 1000)
+                .unwrap();
+            ix.remove_event(id).unwrap();
+        }
+        let ix = SearchIndex::open_in(&dir).unwrap();
+        assert!(
+            ix.search("secret", "", 10, 0).unwrap().is_empty(),
+            "a redacted row came back with the reopened index"
+        );
+        let batch = RoomBatch {
+            ordinary: vec![Indexable {
+                event_id: id.to_owned(),
+                sender: "@a:x".to_owned(),
+                body: "secret before restart".to_owned(),
+                msgtype: "m.text".to_owned(),
+                ts: 1000,
+                filename: None,
+                edit_id: None,
+            }],
+            edits: vec![],
+            names: std::collections::HashMap::new(),
+            undecryptable: vec![],
+            redactions: vec![],
+        };
+        assert_eq!(write_batch_ok(&ix, "!r:x", &batch), 0);
+        assert!(
+            ix.search("secret", "", 10, 0).unwrap().is_empty(),
+            "a stale sweep reindexed a redacted row after restart"
+        );
+        drop(ix);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_replacement_after_its_predecessors_redaction_wins() {
+        let ix = index();
+        let original = Indexable {
+            edit_id: None,
+            ..edit_of("$o", "$o", "@a:x", "original wording", 1000)
+        };
+        write_batch_ok(
+            &ix,
+            "!r:x",
+            &edits_batch(vec![original.clone()], vec![edit_of("$o", "$e1", "@a:x", "regretted", 2000)]),
+        );
+        assert_eq!(body_of(&ix, "$o"), "regretted");
+
+        ix.remove_event("$e1").unwrap();
+        write_batch_ok(
+            &ix,
+            "!r:x",
+            &edits_batch(vec![original], vec![edit_of("$o", "$e2", "@a:x", "replacement", 3000)]),
+        );
+        assert_eq!(body_of(&ix, "$o"), "replacement");
+        assert!(ix.search("regretted", "", 10, 0).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_duplicate_redaction_removes_nothing_else() {
+        let ix = index();
+        add(&ix, "$gone", "!r:x", "redacted words", 1000);
+        add(&ix, "$kept", "!r:x", "kept words", 2000);
+        ix.remove_event("$gone").unwrap();
+        ix.remove_event("$gone").unwrap();
+        assert!(ix.search("redacted", "", 10, 0).unwrap().is_empty());
+        assert_eq!(ix.search("kept", "", 10, 0).unwrap().len(), 1);
+        let tombstones: i64 = ix
+            .conn
+            .query_row("SELECT count(*) FROM redacted", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tombstones, 1);
+    }
+
+    #[test]
+    fn an_evicted_tombstone_still_yields_to_the_cached_redacted_marker() {
+        let ix = index();
+        ix.conn.execute_batch("BEGIN").unwrap();
+        {
+            let mut insert = ix
+                .conn
+                .prepare("INSERT INTO redacted(event_id) VALUES (?1)")
+                .unwrap();
+            for n in 0..MAX_REDACTED {
+                insert.execute(params![format!("$zz{n:06}")]).unwrap();
+            }
+        }
+        ix.conn.execute_batch("COMMIT").unwrap();
+
+        let evicted = "$mid";
+        ix.remove_event(evicted).unwrap();
+        assert!(ix.redacted_among(&[evicted.to_owned()]).unwrap().contains(evicted));
+
+        ix.remove_event("$zzzz-new").unwrap();
+        assert!(
+            !ix.redacted_among(&[evicted.to_owned()]).unwrap().contains(evicted),
+            "the tombstone list was assumed to keep every id"
+        );
+        let raw = serde_json::json!({
+            "event_id": evicted, "sender": "@a:x", "origin_server_ts": 10i64,
+            "type": "m.room.message",
+            "content": {"msgtype": "m.text", "body": "words that were redacted"},
+            "unsigned": {"redacted_because": {"type": "m.room.redaction"}}
+        });
+        assert!(
+            indexable_from(&raw).is_none(),
+            "the SDK's redacted marker must still keep the event out"
+        );
+    }
+
     fn edit_of(target: &str, id: &str, sender: &str, body: &str, ts: i64) -> Indexable {
         Indexable {
             event_id: target.into(), sender: sender.into(), body: body.into(),
@@ -2938,6 +3070,8 @@ mod tests {
         );
         write_batch_ok(&ix, "!r:x", &batch);
         assert_eq!(body_of(&ix, "$o"), "final wording");
+        let hit = ix.search("final wording", "", 10, 0).unwrap().remove(0);
+        assert_eq!(hit.edit_id, "$e2", "the shown revision id must reach the result");
         let before = ix.conn.total_changes();
         write_batch_ok(&ix, "!r:x", &batch);
         assert_eq!(ix.conn.total_changes(), before, "a repeat sweep wrote again");

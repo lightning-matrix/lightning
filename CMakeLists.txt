@@ -833,6 +833,8 @@ set(APP_SOURCES
     src/models/EmojiCatalog.cpp
     src/models/AttachmentQueueModel.h
     src/models/AttachmentQueueModel.cpp
+    src/media/AttachmentArtifact.h
+    src/media/AttachmentArtifact.cpp
     src/models/UserSearchModel.h
     src/models/UserSearchModel.cpp
     src/models/RoomDirectorySearchModel.h
@@ -977,6 +979,8 @@ set(APP_SOURCES
     src/backdrop/ChatBackdropController.cpp
     src/media/StagedImageStore.h
     src/media/StagedImageStore.cpp
+    src/media/AttachmentArtifact.h
+    src/media/AttachmentArtifact.cpp
     src/media/StagedImageProvider.h
     src/media/StagedImageProvider.cpp
     src/media/ImageCropper.h
@@ -3840,6 +3844,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The queue owns send-side video poster extraction; the suite installs
@@ -3886,6 +3892,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The queue owns send-side video poster extraction; the suite installs
@@ -3899,6 +3907,20 @@ if(BUILD_TESTING)
     target_link_libraries(attachment-order-test PRIVATE
         Qt6::Core Qt6::Gui Qt6::Multimedia Qt6::Test)
     add_test(NAME attachment-order COMMAND attachment-order-test)
+
+    # Immutable attachment artifacts: bounded worker copies, cancellation,
+    # revision lifetimes and per-account lookup.
+    qt_add_executable(attachment-artifact-test
+        tests/AttachmentArtifactTest.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(attachment-artifact-test PRIVATE src)
+    target_link_libraries(attachment-artifact-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME attachment-artifact COMMAND attachment-artifact-test)
+    set_tests_properties(attachment-artifact PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Poster extraction runs on its own thread: the first QVideoSink in a
     # process costs ~1 s of Qt Multimedia initialisation. This suite does
@@ -4300,6 +4322,21 @@ if(BUILD_TESTING)
     target_link_libraries(room-export-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME room-export COMMAND room-export-test)
 
+    # The versioned adversarial event corpus is read by Rust projections and
+    # this C++ notification/preview projection from the same file.
+    qt_add_executable(derived-fixture-corpus-test
+        tests/DerivedFixtureCorpusTest.cpp
+        src/matrix/EventPreview.cpp
+        src/matrix/EventPreview.h
+        src/matrix/PreviewToken.h
+        src/matrix/PresentableName.h
+    )
+    target_include_directories(derived-fixture-corpus-test PRIVATE src)
+    target_compile_definitions(derived-fixture-corpus-test PRIVATE
+        SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(derived-fixture-corpus-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME derived-fixture-corpus COMMAND derived-fixture-corpus-test)
+
     # The HTML export: a self-contained page under a strict CSP, bodies through
     # the timeline's sanitizer, attachments embedded only when the bytes are a
     # recognised raster/AV format, SVG never, and the encrypted-room opt-in
@@ -4621,6 +4658,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         src/media/VideoPosterExtractor.h
@@ -5528,6 +5567,8 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The poster hook keeps this suite free of a real media backend.
@@ -5587,6 +5628,8 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/ImageSendPrep.h
         src/media/ImageSendPrep.cpp
         src/media/ImageMetadata.h

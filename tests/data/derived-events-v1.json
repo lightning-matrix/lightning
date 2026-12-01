@@ -1,0 +1,1850 @@
+{
+  "version": 1,
+  "spec_version": "Matrix Client-Server API v1.11",
+  "source": "synthetic; no real user data",
+  "scenarios": [
+    {
+      "name": "valid owner edit",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/updated"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/updated"
+    },
+    {
+      "name": "stranger edit",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@stranger:localhost",
+          "event_id": "$stranger",
+          "origin_server_ts": 40,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "stranger cannot hide owner's edit",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@stranger:localhost",
+          "event_id": "$stranger",
+          "origin_server_ts": 40,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          }
+        },
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/updated"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/updated"
+    },
+    {
+      "name": "cross-room edit",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!other:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$foreign",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "message edit of sticker",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.sticker",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "body": "fixture sticker",
+          "url": "mxc://localhost/sticker",
+          "info": {}
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "body": "fixture sticker",
+        "url": "mxc://localhost/sticker",
+        "info": {}
+      },
+      "timeline": false,
+      "notification": "Sticker"
+    },
+    {
+      "name": "state-event original",
+      "spec": "CS v1.11 (matrix.org) Room events: state_key marks a state event, which no projected message row may treat as a message",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        },
+        "state_key": ""
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false
+    },
+    {
+      "name": "edit of an edit",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$nested",
+          "origin_server_ts": 30,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$edit"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          }
+        },
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/updated"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/updated"
+    },
+    {
+      "name": "missing m.new_content",
+      "spec": "CS v1.11 (matrix.org) Event replacements: an edit lacking m.new_content, sender, event_id or a non-empty target is ignored",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "plaintext edit of encrypted original",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": true,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false
+    },
+    {
+      "name": "older edit arrives last",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$winner",
+          "origin_server_ts": 30,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          }
+        },
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/other"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/other",
+      "timeline_expected": {
+        "body": "https://fixture.invalid/updated",
+        "edited": true
+      }
+    },
+    {
+      "name": "older edit arrives first",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        },
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$winner",
+          "origin_server_ts": 30,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/other"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/other",
+      "timeline_expected": {
+        "body": "https://fixture.invalid/other",
+        "edited": true
+      }
+    },
+    {
+      "name": "equal timestamps",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$z",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          }
+        },
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/other"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/other",
+      "timeline_expected": {
+        "body": "https://fixture.invalid/updated",
+        "edited": true
+      }
+    },
+    {
+      "name": "equal timestamps reversed",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        },
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$z",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/other"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/other",
+      "timeline_expected": {
+        "body": "https://fixture.invalid/other",
+        "edited": true
+      }
+    },
+    {
+      "name": "missing timestamp",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/updated"
+      },
+      "timeline": false
+    },
+    {
+      "name": "dated edit outranks undated edit",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$a",
+          "origin_server_ts": 1,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          }
+        },
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/other"
+      },
+      "timeline": false,
+      "notification": "https://fixture.invalid/other"
+    },
+    {
+      "name": "redacted winning edit",
+      "spec": "CS v1.11 (matrix.org) Redactions: a redacted event carries empty content and unsigned.redacted_because",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$winner",
+          "origin_server_ts": 30,
+          "content": {
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            }
+          },
+          "unsigned": {
+            "redacted_because": {
+              "type": "m.room.redaction",
+              "room_id": "!history:localhost",
+              "sender": "@owner:localhost",
+              "event_id": "$redaction",
+              "origin_server_ts": 40,
+              "content": {
+                "redacts": "$winner"
+              },
+              "redacts": "$winner"
+            }
+          }
+        },
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$winner",
+        "origin_server_ts": 30,
+        "content": {
+          "msgtype": "m.text",
+          "body": "* https://fixture.invalid/other",
+          "m.relates_to": {
+            "rel_type": "m.replace",
+            "event_id": "$original"
+          },
+          "m.new_content": {
+            "msgtype": "m.text",
+            "body": "https://fixture.invalid/other"
+          }
+        }
+      },
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/updated"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/updated"
+    },
+    {
+      "name": "missing original",
+      "spec": "CS v1.11 (matrix.org) Event replacements: an edit lacking m.new_content, sender, event_id or a non-empty target is ignored",
+      "original": null,
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": null,
+      "timeline": false
+    },
+    {
+      "name": "attachment edit swaps the file",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.file",
+          "body": "fixture original file",
+          "url": "mxc://localhost/first",
+          "filename": "first.pdf",
+          "info": {
+            "mimetype": "application/pdf",
+            "size": 77,
+            "thumbnail_url": "mxc://localhost/thumb"
+          }
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$file",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* fixture replacement image",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.image",
+              "body": "fixture replacement image",
+              "url": "mxc://localhost/second",
+              "filename": "second.png",
+              "info": {
+                "mimetype": "image/png",
+                "size": 33
+              }
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.image",
+        "body": "fixture replacement image",
+        "url": "mxc://localhost/second",
+        "filename": "second.png",
+        "info": {
+          "mimetype": "image/png",
+          "size": 33
+        }
+      },
+      "timeline": true,
+      "notification": "fixture replacement image"
+    },
+    {
+      "name": "incomplete attachment edit",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.file",
+          "body": "fixture original file",
+          "url": "mxc://localhost/first",
+          "filename": "first.pdf",
+          "info": {
+            "mimetype": "application/pdf",
+            "size": 77,
+            "thumbnail_url": "mxc://localhost/thumb"
+          }
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$file",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* fixture missing file",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.image",
+              "body": "fixture missing file",
+              "filename": "absent.png"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.file",
+        "body": "fixture original file",
+        "url": "mxc://localhost/first",
+        "filename": "first.pdf",
+        "info": {
+          "mimetype": "application/pdf",
+          "size": 77,
+          "thumbnail_url": "mxc://localhost/thumb"
+        }
+      },
+      "timeline": false,
+      "notification": "fixture original file"
+    },
+    {
+      "name": "attachment edited to text",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.file",
+          "body": "fixture original file",
+          "url": "mxc://localhost/first",
+          "filename": "first.pdf",
+          "info": {
+            "mimetype": "application/pdf",
+            "size": 77,
+            "thumbnail_url": "mxc://localhost/thumb"
+          }
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$text",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/updated"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/updated"
+    },
+    {
+      "name": "redacted original",
+      "spec": "CS v1.11 (matrix.org) Redactions: a redacted event carries empty content and unsigned.redacted_because",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {},
+        "unsigned": {
+          "redacted_because": {
+            "type": "m.room.redaction",
+            "room_id": "!history:localhost",
+            "sender": "@owner:localhost",
+            "event_id": "$redaction",
+            "origin_server_ts": 40,
+            "content": {
+              "redacts": "$original"
+            },
+            "redacts": "$original"
+          }
+        }
+      },
+      "original_encrypted": false,
+      "edits": [],
+      "before_redaction": null,
+      "expected": null,
+      "timeline": true,
+      "notification": ""
+    },
+    {
+      "name": "redacted original with retained content",
+      "spec": "CS v1.11 (matrix.org) Redactions: a redacted event carries empty content and unsigned.redacted_because",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        },
+        "unsigned": {
+          "redacted_because": {
+            "type": "m.room.redaction",
+            "room_id": "!history:localhost",
+            "sender": "@owner:localhost",
+            "event_id": "$redaction",
+            "origin_server_ts": 40,
+            "content": {
+              "redacts": "$original"
+            },
+            "redacts": "$original"
+          }
+        }
+      },
+      "original_encrypted": false,
+      "edits": [],
+      "before_redaction": null,
+      "expected": null,
+      "timeline": true,
+      "notification": ""
+    },
+    {
+      "name": "state edit is ignored",
+      "spec": "CS v1.11 (matrix.org) Room events: state_key marks a state event, which no projected message row may treat as a message",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$state-edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          },
+          "state_key": ""
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "state event with a message type",
+      "spec": "CS v1.11 (matrix.org) Room events: state_key marks a state event, which no projected message row may treat as a message",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        },
+        "state_key": ""
+      },
+      "original_encrypted": false,
+      "edits": [],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false
+    },
+    {
+      "name": "edit missing event id",
+      "spec": "CS v1.11 (matrix.org) Event replacements: an edit lacking m.new_content, sender, event_id or a non-empty target is ignored",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "edit missing sender",
+      "spec": "CS v1.11 (matrix.org) Event replacements: an edit lacking m.new_content, sender, event_id or a non-empty target is ignored",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "edit with an empty target",
+      "spec": "CS v1.11 (matrix.org) Event replacements: an edit lacking m.new_content, sender, event_id or a non-empty target is ignored",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": ""
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/updated"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "edit targets itself",
+      "spec": "CS v1.11 (matrix.org) Event replacements: an edit lacking m.new_content, sender, event_id or a non-empty target is ignored",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$self",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$self"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "edit with a string new content",
+      "spec": "CS v1.11 (matrix.org) Event replacements: an edit lacking m.new_content, sender, event_id or a non-empty target is ignored",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": "fixture"
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "edit with an array new content",
+      "spec": "CS v1.11 (matrix.org) Event replacements: an edit lacking m.new_content, sender, event_id or a non-empty target is ignored",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": [
+              "fixture"
+            ]
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "edit with a null new content",
+      "spec": "CS v1.11 (matrix.org) Event replacements: an edit lacking m.new_content, sender, event_id or a non-empty target is ignored",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": null
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "edit without a body in new content",
+      "spec": "CS v1.11 (matrix.org) Event replacements: an edit lacking m.new_content, sender, event_id or a non-empty target is ignored",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$edit",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/updated",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.text"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": false,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "edit of another event",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$wrong",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/other",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$elsewhere"
+            },
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "https://fixture.invalid/other"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/original"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/original"
+    },
+    {
+      "name": "edit changes the message family",
+      "spec": "CS v1.11 (matrix.org) Event replacements: newest valid replacement from the original sender; Validity of message edit events",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/original"
+        }
+      },
+      "original_encrypted": false,
+      "edits": [
+        {
+          "type": "m.room.message",
+          "room_id": "!history:localhost",
+          "sender": "@owner:localhost",
+          "event_id": "$emote",
+          "origin_server_ts": 20,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* https://fixture.invalid/emote",
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$original"
+            },
+            "m.new_content": {
+              "msgtype": "m.emote",
+              "body": "https://fixture.invalid/emote"
+            }
+          }
+        }
+      ],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.emote",
+        "body": "https://fixture.invalid/emote"
+      },
+      "timeline": true,
+      "notification": "https://fixture.invalid/emote"
+    },
+    {
+      "name": "delayed room key",
+      "spec": "CS v1.11 (matrix.org) End-to-end encryption: an event whose room key is missing is unable to decrypt until the key arrives; decryption retries in place under the same event id",
+      "original": {
+        "type": "m.room.message",
+        "room_id": "!history:localhost",
+        "sender": "@owner:localhost",
+        "event_id": "$original",
+        "origin_server_ts": 10,
+        "content": {
+          "msgtype": "m.text",
+          "body": "https://fixture.invalid/delayed"
+        }
+      },
+      "original_encrypted": true,
+      "edits": [],
+      "before_redaction": null,
+      "expected": {
+        "msgtype": "m.text",
+        "body": "https://fixture.invalid/delayed"
+      },
+      "timeline": false,
+      "notification": "https://fixture.invalid/delayed",
+      "delayed_key": true
+    }
+  ],
+  "pagination": [
+    {
+      "name": "an empty advancing page is not the end",
+      "spec": "CS v1.11 (matrix.org) /rooms/{roomId}/messages: an empty chunk with an end token is not the end of history; no end token means no more history",
+      "pages": [
+        {
+          "end": "t1",
+          "events": []
+        },
+        {
+          "end": null,
+          "events": [
+            {
+              "type": "m.room.message",
+              "room_id": "!history:localhost",
+              "sender": "@owner:localhost",
+              "event_id": "$a",
+              "origin_server_ts": 150,
+              "content": {
+                "msgtype": "m.text",
+                "body": "https://fixture.invalid/page-a"
+              }
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pager": "end",
+        "export_stop": "history_end",
+        "export_rows": [
+          "$a"
+        ],
+        "media_rows": [
+          "$a"
+        ]
+      }
+    },
+    {
+      "name": "a repeated end token is a stall",
+      "spec": "CS v1.11 (matrix.org) /rooms/{roomId}/messages: an empty chunk with an end token is not the end of history; no end token means no more history",
+      "pages": [
+        {
+          "end": "t1",
+          "events": []
+        },
+        {
+          "end": "t1",
+          "events": []
+        }
+      ],
+      "expected": {
+        "pager": "stalled",
+        "export_stop": "stalled",
+        "export_rows": [],
+        "media_rows": []
+      }
+    },
+    {
+      "name": "no end token ends history",
+      "spec": "CS v1.11 (matrix.org) /rooms/{roomId}/messages: an empty chunk with an end token is not the end of history; no end token means no more history",
+      "pages": [
+        {
+          "end": null,
+          "events": [
+            {
+              "type": "m.room.message",
+              "room_id": "!history:localhost",
+              "sender": "@owner:localhost",
+              "event_id": "$a",
+              "origin_server_ts": 150,
+              "content": {
+                "msgtype": "m.text",
+                "body": "https://fixture.invalid/page-a"
+              }
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pager": "end",
+        "export_stop": "history_end",
+        "export_rows": [
+          "$a"
+        ],
+        "media_rows": [
+          "$a"
+        ]
+      }
+    },
+    {
+      "name": "non-monotonic pages keep server order before the date grace ends",
+      "spec": "CS v1.11 (matrix.org) /rooms/{roomId}/messages: an empty chunk with an end token is not the end of history; no end token means no more history",
+      "range": {
+        "from_ms": 100,
+        "to_ms": 200
+      },
+      "pages": [
+        {
+          "end": "t1",
+          "events": [
+            {
+              "type": "m.room.message",
+              "room_id": "!history:localhost",
+              "sender": "@owner:localhost",
+              "event_id": "$a",
+              "origin_server_ts": 150,
+              "content": {
+                "msgtype": "m.text",
+                "body": "https://fixture.invalid/page-a"
+              }
+            }
+          ]
+        },
+        {
+          "end": "t2",
+          "events": [
+            {
+              "type": "m.room.member",
+              "room_id": "!history:localhost",
+              "sender": "@owner:localhost",
+              "event_id": "$m",
+              "origin_server_ts": 50,
+              "content": {
+                "membership": "join"
+              },
+              "state_key": "@owner:localhost"
+            }
+          ]
+        },
+        {
+          "end": null,
+          "events": [
+            {
+              "type": "m.room.message",
+              "room_id": "!history:localhost",
+              "sender": "@owner:localhost",
+              "event_id": "$c",
+              "origin_server_ts": 130,
+              "content": {
+                "msgtype": "m.text",
+                "body": "https://fixture.invalid/page-c"
+              }
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pager": "end",
+        "export_stop": "history_end",
+        "export_rows": [
+          "$a",
+          "$c"
+        ],
+        "media_rows": [
+          "$a",
+          "$c"
+        ]
+      }
+    }
+  ]
+}

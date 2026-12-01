@@ -157,6 +157,7 @@ private:
     void onFailed(quint64 opId, const QString &roomId, const QString &message);
     void onRedacted(const QString &roomId, const QString &eventId);
     void rememberRedacted(const QString &eventId);
+    void pruneRedacted();
     void forgetRedacted();
     void rebuild();
     bool matches(const Entry &entry) const;

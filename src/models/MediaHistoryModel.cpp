@@ -507,6 +507,7 @@ void MediaHistoryModel::onPage(quint64 opId, const QString &roomId,
     }
     Q_EMIT stateChanged();
     Q_EMIT countsChanged();
+    pruneRedacted();
 }
 
 void MediaHistoryModel::onRedacted(const QString &roomId,
@@ -554,7 +555,13 @@ void MediaHistoryModel::rememberRedacted(const QString &eventId)
         return;
     m_redactedIds.insert(eventId);
     m_redactedOrder.append(eventId);
-    if (m_redactedOrder.size() > kMaxRedactedIds)
+    if (m_pendingOp == 0)
+        pruneRedacted();
+}
+
+void MediaHistoryModel::pruneRedacted()
+{
+    while (m_redactedOrder.size() > kMaxRedactedIds)
         m_redactedIds.remove(m_redactedOrder.takeFirst());
 }
 
@@ -572,6 +579,7 @@ void MediaHistoryModel::onFailed(quint64 opId, const QString &roomId,
     m_pendingOp = 0;
     m_lastError = message;
     m_walking = false;
+    pruneRedacted();
     Q_EMIT stateChanged();
 }
 
@@ -631,6 +639,7 @@ void MediaHistoryModel::clearAll()
     m_seen.clear();
     endResetModel();
     m_pendingOp = 0;
+    pruneRedacted();
     m_restartNext = true;
     m_complete = false;
     m_walking = false;

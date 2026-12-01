@@ -664,6 +664,141 @@ private Q_SLOTS:
         QVERIFY(model.complete());
     }
 
+    void aPendingPageAfterRedactionOverflowCannotRestoreARow()
+    {
+        DeferredMediaClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+        model.loadMore();
+        QVERIFY(model.loading());
+
+        const QString secret = QStringLiteral("$secret");
+        for (int i = 0; i < 5000; ++i) {
+            Q_EMIT client.eventRedacted(
+                room, i == 0 ? secret : QStringLiteral("$r%1").arg(i));
+        }
+        client.answer(room,
+                      QVariantList{ keyedEntry(secret, QStringLiteral("image")),
+                                    keyedEntry(QStringLiteral("$keep"),
+                                               QStringLiteral("image")) },
+                      2, true);
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.entryAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$keep"));
+    }
+
+    void aRedactionSeenBeforeThePageStillHidesItsRow()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+
+        Q_EMIT client.eventRedacted(room, QStringLiteral("$secret"));
+        Q_EMIT client.mediaHistoryPage(
+            0, room,
+            { keyedEntry(QStringLiteral("$secret"), QStringLiteral("image")),
+              keyedEntry(QStringLiteral("$keep"), QStringLiteral("image")) },
+            2, 2, 0, true, false);
+
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.entryAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$keep"));
+        QVERIFY(model.imageEntries().size() == 1);
+    }
+
+    void reopeningTheRoomKeepsARedaction()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+        Q_EMIT client.mediaHistoryPage(
+            0, room,
+            { keyedEntry(QStringLiteral("$secret"), QStringLiteral("image")),
+              keyedEntry(QStringLiteral("$keep"), QStringLiteral("image")) },
+            2, 2, 0, true, false);
+        Q_EMIT client.eventRedacted(room, QStringLiteral("$secret"));
+        QCOMPARE(model.rowCount(), 1);
+
+        model.setRoomId(QString());
+        model.setRoomId(room);
+        Q_EMIT client.mediaHistoryPage(
+            0, room,
+            { keyedEntry(QStringLiteral("$secret"), QStringLiteral("image")),
+              keyedEntry(QStringLiteral("$other"), QStringLiteral("file")) },
+            2, 4, 0, true, false);
+
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.entryAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$other"));
+    }
+
+    void anAnswerToTheClosedPageCannotRestoreARedactedRow()
+    {
+        DeferredMediaClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+        model.loadMore();
+        const quint64 closedOp = client.lastOp;
+
+        model.setRoomId(QString());
+        model.setRoomId(room);
+        model.loadMore();
+        const quint64 reopenedOp = client.lastOp;
+        QVERIFY(closedOp != reopenedOp);
+
+        Q_EMIT client.mediaHistoryPage(
+            closedOp, room,
+            { keyedEntry(QStringLiteral("$secret"), QStringLiteral("image")) },
+            1, 1, 0, true, false);
+        QCOMPARE(model.rowCount(), 0);
+
+        Q_EMIT client.eventRedacted(room, QStringLiteral("$secret"));
+        Q_EMIT client.mediaHistoryPage(
+            reopenedOp, room,
+            { keyedEntry(QStringLiteral("$secret"), QStringLiteral("image")),
+              keyedEntry(QStringLiteral("$keep"), QStringLiteral("image")) },
+            2, 2, 0, true, false);
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.entryAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$keep"));
+    }
+
+    void aDuplicateRedactionRemovesNothingTwice()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+        Q_EMIT client.mediaHistoryPage(
+            0, room,
+            { keyedEntry(QStringLiteral("$secret"), QStringLiteral("image")),
+              keyedEntry(QStringLiteral("$keep"), QStringLiteral("image")) },
+            2, 2, 0, true, false);
+        QSignalSpy removed(&model, &QAbstractItemModel::rowsRemoved);
+
+        Q_EMIT client.eventRedacted(room, QStringLiteral("$secret"));
+        Q_EMIT client.eventRedacted(room, QStringLiteral("$secret"));
+
+        QCOMPARE(removed.size(), 1);
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.entryAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$keep"));
+    }
+
     void aViewThatCannotScrollFillsItselfWithinABound()
     {
         WalkingClient client;

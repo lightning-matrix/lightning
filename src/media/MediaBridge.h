@@ -26,6 +26,10 @@ class MatrixClient;
 class PlayableFileWriter;
 class VideoPosterExtractor;
 
+namespace lightning {
+class WorkPermits;
+}
+
 class MediaBridge : public QObject
 {
     Q_OBJECT
@@ -40,6 +44,7 @@ public:
     ~MediaBridge() override;
 
     void setClient(MatrixClient *client);
+    void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
     bool supported() const;
 
     using LinkMediaResolver = std::function<QVariantMap(const QString &)>;
@@ -84,7 +89,7 @@ public:
     // The admission ceilings ResourcePolicy's idle defaults must match.
     static constexpr int maxConcurrent() { return kMaxConcurrent; }
     static constexpr int maxHeavyConcurrent() { return kMaxHeavyConcurrent; }
-    // Interactive work may use one slot beyond the ceiling while chrome holds it.
+    // Chrome and speculative work leave one total and heavy slot for interactive work.
     void setAdmissionLimits(int max, int heavy, bool prefetchAllowed);
     // fetchMxcThumbnail(mxc, 0, kMotionProbeHeight) asks Rust for the original
     // under the motion-probe size class (rust/src/rooms.rs mxc_fetch_cap).
@@ -145,6 +150,16 @@ public:
     void setPlayablePendingBudgetForTest(qint64 bytes) { m_playablePendingBudget = bytes; }
     // Runs on the save-writing thread before each write.
     void setSaveWriteHookForTest(std::function<void()> hook) { m_saveWriteHook = std::move(hook); }
+    // Runs on the save-writing thread after the staged bytes exist and before
+    // the destination is published.
+    void setSavePublishHookForTest(std::function<void()> hook)
+    { m_savePublishHook = std::move(hook); }
+    // Forces publication through the no-replace rename fallback, or reports
+    // that the platform offers no atomic primitive at all.
+    void setSaveForceRenamePublishForTest(bool force)
+    { m_saveForceRenamePublish = force; }
+    void setSavePublishUnavailableForTest(bool unavailable)
+    { m_savePublishUnavailable = unavailable; }
     qint64 pendingPlayableWriteBytes() const;
 
     Q_INVOKABLE void pinPlayable(const QString &mediaKey);
@@ -171,6 +186,10 @@ public:
     QString cachedFullContentHash(const QString &mediaKey) const;
 
     Q_INVOKABLE void clear();
+    // Drops only the media this event owns (its own key, gallery items and
+    // edited-file keys) plus the viewer/player it feeds.
+    Q_INVOKABLE void invalidateEvent(const QString &roomId, const QString &eventId);
+    Q_INVOKABLE void retryMediaEviction();
     void retryAvatar(const QString &mxcUri);
 
     QByteArray cachedBytes(const QString &cacheKey) const;
@@ -202,6 +221,7 @@ Q_SIGNALS:
     void saveCompleted(const QString &mediaKey, const QString &path);
     void saveCancelled(const QString &mediaKey);
     void activeSavesChanged();
+    void eventMediaInvalidated(const QString &roomId, const QString &eventId);
     void mediaBytesForStar(const QString &mediaKey, bool ok,
                            const QByteArray &bytes, const QString &category);
     void videoDimensionsLearned(const QString &mediaKey, int width,
@@ -220,6 +240,8 @@ private Q_SLOTS:
 private:
     QByteArray cachedBytesForSource(const QString &source) const;
     void abortFetch(const QString &cacheKey);
+    static bool cacheKeyBelongsToEvent(const QString &cacheKey,
+                                       const QString &eventId);
     struct Pending {
         QString cacheKey;
         bool isMxc = false;
@@ -228,7 +250,6 @@ private:
         int size = 0;
         bool saveRequest = false;
         QUrl saveDestination;
-        bool saveUniquify = false;
         bool starRequest = false;
         bool speculative = false;
         int timeoutClass = 0;
@@ -255,7 +276,7 @@ private:
     void pump();
     bool canDispatch(const Pending &request) const;
     static bool isInteractiveRequest(const Pending &request);
-    int interactiveInflightCount() const;
+    void shedOptionalInflight();
     bool alreadyPending(const QString &cacheKey) const;
     void promoteQueuedRequest(const QString &cacheKey, int priority,
                               int timeoutClass);
@@ -269,13 +290,12 @@ public:
 private:
     static QString sanitizedFileName(const QString &name);
     void writeSaveFile(const QUrl &destination, const QByteArray &bytes,
-                       const QString &mediaKey, bool uniquify = false);
+                       const QString &mediaKey);
 public:
     enum class SaveWriteOutcome { Saved, FolderUnavailable, NotWritable, WriteFailed, Cancelled };
 private:
     void finishSaveWrite(quint64 serial, SaveWriteOutcome outcome, const QString &path);
-    void startSave(const QString &mediaKey, const QUrl &destination,
-                   bool uniquify);
+    void startSave(const QString &mediaKey, const QUrl &destination);
     QString writeAnimatedFile(const QString &cacheKey, const QByteArray &bytes);
     QString writeMotionFile(const QString &cacheKey, const QByteArray &bytes,
                             qint64 maxPixels);
@@ -336,6 +356,8 @@ private:
         qint64 retryAfterMs = 0;
     };
     QHash<QString, FailureMark> m_failed;
+    struct FailedEviction { QString roomId; QString eventId; };
+    QList<FailedEviction> m_failedEvictions;
     QElapsedTimer m_failureClock;
     qint64 m_failureRetryMs = 60 * 1000;
 
@@ -409,6 +431,7 @@ private:
     QString requestVideoPoster(const QString &key, double size, double cap);
     bool hasPosterOwner(const QString &key) const;
     VideoPosterExtractor *m_posterExtractor = nullptr;
+    std::shared_ptr<lightning::WorkPermits> m_workPermits;
     bool m_multimediaWarmed = false;
     QHash<QString, int> m_pinnedPlayables;
     QString m_playableNameSalt;
@@ -427,6 +450,9 @@ private:
     QHash<quint64, SaveWrite> m_saveWrites;
     quint64 m_nextSaveWrite = 1;
     std::function<void()> m_saveWriteHook;
+    std::function<void()> m_savePublishHook;
+    bool m_saveForceRenamePublish = false;
+    bool m_savePublishUnavailable = false;
     void removeActiveSave(const QString &mediaKey);
 
     struct PendingPlayableWrite {

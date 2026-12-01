@@ -608,6 +608,69 @@ async fn a_late_megolm_key_reapplies_an_edit_in_place() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_delayed_room_key_reveals_the_corpus_original_under_the_same_id() {
+    use crate::derived_fixtures::{scenarios, ORIGINAL, ROOM as FIXTURE_ROOM};
+    use matrix_sdk::ruma::{device_id, user_id};
+    use matrix_sdk_base::crypto::{olm::EncryptionSettings, OlmMachine};
+
+    let case = scenarios()
+        .iter()
+        .find(|case| case.delayed_key)
+        .expect("the corpus names one delayed-key case");
+    let original = case.original.as_ref().unwrap().clone();
+    let expected = case.expected.as_ref().unwrap().clone();
+    let body = expected["body"].as_str().unwrap();
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room = matrix_sdk::ruma::RoomId::parse(FIXTURE_ROOM).unwrap();
+    let encryption = server.mock_room_state_encryption();
+    let _scope = encryption.encrypted().mount_as_scoped().await;
+    server.sync_joined_room(&client, &room).await;
+    client
+        .encryption()
+        .wait_for_e2ee_initialization_tasks()
+        .await;
+    client.event_cache().subscribe().unwrap();
+    let receiver = client.olm_machine_for_testing().await;
+    let receiver = receiver.as_ref().unwrap();
+    let sender =
+        OlmMachine::new(user_id!("@owner:localhost"), device_id!("DELAYED")).await;
+    sender
+        .share_room_key(&room, std::iter::empty(), EncryptionSettings::default())
+        .await
+        .unwrap();
+    let content = Raw::from_json_string(original["content"].to_string()).unwrap();
+    let encrypted = sender
+        .encrypt_room_event_raw(&room, "m.room.message", &content)
+        .await
+        .unwrap();
+    let mut wire = original.clone();
+    wire["type"] = json!("m.room.encrypted");
+    wire["content"] = serde_json::from_str(encrypted.content.json().get()).unwrap();
+    let timeline = build_in_room(&client, FIXTURE_ROOM).await;
+    sync_room(&client, FIXTURE_ROOM, vec![wire], "1").await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let placeholder = loop {
+        let row = row(&timeline, ORIGINAL).await;
+        if row["event_id"] == ORIGINAL && row["undecryptable"] == true {
+            break row;
+        }
+        assert!(Instant::now() < deadline, "no placeholder: {row}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert_eq!(placeholder["body"], "");
+    let keys = sender.store().export_room_keys(|_| true).await.unwrap();
+    receiver
+        .store()
+        .import_exported_room_keys(keys, |_, _| {})
+        .await
+        .unwrap();
+    let after = wait_body(&timeline, ORIGINAL, body).await;
+    assert_eq!(after["event_id"], ORIGINAL);
+    assert_eq!(after["undecryptable"], false);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_quote_loaded_after_an_edit_uses_the_current_target() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -1744,4 +1807,152 @@ async fn a_plaintext_edit_of_an_encrypted_message_is_not_in_its_edit_history() {
     let bodies: Vec<&str> = answer["revisions"].as_array().unwrap().iter()
         .map(|row| row["body"].as_str().unwrap()).collect();
     assert_eq!(bodies, ["original words"]);
+}
+
+async fn cached_in_room(client: &Client, room: &str, ids: &[String]) {
+    let room = client
+        .get_room(&matrix_sdk::ruma::RoomId::parse(room).unwrap())
+        .unwrap();
+    let (cache, _handles) = room.event_cache().await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    for id in ids {
+        let id = matrix_sdk::ruma::EventId::parse(id).unwrap();
+        while cache.find_event(&id).await.unwrap().is_none() {
+            assert!(Instant::now() < deadline, "{id} never reached the event cache");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+}
+
+async fn sync_room(client: &Client, room: &str, events: Vec<serde_json::Value>, pos: &str) {
+    let ids: Vec<String> = events
+        .iter()
+        .filter(|v| v.get("state_key").is_none())
+        .filter_map(|v| v["event_id"].as_str().map(str::to_owned))
+        .collect();
+    let mut response = v5::Response::new(pos.to_owned());
+    let mut body = v5::response::Room::default();
+    body.timeline = events
+        .into_iter()
+        .map(|v| Raw::from_json_string(v.to_string()).unwrap())
+        .collect();
+    response
+        .rooms
+        .insert(matrix_sdk::ruma::RoomId::parse(room).unwrap(), body);
+    client
+        .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+        .await
+        .unwrap();
+    cached_in_room(client, room, &ids).await;
+}
+
+async fn build_in_room(client: &Client, room: &str) -> Timeline {
+    TimelineBuilder::new(
+        &client
+            .get_room(&matrix_sdk::ruma::RoomId::parse(room).unwrap())
+            .unwrap(),
+    )
+    .event_filter(lightning_event_filter)
+    .with_focus(TimelineFocus::Live {
+        hide_threaded_events: true,
+    })
+    .build()
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn timeline_matches_derived_fixtures() {
+    use crate::derived_fixtures::{scenarios, ORIGINAL, ROOM as FIXTURE_ROOM};
+
+    let server = MatrixMockServer::new().await;
+    let mut deliveries: Vec<(String, Vec<String>)> = Vec::new();
+    let mut rows: Vec<(String, serde_json::Value)> = Vec::new();
+    let timeline_cases: Vec<_> = scenarios().iter().filter(|case| case.timeline).collect();
+    for (index, case) in timeline_cases.iter().enumerate() {
+        let client = server.client_builder().build().await;
+        client.event_cache().subscribe().unwrap();
+        let original = case.original.as_ref().expect("timeline case has an original");
+        sync_room(&client, FIXTURE_ROOM, vec![original.clone()], "1").await;
+        let timeline = build_in_room(&client, FIXTURE_ROOM).await;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let before = loop {
+            let row = row(&timeline, ORIGINAL).await;
+            if row["event_id"] == ORIGINAL {
+                break row;
+            }
+            assert!(Instant::now() < deadline, "{}: no original row: {row}", case.name);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        if case.original_redacted() {
+            assert_eq!(before["redacted"], true, "{}: {before}", case.name);
+            assert_eq!(before["body"], "", "{}: {before}", case.name);
+        } else {
+            assert_eq!(
+                before["body"],
+                original["content"]["body"],
+                "{}: {before}",
+                case.name
+            );
+            assert_eq!(before["edited"], false, "{}: {before}", case.name);
+        }
+        let mut delivered = Vec::new();
+        let mut pos = 2u32;
+        for edit in case
+            .edits
+            .iter()
+            .filter(|edit| edit["room_id"] == FIXTURE_ROOM)
+        {
+            sync_room(&client, FIXTURE_ROOM, vec![edit.clone()], &pos.to_string()).await;
+            delivered.push(edit["event_id"].as_str().unwrap_or("").to_owned());
+            pos += 1;
+        }
+        let barrier = format!("$barrier{index}");
+        sync_room(
+            &client,
+            FIXTURE_ROOM,
+            vec![message(&barrier, "barrier", 9_000_000 + index as u64)],
+            &pos.to_string(),
+        )
+        .await;
+        wait_body(&timeline, &barrier, "barrier").await;
+        let after = row(&timeline, ORIGINAL).await;
+        if case.original_redacted() {
+            assert_eq!(after["redacted"], true, "{}: {after}", case.name);
+            assert_eq!(after["body"], "", "{}: {after}", case.name);
+        } else if let Some(expected) = &case.timeline_expected {
+            assert_eq!(after["body"], expected.body, "{}: {after}", case.name);
+            assert_eq!(after["edited"], expected.edited, "{}: {after}", case.name);
+        } else {
+            let want = case.expected.as_ref().expect("timeline case has expected content");
+            assert_eq!(after["body"], want["body"], "{}: {after}", case.name);
+            assert_eq!(
+                after["edited"],
+                case.selected_edit().is_some(),
+                "{}: {after}",
+                case.name
+            );
+        }
+        deliveries.push((case.name.clone(), delivered));
+        rows.push((case.name.clone(), after));
+    }
+    let order = |name: &str| -> Vec<String> {
+        deliveries
+            .iter()
+            .find(|(case, _)| case == name)
+            .unwrap_or_else(|| panic!("{name} was not delivered"))
+            .1
+            .clone()
+    };
+    let body = |name: &str| -> serde_json::Value {
+        rows.iter()
+            .find(|(case, _)| case == name)
+            .unwrap_or_else(|| panic!("{name} has no row"))
+            .1["body"]
+            .clone()
+    };
+    assert_ne!(order("older edit arrives last"), order("older edit arrives first"));
+    assert_ne!(order("equal timestamps"), order("equal timestamps reversed"));
+    assert_ne!(body("older edit arrives last"), body("older edit arrives first"));
+    assert_ne!(body("equal timestamps"), body("equal timestamps reversed"));
 }

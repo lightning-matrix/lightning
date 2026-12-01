@@ -77,8 +77,16 @@ A consumer must combine the ceilings with `prefetchAllowed()` so speculative
 work is refused before an interactive request queues behind it. MediaBridge's
 existing priority and starvation rules stay authoritative on top of the
 ceilings. `MediaBridge::setAdmissionLimits` takes the three media outputs;
-while speculative prefetch is held it stays queued, and user-visible media or
-a user save may use one slot beyond the ceiling when chrome holds it.
+while speculative prefetch or a speculative animated probe is held it stays
+queued. Chrome and speculative work are admitted only up to one slot below
+the total and heavy ceilings, so visible media, user saves and a direct viewer
+activation can still dispatch. A direct demand promotes the existing queued
+probe instead of starting a second request. When a policy change lowers a
+ceiling below the optional work already in flight, the bridge cancels the
+highest-class optional requests until the reserved interactive slot fits;
+materialized images, saves, playback and explicit probes are not cancelled.
+Automatic video-poster fetches wait with speculative work, while a playback
+demand promotes the shared source.
 `AppController` owns one policy and maps `indexHoldBits()` onto the existing
 `MatrixClient::IndexAllHoldCall` / `IndexAllHoldScroll` bits; a call or scroll
 transition changes the backend hold once.
