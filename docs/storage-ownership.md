@@ -65,6 +65,10 @@ kept, neither is opened, and `mx_rust_media_store_state` reports
 `durable-media-v2` marker makes the account-store copy authoritative and the
 cache copy is left untouched.
 
+A marker that is not exactly `durable-media-v2` or `split-cache-v1` (a partial
+write, or an unreadable file) is treated as no durable marker. If both media
+store locations exist, the layout stays blocked and neither copy is touched.
+
 An older binary does not know this layout. Its own migration moves
 `lightning-media-store/` back beneath `cache/` and rewrites the marker to
 `split-cache-v1`, so the store is in the disposable tree again until the next
@@ -95,3 +99,62 @@ The state strings `ready` (`encrypted_admits`/`encrypted`), `migration_pending`,
 or key material.
 A preserved store stays in place for the key it belongs to: restoring that key
 makes it readable again. Until then media is kept in memory, not re-keyed.
+A legacy store whose state cannot be read (for example it is locked or its
+database path is not a file) is tried once; if it still cannot be opened, the
+bytes are preserved and the session reports `unreadable_preserved` rather than
+failing the account open.
+
+## Cache clearing and account removal
+
+`rooms::clear_kept_media` (and `mx_rust_media_cache_clear`) runs the SDK's own
+clean under a zero-size retention policy, then restores the normal policy. The
+SDK deletes only rows with `ignore_policy IS FALSE`; a row the send queue
+pinned for an upload survives, and the whole `lightning-media-store/`
+directory and its `lightning-key-id` are never deleted by cache clearing.
+Account removal is the only path that deletes the media store, together with
+the rest of the account store directory.
+
+## Memory sessions and durable enqueue
+
+`media_store_state` (`mx_rust_media_store_state`) is `memory` or
+`temporarily_unavailable` when this session has no usable on-disk media store:
+a missing key, a store that could not be opened, or a preserved store for
+another key. In that state nothing the SDK enqueues for media is durable: the
+session cannot promise an attachment survives quit or restart, and the state
+string never claims otherwise. The send-side refusal or "session only"
+labelling is the outbox task's decision; this contract only fixes that a
+memory session is reported as such, not as `encrypted` or `ready`, and that no
+plaintext store is created or deleted to make the state look durable.
+
+## Fault evidence
+
+In-process Rust fixtures (no subprocess, no real full disk):
+
+- legacy plaintext store with a pending upload, including a missing key:
+  `mediastore::tests::the_old_store_is_read_for_unsent_attachments`,
+  `a_locked_keyring_keeps_a_fresh_unsent_attachment_available`,
+  `an_unsent_attachment_survives_the_upgrade`;
+- pinned item older than the old seven-day window:
+  `mediastore::tests::stale_pinned_legacy_item_is_preserved`;
+- mismatched key id: `mediastore::tests::key_mismatch_preserves_old_store`;
+- unreadable or locked legacy store:
+  `mediastore::tests::rel_s05::an_unreadable_legacy_store_is_preserved_and_the_session_stays_in_memory`,
+  `mediastore::tests::rel_s05::a_locked_legacy_store_is_preserved_and_the_session_stays_in_memory`;
+- a legacy store is never reported as encrypted:
+  `mediastore::tests::rel_s05::a_pending_plaintext_store_is_never_reported_as_encrypted`;
+- partially written layout marker:
+  `cachelayout::tests::rel_s05::a_partially_written_layout_marker_preserves_both_media_stores`;
+- write error at the layout marker, then retry:
+  `cachelayout::tests::rel_s05::a_layout_marker_write_failure_keeps_every_store_and_is_retried`;
+- media store open while migration would run:
+  `cachelayout::tests::rel_s05::an_open_media_store_is_not_moved_out_of_the_cache`,
+  `cachelayout::tests::nothing_moves_under_a_store_this_process_holds`;
+- two accounts opening during migration:
+  `cachelayout::tests::rel_s05::two_accounts_opening_together_keep_their_own_store_and_key`;
+- healthy new install at the new location:
+  `cachelayout::tests::a_fresh_install_opens_its_caches_in_the_cache_directory`.
+
+NOT TESTED live: real Windows file locking, a real full disk, power loss
+during a rename, a tag-aware cleaner deleting `cache/` externally, and a
+migration of a real account profile. The marker-write fixture injects the
+error by making the marker path unreadable as a file; it does not fill a disk.

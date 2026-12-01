@@ -965,11 +965,13 @@ mod tests {
         fn dir_bytes(dir: &Path) -> BTreeMap<String, Vec<u8>> {
             let mut all = BTreeMap::new();
             for entry in fs::read_dir(dir).unwrap().flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                // A closed SQLite store removes its sidecars on its own schedule.
+                if name.ends_with("-wal") || name.ends_with("-shm") || name.ends_with("-journal") {
+                    continue;
+                }
                 if entry.file_type().unwrap().is_file() {
-                    all.insert(
-                        entry.file_name().to_string_lossy().into_owned(),
-                        fs::read(entry.path()).unwrap(),
-                    );
+                    all.insert(name, fs::read(entry.path()).unwrap());
                 }
             }
             all
@@ -1156,4 +1158,174 @@ mod tests {
             }
         }
     }
+
+    mod rel_s05 {
+        use super::*;
+
+        use crate::mediastore::{Active, KeyBytes, OnDisk};
+
+        fn dir_bytes(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+            let mut all = BTreeMap::new();
+            for entry in fs::read_dir(dir).unwrap().flatten() {
+                if entry.file_type().unwrap().is_file() {
+                    all.insert(
+                        entry.file_name().to_string_lossy().into_owned(),
+                        fs::read(entry.path()).unwrap(),
+                    );
+                }
+            }
+            all
+        }
+
+        async fn legacy_pending_store(store: &Path) {
+            let legacy = SqliteMediaStore::open_with_config(&SqliteStoreConfig::new(store))
+                .await
+                .unwrap();
+            legacy
+                .add_media_content(
+                    &request(PIN_URI),
+                    PIN_BYTES.to_vec(),
+                    IgnoreMediaRetentionPolicy::Yes,
+                )
+                .await
+                .unwrap();
+            legacy.close().await.unwrap();
+        }
+
+        #[tokio::test]
+        async fn a_partially_written_layout_marker_preserves_both_media_stores() {
+            let store = Store::new("rel-s05-partial-marker");
+            let cache = store.cache();
+            fs::create_dir_all(&cache).unwrap();
+            let root = store.0.join(crate::mediastore::DIR_NAME);
+            let cached = cache.join(crate::mediastore::DIR_NAME);
+            media_store_dir(&root).await;
+            media_store_dir(&cached).await;
+            fs::write(store.0.join(LAYOUT_FILE), "durable-media-v").unwrap();
+            let root_before = dir_bytes(&root);
+            let cache_before = dir_bytes(&cached);
+
+            let placement = prepare(&store.0, true);
+            assert!(placement.media_blocked, "a partial marker chose a winner");
+            assert_eq!(placement.name(&store.0), "blocked");
+            assert!(!recorded_durable(&store.0));
+            assert_eq!(dir_bytes(&root), root_before, "the account-store copy changed");
+            assert_eq!(dir_bytes(&cached), cache_before, "the cache copy changed");
+            assert_media_bytes(&root).await;
+            assert_media_bytes(&cached).await;
+
+            let again = prepare(&store.0, true);
+            assert!(again.media_blocked, "the next start did not report the same block");
+            assert!(root.is_dir() && cached.is_dir(), "a copy was deleted");
+
+            fs::write(store.0.join(LAYOUT_FILE), LAYOUT_DURABLE).unwrap();
+            let picked = prepare(&store.0, true);
+            assert!(!picked.media_blocked);
+            assert_eq!(picked.media_store, store.0);
+            assert!(root.is_dir() && cached.is_dir(), "a complete marker deleted the cache copy");
+        }
+
+        #[tokio::test]
+        async fn a_layout_marker_write_failure_keeps_every_store_and_is_retried() {
+            let store = Store::new("rel-s05-marker-write");
+            v1_install(&store.0).await;
+            let cache = store.cache();
+            let root = store.0.join(crate::mediastore::DIR_NAME);
+            let cached = cache.join(crate::mediastore::DIR_NAME);
+            let marker = store.0.join(LAYOUT_FILE);
+            let durable = durable_digest(&store.0);
+
+            fs::remove_file(&marker).unwrap();
+            fs::create_dir(&marker).unwrap();
+            let placement = prepare(&store.0, true);
+            assert_eq!(placement, store.split());
+            assert!(!recorded_durable(&store.0), "a failed marker write reported a recorded layout");
+            assert!(marker.is_dir(), "the write error was not injected at the marker");
+            assert!(root.is_dir() && !cached.exists(), "the media store did not move");
+            assert_media_bytes(&root).await;
+            assert_eq!(durable_digest(&store.0), durable, "a durable store changed");
+
+            fs::remove_dir(&marker).unwrap();
+            assert_eq!(prepare(&store.0, true), store.split());
+            assert!(recorded_durable(&store.0));
+            assert!(!marker.with_extension("tmp").exists(), "a marker temporary file survived");
+            assert_media_bytes(&root).await;
+            assert_eq!(durable_digest(&store.0), durable);
+        }
+
+        #[tokio::test]
+        async fn an_open_media_store_is_not_moved_out_of_the_cache() {
+            let store = Store::new("rel-s05-media-held");
+            v1_install(&store.0).await;
+            let root = store.0.join(crate::mediastore::DIR_NAME);
+            let cached = store.cache().join(crate::mediastore::DIR_NAME);
+            let held = std::sync::Arc::new(7u32);
+            let mut probe = crate::storeclose::StoreProbe::default();
+            probe.store("media", &held);
+            crate::storeclose::register(&store.0, probe);
+
+            assert_eq!(prepare(&store.0, true), store.cache_split());
+            assert!(cached.is_dir(), "the open media store was moved");
+            assert!(!root.exists(), "the media store was moved under an open handle");
+            drop(held);
+            assert_eq!(prepare(&store.0, true), store.split());
+            assert!(root.is_dir());
+            assert!(!cached.exists());
+        }
+
+        #[tokio::test]
+        async fn two_accounts_opening_together_keep_their_own_store_and_key() {
+            let a = Store::new("rel-s05-switch-a");
+            let b = Store::new("rel-s05-switch-b");
+            legacy_pending_store(&a.0).await;
+            let key_a = [0xA5; 32];
+            let key_b = [0x5A; 32];
+            crate::mediastore::set_key(901, &a.0, Some(KeyBytes(key_a)), true);
+            crate::mediastore::set_key(902, &b.0, Some(KeyBytes(key_b)), true);
+
+            let (opened_a, opened_b) = tokio::join!(
+                crate::mediastore::open_account_stores_with(
+                    &a.0,
+                    CrossProcessLockConfig::SingleProcess,
+                    true,
+                ),
+                crate::mediastore::open_account_stores_with(
+                    &b.0,
+                    CrossProcessLockConfig::SingleProcess,
+                    true,
+                ),
+            );
+            let (config_a, probe_a) = opened_a.expect("the pending account does not open");
+            let (config_b, probe_b) = opened_b.expect("the fresh account does not open");
+            assert_eq!(placement_of(&a.0), a.split());
+            assert_eq!(placement_of(&b.0), b.split());
+            assert_eq!(crate::mediastore::active(&a.0), Active::Legacy);
+            assert_eq!(
+                crate::mediastore::active(&b.0),
+                Active::Encrypted { admits_encrypted: true }
+            );
+            let dir_b = b.0.join(crate::mediastore::DIR_NAME);
+            assert_eq!(crate::mediastore::on_disk(&dir_b, &key_b), OnDisk::Matches);
+            assert_eq!(crate::mediastore::on_disk(&dir_b, &key_a), OnDisk::Differs);
+            assert!(!a.0.join(crate::mediastore::DIR_NAME).join(crate::mediastore::MEDIA_DB).exists(),
+                    "the pending account's session was retargeted to an encrypted store");
+            drop((config_a, probe_a));
+            drop((config_b, probe_b));
+
+            let plain = SqliteStoreConfig::new(&a.0);
+            let (media, active) = crate::mediastore::open_media(&a.0, &plain).await.unwrap();
+            assert_eq!(active, Active::Legacy);
+            let crate::mediastore::OpenedMedia::Sqlite(media) = media else {
+                panic!("the pending account's store was not opened")
+            };
+            assert_eq!(
+                media.get_media_content(&request(PIN_URI)).await.unwrap().as_deref(),
+                Some(PIN_BYTES),
+                "the other account's open dropped this account's pending payload"
+            );
+            crate::mediastore::forget(901, &a.0);
+            crate::mediastore::forget(902, &b.0);
+        }
+    }
+
 }
