@@ -1137,8 +1137,8 @@ to-device envelope from a call peer is reported once per sender per 60 s
 (`rtc_key_discarded`) and dropped; the SDK does not expose the failure, so a
 retry or reset would be a guess.
 
-A fresh membership instance is the only recovery with live evidence, and it
-is not the same as a refresh. A clean leave retracts the membership and
+The recovery with live evidence is a fresh membership instance, and it is
+not the same as a refresh. A clean leave retracts the membership and
 forgets the in-process publish mark, and the next join omits `created_ts`; a
 matrix-js-sdk peer's `rolloutOutboundKey` then re-sends. The 60 s in-call
 refresh inherits `created_ts` by design, so it does not produce that re-send.
