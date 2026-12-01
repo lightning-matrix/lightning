@@ -3,6 +3,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Once, OnceLock};
 use std::time::Duration;
 
+use serde_json::json;
+
 use matrix_sdk::ruma::{events::relation::RelationType, EventId, OwnedEventId, RoomId};
 use matrix_sdk_base::cross_process_lock::CrossProcessLockGeneration;
 use matrix_sdk_base::event_cache::store::EventCacheStore;
@@ -13,6 +15,7 @@ use matrix_sdk_base::linked_chunk::{
 };
 
 pub(crate) const ENV: &str = "LIGHTNING_EVENTCACHE_TRACE";
+pub(crate) const TIMELINE_ENV: &str = "LIGHTNING_TIMELINE_CACHE_TRACE";
 const PERIOD: Duration = Duration::from_secs(5);
 const TOP_KEYS: usize = 8;
 const KEYS_KEPT: usize = 4096;
@@ -181,6 +184,59 @@ impl Stats {
 pub(crate) fn global() -> Arc<Stats> {
     static STATS: OnceLock<Arc<Stats>> = OnceLock::new();
     Arc::clone(STATS.get_or_init(|| Arc::new(Stats::default())))
+}
+
+/// Separate from the store-read accounting: one line per room open and per
+/// backward page, naming where the rows came from.
+pub(crate) fn timeline_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var_os(TIMELINE_ENV).is_some() || std::env::var_os(ENV).is_some()
+    })
+}
+
+static TIMELINE_SINK: Mutex<Option<crate::EventQueueRef>> = Mutex::new(None);
+
+pub(crate) fn start_timeline_trace(events: crate::EventQueueRef) {
+    if !timeline_enabled() {
+        return;
+    }
+    if let Ok(mut sink) = TIMELINE_SINK.lock() {
+        *sink = Some(events);
+    }
+}
+
+pub(crate) fn timeline_trace(line: String) {
+    if !timeline_enabled() {
+        return;
+    }
+    let sink = TIMELINE_SINK.lock().ok().and_then(|sink| sink.clone());
+    if let Some(events) = sink {
+        crate::enqueue(&events, json!({ "type": "rust_trace", "line": line }));
+    }
+}
+
+static LIMITED_SYNCS: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+
+fn limited_syncs() -> &'static Mutex<HashMap<String, u64>> {
+    LIMITED_SYNCS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub(crate) fn note_limited_sync(room_id: &str) {
+    if !timeline_enabled() {
+        return;
+    }
+    if let Ok(mut counts) = limited_syncs().lock() {
+        *counts.entry(room_id.to_owned()).or_default() += 1;
+    }
+}
+
+pub(crate) fn take_limited_syncs(room_id: &str) -> u64 {
+    limited_syncs()
+        .lock()
+        .ok()
+        .and_then(|mut counts| counts.remove(room_id))
+        .unwrap_or(0)
 }
 
 fn redact(id: &str) -> String {

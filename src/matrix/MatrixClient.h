@@ -107,6 +107,11 @@ public:
         return {};
     }
     virtual QList<TimelineEvent> timeline(const QString &roomId) const = 0;
+    virtual int timelineResetCachedItems(const QString &roomId) const
+    {
+        Q_UNUSED(roomId);
+        return 0;
+    }
 
     virtual QString displayNameFor(const QString &roomId, const QString &userId) const = 0;
     virtual QString avatarMxcFor(const QString &roomId, const QString &userId) const = 0;

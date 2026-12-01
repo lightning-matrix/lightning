@@ -31,7 +31,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use matrix_sdk::deserialized_responses::TimelineEvent;
-use matrix_sdk::event_cache::{RoomEventCacheSubscriber, RoomEventCacheUpdate};
+use matrix_sdk::event_cache::{EventsOrigin, RoomEventCacheSubscriber, RoomEventCacheUpdate};
 use matrix_sdk::config::RequestConfig;
 use matrix_sdk::ruma::api::client::context::get_context;
 use matrix_sdk::ruma::api::client::message::get_message_events;
@@ -118,26 +118,50 @@ fn event_is_shown(event: &TimelineEvent, rules: &RoomVersionRules) -> bool {
     }
 }
 
-fn drain_shows_something(
-    subscriber: &mut RoomEventCacheSubscriber,
-    rules: &RoomVersionRules,
-) -> bool {
+#[derive(Default)]
+struct PageProgress {
+    shown: bool,
+    store_events: u64,
+    network_events: u64,
+    sync_events: u64,
+    lagged: bool,
+}
+
+fn inserted_count<T>(diff: &VectorDiff<T>) -> usize {
+    match diff {
+        VectorDiff::Append { values } | VectorDiff::Reset { values } => values.len(),
+        VectorDiff::PushFront { .. } | VectorDiff::PushBack { .. } | VectorDiff::Insert { .. } => 1,
+        _ => 0,
+    }
+}
+
+fn drain_page(subscriber: &mut RoomEventCacheSubscriber, rules: &RoomVersionRules) -> PageProgress {
     use tokio::sync::broadcast::error::TryRecvError;
-    let mut shown = false;
+    let mut progress = PageProgress::default();
     loop {
         match subscriber.try_recv() {
             Ok(RoomEventCacheUpdate::UpdateTimelineEvents(update)) => {
                 if inserts_any(&update.diffs, |event| event_is_shown(event, rules)) {
-                    shown = true;
+                    progress.shown = true;
+                }
+                let inserted: u64 =
+                    update.diffs.iter().map(|diff| inserted_count(diff) as u64).sum();
+                match update.origin {
+                    EventsOrigin::Cache => progress.store_events += inserted,
+                    EventsOrigin::Pagination => progress.network_events += inserted,
+                    EventsOrigin::Sync => progress.sync_events += inserted,
                 }
             }
             Ok(_) => {}
             // Updates were dropped, so what this page brought is unknown.
-            Err(TryRecvError::Lagged(_)) => shown = true,
+            Err(TryRecvError::Lagged(_)) => {
+                progress.shown = true;
+                progress.lagged = true;
+            }
             Err(TryRecvError::Empty) | Err(TryRecvError::Closed) => break,
         }
     }
-    shown
+    progress
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -300,18 +324,50 @@ async fn walk_once(
     };
     let subscriber = Arc::new(tokio::sync::Mutex::new(subscriber));
     let deadline = tokio::time::Instant::now() + budget.max_time;
+    let trace = crate::ectrace::timeline_enabled();
+    let room_hash = crate::redact_matrix_id(room.room_id().as_str());
+    let mut page_no = 0u32;
     walk_filtered_run(budget, still_wanted, || {
         let timeline = Arc::clone(timeline);
         let subscriber = Arc::clone(&subscriber);
         let rules = rules.clone();
+        let room_hash = room_hash.clone();
+        page_no += 1;
+        let index = page_no;
         async move {
+            let started = std::time::Instant::now();
+            let cached_before = if trace {
+                match timeline.room().event_cache().await {
+                    Ok((cache, _handles)) => cache.events().await.map(|e| e.len()).unwrap_or(0),
+                    Err(_) => 0,
+                }
+            } else {
+                0
+            };
             let hit_start = paginate_within(&timeline, count, deadline, still_wanted).await?;
             let mut guard = subscriber.lock().await;
-            let grew = match guard.as_mut() {
-                Some(subscriber) => drain_shows_something(subscriber, &rules),
-                None => true,
+            let page = match guard.as_mut() {
+                Some(subscriber) => drain_page(subscriber, &rules),
+                None => PageProgress { shown: true, ..PageProgress::default() },
             };
-            Ok::<_, matrix_sdk_ui::timeline::Error>(PageOutcome { hit_start, grew })
+            if trace {
+                let cached_after = match timeline.room().event_cache().await {
+                    Ok((cache, _handles)) => cache.events().await.map(|e| e.len()).unwrap_or(0),
+                    Err(_) => 0,
+                };
+                crate::ectrace::timeline_trace(format!(
+                    "timeline-cache page room={room_hash} n={index} store={} network={} \
+                     sync={} shown={} lagged={} cached_before={cached_before} \
+                     cached_after={cached_after} hit_start={hit_start} ms={}",
+                    page.store_events,
+                    page.network_events,
+                    page.sync_events,
+                    u8::from(page.shown),
+                    u8::from(page.lagged),
+                    started.elapsed().as_millis(),
+                ));
+            }
+            Ok::<_, matrix_sdk_ui::timeline::Error>(PageOutcome { hit_start, grew: page.shown })
         }
     })
     .await

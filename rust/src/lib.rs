@@ -7935,6 +7935,9 @@ fn fetch_unread_events(bridge: &RustClient, room_id: OwnedRoomId) -> Result<(), 
 }
 
 fn gap_may_hide_unread(room: &Room, timeline: matrix_sdk::sync::Timeline) -> bool {
+    if timeline.limited {
+        crate::ectrace::note_limited_sync(room.room_id().as_str());
+    }
     if !timeline.limited || room_known_plain(room) {
         return false;
     }

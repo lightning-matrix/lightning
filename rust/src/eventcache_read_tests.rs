@@ -99,20 +99,25 @@ async fn sync_history(client: &Client) {
 }
 
 async fn wait_for(events: &EventQueue, kind: &str) {
+    let _ = take_event(events, kind).await;
+}
+
+async fn take_event(events: &EventQueue, kind: &str) -> serde_json::Value {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        let seen = {
+        let found = {
             let mut queue = events.lock().unwrap();
-            let mut seen = false;
+            let mut found = None;
             while let Some(raw) = queue.pop_front() {
-                if serde_json::from_str::<serde_json::Value>(&raw).unwrap()["type"] == kind {
-                    seen = true;
+                let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                if value["type"] == kind {
+                    found = Some(value);
                 }
             }
-            seen
+            found
         };
-        if seen {
-            return;
+        if let Some(value) = found {
+            return value;
         }
         assert!(Instant::now() < deadline, "no {kind} was emitted");
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -235,4 +240,35 @@ fn an_open_thread_leaves_the_event_cache_store_alone_while_idle() {
     });
     let _ = std::fs::remove_dir_all(&dir);
     assert!(delta.reads() <= IDLE_READS_ALLOWED, "an idle open thread kept reading: {line}");
+}
+
+#[test]
+fn a_warm_room_reset_reports_its_cached_rows_and_asks_the_server_for_no_messages() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let dir = scratch("warm-reset");
+    let stats = Arc::new(Stats::default());
+    let (server, client) = runtime.block_on(async {
+        let server = MatrixMockServer::new().await;
+        let client = counted_client(&server, &dir, Arc::clone(&stats)).await;
+        sync_history(&client).await;
+        (server, client)
+    });
+    let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+    let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
+    registry.open_room(&runtime, client.clone(), ROOM.to_owned());
+    let reset = runtime.block_on(async { take_event(&events, "timeline_reset").await });
+    let messages = server
+        .server()
+        .received_requests()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .filter(|request| request.url.path().ends_with("/messages"))
+        .count();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(messages, 0, "opening a warm room asked the server for history");
+    let cached = reset["cached_items"].as_u64().unwrap_or(0);
+    let items = reset["items"].as_array().map_or(0, Vec::len) as u64;
+    assert_eq!(cached, items, "the reset's cached count must name its rows: {reset}");
+    assert!(cached > 1, "a warm room with stored history reset as one row: {reset}");
 }

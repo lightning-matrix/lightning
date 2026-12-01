@@ -181,6 +181,12 @@ QList<TimelineEvent> MockMatrixClient::timeline(const QString &roomId) const
     return m_timelines.value(roomId);
 }
 
+int MockMatrixClient::timelineResetCachedItems(const QString &roomId) const
+{
+    Q_UNUSED(roomId);
+    return m_resetCachedItemsForTest;
+}
+
 QString MockMatrixClient::displayNameFor(const QString &roomId,
                                          const QString &userId) const
 {

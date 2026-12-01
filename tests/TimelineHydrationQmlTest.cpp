@@ -224,6 +224,41 @@ private Q_SLOTS:
                                 .arg(openedAfterMs)));
     }
 
+    // A room that already has several cached rows must not hold the pane
+    // blank while the history fill (and any network it needs) settles.
+    void cachedRowsOpenBeforeTheHistoryFillSettles()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        QList<TimelineEvent> events;
+        for (int i = 0; i < 3; ++i) {
+            events.append(makeText(QStringLiteral("@alice:mock.local"),
+                                   QStringLiteral("cached row %1").arg(i),
+                                   (30 - i) * 60));
+        }
+        mock->setPaginationDelayForTest(3000);
+        mock->setTimelineResetCachedItemsForTest(3);
+
+        controller.setCurrentRoomId(kRoom);
+        Pane pane;
+        QVERIFY(createPane(controller, pane));
+        QElapsedTimer clock;
+        clock.start();
+        mock->resetTimelineForTest(kRoom, events, 1);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            pane.timeline->property("presentationReady").toBool(), 1200);
+        const qint64 openedAfterMs = clock.elapsed();
+        QVERIFY(controller.timeline()->rowCount() >= 3);
+        QVERIFY2(openedAfterMs < 1200,
+                 qPrintable(QStringLiteral(
+                     "cached rows waited %1 ms for the fill — the presentation "
+                     "gate ignored the reset's cached rows")
+                                .arg(openedAfterMs)));
+        QCOMPARE(pane.warnings, QStringList{});
+    }
+
     void bottomPinnedStaysAtLatestWhileRowsGrow()
     {
         AppController controller(AppController::MockBackend);

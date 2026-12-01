@@ -187,6 +187,7 @@ void PaginationController::resetPerRoomState()
     m_seenLoading = false;
     m_initialHistoryRequested = false;
     m_initialHistoryHasSucceeded = false;
+    m_resetCachedItems = 0;
     m_autoRetryGeneration = 0;
     m_autoRetryAttempts = 0;
     m_fillRequests = 0;
@@ -277,6 +278,9 @@ bool PaginationController::initialContentSettled() const
 {
     if (m_roomId.isEmpty() || !m_initialHistoryRequested)
         return false;
+    if (m_resetCachedItems > 1 && m_timelineModel
+        && m_timelineModel->eventCount() > 0)
+        return true;
     if (m_deferredFill && m_client && !m_client->paginationReady(m_roomId))
         return false;
     return m_initialHistoryHasSucceeded || m_fillStopped || reachedStart()
@@ -957,6 +961,8 @@ void PaginationController::onTimelineReset(const QString &roomId)
     resetPerRoomState();
     m_initialHistoryRequested = !m_roomId.isEmpty();
     m_deferredFill = m_initialHistoryRequested;
+    m_resetCachedItems =
+        m_client ? m_client->timelineResetCachedItems(roomId) : 0;
     emitStateChanged();
 }
 

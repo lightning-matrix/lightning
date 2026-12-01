@@ -3236,6 +3236,12 @@ async fn open_room_task(
     previous_task: Option<tokio::task::JoinHandle<()>>,
 ) {
     let opened = crate::syncnotify::now();
+    let trace_started = std::time::Instant::now();
+    let trace = crate::ectrace::timeline_enabled();
+    if trace {
+        crate::ectrace::start_timeline_trace(Arc::clone(&events));
+        let _ = crate::ectrace::take_limited_syncs(&room_id);
+    }
     let own_user = client.user_id().map(|u| u.to_string()).unwrap_or_default();
     let fallback_verdicts = crate::push_verdict::SyncVerdicts::default();
 
@@ -3385,6 +3391,7 @@ send queue owes nothing for them: {in_flight:?}"
     let polls_seen = stable_polls.observe(items.iter());
     let mut tail = LiveTail::new(items.clone());
     let mut send_order = crate::sendorder::SendOrder::new(&items);
+    let cached_items = items.len();
     enqueue(
         &events,
         json!({
@@ -3393,10 +3400,19 @@ send queue owes nothing for them: {in_flight:?}"
             "room_generation": room_gen,
             "lifecycle": lifecycle,
             "items": snapshot,
+            "cached_items": cached_items,
             "trimmed_from": trim_report.map(|(before, _)| before),
             "trim_shrunk": trim_report.map(|(_, shrunk)| shrunk),
         }),
     );
+    if trace {
+        crate::ectrace::timeline_trace(format!(
+            "timeline-cache open room={} cached_items={cached_items} limited_syncs={} reset_ms={}",
+            crate::redact_matrix_id(&room_id),
+            crate::ectrace::take_limited_syncs(&room_id),
+            trace_started.elapsed().as_millis(),
+        ));
+    }
     let poll_view = StablePollRepaint {
         room: &room, registry: &registry, events: &events, room_id: &room_id,
         room_gen, lifecycle, own_user: &own_user, thread_root: None,
