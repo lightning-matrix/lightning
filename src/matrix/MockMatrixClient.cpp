@@ -5,6 +5,7 @@
 #include "matrix/PushRulesSnapshot.h"
 #include "matrix/EventPreview.h"
 
+#include <QAtomicInteger>
 #include <QDateTime>
 #include <QTimeZone>
 #include <QByteArray>
@@ -962,20 +963,52 @@ void MockMatrixClient::closeThread()
     m_openThreadTimelineIds.clear();
 }
 
+namespace {
+QAtomicInteger<quint64> mockIdentityGeneration;
+}
+
 bool MockMatrixClient::openRoomView(const QString &roomId)
 {
     if (roomId.isEmpty() || !m_timelines.contains(roomId))
         return false;
-    if (m_openRoomViews.contains(roomId))
+    if (m_openRoomViews.contains(roomId)) {
+        ++m_openRoomViewRefs[roomId];
+        Q_EMIT roomViewOpened(roomId, quint64(1),
+                              m_openRoomViewGenerations.value(roomId));
         return true;
+    }
     if (m_openRoomViews.size() >= maxRoomViews())
         return false;
     m_openRoomViews.append(roomId);
+    m_openRoomViewRefs.insert(roomId, 1);
+    const quint64 generation =
+        mockIdentityGeneration.fetchAndAddRelaxed(1) + 1;
+    m_openRoomViewGenerations.insert(roomId, generation);
+    Q_EMIT roomViewOpened(roomId, quint64(1), generation);
+    QVariantMap snapshot;
+    snapshot.insert(QStringLiteral("room_id"), roomId);
+    snapshot.insert(QStringLiteral("view_generation"),
+                    QVariant::fromValue(generation));
+    snapshot.insert(QStringLiteral("lifecycle"), quint64(1));
+    snapshot.insert(QStringLiteral("revision"), quint64(1));
+    snapshot.insert(QStringLiteral("state"), QStringLiteral("ready"));
+    snapshot.insert(QStringLiteral("complete"), true);
+    snapshot.insert(QStringLiteral("warnings"), QVariantList{});
+    snapshot.insert(QStringLiteral("added"), QVariantList{});
+    snapshot.insert(QStringLiteral("removed"), QStringList{});
+    Q_EMIT identityWarningsChanged(snapshot);
     return true;
 }
 
 void MockMatrixClient::closeRoomView(const QString &roomId)
 {
+    const auto refs = m_openRoomViewRefs.find(roomId);
+    if (refs != m_openRoomViewRefs.end() && *refs > 1) {
+        --*refs;
+        return;
+    }
+    m_openRoomViewRefs.remove(roomId);
+    m_openRoomViewGenerations.remove(roomId);
     m_openRoomViews.removeAll(roomId);
     const QStringList threadIds = openThreadViewsForTest();
     for (const QString &timelineId : threadIds) {
@@ -984,6 +1017,7 @@ void MockMatrixClient::closeRoomView(const QString &roomId)
         m_openThreadTimelineIds.remove(timelineId);
         m_timelines.remove(timelineId);
     }
+    Q_EMIT roomViewClosed(roomId);
 }
 
 bool MockMatrixClient::openThreadView(const QString &roomId,
@@ -2845,6 +2879,8 @@ void MockMatrixClient::loadDemoAccountIntoWorkingSet(const DemoAccount &acct)
     m_paginationRemaining = acct.paginationRemaining;
     m_openThreadTimelineIds.clear();
     m_openRoomViews.clear();
+    m_openRoomViewRefs.clear();
+    m_openRoomViewGenerations.clear();
     m_openThreadListRoom.clear();
     m_paginating.clear();
     m_paginationFailed.clear();

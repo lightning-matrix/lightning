@@ -5284,6 +5284,7 @@ fn sync_identity_views(bridge: &RustClient, client: Option<&Client>) {
     let visible = bridge.timelines.open_room_ids();
     let Some(client) = client else {
         bridge.identities.clear(&bridge.events);
+
         return;
     };
     for (room_id, generation) in bridge.identities.sync_visible(&bridge.events, &visible) {
@@ -5336,6 +5337,28 @@ fn start_identity_subscription(
     bridge
         .identities
         .attach(&room_id, generation, handle.abort_handle());
+}
+
+/// "<lifecycle>:<generation>" for the room's open identity subscription.
+/// Called by the UI immediately after timeline_open/view_open so warning
+/// events can be bound to this subscription before its first snapshot.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_identity_warning_binding(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        if room_id.trim().is_empty() {
+            return Err("empty room id".to_owned());
+        }
+        let (lifecycle, generation) = bridge
+            .identities
+            .binding(&room_id)
+            .ok_or_else(|| "error: no identity subscription".to_owned())?;
+        Ok(format!("{}:{}", lifecycle, generation))
+    })
 }
 
 #[no_mangle]
@@ -5412,6 +5435,7 @@ pub unsafe extern "C" fn mx_rust_timeline_reload_at_live(
         let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
             return Err("Rust SDK session is not logged in.".to_owned());
         };
+        bridge.identities.retain_only(&bridge.events, &room_id);
         bridge
             .timelines
             .reload_room_at_live(&bridge.runtime, client.clone(), room_id.clone());

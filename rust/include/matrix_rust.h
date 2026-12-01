@@ -624,6 +624,11 @@ char *mx_rust_identity_withdraw_verification(void *client,
                                              const char *expected_fingerprint,
                                              uint64_t expected_lifecycle,
                                              uint64_t op_id);
+/* "<lifecycle>:<generation>" for the room's open identity-warning
+ * subscription, or an error string when there is none. Read it immediately
+ * after timeline_open/view_open so warning events can be bound to this exact
+ * subscription before its first snapshot. */
+char *mx_rust_identity_warning_binding(void *client, const char *room_id);
 char *mx_rust_timeline_paginate_back(void *client,
                                      const char *room_id,
                                      unsigned short count);
