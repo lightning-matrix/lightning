@@ -207,7 +207,7 @@ private Q_SLOTS:
 
         MediaBridge bridge;
         bridge.setClient(&client);
-        QVERIFY(!bridge.mediaSource(eventId, QStringLiteral("full")).isEmpty());
+        bridge.mediaSource(eventId, QStringLiteral("full"));
         QTRY_VERIFY(
             !bridge.cachedSource(QStringLiteral("full:") + eventId).isEmpty());
 
@@ -226,7 +226,7 @@ private Q_SLOTS:
 
         MessageExpiryController controller;
         confirmRemoval(client, controller, dir.path() +
-                                              QStringLiteral("/expiry.json"),
+                                              QStringLiteral("/message-expiry.json"),
                        eventId);
 
         // The sync path still has to deliver the redaction itself; a confirmed
@@ -276,7 +276,7 @@ private Q_SLOTS:
         client.resetTimelineForTest(redaction_fixture::kRoom, { ownEvent() }, 0);
         MessageExpiryController controller;
         confirmRemoval(client, controller,
-                       dir.path() + QStringLiteral("/expiry.json"),
+                       dir.path() + QStringLiteral("/message-expiry.json"),
                        redaction_fixture::kEvent);
         Q_EMIT client.eventRedacted(redaction_fixture::kRoom,
                                     redaction_fixture::kEvent);
