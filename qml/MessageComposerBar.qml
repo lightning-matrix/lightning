@@ -61,6 +61,7 @@ Item {
     property var sizeVariantAttachmentId: 0
     property string sizeVariantRendition: ""
     property var sizeVariantCounts: ({})
+    property int sizeVariantPreviewRequest: 0
     function startVoiceMessage() {
             if (!app.startVoiceRecording("room")) {
                 root.attachmentNotice =
@@ -1306,6 +1307,7 @@ Item {
             // Every open invalidates an older count still on a worker, even
             // when this one answers synchronously or is unavailable.
             sizeVariantRequest = 0
+            sizeVariantPreviewRequest = 0
             row = index
             previewSource = source || ""
             counts = ({})
@@ -1360,13 +1362,24 @@ Item {
         function previewChoice(variant) {
             if (!counts || counts.available !== true)
                 return
-            var d = variant === "original"
-                ? { width: counts.originalWidth, height: counts.originalHeight }
-                : (counts[variant] || {})
             previewVariant = variant
-            sizePreviewImage.source = previewSource
-            sizePreviewLabel.text = (d.width > 0 && d.height > 0)
-                ? qsTr("Preview %1 × %2").arg(d.width).arg(d.height) : ""
+            var r = app.composer.attachments.previewSizeVariant(row, variant)
+            if (r.pending === true) {
+                sizeVariantPreviewRequest = r.request
+                sizePreviewLabel.text = qsTr("Preparing the preview…")
+                return
+            }
+            showPreview(r)
+        }
+        function showPreview(r) {
+            if (!r || !r.image || r.error)
+                return
+            if ((r.attachmentId || 0) !== sizeVariantAttachmentId
+                || (r.rendition || "") !== sizeVariantRendition
+                || (r.variant || "") !== previewVariant)
+                return
+            sizePreviewImage.source = r.image
+            sizePreviewLabel.text = qsTr("Preview %1 × %2").arg(r.width).arg(r.height)
         }
         function applyChoice(variant) {
             var result =
@@ -1391,6 +1404,7 @@ Item {
                 spacing: AppTheme.spacing8
                 Image {
                     id: sizePreviewImage
+                    objectName: "composerSizePreviewImage"
                     Layout.preferredWidth: AppTheme.scaled(40)
                     Layout.preferredHeight: AppTheme.scaled(40)
                     fillMode: Image.PreserveAspectFit
@@ -1442,6 +1456,12 @@ Item {
             root.sizeVariantRequest = 0
             root.sizeVariantCounts = variants
             sizeVariantMenu.showCounts(variants, null)
+        }
+        function onSizeVariantPreviewReady(request, preview) {
+            if (request === 0 || request !== root.sizeVariantPreviewRequest)
+                return
+            root.sizeVariantPreviewRequest = 0
+            sizeVariantMenu.showPreview(preview)
         }
         function onSizeVariantApplied(request, error) {
             if (request !== root.sizeVariantApplyRequest)

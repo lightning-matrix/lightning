@@ -1922,6 +1922,92 @@ private slots:
         m_controller->setCurrentRoomId(previousRoom);
     }
 
+    // A stale attachment refuses the whole schedule before any side effect;
+    // re-attaching the intended file lets a retry schedule everything.
+    void sendLaterRefusesAStaleAttachmentAndRetriesAfterReattach()
+    {
+        const QString previousRoom = m_controller->currentRoomId();
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        QTest::qWait(30);
+        auto *composer = m_controller->composer();
+        auto *scheduler = m_controller->scheduledSends();
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString ready = writeFile(dir, QStringLiteral("ready.txt"),
+                                        QByteArrayLiteral("ready"));
+        const QString stale = writeFile(dir, QStringLiteral("stale.txt"),
+                                        QByteArrayLiteral("intended"));
+        composer->setText(QStringLiteral("later text"));
+        composer->addAttachment(QUrl::fromLocalFile(ready));
+        composer->addAttachment(QUrl::fromLocalFile(stale));
+        auto *queue = composer->attachments();
+        QTRY_COMPARE(queue->rowCount(), 2);
+
+        // Changed after admission, before the dialog opens.
+        {
+            QFile file(stale);
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(file.write("changed"), qint64(7));
+        }
+
+        const auto roomPending = [scheduler] {
+            int count = 0;
+            for (const QVariant &v : scheduler->property("pending").toList()) {
+                if (v.toMap().value(QStringLiteral("roomId")).toString()
+                    == QLatin1String("!general:mock.local"))
+                    ++count;
+            }
+            return count;
+        };
+
+        auto *bar = item("composerBar");
+        QVERIFY(bar);
+        auto *dialog = m_root->findChild<QObject *>(QStringLiteral("sendLaterDialog"));
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(bar, "openSendLater"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "submit"));
+
+        QVERIFY2(dialog->property("visible").toBool(),
+                 "a stale attachment closed the schedule dialog");
+        QVERIFY2(dialog->property("scheduleError").toString()
+                     .contains(QStringLiteral("changed")),
+                 qPrintable(dialog->property("scheduleError").toString()));
+        QCOMPARE(composer->text(), QStringLiteral("later text"));
+        QCOMPARE(queue->rowCount(), 2);
+        QCOMPARE(roomPending(), 0);
+
+        // Replace the stale file and attach the current version, then retry.
+        queue->removeAt(1);
+        const QString fresh = writeFile(dir, QStringLiteral("stale.txt"),
+                                        QByteArrayLiteral("intended"));
+        QVERIFY(!fresh.isEmpty());
+        composer->addAttachment(QUrl::fromLocalFile(fresh));
+        QTRY_COMPARE(queue->rowCount(), 2);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "submit"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(!composer->hasAttachments());
+
+        QStringList names;
+        QStringList ids;
+        for (const QVariant &v : scheduler->property("pending").toList()) {
+            const QVariantMap e = v.toMap();
+            if (e.value(QStringLiteral("roomId")).toString()
+                != QLatin1String("!general:mock.local"))
+                continue;
+            ids << e.value(QStringLiteral("id")).toString();
+            const QString name = e.value(QStringLiteral("media")).toString();
+            if (!name.isEmpty())
+                names << name;
+        }
+        names.sort();
+        QCOMPARE(names, QStringList({ QStringLiteral("ready.txt"),
+                                      QStringLiteral("stale.txt") }));
+        for (const QString &id : ids)
+            QMetaObject::invokeMethod(scheduler, "cancel", Q_ARG(QString, id));
+        m_controller->setCurrentRoomId(previousRoom);
+    }
+
     // A late count for A must not replace the menu opened for B, and the menu
     // shows dimensions and a preview that agree with what Apply sends.
     void aLateSizeCountForAnotherAttachmentDoesNotHijackTheMenu()
@@ -1936,7 +2022,7 @@ private slots:
         const QString a = writeFile(dir, QStringLiteral("large.jpg"),
                                     noisyJpeg(1600, 1200));
         const QString b = writeFile(dir, QStringLiteral("small.jpg"),
-                                    gradientJpeg(1200, 900, 95));
+                                    gradientJpeg(1000, 800, 95));
         composer->addAttachment(QUrl::fromLocalFile(a));
         composer->addAttachment(QUrl::fromLocalFile(b));
         auto *queue = composer->attachments();
@@ -1948,9 +2034,12 @@ private slots:
             QStringLiteral("composerSizeBalancedItem"));
         auto *previewLabel = m_root->findChild<QObject *>(
             QStringLiteral("composerSizePreviewLabel"));
-        QVERIFY(menu && balanced && previewLabel);
+        auto *previewImage = m_root->findChild<QObject *>(
+            QStringLiteral("composerSizePreviewImage"));
+        QVERIFY(menu && balanced && previewLabel && previewImage);
 
         QString bText;
+        QString originalPreview;
         {
             PoolHold hold;
             QVERIFY(hold.held());
@@ -1962,27 +2051,39 @@ private slots:
                 menu, "openFor", Q_ARG(QVariant, 1), Q_ARG(QVariant, QString()),
                 Q_ARG(QVariant, QVariant())));
             bText = balanced->property("text").toString();
-            QVERIFY2(bText.contains(QStringLiteral("1200×900")),
+            QVERIFY2(bText.contains(QStringLiteral("1000×800")),
                      qPrintable(bText));
+            originalPreview = previewImage->property("source").toString();
+            QVERIFY(originalPreview.startsWith(QStringLiteral("data:image/")));
             hold.release();
         }
         settleEvents();
         QCOMPARE(balanced->property("text").toString(), bText);
         QCOMPARE(menu->property("counts").toMap()
-                     .value(QStringLiteral("originalWidth")).toInt(), 1200);
+                     .value(QStringLiteral("originalWidth")).toInt(), 1000);
 
         QVERIFY(QMetaObject::invokeMethod(menu, "previewChoice",
                                           Q_ARG(QVariant, QStringLiteral("balanced"))));
         QVERIFY2(previewLabel->property("text").toString()
-                     .contains(QStringLiteral("1200 × 900")),
+                     .contains(QStringLiteral("1000 × 800")),
                  qPrintable(previewLabel->property("text").toString()));
+        const QString balancedPreview =
+            previewImage->property("source").toString();
+        QVERIFY2(balancedPreview != originalPreview,
+                 "the selected rendition previewed the Original bytes");
         QVERIFY(QMetaObject::invokeMethod(menu, "applyChoice",
                                           Q_ARG(QVariant, QStringLiteral("balanced"))));
         QCOMPARE(queue->entries().at(0).localPath, a);
         QVERIFY2(queue->entries().at(1).localPath != b,
                  "Apply did not stay on the attachment the menu showed");
-        QCOMPARE(queue->entries().at(1).width, 1200);
-        QCOMPARE(queue->entries().at(1).height, 900);
+        QCOMPARE(queue->entries().at(1).width, 1000);
+        QCOMPARE(queue->entries().at(1).height, 800);
+
+        // Reopening after the choice still previews the admitted Original.
+        QVERIFY(QMetaObject::invokeMethod(
+            menu, "openFor", Q_ARG(QVariant, 1), Q_ARG(QVariant, QString()),
+            Q_ARG(QVariant, QVariant())));
+        QCOMPARE(previewImage->property("source").toString(), originalPreview);
         QMetaObject::invokeMethod(menu, "close");
         composer->attachments()->clearAll();
         composer->setText(QString());

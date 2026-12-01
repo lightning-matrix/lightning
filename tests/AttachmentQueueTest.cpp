@@ -3827,6 +3827,112 @@ private Q_SLOTS:
         QCOMPARE(client.lastFilePath, clean);
     }
 
+    // A highly compressible photo can be under the byte threshold and still
+    // too many pixels to encode inline: both counting and applying must use
+    // the worker.
+    void aCompressedPhotoAboveThePixelThresholdCountsAndAppliesOffTheGuiThread()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        QTemporaryDir dir;
+        const QByteArray bytes = gradientJpeg(1600, 1200, 95);
+        QVERIFY(bytes.size() < ImageSendPrep::kBackgroundBytes);
+        QVERIFY(1600 * 1200 >= AttachmentQueueModel::kBackgroundEditPixels);
+        const QString path = writeFile(dir, QStringLiteral("flat.jpg"), bytes);
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+
+        stalltrace::resetGuiWork();
+        QVariantMap pending;
+        QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                          Q_RETURN_ARG(QVariantMap, pending),
+                                          Q_ARG(int, 0)));
+        QVERIFY2(pending.value(QStringLiteral("pending")).toBool(),
+                 "counting a large-pixel photo ran inline");
+        QCOMPARE(stalltrace::guiWorkCalls("image-variants"), 0);
+        settlePool();
+
+        stalltrace::resetGuiWork();
+        const QVariantMap applied =
+            applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QVERIFY2(applied.value(QStringLiteral("pending")).toBool(),
+                 "applying a large-pixel photo ran inline");
+        QCOMPARE(stalltrace::guiWorkCalls("image-variant-apply"), 0);
+        settlePool();
+        QVERIFY(queue->entries().first().converted);
+    }
+
+    // Previews are bounded, in memory, and follow the reviewed Original and
+    // the selected rendition rather than the currently chosen file.
+    void sizePreviewsRenderTheActualOriginalAndTheSelectedRendition()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("photo.jpg"),
+                                       gradientJpeg(1000, 800, 95));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+
+        QVariantMap original;
+        QVERIFY(QMetaObject::invokeMethod(queue, "previewSizeVariant",
+                                          Q_RETURN_ARG(QVariantMap, original),
+                                          Q_ARG(int, 0),
+                                          Q_ARG(QString, QStringLiteral("original"))));
+        QCOMPARE(original.value(QStringLiteral("width")).toInt(), 1000);
+        QCOMPARE(original.value(QStringLiteral("height")).toInt(), 800);
+        const QString originalImage =
+            original.value(QStringLiteral("image")).toString();
+        QVERIFY(originalImage.startsWith(QStringLiteral("data:image/")));
+        QCOMPARE(original.value(QStringLiteral("attachmentId")).toULongLong(),
+                 queue->entries().first().attachmentId);
+
+        QVariantMap balanced;
+        QVERIFY(QMetaObject::invokeMethod(queue, "previewSizeVariant",
+                                          Q_RETURN_ARG(QVariantMap, balanced),
+                                          Q_ARG(int, 0),
+                                          Q_ARG(QString, QStringLiteral("balanced"))));
+        QVERIFY2(balanced.value(QStringLiteral("image")).toString()
+                     != originalImage,
+                 "the encoded rendition previewed the same bytes as Original");
+
+        const QVariantMap applied =
+            applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QVERIFY(applied.value(QStringLiteral("error")).toString().isEmpty());
+        QVERIFY(queue->entries().first().keptOriginal);
+
+        // Reopening after the choice must still preview the admitted Original.
+        QVariantMap again;
+        QVERIFY(QMetaObject::invokeMethod(queue, "previewSizeVariant",
+                                          Q_RETURN_ARG(QVariantMap, again),
+                                          Q_ARG(int, 0),
+                                          Q_ARG(QString, QStringLiteral("original"))));
+        QCOMPARE(again.value(QStringLiteral("image")).toString(), originalImage);
+        QCOMPARE(again.value(QStringLiteral("width")).toInt(), 1000);
+        QVERIFY(!again.value(QStringLiteral("rendition")).toString().isEmpty());
+
+        QVariantMap smaller;
+        QVERIFY(QMetaObject::invokeMethod(queue, "previewSizeVariant",
+                                          Q_RETURN_ARG(QVariantMap, smaller),
+                                          Q_ARG(int, 0),
+                                          Q_ARG(QString, QStringLiteral("smaller"))));
+        QVERIFY(smaller.value(QStringLiteral("image")).toString()
+                != originalImage);
+        QVERIFY(smaller.value(QStringLiteral("image")).toString()
+                != balanced.value(QStringLiteral("image")).toString());
+        // The applied rendition is the one the balanced preview described.
+        QCOMPARE(queue->entries().first().width,
+                 balanced.value(QStringLiteral("width")).toInt());
+        QCOMPARE(queue->entries().first().height,
+                 balanced.value(QStringLiteral("height")).toInt());
+    }
+
     void animatedImagesHaveNoSizeVariantsAndTheUploadLimitIsRespected()
     {
         FakeClient client;

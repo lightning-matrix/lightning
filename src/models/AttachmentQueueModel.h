@@ -192,6 +192,9 @@ public:
     Q_INVOKABLE QVariantMap applySizeVariantById(quint64 attachmentId,
                                                  const QString &variant,
                                                  const QString &rendition);
+    // A bounded in-memory preview of Original or of the selected encoded
+    // rendition, for the same attachment/rendition Apply would use.
+    Q_INVOKABLE QVariantMap previewSizeVariant(int row, const QString &variant);
 
     bool isEmpty() const { return m_entries.isEmpty(); }
     QList<Entry> &entries() { return m_entries; }
@@ -240,6 +243,7 @@ Q_SIGNALS:
     void imageEditRendered(int request, const QVariantMap &result);
     void sizeVariantsReady(int request, const QVariantMap &variants);
     void sizeVariantApplied(int request, const QString &error);
+    void sizeVariantPreviewReady(int request, const QVariantMap &preview);
 
 private:
     void startPosterJob(int row);
@@ -261,6 +265,10 @@ private:
                                 const QString &expectedRendition,
                                 const QString &expectedPath,
                                 qint64 expectedBytes);
+    void finishSizeVariantPreview(int request, quint64 attachmentId,
+                                  const QString &rendition,
+                                  const QString &variant,
+                                  const QVariantMap &preview);
     void adoptVariantRendition(Entry &entry, const QString &path,
                                const QString &fileName, const QSize &size,
                                bool alpha, qint64 bytes);

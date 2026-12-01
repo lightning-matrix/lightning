@@ -3211,6 +3211,7 @@ Rectangle {
     property var sizeVariantAttachmentId: 0
     property string sizeVariantRendition: ""
     property var sizeVariantCounts: ({})
+    property int sizeVariantPreviewRequest: 0
     Timer {
         id: threadNoticeTimer
         interval: 6000
@@ -3232,6 +3233,7 @@ Rectangle {
         property string previewVariant: "original"
         function openFor(index, source, button) {
             sizeVariantRequest = 0
+            sizeVariantPreviewRequest = 0
             row = index
             previewSource = source || ""
             counts = ({})
@@ -3286,13 +3288,24 @@ Rectangle {
         function previewChoice(variant) {
             if (!counts || counts.available !== true)
                 return
-            var d = variant === "original"
-                ? { width: counts.originalWidth, height: counts.originalHeight }
-                : (counts[variant] || {})
             previewVariant = variant
-            previewImage.source = previewSource
-            previewLabel.text = (d.width > 0 && d.height > 0)
-                ? qsTr("Preview %1 × %2").arg(d.width).arg(d.height) : ""
+            var r = app.thread.attachments.previewSizeVariant(row, variant)
+            if (r.pending === true) {
+                sizeVariantPreviewRequest = r.request
+                previewLabel.text = qsTr("Preparing the preview…")
+                return
+            }
+            showPreview(r)
+        }
+        function showPreview(r) {
+            if (!r || !r.image || r.error)
+                return
+            if ((r.attachmentId || 0) !== sizeVariantAttachmentId
+                || (r.rendition || "") !== sizeVariantRendition
+                || (r.variant || "") !== previewVariant)
+                return
+            previewImage.source = r.image
+            previewLabel.text = qsTr("Preview %1 × %2").arg(r.width).arg(r.height)
         }
         function applyChoice(variant) {
             var result =
@@ -3317,6 +3330,7 @@ Rectangle {
                 spacing: AppTheme.spacing8
                 Image {
                     id: previewImage
+                    objectName: "threadSizePreviewImage"
                     Layout.preferredWidth: AppTheme.scaled(40)
                     Layout.preferredHeight: AppTheme.scaled(40)
                     fillMode: Image.PreserveAspectFit
@@ -3368,6 +3382,12 @@ Rectangle {
             panel.sizeVariantRequest = 0
             panel.sizeVariantCounts = variants
             threadSizeVariantMenu.showCounts(variants, null)
+        }
+        function onSizeVariantPreviewReady(request, preview) {
+            if (request === 0 || request !== panel.sizeVariantPreviewRequest)
+                return
+            panel.sizeVariantPreviewRequest = 0
+            threadSizeVariantMenu.showPreview(preview)
         }
         function onSizeVariantApplied(request, error) {
             if (request !== panel.sizeVariantApplyRequest)

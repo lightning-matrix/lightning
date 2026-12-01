@@ -442,12 +442,22 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
         // whole action before any row is captioned or dispatched, so the
         // caller keeps its text and tray intact and can retry.
         for (const auto &entry : std::as_const(entries)) {
-            if (entry.state == QLatin1String("queued")
-                && entry.variantApplyRequest != 0) {
+            if (entry.state != QLatin1String("queued"))
+                continue;
+            if (entry.variantApplyRequest != 0) {
                 return QVariantMap{
                     { QStringLiteral("error"), tr(
                         "An attachment is still preparing a smaller copy. "
                         "Wait for it to finish, then schedule again.") },
+                    { QStringLiteral("media"), QVariantList{} },
+                    { QStringLiteral("captioned"), false },
+                };
+            }
+            if (m_attachments->sourceChangedSinceAttach(entry)) {
+                return QVariantMap{
+                    { QStringLiteral("error"), tr(
+                        "The file changed since it was attached. Remove it "
+                        "and attach the current version again.") },
                     { QStringLiteral("media"), QVariantList{} },
                     { QStringLiteral("captioned"), false },
                 };

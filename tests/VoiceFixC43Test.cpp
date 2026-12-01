@@ -8,34 +8,63 @@
 #include <QSignalSpy>
 #include <QtTest/QtTest>
 
-// A valid finalized recording: 0.1 s of 16 kHz mono 16-bit silence.
-QByteArray validWav()
+// A structurally valid Ogg/Opus recording: BOS OpusHead, OpusTags, one
+// complete audio page with a correct Ogg CRC. Magic alone is not enough.
+quint32 oggCrc(const QByteArray &page)
 {
-    const QByteArray data(1600 * 2, '\0');
-    QByteArray wav;
-    const auto put16 = [&wav](quint16 v) {
-        wav.append(char(v & 0xFF));
-        wav.append(char((v >> 8) & 0xFF));
-    };
-    const auto put32 = [&wav](quint32 v) {
-        for (int shift = 0; shift < 32; shift += 8)
-            wav.append(char((v >> shift) & 0xFF));
-    };
-    wav += QByteArrayLiteral("RIFF");
-    put32(36 + quint32(data.size()));
-    wav += QByteArrayLiteral("WAVE");
-    wav += QByteArrayLiteral("fmt ");
-    put32(16);
-    put16(1);
-    put16(1);
-    put32(16000);
-    put32(32000);
-    put16(2);
-    put16(16);
-    wav += QByteArrayLiteral("data");
-    put32(quint32(data.size()));
-    wav += data;
-    return wav;
+    quint32 crc = 0;
+    for (const char c : page) {
+        crc ^= quint32(static_cast<unsigned char>(c)) << 24;
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc & 0x80000000u) ? (crc << 1) ^ 0x04C11DB7u : crc << 1;
+    }
+    return crc;
+}
+
+QByteArray oggPage(quint8 flags, quint64 granule, quint32 serial,
+                   quint32 sequence, const QByteArray &packet)
+{
+    QByteArray page("OggS", 4);
+    page.append(char(0));
+    page.append(char(flags));
+    for (int i = 0; i < 8; ++i)
+        page.append(char((granule >> (8 * i)) & 0xFF));
+    for (int i = 0; i < 4; ++i)
+        page.append(char((serial >> (8 * i)) & 0xFF));
+    for (int i = 0; i < 4; ++i)
+        page.append(char((sequence >> (8 * i)) & 0xFF));
+    page.append(QByteArray(4, '\0'));
+    page.append(char(1));
+    page.append(char(packet.size()));
+    page += packet;
+    const quint32 crc = oggCrc(page);
+    for (int i = 0; i < 4; ++i)
+        page[22 + i] = char((crc >> (8 * i)) & 0xFF);
+    return page;
+}
+
+QByteArray validOggOpus()
+{
+    QByteArray head("OpusHead", 8);
+    head.append(char(1));
+    head.append(char(1));
+    const quint16 preSkip = 312;
+    head.append(char(preSkip & 0xFF));
+    head.append(char(preSkip >> 8));
+    const quint32 rate = 16000;
+    for (int i = 0; i < 4; ++i)
+        head.append(char((rate >> (8 * i)) & 0xFF));
+    head.append(char(0));
+    head.append(char(0));
+    head.append(char(0));
+    QByteArray tags("OpusTags", 8);
+    tags.append(QByteArray(8, '\0'));
+    const QByteArray audio = QByteArray::fromHex("f8fffe");
+    QByteArray out;
+    out += oggPage(0x02, 0, 1234, 0, head);
+    out += oggPage(0x00, 0, 1234, 1, tags);
+    out += oggPage(0x04, 960, 1234, 2, audio);
+    return out;
 }
 
 class VoiceFixC43Test : public QObject
@@ -116,7 +145,7 @@ private Q_SLOTS:
         const QString clip = dir.filePath(QStringLiteral("clip.ogg"));
         QFile f(clip);
         QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write(validWav());
+        f.write(validOggOpus());
         f.close();
 
         VoiceRecorder rec;
@@ -163,16 +192,18 @@ private Q_SLOTS:
                  "an unusable finalized file must be deleted");
     }
 
-    void aNonEmptyCorruptFinalizedRecordingIsRefused()
+    void aTruncatedFinalizedRecordingWithValidMagicIsRefused()
     {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QString clip = dir.filePath(QStringLiteral("corrupt.ogg"));
         QFile f(clip);
         QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write(QByteArrayLiteral("this is not audio at all"));
+        const QByteArray full = validOggOpus();
+        f.write(full.left(40));
         f.close();
         QVERIFY(QFileInfo(clip).size() > 0);
+        QVERIFY(full.startsWith(QByteArrayLiteral("OggS")));
 
         VoiceRecorder rec;
         rec.setRecordingForTest("mic-1", clip, 4200);

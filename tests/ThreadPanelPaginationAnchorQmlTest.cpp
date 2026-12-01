@@ -1404,7 +1404,7 @@ private Q_SLOTS:
         const QString a = writeTempFile(dir, QStringLiteral("large.jpg"),
                                         noisyJpeg(1600, 1200));
         const QString b = writeTempFile(dir, QStringLiteral("small.jpg"),
-                                        gradientJpeg(1200, 900, 95));
+                                        gradientJpeg(1000, 800, 95));
         controller.thread()->addAttachment(QUrl::fromLocalFile(a));
         controller.thread()->addAttachment(QUrl::fromLocalFile(b));
         auto *queue = controller.thread()->attachments();
@@ -1450,7 +1450,7 @@ private Q_SLOTS:
                 menu, "openFor", Q_ARG(QVariant, 1), Q_ARG(QVariant, QString()),
                 Q_ARG(QVariant, QVariant())));
             bText = balanced->property("text").toString();
-            QVERIFY2(bText.contains(QStringLiteral("1200×900")),
+            QVERIFY2(bText.contains(QStringLiteral("1000×800")),
                      qPrintable(bText));
             hold.release();
         }
@@ -1461,8 +1461,8 @@ private Q_SLOTS:
         QCOMPARE(queue->entries().at(0).localPath, a);
         QVERIFY2(queue->entries().at(1).localPath != b,
                  "Apply did not stay on the attachment the menu showed");
-        QCOMPARE(queue->entries().at(1).width, 1200);
-        QCOMPARE(queue->entries().at(1).height, 900);
+        QCOMPARE(queue->entries().at(1).width, 1000);
+        QCOMPARE(queue->entries().at(1).height, 800);
         QMetaObject::invokeMethod(menu, "close");
         Q_UNUSED(warnings);
     }
