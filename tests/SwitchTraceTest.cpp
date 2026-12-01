@@ -530,7 +530,7 @@ private Q_SLOTS:
                      && hydr.lastIndexOf(
                             QStringLiteral("m_currentScreen == MainScreen"), mark) >= 0,
                  "target 2 takes a focus loss or a hidden shell for a fill");
-        const QString room = body("void AppController::setCurrentRoomId(");
+        const QString room = body("void AppController::applyFocusedPaneGlobals(");
         const int abandon = room.indexOf(QStringLiteral("abandonRoomInteractive()"));
         const int s11 = room.indexOf(QStringLiteral("Step::S11"));
         QVERIFY2(s11 >= 0, "S11 is no longer begun");

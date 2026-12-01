@@ -56,7 +56,8 @@ private Q_SLOTS:
         const QString qml = QString::fromUtf8(timeline.readAll());
         QVERIFY(c.contains(QStringLiteral("m_roomHistory.visitThread(m_currentRoomId,")));
         QVERIFY(c.contains(QStringLiteral("m_roomHistory.backPlace(openable)")));
-        QVERIFY(c.contains(QStringLiteral("m_pagination->jumpToEvent(place.eventId)")));
+        QVERIFY(c.contains(QStringLiteral(
+            "primaryPane()->pagination()->jumpToEvent(place.eventId)")));
         QVERIFY(qml.contains(QStringLiteral("app.recordSearchResult(app.currentRoomId,")));
     }
 
@@ -69,7 +70,8 @@ private Q_SLOTS:
         const int end = source.indexOf(QStringLiteral("void AppController::applyReceiptThreading("), start);
         QVERIFY(start >= 0 && end > start);
         const QString body = source.mid(start, end - start);
-        QVERIFY(body.contains(QStringLiteral("m_thread->openThread(roomId, rootEventId)")));
+        QVERIFY(body.contains(QStringLiteral(
+            "primaryPane()->thread()->openThread(roomId, rootEventId)")));
         QVERIFY(!body.contains(QStringLiteral("setThreadFilterRootId")));
     }
 

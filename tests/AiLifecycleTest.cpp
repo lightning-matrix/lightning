@@ -328,6 +328,12 @@ public:
     }
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &, Capability, int) override { return 0; }
+    quint64 loadModels(const QStringList &, Capability, int) override
+    {
+        const quint64 id = ++nextLoad;
+        emit loadFinished(id, true, QString());
+        return id;
+    }
     void run(quint64 jobId, const JobRequest &request) override
     {
         runs.append(request);
@@ -366,6 +372,7 @@ public:
     QList<quint64> pending;
     QList<quint64> cancels;
     QHash<quint64, JobRequest> requests;
+    quint64 nextLoad = 1;
 };
 
 class FakeFactory final : public AiRuntimeFactory

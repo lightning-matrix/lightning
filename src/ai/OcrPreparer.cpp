@@ -27,7 +27,6 @@ constexpr int kMaxEdge = 6000;
 constexpr int kMaxSourceEdge = 100000;
 constexpr qint64 kMaxSourcePixels = 40 * 1000 * 1000;
 constexpr qint64 kMaxGray8Bytes = qint64(kMaxEdge) * kMaxEdge;
-constexpr int kAllocationLimitMiB = 256;
 
 enum class ImageKind { Unsupported, Png, Jpeg, Webp, Tiff, Bmp, Gif };
 
@@ -157,7 +156,6 @@ DecodeResult decodeImage(const QByteArray &bytes, int page,
     if (!buffer.open(QIODevice::ReadOnly))
         return result;
 
-    QImageReader::setAllocationLimit(kAllocationLimitMiB);
     QImageReader reader(&buffer, format);
     reader.setAutoTransform(true);
 
