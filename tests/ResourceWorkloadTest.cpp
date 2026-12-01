@@ -1,3 +1,4 @@
+#include "app/GuiStallTracer.h"
 #include "app/ResourcePolicy.h"
 #include "app/ResourceTrace.h"
 #include "app/WorkPermits.h"
@@ -6,7 +7,9 @@
 #include <QList>
 #include <QTest>
 
+#include <atomic>
 #include <memory>
+#include <thread>
 #include <utility>
 
 using lightning::ResourcePolicy;
@@ -359,6 +362,86 @@ private slots:
         }
         QVERIFY(!held->valid());
         held->release();
+    }
+
+    void shutdownReleasesCapturedPermitsOutsideTheStateLock()
+    {
+        WorkPermits permits;
+        std::shared_ptr<WorkPermits::Permit> active;
+        permits.request(false, [&](WorkPermits::Permit permit) {
+            active = std::make_shared<WorkPermits::Permit>(std::move(permit));
+        });
+        bool queuedRan = false;
+        permits.request(false, [active, &queuedRan](WorkPermits::Permit) {
+            queuedRan = true;
+        });
+        active.reset();
+        permits.shutdown();
+        QVERIFY(!queuedRan);
+        QCOMPARE(permits.optionalActive(), 0);
+        QCOMPARE(permits.optionalQueued(), 0);
+    }
+
+    void cancellingQueuedWorkReleasesItsCapturesOutsideTheStateLock()
+    {
+        WorkPermits permits;
+        std::shared_ptr<WorkPermits::Permit> active;
+        permits.request(false, [&](WorkPermits::Permit permit) {
+            active = std::make_shared<WorkPermits::Permit>(std::move(permit));
+        });
+        const quint64 queued = permits.request(false, [active](WorkPermits::Permit) {});
+        active.reset();
+        permits.cancel(queued);
+        QCOMPARE(permits.optionalActive(), 0);
+        QCOMPARE(permits.optionalQueued(), 0);
+    }
+
+    void queueLatencyIncludesTheOwnerThreadDispatchWait()
+    {
+        resourcetrace::resetForTest();
+        std::atomic<qint64> now{10000000};
+        WorkPermits permits([&now] { return now.load(); });
+        std::shared_ptr<WorkPermits::Permit> active;
+        permits.request(false, [&](WorkPermits::Permit permit) {
+            active = std::make_shared<WorkPermits::Permit>(std::move(permit));
+        });
+        bool queuedRan = false;
+        permits.request(false, [&](WorkPermits::Permit) { queuedRan = true; });
+        now.store(20000000);
+        std::thread worker([&active] { active.reset(); });
+        worker.join();
+        QVERIFY(!queuedRan);
+        QCOMPARE(resourcetrace::lastQueueMs(), qint64(0));
+        now.store(70000000);
+        QCoreApplication::processEvents();
+        QVERIFY(queuedRan);
+        QCOMPARE(resourcetrace::lastQueueMs(), qint64(60));
+        QCOMPARE(resourcetrace::maxQueueMs(), qint64(60));
+    }
+
+    void shutdownDropsAGrantAlreadyPostedByAWorker()
+    {
+        WorkPermits permits;
+        std::shared_ptr<WorkPermits::Permit> active;
+        permits.request(false, [&](WorkPermits::Permit permit) {
+            active = std::make_shared<WorkPermits::Permit>(std::move(permit));
+        });
+        bool queuedRan = false;
+        permits.request(false, [&](WorkPermits::Permit) { queuedRan = true; });
+        std::thread worker([&active] { active.reset(); });
+        worker.join();
+        permits.shutdown();
+        QCoreApplication::processEvents();
+        QVERIFY(!queuedRan);
+        QCOMPARE(permits.optionalActive(), 0);
+        QCOMPARE(permits.optionalQueued(), 0);
+    }
+
+    void resourceTraceAloneEnablesTheStallCollector()
+    {
+        QVERIFY(resourcetrace::enabled());
+        QCOMPARE(qgetenv("LIGHTNING_GUI_STALL_TRACE"), QByteArray("0"));
+        QVERIFY(stalltrace::enabled());
     }
 
     void theTraceReportsCountsAndDurationsOnly()

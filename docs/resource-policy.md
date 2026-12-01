@@ -122,8 +122,10 @@ any ms bound. Offscreen timings from this test are not hardware evidence.
 Set `LIGHTNING_RESOURCE_TRACE=1` for a counted summary every 10 s and at policy
 shutdown in the `lightning.resourcetrace` category: optional requests, queued and
 completed, last/max queue latency in ms, plus `GuiStallTracer` stall count and
-last stall duration. Combine it with `LIGHTNING_GUI_STALL_TRACE` for per-stall
-warnings. The summary contains counts and durations only, no keys, paths or ids.
+last stall duration. Resource tracing enables the stall collector automatically;
+`LIGHTNING_GUI_STALL_TRACE` additionally enables per-stall warnings. Queue latency
+includes time waiting for the owner thread to dispatch an admitted callback.
+The summary contains counts and durations only, no keys, paths or ids.
 
 Not measured here: responsiveness on real hardware while resizing or scrolling
 during a real call, thousands of warm-cache previews, and real network latency

@@ -34,6 +34,7 @@ std::atomic<qint64> g_lastStallMs{0};
 std::atomic<const char *> g_lastStallCategory{nullptr};
 
 std::atomic<bool> g_installed{false};
+std::atomic<bool> g_logStalls{false};
 std::atomic<QThread *> g_guiThread{nullptr};
 
 std::thread g_watchdog;
@@ -62,6 +63,15 @@ qint64 nowNs()
     return std::chrono::duration_cast<std::chrono::nanoseconds>(
                Clock::now().time_since_epoch())
         .count();
+}
+
+bool detailedLoggingEnabled()
+{
+    static const bool value = [] {
+        const QByteArray raw = qgetenv("LIGHTNING_GUI_STALL_TRACE");
+        return !raw.isEmpty() && raw != "0";
+    }();
+    return value;
 }
 
 void watchdogLoop(qint64 thresholdNs)
@@ -93,9 +103,11 @@ void watchdogLoop(qint64 thresholdNs)
                                       std::memory_order_relaxed);
             g_stallCount.fetch_add(1, std::memory_order_relaxed);
             resourcetrace::noteGuiStall(stallMs);
-            qCWarning(lcGuiStall)
-                << "GUI stall" << stallMs << "ms category="
-                << (categoryAtStall ? categoryAtStall : "unattributed");
+            if (g_logStalls.load(std::memory_order_relaxed)) {
+                qCWarning(lcGuiStall)
+                    << "GUI stall" << stallMs << "ms category="
+                    << (categoryAtStall ? categoryAtStall : "unattributed");
+            }
             inStall = false;
             categoryAtStall = nullptr;
         }
@@ -116,11 +128,7 @@ int thresholdFromEnvironment()
 
 bool enabled()
 {
-    static const bool value = [] {
-        const QByteArray raw = qgetenv("LIGHTNING_GUI_STALL_TRACE");
-        return !raw.isEmpty() && raw != "0";
-    }();
-    return value;
+    return detailedLoggingEnabled() || resourcetrace::enabled();
 }
 
 void install(int thresholdMsOverride)
@@ -154,10 +162,14 @@ void install(int thresholdMsOverride)
         std::lock_guard<std::mutex> lock(g_stopMutex);
         g_stopRequested = false;
     }
+    g_logStalls.store(detailedLoggingEnabled() || thresholdMsOverride >= 0,
+                     std::memory_order_relaxed);
     g_watchdog = std::thread(watchdogLoop,
                              qint64(thresholdMs) * 1000000);
-    qCInfo(lcGuiStall) << "GUI stall tracing enabled threshold_ms="
-                       << thresholdMs;
+    if (g_logStalls.load(std::memory_order_relaxed)) {
+        qCInfo(lcGuiStall) << "GUI stall tracing enabled threshold_ms="
+                           << thresholdMs;
+    }
 }
 
 namespace {

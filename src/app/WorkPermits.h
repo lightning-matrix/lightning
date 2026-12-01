@@ -77,8 +77,10 @@ public:
     };
 
     using Dispatch = std::function<void(Permit)>;
+    using Clock = std::function<qint64()>;
 
     WorkPermits();
+    explicit WorkPermits(Clock clock);
     ~WorkPermits();
 
     // Idempotent. Stops admission, drops queued grants and invalidates every
@@ -112,6 +114,7 @@ private:
     {
         mutable QMutex mutex;
         QThread *thread = nullptr;
+        Clock clock;
         int limit = 1;
         QSet<quint64> active;
         QSet<quint64> interactiveIds;
@@ -139,9 +142,15 @@ inline bool WorkPermits::Permit::valid() const
 }
 
 inline WorkPermits::WorkPermits()
+    : WorkPermits(Clock{})
+{
+}
+
+inline WorkPermits::WorkPermits(Clock clock)
     : m_state(std::make_shared<State>())
 {
     m_state->thread = QThread::currentThread();
+    m_state->clock = clock ? std::move(clock) : Clock(nowNs);
 }
 
 inline WorkPermits::~WorkPermits()
@@ -151,11 +160,16 @@ inline WorkPermits::~WorkPermits()
 
 inline void WorkPermits::shutdown()
 {
-    QMutexLocker locker(&m_state->mutex);
-    m_state->alive.store(false, std::memory_order_relaxed);
-    m_state->queue.clear();
-    m_state->active.clear();
-    m_state->interactiveIds.clear();
+    QList<Waiter> retired;
+    {
+        QMutexLocker locker(&m_state->mutex);
+        m_state->alive.store(false, std::memory_order_relaxed);
+        retired.swap(m_state->queue);
+        m_state->active.clear();
+        m_state->interactiveIds.clear();
+    }
+    // Destroying a callback may release another permit from this state.
+    retired.clear();
 }
 
 inline bool WorkPermits::stopped() const
@@ -233,7 +247,7 @@ inline quint64 WorkPermits::request(bool interactive, Dispatch dispatch)
                 m_state->interactiveIds.insert(id);
             granted = true;
         } else {
-            m_state->queue.append({id, std::move(dispatch), nowNs()});
+            m_state->queue.append({id, std::move(dispatch), m_state->clock()});
             if (!interactive)
                 resourcetrace::noteOptionalQueued();
         }
@@ -248,12 +262,14 @@ inline void WorkPermits::cancel(quint64 id)
     if (id == 0)
         return;
     bool freed = false;
+    Dispatch retired;
     {
         QMutexLocker locker(&m_state->mutex);
         for (auto it = m_state->queue.begin(); it != m_state->queue.end(); ++it) {
             if (it->id == id) {
+                retired = std::move(it->dispatch);
                 m_state->queue.erase(it);
-                return;
+                break;
             }
         }
         if (m_state->active.remove(id)) {
@@ -300,10 +316,6 @@ inline void WorkPermits::pump(const std::shared_ptr<State> &state)
     }
     for (Waiter &waiter : ready) {
         const quint64 id = waiter.id;
-        const qint64 waitMs = waiter.enqueuedNs > 0
-            ? (nowNs() - waiter.enqueuedNs) / 1000000
-            : 0;
-        resourcetrace::noteQueueLatencyMs(waitMs);
         runOnOwner(state, [state, id, waiter = std::move(waiter)]() mutable {
             {
                 QMutexLocker locker(&state->mutex);
@@ -316,6 +328,9 @@ inline void WorkPermits::pump(const std::shared_ptr<State> &state)
                     return;
                 }
             }
+            const qint64 waitMs = qMax<qint64>(
+                0, (state->clock() - waiter.enqueuedNs) / 1000000);
+            resourcetrace::noteQueueLatencyMs(waitMs);
             waiter.dispatch(Permit(state, id, false));
         });
     }
