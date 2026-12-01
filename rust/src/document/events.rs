@@ -129,6 +129,7 @@ pub trait DocumentSink {
         change: &[u8],
         authenticated_actor: &ActorId,
     ) -> Result<ApplyOutcome, Self::Error>;
+    /// Every head must resolve in this document; an unknown head is an error.
     fn save_version(&mut self, label: &str, heads: &[ChangeHash]) -> Result<(), Self::Error>;
     /// Drop materialized text and version views; the sink must not be reused
     /// for edits after this root became unavailable.
@@ -589,6 +590,7 @@ mod tests {
     use automerge::{transaction::Transactable, AutoCommit, ObjType, ROOT};
     use base64::Engine as _;
     use serde_json::json;
+    use std::collections::HashSet;
 
     const ROOM: &str = "!docs:localhost";
     const ROOT_ID: &str = "$root:localhost";
@@ -719,9 +721,18 @@ mod tests {
 
         fn save_version(&mut self, _label: &str, heads: &[ChangeHash]) -> Result<(), ()> {
             self.versions += 1;
-            let engine = self.engine.as_ref().ok_or(())?;
-            engine.text_at(heads).map_err(|_| ())?;
-            Ok(())
+            let engine = self.engine.as_mut().ok_or(())?;
+            let known: HashSet<ChangeHash> = engine
+                .changes()
+                .into_iter()
+                .filter_map(|bytes| automerge::Change::from_bytes(bytes).ok())
+                .map(|change| change.hash())
+                .collect();
+            if heads.iter().all(|head| known.contains(head)) {
+                Ok(())
+            } else {
+                Err(())
+            }
         }
 
         fn invalidate(&mut self) {
