@@ -54,6 +54,7 @@
 #include "app/SwitchTrace.h"
 #include "accounts/RustBridgeApi.h"
 #include "accounts/SessionPool.h"
+#include "accounts/SessionScheduler.h"
 #include "accounts/StoreOwnershipRegistry.h"
 #include "spaces/SpaceManager.h"
 #include "storage/SecretStore.h"
@@ -8000,14 +8001,28 @@ void AppController::removeSignedOutAccountFiles(const QString &userId)
             const QFileInfo info(target);
             const bool existed = info.exists() || info.isSymLink();
             bool removed = true;
-            if (path == &matrix::app_data::bridgeLabelsFile)
+            if (path == &matrix::app_data::bridgeLabelsFile) {
                 removed = BridgeLabelStore::removeStore(target);
-            else if (!existed)
+            } else if (path == &matrix::app_data::messageExpiryFile) {
+                // A scoped removal never recurses into this path.
+                switch (MessageExpiryStore::removeStore(root, target)) {
+                case StoreRemoval::Deleted:
+                    ++deleted;
+                    continue;
+                case StoreRemoval::Absent:
+                    continue;
+                case StoreRemoval::Refused:
+                case StoreRemoval::Failed:
+                    ++failed;
+                    continue;
+                }
+            } else if (!existed) {
                 continue;
-            else if (info.isDir() && !info.isSymLink())
+            } else if (info.isDir() && !info.isSymLink()) {
                 removed = QDir(target).removeRecursively();
-            else
+            } else {
                 removed = QFile::remove(target);
+            }
             if (!removed)
                 ++failed;
             else if (existed)
@@ -8097,9 +8112,16 @@ bool AppController::removeAccountLocalStateFiles(
         matrix::app_data::messageExpiryFile(identity.accountRoot);
     if (m_messageExpiry->filePath() == expiryFile)
         m_messageExpiry->close();
-    if (!MessageExpiryStore::removeStore(identity.accountRoot, expiryFile)) {
+    const StoreRemoval expiryOutcome =
+        MessageExpiryStore::removeStore(identity.accountRoot, expiryFile);
+    if (expiryOutcome == StoreRemoval::Refused
+        || expiryOutcome == StoreRemoval::Failed) {
         qCWarning(lcApp) << "removing account remove-later store FAILED"
-                         << "slug=" << identity.slug;
+                         << "slug=" << identity.slug
+                         << "outcome="
+                         << (expiryOutcome == StoreRemoval::Refused
+                                 ? "refused"
+                                 : "failed");
     }
     if (m_followUps->filePath()
         == matrix::app_data::followUpsFile(identity.accountRoot))
@@ -8539,6 +8561,10 @@ void AppController::startLiveAccounts()
     deps.appStartMs = m_appStartWallMs;
     m_sessionPool = std::make_unique<la::SessionPool>(std::move(deps), this);
     la::SessionPool *pool = m_sessionPool.get();
+    if (auto *scheduler = pool->schedulerForTest()) {
+        connect(scheduler, &la::SessionScheduler::resumeDetected,
+                m_messageExpiry.get(), &MessageExpiryController::recheck);
+    }
     m_unifiedInbox->setEpochSource(
         [guard = QPointer<la::SessionPool>(pool)](const QString &uid) {
             return guard ? guard->epochFor(uid) : ~quint64(0);

@@ -4107,6 +4107,8 @@ if(BUILD_TESTING)
         src/storage/PortableMode.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        src/accounts/SessionScheduler.h
+        src/accounts/SessionScheduler.cpp
     )
     target_include_directories(message-expiry-controller-test PRIVATE src)
     target_link_libraries(message-expiry-controller-test PRIVATE

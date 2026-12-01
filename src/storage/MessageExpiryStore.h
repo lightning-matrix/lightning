@@ -35,6 +35,14 @@ struct ExpiryJob {
 
 enum class ScheduleResult { Ok, Duplicate, Full, Invalid, PersistFailed };
 
+struct ScheduleBatchOutcome {
+    int accepted = 0;
+    int duplicates = 0;
+    int invalid = 0;
+    int full = 0;
+    bool persistFailed = false;
+};
+
 enum class StoreRemoval { Deleted, Absent, Refused, Failed };
 
 enum class ExpiryOpenStatus {
@@ -62,6 +70,8 @@ public:
     QVector<ExpiryJob> jobs() const { return m_jobs; }
 
     ScheduleResult schedule(const ExpiryJob &job);
+    // One atomic write for the accepted subset; a failure adds nothing.
+    ScheduleBatchOutcome scheduleBatch(const QVector<ExpiryJob> &jobs);
     bool update(const ExpiryJob &job);
     bool remove(const QString &jobId);
     // Deletes only this account root's expiry file; Absent and Deleted are
@@ -84,6 +94,7 @@ public:
 
     void setWriteFailureForTest(bool fail) { m_writeFailureForTest = fail; }
     void setCommitFailureForTest(bool fail) { m_commitFailureForTest = fail; }
+    void setMaxJobsForTest(int max) { m_maxJobs = max; }
 
 private:
     bool pathAllowed(const QString &cleanPath) const;
@@ -101,4 +112,5 @@ private:
     bool m_commitFailureForTest = false;
     ExpiryOpenStatus m_openStatus = ExpiryOpenStatus::NotOpened;
     int m_droppedRecords = 0;
+    int m_maxJobs = kMaxJobs;
 };

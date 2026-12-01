@@ -56,6 +56,9 @@ public:
     void setDispatchTimeoutForTest(int ms) { m_dispatchTimeoutMs = ms; }
     void setWriteFailureForTest(bool fail)
     { m_store.setWriteFailureForTest(fail); }
+    void setCommitFailureForTest(bool fail)
+    { m_store.setCommitFailureForTest(fail); }
+    void setMaxJobsForTest(int max) { m_store.setMaxJobsForTest(max); }
     ExpiryJob::State jobStateForTest(const QString &jobId) const;
     qint64 nextRetryForTest(const QString &jobId) const;
 
@@ -92,6 +95,8 @@ private:
     quint64 m_generation = 0;
     quint64 m_inFlightOp = 0;
     quint64 m_inFlightGeneration = 0;
+    quint64 m_settlingOp = 0;
+    quint64 m_settlingGeneration = 0;
     bool m_enabled = false;
     bool m_dispatchBlocked = false;
     int m_timerWakeCount = 0;

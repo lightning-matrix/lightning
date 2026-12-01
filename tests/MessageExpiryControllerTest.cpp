@@ -1,4 +1,5 @@
 #include "app/MessageExpiryController.h"
+#include "accounts/SessionScheduler.h"
 #include "matrix/MatrixClient.h"
 #include "matrix/TimelineEvent.h"
 
@@ -6,6 +7,8 @@
 #include <QPair>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
+
+using lightning::accounts::SessionScheduler;
 
 namespace {
 
@@ -29,6 +32,14 @@ TimelineEvent ownEvent(const QString &eventId)
     event.sender = kAccountA;
     event.type = TimelineEvent::TextMessage;
     event.status = TimelineEvent::Sent;
+    return event;
+}
+
+TimelineEvent echoEvent(const QString &eventId)
+{
+    TimelineEvent event = ownEvent(eventId);
+    event.isLocalEcho = true;
+    event.status = TimelineEvent::Sending;
     return event;
 }
 
@@ -627,6 +638,363 @@ private Q_SLOTS:
         }
         QVERIFY(controller.timerWakeCountForTest() <= 2);
         QCOMPARE(client.requests.size(), 1);
+    }
+
+    void aCommitFailureAddsNoBatchJob()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1), ownEvent(kEvent2) });
+
+        controller.setCommitFailureForTest(true);
+        const QVariantMap result =
+            controller.schedule(kRoom, { kEvent1, kEvent2 }, {}, kNow + 1000);
+        QCOMPARE(result.value(QStringLiteral("status")).toString(),
+                 QStringLiteral("persistFailed"));
+        QCOMPARE(result.value(QStringLiteral("scheduled")).toInt(), 0);
+        QVERIFY(controller.pending().isEmpty());
+
+        MessageExpiryController reopened;
+        reopened.setClient(&client);
+        reopened.setNowForTest(kNow);
+        reopened.setEnabled(true);
+        QVERIFY(reopened.openFor(kAccountA, storePath(dir)));
+        QVERIFY(reopened.pending().isEmpty());
+    }
+
+    void aMixedEligibilityBatchPersistsOnlyEligibleEvents()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        TimelineEvent other = ownEvent(kEvent2);
+        other.sender = kAccountB;
+        TimelineEvent redacted = ownEvent(kEvent2 + QStringLiteral("r"));
+        redacted.redacted = true;
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1), other, redacted,
+                                       echoEvent(kEvent2) });
+
+        const QVariantMap result = controller.schedule(
+            kRoom, { kEvent1, kEvent2, redacted.eventId, kEvent2 },
+            {}, kNow + 1000);
+        QCOMPARE(result.value(QStringLiteral("status")).toString(),
+                 QStringLiteral("partial"));
+        QCOMPARE(result.value(QStringLiteral("scheduled")).toInt(), 1);
+        QCOMPARE(result.value(QStringLiteral("refused")).toInt(), 3);
+        QCOMPARE(controller.pending().size(), 1);
+        QCOMPARE(controller.pending()
+                     .first()
+                     .toMap()
+                     .value(QStringLiteral("eventId"))
+                     .toString(),
+                 kEvent1);
+
+        MessageExpiryController reopened;
+        reopened.setClient(&client);
+        reopened.setNowForTest(kNow);
+        reopened.setEnabled(true);
+        QVERIFY(reopened.openFor(kAccountA, storePath(dir)));
+        QCOMPARE(reopened.pending().size(), 1);
+    }
+
+    void confirmedOwnRowIsAcceptedAndOwnEchoIsRefused()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        const QString echoId = QStringLiteral("$echo:example.org");
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1), echoEvent(echoId) });
+
+        QCOMPARE(controller.schedule(kRoom, { echoId }, {}, kNow + 1000)
+                     .value(QStringLiteral("status"))
+                     .toString(),
+                 QStringLiteral("invalid"));
+        QVERIFY(controller.pending().isEmpty());
+
+        QCOMPARE(controller.schedule(kRoom, { kEvent1 }, {}, kNow + 1000)
+                     .value(QStringLiteral("status"))
+                     .toString(),
+                 QStringLiteral("ok"));
+        QCOMPARE(controller.pending().size(), 1);
+    }
+
+    void aDisconnectedDueJobIsNotSentWhenItsTransitionCannotBeSaved()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1) });
+
+        controller.schedule(kRoom, { kEvent1 }, {}, kNow);
+        controller.setWriteFailureForTest(true);
+        client.setConnectionStateForTest(MatrixClient::Disconnected);
+        controller.runDueForTest();
+
+        QCOMPARE(client.requests.size(), 0);
+        QVERIFY(!controller.lastError().isEmpty());
+    }
+
+    void aBackendForAnotherUserStopsDispatch()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1) });
+
+        controller.schedule(kRoom, { kEvent1 }, {}, kNow);
+        client.setUser(kAccountB);
+        controller.runDueForTest();
+
+        QCOMPARE(client.requests.size(), 0);
+        QVERIFY(!controller.lastError().isEmpty());
+    }
+
+    void aRetryDeadlineSurvivesDetachAndReopen()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1) });
+
+        controller.schedule(kRoom, { kEvent1 }, {}, kNow);
+        controller.runDueForTest();
+        QCOMPARE(client.requests.size(), 1);
+        const QString jobId =
+            controller.pending().first().toMap().value(QStringLiteral("jobId"))
+                .toString();
+        client.deliver(1, false, QStringLiteral("rate_limited"), 60'000);
+        QCOMPARE(controller.jobStateForTest(jobId),
+                 ExpiryJob::State::RetryWait);
+        controller.close();
+
+        MessageExpiryController reopened;
+        reopened.setClient(&client);
+        reopened.setNowForTest(kNow + 30'000);
+        reopened.setEnabled(true);
+        QVERIFY(reopened.openFor(kAccountA, storePath(dir)));
+        QCOMPARE(reopened.jobStateForTest(jobId),
+                 ExpiryJob::State::RetryWait);
+        QCOMPARE(reopened.nextRetryForTest(jobId), kNow + 60'000);
+        reopened.runDueForTest();
+        QCOMPARE(client.requests.size(), 1);
+
+        reopened.setNowForTest(kNow + 60'000);
+        reopened.runDueForTest();
+        QCOMPARE(client.requests.size(), 2);
+    }
+
+    void aDetachWriteFailureIsVisible()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1) });
+
+        controller.schedule(kRoom, { kEvent1 }, {}, kNow + 60'000);
+        controller.setWriteFailureForTest(true);
+        controller.close();
+        QVERIFY(!controller.lastError().isEmpty());
+    }
+
+    void aRetryDeadlineSurvivesRestart()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1) });
+        qint64 deadline = 0;
+        {
+            MessageExpiryController controller;
+            controller.setClient(&client);
+            controller.setNowForTest(kNow);
+            controller.setEnabled(true);
+            QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+            controller.schedule(kRoom, { kEvent1 }, {}, kNow);
+            controller.runDueForTest();
+            QCOMPARE(client.requests.size(), 1);
+            client.deliver(1, false, QStringLiteral("rate_limited"), 60'000);
+            deadline = kNow + 60'000;
+        }
+
+        MessageExpiryController restarted;
+        restarted.setClient(&client);
+        restarted.setNowForTest(deadline - 1000);
+        restarted.setEnabled(true);
+        QVERIFY(restarted.openFor(kAccountA, storePath(dir)));
+        restarted.runDueForTest();
+        QCOMPARE(client.requests.size(), 1);
+
+        restarted.setNowForTest(deadline);
+        restarted.runDueForTest();
+        QCOMPARE(client.requests.size(), 2);
+    }
+
+    void watchdogKeepsTheNextDueJobBehindTheSettlingRequest()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1), ownEvent(kEvent2) });
+        controller.schedule(kRoom, { kEvent1, kEvent2 }, {}, kNow);
+        controller.runDueForTest();
+        QCOMPARE(client.requests.size(), 1);
+        const QString first = jobIdForEvent(controller, kEvent1);
+        const QString second = jobIdForEvent(controller, kEvent2);
+
+        controller.fireDispatchTimeoutForTest();
+        QCOMPARE(controller.jobStateForTest(first),
+                 ExpiryJob::State::OutcomeUnknown);
+        controller.setNowForTest(kNow + 60 * 60 * 1000);
+        controller.runDueForTest();
+        QCOMPARE(client.requests.size(), 1);
+
+        client.deliver(1, true, QString());
+        QCOMPARE(client.requests.size(), 2);
+        QCOMPARE(controller.jobStateForTest(first),
+                 ExpiryJob::State::OutcomeUnknown);
+        client.deliver(2, true, QString());
+        QCOMPARE(controller.jobStateForTest(second),
+                 ExpiryJob::State::Confirmed);
+    }
+
+    void completedJobReleasesQueueCapacity()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        controller.setMaxJobsForTest(2);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1), ownEvent(kEvent2),
+                                       ownEvent(kEvent2 + QStringLiteral("b")) });
+
+        QCOMPARE(controller.schedule(kRoom, { kEvent1, kEvent2 }, {}, kNow)
+                     .value(QStringLiteral("status"))
+                     .toString(),
+                 QStringLiteral("ok"));
+        QCOMPARE(controller.schedule(kRoom,
+                                     { kEvent2 + QStringLiteral("b") },
+                                     {}, kNow + 1000)
+                     .value(QStringLiteral("status"))
+                     .toString(),
+                 QStringLiteral("full"));
+
+        controller.runDueForTest();
+        QCOMPARE(client.requests.size(), 1);
+        client.deliver(1, true, QString());
+        QCOMPARE(controller.schedule(kRoom,
+                                     { kEvent2 + QStringLiteral("b") },
+                                     {}, kNow + 1000)
+                     .value(QStringLiteral("status"))
+                     .toString(),
+                 QStringLiteral("ok"));
+    }
+
+    void cancelledJobReleasesQueueCapacity()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        controller.setMaxJobsForTest(2);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1), ownEvent(kEvent2),
+                                       ownEvent(kEvent2 + QStringLiteral("b")) });
+
+        controller.schedule(kRoom, { kEvent1, kEvent2 }, {}, kNow + 1000);
+        QVERIFY(controller.cancel(jobIdForEvent(controller, kEvent1)));
+        QCOMPARE(controller.schedule(kRoom,
+                                     { kEvent2 + QStringLiteral("b") },
+                                     {}, kNow + 1000)
+                     .value(QStringLiteral("status"))
+                     .toString(),
+                 QStringLiteral("ok"));
+    }
+
+    void wakeConnectionDispatchesAfterAForwardJump()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1) });
+        controller.schedule(kRoom, { kEvent1 }, {}, kNow + 10'000);
+        controller.runDueForTest();
+        QCOMPARE(client.requests.size(), 0);
+
+        qint64 awake = 0;
+        qint64 asleep = 0;
+        qint64 wall = 0;
+        SessionScheduler scheduler([&awake] { return awake; },
+                                   [] { return 0.5; });
+        scheduler.setSuspendAwareClock([&awake, &asleep] {
+            return awake + asleep;
+        });
+        scheduler.setWallClockForTest([&wall] { return wall; });
+        connect(&scheduler, &SessionScheduler::resumeDetected, &controller,
+                &MessageExpiryController::recheck);
+        scheduler.startProbe();
+        awake = 100;
+        wall = 100;
+        scheduler.probeTick();
+        awake = 200;
+        wall += 11'000;
+        controller.setNowForTest(kNow + 12'000);
+        scheduler.probeTick();
+
+        QCOMPARE(client.requests.size(), 1);
+        QCOMPARE(client.connectionState(), MatrixClient::Syncing);
     }
 };
 

@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 
+#include <algorithm>
 #include <utility>
 
 #ifdef Q_OS_UNIX
@@ -1007,6 +1008,85 @@ private Q_SLOTS:
         QVERIFY(store.open(path));
         QCOMPARE(store.jobs().size(), 1);
         QCOMPARE(store.jobs().first().state, ExpiryJob::State::Confirmed);
+    }
+
+    void aBatchCommitFailureAddsNothing()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.schedule(makeJob(1)), ScheduleResult::Ok);
+        const QByteArray oldBytes = readFile(path);
+
+        store.setCommitFailureForTest(true);
+        const ScheduleBatchOutcome outcome =
+            store.scheduleBatch({ makeJob(2), makeJob(3) });
+        QVERIFY(outcome.persistFailed);
+        QCOMPARE(outcome.accepted, 0);
+        QCOMPARE(store.jobs().size(), 1);
+        QCOMPARE(readFile(path), oldBytes);
+
+        MessageExpiryStore reopened;
+        reopened.setAccountUserId(kAccount);
+        reopened.setAccountRoot(root);
+        QVERIFY(reopened.open(path));
+        QCOMPARE(reopened.jobs().size(), 1);
+        QCOMPARE(reopened.jobs().first().jobId, QStringLiteral("job-1"));
+    }
+
+    void aBatchReportsDuplicatesAndInvalidJobsSeparately()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.schedule(makeJob(1)), ScheduleResult::Ok);
+
+        ExpiryJob invalid = makeJob(9);
+        invalid.eventId = QStringLiteral("not-an-event");
+        const ScheduleBatchOutcome outcome =
+            store.scheduleBatch({ makeJob(1), makeJob(2), invalid });
+        QCOMPARE(outcome.accepted, 1);
+        QCOMPARE(outcome.duplicates, 1);
+        QCOMPARE(outcome.invalid, 1);
+        QCOMPARE(store.jobs().size(), 2);
+    }
+
+    void aBatchReclaimsConfirmedCapacity()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        store.setMaxJobsForTest(2);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.schedule(makeJob(1)), ScheduleResult::Ok);
+        QCOMPARE(store.schedule(makeJob(2)), ScheduleResult::Ok);
+        QCOMPARE(store.schedule(makeJob(3)), ScheduleResult::Full);
+
+        ExpiryJob done = store.jobs().first();
+        done.state = ExpiryJob::State::Confirmed;
+        QVERIFY(store.update(done));
+        const ScheduleBatchOutcome outcome = store.scheduleBatch({ makeJob(4) });
+        QCOMPARE(outcome.accepted, 1);
+        QCOMPARE(store.jobs().size(), 2);
+        const QVector<ExpiryJob> after = store.jobs();
+        QVERIFY(std::none_of(after.cbegin(), after.cend(),
+                             [](const ExpiryJob &job) {
+                                 return job.state == ExpiryJob::State::Confirmed;
+                             }));
     }
 };
 
