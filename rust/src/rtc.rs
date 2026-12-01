@@ -3541,12 +3541,12 @@ mod tests {
 
     fn assert_protected_terminal(bridge: &RustClient, kind: &str, op: u64) {
         for i in 0..=crate::EVENT_QUEUE_CAP {
-            enqueue(&bridge.events, json!({ "type": "fixture_update", "index": i }));
+            enqueue(&bridge.events, json!({ "type": "rust_trace", "index": i }));
         }
         for i in 0..=crate::COMMAND_QUEUE_CAP {
             crate::enqueue_terminal_routed(
                 &bridge.command_events, None, None, json!({
-                    "type": "fixture_legacy_terminal", "op_id": 100_000 + i,
+                    "type": "call_send_result", "op_id": 100_000 + i,
                 }));
         }
         let events = typed_events(bridge, kind);
