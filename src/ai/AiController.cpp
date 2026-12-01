@@ -1141,7 +1141,8 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
                 drainDescriptors();
                 return;
             }
-            m_descriptors.removeAt(descriptorIndex);
+            if (tracked)
+                m_descriptors.removeAt(descriptorIndex);
             releaseDescriptorReservation(reserved);
             clearPreparing();
             if (!request || error != ErrorCode::None) {
