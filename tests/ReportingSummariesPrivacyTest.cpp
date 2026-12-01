@@ -18,12 +18,10 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QNetworkAccessManager>
-#include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
-#include <QQmlNetworkAccessManagerFactory>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -36,6 +34,7 @@
 
 #include <memory>
 
+#include "SummaryNetworkProbe.h"
 #include "ai/AiController.h"
 #include "ai/AiTypes.h"
 #include "app/AppController.h"
@@ -307,54 +306,6 @@ QStringList claimsOf(const summaries::SummaryController &controller)
         out << claim.toMap().value(QStringLiteral("text")).toString();
     return out;
 }
-
-struct RequestLog
-{
-    QMutex mutex;
-    QStringList urls;
-    void add(const QUrl &url)
-    {
-        QMutexLocker lock(&mutex);
-        urls.append(url.toString());
-    }
-    int count()
-    {
-        QMutexLocker lock(&mutex);
-        return urls.size();
-    }
-};
-
-class RecordingNam : public QNetworkAccessManager
-{
-public:
-    RecordingNam(RequestLog *log, QObject *parent)
-        : QNetworkAccessManager(parent), m_log(log) {}
-
-protected:
-    QNetworkReply *createRequest(Operation op, const QNetworkRequest &request,
-                                 QIODevice *outgoing) override
-    {
-        m_log->add(request.url());
-        return QNetworkAccessManager::createRequest(
-            op, QNetworkRequest(QUrl(QStringLiteral("data:,"))), outgoing);
-    }
-
-private:
-    RequestLog *m_log;
-};
-
-class RecordingNamFactory : public QQmlNetworkAccessManagerFactory
-{
-public:
-    explicit RecordingNamFactory(RequestLog *log) : m_log(log) {}
-    QNetworkAccessManager *create(QObject *parent) override
-    {
-        return new RecordingNam(m_log, parent);
-    }
-
-private:
-    RequestLog *m_log;
-};
 
 struct CapturedLog
 {
@@ -809,8 +760,17 @@ private Q_SLOTS:
         QCOMPARE(report.client.kicks, 0);
     }
 
+    void summaryNeverMarksReadOrSends_data()
+    {
+        QTest::addColumn<QString>("controlState");
+        QTest::newRow("no-network") << QString();
+        QTest::newRow("preparation-control") << QStringLiteral("running");
+        QTest::newRow("result-control") << QStringLiteral("done");
+    }
+
     void summaryNeverMarksReadOrSends()
     {
+        QFETCH(QString, controlState);
         QList<TimelineEvent> events;
         events << textEvent(QStringLiteral("$read1"), QStringLiteral("Seen"), 1);
         TimelineEvent marker;
@@ -826,43 +786,54 @@ private Q_SLOTS:
         SummaryRig summary(kRoom, events);
         QCOMPARE(summary.model.readMarkerRow(), 1);
 
+        SummaryNetworkProbe probe;
+        std::unique_ptr<QNetworkAccessManager> controlNetwork;
+        QObject controlContext;
+        connect(&summary.controller, &summaries::SummaryController::stateChanged,
+                &controlContext, [&] {
+            if (controlState.isEmpty() || summary.controller.state() != controlState)
+                return;
+            controlNetwork = std::make_unique<QNetworkAccessManager>();
+#ifdef LIGHTNING_WRAP_SUMMARY_NAM
+            // The positive control must not be rescued by the proxy factory.
+            controlNetwork->setProxy(QNetworkProxy::NoProxy);
+            const QNetworkRequest request{
+                QUrl(QStringLiteral("http://127.0.0.1:1/probe"))};
+#else
+            const QNetworkRequest request{
+                QUrl(QStringLiteral("https://summary-nam-control.invalid/probe"))};
+#endif
+            if (controlState == QLatin1String("running"))
+                controlNetwork->get(request);
+            else
+                controlNetwork->post(request, QByteArrayLiteral("control"));
+#ifdef LIGHTNING_WRAP_SUMMARY_NAM
+            controlNetwork.reset();
+#endif
+        }, Qt::DirectConnection);
+
         summary.controller.summarizeUnread(kRoom);
         QCOMPARE(summary.submits, 1);
         QCOMPARE(summary.requests.last().source.eventIds,
                  (QStringList{ QStringLiteral("$unread1"),
                                QStringLiteral("$unread2") }));
+        const int expectedAfterSubmit =
+            controlState == QLatin1String("running") ? 1 : 0;
+        QTRY_COMPARE_WITH_TIMEOUT(probe.count(), expectedAfterSubmit, kTimeoutMs);
+
         summary.controller.onJobResult(
             summary.result(QStringLiteral("- Unread [m1][m2]\n")));
         QCOMPARE(summary.controller.state(), QStringLiteral("done"));
+        const int expectedRequests = controlState.isEmpty() ? 0 : 1;
+        QTRY_COMPARE_WITH_TIMEOUT(probe.count(), expectedRequests, kTimeoutMs);
 
-        RequestLog log;
-        {
-            QQmlApplicationEngine engine;
-            RecordingNamFactory factory(&log);
-            engine.setNetworkAccessManagerFactory(&factory);
-            engine.loadData(QByteArrayLiteral(
-                "import QtQuick\n"
-                "Item {\n"
-                "    Component.onCompleted: {\n"
-                "        var x = new XMLHttpRequest()\n"
-                "        x.open(\"GET\", \"http://summary-nam-control.invalid/probe\")\n"
-                "        x.send()\n"
-                "    }\n"
-                "}\n"), QUrl(QStringLiteral("qrc:/summary-nam-probe.qml")));
-            const bool sawControl = QTest::qWaitFor([&] {
-                return log.count() > 0;
-            }, kTimeoutMs);
-            QVERIFY2(sawControl,
-                     "the network probe recorded no control request");
-
-            const int before = log.count();
-            const QVariantMap target = summary.controller.citationTarget(0, 0);
-            QCOMPARE(target.value(QStringLiteral("valid")).toBool(), true);
-            QCOMPARE(target.value(QStringLiteral("eventId")).toString(),
-                     QStringLiteral("$unread1"));
-            QTest::qWait(100);
-            QCOMPARE(log.count(), before);
-        }
+        const QVariantMap target = summary.controller.citationTarget(0, 0);
+        QCOMPARE(target.value(QStringLiteral("valid")).toBool(), true);
+        QCOMPARE(target.value(QStringLiteral("roomId")).toString(), kRoom);
+        QCOMPARE(target.value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$unread1"));
+        QTest::qWait(100);
+        QCOMPARE(probe.count(), expectedRequests);
 
         QCOMPARE(summary.client.receipts, 0);
         QCOMPARE(summary.client.roomReads, 0);

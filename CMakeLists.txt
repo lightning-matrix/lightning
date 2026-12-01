@@ -2146,7 +2146,9 @@ if(BUILD_TESTING)
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(reporting-summaries-privacy-test
-            tests/ReportingSummariesPrivacyTest.cpp)
+            tests/ReportingSummariesPrivacyTest.cpp
+            tests/SummaryNetworkProbe.cpp
+            tests/SummaryNetworkProbe.h)
         lightning_configure_qml_test(reporting-summaries-privacy-test)
         target_include_directories(reporting-summaries-privacy-test PRIVATE src)
         target_compile_definitions(reporting-summaries-privacy-test PRIVATE
@@ -2154,6 +2156,34 @@ if(BUILD_TESTING)
             LIGHTNING_SUMMARY_INJECTION_JSON="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/summary/injection.json")
         target_link_libraries(reporting-summaries-privacy-test
             PRIVATE Qt6::Test)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            target_compile_definitions(reporting-summaries-privacy-test PRIVATE
+                LIGHTNING_WRAP_SUMMARY_NAM=1)
+            # Wrap calls from the static app test library, not Qt's private ABI.
+            set(_summary_nam_methods
+                4headERK15QNetworkRequest
+                3getERK15QNetworkRequest
+                4postERK15QNetworkRequestP9QIODevice
+                4postERK15QNetworkRequestRK10QByteArray
+                4postERK15QNetworkRequestP14QHttpMultiPart
+                3putERK15QNetworkRequestP9QIODevice
+                3putERK15QNetworkRequestRK10QByteArray
+                3putERK15QNetworkRequestP14QHttpMultiPart
+                14deleteResourceERK15QNetworkRequest
+                17sendCustomRequestERK15QNetworkRequestRK10QByteArrayP9QIODevice
+                17sendCustomRequestERK15QNetworkRequestRK10QByteArrayS5_
+                17sendCustomRequestERK15QNetworkRequestRK10QByteArrayP14QHttpMultiPart)
+            if(Qt6_VERSION VERSION_GREATER_EQUAL 6.7)
+                list(APPEND _summary_nam_methods
+                    3getERK15QNetworkRequestP9QIODevice
+                    3getERK15QNetworkRequestRK10QByteArray)
+            endif()
+            foreach(_method IN LISTS _summary_nam_methods)
+                target_link_options(reporting-summaries-privacy-test PRIVATE
+                    "LINKER:--wrap=_ZN21QNetworkAccessManager${_method}")
+            endforeach()
+            unset(_summary_nam_methods)
+        endif()
         add_test(NAME reporting-summaries-privacy
             COMMAND reporting-summaries-privacy-test)
         set_tests_properties(reporting-summaries-privacy PROPERTIES
