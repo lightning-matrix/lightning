@@ -50,8 +50,8 @@ specification.
 - Exported declarations: **331** (307 string/buffer-returning `char*`/`unsigned char*`, 24 handle/status/void/number returns).
 - Kinds: accepted 151, send 67, auth 35, sub 32, sync 26, control 11, job 9.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
-- Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **64**
-  (44 legacy-contract, 21 fire-and-forget).
+- Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **63**
+  (42 legacy-contract, 21 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
   the dependent cards.
 
@@ -148,7 +148,7 @@ mx_rust_send_text_acked	send	sendRoomTextAcked	op_id	checked (error string)	acke
 mx_rust_list_devices	accepted	requestDeviceList	none (bridge-global; additive entry point required)	IGNORED (legacy contract: device_list)	device_list	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_rename_device	accepted	renameDevice	op_id	checked (error string)	device_renamed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_backup_action	accepted	backupAction	op_id	checked (error string)	backup_action_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_request_backup_progress	accepted	requestBackupProgress	request_id	IGNORED (legacy contract: backup_progress)	backup_progress	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_request_backup_progress	accepted	requestBackupProgress	request_id	checked (error string)	backup_progress	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_cross_signing_action	accepted	crossSigningAction	op_id	checked (error string)	backup_action_result / uia_required / cross_signing_approval	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_timeline_retry_decryption	accepted	retryDecryption	room_id only (no op id; additive entry point required)	checked (error string)	timeline_retry_decryption	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_thread_list_open	sub	openThreadList	room_id	checked (error string)	thread_list_reset, thread_list_error	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
@@ -454,7 +454,6 @@ src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_all_pause	pauseIndexAll	
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_all_cancel	cancelIndexAll	legacy-contract	search_index_all
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_all_status	requestIndexAllStatus	legacy-contract	search_index_all
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_all_hold	setIndexAllHold	fire-and-forget	none (no poll event; synchronous path)
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_request_backup_progress	requestBackupProgress	legacy-contract	backup_progress
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_request_room_versions	requestRoomVersions	legacy-contract	room_versions
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_sfu_local_description_for	sfuLocalDescriptionFor	legacy-contract	sfu_remote_description
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_sfu_local_candidate_for	sfuLocalCandidateFor	legacy-contract	sfu_remote_candidate

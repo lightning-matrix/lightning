@@ -6066,6 +6066,8 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
     static constexpr WiredTerminal kWired[] = {
         { "own_display_name_result", matrix::operations::Family::Identity, false },
         { "own_avatar_result", matrix::operations::Family::Identity, false },
+        { "device_renamed", matrix::operations::Family::Identity, false },
+        { "backup_action_result", matrix::operations::Family::Identity, false },
         { "room_widgets", matrix::operations::Family::RoomWidgets, false },
         { "room_widget_written", matrix::operations::Family::RoomWidgets, false },
         { "user_search_result", matrix::operations::Family::Search, false },
@@ -6083,6 +6085,10 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
         { "room_join_result", matrix::operations::Family::Rooms, false },
         { "room_knock_result", matrix::operations::Family::Rooms, false },
         { "knock_cancel_result", matrix::operations::Family::Rooms, false },
+        { "oauth_management_url", matrix::operations::Family::Auth, false },
+        { "password_change_probe", matrix::operations::Family::Auth, false },
+        { "password_change_result", matrix::operations::Family::Auth, false },
+        { "room_key_export_result", matrix::operations::Family::Export, false },
     };
     const WiredTerminal *wired = nullptr;
     for (const WiredTerminal &row : kWired) {
@@ -6127,10 +6133,18 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
 
     const quint64 opId = static_cast<quint64>(
         event.value(QStringLiteral("op_id")).toDouble(0));
+    if (opId == 0) {
+        // Startup notices (e.g. an interrupted recovery setup) carry no
+        // operation to normalize.
+        return true;
+    }
+    // The probe answers with facts rather than an ok flag; its answer is the
+    // successful terminal either way.
     const bool ok = type == QLatin1String("room_invite_done")
         ? event.value(QStringLiteral("fail_count")).toInt(0) == 0
-        : !event.contains(QStringLiteral("ok"))
-            || event.value(QStringLiteral("ok")).toBool(false);
+        : type == QLatin1String("password_change_probe")
+            || (!event.contains(QStringLiteral("ok"))
+                || event.value(QStringLiteral("ok")).toBool(false));
     const matrix::operations::Outcome outcome =
         ok ? matrix::operations::Outcome::Succeeded
            : matrix::operations::Outcome::Failed;
@@ -6195,6 +6209,11 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
     case matrix::operations::Family::Identity:
         if (settled.context.kind == QLatin1String("avatar"))
             Q_EMIT ownAvatarChanged(opId, ok, error);
+        else if (settled.context.kind == QLatin1String("device_rename"))
+            Q_EMIT deviceRenamed(opId, ok, error);
+        else if (settled.context.kind == QLatin1String("backup_action")
+                 || settled.context.kind == QLatin1String("cross_signing"))
+            Q_EMIT backupActionFinished(opId, QString(), ok, QString(), error);
         else
             Q_EMIT ownDisplayNameChanged(opId, ok, error);
         break;
@@ -10251,11 +10270,22 @@ quint64 RustSdkMatrixClient::renameDevice(const QString &deviceId,
     if (!m_rustHandle || deviceId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Identity,
+                           { QStringLiteral("device_rename"), QString() })
+        != matrix::operations::Admission::Accepted) {
+        return 0;
+    }
     const QByteArray id = deviceId.toUtf8();
     const QByteArray value = name.toUtf8();
     const QString result = takeRustString(mx_rust_rename_device(
         m_rustHandle, id.constData(), value.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::backupAction(const QString &action)
@@ -10263,10 +10293,21 @@ quint64 RustSdkMatrixClient::backupAction(const QString &action)
     if (!m_rustHandle || action.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Identity,
+                           { QStringLiteral("backup_action"), QString() })
+        != matrix::operations::Admission::Accepted) {
+        return 0;
+    }
     const QByteArray value = action.toUtf8();
     const QString result = takeRustString(
         mx_rust_backup_action(m_rustHandle, value.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::crossSigningAction(const QString &action,
@@ -10276,6 +10317,12 @@ quint64 RustSdkMatrixClient::crossSigningAction(const QString &action,
     if (!m_rustHandle || action.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Identity,
+                           { QStringLiteral("cross_signing"), QString() })
+        != matrix::operations::Admission::Accepted) {
+        return 0;
+    }
     const QByteArray value = action.toUtf8();
     // SENSITIVE: the current recovery key. Converted once, zeroed after the
     // call; Rust scrubs its own copy once the secret store is opened.
@@ -10286,7 +10333,12 @@ quint64 RustSdkMatrixClient::crossSigningAction(const QString &action,
     volatile char *raw = keyBytes.data();
     for (int i = 0; i < keyBytes.size(); ++i)
         raw[i] = 0;
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::requestBackupProgress()
@@ -10295,7 +10347,12 @@ quint64 RustSdkMatrixClient::requestBackupProgress()
         return 0;
     static quint64 sequence = 0;
     const quint64 id = ++sequence;
-    takeRustString(mx_rust_request_backup_progress(m_rustHandle, id));
+    const QString result = takeRustString(
+        mx_rust_request_backup_progress(m_rustHandle, id));
+    if (!result.isEmpty()) {
+        qCWarning(lcRust) << "backup progress request rejected";
+        return 0;
+    }
     return id;
 }
 
@@ -11211,10 +11268,21 @@ quint64 RustSdkMatrixClient::requestOAuthManagementUrl(const QString &deviceId)
     if (!m_rustHandle)
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Auth,
+                           { QStringLiteral("oauth_management_url"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray device = deviceId.toUtf8();
     const QString result = takeRustString(mx_rust_oauth_management_url(
         m_rustHandle, device.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "oauth management URL request rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::changePassword(const QString &currentPassword,
@@ -11224,6 +11292,11 @@ quint64 RustSdkMatrixClient::changePassword(const QString &currentPassword,
     if (!m_rustHandle || currentPassword.isEmpty() || newPassword.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Auth,
+                           { QStringLiteral("password_change"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     QByteArray currentBytes = currentPassword.toUtf8();
     QByteArray newBytes = newPassword.toUtf8();
     const QString result = takeRustString(mx_rust_change_password(
@@ -11234,7 +11307,13 @@ quint64 RustSdkMatrixClient::changePassword(const QString &currentPassword,
         for (qsizetype i = 0; i < bytes->size(); ++i)
             raw[i] = 0;
     }
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "password change rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::exportRoomKeys(const QString &filePath,
@@ -11244,6 +11323,11 @@ quint64 RustSdkMatrixClient::exportRoomKeys(const QString &filePath,
         || passphrase.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Export,
+                           { QStringLiteral("room_key_export"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray pathBytes = filePath.toUtf8();
     QByteArray passphraseBytes = passphrase.toUtf8();
     const QString result = takeRustString(mx_rust_export_room_keys(
@@ -11253,6 +11337,9 @@ quint64 RustSdkMatrixClient::exportRoomKeys(const QString &filePath,
     for (qsizetype i = 0; i < passphraseBytes.size(); ++i)
         raw[i] = 0;
     if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        // The export controller shows the refusal category, so answer with the
+        // same typed terminal after the caller has recorded the id.
         const QString category = result.startsWith(QLatin1String("error: "))
             ? result.mid(7) : QStringLiteral("failed");
         qCWarning(lcRust) << "room key export refused category=" << category;
@@ -11261,6 +11348,7 @@ quint64 RustSdkMatrixClient::exportRoomKeys(const QString &filePath,
         }, Qt::QueuedConnection);
         return opId;
     }
+    m_operations.accept(opId);
     qCInfo(lcRust) << "room key export started";
     return opId;
 }
@@ -11270,9 +11358,20 @@ quint64 RustSdkMatrixClient::probePasswordChange()
     if (!m_rustHandle)
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Auth,
+                           { QStringLiteral("password_change_probe"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QString result = takeRustString(
         mx_rust_password_change_probe(m_rustHandle, opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "password change probe rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::searchMessages(const QString &term,
