@@ -457,22 +457,23 @@ the same single `libsqlite3-sys` crate with the SQLCipher feature set removed.
 
 ### 6.2 Measured resource and package gate (PJ-EHM-18)
 
-Source SHA `1956c79df07624497cad61c7fe75702946a1aee3` (branch `oc/pj-ehm-18`),
+Source SHA `5dc8c404` (branch `oc/pj-ehm-18`),
 NixOS `saas-linux-2xlarge-amd64` runner, `cargo test -j32`. Fixture:
 100,000 messages, 100 rooms, six scripts, 100 trigram queries, room deletion,
 redaction, `prune()` under the cap, reopen and a concurrent reader/writer.
 Cold is the first build after the directory is created; warm is the rebuild in
-the same process. Raw values: `tests/fixtures/store-encryption/search-resource-gate-1956c79d.json`.
+the same process. Raw values: `tests/fixtures/store-encryption/search-resource-gate-5dc8c404.json`.
 
 | Metric | Plain | SQLCipher | Ratio or delta |
 |---|---:|---:|---:|
-| Index creation, cold (wall) | 21,953 ms | 23,001 ms | 1.05× |
-| Index creation, warm (wall) | 8,165 ms | 8,177 ms | 1.00× |
-| Indexing CPU, cold | 21,280 ms | 22,360 ms | 1.05× |
-| Peak RSS, cold | 78,741,504 B | 82,964,480 B | +4.03 MiB (+5.4%) |
-| Query p50 / p95, 100 samples | 57.8 / 93.8 ms | 102.0 / 138.6 ms | p95 1.48× |
-| Reopen p95, 7 samples | 1.02 ms | 1.23 ms | 1.21× |
-| First search after reopen p95 | 91.5 ms | 137.0 ms | 1.50× |
+| Index creation, cold (wall) | 27,110 ms | 30,971 ms | 1.14× |
+| Index creation, warm (wall) | 26,427 ms | 28,162 ms | 1.07× |
+| Indexing CPU, cold | 25,810 ms | 27,390 ms | 1.06× |
+| Indexing CPU, warm | 25,850 ms | 27,480 ms | 1.06× |
+| Peak RSS, cold | 79,233,024 B | 83,230,720 B | +3.81 MiB (+5.0%) |
+| Query p50 / p95, 100 samples | 61.4 / 103.9 ms | 114.9 / 156.7 ms | p95 1.51× |
+| Reopen p95, 7 samples | 1.08 ms | 1.29 ms | 1.20× |
+| First search after reopen p95 | 104.6 ms | 157.8 ms | 1.51× |
 | Database bytes | 57,106,432 | 61,251,584 | +4.15 MB (+7.3%) |
 | WAL bytes during bulk load | 57,511,112 | 61,680,552 | +4.17 MB |
 
@@ -480,11 +481,11 @@ Gates from section 6, applied to those samples:
 
 | Gate | Limit | Measured | Result |
 |---|---|---|---|
-| Query p95 | 1.5× plain + 20 ms (160.8 ms) | 138.6 ms | pass |
-| Reopen p95 | 1.5× plain + 20 ms (21.5 ms) | 1.23 ms | pass |
-| Indexing CPU | 1.5× plain (31.9 s) | 22.4 s | pass |
-| Peak RSS increase | max(32 MiB, 20%) (112.3 MB total) | +4.03 MiB (82.96 MB total) | pass |
-| Idle RSS, 30 s in-process | no growth over 4 MiB | below the assertion bound | pass |
+| Query p95 | 1.5× plain + 20 ms (175.8 ms) | 156.7 ms | pass |
+| Reopen p95 | 1.5× plain + 20 ms (21.6 ms) | 1.29 ms | pass |
+| Indexing CPU | 1.5× plain (38.8 s) | 27.5 s | pass |
+| Peak RSS increase | max(32 MiB, 20%) (112.8 MB total) | +3.81 MiB (83.23 MB total) | pass |
+| Idle RSS, 30 s in-process | no growth over 4 MiB | +64 KiB plain, 0 keyed | pass |
 | Idle RSS, packaged flatpak, 30 min | no growing allocation | 504,544 → 506,632 KiB (+2.04 MiB, 0.41%) | pass |
 | Native package delta | 15 MiB | +23,672 B (0.023 MiB) | pass |
 

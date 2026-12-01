@@ -17,6 +17,6 @@ directory is created; warm is the rebuild in the same process. Per mode it
 prints `SEARCH_RESOURCE_GATE metrics {...}` with p50/p95 query and reopen
 wall time, indexing CPU, peak RSS, database/WAL bytes and idle RSS.
 
-Measured evidence is in `search-resource-gate-1956c79d.json` and
+Measured evidence is in `search-resource-gate-5dc8c404.json` and
 `flatpak-package-smoke-1956c79d.json`. The recorded numbers are for that
 source SHA and runner; they are not a claim for other hardware or platforms.
