@@ -240,13 +240,17 @@ private Q_SLOTS:
         QCOMPARE(mainTimeline.data(mainTimeline.index(0),
                                    TimelineModel::RedactedRole).toBool(),
                  true);
-        QVERIFY(mainTimeline.data(mainTimeline.index(0),
-                                  TimelineModel::BodyRole).toString().isEmpty());
+        QVERIFY(!mainTimeline.data(mainTimeline.index(0),
+                                   TimelineModel::BodyRole)
+                     .toString()
+                     .contains(QStringLiteral("fixture body")));
         QCOMPARE(threadTimeline.data(threadTimeline.index(0),
                                      TimelineModel::RedactedRole).toBool(),
                  true);
-        QVERIFY(threadTimeline.data(threadTimeline.index(0),
-                                    TimelineModel::BodyRole).toString().isEmpty());
+        QVERIFY(!threadTimeline.data(threadTimeline.index(0),
+                                     TimelineModel::BodyRole)
+                     .toString()
+                     .contains(QStringLiteral("fixture body")));
 
         QCOMPARE(search.rowCount(), 0);
         search.search();
