@@ -107,6 +107,13 @@ private:
     const quint64 m_lifecycle = 7;
     const quint64 m_generation = 11;
 
+    int itemCount(QQuickWindow *window, const char *name) const
+    {
+        if (!window)
+            return 0;
+        return window->findChildren<QQuickItem *>(QLatin1String(name)).size();
+    }
+
     QQuickItem *item(QQuickWindow *window, const char *name) const
     {
         if (!window)
@@ -221,9 +228,7 @@ private slots:
     void onlyRealWarningKindsReachTheDialog()
     {
         QVERIFY(openReview());
-        auto *list = item(m_window, "identityReviewList");
-        QVERIFY(list);
-        QCOMPARE(list->property("count").toInt(), 2);
+        QTRY_COMPARE(itemCount(m_window, "identityReviewName"), 2);
         auto *pin = item(m_window, "identityPinButton");
         QVERIFY(pin);
         QCOMPARE(pin->property("text").toString(),

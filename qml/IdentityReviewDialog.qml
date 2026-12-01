@@ -139,190 +139,189 @@ AppDialog {
             text: qsTr("No identity warnings in this room.")
         }
 
-        ListView {
+        ColumnLayout {
             id: warningList
             objectName: "identityReviewList"
             Layout.fillWidth: true
-            Layout.preferredHeight: visible
-                ? Math.min(360, Math.max(120, root.entries.length * 120)) : 0
             visible: root.entries.length > 0
-            clip: true
             spacing: AppTheme.spacing8
-            model: root.entries
-            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
 
-            delegate: Rectangle {
-                id: warningRow
-                required property var modelData
-                width: warningList.width
-                radius: AppTheme.radiusSm
-                color: AppTheme.stormCanvas
-                border.color: AppTheme.stormBorder
-                border.width: 1
-                implicitHeight: warningColumn.implicitHeight
-                                + AppTheme.spacing8 * 2
+            Repeater {
+                model: root.entries
 
-                readonly property string userId: modelData.userId || ""
-                readonly property string kind: modelData.kind || ""
-                readonly property string fingerprint: modelData.fingerprint || ""
-                readonly property bool pending:
-                    app.identityChanges.isActionPending(root.roomId, userId)
-                readonly property bool isPin: kind === "pin_violation"
+                delegate: Rectangle {
+                    id: warningRow
+                    required property var modelData
+                    Layout.fillWidth: true
+                    radius: AppTheme.radiusSm
+                    color: AppTheme.stormCanvas
+                    border.color: AppTheme.stormBorder
+                    border.width: 1
+                    implicitHeight: warningColumn.implicitHeight
+                                    + AppTheme.spacing8 * 2
 
-                ColumnLayout {
-                    id: warningColumn
-                    anchors.fill: parent
-                    anchors.margins: AppTheme.spacing8
-                    spacing: AppTheme.spacing8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
-                        Avatar {
-                            objectName: "identityReviewAvatar"
-                            readonly property int px: Math.max(24, AppTheme.textTitle + 8)
-                            width: px
-                            height: px
-                            size: px
-                            name: warningRow.modelData.displayName
-                                  || warningRow.userId
-                            mxc: warningRow.modelData.avatarUrl || ""
-                            colorKey: warningRow.userId
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Label {
-                                objectName: "identityReviewName"
-                                Layout.fillWidth: true
-                                textFormat: Text.PlainText
-                                elide: Label.ElideRight
-                                color: AppTheme.stormText
-                                font.pixelSize: AppTheme.textTitle
-                                text: warningRow.modelData.displayName
-                                      || warningRow.userId
-                            }
-                            Label {
-                                objectName: "identityReviewKind"
-                                Layout.fillWidth: true
-                                textFormat: Text.PlainText
-                                wrapMode: Text.WordWrap
-                                color: AppTheme.chipWarningInk
-                                font.pixelSize: AppTheme.textMeta
-                                text: warningRow.isPin
-                                    ? qsTr("Their identity no longer matches the one you pinned.")
-                                    : qsTr("Their identity changed after you verified it.")
-                            }
-                            Label {
-                                objectName: "identityReviewFingerprint"
-                                Layout.fillWidth: true
-                                textFormat: Text.PlainText
-                                elide: Label.ElideMiddle
-                                color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMicro
-                                text: qsTr("Reviewed key: %1").arg(warningRow.fingerprint)
-                                visible: warningRow.fingerprint.length > 0
-                            }
-                        }
-                        StatusChip {
-                            objectName: "identityReviewChip"
-                            tone: "warning"
-                            storm: true
-                            label: warningRow.isPin ? qsTr("Pin changed")
-                                                    : qsTr("Verification changed")
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
-                        visible: root.confirmingUser !== warningRow.userId
-
-                        AppButton {
-                            objectName: "identityPinButton"
-                            storm: true
-                            text: qsTr("Acknowledge pin")
-                            kind: "secondary"
-                            visible: warningRow.isPin
-                            enabled: !root.changedSinceOpen
-                                     && !warningRow.pending
-                            onClicked: {
-                                if (app.identityChanges.acknowledgePin(
-                                        root.roomId, warningRow.userId,
-                                        warningRow.fingerprint,
-                                        app.identityChanges.warningLifecycle(
-                                            root.roomId)))
-                                    warningRow.forceActiveFocus()
-                            }
-                            Accessible.name: qsTr("Acknowledge the new identity and pin it")
-                        }
-                        AppButton {
-                            objectName: "identityVerifyButton"
-                            storm: true
-                            text: qsTr("Verify…")
-                            kind: "primary"
-                            enabled: !root.changedSinceOpen
-                                     && !warningRow.pending
-                            onClicked: {
-                                app.beginUserVerification(
-                                    warningRow.userId,
-                                    warningRow.modelData.displayName || "")
-                                root.close()
-                            }
-                            Accessible.name: qsTr("Verify this person")
-                        }
-                        AppButton {
-                            objectName: "identityWithdrawButton"
-                            storm: true
-                            text: qsTr("Forget verification…")
-                            kind: "secondary"
-                            visible: !warningRow.isPin
-                            enabled: !root.changedSinceOpen
-                                     && !warningRow.pending
-                            onClicked: root.confirmingUser = warningRow.userId
-                            Accessible.name: qsTr("Forget that this identity was verified")
-                        }
-                    }
+                    readonly property string userId: modelData.userId || ""
+                    readonly property string kind: modelData.kind || ""
+                    readonly property string fingerprint: modelData.fingerprint || ""
+                    readonly property bool pending:
+                        app.identityChanges.isActionPending(root.roomId, userId)
+                    readonly property bool isPin: kind === "pin_violation"
 
                     ColumnLayout {
-                        Layout.fillWidth: true
+                        id: warningColumn
+                        anchors.fill: parent
+                        anchors.margins: AppTheme.spacing8
                         spacing: AppTheme.spacing8
-                        visible: root.confirmingUser === warningRow.userId
 
-                        Label {
-                            objectName: "identityWithdrawConfirmText"
-                            Layout.fillWidth: true
-                            textFormat: Text.PlainText
-                            wrapMode: Text.WordWrap
-                            color: AppTheme.stormText
-                            text: qsTr("Forget that you verified %1? They will need to be verified again.")
-                                      .arg(warningRow.modelData.displayName
-                                           || warningRow.userId)
-                        }
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: AppTheme.spacing8
-                            AppButton {
-                                objectName: "identityWithdrawCancelButton"
+                            Avatar {
+                                objectName: "identityReviewAvatar"
+                                readonly property int px: Math.max(24, AppTheme.textTitle + 8)
+                                width: px
+                                height: px
+                                size: px
+                                name: warningRow.modelData.displayName
+                                      || warningRow.userId
+                                mxc: warningRow.modelData.avatarUrl || ""
+                                colorKey: warningRow.userId
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    objectName: "identityReviewName"
+                                    Layout.fillWidth: true
+                                    textFormat: Text.PlainText
+                                    elide: Label.ElideRight
+                                    color: AppTheme.stormText
+                                    font.pixelSize: AppTheme.textTitle
+                                    text: warningRow.modelData.displayName
+                                          || warningRow.userId
+                                }
+                                Label {
+                                    objectName: "identityReviewKind"
+                                    Layout.fillWidth: true
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.WordWrap
+                                    color: AppTheme.chipWarningInk
+                                    font.pixelSize: AppTheme.textMeta
+                                    text: warningRow.isPin
+                                        ? qsTr("Their identity no longer matches the one you pinned.")
+                                        : qsTr("Their identity changed after you verified it.")
+                                }
+                                Label {
+                                    objectName: "identityReviewFingerprint"
+                                    Layout.fillWidth: true
+                                    textFormat: Text.PlainText
+                                    elide: Label.ElideMiddle
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.textMicro
+                                    text: qsTr("Reviewed key: %1").arg(warningRow.fingerprint)
+                                    visible: warningRow.fingerprint.length > 0
+                                }
+                            }
+                            StatusChip {
+                                objectName: "identityReviewChip"
+                                tone: "warning"
                                 storm: true
-                                text: qsTr("Cancel")
+                                label: warningRow.isPin ? qsTr("Pin changed")
+                                                        : qsTr("Verification changed")
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: AppTheme.spacing8
+                            visible: root.confirmingUser !== warningRow.userId
+
+                            AppButton {
+                                objectName: "identityPinButton"
+                                storm: true
+                                text: qsTr("Acknowledge pin")
                                 kind: "secondary"
-                                onClicked: root.confirmingUser = ""
-                                Accessible.name: qsTr("Keep the current verification")
+                                visible: warningRow.isPin
+                                enabled: !root.changedSinceOpen
+                                         && !warningRow.pending
+                                onClicked: {
+                                    if (app.identityChanges.acknowledgePin(
+                                            root.roomId, warningRow.userId,
+                                            warningRow.fingerprint,
+                                            app.identityChanges.warningLifecycle(
+                                                root.roomId)))
+                                        warningRow.forceActiveFocus()
+                                }
+                                Accessible.name: qsTr("Acknowledge the new identity and pin it")
                             }
                             AppButton {
-                                objectName: "identityWithdrawConfirmButton"
+                                objectName: "identityVerifyButton"
                                 storm: true
-                                text: qsTr("Forget verification")
-                                kind: "dangerPrimary"
+                                text: qsTr("Verify…")
+                                kind: "primary"
+                                enabled: !root.changedSinceOpen
+                                         && !warningRow.pending
                                 onClicked: {
-                                    app.identityChanges.withdrawVerification(
-                                        root.roomId, warningRow.userId,
-                                        warningRow.fingerprint,
-                                        app.identityChanges.warningLifecycle(
-                                            root.roomId))
+                                    app.beginUserVerification(
+                                        warningRow.userId,
+                                        warningRow.modelData.displayName || "")
+                                    root.close()
                                 }
-                                Accessible.name: qsTr("Confirm forgetting this verification")
+                                Accessible.name: qsTr("Verify this person")
+                            }
+                            AppButton {
+                                objectName: "identityWithdrawButton"
+                                storm: true
+                                text: qsTr("Forget verification…")
+                                kind: "secondary"
+                                visible: !warningRow.isPin
+                                enabled: !root.changedSinceOpen
+                                         && !warningRow.pending
+                                onClicked: root.confirmingUser = warningRow.userId
+                                Accessible.name: qsTr("Forget that this identity was verified")
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: AppTheme.spacing8
+                            visible: root.confirmingUser === warningRow.userId
+
+                            Label {
+                                objectName: "identityWithdrawConfirmText"
+                                Layout.fillWidth: true
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WordWrap
+                                color: AppTheme.stormText
+                                text: qsTr("Forget that you verified %1? They will need to be verified again.")
+                                          .arg(warningRow.modelData.displayName
+                                               || warningRow.userId)
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: AppTheme.spacing8
+                                AppButton {
+                                    objectName: "identityWithdrawCancelButton"
+                                    storm: true
+                                    text: qsTr("Cancel")
+                                    kind: "secondary"
+                                    onClicked: root.confirmingUser = ""
+                                    Accessible.name: qsTr("Keep the current verification")
+                                }
+                                AppButton {
+                                    objectName: "identityWithdrawConfirmButton"
+                                    storm: true
+                                    text: qsTr("Forget verification")
+                                    kind: "dangerPrimary"
+                                    onClicked: {
+                                        app.identityChanges.withdrawVerification(
+                                            root.roomId, warningRow.userId,
+                                            warningRow.fingerprint,
+                                            app.identityChanges.warningLifecycle(
+                                                root.roomId))
+                                    }
+                                    Accessible.name: qsTr("Confirm forgetting this verification")
+                                }
                             }
                         }
                     }
