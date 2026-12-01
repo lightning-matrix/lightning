@@ -169,6 +169,25 @@ void MessageExpiryController::setEnabled(bool on)
     }
 }
 
+namespace {
+
+QVariantMap jobMap(const ExpiryJob &job)
+{
+    return QVariantMap{
+        { QStringLiteral("jobId"), job.jobId },
+        { QStringLiteral("roomId"), job.roomId },
+        { QStringLiteral("eventId"), job.eventId },
+        { QStringLiteral("threadRootId"), job.threadRootId },
+        { QStringLiteral("dueUtcMs"), job.dueUtcMs },
+        { QStringLiteral("nextRetryUtcMs"), job.nextRetryUtcMs },
+        { QStringLiteral("attempts"), job.attempts },
+        { QStringLiteral("state"), stateName(job.state) },
+        { QStringLiteral("category"), job.lastCategory },
+    };
+}
+
+} // namespace
+
 QVariantList MessageExpiryController::pending() const
 {
     QVariantList out;
@@ -176,17 +195,99 @@ QVariantList MessageExpiryController::pending() const
         if (job.state == ExpiryJob::State::Confirmed
             || job.state == ExpiryJob::State::Cancelled)
             continue;
-        out.append(QVariantMap{
-            { QStringLiteral("jobId"), job.jobId },
-            { QStringLiteral("roomId"), job.roomId },
-            { QStringLiteral("eventId"), job.eventId },
-            { QStringLiteral("threadRootId"), job.threadRootId },
-            { QStringLiteral("dueUtcMs"), job.dueUtcMs },
-            { QStringLiteral("state"), stateName(job.state) },
-            { QStringLiteral("category"), job.lastCategory },
-        });
+        out.append(jobMap(job));
     }
     return out;
+}
+
+// Confirmed jobs stay visible so the user sees the result; cancelled ones do
+// not.
+QVariantList MessageExpiryController::removals() const
+{
+    QVariantList out;
+    for (const ExpiryJob &job : m_store.jobs()) {
+        if (job.state == ExpiryJob::State::Cancelled)
+            continue;
+        out.append(jobMap(job));
+    }
+    return out;
+}
+
+QString MessageExpiryController::limitationText() const
+{
+    return ::limitationText();
+}
+
+const TimelineEvent *MessageExpiryController::eventRow(
+    const QString &roomId, const QString &eventId,
+    const QString &threadRootId) const
+{
+    if (!m_client)
+        return nullptr;
+    QList<TimelineEvent> rows = m_client->timeline(roomId);
+    if (!threadRootId.isEmpty())
+        rows += m_client->timeline(
+            MatrixClient::threadTimelineId(roomId, threadRootId));
+    for (const TimelineEvent &candidate : std::as_const(rows)) {
+        if (candidate.eventId == eventId)
+            return &candidate;
+    }
+    return nullptr;
+}
+
+bool MessageExpiryController::canSchedule(const QString &roomId,
+                                          const QString &eventId,
+                                          const QString &threadRootId) const
+{
+    if (!m_enabled || !isOpen() || !m_client
+        || !m_client->supportsScheduledRedaction())
+        return false;
+    if (!roomId.startsWith(QLatin1Char('!')) || eventId.isEmpty()
+        || (!threadRootId.isEmpty()
+            && !threadRootId.startsWith(QLatin1Char('$'))))
+        return false;
+    const QString ownUserId = m_client->currentUserId();
+    if (ownUserId.isEmpty() || ownUserId != m_accountUserId)
+        return false;
+    const TimelineEvent *row = eventRow(roomId, eventId, threadRootId);
+    if (!row || row->isLocalEcho)
+        return false;
+    ExpiryCandidate candidate;
+    candidate.ownUserId = ownUserId;
+    candidate.senderUserId = row->sender;
+    candidate.eventId = eventId;
+    candidate.isStateEvent = row->type == TimelineEvent::StateChange;
+    candidate.isRedacted = row->redacted;
+    candidate.backendSupportsScheduledRedaction = true;
+    return expiryEligibility(candidate) == ExpiryEligibility::Eligible;
+}
+
+int MessageExpiryController::cancelAllPending()
+{
+    bool requesting = false;
+    int cancelled = 0;
+    for (const ExpiryJob &stored : m_store.jobs()) {
+        if (stored.state == ExpiryJob::State::Confirmed
+            || stored.state == ExpiryJob::State::Cancelled)
+            continue;
+        if (stored.state == ExpiryJob::State::Requesting) {
+            requesting = true;
+            continue;
+        }
+        ExpiryJob job = stored;
+        job.state = ExpiryJob::State::Cancelled;
+        job.nextRetryUtcMs = 0;
+        if (m_store.update(job))
+            ++cancelled;
+    }
+    if (requesting)
+        m_lastError = tr("A removal request already on its way cannot be "
+                         "stopped.");
+    else
+        m_lastError.clear();
+    bump();
+    arm();
+    return cancelled;
 }
 
 QVariantMap MessageExpiryController::schedule(const QString &roomId,
@@ -241,7 +342,8 @@ QVariantMap MessageExpiryController::schedule(const QString &roomId,
             eligibility.isStateEvent = row->type == TimelineEvent::StateChange;
             eligibility.isRedacted = row->redacted;
         }
-        if (!row || expiryEligibility(eligibility) != ExpiryEligibility::Eligible) {
+        if (!row || row->isLocalEcho
+            || expiryEligibility(eligibility) != ExpiryEligibility::Eligible) {
             ++refused;
             continue;
         }

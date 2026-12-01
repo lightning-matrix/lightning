@@ -1474,6 +1474,8 @@ set(APP_QML_FILES
     qml/FollowUpsList.qml
     qml/CallAgendaPanel.qml
     qml/LabsConcurrentAccountsCard.qml
+    qml/LabsMessageExpiryCard.qml
+    qml/MessageExpiryDialog.qml
     qml/TrustCard.qml
     qml/RecoveryKeyEntry.qml
     qml/RecoveryCenterSection.qml
