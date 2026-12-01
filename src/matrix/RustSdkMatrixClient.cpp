@@ -5978,6 +5978,7 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
         { "rtc_key_sent", matrix::operations::Family::Calls },
         { "rtc_send_result", matrix::operations::Family::Calls },
         { "rtc_hand_result", matrix::operations::Family::Calls },
+        { "rtc_hands", matrix::operations::Family::Calls },
     };
     const WiredTerminal *wired = nullptr;
     for (const WiredTerminal &row : kWired) {
@@ -5992,7 +5993,8 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
     const quint64 opId = static_cast<quint64>(
         event.value(QStringLiteral("op_id")).toDouble(0));
     bool succeeded = event.value(QStringLiteral("ok")).toBool(false);
-    if (type == QLatin1String("rtc_session"))
+    if (type == QLatin1String("rtc_session")
+        || type == QLatin1String("rtc_hands"))
         succeeded = true;
     else if (type == QLatin1String("rtc_transports"))
         succeeded = event.value(QStringLiteral("category")).toString().isEmpty();
@@ -6003,8 +6005,8 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
         m_operations.settle(opId, eventGeneration, wired->family, outcome);
     if (settled.verdict == matrix::operations::Settlement::Won)
         return true;
-    // rtc_send_result is shared with the not-yet-correlated notify flow; an
-    // operation this bridge never admitted still keeps its typed delivery.
+    // rtc_send_result can answer an operation outside this ledger; that
+    // typed delivery is still kept.
     if (type == QLatin1String("rtc_send_result")
         && settled.verdict == matrix::operations::Settlement::Unknown)
         return true;
@@ -6095,6 +6097,11 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
                                  settled.context.kind
                                      == QLatin1String("rtc_hand_raise"),
                                  error, QString());
+        } else if (settled.context.kind == QLatin1String("rtc_notify")) {
+            Q_EMIT rtcSendFinished(opId, false, error, QString());
+        } else if (settled.context.kind
+                   == QLatin1String("rtc_read_hands")) {
+            qCInfo(lcRust) << "raised-hand read ended without a typed answer";
         } else {
             Q_EMIT callSendFinished(opId, ok, error, QString(), QString());
         }
@@ -10726,10 +10733,21 @@ quint64 RustSdkMatrixClient::rtcReadRaisedHands(const QString &roomId)
     if (!m_rustHandle || roomId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_read_hands"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QString result = takeRustString(
         mx_rust_rtc_read_hands(m_rustHandle, room.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC raised-hand read rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::rtcNotify(const QString &roomId,
@@ -10741,6 +10759,11 @@ quint64 RustSdkMatrixClient::rtcNotify(const QString &roomId,
     if (!m_rustHandle || roomId.isEmpty() || notificationType.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_notify"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray type = notificationType.toUtf8();
     const QByteArray callIntent = intent.toUtf8();
@@ -10748,7 +10771,13 @@ quint64 RustSdkMatrixClient::rtcNotify(const QString &roomId,
     const QString result = takeRustString(mx_rust_rtc_notify(
         m_rustHandle, room.constData(), type.constData(),
         callIntent.constData(), lifetimeMs, membership.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC call notification rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::callCandidates(const QString &roomId,

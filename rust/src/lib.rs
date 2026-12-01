@@ -24255,6 +24255,104 @@ mod rtc_send_outcome_tests {
         assert_eq!(bridge.completions.reserved(), 0);
         assert_eq!(requests_with(&rt, &server, "/redact/"), 1);
     }
+
+    #[test]
+    fn rtc_notify_flow_outcome_refuses_a_full_ledger_before_any_request() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-notify-busy:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        for op in 1..=COMMAND_QUEUE_CAP as u64 {
+            assert!(reserve_terminal(&bridge.command_events, op));
+        }
+        assert_eq!(
+            crate::rtc::send_notification(
+                &bridge,
+                room.to_string(),
+                "ring".to_owned(),
+                "audio".to_owned(),
+                30_000,
+                "$membership".to_owned(),
+                93_001,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a refused notification still started its mutation"
+        );
+        assert_eq!(requests_with(&rt, &server, "/send/"), 0);
+    }
+
+    #[test]
+    fn rtc_read_hands_flow_outcome_refuses_a_full_ledger_before_any_request() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-read-hands-busy:localhost");
+        let (_server, bridge) = mock_fixture(&rt, room);
+        for op in 1..=COMMAND_QUEUE_CAP as u64 {
+            assert!(reserve_terminal(&bridge.command_events, op));
+        }
+        assert_eq!(
+            crate::rtc::read_raised_hands(
+                &bridge,
+                room.to_string(),
+                93_002,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a refused read still started its task"
+        );
+    }
+
+    #[test]
+    fn rtc_notify_flow_outcome_success_delivers_one_typed_result() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-notify:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        let op = 93_003;
+        crate::rtc::send_notification(
+            &bridge,
+            room.to_string(),
+            "ring".to_owned(),
+            "audio".to_owned(),
+            30_000,
+            "$membership".to_owned(),
+            op,
+        )
+        .expect("admitted notification");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_send_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(op));
+        assert_eq!(events[0]["ok"], true);
+        assert_eq!(events[0]["event_id"], "$sent");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+    }
+
+    #[test]
+    fn rtc_read_hands_flow_outcome_success_delivers_one_typed_result() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-read-hands:localhost");
+        let (_server, bridge) = mock_fixture(&rt, room);
+        let lifecycle = bridge.timelines.lifecycle();
+        let op = 93_004;
+        crate::rtc::read_raised_hands(&bridge, room.to_string(), op)
+            .expect("admitted raised-hand read");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_hands");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(op));
+        assert_eq!(events[0]["lifecycle"].as_u64(), Some(lifecycle));
+        assert_eq!(events[0]["room_id"], room.as_str());
+        assert!(events[0]["hands"].as_array().is_some());
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+    }
 }
 
 #[cfg(test)]
