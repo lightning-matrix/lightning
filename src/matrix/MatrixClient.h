@@ -1977,5 +1977,8 @@ Q_SIGNALS:
                     const QString &filename);
     void mediaFailed(quint64 opId, const QString &mediaKey, int kind,
                      const QString &category);
+    /// The worker has stopped and released this operation's staging; a
+    /// cancellation request may now settle as cancelled.
+    void operationCancelled(quint64 opId);
     void maxUploadSizeChanged();
 };

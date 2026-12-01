@@ -136,6 +136,10 @@ private:
                       const QString &message);
     void onMediaReady(quint64 opId, const QByteArray &bytes);
     void onMediaFailed(quint64 opId);
+    void onOperationCancelled(quint64 opId);
+    void requestBackendCancel();
+    void finishCancel();
+    void forceCancel();
 
     void beginWriting();
     void writeTextOrJson();
@@ -176,6 +180,7 @@ private:
 
     quint64 m_walkOp = 0;
     quint64 m_handleOp = 0;
+    bool m_cancelPending = false;
     QList<TimelineEvent> m_newestFirst;
     QString m_stopReason;
     qint64 m_editsUnresolved = 0;

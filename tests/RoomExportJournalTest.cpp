@@ -33,14 +33,20 @@ public:
         m_op = m_next++;
         return m_op;
     }
-    void cancelRoomExport(quint64) override {}
+    void cancelRoomExport(quint64 opId) override
+    {
+        Q_EMIT operationCancelled(opId);
+    }
     bool supportsRoomExportWalk() const override { return true; }
     quint64 fetchMedia(const QString &, int, int) override
     {
         ++m_fetches;
         return m_fetchOp = m_next++;
     }
-    void cancelMediaFetch(quint64) override {}
+    void cancelMediaFetch(quint64 opId) override
+    {
+        Q_EMIT operationCancelled(opId);
+    }
 
     void emitPage(const QVariantList &rows, bool done,
                   const QString &stopReason = QStringLiteral("start"))

@@ -102,6 +102,7 @@ public:
     QStringList fetchedKeys;
     QList<quint64> fetchOps;
     QList<quint64> cancelledFetches;
+    bool acknowledgeCancels = true;
 
     bool supportsRoomExportWalk() const override { return walkSupported; }
     quint64 startRoomExport(const QString &, int mode, qint64 limit, qint64,
@@ -115,7 +116,10 @@ public:
     void cancelRoomExport(quint64 opId) override
     {
         cancelledExports.append(opId);
+        if (acknowledgeCancels)
+            Q_EMIT operationCancelled(opId);
     }
+    void finishCancel(quint64 opId) { Q_EMIT operationCancelled(opId); }
     quint64 fetchMedia(const QString &mediaKey, int, int) override
     {
         fetchedKeys.append(mediaKey);
@@ -126,6 +130,8 @@ public:
     void cancelMediaFetch(quint64 opId) override
     {
         cancelledFetches.append(opId);
+        if (acknowledgeCancels)
+            Q_EMIT operationCancelled(opId);
     }
 
     void page(quint64 op, const QVariantList &rows, bool done,
@@ -700,6 +706,68 @@ private Q_SLOTS:
         QVERIFY2(leftovers(dir).isEmpty(),
                  qPrintable(leftovers(dir).join(QLatin1Char(' '))));
         QVERIFY(client.fetchedKeys.isEmpty());
+    }
+
+    void cancelWaitsForTheWalkToConfirmItStopped()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("out.html"));
+        FakeClient client;
+        client.acknowledgeCancels = false;
+        RoomExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &RoomExportController::finished);
+
+        QCOMPARE(controller.start(htmlJob(path)), QString());
+        const quint64 op = client.walkOp;
+        controller.cancel();
+        QVERIFY(controller.busy());
+        QCOMPARE(finished.size(), 0);
+        QVERIFY(client.cancelledExports.contains(op));
+
+        controller.cancel();
+        QCOMPARE(client.cancelledExports.count(op), 1);
+
+        client.finishCancel(op);
+        QVERIFY(!controller.busy());
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(0).toBool(), false);
+        QVERIFY2(leftovers(dir).isEmpty(),
+                 qPrintable(leftovers(dir).join(QLatin1Char(' '))));
+
+        client.finishCancel(op);
+        client.page(op, { walkRow(QStringLiteral("$1"), QStringLiteral("text"),
+                                  1, QStringLiteral("late")) },
+                    true);
+        QTest::qWait(50);
+        QCOMPARE(finished.size(), 1);
+        QVERIFY2(leftovers(dir).isEmpty(),
+                 qPrintable(leftovers(dir).join(QLatin1Char(' '))));
+    }
+
+    void aCompletedExportIsNotRelabelledByADelayedCancel()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("done.html"));
+        FakeClient client;
+        RoomExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &RoomExportController::finished);
+
+        QCOMPARE(controller.start(htmlJob(path)), QString());
+        client.page(client.walkOp,
+                    { walkRow(QStringLiteral("$1"), QStringLiteral("text"),
+                              1, QStringLiteral("start")) },
+                    true, QStringLiteral("start"));
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(finished.first().at(0).toBool());
+        QVERIFY(controller.resultOk());
+        QVERIFY(QFileInfo::exists(path));
+
+        controller.cancel();
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(controller.resultOk());
+        QVERIFY(QFileInfo::exists(path));
     }
 
     void cancelDuringADownloadCancelsItAndLeavesNoFile()

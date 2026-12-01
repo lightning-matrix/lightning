@@ -14442,6 +14442,11 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         return true;
     }
 
+    if (type == QLatin1String("operation_cancelled")) {
+        Q_EMIT operationCancelled(opId());
+        return true;
+    }
+
     if (type == QLatin1String("media_ready")) {
         handleMediaReady(event);
         return true;

@@ -414,9 +414,12 @@ private:
     // Writes running on the pool. Absent = cancelled or session cleared, and
     // the late result is dropped.
     QHash<quint64, SaveWrite> m_saveWrites;
+    QSet<QString> m_cancelRequestedSaves;
     quint64 m_nextSaveWrite = 1;
     std::function<void()> m_saveWriteHook;
     void removeActiveSave(const QString &mediaKey);
+    void settleSaveCancel(const QString &mediaKey);
+    void onOperationCancelled(quint64 opId);
 
     struct PendingPlayableWrite {
         quint64 serial = 0;
