@@ -1119,7 +1119,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+7854"/>
+        <location filename="../src/app/AppController.cpp" line="+7876"/>
         <source>Room invitation</source>
         <translation>房间邀请</translation>
     </message>
@@ -1239,7 +1239,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>来电</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-6050"/>
+        <location filename="../src/app/AppController.cpp" line="-6059"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>因账号已变更，退出登录已取消。未重置任何内容。</translation>
     </message>
@@ -1291,13 +1291,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+4597"/>
+        <location line="+4606"/>
         <location line="+977"/>
         <source>Not connected</source>
         <translation>未连接</translation>
     </message>
     <message>
-        <location line="-5615"/>
+        <location line="-5624"/>
         <source>Connecting…</source>
         <translation>正在连接…</translation>
     </message>
@@ -1358,34 +1358,34 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3374"/>
+        <location line="+3381"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning 无法读取所选文件。</translation>
     </message>
     <message>
-        <location line="-3380"/>
+        <location line="-3387"/>
         <source>A room-key import is already in progress.</source>
         <translation>已有房间密钥导入正在进行中。</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4392"/>
+        <location line="+4401"/>
         <source>Not signed in.</source>
         <translation>尚未登录。</translation>
     </message>
     <message>
-        <location line="-4390"/>
+        <location line="-4399"/>
         <source>Room-key import failed.</source>
         <translation>房间密钥导入失败。</translation>
     </message>
     <message>
-        <location line="+1847"/>
+        <location line="+1850"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>图片太大——最大 %1×%1。</translation>
     </message>
     <message>
-        <location line="+683"/>
+        <location line="+687"/>
         <source>Enter a size limit from 1 to 2000 MB.</source>
         <translation>请输入 1 到 2000 MB 之间的大小限制。</translation>
     </message>
@@ -1400,13 +1400,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>请使用真实日期，格式为 YYYY-MM-DD，且“从”不能晚于“到”。</translation>
     </message>
     <message>
-        <location line="-5174"/>
-        <location line="+2835"/>
+        <location line="-5183"/>
+        <location line="+2837"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-2834"/>
+        <location line="-2836"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>这是一条测试通知。如果你能看到它，说明桌面通知可以正常工作。</translation>
     </message>
@@ -1416,7 +1416,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>新提及</translation>
     </message>
     <message>
-        <location line="+563"/>
+        <location line="+565"/>
         <source>Call started</source>
         <translation>通话已开始</translation>
     </message>
@@ -1502,14 +1502,14 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+1960"/>
+        <location line="+1967"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation>此版本不包含 Rust SDK 后端。</translation>
     </message>
     <message>
-        <location line="-1829"/>
+        <location line="-1833"/>
         <source>Choose a local image file.</source>
         <translation>请选择一个本地图片文件。</translation>
     </message>
@@ -1553,7 +1553,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>你已不在该房间中，因此无法打开。</translation>
     </message>
     <message>
-        <location line="+225"/>
+        <location line="+229"/>
         <location line="+48"/>
         <source>No room is open.</source>
         <translation>没有打开的房间。</translation>
@@ -1637,7 +1637,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>清除此设备的本地数据无法解决该问题，反而会销毁你仍然需要的加密密钥。</translation>
     </message>
     <message>
-        <location line="+550"/>
+        <location line="+552"/>
         <location line="+967"/>
         <location line="+755"/>
         <location line="+15"/>
@@ -1730,9 +1730,9 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2366"/>
+        <location filename="../src/app/AppController.cpp" line="-2368"/>
         <location line="+25"/>
-        <location line="+581"/>
+        <location line="+583"/>
         <location line="+454"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning 目前无法读取本设备保存的登录信息：系统密钥环已锁定或不可用。请解锁后重试。</translation>
@@ -17786,7 +17786,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>PaneManager</name>
     <message>
-        <location filename="../src/app/PaneManager.cpp" line="+714"/>
+        <location filename="../src/app/PaneManager.cpp" line="+739"/>
         <source>Side-by-side panes need the Matrix SDK backend.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17801,7 +17801,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>PaneUnavailable</name>
     <message>
-        <location filename="../qml/PaneUnavailable.qml" line="+25"/>
+        <location filename="../qml/PaneUnavailable.qml" line="+27"/>
         <source>You left this room.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18716,7 +18716,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>QuickSwitcher</name>
     <message>
-        <location filename="../qml/QuickSwitcher.qml" line="+116"/>
+        <location filename="../qml/QuickSwitcher.qml" line="+141"/>
         <source>Open Settings</source>
         <translation>打开设置</translation>
     </message>
@@ -37704,12 +37704,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+304"/>
-        <location line="+5573"/>
+        <location line="+5589"/>
         <source>Space</source>
         <translation>空间</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6407"/>
+        <location filename="../qml/TimelinePane.qml" line="-6423"/>
         <location line="+835"/>
         <source>Home</source>
         <translation>主页</translation>
@@ -37822,12 +37822,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+3974"/>
+        <location line="+3990"/>
         <source>Room information</source>
         <translation>房间信息</translation>
     </message>
     <message>
-        <location line="-3963"/>
+        <location line="-3979"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>更多房间操作</translation>
@@ -38068,7 +38068,7 @@ Proposed audience
         <translation>搜索无法完成。</translation>
     </message>
     <message>
-        <location line="+2812"/>
+        <location line="+2828"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
@@ -38453,9 +38453,9 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-6902"/>
+        <location filename="../qml/TimelinePane.qml" line="-6918"/>
         <location line="+5"/>
-        <location line="+7074"/>
+        <location line="+7090"/>
         <source>Room</source>
         <translation>房间</translation>
     </message>
@@ -38519,13 +38519,13 @@ Proposed audience
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-6172"/>
+        <location line="-6188"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>查看个人资料</translation>
     </message>
     <message>
-        <location line="+5392"/>
+        <location line="+5408"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>图片 (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -38602,7 +38602,7 @@ Proposed audience
         <translation>拖放文件以添加附件</translation>
     </message>
     <message>
-        <location line="-5550"/>
+        <location line="-5566"/>
         <source>Join space</source>
         <translation>加入空间</translation>
     </message>

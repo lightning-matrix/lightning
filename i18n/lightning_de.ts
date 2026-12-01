@@ -1130,21 +1130,21 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     <name>AppController</name>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="+6872"/>
+        <location filename="../src/app/AppController.cpp" line="+6892"/>
         <location line="+25"/>
-        <location line="+581"/>
+        <location line="+583"/>
         <location line="+454"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning kann die gespeicherten Anmeldungen dieses Geräts gerade nicht lesen – der System-Schlüsselbund ist gesperrt oder nicht verfügbar. Entsperre ihn und versuche es erneut.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-7282"/>
-        <location line="+2835"/>
+        <location filename="../src/app/AppController.cpp" line="-7293"/>
+        <location line="+2837"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-2834"/>
+        <location line="-2836"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>Dies ist eine Testbenachrichtigung. Wenn du sie lesen kannst, funktionieren Desktop-Benachrichtigungen.</translation>
     </message>
@@ -1154,7 +1154,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>Neue Erwähnungen</translation>
     </message>
     <message>
-        <location line="+563"/>
+        <location line="+565"/>
         <source>Call started</source>
         <translation>Anruf gestartet</translation>
     </message>
@@ -1211,13 +1211,13 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+4597"/>
+        <location line="+4606"/>
         <location line="+977"/>
         <source>Not connected</source>
         <translation>Nicht verbunden</translation>
     </message>
     <message>
-        <location line="-5615"/>
+        <location line="-5624"/>
         <source>Connecting…</source>
         <translation>Verbindet …</translation>
     </message>
@@ -1273,24 +1273,24 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3374"/>
+        <location line="+3381"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning konnte die ausgewählte Datei nicht lesen.</translation>
     </message>
     <message>
-        <location line="-3380"/>
+        <location line="-3387"/>
         <source>A room-key import is already in progress.</source>
         <translation>Ein Raumschlüssel-Import läuft bereits.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4392"/>
+        <location line="+4401"/>
         <source>Not signed in.</source>
         <translation>Nicht angemeldet.</translation>
     </message>
     <message>
-        <location line="-4390"/>
+        <location line="-4399"/>
         <source>Room-key import failed.</source>
         <translation>Der Raumschlüssel-Import ist fehlgeschlagen.</translation>
     </message>
@@ -1366,14 +1366,14 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     </message>
     <message>
         <location line="+8"/>
-        <location line="+1960"/>
+        <location line="+1967"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation>Diese Version enthält kein Rust-SDK-Backend.</translation>
     </message>
     <message>
-        <location line="-1829"/>
+        <location line="-1833"/>
         <source>Choose a local image file.</source>
         <translation>Wähle eine lokale Bilddatei aus.</translation>
     </message>
@@ -1422,7 +1422,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>Du bist nicht mehr in diesem Raum, daher kann er nicht geöffnet werden.</translation>
     </message>
     <message>
-        <location line="+225"/>
+        <location line="+229"/>
         <location line="+48"/>
         <source>No room is open.</source>
         <translation>Es ist kein Raum geöffnet.</translation>
@@ -1521,7 +1521,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>Das Löschen der lokalen Daten dieses Geräts würde das nicht beheben und Verschlüsselungsschlüssel zerstören, die du noch brauchst.</translation>
     </message>
     <message>
-        <location line="+550"/>
+        <location line="+552"/>
         <location line="+967"/>
         <location line="+755"/>
         <location line="+15"/>
@@ -17864,7 +17864,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>PaneManager</name>
     <message>
-        <location filename="../src/app/PaneManager.cpp" line="+714"/>
+        <location filename="../src/app/PaneManager.cpp" line="+739"/>
         <source>Side-by-side panes need the Matrix SDK backend.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17880,7 +17880,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>PaneUnavailable</name>
     <message>
-        <location filename="../qml/PaneUnavailable.qml" line="+25"/>
+        <location filename="../qml/PaneUnavailable.qml" line="+27"/>
         <source>You left this room.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18797,7 +18797,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>QuickSwitcher</name>
     <message>
-        <location filename="../qml/QuickSwitcher.qml" line="+116"/>
+        <location filename="../qml/QuickSwitcher.qml" line="+141"/>
         <source>Open Settings</source>
         <translation>Einstellungen öffnen</translation>
     </message>
@@ -37893,7 +37893,7 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7358"/>
+        <location filename="../qml/TimelinePane.qml" line="+7374"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
@@ -37937,8 +37937,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6065"/>
-        <location line="+5573"/>
+        <location filename="../qml/TimelinePane.qml" line="-6081"/>
+        <location line="+5589"/>
         <source>Space</source>
         <translation>Space</translation>
     </message>
@@ -37962,9 +37962,9 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6435"/>
+        <location filename="../qml/TimelinePane.qml" line="-6451"/>
         <location line="+5"/>
-        <location line="+7074"/>
+        <location line="+7090"/>
         <source>Room</source>
         <translation>Raum</translation>
     </message>
@@ -38018,7 +38018,7 @@ Vorgeschlagene Zielgruppe
         <translation>%1 auswählen</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6660"/>
+        <location filename="../qml/TimelinePane.qml" line="-6676"/>
         <source>Seen by 1 person</source>
         <translation>Von 1 Person gesehen</translation>
     </message>
@@ -38155,12 +38155,12 @@ Vorgeschlagene Zielgruppe
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+3974"/>
+        <location line="+3990"/>
         <source>Room information</source>
         <translation>Rauminformationen</translation>
     </message>
     <message>
-        <location line="-3963"/>
+        <location line="-3979"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Weitere Raumaktionen</translation>
@@ -38401,7 +38401,7 @@ Vorgeschlagene Zielgruppe
         <translation>Die Suche konnte nicht abgeschlossen werden.</translation>
     </message>
     <message>
-        <location line="+2812"/>
+        <location line="+2828"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
@@ -38805,7 +38805,7 @@ Vorgeschlagene Zielgruppe
         <translation>Dateien zum Anhängen hier ablegen</translation>
     </message>
     <message>
-        <location line="-5550"/>
+        <location line="-5566"/>
         <source>Join space</source>
         <translation>Space beitreten</translation>
     </message>

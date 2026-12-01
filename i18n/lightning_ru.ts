@@ -1139,7 +1139,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+7854"/>
+        <location filename="../src/app/AppController.cpp" line="+7876"/>
         <source>Room invitation</source>
         <translation>Приглашение в комнату</translation>
     </message>
@@ -1261,7 +1261,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Входящий вызов</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-6050"/>
+        <location filename="../src/app/AppController.cpp" line="-6059"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>Выход отменён, потому что учётная запись изменилась. Ничего не сброшено.</translation>
     </message>
@@ -1313,13 +1313,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+4597"/>
+        <location line="+4606"/>
         <location line="+977"/>
         <source>Not connected</source>
         <translation>Нет подключения</translation>
     </message>
     <message>
-        <location line="-5615"/>
+        <location line="-5624"/>
         <source>Connecting…</source>
         <translation>Подключение…</translation>
     </message>
@@ -1380,34 +1380,34 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3374"/>
+        <location line="+3381"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning не смог прочитать выбранный файл.</translation>
     </message>
     <message>
-        <location line="-3380"/>
+        <location line="-3387"/>
         <source>A room-key import is already in progress.</source>
         <translation>Импорт ключей комнат уже выполняется.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4392"/>
+        <location line="+4401"/>
         <source>Not signed in.</source>
         <translation>Вход не выполнен.</translation>
     </message>
     <message>
-        <location line="-4390"/>
+        <location line="-4399"/>
         <source>Room-key import failed.</source>
         <translation>Не удалось импортировать ключи комнат.</translation>
     </message>
     <message>
-        <location line="+1847"/>
+        <location line="+1850"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>Изображение слишком большое — не более %1×%1.</translation>
     </message>
     <message>
-        <location line="+683"/>
+        <location line="+687"/>
         <source>Enter a size limit from 1 to 2000 MB.</source>
         <translation>Введите ограничение размера от 1 до 2000 МБ.</translation>
     </message>
@@ -1422,13 +1422,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Используйте реальные даты в формате YYYY-MM-DD; дата «С» не должна быть позже даты «По».</translation>
     </message>
     <message>
-        <location line="-5174"/>
-        <location line="+2835"/>
+        <location line="-5183"/>
+        <location line="+2837"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-2834"/>
+        <location line="-2836"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>Это тестовое уведомление. Если вы его видите, уведомления на рабочем столе работают.</translation>
     </message>
@@ -1438,7 +1438,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Новые упоминания</translation>
     </message>
     <message>
-        <location line="+563"/>
+        <location line="+565"/>
         <source>Call started</source>
         <translation>Звонок начался</translation>
     </message>
@@ -1524,14 +1524,14 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+1960"/>
+        <location line="+1967"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation>В этой сборке нет бэкенда Rust SDK.</translation>
     </message>
     <message>
-        <location line="-1829"/>
+        <location line="-1833"/>
         <source>Choose a local image file.</source>
         <translation>Выберите локальный файл изображения.</translation>
     </message>
@@ -1575,7 +1575,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Вы больше не в этой комнате, поэтому её нельзя открыть.</translation>
     </message>
     <message>
-        <location line="+225"/>
+        <location line="+229"/>
         <location line="+48"/>
         <source>No room is open.</source>
         <translation>Комната не открыта.</translation>
@@ -1659,7 +1659,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Очистка локальных данных этого устройства не решит проблему и уничтожит ключи шифрования, которые вам ещё нужны.</translation>
     </message>
     <message>
-        <location line="+550"/>
+        <location line="+552"/>
         <location line="+967"/>
         <location line="+755"/>
         <location line="+15"/>
@@ -1752,9 +1752,9 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2366"/>
+        <location filename="../src/app/AppController.cpp" line="-2368"/>
         <location line="+25"/>
-        <location line="+581"/>
+        <location line="+583"/>
         <location line="+454"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning сейчас не может прочитать сохранённые входы этого устройства: системная связка ключей заблокирована или недоступна. Разблокируйте её и повторите попытку.</translation>
@@ -17942,7 +17942,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>PaneManager</name>
     <message>
-        <location filename="../src/app/PaneManager.cpp" line="+714"/>
+        <location filename="../src/app/PaneManager.cpp" line="+739"/>
         <source>Side-by-side panes need the Matrix SDK backend.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17959,7 +17959,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>PaneUnavailable</name>
     <message>
-        <location filename="../qml/PaneUnavailable.qml" line="+25"/>
+        <location filename="../qml/PaneUnavailable.qml" line="+27"/>
         <source>You left this room.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18878,7 +18878,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>QuickSwitcher</name>
     <message>
-        <location filename="../qml/QuickSwitcher.qml" line="+116"/>
+        <location filename="../qml/QuickSwitcher.qml" line="+141"/>
         <source>Open Settings</source>
         <translation>Открыть настройки</translation>
     </message>
@@ -38094,12 +38094,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+304"/>
-        <location line="+5573"/>
+        <location line="+5589"/>
         <source>Space</source>
         <translation>Пространство</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6407"/>
+        <location filename="../qml/TimelinePane.qml" line="-6423"/>
         <location line="+835"/>
         <source>Home</source>
         <translation>Главная</translation>
@@ -38212,12 +38212,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+3974"/>
+        <location line="+3990"/>
         <source>Room information</source>
         <translation>Сведения о комнате</translation>
     </message>
     <message>
-        <location line="-3963"/>
+        <location line="-3979"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Другие действия с комнатой</translation>
@@ -38458,7 +38458,7 @@ Proposed audience
         <translation>Не удалось выполнить поиск.</translation>
     </message>
     <message>
-        <location line="+2812"/>
+        <location line="+2828"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
@@ -38853,9 +38853,9 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-6902"/>
+        <location filename="../qml/TimelinePane.qml" line="-6918"/>
         <location line="+5"/>
-        <location line="+7074"/>
+        <location line="+7090"/>
         <source>Room</source>
         <translation>Комната</translation>
     </message>
@@ -38925,13 +38925,13 @@ Proposed audience
         <translation>Отмена</translation>
     </message>
     <message>
-        <location line="-6172"/>
+        <location line="-6188"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Посмотреть профиль</translation>
     </message>
     <message>
-        <location line="+5392"/>
+        <location line="+5408"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Изображения (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -39008,7 +39008,7 @@ Proposed audience
         <translation>Перетащите файлы, чтобы прикрепить</translation>
     </message>
     <message>
-        <location line="-5550"/>
+        <location line="-5566"/>
         <source>Join space</source>
         <translation>Присоединиться к пространству</translation>
     </message>
