@@ -530,9 +530,15 @@ private Q_SLOTS:
                      && hydr.lastIndexOf(
                             QStringLiteral("m_currentScreen == MainScreen"), mark) >= 0,
                  "target 2 takes a focus loss or a hidden shell for a fill");
-        const QString room = body("void AppController::setCurrentRoomId(");
-        const int abandon = room.indexOf(QStringLiteral("abandonRoomInteractive()"));
-        const int s11 = room.indexOf(QStringLiteral("Step::S11"));
+        // ws-6 moved the room-change stamps into applyFocusedPaneGlobals.
+        QString room = body("void AppController::setCurrentRoomId(");
+        int abandon = room.indexOf(QStringLiteral("abandonRoomInteractive()"));
+        int s11 = room.indexOf(QStringLiteral("Step::S11"));
+        if (s11 < 0) {
+            room = body("void AppController::applyFocusedPaneGlobals(");
+            abandon = room.indexOf(QStringLiteral("abandonRoomInteractive()"));
+            s11 = room.indexOf(QStringLiteral("Step::S11"));
+        }
         QVERIFY2(s11 >= 0, "S11 is no longer begun");
         QVERIFY2(abandon >= 0 && abandon < s11,
                  "a room change does not give target 2 up first");

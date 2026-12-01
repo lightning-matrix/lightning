@@ -1838,7 +1838,7 @@ Item {
                             ToolTip.visible: hovered
                             ToolTip.delay: 500
                             onClicked: attachmentRenameDialog.openFor(
-                                           app.composer.attachments, index,
+                                           pane.composer.attachments, index,
                                            model.fileName)
                         }
                         IconButton {

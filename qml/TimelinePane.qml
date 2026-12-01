@@ -78,9 +78,9 @@ Rectangle {
     property string readerRoomId: ""
 
     function openReaderMode() {
-        if (!app.timeline || app.timeline.count === 0 || root.readerOpen)
+        if (!pane.timeline || pane.timeline.count === 0 || root.readerOpen)
             return
-        root.readerRoomId = app.currentRoomId
+        root.readerRoomId = pane.roomId
         timeline.saveRoomPosition()
         root.readerOpen = true
     }
@@ -162,7 +162,7 @@ Rectangle {
             var seq = app.shortcuts.sequenceFor("timeline.readerMode")
             return seq === "" ? [] : [seq]
         }
-        enabled: app.currentScreen === 1 && app.currentRoomId !== ""
+        enabled: app.currentScreen === 1 && pane.roomId !== ""
                  && !root.focusInOverlay
         onActivated: root.openReaderMode()
     }
@@ -196,7 +196,7 @@ Rectangle {
                  ? root.keyboardSelectedEventId : root.resumeSelectedEventId
         if (id === "" || root.selectionRoomId === "")
             return
-        app.pagination.setSelectionOnScreen(root.selectionRoomId,
+        pane.pagination.setSelectionOnScreen(root.selectionRoomId,
             timeline.messageIntersectsViewport(
                 timeline.viewRowForStableId(id)))
     }
@@ -1036,7 +1036,7 @@ Rectangle {
     CallPreflightPanel {
         id: callPreflightPanel
         objectName: "callPreflightPanelHost"
-        roomId: app.currentRoomId
+        roomId: pane.roomId
     }
 
     JumpToDateDialog {
@@ -1742,7 +1742,7 @@ Rectangle {
                             iconName: "bookmark"
                             text: qsTr("Room knowledge…")
                             onTriggered: roomKnowledgeDialog.openForRoom(
-                                             app.currentRoomId)
+                                             pane.roomId)
                         }
                         AppMenuItem {
                             objectName: "overflowReaderMode"
@@ -7709,17 +7709,17 @@ Rectangle {
         anchors.fill: parent
         visible: root.readerOpen
         z: 500
-        timeline: app.timeline
-        roomId: app.currentRoomId
+        timeline: pane.timeline
+        roomId: pane.roomId
         roomName: root.currentRoom.name || ""
         onClosed: {
             const restoreRoom = root.readerRoomId
             root.readerOpen = false
-            if (restoreRoom !== "" && restoreRoom === app.currentRoomId)
-                app.pagination.restoreScrollAnchor(restoreRoom)
+            if (restoreRoom !== "" && restoreRoom === pane.roomId)
+                pane.pagination.restoreScrollAnchor(restoreRoom)
         }
         onSpoilerToggleRequested: (eventId) => {
-            app.timeline.toggleSpoilers(eventId)
+            pane.timeline.toggleSpoilers(eventId)
             readerPane.reload()
         }
         onLinkActivated: (url) => {

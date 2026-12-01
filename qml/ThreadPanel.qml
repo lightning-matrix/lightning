@@ -2324,7 +2324,7 @@ Rectangle {
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 500
                                     onClicked: threadRenameDialog.openFor(
-                                                   app.thread.attachments, index,
+                                                   pane.thread.attachments, index,
                                                    model.fileName)
                                 }
                                 IconButton {
