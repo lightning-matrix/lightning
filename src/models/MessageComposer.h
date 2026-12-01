@@ -41,11 +41,8 @@ class MessageComposer : public QObject
     Q_PROPERTY(QString threadRootId READ threadRootId NOTIFY threadStateChanged)
     Q_PROPERTY(QString threadPreview READ threadPreview NOTIFY threadStateChanged)
     Q_PROPERTY(bool inThread READ inThread NOTIFY threadStateChanged)
-    // Inline thread style: while the room timeline is filtered to one thread,
-    // everything this composer sends goes into that thread through the SDK
-    // thread path (CLAUDE.md §8), never as an ordinary room send. Persistent
-    // until cleared (unlike the one-shot beginThreadReply), so it survives
-    // every send and reply. Set by AppController from the timeline filter.
+    // Inline style: persistent send destination, independent of the timeline
+    // filter unless narrowed. Replies to inline replies retain their own root.
     Q_PROPERTY(QString threadTargetRootId READ threadTargetRootId
                    WRITE setThreadTargetRootId NOTIFY threadStateChanged)
     Q_PROPERTY(QString sendThreadRootId READ sendThreadRootId
@@ -235,8 +232,6 @@ public:
                                 const QStringList &answers,
                                 bool undisclosed,
                                 int maxSelections);
-    Q_INVOKABLE void sendImageFromPath(const QString &localPath);
-    Q_INVOKABLE void sendFileFromPath(const QString &localPath);
     Q_INVOKABLE void sendVoiceMessage(const QString &localPath,
                                       const QString &mime,
                                       qreal durationMs,

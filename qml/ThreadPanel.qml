@@ -1639,8 +1639,8 @@ Rectangle {
                     return true
                 }
                 Keys.onShortcutOverride: (event) => {
-                    if ((activeFocus && app.shortcuts.messageSelectionActionForKey(
-                            event.key, event.modifiers) !== "")
+                    var action = app.shortcuts.messageSelectionActionForKey(event.key, event.modifiers)
+                    if ((activeFocus && action !== "" && action !== "thread.targetSelectedMessage")
                             || (threadDragSelection.active
                                 && (event.matches(StandardKey.Copy)
                                     || event.key === Qt.Key_Escape)))

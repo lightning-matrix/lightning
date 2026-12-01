@@ -1130,6 +1130,48 @@ private Q_SLOTS:
         QVERIFY(controller.threadList().isEmpty());
     }
 
+    void composerThreadListSharesSubscriptionWithoutOpeningPanel()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.handleCurrentRoomChanged(kGeneral);
+        controller.requestComposerList(kGeneral);
+        QTRY_VERIFY(!controller.listLoading());
+        QVERIFY(!controller.listOpen());
+        QCOMPARE(controller.threadList().size(), 1);
+        QVERIFY(!controller.active());
+
+        controller.openList(kGeneral);
+        QVERIFY(controller.listOpen());
+        controller.closeList();
+        QVERIFY(!controller.listOpen());
+        QCOMPARE(controller.threadList().size(), 1);
+        const QString secondRoot = client.timeline(kGeneral).first().eventId;
+        client.sendThreadReply(kGeneral, secondRoot, QStringLiteral("fresh thread"));
+        QTRY_COMPARE(controller.threadList().size(), 2);
+        QCOMPARE(controller.threadList().first().toMap()
+                     .value(QStringLiteral("rootEventId")).toString(), secondRoot);
+
+        const QVariantList stale = controller.threadList();
+        controller.handleCurrentRoomChanged(kDm);
+        QVERIFY(!controller.listOpen());
+        QVERIFY(controller.threadList().isEmpty());
+        Q_EMIT client.threadListUpdated(kGeneral, stale, true, false);
+        QVERIFY(controller.threadList().isEmpty());
+
+        controller.handleCurrentRoomChanged(kGeneral);
+        controller.requestComposerList(kGeneral);
+        QTRY_COMPARE(controller.threadList().size(), 2);
+        controller.openList(kGeneral);
+        controller.closeComposerList();
+        QVERIFY(controller.listOpen());
+        QCOMPARE(controller.threadList().size(), 2);
+        controller.closeList();
+        QVERIFY(controller.threadList().isEmpty());
+    }
+
     void markReadDeduplicatesPerLatestReply()
     {
         MockMatrixClient client;

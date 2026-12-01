@@ -480,6 +480,7 @@ void ShortcutRegistry::buildTables()
     const QString dialogCat = tr("Dialogs");
     const QString settingsCat = tr("Settings navigation");
     const QString menuCat = tr("Message menu");
+    const QString threadCat = tr("Threads");
 
 #if defined(Q_OS_MACOS)
     // Qt's Ctrl is Cmd here: Cmd+Tab belongs to the system and Option+arrows
@@ -673,6 +674,12 @@ void ShortcutRegistry::buildTables()
         { QStringLiteral("timeline.viewMessageSource"), roomCat,
           tr("View the selected message's source"), QStringLiteral("V"),
           MessageSelectionContext },
+        { QStringLiteral("thread.targetSelectedMessage"), threadCat,
+          tr("Send to the selected message's thread"), QStringLiteral("Ctrl+Shift+T"),
+          MessageSelectionContext },
+        { QStringLiteral("thread.resetComposerTarget"), threadCat,
+          tr("Send to the room instead of a thread"),
+          QStringLiteral("Ctrl+Alt+Shift+T"), GlobalContext },
         { QStringLiteral("timeline.pageUp"), roomCat,
           tr("Scroll the conversation up by a page"), QStringLiteral("PgUp"),
           TimelineContext },

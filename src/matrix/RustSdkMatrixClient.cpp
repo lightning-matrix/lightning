@@ -4855,11 +4855,19 @@ void RustSdkMatrixClient::openRoomTimeline(const QString &roomId)
         mx_rust_timeline_open(m_rustHandle, roomBytes.constData()));
     if (!result.isEmpty()) {
         m_timelineTracker.reset();
+        if (m_threadListRoom == roomId) {
+            m_threadListRoom.clear();
+            m_threadListGeneration = 0;
+            Q_EMIT threadListUpdated(roomId, {}, true, true);
+        }
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
         return;
     }
+    // Opening the live timeline retires the SDK's thread-list subscription.
+    if (m_threadListRoom == roomId)
+        openThreadList(roomId);
     Q_EMIT paginationStateChanged(roomId);
 }
 

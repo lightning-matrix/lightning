@@ -5343,6 +5343,24 @@ private slots:
         QCOMPARE(anchors, QStringList{QStringLiteral("showRoomActivityCheck")});
     }
 
+    void inlineThreadTargetShortcutsAreFindable()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *screen = item("settingsScreenRoot");
+        auto *search = item("settingsSearchField");
+        QVERIFY(screen && search);
+        search->setProperty("text", QStringLiteral("composer target"));
+        QCoreApplication::processEvents();
+        QStringList anchors;
+        for (const QVariant &hit : screen->property("matchedSearchResults").toList())
+            anchors.append(hit.toMap().value(QStringLiteral("anchor")).toString());
+        QVERIFY(anchors.contains(QStringLiteral("shortcutRow_thread.targetSelectedMessage")));
+        QVERIFY(anchors.contains(QStringLiteral("shortcutRow_thread.resetComposerTarget")));
+        search->setProperty("text", QString());
+        QTRY_VERIFY(item("shortcutRow_thread.targetSelectedMessage"));
+        QTRY_VERIFY(item("shortcutRow_thread.resetComposerTarget"));
+    }
+
     void callKeysIsFindableInSettingsSearch()
     {
         openSection(QStringLiteral("shortcuts"));

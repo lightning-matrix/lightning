@@ -1,5 +1,7 @@
 #include "app/ConversationPane.h"
 
+#include "matrix/MediaHelpers.h"
+
 ConversationPane::ConversationPane(QObject *parent)
     : QObject(parent)
     , m_timeline(std::make_unique<TimelineModel>(this))
@@ -17,6 +19,49 @@ ConversationPane::ConversationPane(QObject *parent)
 {
     m_timelineView->setSourceModel(m_timeline.get());
     m_richComposer->setComposer(m_composer.get());
+    connect(m_timeline.get(), &TimelineModel::threadFilterRootIdChanged, this,
+            [this] {
+                m_composer->setThreadTargetRootId(m_timeline->threadFilterRootId());
+            });
+    connect(m_timeline.get(), &TimelineModel::threadPresentationChanged, this,
+            [this] {
+                if (!m_timeline->threadRepliesInline()) {
+                    m_composer->setThreadTargetRootId({});
+                    m_thread->closeComposerList();
+                }
+            });
+    connect(m_composer.get(), &MessageComposer::roomIdChanged, this, [this] {
+        if (m_composer->roomId().isEmpty())
+            m_thread->closeComposerList();
+    });
+    connect(m_thread.get(), &ThreadController::aboutToOpenThread, this,
+            [this](const QString &roomId, const QString &rootId) {
+                // Save the shared thread draft before the focused composer loads it.
+                if (roomId == m_composer->roomId()
+                    && rootId == m_composer->threadTargetRootId()
+                    && m_timeline->threadFilterRootId().isEmpty())
+                    m_composer->setThreadTargetRootId({});
+            });
+    connect(m_composer.get(), &MessageComposer::threadStateChanged,
+            this, &ConversationPane::composerThreadPreviewChanged);
+    connect(m_thread.get(), &ThreadController::listStateChanged,
+            this, &ConversationPane::composerThreadPreviewChanged);
+    connect(m_timeline.get(), &TimelineModel::countChanged,
+            this, &ConversationPane::composerThreadPreviewChanged);
+    connect(m_timeline.get(), &TimelineModel::modelReset,
+            this, &ConversationPane::composerThreadPreviewChanged);
+    connect(m_timeline.get(), &TimelineModel::dataChanged, this,
+            [this](const QModelIndex &first, const QModelIndex &last) {
+                const QString rootId = m_composer->sendThreadRootId();
+                if (rootId.isEmpty())
+                    return;
+                for (int row = first.row(); row <= last.row(); ++row) {
+                    if (m_timeline->eventIdAt(row) == rootId) {
+                        Q_EMIT composerThreadPreviewChanged();
+                        break;
+                    }
+                }
+            });
 }
 
 void ConversationPane::setTarget(const QString &roomId,
@@ -37,4 +82,82 @@ void ConversationPane::setTarget(const QString &roomId,
     m_pinned->setRoomId(roomId);
     m_openRoomPermissions->setRoomId(roomId);
     m_mentionSuggestions->setRoomId(QString());
+}
+
+bool ConversationPane::canChooseComposerThread() const
+{
+    return !m_roomId.isEmpty() && m_roomId == m_composer->roomId()
+        && m_roomId == m_timeline->roomId() && m_thread->supported()
+        && !m_thread->active() && m_timeline->threadRepliesInline()
+        && m_timeline->threadFilterRootId().isEmpty();
+}
+
+void ConversationPane::requestComposerThreadList()
+{
+    if (canChooseComposerThread())
+        m_thread->requestComposerList(m_roomId);
+}
+
+bool ConversationPane::chooseComposerThread(const QString &rootEventId)
+{
+    if (!canChooseComposerThread())
+        return false;
+    m_composer->setThreadTargetRootId(rootEventId);
+    // A reply restored with a draft must not override an explicit destination choice.
+    if (m_composer->sendThreadRootId() != rootEventId)
+        m_composer->cancelReplyOrEdit();
+    if (!rootEventId.isEmpty())
+        requestComposerThreadList();
+    return true;
+}
+
+bool ConversationPane::selectComposerThread(const QString &rootEventId)
+{
+    if (!canChooseComposerThread())
+        return false;
+    if (rootEventId.isEmpty())
+        return chooseComposerThread({});
+    if (!rootEventId.startsWith(QLatin1Char('$')))
+        return false;
+    for (const QVariant &entry : m_thread->threadList()) {
+        if (entry.toMap().value(QStringLiteral("rootEventId")).toString() == rootEventId)
+            return chooseComposerThread(rootEventId);
+    }
+    return false;
+}
+
+bool ConversationPane::selectComposerThreadForMessage(const QString &stableId)
+{
+    if (!canChooseComposerThread())
+        return false;
+    const int row = m_timeline->rowForStableId(stableId);
+    if (row < 0)
+        return false;
+    const TimelineEvent &event = m_timeline->events().at(row);
+    if (event.isVirtual() || event.redacted || event.isLocalEcho
+        || event.type == TimelineEvent::StateChange || event.type == TimelineEvent::CallEvent)
+        return false;
+    const QString rootId = event.threadRootId.isEmpty() ? event.eventId : event.threadRootId;
+    return rootId.startsWith(QLatin1Char('$')) && chooseComposerThread(rootId);
+}
+
+QString ConversationPane::composerThreadPreview() const
+{
+    const QString rootId = m_composer->sendThreadRootId();
+    if (rootId.isEmpty() || m_composer->roomId() != m_roomId
+        || m_timeline->roomId() != m_roomId)
+        return {};
+    const int row = m_timeline->rowForStableId(rootId);
+    if (row >= 0) {
+        const TimelineEvent &event = m_timeline->events().at(row);
+        if (event.redacted || event.mediaSpoiler || event.undecryptable)
+            return {};
+        return matrix::media::previewSnippet(m_timeline->replyPreviewForEvent(rootId));
+    }
+    for (const QVariant &entry : m_thread->threadList()) {
+        const QVariantMap thread = entry.toMap();
+        if (thread.value(QStringLiteral("rootEventId")).toString() == rootId)
+            return matrix::media::previewSnippet(thread.value(QStringLiteral("rootPreview")).toString());
+    }
+    return {};
 }

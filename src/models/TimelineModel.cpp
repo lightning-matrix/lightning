@@ -767,6 +767,7 @@ void TimelineModel::setRoomId(const QString &roomId)
     m_tooLateToCancel.clear();
     if (!m_threadFilterRootId.isEmpty()) {
         m_threadFilterRootId.clear();
+        Q_EMIT threadFilterRootIdChanged();
         Q_EMIT threadPresentationChanged();
     }
     reload();
@@ -779,8 +780,10 @@ void TimelineModel::setThreadRepliesInline(bool on)
     if (m_threadRepliesInline == on)
         return;
     m_threadRepliesInline = on;
-    if (!on)
+    if (!on && !m_threadFilterRootId.isEmpty()) {
         m_threadFilterRootId.clear();
+        Q_EMIT threadFilterRootIdChanged();
+    }
     Q_EMIT threadPresentationChanged();
     refreshImageGrid();
     if (!m_events.isEmpty())
@@ -793,6 +796,7 @@ void TimelineModel::setThreadFilterRootId(const QString &rootEventId)
     if (m_threadFilterRootId == next)
         return;
     m_threadFilterRootId = next;
+    Q_EMIT threadFilterRootIdChanged();
     Q_EMIT threadPresentationChanged();
 }
 

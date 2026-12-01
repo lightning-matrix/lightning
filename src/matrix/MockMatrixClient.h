@@ -20,6 +20,7 @@ class MockMatrixClient : public MatrixClient
     Q_PROPERTY(int roomTextSends MEMBER m_roomTextSends)
     Q_PROPERTY(int roomAttachmentCalls MEMBER m_roomAttachmentCalls)
     Q_PROPERTY(int threadVoiceCalls MEMBER m_threadVoiceCalls)
+    Q_PROPERTY(int roomVoiceCalls MEMBER m_roomVoiceCalls)
 public:
     explicit MockMatrixClient(QObject *parent = nullptr);
 
@@ -127,6 +128,14 @@ public:
     { m_threadRepliesInLive = inLive; }
     void setUnthreadedReadReceipts(bool on) override
     { m_unthreadedReadReceipts = on; }
+    quint64 sendVoiceMessage(const QString &roomId, const QString &localPath,
+                             const QString &mime, qint64 durationMs,
+                             const QList<int> &waveform,
+                             const QString &replyToEventId) override;
+    void sendSticker(const QString &roomId, const QString &rootId,
+                     const QString &url, const QString &body,
+                     const QString &mimetype, quint64 width,
+                     quint64 height, quint64 size) override;
     quint64 sendThreadVoiceMessage(const QString &roomId,
                                    const QString &rootEventId,
                                    const QString &localPath,
@@ -400,6 +409,7 @@ private:
     int m_roomTextSends = 0;
     int m_roomAttachmentCalls = 0;
     int m_threadVoiceCalls = 0;
+    int m_roomVoiceCalls = 0;
     int m_threadTextSends = 0;
     QString m_lastThreadSendRoot;
     int m_pollCreates = 0;

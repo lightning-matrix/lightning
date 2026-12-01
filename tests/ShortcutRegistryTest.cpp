@@ -269,12 +269,14 @@ private Q_SLOTS:
                 == ShortcutRegistry::MessageSelectionContext)
                 selection.append(id);
         }
-        QCOMPARE(selection.size(), 18);
+        QCOMPARE(selection.size(), 19);
         for (const QString &id : selection) {
             const QString seq = registry.sequenceFor(id);
             QCOMPARE(bySequence.value(seq).size(), 1);
-            if (id != QStringLiteral("timeline.copyMessageText")
-                && !seq.startsWith(QStringLiteral("Shift+")))
+            if (id == QStringLiteral("thread.targetSelectedMessage"))
+                QCOMPARE(seq, QStringLiteral("Ctrl+Shift+T"));
+            else if (id != QStringLiteral("timeline.copyMessageText")
+                     && !seq.startsWith(QStringLiteral("Shift+")))
                 QVERIFY2(!seq.contains(QLatin1Char('+')), qPrintable(id + QStringLiteral(" ") + seq));
             const QString shadow = roleFor(registry, id, ShortcutRegistry::ShadowNoteRole);
             if (id == QStringLiteral("timeline.copyMessageText"))
@@ -674,7 +676,7 @@ private Q_SLOTS:
                                     .arg(id, seq)));
         }
         QVERIFY2(checkedRows > 0, "no rows at all — the sweep is inert");
-        QCOMPARE(selectionRows, 18);
+        QCOMPARE(selectionRows, 19);
     }
 
     void theDiscordStyleAdditionsShipOnExactlyTheseKeys()
@@ -1183,13 +1185,15 @@ private Q_SLOTS:
             { QStringLiteral("nav.newConversation"), QStringLiteral("Ctrl+Shift+N") },
             { QStringLiteral("nav.nextUnreadRoom"), QStringLiteral("Alt+Shift+Down") },
             { QStringLiteral("nav.previousUnreadRoom"), QStringLiteral("Alt+Shift+Up") },
+            { QStringLiteral("thread.targetSelectedMessage"), QStringLiteral("Ctrl+Shift+T") },
+            { QStringLiteral("thread.resetComposerTarget"), QStringLiteral("Ctrl+Alt+Shift+T") },
         };
         for (const auto &row : expected) {
             QVERIFY2(resolved.contains(row.first), qPrintable(row.first));
             QCOMPARE(resolved.value(row.first), row.second);
         }
         for (const char *gone : { "Ctrl+Shift+U", "Ctrl+Shift+V", "Ctrl+Shift+H",
-                                  "Ctrl+Shift+T", "Ctrl+F9" }) {
+                                  "Ctrl+F9" }) {
             for (auto it = resolved.cbegin(); it != resolved.cend(); ++it)
                 QVERIFY2(it.value() != QLatin1String(gone), qPrintable(it.key()));
         }

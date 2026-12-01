@@ -164,6 +164,22 @@ Rectangle {
         onActivated: root.openReaderMode()
     }
 
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            var seq = app.shortcuts.sequenceFor("thread.resetComposerTarget")
+            return seq === "" ? [] : [seq]
+        }
+        enabled: root.isFocusedPane && app.currentScreen === 1 && app.loggedIn
+                 && !app.accountSwitching && !root.focusInOverlay
+                 && messageComposer.visible && messageComposer.threadTargetAvailable
+                 && pane.composer.sendThreadRootId !== ""
+        onActivated: {
+            if (messageComposer.chooseThreadTarget("", false))
+                root.focusComposerForTyping()
+        }
+    }
+
     function focusComposerForTyping() {
         if (!root.composerFocusable)
             return false
@@ -3246,9 +3262,14 @@ Rectangle {
                             && (modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier)) === 0
                             && key > 0 && key < Qt.Key_Escape && key !== Qt.Key_Space)
                         return ""
-                    return activeFocus && root.timelineFocusable
-                        ? app.shortcuts.messageSelectionActionForKey(key, modifiers)
-                        : ""
+                    if (!activeFocus || !root.timelineFocusable)
+                        return ""
+                    var action = app.shortcuts.messageSelectionActionForKey(key, modifiers)
+                    if (action === "thread.targetSelectedMessage"
+                            && (!messageComposer.threadTargetAvailable
+                                || root.keyboardSelectedEventId === ""))
+                        return ""
+                    return action
                 }
 
                 function pageTimeline(direction) {
@@ -3292,6 +3313,17 @@ Rectangle {
                             root.focusComposerForTyping()
                         }
                         break
+                    case "thread.targetSelectedMessage": {
+                        stopEntrySelection()
+                        var selectedRow = viewRowForStableId(root.keyboardSelectedEventId)
+                        if (selectedRow < 0 || navigableEventAt(selectedRow) === ""
+                                || !root.composerFocusable
+                                || !messageComposer.threadTargetAvailable
+                                || !messageComposer.chooseThreadTarget(root.keyboardSelectedEventId, true))
+                            return false
+                        root.focusComposerForTyping()
+                        break
+                    }
                     case "timeline.forwardMessage":
                     case "timeline.replyInThread":
                     case "timeline.editMessage":

@@ -34,6 +34,8 @@ class ConversationPane : public QObject
     Q_PROPERTY(TimelineModel* timeline READ timeline CONSTANT)
     Q_PROPERTY(QAbstractItemModel* timelineView READ timelineView CONSTANT)
     Q_PROPERTY(MessageComposer* composer READ composer CONSTANT)
+    Q_PROPERTY(QString composerThreadPreview READ composerThreadPreview
+                   NOTIFY composerThreadPreviewChanged)
     Q_PROPERTY(QObject* richComposer READ richComposer CONSTANT)
     Q_PROPERTY(MentionSuggestionModel* mentionSuggestions
                    READ mentionSuggestions CONSTANT)
@@ -79,11 +81,19 @@ public:
     OpenRoomPermissions *openRoomPermissions() const
     { return m_openRoomPermissions.get(); }
 
+    QString composerThreadPreview() const;
+    Q_INVOKABLE void requestComposerThreadList();
+    Q_INVOKABLE bool selectComposerThread(const QString &rootEventId);
+    Q_INVOKABLE bool selectComposerThreadForMessage(const QString &stableId);
+
 Q_SIGNALS:
+    void composerThreadPreviewChanged();
     void targetChanged();
     void visibleChanged();
 
 private:
+    bool canChooseComposerThread() const;
+    bool chooseComposerThread(const QString &rootEventId);
     QString m_roomId;
     QString m_threadRootId;
     // Destruction runs newest first: the scroll controllers and thread close
