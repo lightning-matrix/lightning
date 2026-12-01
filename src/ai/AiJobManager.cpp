@@ -234,13 +234,13 @@ void AiJobManager::startJob(quint64 jobId)
 
     LoadState load;
     load.jobId = jobId;
-    load.generation = m_processGeneration.value(runtime);
+    load.generation = m_processGeneration.value(job.runtime);
     load.capability = job.request.capability;
     load.paths = paths;
-    m_loads.insert(runtime, load);
+    m_loads.insert(job.runtime, load);
     const quint64 requestId =
         job.runtime->load(paths.first(), job.request.capability, 0);
-    auto pending = m_loads.find(runtime);
+    auto pending = m_loads.find(job.runtime);
     if (pending != m_loads.end() && pending->jobId == jobId
         && pending->requestId == 0) {
         pending->requestId = requestId;

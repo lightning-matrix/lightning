@@ -452,7 +452,12 @@ void AiController::shutdownUnusedEngines()
     }
     for (const DirectJob &job : std::as_const(m_directJobs))
         used.insert(job.engineId);
-    for (const EngineInfo &engine : m_registry->allEngines()) {
+    QHash<QString, EngineInfo> engines;
+    for (Capability capability : kAllCapabilities) {
+        for (const EngineInfo &engine : m_registry->engines(capability))
+            engines.insert(engine.id, engine);
+    }
+    for (const EngineInfo &engine : std::as_const(engines)) {
         if (!used.contains(engine.id))
             m_runtimes->shutdownEngine(engine.id);
     }
