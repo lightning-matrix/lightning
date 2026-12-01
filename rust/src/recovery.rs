@@ -1174,6 +1174,9 @@ pub(crate) fn record_key_acknowledgement(
     if current != expected {
         return AckOutcome::KeyChanged;
     }
+    let Ok(_guard) = MARKER_LOCK.lock() else {
+        return AckOutcome::Storage;
+    };
     let marker = read_marker(store);
     let own = match &marker {
         MarkerState::Recorded(record) => {
@@ -1196,9 +1199,10 @@ pub(crate) fn record_key_acknowledgement(
     if write_json_atomic(&path, &record).is_err() {
         return AckOutcome::Storage;
     }
+    // A saved key does not prove an unfinished mutation reached a known
+    // postcondition, so only a matching recorded key may clear the marker.
     if let Some(marker) = own {
-        let same_key = marker.post_key_id.as_ref().is_none_or(|id| id == expected);
-        if same_key {
+        if marker.post_key_id.as_ref() == Some(expected) {
             if let Some(path) = marker_path(store) {
                 let _ = fs::remove_file(path);
             }
@@ -1214,6 +1218,242 @@ pub(crate) fn record_key_acknowledgement(
 mod tests {
     use super::*;
     use matrix_sdk_base::crypto::secret_storage::SecretStorageKey;
+
+    #[test]
+    fn the_interruption_matrix_maps_each_fault_to_a_documented_outcome() {
+        use RecoveryReconciliation::*;
+        let identity = FactsIdentity { lifecycle: 4, attempt: 7 };
+        let key_a = key_id("key-a");
+        let healthy = facts(Some("key-a"), true, true, true);
+        let unbacked = facts(Some("key-a"), true, false, true);
+
+        struct Case {
+            action: SetupAction,
+            phase: SetupPhase,
+            ack: Option<&'static str>,
+            healthy: bool,
+            expected: RecoveryReconciliation,
+        }
+        let cases = [
+            Case {
+                action: SetupAction::Enable,
+                phase: SetupPhase::Prepared,
+                ack: None,
+                healthy: true,
+                expected: NoChange,
+            },
+            Case {
+                action: SetupAction::ResetKey,
+                phase: SetupPhase::Prepared,
+                ack: None,
+                healthy: false,
+                expected: NoChange,
+            },
+            Case {
+                action: SetupAction::Enable,
+                phase: SetupPhase::MutationStarted,
+                ack: Some("key-a"),
+                healthy: true,
+                expected: ReconcileRequired,
+            },
+            Case {
+                action: SetupAction::ResetKey,
+                phase: SetupPhase::MutationStarted,
+                ack: Some("key-a"),
+                healthy: true,
+                expected: ReconcileRequired,
+            },
+            Case {
+                action: SetupAction::Enable,
+                phase: SetupPhase::MutationStarted,
+                ack: Some("key-b"),
+                healthy: true,
+                expected: KeyNotAcknowledged,
+            },
+            Case {
+                action: SetupAction::Enable,
+                phase: SetupPhase::ResultKnown,
+                ack: None,
+                healthy: true,
+                expected: KeyNotAcknowledged,
+            },
+            Case {
+                action: SetupAction::ResetKey,
+                phase: SetupPhase::ResultKnown,
+                ack: Some("key-a"),
+                healthy: false,
+                expected: RecoveryPartlyApplied,
+            },
+            Case {
+                action: SetupAction::Enable,
+                phase: SetupPhase::ResultKnown,
+                ack: Some("key-a"),
+                healthy: true,
+                expected: Reconciled,
+            },
+            Case {
+                action: SetupAction::Recover,
+                phase: SetupPhase::MutationStarted,
+                ack: Some("key-a"),
+                healthy: true,
+                expected: Reconciled,
+            },
+            Case {
+                action: SetupAction::Recover,
+                phase: SetupPhase::MutationStarted,
+                ack: Some("key-a"),
+                healthy: false,
+                expected: RecoveryPartlyApplied,
+            },
+        ];
+        for case in cases {
+            let pre = if case.phase == SetupPhase::Prepared {
+                RecoveryFacts::unknown()
+            } else {
+                healthy.clone()
+            };
+            let marker = MarkerState::Recorded(setup_record(
+                case.action,
+                case.phase,
+                pre,
+                Some("key-a"),
+            ));
+            let found = snapshot(
+                identity,
+                if case.healthy { healthy.clone() } else { unbacked.clone() },
+            );
+            let ack = case.ack.map(key_id);
+            let state = verdict(&marker, &found, ack.as_ref(), identity, false);
+            assert_eq!(
+                state,
+                case.expected,
+                "{:?} {:?} ack={:?} healthy={}",
+                case.action,
+                case.phase,
+                case.ack,
+                case.healthy
+            );
+            assert_eq!(
+                state.clears_marker(),
+                matches!(state, NoChange | Reconciled),
+                "only a proven outcome may clear the marker"
+            );
+        }
+
+        let good = snapshot(identity, healthy.clone());
+        let prepared = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::Prepared,
+            RecoveryFacts::unknown(),
+            None,
+        ));
+        let unread = FreshFacts {
+            identity,
+            facts: RecoveryFacts::unknown(),
+            failure: Some(FactsFailure::Read),
+        };
+        assert_eq!(
+            verdict(&prepared, &unread, None, identity, false),
+            Unknown,
+            "a failed baseline read is never no-change"
+        );
+        assert_eq!(
+            verdict(
+                &prepared,
+                &good,
+                None,
+                FactsIdentity { lifecycle: 5, attempt: 7 },
+                false,
+            ),
+            Unknown,
+            "a stale account lifecycle is unknown"
+        );
+        assert_eq!(
+            verdict(
+                &prepared,
+                &good,
+                None,
+                FactsIdentity { lifecycle: 4, attempt: 8 },
+                false,
+            ),
+            Unknown,
+            "a conflicting attempt is unknown"
+        );
+
+        let store = test_store("matrix-marker");
+        let marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        drop(marker);
+        let before = marker_bytes(&store);
+        let started = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::MutationStarted,
+            healthy.clone(),
+            None,
+        ));
+        let state = verdict(&started, &good, Some(&key_a), identity, false);
+        assert_eq!(state, ReconcileRequired);
+        assert!(!settle_marker(&store, attempt, state));
+        assert_eq!(
+            marker_bytes(&store),
+            before,
+            "a mutation_started equality case must not clear the marker"
+        );
+        acknowledge_interrupted_setup(&store);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn an_acknowledgement_with_an_unknown_postcondition_keeps_the_marker() {
+        let store = test_store("ack-unknown-postcondition");
+        let key = key_id("key-a");
+        let mut marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        marker.mutation_started().unwrap();
+        drop(marker);
+        let before = marker_bytes(&store);
+
+        fail_next_replace();
+        assert_eq!(
+            record_key_acknowledgement(&store, &key, Some(&key), Some(attempt)),
+            AckOutcome::Storage
+        );
+        assert_eq!(acknowledged_key(&store), None, "a failed write saves nothing");
+        assert_eq!(marker_bytes(&store), before, "a failed write keeps the marker");
+
+        assert_eq!(
+            record_key_acknowledgement(&store, &key, Some(&key), Some(attempt)),
+            AckOutcome::Recorded
+        );
+        assert_eq!(acknowledged_key(&store), Some(key.clone()), "the saved key is durable");
+        assert_eq!(
+            marker_bytes(&store),
+            before,
+            "a mutation with an unknown postcondition must stay for reconciliation"
+        );
+        assert!(matches!(
+            read_marker(&store),
+            MarkerState::Recorded(record) if record.phase == SetupPhase::MutationStarted
+        ));
+        acknowledge_interrupted_setup(&store);
+        let _ = std::fs::remove_dir_all(&store);
+
+        let store = test_store("ack-known-postcondition");
+        let mut marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        marker.mutation_started().unwrap();
+        marker.result_known(Some(key.clone())).unwrap();
+        drop(marker);
+        assert_eq!(
+            record_key_acknowledgement(&store, &key, Some(&key), Some(attempt)),
+            AckOutcome::Recorded
+        );
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        let _ = std::fs::remove_dir_all(&store);
+    }
 
     #[test]
     fn a_sessions_row_is_trusted_by_the_sdk_predicate_that_fits_it() {

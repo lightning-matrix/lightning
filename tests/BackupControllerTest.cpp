@@ -763,6 +763,41 @@ private Q_SLOTS:
         QCOMPARE(client.ackCalls, 0);
     }
 
+    void everyAcknowledgementFailureKeepsTheDisplayedKey_data()
+    {
+        QTest::addColumn<QString>("category");
+        QTest::newRow("key changed") << QStringLiteral("key_changed");
+        QTest::newRow("facts unavailable") << QStringLiteral("facts_unavailable");
+        QTest::newRow("stale attempt") << QStringLiteral("stale_attempt");
+        QTest::newRow("local storage") << QStringLiteral("local_storage");
+    }
+
+    void everyAcknowledgementFailureKeepsTheDisplayedKey()
+    {
+        QFETCH(QString, category);
+        FakeBackupClient client;
+        BackupController c;
+        c.setClient(&client);
+        c.runAction(QStringLiteral("enable"));
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp,
+                                      QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
+        c.acknowledgeSavedRecoveryKey();
+        const quint64 ackOp = client.lastOp;
+        QVERIFY(c.busy());
+        Q_EMIT client.backupActionFinished(ackOp,
+                                           QStringLiteral("ack_recovery_key"),
+                                           false, QString(),
+                                           category);
+        QVERIFY(!c.busy());
+        QCOMPARE(client.acknowledged, 0);
+        QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx saved key"));
+        QCOMPARE(c.errorCategory(), category);
+        QVERIFY(!c.error().isEmpty());
+        QVERIFY(!c.error().contains(QStringLiteral("EsTx saved key")));
+    }
+
     void everyRecoveryFailureHasItsOwnPlainText()
     {
         const QStringList categories = {
