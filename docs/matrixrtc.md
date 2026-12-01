@@ -19,6 +19,8 @@ phase-2 blocks still open with "no call has ever been completed between two
 clients", which was true when they were written and has not been true since
 2026-08-25; each carries a superseding note. The current position is this
 status line plus the last two sections of the document, and nothing else.
+Call-key repair is bounded to a fresh membership; see "Call-key repair: the
+boundary".
 
 Read the validation sections before believing any of it works end to end.
 
@@ -1121,6 +1123,36 @@ must equal the Olm-vouched sending device or the key is dropped.
 This needs matrix-sdk's `experimental-send-custom-to-device` feature: it
 gates the only public API for sending a custom event type Olm-encrypted per
 device, and there is no stable equivalent in 0.18.
+
+## Call-key repair: the boundary
+
+There is no explicit in-call key repair in this build. A peer whose media
+cannot be decrypted gets a per-peer call-health row whose only action is Copy
+diagnostics (`SfuCallController::explainCallHealth`); no call exposes a
+user-triggered fresh publish or key resend, and the bridge's
+`publish_membership` has no fresh-session argument. Nothing sends a
+MatrixRTC key-request event or an `m.room_key_request` for call media keys,
+and nothing forces the public SDK's Olm session to reset. An undecryptable
+to-device envelope from a call peer is reported once per sender per 60 s
+(`rtc_key_discarded`) and dropped; the SDK does not expose the failure, so a
+retry or reset would be a guess.
+
+A fresh membership instance is the only recovery with live evidence, and it
+is not the same as a refresh. A clean leave retracts the membership and
+forgets the in-process publish mark, and the next join omits `created_ts`; a
+matrix-js-sdk peer's `rolloutOutboundKey` then re-sends. The 60 s in-call
+refresh inherits `created_ts` by design, so it does not produce that re-send.
+Lightning's own sender keys a device by its SFU sid, so a peer that changes
+its membership instance while keeping its sid is not re-sent a key. The
+2026-09-16 clean-leave/rejoin and kill/rejoin record in
+`docs/live-validation.md` is the evidence; the 2026-11-02 and 2026-12-01
+items in `docs/open-items.md` record the unresolved half.
+
+Retaining an inbound ring while the SFU still lists the peer and the
+membership read is unresolved (`pruneDepartedInboundRings`) keeps a key that
+arrived; it cannot recreate one that never did. The approved bounded repair
+-- at most once per 60 s and three attempts per call generation, with no
+automatic retry after an indeterminate send -- is not implemented here.
 
 ## Packaging (lightning-deploy)
 
