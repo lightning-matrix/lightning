@@ -82,6 +82,24 @@ void AiResultStore::removeEvent(const QString &roomId, const QString &eventId)
     }
 }
 
+void AiResultStore::removeEventCapability(const QString &roomId,
+                                          const QString &eventId,
+                                          Capability capability)
+{
+    const auto keys = m_entries.keys();
+    for (const QString &key : keys) {
+        auto it = m_entries.find(key);
+        if (it == m_entries.end())
+            continue;
+        if (it->result.capability == capability
+            && it->result.source.roomId == roomId
+            && it->result.source.eventIds.contains(eventId)) {
+            m_textBytes -= it->bytes;
+            m_entries.erase(it);
+        }
+    }
+}
+
 void AiResultStore::removeRoom(const QString &roomId)
 {
     const auto keys = m_entries.keys();

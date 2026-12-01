@@ -22,6 +22,9 @@ struct EngineInfo {
     QList<Capability> capabilities;
     QStringList modelFormats;
     bool installed = false;
+    bool verified = false;
+
+    bool operator==(const EngineInfo &) const = default;
 };
 
 class AiEngineRegistry : public QObject
@@ -32,6 +35,7 @@ public:
     explicit AiEngineRegistry(AiRuntimeFactory *factory, QObject *parent = nullptr);
 
     QList<EngineInfo> engines(Capability capability) const;
+    QList<EngineInfo> allEngines() const { return m_engines.values(); }
     std::optional<EngineInfo> engine(const QString &id) const;
     void refresh();
     void ensureHello(const QString &engineId,
@@ -43,6 +47,7 @@ public:
 
 signals:
     void enginesChanged();
+    void runtimeRestarted(const QString &engineId);
 
 private:
     struct CacheEntry {
@@ -55,6 +60,7 @@ private:
 
     struct InFlightHello {
         quint64 serial = 0;
+        quint64 request = 0;
         QString path;
         qint64 size = 0;
         QDateTime modified;
@@ -63,11 +69,12 @@ private:
 
     QStringList searchDirectories() const;
     void startHello(const QString &engineId, bool retried = false);
-    void finishHello(const QString &engineId, quint64 serial, bool ok,
+    void finishHello(const QString &engineId, quint64 serial, quint64 request, bool ok,
                      const QJsonObject &hello);
     void runtimeDestroyed(const QString &engineId, quint64 serial);
     void settlePending(const QString &engineId);
     void clearHelloConnections(const QString &engineId);
+    void discardPublishedAnswer(const QString &engineId);
 
     AiRuntimeFactory *m_factory = nullptr;
     QMap<QString, EngineInfo> m_engines;

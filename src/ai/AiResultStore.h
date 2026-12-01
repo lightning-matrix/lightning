@@ -19,6 +19,8 @@ public:
                                  const QString &paramsKey = {});
 
     void removeEvent(const QString &roomId, const QString &eventId);
+    void removeEventCapability(const QString &roomId, const QString &eventId,
+                               Capability capability);
     void removeRoom(const QString &roomId);
     void clearAccount(const QString &accountId);
     void clearAll();

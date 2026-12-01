@@ -3,10 +3,11 @@
 #include "ai/AiLog.h"
 
 #include <QCoreApplication>
-#include <QDir>
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QLoggingCategory>
+
+#include <utility>
 
 #ifdef Q_OS_UNIX
 #include <sys/resource.h>
@@ -29,8 +30,7 @@ AiRuntimeClient::AiRuntimeClient(QString executablePath, QObject *parent)
     : AiRuntime(parent)
     , m_executablePath(std::move(executablePath))
 {
-    m_idleTimer.setSingleShot(true);
-    connect(&m_idleTimer, &QTimer::timeout, this, &AiRuntimeClient::onIdleTimeout);
+    m_clock.start();
     connect(&m_process, &QProcess::started, this, &AiRuntimeClient::flushOutbox);
     connect(&m_process, &QProcess::readyReadStandardOutput, this,
             &AiRuntimeClient::onReadyRead);
@@ -47,12 +47,17 @@ AiRuntimeClient::AiRuntimeClient(QString executablePath, QObject *parent)
 
 AiRuntimeClient::~AiRuntimeClient()
 {
-    m_idleTimer.stop();
+    m_deadlines.clear();
     disconnect(&m_process, nullptr, this, nullptr);
     if (m_process.state() != QProcess::NotRunning) {
         m_process.kill();
         m_process.waitForFinished(kQuitKillMs);
     }
+}
+
+void AiRuntimeClient::setLaunchFailureForTest(bool fail)
+{
+    m_launchFailureForTest = fail;
 }
 
 void AiRuntimeClient::setIdleTimeoutForTest(int milliseconds)
@@ -70,9 +75,28 @@ void AiRuntimeClient::setExtraEnvironment(const QHash<QString, QString> &values)
     m_extraEnvironment = values;
 }
 
-void AiRuntimeClient::setLaunchFailureForTest(bool fail)
+void AiRuntimeClient::setClockForTest(std::function<qint64()> clock)
 {
-    m_launchFailureForTest = fail;
+    m_testClock = std::move(clock);
+}
+
+void AiRuntimeClient::runDueTimersForTest()
+{
+    for (;;) {
+        const qint64 now = clockNow();
+        int due = -1;
+        for (int i = 0; i < m_deadlines.size(); ++i) {
+            if (m_deadlines.at(i).at <= now) {
+                due = i;
+                break;
+            }
+        }
+        if (due < 0)
+            return;
+        std::function<void()> action = std::move(m_deadlines[due].action);
+        m_deadlines.removeAt(due);
+        action();
+    }
 }
 
 int AiRuntimeClient::spawnCount() const
@@ -99,6 +123,55 @@ int AiRuntimeClient::watchdogMs(Capability capability) const
     return 60 * 1000;
 }
 
+qint64 AiRuntimeClient::clockNow() const
+{
+    return m_testClock ? m_testClock() : m_clock.elapsed();
+}
+
+int AiRuntimeClient::scheduleDeadline(int milliseconds, std::function<void()> action)
+{
+    const int id = ++m_nextDeadlineId;
+    const int delay = qMax(0, milliseconds);
+    Deadline deadline;
+    deadline.id = id;
+    deadline.at = clockNow() + delay;
+    deadline.action = std::move(action);
+    m_deadlines.append(std::move(deadline));
+    if (!m_testClock)
+        QTimer::singleShot(delay, this, [this, id] { fireDeadline(id); });
+    return id;
+}
+
+void AiRuntimeClient::cancelDeadline(int id)
+{
+    if (id == 0)
+        return;
+    for (int i = 0; i < m_deadlines.size(); ++i) {
+        if (m_deadlines.at(i).id == id) {
+            m_deadlines.removeAt(i);
+            return;
+        }
+    }
+}
+
+void AiRuntimeClient::fireDeadline(int id)
+{
+    for (int i = 0; i < m_deadlines.size(); ++i) {
+        if (m_deadlines.at(i).id != id)
+            continue;
+        const qint64 remaining = m_deadlines.at(i).at - clockNow();
+        if (remaining > 0) {
+            if (!m_testClock)
+                QTimer::singleShot(int(remaining), this, [this, id] { fireDeadline(id); });
+            return;
+        }
+        std::function<void()> action = std::move(m_deadlines[i].action);
+        m_deadlines.removeAt(i);
+        action();
+        return;
+    }
+}
+
 QProcessEnvironment AiRuntimeClient::minimalEnvironment() const
 {
     QProcessEnvironment environment;
@@ -113,10 +186,6 @@ QProcessEnvironment AiRuntimeClient::minimalEnvironment() const
     const QString systemRoot = qEnvironmentVariable("SystemRoot");
     if (!systemRoot.isEmpty())
         environment.insert(QStringLiteral("SystemRoot"), systemRoot);
-    // CreateProcess supplies the parent PATH when an environment block omits
-    // it; point the loader at the directory holding the runtime's DLLs instead.
-    environment.insert(QStringLiteral("PATH"),
-                       QDir::toNativeSeparators(QCoreApplication::applicationDirPath()));
 #endif
     for (auto it = m_extraEnvironment.constBegin(); it != m_extraEnvironment.constEnd();
          ++it) {
@@ -152,13 +221,14 @@ bool AiRuntimeClient::startIfNeeded()
         });
 #endif
     ++m_spawnCount;
-    if (m_launchFailureForTest)
+    if (m_launchFailureForTest) {
+        Q_EMIT m_process.errorOccurred(QProcess::FailedToStart);
         return false;
+    }
     m_process.start();
     if (m_process.state() == QProcess::NotRunning)
         return false;
-    if (m_idleMs > 0)
-        m_idleTimer.start(m_idleMs);
+    armIdle();
     return true;
 }
 
@@ -193,9 +263,11 @@ void AiRuntimeClient::queueFrame(const QByteArray &frame, quint64 runJobId,
         m_deferredFrames.append({frame, runJobId, loadWatchId});
         return;
     }
-    m_outbox.append({frame, runJobId, loadWatchId});
+    m_outbox.append(frame);
     if (m_process.state() == QProcess::Running)
         flushOutbox();
+    Q_UNUSED(runJobId);
+    Q_UNUSED(loadWatchId);
 }
 
 void AiRuntimeClient::sendFrame(const QJsonObject &header, const QByteArray &payload)
@@ -211,7 +283,7 @@ void AiRuntimeClient::dispatchDeferred()
     const QList<DeferredFrame> frames = m_deferredFrames;
     m_deferredFrames.clear();
     for (const DeferredFrame &deferred : frames)
-        m_outbox.append({deferred.bytes, deferred.runJobId, deferred.loadWatchId});
+        m_outbox.append(deferred.bytes);
     if (!startIfNeeded()) {
         queueLaunchFailure();
         return;
@@ -219,7 +291,7 @@ void AiRuntimeClient::dispatchDeferred()
     for (const DeferredFrame &deferred : frames) {
         if (deferred.runJobId != 0 && m_jobs.contains(deferred.runJobId)) {
             startWatchdog(deferred.runJobId, m_generation);
-            m_idleTimer.stop();
+            stopIdle();
         }
         if (deferred.loadWatchId != 0)
             startLoadWatchdog(deferred.loadWatchId, m_generation);
@@ -234,42 +306,40 @@ void AiRuntimeClient::flushOutbox()
         return;
     if (m_process.state() != QProcess::Running)
         return;
-    QByteArray bytes;
-    for (const OutboxFrame &frame : m_outbox)
-        bytes.append(frame.bytes);
-    m_process.write(bytes);
+    m_process.write(m_outbox);
     m_outbox.clear();
 }
 
-void AiRuntimeClient::hello()
+quint64 AiRuntimeClient::hello()
 {
+    const quint64 id = m_nextRequestId++;
     if (m_executablePath.isEmpty()) {
-        emit helloFinished(false, {});
-        return;
+        emit helloFinished(id, false, {});
+        return id;
     }
     if (m_helloValid) {
-        emit helloFinished(true, m_hello);
+        emit helloFinished(id, true, m_hello);
         touchIdle();
-        return;
+        return id;
     }
 
     const bool defer = shouldDefer();
-    const quint64 id = m_nextRequestId++;
     m_requests.insert(id, {RequestKind::Hello, Capability::Transcription,
-                           generationForRequest(defer), ++m_helloEpoch});
+                           generationForRequest(defer)});
     QJsonObject header;
     header.insert(QStringLiteral("op"), QStringLiteral("hello"));
     header.insert(QStringLiteral("protocol"), 1);
     header.insert(QStringLiteral("re"), QJsonValue(double(id)));
     sendFrame(header);
     if (defer)
-        return;
+        return id;
     if (!startIfNeeded()) {
         queueLaunchFailure();
-        return;
+        return id;
     }
     if (m_process.state() == QProcess::Running)
         flushOutbox();
+    return id;
 }
 
 quint64 AiRuntimeClient::probe(const QString &modelPath, Capability capability)
@@ -300,7 +370,14 @@ quint64 AiRuntimeClient::probe(const QString &modelPath, Capability capability)
     return id;
 }
 
-quint64 AiRuntimeClient::load(const QString &modelPath, Capability capability, int threads)
+quint64 AiRuntimeClient::load(const QString &modelPath, Capability capability,
+                              int threads)
+{
+    return loadModels({ modelPath }, capability, threads);
+}
+
+quint64 AiRuntimeClient::loadModels(const QStringList &modelPaths,
+                                    Capability capability, int threads)
 {
     const quint64 id = m_nextRequestId++;
     if (m_executablePath.isEmpty()) {
@@ -311,14 +388,17 @@ quint64 AiRuntimeClient::load(const QString &modelPath, Capability capability, i
 
     const bool defer = shouldDefer();
     const int generation = generationForRequest(defer);
-    if (m_loadedModel != modelPath)
+    const QString first = modelPaths.value(0);
+    if (m_loadedModel != first)
         m_loadedModel.clear();
     m_requests.insert(id, {RequestKind::Load, capability, generation});
-    m_loadModels.insert(id, modelPath);
+    m_loadModels.insert(id, first);
     QJsonObject header;
     header.insert(QStringLiteral("op"), QStringLiteral("load"));
     header.insert(QStringLiteral("re"), QJsonValue(double(id)));
-    header.insert(QStringLiteral("modelPath"), modelPath);
+    header.insert(QStringLiteral("modelPath"), first);
+    header.insert(QStringLiteral("models"),
+                  QJsonArray::fromStringList(modelPaths));
     header.insert(QStringLiteral("capability"), capabilityId(capability));
     header.insert(QStringLiteral("threads"), threads);
     queueFrame(runtime::encodeFrame(header), 0, id);
@@ -383,7 +463,6 @@ void AiRuntimeClient::run(quint64 jobId, const JobRequest &request)
     job.request = request;
     job.generation = generation;
     m_jobs.insert(jobId, job);
-
     queueFrame(frame, jobId);
     if (defer)
         return;
@@ -393,7 +472,7 @@ void AiRuntimeClient::run(quint64 jobId, const JobRequest &request)
     }
     if (m_jobs.contains(jobId)) {
         startWatchdog(jobId, generation);
-        m_idleTimer.stop();
+        stopIdle();
     }
     if (m_process.state() == QProcess::Running)
         flushOutbox();
@@ -405,7 +484,7 @@ void AiRuntimeClient::startWatchdog(quint64 jobId, int generation)
     if (it == m_jobs.end())
         return;
     const int timeout = watchdogMs(it->request.capability);
-    QTimer::singleShot(timeout, this, [this, jobId, generation] {
+    scheduleDeadline(timeout, [this, jobId, generation] {
         auto current = m_jobs.find(jobId);
         if (current == m_jobs.end() || current->killReason != ErrorCode::None
             || current->cancelled || current->generation != generation
@@ -422,7 +501,7 @@ void AiRuntimeClient::startLoadWatchdog(quint64 requestId, int generation)
     if (it == m_requests.end() || it->kind != RequestKind::Load)
         return;
     const int timeout = watchdogMs(it->capability);
-    QTimer::singleShot(timeout, this, [this, requestId, generation] {
+    scheduleDeadline(timeout, [this, requestId, generation] {
         auto current = m_requests.find(requestId);
         if (current == m_requests.end() || current->kind != RequestKind::Load
             || current->generation != generation || m_generation != generation)
@@ -442,29 +521,6 @@ void AiRuntimeClient::cancel(quint64 jobId)
     if (it == m_jobs.end() || it->cancelled
         || it->killReason != ErrorCode::None)
         return;
-
-    bool queuedOnly = false;
-    for (int i = m_deferredFrames.size() - 1; i >= 0; --i) {
-        if (m_deferredFrames.at(i).runJobId == jobId) {
-            m_deferredFrames.removeAt(i);
-            queuedOnly = true;
-        }
-    }
-    for (int i = m_outbox.size() - 1; i >= 0; --i) {
-        if (m_outbox.at(i).runJobId == jobId) {
-            m_outbox.removeAt(i);
-            queuedOnly = true;
-        }
-    }
-    if (queuedOnly) {
-        JobResult result;
-        result.jobId = jobId;
-        result.capability = it->request.capability;
-        result.source = it->request.source;
-        result.error = ErrorCode::Cancelled;
-        finishJob(jobId, result);
-        return;
-    }
 
     it->cancelled = true;
     const int generation = it->generation;
@@ -502,7 +558,6 @@ void AiRuntimeClient::restart()
 {
     m_helloValid = false;
     m_hello = {};
-    ++m_helloEpoch;
     if (m_process.state() != QProcess::NotRunning)
         shutdown();
 }
@@ -520,16 +575,29 @@ void AiRuntimeClient::shutdownNow()
     });
 }
 
-void AiRuntimeClient::touchIdle()
+void AiRuntimeClient::stopIdle()
 {
+    cancelDeadline(m_idleDeadline);
+    m_idleDeadline = 0;
+}
+
+void AiRuntimeClient::armIdle()
+{
+    stopIdle();
     if (m_shuttingDown)
         return;
     if (m_idleMs > 0 && m_process.state() != QProcess::NotRunning)
-        m_idleTimer.start(m_idleMs);
+        m_idleDeadline = scheduleDeadline(m_idleMs, [this] { onIdleTimeout(); });
+}
+
+void AiRuntimeClient::touchIdle()
+{
+    armIdle();
 }
 
 void AiRuntimeClient::onIdleTimeout()
 {
+    m_idleDeadline = 0;
     if (!m_jobs.isEmpty() || !m_requests.isEmpty())
         return;
     if (m_process.state() == QProcess::NotRunning)
@@ -551,36 +619,43 @@ void AiRuntimeClient::onStandardError()
 
 void AiRuntimeClient::onReadyRead()
 {
+    if (m_process.state() != QProcess::Running) {
+        m_process.readAllStandardOutput();
+        return;
+    }
+    readFrames(m_generation);
+}
+
+void AiRuntimeClient::readFrames(int generation)
+{
     m_reader.feed(m_process.readAllStandardOutput());
     if (m_reader.failed()) {
         m_process.kill();
         return;
     }
     while (auto frame = m_reader.next())
-        handleFrame(*frame);
+        handleFrame(*frame, generation);
 }
 
-void AiRuntimeClient::handleFrame(const runtime::Frame &frame)
+void AiRuntimeClient::handleFrame(const runtime::Frame &frame, int generation)
 {
     const QJsonObject header = frame.header;
 
     if (header.contains(QStringLiteral("re"))) {
         const quint64 id = quint64(header.value(QStringLiteral("re")).toInteger());
         auto request = m_requests.find(id);
-        if (request == m_requests.end())
+        if (request == m_requests.end() || request->generation != generation)
             return;
         const RequestState state = request.value();
         m_requests.erase(request);
 
         if (state.kind == RequestKind::Hello) {
-            if (state.helloEpoch != m_helloEpoch)
-                return;
             const bool ok = header.value(QStringLiteral("protocol")).toInt() == 1;
             if (ok) {
                 m_hello = header;
                 m_helloValid = true;
             }
-            emit helloFinished(ok, header);
+            emit helloFinished(id, ok, header);
         } else if (state.kind == RequestKind::Probe) {
             emit probeFinished(id, header.value(QStringLiteral("ok")).toBool(), header);
         } else {
@@ -601,7 +676,7 @@ void AiRuntimeClient::handleFrame(const runtime::Frame &frame)
 
     const quint64 jobId = quint64(header.value(QStringLiteral("job")).toInteger());
     auto it = m_jobs.find(jobId);
-    if (it == m_jobs.end())
+    if (it == m_jobs.end() || it->generation != generation)
         return;
 
     if (header.contains(QStringLiteral("fraction"))) {
@@ -678,7 +753,8 @@ void AiRuntimeClient::onProcessStopped()
 
     const int stoppedGeneration = m_generation;
     m_shuttingDown = false;
-    m_idleTimer.stop();
+    stopIdle();
+    readFrames(stoppedGeneration);
     m_reader = runtime::FrameReader();
     m_outbox.clear();
     m_helloValid = false;
@@ -692,9 +768,7 @@ void AiRuntimeClient::onProcessStopped()
         const RequestState state = it.value();
         m_requests.erase(it);
         if (state.kind == RequestKind::Hello) {
-            if (state.helloEpoch != m_helloEpoch)
-                continue;
-            emit helloFinished(false, {});
+            emit helloFinished(id, false, {});
         } else if (state.kind == RequestKind::Probe) {
             emit probeFinished(id, false, {});
         } else {
@@ -728,6 +802,19 @@ void AiRuntimeClient::onProcessStopped()
 
     m_inStopHandler = false;
     emit exited();
+}
+
+void ProcessRuntimeFactory::shutdownAll()
+{
+    for (AiRuntimeClient *runtime : std::as_const(m_runtimes))
+        runtime->shutdown();
+}
+
+void ProcessRuntimeFactory::shutdownEngine(const QString &engineId)
+{
+    const auto it = m_runtimes.constFind(engineId);
+    if (it != m_runtimes.constEnd())
+        it.value()->shutdown();
 }
 
 ProcessRuntimeFactory::ProcessRuntimeFactory(QObject *parent)

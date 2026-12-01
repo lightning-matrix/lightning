@@ -11,6 +11,9 @@ AbstractButton {
     property string iconName: ""
     property int minWidth: AppTheme.buttonMinWidth
     property bool busy: false
+    // A caller-provided ink that wins over the kind's default (e.g. a muted
+    // low-confidence segment). Transparent keeps the kind's ink.
+    property color inkOverride: "transparent"
 
     readonly property bool primary: kind === "primary"
     readonly property bool danger: kind === "danger"
@@ -27,6 +30,8 @@ AbstractButton {
     readonly property int _radius: AppTheme.buttonRadius
 
     readonly property color _ink: {
+        if (inkOverride.a > 0)
+            return inkOverride
         if (!enabled)
             return AppTheme.buttonDisabledInk
         if (primary) return AppTheme.buttonPrimaryInk
