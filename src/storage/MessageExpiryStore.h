@@ -35,6 +35,8 @@ struct ExpiryJob {
 
 enum class ScheduleResult { Ok, Duplicate, Full, Invalid, PersistFailed };
 
+enum class StoreRemoval { Deleted, Absent, Refused, Failed };
+
 enum class ExpiryOpenStatus {
     NotOpened,
     Ok,
@@ -62,8 +64,10 @@ public:
     ScheduleResult schedule(const ExpiryJob &job);
     bool update(const ExpiryJob &job);
     bool remove(const QString &jobId);
-    static bool removeStore(const QString &accountRootDir,
-                            const QString &filePath);
+    // Deletes only this account root's expiry file; Absent and Deleted are
+    // separate outcomes.
+    static StoreRemoval removeStore(const QString &accountRootDir,
+                                    const QString &filePath);
 
     // open() requires the recorded account user id and root; both must be set,
     // and neither can change while the store is open.
@@ -91,6 +95,7 @@ private:
     QString m_path;
     QString m_accountUserId;
     QString m_accountRoot;
+    QString m_resolvedRoot;
     bool m_enforceAccountRoot = false;
     bool m_writeFailureForTest = false;
     bool m_commitFailureForTest = false;

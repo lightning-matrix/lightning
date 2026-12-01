@@ -67,11 +67,28 @@ bool unsignedIntegralNumber(const QJsonValue &value, quint64 *out)
     return true;
 }
 
-bool accountRootIsSafe(const QString &root)
+// Rejects a symlink anywhere in the recorded root, so a linked ancestor cannot
+// redirect the store outside the account boundary.
+bool resolveBoundary(const QString &root, QString *resolved)
 {
-    const QFileInfo rootInfo(root);
-    const QFileInfo parentInfo(rootInfo.dir().absolutePath());
-    return !rootInfo.isSymLink() && !parentInfo.isSymLink();
+    if (root.isEmpty() || !QDir::isAbsolutePath(root))
+        return false;
+    const QString clean = QDir::cleanPath(root);
+    if (clean.isEmpty() || clean == QDir::rootPath())
+        return false;
+    QString prefix = QDir::rootPath();
+    const QStringList parts =
+        clean.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    for (const QString &part : parts) {
+        prefix = QDir(prefix).filePath(part);
+        const QFileInfo info(prefix);
+        if (info.isSymLink())
+            return false;
+        if (info.exists() && !info.isDir())
+            return false;
+    }
+    *resolved = clean;
+    return true;
 }
 }
 
@@ -97,8 +114,10 @@ bool MessageExpiryStore::open(const QString &filePath)
         return false;
     }
     const QString clean = QDir::cleanPath(filePath);
+    QString resolved;
     if (clean.isEmpty() || !QDir::isAbsolutePath(clean)
-        || !pathAllowed(clean) || !accountRootIsSafe(m_accountRoot)) {
+        || !pathAllowed(clean)
+        || !resolveBoundary(m_accountRoot, &resolved)) {
         m_openStatus = ExpiryOpenStatus::PathRejected;
         return false;
     }
@@ -107,12 +126,13 @@ bool MessageExpiryStore::open(const QString &filePath)
         m_openStatus = ExpiryOpenStatus::PathRejected;
         return false;
     }
-    if (info.isDir()) {
+    if (info.exists() && !info.isFile()) {
         m_openStatus = ExpiryOpenStatus::Corrupt;
         return false;
     }
     if (!info.exists()) {
         m_path = clean;
+        m_resolvedRoot = resolved;
         m_openStatus = ExpiryOpenStatus::NotFound;
         return true;
     }
@@ -127,7 +147,7 @@ bool MessageExpiryStore::open(const QString &filePath)
         m_openStatus = ExpiryOpenStatus::Corrupt;
         return false;
     }
-    const QByteArray bytes = file.readAll();
+    const QByteArray bytes = file.read(kMaxStoreBytes + 1);
     file.close();
     if (bytes.size() > kMaxStoreBytes) {
         m_openStatus = ExpiryOpenStatus::Corrupt;
@@ -195,6 +215,7 @@ bool MessageExpiryStore::open(const QString &filePath)
         m_jobs.append(job);
     }
     m_path = clean;
+    m_resolvedRoot = resolved;
     m_openStatus = ExpiryOpenStatus::Ok;
     return true;
 }
@@ -203,6 +224,7 @@ void MessageExpiryStore::close()
 {
     m_jobs.clear();
     m_path.clear();
+    m_resolvedRoot.clear();
     m_openStatus = ExpiryOpenStatus::NotOpened;
     m_droppedRecords = 0;
 }
@@ -407,6 +429,14 @@ bool MessageExpiryStore::write()
 {
     if (m_path.isEmpty() || m_writeFailureForTest)
         return false;
+    QString resolved;
+    if (!pathAllowed(m_path) || !resolveBoundary(m_accountRoot, &resolved)
+        || resolved != m_resolvedRoot)
+        return false;
+    const QFileInfo current(m_path);
+    if (current.isSymLink()
+        || (current.exists() && !current.isFile()))
+        return false;
 
     QJsonArray records;
     for (const ExpiryJob &job : std::as_const(m_jobs)) {
@@ -432,6 +462,8 @@ bool MessageExpiryStore::write()
     };
     const QByteArray bytes =
         QJsonDocument(root).toJson(QJsonDocument::Compact);
+    if (bytes.size() > kMaxStoreBytes)
+        return false;
 
     if (!QDir().mkpath(QFileInfo(m_path).absolutePath()))
         return false;
@@ -449,21 +481,22 @@ bool MessageExpiryStore::write()
     return file.commit();
 }
 
-bool MessageExpiryStore::removeStore(const QString &accountRootDir,
-                                     const QString &filePath)
+StoreRemoval MessageExpiryStore::removeStore(const QString &accountRootDir,
+                                             const QString &filePath)
 {
     const QString expected =
         matrix::app_data::messageExpiryFile(accountRootDir);
-    if (expected.isEmpty() || QDir::cleanPath(filePath) != expected)
-        return false;
-    if (!accountRootIsSafe(QFileInfo(expected).absolutePath()))
-        return false;
+    QString resolved;
+    if (expected.isEmpty() || QDir::cleanPath(filePath) != expected
+        || !resolveBoundary(accountRootDir, &resolved))
+        return StoreRemoval::Refused;
     const QFileInfo info(expected);
-    if (info.isSymLink() || info.isDir())
-        return false;
+    if (info.isSymLink() || (info.exists() && !info.isFile()))
+        return StoreRemoval::Refused;
     if (!info.exists())
-        return true;
-    return QFile::remove(expected);
+        return StoreRemoval::Absent;
+    return QFile::remove(expected) ? StoreRemoval::Deleted
+                                   : StoreRemoval::Failed;
 }
 
 bool MessageExpiryStore::setAccountUserId(const QString &userId)
