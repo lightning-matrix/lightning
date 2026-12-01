@@ -394,10 +394,10 @@ mx_rust_bg_promote	sync	adoptLiveSession	none	n/a (synchronous)	n/a (synchronous
 mx_rust_take_custody	sync	reconcileAdoptedTokens	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_store_any_held	sync	RustBridgeApi	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_space_community	accepted	spaceCommunityAction	op_id	checked (error string)	space_community_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-```
 mx_rust_outbox_snapshot	accepted	requestOutboxSnapshot	op_id	checked (error string)	outbox_update (action=snapshot)	lifecycle	handleRustEvent	ffi-wrapper-contract	Read-only SDK outbox snapshot; it never sends, retries or cancels.
 mx_rust_outbox_retry	send	retryOutboxItem	op_id, transaction_id	checked (error string)	outbox_update (action=retry, category)	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Retries the existing SDK queued request; it never creates a new send or a second queue.
 mx_rust_outbox_cancel	send	cancelOutboxItem	op_id, transaction_id	checked (error string)	outbox_update (action=cancel, category)	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Cancels the existing SDK queued request; an in-flight send answers too_late and is never redacted.
+```
 <!-- ffi-inventory:end -->
 
 ## Ignored-return sites
