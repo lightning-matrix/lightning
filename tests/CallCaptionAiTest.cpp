@@ -8,7 +8,9 @@
 #include "calls/SfuCallController.h"
 #include "calls/captions/AiCaptionRecognizer.h"
 #include "calls/captions/CallCaptionController.h"
+#include "calls/captions/CallCaptionModel.h"
 #include "calls/captions/CaptionRecognizer.h"
+#include "support/FakeCaptionRecognizer.h"
 #ifdef HAVE_LIGHTNING_WEBRTC
 #include "calls/SfuMediaEngine.h"
 #endif
@@ -69,6 +71,36 @@ QByteArray burst()
 {
     return toneS16(1000) + silenceS16(700);
 }
+
+QByteArray controllerBurst()
+{
+    return toneS16(300) + silenceS16(700);
+}
+
+class EventPreparer final : public lightning::ai::SourcePreparer
+{
+public:
+    bool accepts(const QString &, const QString &) const override
+    {
+        return true;
+    }
+
+    void prepare(const QString &room, const QString &event,
+                 const QVariantMap &,
+                 std::function<void(std::optional<JobRequest>, ErrorCode)> done)
+        override
+    {
+        JobRequest request;
+        request.capability = Capability::Transcription;
+        request.source.roomId = room;
+        request.source.eventIds = {event};
+        request.payload = burst();
+        request.payloadInfo.insert(QStringLiteral("kind"),
+                                   QStringLiteral("pcm16"));
+        request.payloadInfo.insert(QStringLiteral("sampleRate"), 16000);
+        done(request, ErrorCode::None);
+    }
+};
 
 class FakeRuntime final : public AiRuntime
 {
@@ -438,13 +470,105 @@ private Q_SLOTS:
         QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
         QVERIFY(!lagging.isEmpty());
 
-        const qint64 maxUtteranceBytes = AiCaptionRecognizer::kMaxUtteranceMs
-            * kSampleRate / 1000 * 2;
-        QVERIFY2(m_recognizer->bufferedBytesForTest()
-                     <= maxUtteranceBytes * 3 + 1024,
-                 "recognizer buffered more than in-flight + waiting + one "
-                 "segmenter utterance");
+        QVERIFY2(m_recognizer->bufferedBytesForTest() <= 15 * kSampleRate * 2,
+                 "recognizer buffered more than 15 seconds of PCM");
         QCOMPARE(m_factory.runtime.runs.size(), 1);
+    }
+
+    void continuousSpeechStaysWithinTheSharedPcmBudget()
+    {
+        makeController(true);
+        enableTranscription();
+        makeRecognizer();
+        m_factory.runtime.mode = FakeRuntime::Mode::Hold;
+        QSignalSpy lagging(m_recognizer.get(), &CaptionRecognizer::lagging);
+        QSignalSpy segments(m_recognizer.get(), &CaptionRecognizer::segment);
+        const CaptionStreamId id{ 1, 1, 1 };
+        m_recognizer->start(id, QStringLiteral("auto"));
+        const QByteArray audio = toneS16(250);
+        for (int elapsed = 0; elapsed < 60000; elapsed += 250) {
+            m_recognizer->feed(CaptionPcmChunk{ id, audio, elapsed * 1000, false });
+            QVERIFY2(m_recognizer->bufferedBytesForTest() <= 15 * kSampleRate * 2,
+                     "continuous speech exceeded the 15-second PCM budget");
+        }
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        QVERIFY(!lagging.isEmpty());
+        QVERIFY(lagging.last().at(1).toBool());
+
+        JobResult complete;
+        complete.jobId = m_factory.runtime.lastJobId;
+        complete.capability = Capability::Transcription;
+        complete.source = m_factory.runtime.runs.first().source;
+        complete.text = QStringLiteral("first");
+        m_factory.runtime.mode = FakeRuntime::Mode::Auto;
+        Q_EMIT m_factory.runtime.jobFinished(complete);
+        m_recognizer->feed(CaptionPcmChunk{ id, burst(), 60000000, false });
+        QTRY_VERIFY(provisionalSegments(segments).size() >= 2);
+        QVERIFY(provisionalSegments(segments).last().startMs >= 15000);
+        m_recognizer->stop();
+        QCOMPARE(m_recognizer->bufferedBytesForTest(), qint64(0));
+    }
+
+    void pendingResultSignalRespectsValidation_data()
+    {
+        QTest::addColumn<bool>("switchAccount");
+        QTest::newRow("changed-source") << false;
+        QTest::newRow("account-switch-during-revision") << true;
+    }
+
+    void pendingResultSignalRespectsValidation()
+    {
+        QFETCH(bool, switchAccount);
+        makeController(true);
+        enableTranscription();
+        m_factory.runtime.mode = FakeRuntime::Mode::Hold;
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::make_unique<EventPreparer>());
+        const auto sourceCurrent = std::make_shared<bool>(true);
+        m_controller->setSourceValidator(
+            [sourceCurrent](const lightning::ai::JobSource &) {
+                return *sourceCurrent;
+            });
+        QSignalSpy results(m_controller.get(), &AiController::jobResult);
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                   QStringLiteral("!call:test"),
+                                   QStringLiteral("$source:test"));
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        if (switchAccount) {
+            connect(m_controller.get(), &AiController::revisionChanged,
+                    m_controller.get(),
+                    [controller = m_controller.get(),
+                     once = std::make_shared<bool>(false)] {
+                if (*once)
+                    return;
+                *once = true;
+                controller->setAccount(QStringLiteral("@next:example.org"));
+            });
+        } else {
+            *sourceCurrent = false;
+        }
+
+        JobResult complete;
+        complete.jobId = m_factory.runtime.lastJobId;
+        complete.capability = Capability::Transcription;
+        complete.source = m_factory.runtime.runs.first().source;
+        complete.text = QStringLiteral("discarded transcript");
+        complete.language = QStringLiteral("en");
+        complete.extra.insert(QStringLiteral("text"), complete.text);
+        Q_EMIT m_factory.runtime.jobFinished(complete);
+        if (switchAccount) {
+            QCOMPARE(m_controller->accountId(),
+                     QStringLiteral("@next:example.org"));
+            QVERIFY(results.isEmpty());
+        } else {
+            QCOMPARE(results.size(), 1);
+            const JobResult published = results.first().at(0).value<JobResult>();
+            QVERIFY(published.error == ErrorCode::SourceChanged);
+            QVERIFY(published.text.isEmpty());
+            QVERIFY(published.segments.isEmpty());
+            QVERIFY(published.language.isEmpty());
+            QVERIFY(published.extra.isEmpty());
+        }
     }
 
     void crashesRestartTwiceThenFail()
@@ -549,23 +673,83 @@ private Q_SLOTS:
     {
         makeController(true);
         enableTranscription();
-        makeRecognizer();
+        AiCaptionRecognizer recognizer(
+            m_controller.get(), [] { return QStringLiteral("!call:test"); });
+        CallCaptionController controller;
+        controller.setRecognizer(&recognizer);
+        controller.setCallContext(1, 1, true);
         m_factory.runtime.resultTexts = {
             QStringLiteral("[BLANK_AUDIO]"),
             QStringLiteral("(music)"),
+            QString(),
             QStringLiteral("hello (music)"),
         };
-        QSignalSpy segments(m_recognizer.get(), &CaptionRecognizer::segment);
 
-        const CaptionStreamId id{ 1, 1, 1 };
-        m_recognizer->start(id, QStringLiteral("auto"));
-        m_recognizer->feed(CaptionPcmChunk{
-            id, burst() + burst() + burst(), 0, false });
+        controller.setEnabledForCall(true);
+        QCOMPARE(controller.state(), QStringLiteral("running"));
+        const QByteArray audio = controllerBurst() + controllerBurst()
+            + controllerBurst() + controllerBurst();
+        controller.mixer()->push(
+            QStringLiteral("remote"), 1,
+            reinterpret_cast<const qint16 *>(audio.constData()),
+            int(audio.size() / 2), 0);
 
-        QTRY_COMPARE(m_factory.runtime.runs.size(), 3);
-        QTRY_COMPARE(finalSegments(segments).size(), 1);
-        QCOMPARE(finalSegments(segments).first().text,
-                 QStringLiteral("hello"));
+        auto *model = qobject_cast<CallCaptionModel *>(controller.segments());
+        QVERIFY(model);
+        QTRY_COMPARE_WITH_TIMEOUT(m_factory.runtime.runs.size(), 4, 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 1, 20000);
+        const CaptionSegment shown = model->segments().first();
+        QCOMPARE(shown.text, QStringLiteral("hello"));
+        QVERIFY(shown.final);
+        QVERIFY(shown.text != QStringLiteral("…"));
+        controller.setEnabledForCall(false);
+    }
+
+    void lateOldStreamEmptyCompletionIsDropped()
+    {
+        CallCaptionController controller;
+        FakeCaptionRecognizer fake;
+        controller.setRecognizer(&fake);
+        auto *model = qobject_cast<CallCaptionModel *>(controller.segments());
+        QVERIFY(model);
+
+        controller.setCallContext(1, 1, true);
+        controller.setEnabledForCall(true);
+        const CaptionStreamId first = fake.startedId();
+        QVERIFY(first.requestSerial != 0);
+
+        CaptionSegment provisional;
+        provisional.id = first;
+        provisional.sequence = 1;
+        provisional.text = QStringLiteral("…");
+        provisional.final = false;
+        fake.emitSegment(provisional);
+        QCOMPARE(model->rowCount(), 1);
+
+        controller.setCallContext(1, 2, true);
+        controller.setEnabledForCall(true);
+        const CaptionStreamId second = fake.startedId();
+        QVERIFY(second != first);
+        provisional.id = second;
+        fake.emitSegment(provisional);
+        QCOMPARE(model->rowCount(), 1);
+        QVERIFY(model->segments().first().id == second);
+
+        CaptionSegment late;
+        late.id = first;
+        late.sequence = 1;
+        late.final = true;
+        fake.emitSegment(late);
+        QCOMPARE(model->rowCount(), 1);
+        QVERIFY(model->segments().first().id == second);
+        QCOMPARE(model->segments().first().text, QStringLiteral("…"));
+
+        CaptionSegment complete;
+        complete.id = second;
+        complete.sequence = 1;
+        complete.final = true;
+        fake.emitSegment(complete);
+        QCOMPARE(model->rowCount(), 0);
     }
 
     void realMockRuntimeProducesNoFiles()

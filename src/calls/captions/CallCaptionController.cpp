@@ -339,8 +339,13 @@ void CallCaptionController::onSegment(const CaptionSegment &segment)
         return;
     CaptionSegment clean = segment;
     clean.text = sanitize(segment.text);
-    if (clean.text.isEmpty())
+    if (clean.text.isEmpty()) {
+        // A finished utterance with nothing to show still completes its
+        // provisional row; an empty non-final adds nothing.
+        if (clean.final)
+            m_model.removeProvisional(clean.id, clean.sequence);
         return;
+    }
     const auto &history = m_model.segments();
     const bool announce = clean.final && std::none_of(
         history.cbegin(), history.cend(), [&clean](const CaptionSegment &row) {

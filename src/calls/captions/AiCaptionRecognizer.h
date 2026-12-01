@@ -21,6 +21,7 @@ class AiCaptionRecognizer : public CaptionRecognizer
 
 public:
     static constexpr qint64 kMaxUtteranceMs = 8000;
+    static constexpr qint64 kMaxBufferedBytes = 15 * 16000 * 2;
 
     explicit AiCaptionRecognizer(
         lightning::ai::AiController *ai,
@@ -64,6 +65,8 @@ private:
     QString m_language = QStringLiteral("auto");
     bool m_active = false;
     quint64 m_nextSequence = 0;
+    qint64 m_samplesFed = 0;
+    qint64 m_segmenterOffsetMs = 0;
     quint64 m_inFlightJob = 0;
     Utterance m_inFlight;
     bool m_hasInFlight = false;
