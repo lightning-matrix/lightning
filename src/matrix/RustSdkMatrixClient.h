@@ -2,6 +2,7 @@
 
 #include "matrix/MatrixClient.h"
 #include "calls/SdpStore.h"
+#include "matrix/OperationLedger.h"
 #include "matrix/RecoveryReopenBudget.h"
 #include "matrix/RustSessionPolicy.h"
 #include "matrix/NotificationProducerState.h"
@@ -1073,6 +1074,16 @@ private:
     void armPaginationPoll(quint64 chain, int ticksLeft, int quietTicks);
     void handleRustEvent(const QJsonObject &event, quint64 eventGeneration);
 
+    bool operationTerminalAccepted(const QString &type, const QJsonObject &event,
+                                   quint64 eventGeneration);
+    void handleGenericOperationOutcome(const QJsonObject &event,
+                                       quint64 eventGeneration);
+    void dispatchGenericOperationTerminal(const matrix::operations::Settled &settled,
+                                          quint64 opId,
+                                          matrix::operations::Outcome outcome,
+                                          matrix::operations::Category category);
+    void retireOperationLifecycle(quint64 lifecycle);
+
     int drainEventsForTest(QList<QByteArray> events)
     {
         if (!m_lifecycle.acceptsActive(m_lifecycle.activeGeneration()))
@@ -1089,6 +1100,47 @@ private:
             m_lifecycle.beginSession();
         handleRustEvent(event, m_lifecycle.activeGeneration());
     }
+
+    // Drives the same admission/terminal path as the wrappers without a live
+    // Rust handle; typed and generic events still enter through handleRustEvent.
+    quint64 admitOperationForTest(quint64 opId,
+                                  matrix::operations::Family family,
+                                  const QString &kind = QString(),
+                                  const QString &roomId = QString())
+    {
+        const quint64 generation = m_lifecycle.acceptsActive(
+                                       m_lifecycle.activeGeneration())
+            ? m_lifecycle.activeGeneration()
+            : m_lifecycle.beginSession();
+        if (m_operations.begin(opId, generation, family, { kind, roomId })
+            != matrix::operations::Admission::Accepted)
+            return 0;
+        return m_operations.accept(opId) ? opId : 0;
+    }
+    quint64 beginOperationTentativeForTest(quint64 opId,
+                                           matrix::operations::Family family,
+                                           const QString &kind = QString())
+    {
+        const quint64 generation = m_lifecycle.acceptsActive(
+                                       m_lifecycle.activeGeneration())
+            ? m_lifecycle.activeGeneration()
+            : m_lifecycle.beginSession();
+        return m_operations.begin(opId, generation, family, { kind, QString() })
+                       == matrix::operations::Admission::Accepted
+            ? opId
+            : 0;
+    }
+    void acceptOperationForTest(quint64 opId) { m_operations.accept(opId); }
+    bool markOperationIndeterminateForTest(quint64 opId)
+    {
+        return m_operations.markIndeterminate(opId);
+    }
+    void retireOperationsForTest() { retireOperationLifecycle(m_lifecycle.activeGeneration()); }
+    void retireOperationsBridgeForTest() { m_operations.retireBridge(); }
+    matrix::operations::Diagnostics operationDiagnosticsForTest() const
+    {
+        return m_operations.diagnostics();
+    }
     friend class OfflineRestoreStateTest;
     friend class ContextHandlersTest;
     friend class BrowserSignInRollbackTest;
@@ -1098,6 +1150,7 @@ private:
     friend class E2eeBridgeTest;
     friend class NotificationProducerTest;
     friend class RoomListDrainTest;
+    friend class OperationLedgerTest;
 
     void finishSignOut(const QString &serverResult, const QString &serverMessage);
     bool clearPersistedAccount(const matrix::app_data::AccountIdentity &identity,
@@ -1210,6 +1263,7 @@ private:
     bool m_initialSyncDone = false;
     SessionLifecycleGuard m_lifecycle;
     quint64 m_handleGeneration = 0;
+    matrix::operations::OperationLedger m_operations;
     matrix::app_data::AccountIdentity m_signOutIdentity;
     QString m_signOutDeviceId;
     QTimer m_pollTimer;
