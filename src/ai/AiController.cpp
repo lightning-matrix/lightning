@@ -960,7 +960,7 @@ void AiController::drainDescriptors()
             chosen = i;
         }
     }
-    const PrepareDescriptor descriptor = m_descriptors.at(chosen);
+    PrepareDescriptor descriptor = m_descriptors.at(chosen);
 
     if (!m_policy || m_accountId.isEmpty()) {
         m_descriptors.removeAt(chosen);
@@ -989,6 +989,7 @@ void AiController::drainDescriptors()
             if (candidate.admissionId == descriptor.admissionId)
                 candidate.granted = true;
         }
+        descriptor.granted = true;
         m_preparingAdmissionId = descriptor.admissionId;
         startPreparation(descriptor);
         return;
