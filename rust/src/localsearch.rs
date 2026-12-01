@@ -2446,6 +2446,8 @@ mod tests {
             conn,
             generation: std::sync::atomic::AtomicU64::new(1),
             unpruned: std::sync::atomic::AtomicUsize::new(0),
+            protected: false,
+            rebuilt: false,
         };
         ix.conn.execute_batch("PRAGMA query_only = ON;").unwrap();
         assert!(ix.migrate().is_err());
@@ -2928,6 +2930,8 @@ mod tests {
             conn,
             generation: std::sync::atomic::AtomicU64::new(1),
             unpruned: std::sync::atomic::AtomicUsize::new(0),
+            protected: false,
+            rebuilt: false,
         };
         let fingerprint_before = body_fts_fingerprint(&ix_before);
         let changes_before = ix_before.conn.total_changes();
