@@ -36,14 +36,14 @@ ColumnLayout {
         for (let i = 0; i < list.length; ++i) {
             const job = list[i]
             jobModel.append({
-                "jobId": job.jobId || "",
-                "roomId": job.roomId || "",
-                "eventId": job.eventId || "",
-                "threadRootId": job.threadRootId || "",
-                "dueUtcMs": job.dueUtcMs || 0,
-                "nextRetryUtcMs": job.nextRetryUtcMs || 0,
-                "state": job.state || "",
-                "category": job.category || ""
+                "jobId": String(job["jobId"] || ""),
+                "roomId": String(job["roomId"] || ""),
+                "eventId": String(job["eventId"] || ""),
+                "threadRootId": String(job["threadRootId"] || ""),
+                "dueUtcMs": Number(job["dueUtcMs"] || 0),
+                "nextRetryUtcMs": Number(job["nextRetryUtcMs"] || 0),
+                "jobState": String(job["state"] || ""),
+                "category": String(job["category"] || "")
             })
         }
     }
@@ -193,7 +193,7 @@ ColumnLayout {
                     required property string threadRootId
                     required property double dueUtcMs
                     required property double nextRetryUtcMs
-                    required property string state
+                    required property string jobState
                     Layout.fillWidth: true
                     spacing: AppTheme.spacing4
                     objectName: "scheduledRemovalRow"
@@ -210,11 +210,11 @@ ColumnLayout {
                     Label {
                         objectName: "scheduledRemovalStatus"
                         Layout.fillWidth: true
-                        text: root.statusText(state, nextRetryUtcMs)
+                        text: root.statusText(jobState, nextRetryUtcMs)
                         textFormat: Text.PlainText
                         wrapMode: Text.WordWrap
-                        color: state === "failed"
-                               || state === "outcomeUnknown"
+                        color: jobState === "failed"
+                               || jobState === "outcomeUnknown"
                                ? AppTheme.stormDanger : AppTheme.stormTextMuted
                         font.pixelSize: AppTheme.textMeta
                     }
@@ -232,7 +232,7 @@ ColumnLayout {
                         }
                         AppButton {
                             objectName: "scheduledRemovalCancel"
-                            visible: root.canCancel(state)
+                            visible: root.canCancel(jobState)
                             text: qsTr("Cancel")
                             kind: "ghost"
                             size: "sm"
@@ -241,7 +241,7 @@ ColumnLayout {
                         }
                         AppButton {
                             objectName: "scheduledRemovalRetry"
-                            visible: root.canRetry(state)
+                            visible: root.canRetry(jobState)
                             text: qsTr("Retry")
                             kind: "secondary"
                             size: "sm"

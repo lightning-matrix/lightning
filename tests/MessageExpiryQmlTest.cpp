@@ -967,7 +967,7 @@ private Q_SLOTS:
             Q_ARG(QVariant, QString()),
             Q_ARG(QVariant, mock->currentUserId())));
         QTRY_VERIFY(dlg->property("visible").toBool());
-        auto *dlgItem = qobject_cast<QQuickItem *>(dlg);
+        auto *dlgItem = dlg->property("contentItem").value<QQuickItem *>();
         QVERIFY(dlgItem);
         outside.clear();
         controlsOutside(dlgItem, dialog.content, outside);
