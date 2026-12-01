@@ -2933,8 +2933,12 @@ void NotificationManager::onActionInvoked(quint32 id, const QString &action)
         }
         forgetPayload(id);
         closeNotification(id);
+        const QString account =
+            m_liveAccountsMode
+                ? openAccountFor(payload)
+                : payload.value(QStringLiteral("accountUserId")).toString();
         Q_EMIT markReadRequested(
-            payload.value(QStringLiteral("accountUserId")).toString(),
+            account,
             routableRoomId(payload.value(QStringLiteral("roomId")).toString()),
             payload.value(QStringLiteral("eventId")).toString());
         return;
@@ -2967,8 +2971,12 @@ void NotificationManager::onNotificationReplied(quint32 id, const QString &text)
     const QString body = text.trimmed();
     if (body.isEmpty())
         return;
+    const QString account =
+        m_liveAccountsMode
+            ? openAccountFor(payload)
+            : payload.value(QStringLiteral("accountUserId")).toString();
     Q_EMIT replyRequested(
-        payload.value(QStringLiteral("accountUserId")).toString(),
+        account,
         routableRoomId(payload.value(QStringLiteral("roomId")).toString()),
         routableThreadRootId(
             payload.value(QStringLiteral("roomId")).toString(),
@@ -3002,7 +3010,6 @@ void NotificationManager::handleStaleAction(quint32 id, const QString &action,
             Q_EMIT replyRequested(account, QString(), QString(), body);
         else
             Q_EMIT markReadRequested(account, QString(), QString());
-        return;
     }
     showStaleActionNotice();
 }

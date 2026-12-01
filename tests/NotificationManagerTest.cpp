@@ -71,6 +71,7 @@ class NotificationManagerTest : public QObject
 private Q_SLOTS:
     void readingARoomWithdrawsItsGhostNotifications();
     void anActionCarriesTheAccountTheCardWasRaisedFor();
+    void aMergedCardActsForItsChosenAccount();
     void anInlineReplyKeepsThePayloadUntilTheTextArrives();
     void anEmptyInlineReplySendsNothing();
     void withdrawingSparesTheIncomingCallRing();
@@ -1196,6 +1197,57 @@ void NotificationManagerTest::anActionCarriesTheAccountTheCardWasRaisedFor()
              "the action must report the account it was RAISED for, not the "
              "one that happens to be live when it arrives");
     QCOMPARE(spy.first().at(1).toString(), QStringLiteral("!room:example.org"));
+}
+
+void NotificationManagerTest::aMergedCardActsForItsChosenAccount()
+{
+    const QString room = QStringLiteral("!shared:example.org");
+    const QString ann = QStringLiteral("@ann:example.org");
+    const QString bea = QStringLiteral("@bea:example.org");
+    const QString cat = QStringLiteral("@cat:example.org");
+    NotificationManager manager;
+    manager.setLiveAccountsMode(true);
+    manager.setAccountUserId(bea);
+    manager.setAccountUserId(cat);
+
+    QVariantMap payload =
+        messagePayload(room, QStringLiteral("$shared"), QString(), ann);
+    payload.insert(QStringLiteral("accountUserIds"), QStringList{ ann, bea });
+
+    QSignalSpy opens(&manager, &NotificationManager::openRequestedForAccount);
+    QSignalSpy reads(&manager, &NotificationManager::markReadRequested);
+    QSignalSpy replies(&manager, &NotificationManager::replyRequested);
+
+    manager.recordPayloadForTest(21, payload);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onActionInvoked",
+                                      Q_ARG(quint32, 21u),
+                                      Q_ARG(QString,
+                                            QStringLiteral("mark-read"))));
+    QCOMPARE(reads.count(), 1);
+    QCOMPARE(reads.first().at(0).toString(), bea);
+
+    manager.recordPayloadForTest(22, payload);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onNotificationReplied",
+                                      Q_ARG(quint32, 22u),
+                                      Q_ARG(QString, QStringLiteral("hello"))));
+    QCOMPARE(replies.count(), 1);
+    QCOMPARE(replies.first().at(0).toString(), bea);
+
+    manager.setAccountUserId(ann);
+    manager.recordPayloadForTest(23, payload);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onActionInvoked",
+                                      Q_ARG(quint32, 23u),
+                                      Q_ARG(QString,
+                                            QStringLiteral("mark-read"))));
+    QCOMPARE(reads.count(), 2);
+    QCOMPARE(reads.at(1).at(0).toString(), ann);
+
+    manager.recordPayloadForTest(24, payload);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onActionInvoked",
+                                      Q_ARG(quint32, 24u),
+                                      Q_ARG(QString, QStringLiteral("default"))));
+    QCOMPARE(opens.count(), 1);
+    QCOMPARE(opens.first().at(0).toString(), ann);
 }
 
 void NotificationManagerTest::anInlineReplyKeepsThePayloadUntilTheTextArrives()

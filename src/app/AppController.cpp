@@ -24,6 +24,7 @@
 #include "models/MediaHistoryModel.h"
 
 #include <algorithm>
+#include <functional>
 
 #include "app/CustomAppIcon.h"
 #include "app/ApplicationBadge.h"
@@ -136,6 +137,87 @@ quiethours::Schedule quietScheduleOf(const SettingsManager &settings)
     s.allowDirect = settings.quietHoursAllowDirect();
     s.allowedRooms = settings.quietHoursRooms();
     return s;
+}
+}
+
+namespace {
+struct NotificationAction
+{
+    enum class Kind { MarkRead, Reply };
+    Kind kind = Kind::MarkRead;
+    QString accountUserId;
+    QString roomId;
+    QString eventId;
+    QString threadRootId;
+    QString text;
+    QString deviceId;
+    bool attempted = false;
+};
+
+// A notification action outlives the account it was raised for: hold it until
+// that account is back in front, and never let the foreground one run it.
+class NotificationActionQueue final : public QObject
+{
+public:
+    explicit NotificationActionQueue(QObject *parent = nullptr)
+        : QObject(parent)
+    {
+        m_timeout.setSingleShot(true);
+        connect(&m_timeout, &QTimer::timeout, this, [this] {
+            QList<NotificationAction> expired;
+            expired.swap(m_actions);
+            for (const NotificationAction &action : expired)
+                if (m_fail)
+                    m_fail(action);
+        });
+    }
+
+    void setHandlers(std::function<void()> pump,
+                     std::function<void(const NotificationAction &)> fail)
+    {
+        m_pump = std::move(pump);
+        m_fail = std::move(fail);
+    }
+
+    void add(NotificationAction action, int timeoutMs)
+    {
+        if (m_actions.isEmpty())
+            m_timeout.start(std::max(1, timeoutMs));
+        m_actions.append(std::move(action));
+        pumpNow();
+    }
+
+    void pumpNow()
+    {
+        if (m_pump)
+            m_pump();
+        if (m_actions.isEmpty())
+            m_timeout.stop();
+    }
+
+    QList<NotificationAction> &actions() { return m_actions; }
+
+    void drop(int index)
+    {
+        if (index < 0 || index >= m_actions.size())
+            return;
+        m_actions.removeAt(index);
+        if (m_actions.isEmpty())
+            m_timeout.stop();
+    }
+
+
+private:
+    QList<NotificationAction> m_actions;
+    QTimer m_timeout;
+    std::function<void()> m_pump;
+    std::function<void(const NotificationAction &)> m_fail;
+};
+
+NotificationActionQueue *notificationActionQueue(AppController *app)
+{
+    return static_cast<NotificationActionQueue *>(
+        app->findChild<QObject *>(QStringLiteral("notificationActionQueue")));
 }
 }
 
@@ -1118,48 +1200,157 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         }
         routeNotificationOpen(roomId, eventId, threadRootId);
     });
+    auto *actionQueue = new NotificationActionQueue(this);
+    actionQueue->setObjectName(QStringLiteral("notificationActionQueue"));
+    const auto tellActionFailed = [this](const QString &accountUserId) {
+        notificationActionIsForCurrentAccount(accountUserId);
+    };
+    const auto failAction = [this, tellActionFailed](
+                                const NotificationAction &action) {
+        if (m_liveSwitchTarget == action.accountUserId)
+            cancelLiveSwitchRelease();
+        tellActionFailed(action.accountUserId);
+    };
+    const auto performAction = [this](const NotificationAction &action) {
+        if (!m_client || action.accountUserId != m_client->currentUserId())
+            return false;
+        if (action.kind == NotificationAction::Kind::MarkRead) {
+            if (m_roomList)
+                m_roomList->markRoomRead(action.roomId);
+            m_notifications->closeRoomNotifications(action.roomId);
+            return true;
+        }
+        if (action.roomId.isEmpty() || action.text.isEmpty())
+            return false;
+        if (!action.threadRootId.isEmpty())
+            m_client->sendThreadReply(action.roomId, action.threadRootId,
+                                      action.text);
+        else
+            m_client->sendTextMessage(action.roomId, action.text);
+        if (m_roomList)
+            m_roomList->markRoomRead(action.roomId);
+        m_notifications->closeRoomNotifications(action.roomId);
+        qCInfo(lcApp) << "notification reply sent"
+                      << "thread=" << !action.threadRootId.isEmpty();
+        return true;
+    };
+    const auto pumpActions = [this, actionQueue, failAction, performAction] {
+        if (!m_client || !m_settings)
+            return;
+        const QString current = m_client->currentUserId();
+        bool needsSwitch = false;
+        for (int i = actionQueue->actions().size() - 1; i >= 0; --i) {
+            const NotificationAction action = actionQueue->actions().at(i);
+            if (action.accountUserId == current) {
+                actionQueue->drop(i);
+                if (!performAction(action))
+                    failAction(action);
+                continue;
+            }
+            const QVariantMap record =
+                m_settings->accountRecord(action.accountUserId);
+            if (record.isEmpty()
+                || record.value(QStringLiteral("deviceId")).toString()
+                       != action.deviceId) {
+                actionQueue->drop(i);
+                failAction(action);
+                continue;
+            }
+            if (action.attempted) {
+                if (!m_accountSwitching && m_liveSwitchTarget.isEmpty()
+                    && m_queuedSwitchTarget.isEmpty()) {
+                    actionQueue->drop(i);
+                    failAction(action);
+                }
+                continue;
+            }
+            needsSwitch = true;
+        }
+        if (!needsSwitch)
+            return;
+        for (int i = 0; i < actionQueue->actions().size(); ++i) {
+            NotificationAction &action = actionQueue->actions()[i];
+            if (action.attempted)
+                continue;
+            action.attempted = true;
+            const QString target = action.accountUserId;
+            switchToAccount(target);
+            // A synchronous refusal left no switch to wait for.
+            if (!m_accountSwitching && m_liveSwitchTarget.isEmpty()
+                && m_queuedSwitchTarget.isEmpty()
+                && m_client->currentUserId() != target)
+                actionQueue->pumpNow();
+            return;
+        }
+    };
+    actionQueue->setHandlers(pumpActions, failAction);
+    connect(this, &AppController::accountSwitchingChanged, actionQueue,
+            [actionQueue] { actionQueue->pumpNow(); });
+    connect(m_auth.get(), &AuthManager::loginSucceeded, actionQueue,
+            [actionQueue] { actionQueue->pumpNow(); });
+    connect(m_settings.get(), &SettingsManager::accountsChanged, actionQueue,
+            [actionQueue] { actionQueue->pumpNow(); });
     connect(m_notifications.get(), &NotificationManager::openRequestedForAccount,
             this, [this](const QString &accountUserId, const QString &roomId,
                          const QString &eventId, const QString &threadRootId) {
-        if (!accountUserId.isEmpty()
-            && accountUserId != m_settings->activeAccountUserId()) {
-            qCInfo(lcApp) << "notification open for another account acct="
-                          << matrix::app_data::safeUserSlug(accountUserId);
-            if (m_sessionPool)
-                claimCrossAccountOpen(accountUserId, roomId, eventId,
-                                      threadRootId);
-        }
-    });
-    // A notification card outlives the account that raised it. Acting under
-    // whichever account is current could mark another account's room read
-    // or send a reply from the wrong identity, so both actions are refused on
-    // a mismatch and the user is told.
-    connect(m_notifications.get(), &NotificationManager::markReadRequested,
-            this, [this](const QString &accountUserId, const QString &roomId,
-                         const QString &eventId) {
-        Q_UNUSED(eventId);
-        if (!notificationActionIsForCurrentAccount(accountUserId))
+        if (accountUserId.isEmpty()
+            || accountUserId == m_settings->activeAccountUserId())
             return;
-        if (m_roomList)
-            m_roomList->markRoomRead(roomId);
-        m_notifications->closeRoomNotifications(roomId);
+        qCInfo(lcApp) << "notification open for another account acct="
+                      << matrix::app_data::safeUserSlug(accountUserId);
+        if (m_sessionPool
+            && claimCrossAccountOpen(accountUserId, roomId, eventId,
+                                     threadRootId))
+            return;
+        // The account is gone or live accounts cannot reach it: swallow the
+        // legacy click too, so it never opens under the account in front.
+        m_claimedOpen = ClaimedOpen{ roomId, eventId, threadRootId };
+        Q_EMIT errorReported(
+            tr("That room could not be opened. It may no longer be available "
+               "to that account."));
+    });
+    // A notification card outlives the account that raised it: run the action
+    // through that account, never through whichever account is in front.
+    connect(m_notifications.get(), &NotificationManager::markReadRequested,
+            this, [this, actionQueue, tellActionFailed](
+                      const QString &accountUserId, const QString &roomId,
+                      const QString &eventId) {
+        if (roomId.isEmpty())
+            return;
+        if (accountUserId.isEmpty()) {
+            tellActionFailed(accountUserId);
+            return;
+        }
+        NotificationAction action;
+        action.kind = NotificationAction::Kind::MarkRead;
+        action.accountUserId = accountUserId;
+        action.roomId = roomId;
+        action.eventId = eventId;
+        action.deviceId =
+            m_settings->accountRecord(accountUserId)
+                .value(QStringLiteral("deviceId")).toString();
+        actionQueue->add(action, m_parkedOpenTimeoutMs);
     });
     connect(m_notifications.get(), &NotificationManager::replyRequested, this,
-            [this](const QString &accountUserId, const QString &roomId,
-                   const QString &threadRootId, const QString &text) {
-        if (!notificationActionIsForCurrentAccount(accountUserId))
+            [this, actionQueue, tellActionFailed](
+                const QString &accountUserId, const QString &roomId,
+                const QString &threadRootId, const QString &text) {
+        if (roomId.isEmpty() || text.isEmpty())
             return;
-        if (!m_client || roomId.isEmpty() || text.isEmpty())
+        if (accountUserId.isEmpty()) {
+            tellActionFailed(accountUserId);
             return;
-        if (!threadRootId.isEmpty())
-            m_client->sendThreadReply(roomId, threadRootId, text);
-        else
-            m_client->sendTextMessage(roomId, text);
-        if (m_roomList)
-            m_roomList->markRoomRead(roomId);
-        m_notifications->closeRoomNotifications(roomId);
-        qCInfo(lcApp) << "notification reply sent"
-                      << "thread=" << !threadRootId.isEmpty();
+        }
+        NotificationAction action;
+        action.kind = NotificationAction::Kind::Reply;
+        action.accountUserId = accountUserId;
+        action.roomId = roomId;
+        action.threadRootId = threadRootId;
+        action.text = text;
+        action.deviceId =
+            m_settings->accountRecord(accountUserId)
+                .value(QStringLiteral("deviceId")).toString();
+        actionQueue->add(action, m_parkedOpenTimeoutMs);
     });
     connect(m_client.get(), &MatrixClient::roomNotificationModeChanged, this,
             [this](const QString &roomId, int mode, bool userDefined) {
@@ -3495,16 +3686,16 @@ bool AppController::notificationActionIsForCurrentAccount(
     const QString &accountUserId)
 {
     const QString current = m_client ? m_client->currentUserId() : QString();
-    if (!current.isEmpty() && accountUserId == current)
-        return true;
-    qCWarning(lcApp) << "notification action refused: account changed";
-    if (m_notifications && m_settings->notificationsEnabled()) {
+    const bool currentAccount = !current.isEmpty() && accountUserId == current;
+    qCWarning(lcApp) << "notification action could not reach its account"
+                     << matrix::app_data::safeUserSlug(accountUserId);
+    if (m_notifications && m_settings && m_settings->notificationsEnabled()) {
         m_notifications->showGeneric(
             tr("Lightning"),
-            tr("That notification was for a different account, so nothing "
-               "was sent. Switch back to that account and try again."));
+            tr("That notification's account is not available, so nothing was "
+               "sent. Open that account and try again."));
     }
-    return false;
+    return currentAccount;
 }
 
 void AppController::applyStrictDeviceTrust()
@@ -8917,6 +9108,8 @@ void AppController::onLiveSwitchReleased(const QString &target, int result)
             abandonLiveRelease(target);
             endLiveSwitchWithoutSession();
         }
+        if (auto *queue = notificationActionQueue(this))
+            queue->pumpNow();
         return;
     case Release::StoreBusy:
         noteLiveAccountsStep(QStringLiteral("switch:store-busy"), target);
@@ -8931,10 +9124,14 @@ void AppController::onLiveSwitchReleased(const QString &target, int result)
                 tr("That account is still closing. Try again in a moment."));
         }
         endLiveSwitchWithoutSession();
+        if (auto *queue = notificationActionQueue(this))
+            queue->pumpNow();
         return;
     case Release::Cancelled:
         noteLiveAccountsStep(QStringLiteral("switch:cancelled"), target);
         endLiveSwitchWithoutSession();
+        if (auto *queue = notificationActionQueue(this))
+            queue->pumpNow();
         return;
     }
 }
