@@ -3812,9 +3812,9 @@ void AppController::dispatchMatrixLink()
     const bool inFront = m_client && m_client->isLoggedIn()
         && m_client->currentUserId() == pending.userId
         && m_settings->activeAccountUserId() == pending.userId;
+    if (m_accountSwitching || m_liveSwitchTarget == pending.userId)
+        return;
     if (!inFront) {
-        if (m_accountSwitching)
-            return;
         if (m_matrixLinkSwitchAttempt == pending.request) {
             clearPendingMatrixLink();
             Q_EMIT errorReported(
@@ -3823,6 +3823,10 @@ void AppController::dispatchMatrixLink()
         }
         m_matrixLinkSwitchAttempt = pending.request;
         switchToAccount(pending.userId);
+        QMetaObject::invokeMethod(this, [this, request = pending.request] {
+            if (m_pendingMatrixLink && m_pendingMatrixLink->request == request)
+                dispatchMatrixLink();
+        }, Qt::QueuedConnection);
         return;
     }
     m_pendingMatrixLink.reset();
@@ -8904,6 +8908,13 @@ void AppController::onLiveSwitchReleased(const QString &target, int result)
     m_liveSwitchTarget.clear();
     if (m_shuttingDown || m_liveAccountsQuitBegun)
         return;
+    if (m_pendingMatrixLink && m_pendingMatrixLink->userId == target) {
+        const quint64 request = m_pendingMatrixLink->request;
+        QMetaObject::invokeMethod(this, [this, request] {
+            if (m_pendingMatrixLink && m_pendingMatrixLink->request == request)
+                dispatchMatrixLink();
+        }, Qt::QueuedConnection);
+    }
     switch (Release(result)) {
     case Release::Free:
         noteLiveAccountsStep(QStringLiteral("switch:free"), target);
@@ -8947,7 +8958,10 @@ void AppController::cancelLiveSwitchRelease()
     // switch failing, which ended on the login screen while logged out and
     // flashed it under the newer click (§18 round 2, L-b).
     const quint64 ticket = std::exchange(m_liveSwitchTicket, 0);
-    m_liveSwitchTarget.clear();
+    const QString target = std::exchange(m_liveSwitchTarget, QString{});
+    if (!target.isEmpty() && m_pendingMatrixLink
+        && m_pendingMatrixLink->userId == target)
+        clearPendingMatrixLink();
     if (ticket != 0 && m_sessionPool)
         m_sessionPool->cancelRelease(ticket);
 }
