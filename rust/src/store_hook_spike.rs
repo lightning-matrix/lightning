@@ -316,6 +316,60 @@ fn copy_preserves_metadata_and_refuses_a_plaintext_or_open_source() {
     drop(conn);
 }
 
+#[cfg(unix)]
+#[test]
+fn copy_refuses_a_dangling_destination_symlink() {
+    if !enabled() {
+        return;
+    }
+    let scratch = Scratch::new("destination-symlink");
+    let source = scratch.join("source.sqlite3");
+    let destination = scratch.join("destination.sqlite3");
+    let target = scratch.join("unrelated.sqlite3");
+    {
+        let conn = Connection::open(&source).unwrap();
+        conn.execute_batch("CREATE TABLE probe(v); INSERT INTO probe VALUES(42);")
+            .unwrap();
+    }
+    std::os::unix::fs::symlink(&target, &destination).unwrap();
+
+    let result = copy_plain_database_to_encrypted(
+        &source,
+        &destination,
+        &matrix_sdk_sqlite::ConnectionKey::new(&fixed_key(0x45)),
+    );
+
+    assert!(matches!(result, Err(MigrationError::DestinationExists(_))));
+    assert_eq!(fs::read_link(&destination).unwrap(), target);
+    assert!(!target.exists());
+}
+
+#[test]
+fn copy_failure_cleans_only_its_reserved_destination() {
+    if !enabled() {
+        return;
+    }
+    let scratch = Scratch::new("destination-ownership");
+    let source = scratch.join("source.sqlite3");
+    let destination = scratch.join("destination.sqlite3");
+    let invalid_source = b"this is not a SQLite database";
+    let existing_destination = b"preserve the existing destination";
+    fs::write(&source, invalid_source).unwrap();
+    fs::write(&destination, existing_destination).unwrap();
+    let key = matrix_sdk_sqlite::ConnectionKey::new(&fixed_key(0x46));
+
+    assert!(matches!(
+        copy_plain_database_to_encrypted(&source, &destination, &key),
+        Err(MigrationError::DestinationExists(_))
+    ));
+    assert_eq!(fs::read(&destination).unwrap().as_slice(), existing_destination);
+    fs::remove_file(&destination).unwrap();
+
+    assert!(copy_plain_database_to_encrypted(&source, &destination, &key).is_err());
+    assert!(!destination.exists());
+    assert_eq!(fs::read(&source).unwrap().as_slice(), invalid_source);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
     use matrix_sdk::{

@@ -94,9 +94,6 @@ pub fn copy_plain_database_to_encrypted(
     if !source.is_file() {
         return Err(MigrationError::SourceMissing(source.to_path_buf()));
     }
-    if destination.exists() {
-        return Err(MigrationError::DestinationExists(destination.to_path_buf()));
-    }
     let wal = PathBuf::from(format!("{}-wal", source.display()));
     if fs::metadata(&wal).is_ok_and(|metadata| metadata.len() > 0) {
         return Err(MigrationError::OpenWal(wal));
@@ -104,6 +101,22 @@ pub fn copy_plain_database_to_encrypted(
 
     let probe = Connection::open_in_memory()?;
     apply_connection_key(&probe, key).map_err(|_| MigrationError::SqlcipherUnavailable)?;
+
+    let mut options = File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let destination_file = options.open(destination).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            MigrationError::DestinationExists(destination.to_path_buf())
+        } else {
+            MigrationError::Io(error)
+        }
+    })?;
+    drop(destination_file);
 
     let result =
         export(source, destination, key).and_then(|metadata| verify(destination, key, metadata));
