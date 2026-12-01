@@ -17096,9 +17096,9 @@ mod tests {
             if ready() {
                 return;
             }
-            bridge
-                .runtime
-                .block_on(tokio::time::sleep(std::time::Duration::from_millis(5)));
+            bridge.runtime.block_on(async {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await
+            });
         }
         panic!("condition did not become ready");
     }
@@ -17139,9 +17139,9 @@ mod tests {
             Some(super::opoutcome::State::Terminal)
         );
         assert!(!bridge.cancel_media_operation(op_id), "a second cancel is a no-op");
-        bridge
-            .runtime
-            .block_on(tokio::time::sleep(std::time::Duration::from_millis(20)));
+        bridge.runtime.block_on(async {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await
+        });
         assert_eq!(media_events(&bridge, "operation_cancelled").len(), 1);
         bridge.shutdown_managed_tasks();
     }
@@ -17174,9 +17174,9 @@ mod tests {
         });
         wait_until(&bridge, || !media_events(&bridge, "media_ready").is_empty());
         assert!(!bridge.cancel_media_operation(op_id));
-        bridge
-            .runtime
-            .block_on(tokio::time::sleep(std::time::Duration::from_millis(20)));
+        bridge.runtime.block_on(async {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await
+        });
         assert!(media_events(&bridge, "operation_cancelled").is_empty());
         assert!(results.lock().expect("payloads").contains_key(&op_id));
         bridge.shutdown_managed_tasks();

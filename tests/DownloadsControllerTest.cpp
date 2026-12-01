@@ -43,7 +43,11 @@ public:
     {
         return nextOp++;
     }
-    void cancelMediaFetch(quint64 opId) override { cancels.append(opId); }
+    void cancelMediaFetch(quint64 opId) override
+    {
+        cancels.append(opId);
+        Q_EMIT operationCancelled(opId);
+    }
     void succeed(quint64 opId, const QByteArray &bytes)
     {
         Q_EMIT mediaReady(opId, QString(), 0, bytes,
