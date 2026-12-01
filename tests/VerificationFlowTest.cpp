@@ -63,6 +63,22 @@ private:
         QCOMPARE(app.verificationState(), QStringLiteral("sas_ready"));
         QCOMPARE(app.verificationFlowId(), flowId);
     }
+
+    static void reachOutgoingOther(AppController &app,
+                                   RustSdkMatrixClient *rust,
+                                   const QString &flowId,
+                                   const QString &target)
+    {
+        app.beginUserVerification(target, QStringLiteral("Robin"));
+        QCOMPARE(app.verificationState(),
+                 QStringLiteral("confirm_target"));
+        const quint64 op = app.verificationOperationIdForTest();
+        QVERIFY(op != 0);
+        Q_EMIT rust->verificationUserRequestStarted(
+            flowId, target, 1, op, target);
+        QCOMPARE(app.verificationState(),
+                 QStringLiteral("waiting_for_other_session"));
+    }
 #endif
 
 private Q_SLOTS:
@@ -907,9 +923,8 @@ private Q_SLOTS:
                     .contains(QStringLiteral("security check")));
 
         app.cancelVerification();
-        Q_EMIT rust->verificationRequestStarted(
-            QStringLiteral("flow-b079-2"), QStringLiteral("@bob:example.org"),
-            false);
+        reachOutgoingOther(app, rust, QStringLiteral("flow-b079-2"),
+                           QStringLiteral("@bob:example.org"));
         QCOMPARE(app.verificationRole(), QStringLiteral("other_user"));
         Q_EMIT rust->verificationCancelled(
             QStringLiteral("flow-b079-2"),
@@ -983,6 +998,236 @@ private Q_SLOTS:
         QVERIFY(!text.contains(QStringLiteral("SDK_SECRET")));
         QVERIFY(!text.contains(QStringLiteral("<b>")));
         QVERIFY(!text.contains(QStringLiteral("token=abc")));
+#endif
+    }
+
+    void outgoingStartNeedsAnExplicitTargetAndKeepsIncomingOtherUser()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("Verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+
+        // A start event for another account that no action asked for must not
+        // become a live flow.
+        Q_EMIT rust->verificationRequestStarted(
+            QStringLiteral("flow-unsolicited"),
+            QStringLiteral("@bob:example.org"), false);
+        QCOMPARE(app.verificationState(), QString());
+        QVERIFY(!app.verificationActive());
+        QCOMPARE(app.verificationFlowId(), QString());
+
+        // An incoming request from another account still asks the user.
+        Q_EMIT rust->verificationRequestReceived(
+            QStringLiteral("flow-incoming"),
+            QStringLiteral("@bob:example.org"),
+            QStringLiteral("BOBDEV"), false);
+        QCOMPARE(app.verificationState(), QStringLiteral("requested"));
+        QCOMPARE(app.verificationRole(), QStringLiteral("other_user"));
+        QCOMPARE(app.verificationOtherUser(),
+                 QStringLiteral("@bob:example.org"));
+#endif
+    }
+
+    void outgoingOtherUserConsentCapturesTheTargetBeforeStart()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("Verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+
+        app.beginUserVerification(
+            QStringLiteral("@bob:example.org"),
+            QStringLiteral("  Bob\u202E  "));
+        QCOMPARE(app.verificationState(), QStringLiteral("confirm_target"));
+        QCOMPARE(app.verificationTargetUserId(),
+                 QStringLiteral("@bob:example.org"));
+        QCOMPARE(app.verificationTargetDisplayName(), QStringLiteral("Bob"));
+        QCOMPARE(app.verificationRole(), QStringLiteral("other_user"));
+        QVERIFY(!app.verificationActive());
+        QVERIFY(app.verificationFlowId().isEmpty());
+        const quint64 op = app.verificationOperationIdForTest();
+        QVERIFY(op != 0);
+
+        Q_EMIT rust->verificationUserRequestStarted(
+            QStringLiteral("flow-op"), QStringLiteral("@bob:example.org"),
+            1, op + 1, QStringLiteral("@bob:example.org"));
+        QCOMPARE(app.verificationState(), QStringLiteral("confirm_target"));
+
+        Q_EMIT rust->verificationUserRequestStarted(
+            QStringLiteral("flow-target"), QStringLiteral("@bob:example.org"),
+            1, op, QStringLiteral("@carol:example.org"));
+        QCOMPARE(app.verificationState(), QStringLiteral("confirm_target"));
+
+        Q_EMIT rust->verificationUserRequestStarted(
+            QStringLiteral("flow-peer"), QStringLiteral("@carol:example.org"),
+            1, op, QStringLiteral("@bob:example.org"));
+        QCOMPARE(app.verificationState(), QStringLiteral("confirm_target"));
+
+        Q_EMIT rust->verificationUserRequestStarted(
+            QStringLiteral("flow-ok"), QStringLiteral("@bob:example.org"),
+            1, op, QStringLiteral("@bob:example.org"));
+        QCOMPARE(app.verificationState(),
+                 QStringLiteral("waiting_for_other_session"));
+        QCOMPARE(app.verificationFlowId(), QStringLiteral("flow-ok"));
+        QCOMPARE(app.verificationOtherUser(),
+                 QStringLiteral("@bob:example.org"));
+        QCOMPARE(app.verificationRole(), QStringLiteral("other_user"));
+        QVERIFY(app.verificationActive());
+#endif
+    }
+
+    void outgoingOtherUserStartFailureIsBoundToTheCapturedOperation()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("Verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+
+        app.beginUserVerification(QStringLiteral("@bob:example.org"),
+                                  QStringLiteral("Bob"));
+        const quint64 oldOp = app.verificationOperationIdForTest();
+        QVERIFY(oldOp != 0);
+        app.cancelVerification();
+        QCOMPARE(app.verificationState(), QString());
+
+        app.beginUserVerification(QStringLiteral("@carol:example.org"),
+                                  QStringLiteral("Carol"));
+        const quint64 op = app.verificationOperationIdForTest();
+        QVERIFY(op != 0);
+        QVERIFY(op != oldOp);
+
+        Q_EMIT rust->verificationUserRequestStartFailed(
+            QStringLiteral("@bob:example.org"), oldOp,
+            QStringLiteral("network"));
+        QCOMPARE(app.verificationState(), QStringLiteral("confirm_target"));
+
+        app.startUserVerification();
+        QCOMPARE(app.verificationState(), QStringLiteral("failed"));
+        QCOMPARE(app.property("verificationFailureCategory").toString(),
+                 QStringLiteral("own_identity_missing"));
+        QCOMPARE(app.verificationTargetUserId(),
+                 QStringLiteral("@carol:example.org"));
+        QVERIFY(!app.verificationActive());
+
+        // Bare failures cannot close an outgoing other-user consent/failure.
+        Q_EMIT rust->verificationFailed(
+            QString(), QStringLiteral("network"));
+        QCOMPARE(app.property("verificationFailureCategory").toString(),
+                 QStringLiteral("own_identity_missing"));
+#endif
+    }
+
+    void outgoingOtherUserCompletionAndLateCancelStayScoped()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("Verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+        QSignalSpy peerCompleted(&app,
+                                 &AppController::verificationPeerCompleted);
+
+        reachOutgoingOther(app, rust, QStringLiteral("flow-out-old"),
+                           QStringLiteral("@bob:example.org"));
+        Q_EMIT rust->verificationDone(QStringLiteral("flow-out-old"));
+        QCOMPARE(app.verificationState(), QStringLiteral("done"));
+        QCOMPARE(peerCompleted.count(), 1);
+        QCOMPARE(peerCompleted.first().at(0).toString(),
+                 QStringLiteral("@bob:example.org"));
+
+        app.beginUserVerification(QStringLiteral("@carol:example.org"),
+                                  QStringLiteral("Carol"));
+        QCOMPARE(app.verificationState(), QStringLiteral("confirm_target"));
+        Q_EMIT rust->verificationDone(QStringLiteral("flow-out-old"));
+        Q_EMIT rust->verificationCancelled(QStringLiteral("flow-out-old"),
+                                           QStringLiteral("cancelled_remote"));
+        Q_EMIT rust->verificationFailed(QStringLiteral("flow-out-old"),
+                                        QStringLiteral("network"));
+        QCOMPARE(app.verificationState(), QStringLiteral("confirm_target"));
+        QCOMPARE(app.verificationTargetUserId(),
+                 QStringLiteral("@carol:example.org"));
+        QCOMPARE(peerCompleted.count(), 1);
+
+        const quint64 op = app.verificationOperationIdForTest();
+        Q_EMIT rust->verificationUserRequestStarted(
+            QStringLiteral("flow-out-new"),
+            QStringLiteral("@carol:example.org"), 1, op,
+            QStringLiteral("@carol:example.org"));
+        QCOMPARE(app.verificationState(),
+                 QStringLiteral("waiting_for_other_session"));
+        Q_EMIT rust->verificationDone(QStringLiteral("flow-out-old"));
+        QCOMPARE(app.verificationState(),
+                 QStringLiteral("waiting_for_other_session"));
+        Q_EMIT rust->verificationDone(QStringLiteral("flow-out-new"));
+        QCOMPARE(app.verificationState(), QStringLiteral("done"));
+        QCOMPARE(peerCompleted.count(), 2);
+        QCOMPARE(peerCompleted.last().at(0).toString(),
+                 QStringLiteral("@carol:example.org"));
+#endif
+    }
+
+    void bridgeRoutesOtherUserStartsAndFailuresSeparately()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("Verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+        QSignalSpy started(rust,
+                           &RustSdkMatrixClient::verificationUserRequestStarted);
+        QSignalSpy legacy(rust,
+                          &RustSdkMatrixClient::verificationRequestStarted);
+        QSignalSpy startFailed(
+            rust, &RustSdkMatrixClient::verificationUserRequestStartFailed);
+
+        rust->handleRustEventForTest(QJsonObject{
+            {QStringLiteral("type"),
+             QStringLiteral("verification_request_started")},
+            {QStringLiteral("flow_id"), QStringLiteral("flow-route")},
+            {QStringLiteral("lifecycle"), 7},
+            {QStringLiteral("other_user_id"),
+             QStringLiteral("@bob:example.org")},
+            {QStringLiteral("is_self_verification"), false},
+            {QStringLiteral("op_id"), 99},
+            {QStringLiteral("target_user_id"),
+             QStringLiteral("@bob:example.org")},
+            {QStringLiteral("flow_tag"),
+             QStringLiteral("outgoing-other-user")},
+        });
+        QCOMPARE(started.count(), 1);
+        QCOMPARE(legacy.count(), 0);
+        QCOMPARE(started.first().at(2).toULongLong(), quint64(7));
+        QCOMPARE(started.first().at(3).toULongLong(), quint64(99));
+        QCOMPARE(started.first().at(4).toString(),
+                 QStringLiteral("@bob:example.org"));
+        QCOMPARE(rust->m_rustLifecycle, quint64(7));
+
+        rust->handleRustEventForTest(QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("verification_failed")},
+            {QStringLiteral("flow_id"), QString()},
+            {QStringLiteral("lifecycle"), 7},
+            {QStringLiteral("category"),
+             QStringLiteral("user_identity_missing")},
+            {QStringLiteral("op_id"), 99},
+            {QStringLiteral("target_user_id"),
+             QStringLiteral("@bob:example.org")},
+            {QStringLiteral("flow_tag"),
+             QStringLiteral("outgoing-other-user")},
+        });
+        QCOMPARE(startFailed.count(), 1);
+        QCOMPARE(startFailed.first().at(1).toULongLong(), quint64(99));
+        QCOMPARE(startFailed.first().at(2).toString(),
+                 QStringLiteral("user_identity_missing"));
+        QCOMPARE(app.verificationState(), QString());
 #endif
     }
 

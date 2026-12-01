@@ -5956,6 +5956,13 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
 
+    if (m_lifecycle.acceptsActive(eventGeneration)) {
+        const qint64 lifecycle = event.value(QStringLiteral("lifecycle"))
+                                     .toInteger(0);
+        if (lifecycle > 0)
+            m_rustLifecycle = static_cast<quint64>(lifecycle);
+    }
+
     const QString type = event.value(QStringLiteral("type")).toString();
     if (type == QLatin1String("status")) {
         const QString state = event.value(QStringLiteral("state")).toString();
@@ -7188,10 +7195,26 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("verification_request_started")) {
-        Q_EMIT verificationRequestStarted(
-            event.value(QStringLiteral("flow_id")).toString(),
-            event.value(QStringLiteral("other_user_id")).toString(),
-            event.value(QStringLiteral("is_self_verification")).toBool(true));
+        const QString flowId =
+            event.value(QStringLiteral("flow_id")).toString();
+        const QString otherUser =
+            event.value(QStringLiteral("other_user_id")).toString();
+        const bool isSelf =
+            event.value(QStringLiteral("is_self_verification")).toBool(true);
+        const QString flowTag =
+            event.value(QStringLiteral("flow_tag")).toString();
+        if (!isSelf
+            || flowTag == QLatin1String("outgoing-other-user")) {
+            Q_EMIT verificationUserRequestStarted(
+                flowId, otherUser,
+                static_cast<quint64>(
+                    event.value(QStringLiteral("lifecycle")).toInteger(0)),
+                static_cast<quint64>(
+                    event.value(QStringLiteral("op_id")).toInteger(0)),
+                event.value(QStringLiteral("target_user_id")).toString());
+            return;
+        }
+        Q_EMIT verificationRequestStarted(flowId, otherUser, isSelf);
         return;
     }
     if (type == QLatin1String("room_key_import_started")) {
@@ -7301,9 +7324,21 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("verification_failed")) {
-        Q_EMIT verificationFailed(
-            event.value(QStringLiteral("flow_id")).toString(),
-            event.value(QStringLiteral("category")).toString());
+        const QString flowId =
+            event.value(QStringLiteral("flow_id")).toString();
+        const QString category =
+            event.value(QStringLiteral("category")).toString();
+        if (flowId.isEmpty()
+            && event.value(QStringLiteral("flow_tag")).toString()
+                   == QLatin1String("outgoing-other-user")) {
+            Q_EMIT verificationUserRequestStartFailed(
+                event.value(QStringLiteral("target_user_id")).toString(),
+                static_cast<quint64>(
+                    event.value(QStringLiteral("op_id")).toInteger(0)),
+                category);
+            return;
+        }
+        Q_EMIT verificationFailed(flowId, category);
         return;
     }
     if (type == QLatin1String("verification_ready")) {
@@ -8373,6 +8408,29 @@ void RustSdkMatrixClient::startOwnVerification()
     const QString r = takeRustString(mx_rust_start_own_verification(m_rustHandle));
     if (!r.isEmpty()) {
         Q_EMIT verificationFailed(QString{}, verificationRefusalCategory(r));
+    }
+}
+
+void RustSdkMatrixClient::startUserVerification(const QString &userId,
+                                                quint64 opId)
+{
+    if (userId.isEmpty() || opId == 0) {
+        Q_EMIT verificationUserRequestStartFailed(
+            userId, opId, QStringLiteral("unknown"));
+        return;
+    }
+    if (!m_loggedIn || !m_rustHandle) {
+        Q_EMIT verificationUserRequestStartFailed(
+            userId, opId, QStringLiteral("own_identity_missing"));
+        return;
+    }
+    const QByteArray target = userId.toUtf8();
+    const QString r = takeRustString(mx_rust_start_user_verification(
+        m_rustHandle, target.constData(), m_rustLifecycle, opId));
+    if (!r.isEmpty()) {
+        qCWarning(lcRust) << "user verification start refused";
+        Q_EMIT verificationUserRequestStartFailed(
+            userId, opId, verificationRefusalCategory(r));
     }
 }
 

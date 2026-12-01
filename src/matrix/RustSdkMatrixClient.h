@@ -134,6 +134,9 @@ public:
     void confirmQrVerification(const QString &flowId);
 
     void startOwnVerification();
+    // Starts an explicit verification of another account. The user must have
+    // accepted the DM/invite disclosure first; op_id correlates the answer.
+    void startUserVerification(const QString &userId, quint64 opId);
 
     void requestMissingSecrets();
 
@@ -865,6 +868,16 @@ Q_SIGNALS:
     void verificationRequestStarted(const QString &flowId,
                                     const QString &otherUserId,
                                     bool isSelfVerification);
+    // Outgoing other-user starts carry the captured target and operation, so
+    // C++ can reject a flow that does not match the one it asked for.
+    void verificationUserRequestStarted(const QString &flowId,
+                                        const QString &otherUserId,
+                                        quint64 lifecycle,
+                                        quint64 opId,
+                                        const QString &targetUserId);
+    void verificationUserRequestStartFailed(const QString &targetUserId,
+                                            quint64 opId,
+                                            const QString &category);
 
     // Sanitized E2EE health snapshot (booleans, enum names, public device id
     // only). Any "Verified" label derives from deviceCrossSigned, not generic
@@ -1203,6 +1216,9 @@ private:
     bool m_quitRetirementBegun = false;
     QElapsedTimer m_quitRetirementClock;
     bool m_loggedIn = false;
+    // Last Rust timeline lifecycle seen on a poll event; sent with an
+    // explicit verification start so a stale context is refused.
+    quint64 m_rustLifecycle = 0;
     bool m_restoredOffline = false;
     QString m_mediaKeyOutcome;
     bool m_networkRouteActive = false;
