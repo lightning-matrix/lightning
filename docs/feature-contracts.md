@@ -1301,6 +1301,34 @@ A user-created collection filter only narrows the shown references.
 These mechanisms cannot guarantee recovery of historical messages whose keys
 were never backed up or shared.
 
+**Recovery center.** Settings → Privacy & security shows one section built
+from the separate dimensions the crypto health and bootstrap models already
+observe: device verification, whether a key backup exists and whether this
+session can use it, upload progress, interrupted setup and credential
+availability. Each row keeps `unknown` and `checking` distinct from a definite
+"absent", and a verified session never implies that every older message is
+recoverable. Opening the section performs observational checks only. Its
+refresh row action re-runs those checks; every other row action navigates to
+the existing verification, recovery-key, setup or progress control. No row
+action enables backup, rotates keys, resets identity or runs recovery.
+Recipient-side recovery reconciliation, encrypted-history migration and
+portable key backups remain parked.
+
+The readiness group inside that section reports only what this installation
+observes: session verification, backup existence and usability (separate
+values), local-key upload counts, a known other verified session and a
+recovery-key reminder, each with the time of its accepted observation. The
+backup progress reply carries the bridge's explicit count-observed fact: a
+genuine idle/done `0/0` reads "Nothing to back up", while a failed or
+unanswered count read (including a request still pending after a timeout)
+stays `Unknown`. A successful empty device list means "no other verified
+session"; a failed or unloaded list is `Unknown`. Its `readinessResultType` is always
+`readinessObserved`; `savedKeyChecked` (not implemented) and
+`freshDeviceRestoreExercised` (the parked fresh-device harness) are separate
+result types, and no string or property may present readiness as a restore.
+The section explains the manual separate-device test and states that Lightning
+has not tested a restore.
+
 #### Room-key export (2026-10-13)
 
 Settings → Privacy & security, beside the import (`RoomKeyExportSection`,

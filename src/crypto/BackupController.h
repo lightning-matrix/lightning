@@ -27,6 +27,8 @@ class BackupController : public QObject
     Q_PROPERTY(qint64 backedUp READ backedUp NOTIFY progressChanged)
     Q_PROPERTY(qint64 total READ total NOTIFY progressChanged)
     Q_PROPERTY(bool progressAnswered READ progressAnswered NOTIFY progressChanged)
+    Q_PROPERTY(bool progressCountsObserved READ progressCountsObserved
+                   NOTIFY progressChanged)
 
 public:
     explicit BackupController(QObject *parent = nullptr);
@@ -47,6 +49,7 @@ public:
     qint64 backedUp() const { return m_backedUp; }
     qint64 total() const { return m_total; }
     bool progressAnswered() const { return m_progressAnswered; }
+    bool progressCountsObserved() const { return m_progressCountsObserved; }
 
     // The only approval pages Lightning opens: https, or http on a loopback
     // host (a local test server). Anything else from the server is refused.
@@ -96,5 +99,6 @@ private:
     qint64 m_backedUp = 0;
     qint64 m_total = 0;
     bool m_progressAnswered = false;
+    bool m_progressCountsObserved = false;
     quint64 m_progressRequest = 0;
 };

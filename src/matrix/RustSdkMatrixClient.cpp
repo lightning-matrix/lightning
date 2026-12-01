@@ -13413,7 +13413,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             event.value(QStringLiteral("backed_up")).toVariant().toLongLong(),
             event.value(QStringLiteral("total")).toVariant().toLongLong(),
             static_cast<quint64>(
-                event.value(QStringLiteral("request_id")).toDouble(0)));
+                event.value(QStringLiteral("request_id")).toDouble(0)),
+            event.value(QStringLiteral("counts_observed")).toBool(false));
         return true;
     }
 

@@ -429,6 +429,27 @@ private Q_SLOTS:
         QVERIFY(c.progressAnswered());
     }
 
+    void theBridgeCountObservationReachesTheController()
+    {
+        FakeBackupClient client;
+        client.nextProgressId = 9;
+        BackupController c;
+        c.setClient(&client);
+        c.requestProgress();
+        Q_EMIT client.backupProgress(QStringLiteral("enabled"),
+                                     QStringLiteral("done"), 0, 0, 9, false);
+        QVERIFY(c.progressAnswered());
+        QVERIFY(!c.progressCountsObserved());
+        QCOMPARE(c.uploadState(), QStringLiteral("done"));
+
+        c.requestProgress();
+        Q_EMIT client.backupProgress(QStringLiteral("enabled"),
+                                     QStringLiteral("done"), 0, 0, 9, true);
+        QVERIFY(c.progressAnswered());
+        QVERIFY(c.progressCountsObserved());
+        QCOMPARE(c.uploadState(), QStringLiteral("done"));
+    }
+
     void signOutRiskNamesEachWayKeysCanBeLost()
     {
         FakeBackupClient client;

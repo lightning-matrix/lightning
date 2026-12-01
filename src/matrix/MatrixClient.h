@@ -1742,7 +1742,8 @@ Q_SIGNALS:
                               const QString &category);
     void crossSigningApprovalRequired(quint64 opId, const QString &url);
     void backupProgress(const QString &backupState, const QString &uploadState,
-                        qint64 backedUp, qint64 total, quint64 requestId = 0);
+                        qint64 backedUp, qint64 total, quint64 requestId = 0,
+                        bool countsObserved = false);
     void accountPrefRead(const QString &prefType, bool present,
                          const QVariantMap &content);
     void accountPrefChanged(const QString &prefType);

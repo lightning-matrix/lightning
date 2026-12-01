@@ -717,6 +717,11 @@ Item {
           keywords: QT_TR_NOOP("e2ee encryption status cross-signing backup"),
           section: "privacy", breadcrumb: qsTr("Privacy & security"),
           anchor: "cryptoHealthSummary" },
+        { title: qsTr("Recovery center"),
+          keywords: QT_TR_NOOP("recovery center backup verify verification "
+                         + "recovery key credentials keyring"),
+          section: "privacy", breadcrumb: qsTr("Privacy & security · Recovery"),
+          anchor: "recoveryCenterSection" },
         { title: qsTr("Recovery key or passphrase"),
           keywords: QT_TR_NOOP("recovery key passphrase backup restore"),
           section: "privacy", breadcrumb: qsTr("Privacy & security · Recovery"),
@@ -1062,6 +1067,8 @@ Item {
               anchors: ["keepMediaOnDeviceCheck"] },
             { label: qsTr("Storage on this device"),
               anchors: ["storageDashboardPane"] },
+            { label: qsTr("Recovery center"),
+              anchors: ["recoveryCenterSection"] },
             { label: qsTr("Encryption"),
               anchors: ["cryptoHealthSummary", "privacyStorageFactsCard"] },
             { label: qsTr("Recovery key"),
@@ -9200,6 +9207,14 @@ Item {
                         StorageDashboardCard {
                             objectName: "storageDashboardSection"
                             Layout.fillWidth: true
+                        }
+
+                        RecoveryCenterSection {
+                            Layout.fillWidth: true
+                            onNavigateRequested: function(sectionKey, anchor) {
+                                root.revealSearchResult({
+                                    section: sectionKey, anchor: anchor })
+                            }
                         }
 
                         SettingsCard {

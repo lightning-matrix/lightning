@@ -3586,6 +3586,21 @@ async fn backup_room_key_counts(client: &Client) -> Option<(u64, u64)> {
     Some((counts.backed_up as u64, counts.total as u64))
 }
 
+fn backup_progress_count_observation(
+    upload: &str,
+    upload_backed_up: u64,
+    upload_total: u64,
+    queried: Option<(u64, u64)>,
+) -> (u64, u64, bool) {
+    if upload == "uploading" {
+        return (upload_backed_up, upload_total, true);
+    }
+    match queried {
+        Some((backed_up, total)) => (backed_up, total, true),
+        None => (upload_backed_up, upload_total, false),
+    }
+}
+
 /// Whether this session's own device is cross-signed by its owner: the
 /// question matrix-sdk's `verification_state()` asks (never
 /// `Device::is_verified()`, a constant true for our own device).
@@ -5762,11 +5777,13 @@ pub unsafe extern "C" fn mx_rust_request_backup_progress(
                 Ok(Some(Ok(UploadState::Idle))) => (0, 0, "idle"),
                 _ => (0, 0, "unknown"),
             };
-            let (backed_up, total) = if upload == "uploading" {
-                (backed_up, total)
+            let queried = if upload == "uploading" {
+                None
             } else {
-                backup_room_key_counts(&client).await.unwrap_or((backed_up, total))
+                backup_room_key_counts(&client).await
             };
+            let (backed_up, total, counts_observed) =
+                backup_progress_count_observation(upload, backed_up, total, queried);
             if !timelines.lifecycle_current(lifecycle) {
                 return;
             }
@@ -5777,6 +5794,7 @@ pub unsafe extern "C" fn mx_rust_request_backup_progress(
                     "request_id": request_id,
                     "backup_state": state, "upload_state": upload,
                     "backed_up": backed_up, "total": total,
+                    "counts_observed": counts_observed,
                 }),
             );
         });
@@ -15931,6 +15949,30 @@ mod thread_subscription_reason_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn backup_progress_count_observation_for_recovery_readiness() {
+        assert_eq!(
+            super::backup_progress_count_observation("uploading", 3, 10, None),
+            (3, 10, true)
+        );
+        assert_eq!(
+            super::backup_progress_count_observation("done", 0, 0, Some((0, 0))),
+            (0, 0, true)
+        );
+        assert_eq!(
+            super::backup_progress_count_observation("idle", 0, 0, Some((4, 9))),
+            (4, 9, true)
+        );
+        assert_eq!(
+            super::backup_progress_count_observation("done", 0, 0, None),
+            (0, 0, false)
+        );
+        assert_eq!(
+            super::backup_progress_count_observation("unknown", 0, 0, None),
+            (0, 0, false)
+        );
+    }
+
     #[test]
     fn ready_room_list_batches_join_the_one_being_forwarded() {
         let mut ready = futures_util::stream::iter((1..=1000).map(|n| vec![n]));
