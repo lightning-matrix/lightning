@@ -19920,7 +19920,6 @@ mod event_lookup_outcome_tests {
     use std::time::{Duration, Instant};
 
     use matrix_sdk::ruma::api::client::sync::sync_events::v5;
-    use matrix_sdk::ruma::events::StateEventType;
     use matrix_sdk::ruma::{event_id, mxc_uri, room_id, RoomId};
     use matrix_sdk::test_utils::mocks::{MatrixMockServer, RoomMessagesResponseTemplate};
     use matrix_sdk_base::RequestedRequiredStates;
@@ -21159,7 +21158,8 @@ mod room_mutation_outcome_tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use matrix_sdk::ruma::{room_id, RoomId};
+    use matrix_sdk::ruma::events::StateEventType;
+    use matrix_sdk::ruma::{event_id, room_id, RoomId};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::{json, Value};
 
