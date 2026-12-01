@@ -6,6 +6,7 @@
 
 #include <QSignalSpy>
 
+#include "accounts/SessionScheduler.h"
 #include "app/AppController.h"
 #include "app/ModerationController.h"
 #include "app/SettingsManager.h"
@@ -40,6 +41,76 @@ CallSignal invite(const QString &callId,
     s.hasDescription = true;
     return s;
 }
+
+CallSignal answer(const QString &callId)
+{
+    CallSignal s;
+    s.kind = CallSignal::Kind::Answer;
+    s.roomId = kRoom;
+    s.eventId = QStringLiteral("$answer-") + callId;
+    s.sender = QStringLiteral("@peer:mock.local");
+    s.callId = callId;
+    s.partyId = QStringLiteral("peer-party");
+    return s;
+}
+
+class SignalingClient : public MockMatrixClient
+{
+public:
+    using MockMatrixClient::MockMatrixClient;
+    bool supportsCallSignaling() const override { return true; }
+    quint64 callInvite(const QString &roomId, const QString &callId,
+                       const QString &partyId, const QString &offerType,
+                       const QString &offerSdp, quint64 lifetimeMs,
+                       const QString &invitee,
+                       const QString &streamMetadataJson) override
+    {
+        Q_UNUSED(roomId); Q_UNUSED(callId); Q_UNUSED(partyId);
+        Q_UNUSED(offerType); Q_UNUSED(offerSdp); Q_UNUSED(lifetimeMs);
+        Q_UNUSED(invitee); Q_UNUSED(streamMetadataJson);
+        return ++opCounter;
+    }
+
+    quint64 opCounter = 0;
+};
+
+class RecordingMediaEngine : public CallMediaBackend
+{
+public:
+    using CallMediaBackend::CallMediaBackend;
+
+    void createOffer(const QString &) override {}
+    void createAnswer(const QString &, const QString &) override {}
+    void setRemoteAnswer(const QString &, const QString &) override {}
+    void addRemoteCandidate(const QString &, const QString &, const QString &,
+                            int) override {}
+    void setIceServers(const QStringList &, const QString &,
+                       const QString &) override {}
+    void close(const QString &) override {}
+    void requestTransportHealth(const QString &callId) override
+    {
+        healthRequests.append(callId);
+    }
+    void requestTransportHealthAfterResume(const QString &callId,
+                                           quint64 probeId) override
+    {
+        healthRequests.append(callId);
+        lastProbeId = probeId;
+    }
+    void deliverConnected(const QString &callId) { Q_EMIT connected(callId); }
+    void deliverTransportHealth(const QString &callId, TransportHealth health)
+    {
+        Q_EMIT transportHealthChanged(callId, health);
+    }
+    void deliverProbeResult(const QString &callId, quint64 probeId,
+                            TransportHealth health)
+    {
+        Q_EMIT transportHealthProbeResult(callId, probeId, health);
+    }
+
+    QStringList healthRequests;
+    quint64 lastProbeId = 0;
+};
 }
 
 class CallRingPolicyTest : public QObject
@@ -113,6 +184,50 @@ private Q_SLOTS:
         QVERIFY(!controller.startCall(QStringLiteral("!general:mock.local")));
         QCOMPARE(refused.count(), 1);
         QVERIFY(!refused.at(0).at(0).toString().isEmpty());
+    }
+
+    void aLegacyCallGetsResumeHealthWithNoBackgroundAccount()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        QVERIFY2(controller.settings()->keepRunningUserIds().isEmpty(),
+                 "this case must run without an active background account");
+        auto *scheduler =
+            controller.findChild<lightning::accounts::SessionScheduler *>(
+                QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(scheduler);
+        QVERIFY(!scheduler->probeRunning());
+
+        SignalingClient terminal;
+        RecordingMediaEngine engine;
+        controller.calls()->setClient(&terminal);
+        controller.calls()->setMediaBackend(&engine);
+        QVERIFY(controller.calls()->placeCallWithOffer(
+            kRoom, QStringLiteral("v=0 sdp")));
+        const QString callId = controller.calls()->activeCallId();
+        QVERIFY(!callId.isEmpty());
+        terminal.emitCallSignalForTest(answer(callId));
+        QCOMPARE(controller.calls()->state(),
+                 CallController::State::Connecting);
+        engine.deliverConnected(callId);
+        QCOMPARE(controller.calls()->state(), CallController::State::Active);
+        QVERIFY(scheduler->probeRunning());
+
+        Q_EMIT scheduler->resumeDetected();
+        QCOMPARE(engine.healthRequests, QStringList{callId});
+        QVERIFY(controller.calls()->mediaConnectionWarning());
+        engine.deliverProbeResult(
+            callId, engine.lastProbeId,
+            CallMediaBackend::TransportHealth::Connected);
+        QVERIFY(!controller.calls()->mediaConnectionWarning());
+
+        QVERIFY(terminal.detachSession());
+        QCOMPARE(controller.calls()->state(), CallController::State::Ended);
+        QVERIFY(!scheduler->probeRunning());
+        Q_EMIT scheduler->resumeDetected();
+        QCOMPARE(engine.healthRequests, QStringList{callId});
+        controller.calls()->setClient(nullptr);
+        controller.calls()->setMediaBackend(nullptr);
     }
 
     void theChosenCallFormatDecidesTheLaneWhereTheRoomCanUseIt()
