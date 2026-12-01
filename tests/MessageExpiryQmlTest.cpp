@@ -498,12 +498,12 @@ private Q_SLOTS:
         QVERIFY(due <= before + 24 * 60 * 60 * 1000 + 60000);
         QCOMPARE(job.value(QStringLiteral("eventId")).toString(),
                  own.eventId);
-        QCOMPARE(dialog->property("resultStatus").toString(),
-                 QStringLiteral("ok"));
+        QTRY_COMPARE(dialog->property("resultStatus").toString(),
+                     QStringLiteral("ok"));
         auto *result = dialog->findChild<QObject *>(
             QStringLiteral("messageExpiryResult"));
         QVERIFY(result);
-        QVERIFY(result->property("visible").toBool());
+        QTRY_VERIFY(result->property("visible").toBool());
         QVERIFY(result->property("text").toString().contains(
             QStringLiteral("Scheduled")));
     }
@@ -596,8 +596,8 @@ private Q_SLOTS:
             QStringLiteral("messageExpirySchedule"));
         QVERIFY(schedule);
         click(schedule);
-        QCOMPARE(dialog->property("resultStatus").toString(),
-                 QStringLiteral("persistFailed"));
+        QTRY_COMPARE(dialog->property("resultStatus").toString(),
+                     QStringLiteral("persistFailed"));
         QVERIFY(dialog->property("resultText").toString()
                     .contains(QStringLiteral("could not be saved")));
         controller.messageExpiry()->setWriteFailureForTest(false);
@@ -871,6 +871,7 @@ private Q_SLOTS:
         QVERIFY(presets->property("focusPolicy").toInt() != Qt::NoFocus);
         auto *item = qobject_cast<QQuickItem *>(schedule);
         QVERIFY(item);
+        QVERIFY(item->window());
         item->forceActiveFocus();
         QTRY_VERIFY(item->hasActiveFocus());
         QTest::keyClick(item->window(), Qt::Key_Return);

@@ -23,6 +23,7 @@ AppDialog {
     property real lastDueMs: 0
     property string resultStatus: ""
     property string resultText: ""
+    onOpened: presetControl.forceActiveFocus()
 
     readonly property int messageCount: root.eventIds ? root.eventIds.length : 0
     readonly property bool submitted: root.resultStatus.length > 0
@@ -137,7 +138,6 @@ AppDialog {
         customDate.text = Qt.formatDate(suggested, "yyyy-MM-dd")
         customTime.text = Qt.formatTime(suggested, "HH:mm")
         root.open()
-        presetControl.forceActiveFocus()
     }
 
     contentItem: ColumnLayout {

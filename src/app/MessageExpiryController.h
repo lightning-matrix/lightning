@@ -86,8 +86,8 @@ private:
     void finishJob(ExpiryJob job, ExpiryJob::State state,
                    const QString &category, qint64 nextRetryUtcMs);
     bool findJob(const QString &jobId, ExpiryJob *job) const;
-    const TimelineEvent *eventRow(const QString &roomId, const QString &eventId,
-                                  const QString &threadRootId) const;
+    bool eventRow(const QString &roomId, const QString &eventId,
+                  const QString &threadRootId, TimelineEvent *row) const;
     bool persist(const ExpiryJob &job);
     void setError(const QString &message);
     void bump();

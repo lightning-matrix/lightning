@@ -218,21 +218,24 @@ QString MessageExpiryController::limitationText() const
     return ::limitationText();
 }
 
-const TimelineEvent *MessageExpiryController::eventRow(
-    const QString &roomId, const QString &eventId,
-    const QString &threadRootId) const
+bool MessageExpiryController::eventRow(const QString &roomId,
+                                       const QString &eventId,
+                                       const QString &threadRootId,
+                                       TimelineEvent *row) const
 {
-    if (!m_client)
-        return nullptr;
+    if (!m_client || !row)
+        return false;
     QList<TimelineEvent> rows = m_client->timeline(roomId);
     if (!threadRootId.isEmpty())
         rows += m_client->timeline(
             MatrixClient::threadTimelineId(roomId, threadRootId));
     for (const TimelineEvent &candidate : std::as_const(rows)) {
-        if (candidate.eventId == eventId)
-            return &candidate;
+        if (candidate.eventId == eventId) {
+            *row = candidate;
+            return true;
+        }
     }
-    return nullptr;
+    return false;
 }
 
 bool MessageExpiryController::canSchedule(const QString &roomId,
@@ -249,15 +252,15 @@ bool MessageExpiryController::canSchedule(const QString &roomId,
     const QString ownUserId = m_client->currentUserId();
     if (ownUserId.isEmpty() || ownUserId != m_accountUserId)
         return false;
-    const TimelineEvent *row = eventRow(roomId, eventId, threadRootId);
-    if (!row || row->isLocalEcho)
+    TimelineEvent row;
+    if (!eventRow(roomId, eventId, threadRootId, &row) || row.isLocalEcho)
         return false;
     ExpiryCandidate candidate;
     candidate.ownUserId = ownUserId;
-    candidate.senderUserId = row->sender;
+    candidate.senderUserId = row.sender;
     candidate.eventId = eventId;
-    candidate.isStateEvent = row->type == TimelineEvent::StateChange;
-    candidate.isRedacted = row->redacted;
+    candidate.isStateEvent = row.type == TimelineEvent::StateChange;
+    candidate.isRedacted = row.redacted;
     candidate.backendSupportsScheduledRedaction = true;
     return expiryEligibility(candidate) == ExpiryEligibility::Eligible;
 }

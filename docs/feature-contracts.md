@@ -2143,6 +2143,18 @@ advice) by `rust/src/profilefields.rs` and `ProfileFieldsManager`
 - The room-list preview never shows a removed message: matrix-sdk's latest
   event skips them and the preview backfill does too.
 
+### Remove later (Labs)
+
+- Off by default. Enables a "Remove later…" action on this account's own sent
+  messages, and a "Scheduled removals" list in Settings › Labs.
+- Lightning asks the server to redact the selected events when this account is
+  signed in and online at the chosen time. If it is offline, the request waits
+  for the next connection; a scheduled job is cancelled before dispatch or
+  retried after a permanent failure.
+- People who already saw a message may keep copies. Downloaded files,
+  notifications already shown, exports and server backups are outside the
+  guarantee, and an unconfirmed server redaction is never shown as removed.
+
 ### Media rows and the viewport band (2026-09-05)
 
 - An image row asks the media bridge for its picture only while it lies inside
