@@ -49,7 +49,8 @@ void OutboxModel::setClient(MatrixClient *client)
                         setRowState(row, QStringLiteral("unknown"));
                     }
                 } else if (category == QLatin1String("retried")) {
-                    setRowState(row, QStringLiteral("queued"));
+                    // The preceding outboxUpdated carries the current transfer phase.
+                    return;
                 } else if (category == QLatin1String("too_late")) {
                     setRowState(row, QStringLiteral("sent"));
                 } else {

@@ -295,12 +295,14 @@ private Q_SLOTS:
              << outboxRow(QStringLiteral("progress"),
                           QStringLiteral("sending"), false, true,
                           QVariantMap{ { QStringLiteral("current"), 20 },
-                                       { QStringLiteral("total"), 100 } });
+                                       { QStringLiteral("total"), 100 } })
+             << outboxRow(QStringLiteral("queued-restart"),
+                          QStringLiteral("queued"), false, true, {}, {}, true);
         QVERIFY(f.create(rows, QStringLiteral("healthy"), QStringLiteral("kept")));
         QVERIFY(f.open(kListWindowQml));
         auto *list = listOf(f);
         QVERIFY(list);
-        QTRY_VERIFY(rowAt(list, 2));
+        QTRY_VERIFY(rowAt(list, 3));
 
         QCOMPARE(stateText(rowAt(list, 0)),
                  QStringLiteral("Uploaded, waiting for the server to accept "
@@ -308,6 +310,7 @@ private Q_SLOTS:
         QCOMPARE(stateText(rowAt(list, 1)),
                  QStringLiteral("Retrying from the start"));
         QCOMPARE(stateText(rowAt(list, 2)), QStringLiteral("Uploading 20%"));
+        QCOMPARE(stateText(rowAt(list, 3)), QStringLiteral("Retrying from the start"));
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 

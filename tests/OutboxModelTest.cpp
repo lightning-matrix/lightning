@@ -90,6 +90,47 @@ private Q_SLOTS:
         QCOMPARE(m_client->outboxRetriesForTest().first().second, kTxn);
     }
 
+    void retryResultKeepsTheProjectedTransferState_data()
+    {
+        QTest::addColumn<QString>("state");
+        QTest::newRow("uploaded") << QStringLiteral("uploaded");
+        QTest::newRow("sending") << QStringLiteral("sending");
+        QTest::newRow("sent") << QStringLiteral("sent");
+    }
+
+    void retryResultKeepsTheProjectedTransferState()
+    {
+        QFETCH(QString, state);
+        m_client->setOutboxRowsForTest(
+            { outboxRow(kRoom, kTxn, QStringLiteral("waiting_retry"), true) });
+        const bool sending = state == QLatin1String("sending");
+        const bool cancelable = state != QLatin1String("sent");
+        const QVariantMap progress = sending
+            ? QVariantMap{ { QStringLiteral("current"), 5 },
+                           { QStringLiteral("total"), 100 } }
+            : QVariantMap{};
+        connect(m_client.get(), &MatrixClient::outboxActionResult,
+                m_model.get(), [this, state, sending, cancelable, progress](
+                                   quint64 opId, const QString &) {
+                    Q_EMIT m_client->outboxUpdated(
+                        opId, 100, QStringLiteral("healthy"),
+                        { outboxRow(kRoom, kTxn, state, false, cancelable,
+                                    sending, progress) });
+                });
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 1);
+        QSignalSpy results(m_client.get(), &MatrixClient::outboxActionResult);
+        QVERIFY(m_model->retry(kRoom, kTxn));
+        QTRY_COMPARE(results.size(), 1);
+        const QModelIndex row = m_model->index(0, 0);
+        QCOMPARE(m_model->data(row, OutboxModel::StateRole).toString(), state);
+        QCOMPARE(m_model->data(row, OutboxModel::ProgressRole).toMap(), progress);
+        QCOMPARE(m_model->data(row, OutboxModel::ProgressRestartedRole).toBool(),
+                 sending);
+        QCOMPARE(m_model->data(row, OutboxModel::CancelableRole).toBool(),
+                 cancelable);
+    }
+
     void staleRetryAfterAccountSwitchNeverReachesTheNewAccount()
     {
         m_client->setOutboxRowsForTest(

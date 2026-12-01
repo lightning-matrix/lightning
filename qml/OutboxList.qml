@@ -41,6 +41,8 @@ ListView {
     function stateLabel(row) {
         switch (row.state) {
         case "queued":
+            if (row.progressRestarted)
+                return qsTr("Retrying from the start")
             return durable(row) ? qsTr("Queued (kept across restarts)")
                                 : qsTr("Queued for this session only")
         case "uploading":

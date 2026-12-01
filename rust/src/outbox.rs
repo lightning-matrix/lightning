@@ -480,6 +480,11 @@ impl Outbox {
         let Some(row) = guard.rows.get_mut(&key) else {
             return;
         };
+        let state = if state == State::Queued && row.uploaded {
+            State::Uploaded
+        } else {
+            state
+        };
         row.state = state;
         row.progress = None;
         row.restarted = matches!(state, State::Queued) && row.kind == "attachment";
@@ -563,12 +568,10 @@ impl Outbox {
         let Some((_, handle)) = Self::action_handle(&room, txn).await else {
             return self.missing_outcome(&parsed, txn);
         };
+        self.mark(&parsed, txn, State::Queued);
         room.send_queue().set_enabled(true);
         match handle.unwedge().await {
-            Ok(()) => {
-                self.mark(&parsed, txn, State::Queued);
-                ActionOutcome::Retried
-            }
+            Ok(()) => ActionOutcome::Retried,
             Err(_) => {
                 self.mark(&parsed, txn, State::Unknown);
                 ActionOutcome::Unknown
@@ -595,17 +598,28 @@ impl Outbox {
             return self.missing_outcome(&parsed, txn);
         };
         self.mark(&parsed, txn, State::Cancelling);
-        match crate::sendrecovery::cancel_unsent(&room, handle, &owned_txn, wait).await {
+        let outcome = crate::sendrecovery::cancel_unsent(&room, handle, &owned_txn, wait).await;
+        self.finish_cancel(&parsed, txn, outcome)
+    }
+
+    fn finish_cancel(
+        &self,
+        room_id: &RoomId,
+        txn: &str,
+        outcome: crate::sendrecovery::CancelOutcome,
+    ) -> ActionOutcome {
+        match outcome {
             crate::sendrecovery::CancelOutcome::Aborted => {
-                self.remove(&parsed, txn);
+                self.remove(room_id, txn);
                 ActionOutcome::Removed
             }
-            crate::sendrecovery::CancelOutcome::TooLate(_) => {
-                self.mark_sent(&parsed, txn);
+            crate::sendrecovery::CancelOutcome::TooLate(Some(_)) => {
+                self.mark_sent(room_id, txn);
                 ActionOutcome::TooLate
             }
-            crate::sendrecovery::CancelOutcome::Failed => {
-                self.mark(&parsed, txn, State::Unknown);
+            crate::sendrecovery::CancelOutcome::TooLate(None)
+            | crate::sendrecovery::CancelOutcome::Failed => {
+                self.mark(room_id, txn, State::Unknown);
                 ActionOutcome::Unknown
             }
         }
@@ -912,6 +926,33 @@ fn spawn_room_progress(
     });
 }
 
+async fn initial_projection<F, Fut>(
+    outbox: &Outbox,
+    client: &Client,
+    updates: &mut tokio::sync::broadcast::Receiver<SendQueueUpdate>,
+    after_listeners: F,
+) -> Vec<(OwnedRoomId, tokio::sync::broadcast::Receiver<RoomSendQueueUpdate>)>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    let mut listeners = rooms_with_unsent_progress(client).await;
+    after_listeners().await;
+    outbox.apply_read(read_rows(client).await);
+    if outbox.drain_buffered(updates).await {
+        outbox.apply_read(read_rows(client).await);
+    }
+    let listening: BTreeSet<_> = listeners.iter().map(|(room, _)| room.clone()).collect();
+    let rooms: BTreeSet<_> = outbox.snapshot().rows.into_iter().map(|row| row.room_id).collect();
+    // Buffered NewLocalEvent updates may add rooms after the first inventory.
+    for room_id in rooms.difference(&listening) {
+        if let Some(updates) = subscribe_room_progress(client, room_id).await {
+            listeners.push((room_id.clone(), updates));
+        }
+    }
+    listeners
+}
+
 /// Starts the live projection for one client. The returned handle is aborted
 /// when the session is replaced or shut down.
 pub(crate) fn start(
@@ -924,16 +965,7 @@ pub(crate) fn start(
     let lifecycle = timelines.lifecycle();
     tokio::spawn(async move {
         let mut updates = client.send_queue().subscribe();
-        // Subscribe to rooms before reading, so an early progress update is
-        // buffered rather than lost.
-        let listeners = rooms_with_unsent_progress(&client).await;
-        let read = read_rows(&client).await;
-        outbox.apply_read(read);
-        let lagged = outbox.drain_buffered(&mut updates).await;
-        if lagged {
-            let read = read_rows(&client).await;
-            outbox.apply_read(read);
-        }
+        let listeners = initial_projection(&outbox, &client, &mut updates, || async {}).await;
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
@@ -960,11 +992,12 @@ pub(crate) fn start(
             match received {
                 Ok(update) => {
                     if matches!(&update.update, RoomSendQueueUpdate::NewLocalEvent(_))
-                        && listening.insert(update.room_id.clone())
+                        && !listening.contains(&update.room_id)
                     {
                         if let Some(listener) =
                             subscribe_room_progress(&client, &update.room_id).await
                         {
+                            listening.insert(update.room_id.clone());
                             spawn_room_progress(
                                 &mut progress_tasks,
                                 update.room_id.clone(),
@@ -1072,6 +1105,21 @@ mod tests {
             "an update emitted after the snapshot read was dropped"
         );
         assert_eq!(snapshot.rows[0].preview, "late");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn startup_subscribes_to_a_room_enqueued_during_inventory() {
+        let server = MatrixMockServer::new().await;
+        let rid = room_id!("!outbox-startup-progress:localhost");
+        let (client, room) = joined(&server, rid).await;
+        let outbox = Outbox::new();
+        let mut updates = client.send_queue().subscribe();
+        let listeners = initial_projection(&outbox, &client, &mut updates, || async {
+            queue_text(&room, "queued during inventory").await;
+        }).await;
+        assert_eq!(outbox.snapshot().rows.len(), 1);
+        assert_eq!(listeners.len(), 1);
+        assert_eq!(listeners[0].0, rid.to_owned());
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1491,6 +1539,40 @@ mod tests {
             },
         )));
         assert_eq!(json_state(&outbox.snapshot().rows[0]), "sent");
+    }
+
+    #[test]
+    fn retrying_an_uploaded_attachment_does_not_restart_the_upload() {
+        let rid = room_id!("!outbox-uploaded-retry:localhost");
+        let txn = OwnedTransactionId::from("txn-media");
+        let outbox = Outbox::new();
+        let row = row_from_value(rid, txn.clone(), &json!({
+            "msgtype": "m.file",
+            "body": "note.txt",
+            "url": "mxc://example.org/uploaded",
+        }));
+        outbox.lock().rows.insert((rid.to_owned(), txn.clone()), row);
+        outbox.mark(rid, txn.as_str(), State::Queued);
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(row.state, State::Uploaded);
+        assert!(!row.restarted);
+        assert!(row.cancelable);
+        assert!(!outbox.apply(&update(rid, media_progress(1, 100))));
+    }
+
+    #[test]
+    fn a_cancel_without_acceptance_evidence_is_unknown() {
+        let rid = room_id!("!outbox-cancel-unknown:localhost");
+        let outbox = Outbox::new();
+        outbox.seed_attachment(rid, "txn-media");
+        outbox.mark(rid, "txn-media", State::Cancelling);
+        let outcome = outbox.finish_cancel(
+            rid, "txn-media", crate::sendrecovery::CancelOutcome::TooLate(None));
+        assert_eq!(outcome, ActionOutcome::Unknown);
+        assert_eq!(outcome.cancel_category(), "unknown");
+        assert_eq!(outbox.snapshot().rows[0].state, State::Unknown);
+        assert!(!outbox.apply(&update(rid, media_progress(100, 100))));
+        assert_eq!(outbox.snapshot().rows[0].state, State::Unknown);
     }
 
     #[tokio::test(flavor = "multi_thread")]
