@@ -64,6 +64,21 @@ pub(crate) fn classify_room_error(message: &str) -> &'static str {
         "rate_limited"
     } else if lc.contains("m_forbidden") || lc.contains("forbidden") || lc.contains("403") {
         "forbidden"
+    } else if lc.contains("m_unknown_token")
+        || lc.contains("m_missing_token")
+        || lc.contains("401")
+        || lc.contains("unauthorized")
+        || lc.contains("authentication required")
+    {
+        "unauthorized"
+    } else if lc.contains("hash mismatch")
+        || lc.contains("decrypt")
+        || lc.contains("encryption info")
+        || lc.contains("encrypted attachment")
+    {
+        "decryption_failed"
+    } else if lc.contains("m_too_large") || lc.contains("too large") {
+        "too_large"
     } else if lc.contains("m_room_in_use") || lc.contains("alias") && lc.contains("use") {
         "alias_taken"
     } else if lc.contains("m_invalid") || lc.contains("invalid") {
@@ -102,6 +117,10 @@ pub(crate) fn classify_send_error(err: &matrix_sdk::Error) -> &'static str {
             let code = api.status_code.as_u16();
             if code == 429 {
                 return "rate_limited";
+            }
+            // A send that is too large is a permanent refusal, not a retry.
+            if code == 413 {
+                return "unknown";
             }
             if api.status_code.is_server_error() && code != 520 {
                 return "network";
@@ -5600,32 +5619,17 @@ pub(crate) fn send_attachment_bytes_to_room(
         &require_client(bridge)?,
         &room_id,
     )?;
-    let events = Arc::clone(&bridge.events);
-    bridge.spawn_room_action(async move {
-        let mut config = attachment::AttachmentConfig::new()
-            .caption(crate::timeline::caption_content(&caption))
-            .mentions(Some(matrix_sdk::ruma::events::Mentions::new()));
-        if let Some(info) = info {
-            config = config.info(info);
-        }
-        let result = room
-            .send_attachment(filename, &content_type, bytes, config)
-            .await;
-        enqueue(
-            &events,
-            json!({
-                "type": "attachment_send_result",
-                "op_id": op_id,
-                "room_id": room_id,
-                "ok": result.is_ok(),
-                // A direct send: no SDK queue job and no local echo.
-                "accepted": false,
-                "transaction_id": "",
-                "category": if result.is_ok() { "" } else { "rejected" },
-            }),
-        );
-    });
-    Ok(())
+    bridge.timelines.send_room_attachment_bytes(
+        &bridge.runtime,
+        room,
+        room_id,
+        bytes,
+        filename,
+        content_type,
+        Some(caption),
+        info,
+        op_id,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7351,9 +7355,35 @@ mod tests {
         assert_eq!(classify_room_error("M_INVALID_PARAM: bad alias"), "invalid");
         assert_eq!(classify_room_error("M_NOT_FOUND"), "not_found");
         assert_eq!(
+            classify_room_error("[413 / M_TOO_LARGE] Request body too large"),
+            "too_large");
+        assert_eq!(
             classify_room_error("the server returned an error: [404 / M_UNRECOGNIZED] Unrecognized request"),
             "unrecognized");
+        assert_eq!(
+            classify_room_error("[401 / M_UNKNOWN_TOKEN] Unrecognized access token"),
+            "unauthorized");
+        assert_eq!(classify_room_error("M_MISSING_TOKEN: no token"), "unauthorized");
+        assert_eq!(
+            classify_room_error("Hash mismatch while decrypting"),
+            "decryption_failed");
+        assert_eq!(
+            classify_room_error("The encryption info is missing a hash"),
+            "decryption_failed");
         assert_eq!(classify_room_error("connection reset by peer"), "network");
+    }
+
+    #[test]
+    fn rel_t05_classifier_names_auth_and_decryption_faults() {
+        assert_eq!(
+            classify_room_error("[401 / M_UNKNOWN_TOKEN] Unrecognized access token"),
+            "unauthorized");
+        assert_eq!(
+            classify_room_error("Hash mismatch while decrypting"),
+            "decryption_failed");
+        assert_eq!(
+            classify_room_error("[413 / M_TOO_LARGE] Request body too large"),
+            "too_large");
     }
 
     fn send_error(status: u16, kind: matrix_sdk::ruma::api::error::ErrorKind) -> matrix_sdk::Error {
@@ -9270,6 +9300,186 @@ mod member_freshness_tests {
         assert_eq!(member_refresh_backoff(50, gap), MEMBER_REFRESH_BACKOFF_MAX);
         assert_eq!(member_refresh_backoff(1, Duration::from_secs(45)), Duration::from_secs(45));
     }
+
+    fn direct_attachment_result(bridge: &crate::RustClient, op: u64) -> serde_json::Value {
+        let started = std::time::Instant::now();
+        loop {
+            let found = bridge.events.lock().unwrap().iter().find_map(|raw| {
+                let value: serde_json::Value = serde_json::from_str(raw).ok()?;
+                (value["type"] == "attachment_send_result" && value["op_id"] == json!(op))
+                    .then_some(value)
+            });
+            if let Some(value) = found {
+                return value;
+            }
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(20),
+                "no attachment_send_result for op {op}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    fn direct_attachment_jobs(
+        rt: &tokio::runtime::Runtime,
+        client: &matrix_sdk::Client,
+        room: &matrix_sdk::ruma::RoomId,
+    ) -> Vec<matrix_sdk::send_queue::LocalEcho> {
+        rt.block_on(async {
+            let (queued, _updates) = client
+                .get_room(room)
+                .expect("joined room")
+                .send_queue()
+                .subscribe()
+                .await
+                .expect("queue snapshot");
+            queued
+        })
+    }
+
+    #[test]
+    fn a_room_attachment_after_a_5xx_keeps_one_transaction_and_is_accepted_once() {
+        use matrix_sdk::ruma::{event_id, mxc_uri, room_id};
+        use matrix_sdk::send_queue::RoomSendQueueUpdate;
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+
+        let room = room_id!("!queued-attachment:example.org");
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        let (server, client, mut updates) = rt.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            server.mock_room_state_encryption().plain().mount().await;
+            server
+                .mock_authenticated_media_config()
+                .ok_default()
+                .mount()
+                .await;
+            server
+                .mock_upload()
+                .ok(mxc_uri!("mxc://localhost/queued-once"))
+                .expect(1)
+                .mount()
+                .await;
+            // short_retry sends the event three times, all under one transaction.
+            server.mock_room_send().error500().expect(3).mount().await;
+            let room = server.sync_joined_room(&client, room).await;
+            let (_queued, updates) = room
+                .send_queue()
+                .subscribe()
+                .await
+                .expect("queue snapshot");
+            (server, client, updates)
+        });
+
+        let dir = std::env::temp_dir()
+            .join(format!("lightning-room-queued-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bridge = crate::RustClient::new(dir).expect("bridge");
+        *bridge.client.lock().unwrap() = Some(client.clone());
+
+        send_attachment_bytes_to_room(
+            &bridge,
+            room.to_string(),
+            b"queued bytes".to_vec(),
+            "note.txt".to_owned(),
+            "text/plain".to_owned(),
+            "see this".to_owned(),
+            0,
+            0,
+            73,
+        )
+        .expect("a joined room accepts the call");
+
+        let result = direct_attachment_result(&bridge, 73);
+        assert_eq!(result["ok"], json!(true), "{result}");
+        assert_eq!(result["accepted"], json!(true), "{result}");
+        let transaction = result["transaction_id"]
+            .as_str()
+            .expect("a queued send reports its transaction")
+            .to_owned();
+        assert!(!transaction.is_empty(), "{result}");
+
+        let failed_transaction = rt.block_on(async {
+            let deadline = tokio::time::Instant::now()
+                + std::time::Duration::from_secs(30);
+            loop {
+                match tokio::time::timeout_at(deadline, updates.recv()).await {
+                    Ok(Ok(RoomSendQueueUpdate::SendError {
+                        transaction_id,
+                        is_recoverable,
+                        ..
+                    })) => break (transaction_id.to_string(), is_recoverable),
+                    Ok(Ok(_)) => continue,
+                    Ok(Err(_)) => panic!("the queue update channel closed"),
+                    Err(_) => panic!("no send error for the 5xx"),
+                }
+            }
+        });
+        assert!(failed_transaction.1, "a 5xx must stay retryable");
+        assert_eq!(
+            failed_transaction.0, transaction,
+            "the 5xx replaced the transaction"
+        );
+
+        // Reconnect: the same stored transaction is the only accepted event.
+        rt.block_on(server.verify_and_reset());
+        rt.block_on(async {
+            server
+                .mock_room_send()
+                .ok(event_id!("$accepted-once"))
+                .expect(1)
+                .mount()
+                .await;
+            client
+                .get_room(room)
+                .expect("joined room")
+                .send_queue()
+                .set_enabled(true);
+        });
+        let accepted_transaction = rt.block_on(async {
+            let deadline = tokio::time::Instant::now()
+                + std::time::Duration::from_secs(30);
+            loop {
+                match tokio::time::timeout_at(deadline, updates.recv()).await {
+                    Ok(Ok(RoomSendQueueUpdate::SentEvent {
+                        transaction_id,
+                        event_id,
+                    })) => break (transaction_id.to_string(), event_id.to_string()),
+                    Ok(Ok(_)) => continue,
+                    Ok(Err(_)) => panic!("the queue update channel closed"),
+                    Err(_) => panic!("the retried attachment was not sent"),
+                }
+            }
+        });
+        assert_eq!(
+            accepted_transaction.0, transaction,
+            "the accepted event used a different transaction"
+        );
+        assert_eq!(accepted_transaction.1, "$accepted-once");
+
+        let requests = rt.block_on(server.server().received_requests()).expect("requests");
+        let sends: Vec<_> = requests
+            .iter()
+            .filter(|request| request.url.path().contains("/send/"))
+            .collect();
+        assert_eq!(sends.len(), 1, "the accepted event was sent more than once");
+        let sent_transaction = sends[0]
+            .url
+            .path_segments()
+            .and_then(|mut segments| segments.next_back())
+            .expect("a transaction in the send path");
+        assert_eq!(sent_transaction, transaction);
+        let body: serde_json::Value = sends[0].body_json().expect("event body");
+        assert_eq!(body["body"], json!("see this"), "the caption is the body");
+        assert_eq!(body["filename"], json!("note.txt"));
+        assert_eq!(body["msgtype"], json!("m.file"));
+
+        let echoes = direct_attachment_jobs(&rt, &client, room);
+        assert!(echoes.is_empty(), "the sent echo is still local: {echoes:?}");
+        drop(bridge);
+        drop(server);
+    }
+
 }
 
 #[cfg(test)]

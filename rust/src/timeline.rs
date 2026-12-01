@@ -2271,6 +2271,60 @@ impl TimelineRegistry {
         Ok(())
     }
 
+    /// Queues a raw-bytes attachment in a room without requiring an open
+    /// timeline; ordered on the room's send lane like the timeline sends.
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_room_attachment_bytes(
+        self: &Arc<Self>,
+        runtime: &tokio::runtime::Runtime,
+        room: matrix_sdk::Room,
+        room_id: String,
+        bytes: Vec<u8>,
+        filename: String,
+        mime: mime::Mime,
+        caption: Option<String>,
+        info: Option<AttachmentInfo>,
+        op_id: u64,
+    ) -> Result<(), String> {
+        let events = Arc::clone(&self.events);
+        let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
+        let registry = Arc::clone(self);
+        let lane = send_lane_key(&room_id, "");
+        self.spawn_ordered(runtime, lane, async move {
+            let transaction_id = TransactionId::new();
+            let mut config = matrix_sdk::attachment::AttachmentConfig::new()
+                .caption(caption_content(caption.as_deref().unwrap_or("")))
+                .mentions(Some(Mentions::new()))
+                .txn_id(transaction_id.clone());
+            if let Some(info) = info {
+                config = config.info(info);
+            }
+            let queue = room.send_queue();
+            queue.set_enabled(true);
+            let accepted = queue
+                .send_attachment(filename, mime, bytes, config)
+                .await
+                .is_ok();
+            if !registry.lifecycle_current(lifecycle) {
+                return;
+            }
+            enqueue(
+                &events,
+                json!({
+                    "type": "attachment_send_result",
+                    "op_id": op_id,
+                    "room_id": room_id,
+                    "lifecycle": lifecycle,
+                    "ok": accepted,
+                    "accepted": accepted,
+                    "transaction_id": if accepted { transaction_id.to_string() } else { String::new() },
+                    "category": if accepted { "" } else { "rejected" },
+                }),
+            );
+        });
+        Ok(())
+    }
+
     pub fn send_reply(
         self: &Arc<Self>,
         runtime: &tokio::runtime::Runtime,
@@ -8546,6 +8600,7 @@ mod tests {
             "pub fn send_text(",
             "pub fn send_reply(",
             "pub fn send_attachment(",
+            "pub fn send_room_attachment_bytes(",
             "pub fn send_thread_text(",
             "pub fn send_thread_attachment(",
             "fn send_content_to_timeline(",
@@ -11053,10 +11108,10 @@ mod attachment_handoff_tests {
         let mut echo_txn = None;
         loop {
             if echo_txn.is_none() {
-                if let Ok(Ok(update)) = runtime.block_on(tokio::time::timeout(
-                    Duration::from_millis(20),
-                    updates.recv(),
-                )) {
+                let received = runtime.block_on(async {
+                    tokio::time::timeout(Duration::from_millis(20), updates.recv()).await
+                });
+                if let Ok(Ok(update)) = received {
                     if let matrix_sdk::send_queue::RoomSendQueueUpdate::NewLocalEvent(echo) = update {
                         echo_txn = Some(echo.transaction_id.to_string());
                     }

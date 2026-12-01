@@ -44,6 +44,7 @@ impl Health {
 pub(crate) enum State {
     Queued,
     Sending,
+    Uploaded,
     WaitingRetry,
     ActionNeeded,
     Cancelling,
@@ -56,6 +57,7 @@ impl State {
         match self {
             Self::Queued => "queued",
             Self::Sending => "sending",
+            Self::Uploaded => "uploaded",
             Self::WaitingRetry => "waiting_retry",
             Self::ActionNeeded => "action_needed",
             Self::Cancelling => "cancelling",
@@ -86,6 +88,10 @@ pub(crate) struct Row {
     attachment: Option<Attachment>,
     state: State,
     progress: Option<(u64, u64)>,
+    // Media is uploaded but the event is not yet accepted.
+    uploaded: bool,
+    // Progress went backwards: the upload restarted from byte zero.
+    restarted: bool,
     retryable: bool,
     cancelable: bool,
     error_category: Option<String>,
@@ -109,6 +115,7 @@ impl Row {
                 "current": current,
                 "total": total,
             })),
+            "progress_restarted": self.restarted,
             "retryable": self.retryable,
             "cancelable": self.cancelable,
             "error_category": self.error_category,
@@ -180,6 +187,24 @@ impl Outbox {
         self.state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    #[cfg(test)]
+    fn seed_attachment(&self, room_id: &RoomId, txn: &str) {
+        let transaction_id = OwnedTransactionId::from(txn);
+        let row = row_from_value(
+            room_id,
+            transaction_id.clone(),
+            &json!({
+                "msgtype": "m.file",
+                "body": "note.txt",
+                "url": "mxc://send-queue.localhost/upload",
+                "info": { "mimetype": "text/plain", "size": 8 },
+            }),
+        );
+        self.lock()
+            .rows
+            .insert((room_id.to_owned(), transaction_id), row);
     }
 
     pub(crate) fn reset(&self) {
@@ -306,6 +331,17 @@ impl Outbox {
                 let key = (update.room_id.clone(), (*transaction_id).clone());
                 if let Some(row) = state.rows.get_mut(&key) {
                     update_row_content(row, new_content);
+                    if row.kind == "attachment"
+                        && row.uploaded
+                        && !row.state.terminal()
+                        && row.state != State::Cancelling
+                    {
+                        row.state = State::Uploaded;
+                        row.progress = None;
+                        row.restarted = false;
+                        row.retryable = false;
+                        row.cancelable = true;
+                    }
                     changed = true;
                 }
             }
@@ -317,26 +353,37 @@ impl Outbox {
                 let key = (update.room_id.clone(), (*transaction_id).clone());
                 let category = crate::rooms::classify_send_error(&**error).to_owned();
                 if let Some(row) = state.rows.get_mut(&key) {
-                    row.state = if *is_recoverable {
-                        State::WaitingRetry
-                    } else {
-                        State::ActionNeeded
-                    };
-                    row.retryable = true;
-                    row.cancelable = true;
-                    row.error_category = Some(category);
-                    changed = true;
+                    if row.state != State::Cancelling && !row.state.terminal() {
+                        row.state = if *is_recoverable {
+                            State::WaitingRetry
+                        } else {
+                            State::ActionNeeded
+                        };
+                        row.retryable = true;
+                        row.cancelable = true;
+                        row.error_category = Some(category);
+                        changed = true;
+                    }
                 }
             }
             RoomSendQueueUpdate::RetryEvent { transaction_id } => {
                 let key = (update.room_id.clone(), (*transaction_id).clone());
                 if let Some(row) = state.rows.get_mut(&key) {
-                    row.state = State::Queued;
-                    row.retryable = false;
-                    row.cancelable = true;
-                    row.error_category = None;
-                    forget = Some(key);
-                    changed = true;
+                    if row.state != State::Cancelling && !row.state.terminal() {
+                        row.state = if row.uploaded {
+                            State::Uploaded
+                        } else {
+                            State::Queued
+                        };
+                        // The media was uploaded already when only the event is retried.
+                        row.restarted = !row.uploaded && row.kind == "attachment";
+                        row.progress = None;
+                        row.retryable = false;
+                        row.cancelable = true;
+                        row.error_category = None;
+                        forget = Some(key);
+                        changed = true;
+                    }
                 }
             }
             RoomSendQueueUpdate::CancelledLocalEvent { transaction_id } => {
@@ -359,31 +406,17 @@ impl Outbox {
             }
             RoomSendQueueUpdate::SentEvent { transaction_id, .. } => {
                 let key = (update.room_id.clone(), (*transaction_id).clone());
+                // A row removed by a cancel must not come back on a late echo.
                 if let Some(row) = state.rows.get_mut(&key) {
                     row.state = State::Sent;
+                    row.progress = None;
+                    row.restarted = false;
                     row.retryable = false;
                     row.cancelable = false;
                     row.error_category = None;
-                } else {
-                    state.rows.insert(
-                        key.clone(),
-                        Row {
-                            room_id: update.room_id.clone(),
-                            transaction_id: (*transaction_id).clone(),
-                            thread_root: None,
-                            kind: "other",
-                            preview: String::new(),
-                            attachment: None,
-                            state: State::Sent,
-                            progress: None,
-                            retryable: false,
-                            cancelable: false,
-                            error_category: None,
-                        },
-                    );
+                    terminal = Some(key);
+                    changed = true;
                 }
-                terminal = Some(key);
-                changed = true;
             }
             RoomSendQueueUpdate::MediaUpload {
                 related_to,
@@ -392,12 +425,20 @@ impl Outbox {
             } => {
                 let key = (update.room_id.clone(), (*related_to).clone());
                 if let Some(row) = state.rows.get_mut(&key) {
-                    row.state = State::Sending;
-                    row.progress = Some((
-                        u64::try_from(progress.current).unwrap_or(u64::MAX),
-                        u64::try_from(progress.total).unwrap_or(u64::MAX),
-                    ));
-                    changed = true;
+                    if !row.uploaded && row.state != State::Cancelling && !row.state.terminal() {
+                        let next = (
+                            u64::try_from(progress.current).unwrap_or(u64::MAX),
+                            u64::try_from(progress.total).unwrap_or(u64::MAX),
+                        );
+                        if row.progress.is_some_and(|(current, _)| next.0 < current) {
+                            row.restarted = true;
+                        }
+                        row.state = State::Sending;
+                        row.progress = Some(next);
+                        row.retryable = false;
+                        row.cancelable = true;
+                        changed = true;
+                    }
                 }
             }
         }
@@ -440,10 +481,16 @@ impl Outbox {
             return;
         };
         row.state = state;
+        row.progress = None;
+        row.restarted = matches!(state, State::Queued) && row.kind == "attachment";
         row.retryable = false;
         row.cancelable = matches!(
             state,
-            State::Queued | State::Sending | State::WaitingRetry | State::ActionNeeded
+            State::Queued
+                | State::Sending
+                | State::Uploaded
+                | State::WaitingRetry
+                | State::ActionNeeded
         );
         row.error_category = None;
         guard.revision = guard.revision.saturating_add(1);
@@ -466,6 +513,8 @@ impl Outbox {
                 return;
             };
             row.state = State::Sent;
+            row.progress = None;
+            row.restarted = false;
             row.retryable = false;
             row.cancelable = false;
             row.error_category = None;
@@ -695,6 +744,7 @@ fn row_from_value(room_id: &RoomId, transaction_id: OwnedTransactionId, value: &
         String::new()
     };
     let attachment = (kind == "attachment").then(|| attachment_of(value));
+    let uploaded = kind == "attachment" && attachment_uploaded(value);
     let thread_root = crate::timeline::thread_root_of_content(value).map(str::to_owned);
     Row {
         room_id: room_id.to_owned(),
@@ -703,8 +753,14 @@ fn row_from_value(room_id: &RoomId, transaction_id: OwnedTransactionId, value: &
         kind,
         preview,
         attachment,
-        state: State::Queued,
+        state: if uploaded {
+            State::Uploaded
+        } else {
+            State::Queued
+        },
         progress: None,
+        uploaded,
+        restarted: false,
         retryable: false,
         cancelable: true,
         error_category: None,
@@ -721,6 +777,18 @@ fn update_row_content(row: &mut Row, content: &matrix_sdk::store::SerializableEv
     row.kind = refreshed.kind;
     row.preview = refreshed.preview;
     row.attachment = refreshed.attachment;
+    row.uploaded = refreshed.uploaded;
+}
+
+fn attachment_uploaded(value: &Value) -> bool {
+    let source = value
+        .get("url")
+        .and_then(Value::as_str)
+        .or_else(|| value.get("file")?.get("url")?.as_str());
+    source.is_some_and(|url| {
+        url.strip_prefix("mxc://")
+            .is_some_and(|rest| !rest.starts_with("send-queue.localhost/"))
+    })
 }
 
 fn attachment_of(value: &Value) -> Attachment {
@@ -779,6 +847,71 @@ fn wedge_category(error: &QueueWedgeError) -> String {
     category.to_owned()
 }
 
+async fn subscribe_room_progress(
+    client: &Client,
+    room_id: &RoomId,
+) -> Option<tokio::sync::broadcast::Receiver<RoomSendQueueUpdate>> {
+    let room = client.get_room(room_id)?;
+    room.send_queue()
+        .subscribe()
+        .await
+        .ok()
+        .map(|(_, updates)| updates)
+}
+
+async fn rooms_with_unsent_progress(
+    client: &Client,
+) -> Vec<(
+    OwnedRoomId,
+    tokio::sync::broadcast::Receiver<RoomSendQueueUpdate>,
+)> {
+    let Ok(rooms) = client.state_store().load_rooms_with_unsent_requests().await else {
+        return Vec::new();
+    };
+    let mut listeners = Vec::new();
+    for room_id in rooms {
+        if let Some(updates) = subscribe_room_progress(client, &room_id).await {
+            listeners.push((room_id, updates));
+        }
+    }
+    listeners
+}
+
+/// The global broadcast omits `MediaUpload`, so each room's own channel is
+/// forwarded here for progress only; terminal updates still come from the
+/// global subscription.
+fn spawn_room_progress(
+    tasks: &mut tokio::task::JoinSet<()>,
+    room_id: OwnedRoomId,
+    mut updates: tokio::sync::broadcast::Receiver<RoomSendQueueUpdate>,
+    outbox: Arc<Outbox>,
+    events: EventQueueRef,
+    timelines: Arc<TimelineRegistry>,
+    lifecycle: u64,
+) {
+    tasks.spawn(async move {
+        loop {
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
+            }
+            match updates.recv().await {
+                Ok(update @ RoomSendQueueUpdate::MediaUpload { .. }) => {
+                    let update = SendQueueUpdate {
+                        room_id: room_id.clone(),
+                        update,
+                    };
+                    if outbox.apply_if_current(&update, lifecycle, &timelines) {
+                        crate::enqueue(&events, outbox.event("update", 0, lifecycle, None));
+                    }
+                }
+                Ok(_) => {}
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return,
+            }
+        }
+    });
+}
+
 /// Starts the live projection for one client. The returned handle is aborted
 /// when the session is replaced or shut down.
 pub(crate) fn start(
@@ -791,6 +924,9 @@ pub(crate) fn start(
     let lifecycle = timelines.lifecycle();
     tokio::spawn(async move {
         let mut updates = client.send_queue().subscribe();
+        // Subscribe to rooms before reading, so an early progress update is
+        // buffered rather than lost.
+        let listeners = rooms_with_unsent_progress(&client).await;
         let read = read_rows(&client).await;
         outbox.apply_read(read);
         let lagged = outbox.drain_buffered(&mut updates).await;
@@ -801,6 +937,20 @@ pub(crate) fn start(
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
+        let mut progress_tasks = tokio::task::JoinSet::new();
+        let mut listening = BTreeSet::new();
+        for (room_id, listener) in listeners {
+            listening.insert(room_id.clone());
+            spawn_room_progress(
+                &mut progress_tasks,
+                room_id,
+                listener,
+                Arc::clone(&outbox),
+                Arc::clone(&events),
+                Arc::clone(&timelines),
+                lifecycle,
+            );
+        }
         crate::enqueue(&events, outbox.event("snapshot", 0, lifecycle, None));
         loop {
             let received = updates.recv().await;
@@ -809,6 +959,23 @@ pub(crate) fn start(
             }
             match received {
                 Ok(update) => {
+                    if matches!(&update.update, RoomSendQueueUpdate::NewLocalEvent(_))
+                        && listening.insert(update.room_id.clone())
+                    {
+                        if let Some(listener) =
+                            subscribe_room_progress(&client, &update.room_id).await
+                        {
+                            spawn_room_progress(
+                                &mut progress_tasks,
+                                update.room_id.clone(),
+                                listener,
+                                Arc::clone(&outbox),
+                                Arc::clone(&events),
+                                Arc::clone(&timelines),
+                                lifecycle,
+                            );
+                        }
+                    }
                     if outbox.apply_if_current(&update, lifecycle, &timelines) {
                         crate::enqueue(&events, outbox.event("update", 0, lifecycle, None));
                     }
@@ -832,7 +999,9 @@ mod tests {
     use super::*;
     use matrix_sdk::ruma::{
         event_id,
-        events::room::message::{FileInfo, FileMessageEventContent, MessageType, RoomMessageEventContent},
+        events::room::message::{
+            FileInfo, FileMessageEventContent, MessageType, RoomMessageEventContent,
+        },
         mxc_uri, room_id, UInt,
     };
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
@@ -1061,7 +1230,7 @@ mod tests {
         let sent = loop {
             match tokio::time::timeout(Duration::from_secs(15), updates.recv()).await {
                 Ok(Ok(RoomSendQueueUpdate::SentEvent { transaction_id, .. })) => {
-                    break transaction_id
+                    break transaction_id;
                 }
                 Ok(Ok(_)) | Ok(Err(RecvError::Lagged(_))) => continue,
                 _ => panic!("the retried request was not sent"),
@@ -1080,6 +1249,103 @@ mod tests {
         assert_eq!(paths.len(), 2, "the request was sent {} times", paths.len());
         assert!(paths.iter().all(|path| path.contains(txn.as_str())));
         server.server().verify().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn rel_t05_a_permanent_upload_rejection_wedges_once_with_its_transaction() {
+        use matrix_sdk::attachment::AttachmentConfig;
+
+        let server = MatrixMockServer::new().await;
+        let rid = room_id!("!outbox-rel-t05:localhost");
+        let client = server.client_builder().build().await;
+        server.mock_room_state_encryption().plain().mount().await;
+        server
+            .mock_authenticated_media_config()
+            .ok_default()
+            .mount()
+            .await;
+        server
+            .mock_upload()
+            .ok(mxc_uri!("mxc://localhost/rel-t05"))
+            .expect(1)
+            .mount()
+            .await;
+        server
+            .mock_room_send()
+            .error_too_large()
+            .expect(1)
+            .mount()
+            .await;
+        let room = server.sync_joined_room(&client, rid).await;
+        let queue = room.send_queue();
+        queue.set_enabled(false);
+        let (_, mut updates) = queue.subscribe().await.unwrap();
+        queue
+            .send_attachment(
+                "note.txt",
+                mime::TEXT_PLAIN,
+                b"permanently refused bytes".to_vec(),
+                AttachmentConfig::new(),
+            )
+            .await
+            .expect("the attachment is queued");
+        queue.set_enabled(true);
+
+        let txn = loop {
+            match tokio::time::timeout(Duration::from_secs(15), updates.recv()).await {
+                Ok(Ok(RoomSendQueueUpdate::SendError {
+                    transaction_id,
+                    is_recoverable: false,
+                    ..
+                })) => break transaction_id,
+                Ok(Ok(_)) | Ok(Err(RecvError::Lagged(_))) => continue,
+                _ => panic!("the 413 was not reported as a permanent refusal"),
+            }
+        };
+        let outbox = Outbox::new();
+        let wedged = outbox.refresh(&client).await;
+        assert_eq!(wedged.rows.len(), 1);
+        assert_eq!(wedged.rows[0].transaction_id, txn);
+        assert_eq!(wedged.rows[0].kind, "attachment");
+        assert_eq!(wedged.rows[0].state, State::ActionNeeded);
+        assert!(wedged.rows[0].retryable);
+        assert_eq!(
+            wedged.rows[0].attachment.as_ref().map(|a| a.filename.clone()),
+            Some("note.txt".to_owned())
+        );
+
+        let sends = server
+            .server()
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|request| request.url.path().contains("/send/"))
+            .collect::<Vec<_>>();
+        assert_eq!(sends.len(), 1, "the refused event was sent again without a retry");
+        assert!(sends[0].url.path().contains(txn.as_str()));
+        let body: serde_json::Value = sends[0].body_json().expect("event body");
+        assert_eq!(body["msgtype"], serde_json::json!("m.file"));
+        assert_eq!(body["body"], serde_json::json!("note.txt"));
+        server.server().verify().await;
+    }
+
+    #[test]
+    fn rel_t05_an_unknown_attachment_size_is_reported_without_a_name_leak() {
+        let rid = room_id!("!outbox-rel-t05-size:localhost");
+        let value = json!({
+            "msgtype": "m.file",
+            "body": "private/note.txt",
+            "filename": "../../private/note.txt",
+            "url": "mxc://example.org/known",
+            "info": { "mimetype": "text/plain" }
+        });
+        let row = row_from_value(&rid, OwnedTransactionId::from("txn-size"), &value);
+        assert_eq!(row.kind, "attachment");
+        let attachment = row.attachment.as_ref().expect("an attachment summary");
+        assert_eq!(attachment.size, 0, "an unknown size must not be invented");
+        assert_eq!(attachment.filename, "note.txt", "a path leaked into the summary");
+        assert!(row.preview.is_empty(), "an attachment previewed its name");
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1108,7 +1374,7 @@ mod tests {
         let txn = loop {
             match tokio::time::timeout(Duration::from_secs(15), updates.recv()).await {
                 Ok(Ok(RoomSendQueueUpdate::SentEvent { transaction_id, .. })) => {
-                    break transaction_id
+                    break transaction_id;
                 }
                 Ok(Ok(_)) | Ok(Err(RecvError::Lagged(_))) => continue,
                 _ => panic!("the request was not sent"),
@@ -1821,5 +2087,169 @@ mod tests {
                 "a payload without its key reached the server"
             );
         }
+    }
+
+    fn media_progress(current: u64, total: u64) -> RoomSendQueueUpdate {
+        RoomSendQueueUpdate::MediaUpload {
+            related_to: OwnedTransactionId::from("txn-media"),
+            file: None,
+            index: 0,
+            progress: matrix_sdk::send_queue::AbstractProgress {
+                current: usize::try_from(current).unwrap(),
+                total: usize::try_from(total).unwrap(),
+            },
+        }
+    }
+
+    fn json_state(row: &Row) -> String {
+        row.json()["state"].as_str().unwrap_or_default().to_owned()
+    }
+
+    fn json_restarted(row: &Row) -> bool {
+        row.json()["progress_restarted"].as_bool() == Some(true)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn progress_restarts_from_zero_after_a_retry() {
+        let rid = room_id!("!outbox-progress:localhost");
+        let txn = "txn-media";
+        let outbox = Outbox::new();
+        outbox.seed_attachment(&rid, txn);
+
+        assert!(outbox.apply(&update(rid, media_progress(40, 100))));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(json_state(&row), "sending");
+        assert_eq!(row.progress, Some((40, 100)));
+        assert!(!json_restarted(&row));
+
+        assert!(outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::RetryEvent {
+                transaction_id: OwnedTransactionId::from(txn),
+            },
+        )));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(json_state(&row), "queued");
+        assert_eq!(row.progress, None, "stale progress survived the retry");
+        assert!(
+            json_restarted(&row),
+            "a retry did not say the upload restarts"
+        );
+
+        assert!(outbox.apply(&update(rid, media_progress(5, 100))));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(json_state(&row), "sending");
+        assert_eq!(row.progress, Some((5, 100)));
+        assert!(json_restarted(&row));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_backwards_progress_update_is_marked_as_a_restart() {
+        let rid = room_id!("!outbox-restart:localhost");
+        let txn = "txn-media";
+        let outbox = Outbox::new();
+        outbox.seed_attachment(&rid, txn);
+
+        assert!(outbox.apply(&update(rid, media_progress(70, 100))));
+        assert!(!json_restarted(&outbox.snapshot().rows[0]));
+        assert!(outbox.apply(&update(rid, media_progress(10, 100))));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(row.progress, Some((10, 100)));
+        assert!(
+            json_restarted(&row),
+            "the attempt reset but was presented as continuous"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_uploaded_attachment_waits_for_acceptance() {
+        use matrix_sdk::store::SerializableEventContent;
+
+        let rid = room_id!("!outbox-uploaded:localhost");
+        let txn = "txn-media";
+        let outbox = Outbox::new();
+        outbox.seed_attachment(&rid, txn);
+        let key = OwnedTransactionId::from(txn);
+
+        let content =
+            RoomMessageEventContent::new(MessageType::File(FileMessageEventContent::plain(
+                "note.txt".to_owned(),
+                mxc_uri!("mxc://example.org/uploaded").to_owned(),
+            )));
+        let event: matrix_sdk::ruma::events::AnyMessageLikeEventContent = content.into();
+        let new_content = SerializableEventContent::new(&event).unwrap();
+        assert!(outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::ReplacedLocalEvent {
+                transaction_id: key.clone(),
+                new_content,
+            },
+        )));
+
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(json_state(&row), "uploaded");
+        assert!(row.cancelable);
+        assert!(!row.retryable);
+        assert!(!matches!(json_state(&row).as_str(), "sent" | "unknown"));
+        assert_eq!(row.progress, None);
+
+        let from_store = row_from_value(
+            rid,
+            key.clone(),
+            &json!({
+                "msgtype": "m.file",
+                "body": "note.txt",
+                "url": "mxc://example.org/uploaded",
+                "info": { "mimetype": "text/plain", "size": 8 },
+            }),
+        );
+        assert_eq!(
+            json_state(&from_store),
+            "uploaded",
+            "a stored uploaded attachment was shown as queued again"
+        );
+
+        assert!(outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::SentEvent {
+                transaction_id: key,
+                event_id: event_id!("$uploaded-sent").to_owned(),
+            },
+        )));
+        assert_eq!(json_state(&outbox.snapshot().rows[0]), "sent");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn late_progress_and_sent_callbacks_do_not_resurrect_a_cancel() {
+        let rid = room_id!("!outbox-cancel-late:localhost");
+        let txn = "txn-media";
+        let outbox = Outbox::new();
+        outbox.seed_attachment(&rid, txn);
+        outbox.mark(rid, txn, State::Cancelling);
+
+        assert!(!outbox.apply(&update(rid, media_progress(60, 100))));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(json_state(&row), "cancelling");
+        assert_eq!(row.progress, None);
+
+        assert!(outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::CancelledLocalEvent {
+                transaction_id: OwnedTransactionId::from(txn),
+            },
+        )));
+        assert!(outbox.snapshot().rows.is_empty());
+
+        assert!(!outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::SentEvent {
+                transaction_id: OwnedTransactionId::from(txn),
+                event_id: event_id!("$late-sent").to_owned(),
+            },
+        )));
+        assert!(
+            outbox.snapshot().rows.is_empty(),
+            "a late sent callback re-added a cancelled row"
+        );
     }
 }

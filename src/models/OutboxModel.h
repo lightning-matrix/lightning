@@ -33,6 +33,7 @@ public:
         AttachmentRole,
         StateRole,
         ProgressRole,
+        ProgressRestartedRole,
         RetryableRole,
         CancelableRole,
         ErrorCategoryRole,
@@ -76,6 +77,7 @@ private:
         QVariantMap attachment;
         QString state;
         QVariantMap progress;
+        bool progressRestarted = false;
         bool retryable = false;
         bool cancelable = false;
         QString errorCategory;
@@ -90,7 +92,7 @@ private:
     int indexOfKey(const QString &key) const;
     void replaceRows(const QVariantList &rows);
     void setRowState(int index, const QString &state);
-    void applyRows(quint64 revision, const QString &health,
+    void applyRows(bool snapshot, quint64 revision, const QString &health,
                    const QVariantList &rows);
 
     MatrixClient *m_client = nullptr;
@@ -99,4 +101,5 @@ private:
     QString m_health = QStringLiteral("unavailable");
     quint64 m_revision = 0;
     quint64 m_generation = 0;
+    bool m_snapshotSeen = false;
 };

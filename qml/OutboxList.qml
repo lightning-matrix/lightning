@@ -45,7 +45,11 @@ ListView {
                                 : qsTr("Queued for this session only")
         case "uploading":
         case "sending":
+            if (row.progressRestarted)
+                return qsTr("Retrying from the start")
             return progressLabel(row) || qsTr("Sending")
+        case "uploaded":
+            return qsTr("Uploaded, waiting for the server to accept the message")
         case "waiting_retry":
             return qsTr("Waiting to retry")
         case "action_needed":
@@ -64,8 +68,8 @@ ListView {
     }
     function cancelRelevant(state) {
         return state === "queued" || state === "sending"
-            || state === "uploading" || state === "waiting_retry"
-            || state === "action_needed"
+            || state === "uploading" || state === "uploaded"
+            || state === "waiting_retry" || state === "action_needed"
     }
     function retryExplanation(row) {
         return row.retryable ? "" : qsTr("This message cannot be retried.")
@@ -131,6 +135,7 @@ ListView {
         required property var attachment
         required property string state
         required property var progress
+        required property bool progressRestarted
         required property bool retryable
         required property bool cancelable
         required property string errorCategory
