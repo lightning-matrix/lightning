@@ -369,20 +369,24 @@ Item {
                         model: targetDialog.failureContext
                                ? targetDialog.failureContext.users : []
                         RowLayout {
+                            id: targetRow
+                            required property int index
+                            required property string modelData
                             Layout.fillWidth: true
                             Label {
                                 Layout.fillWidth: true
-                                text: String(modelData)
+                                text: targetRow.modelData
                                 textFormat: Text.PlainText
                                 wrapMode: Text.WrapAnywhere
                             }
                             AppButton {
-                                objectName: "sendPolicyTarget_" + index
+                                objectName: "sendPolicyTarget_" + targetRow.index
                                 text: qsTr("Review identity")
                                 onClicked: {
                                     var context = targetDialog.failureContext
+                                    var userId = targetRow.modelData
                                     targetDialog.close()
-                                    root.openSendPolicyIdentity(context, String(modelData))
+                                    root.openSendPolicyIdentity(context, userId)
                                 }
                             }
                         }
@@ -2958,14 +2962,36 @@ Item {
                                 color: root.inlineLinkInk
                                 font.pixelSize: AppTheme.textMicro
                                 font.underline: true
+                                activeFocusOnTab: root.rowActionsEnabled
+                                enabled: root.rowActionsEnabled
                                 Accessible.role: Accessible.Button
                                 Accessible.name: text
+                                Accessible.onPressAction: sendPolicyActionLabel.activate()
+                                function activate() {
+                                    if (enabled && visible)
+                                        root.openSendPolicyRecovery(sendPolicyActionLabel)
+                                }
+                                function activateFromKey(event) {
+                                    if (!event.isAutoRepeat)
+                                        activate()
+                                    event.accepted = true
+                                }
+                                Keys.onReturnPressed: (event) => sendPolicyActionLabel.activateFromKey(event)
+                                Keys.onEnterPressed: (event) => sendPolicyActionLabel.activateFromKey(event)
+                                Keys.onSpacePressed: (event) => sendPolicyActionLabel.activateFromKey(event)
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: sendPolicyActionLabel.activeFocus
+                                    color: "transparent"
+                                    radius: AppTheme.radiusSm
+                                    border.width: 2
+                                    border.color: AppTheme.focusRing
+                                }
                                 MouseArea {
                                     anchors.fill: parent
                                     enabled: root.rowActionsEnabled
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.openSendPolicyRecovery(
-                                                   sendPolicyActionLabel)
+                                    onClicked: sendPolicyActionLabel.activate()
                                 }
                             }
                             Label {
