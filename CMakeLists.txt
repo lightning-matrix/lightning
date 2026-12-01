@@ -547,6 +547,8 @@ set(APP_SOURCES
     src/app/AppController.h
     src/app/NotificationNotices.h
     src/app/AppController.cpp
+    src/app/ResourcePolicy.h
+    src/app/ResourcePolicy.cpp
     src/app/RoomHistory.h
     src/app/RoomHistory.cpp
     src/app/MouseNavigationFilter.h
@@ -2517,6 +2519,20 @@ if(BUILD_TESTING)
     target_include_directories(allocator-policy-test PRIVATE src)
     target_link_libraries(allocator-policy-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME allocator-policy COMMAND allocator-policy-test)
+
+    # Admission limits for optional work: idle defaults track MediaBridge's
+    # ceilings, call/interaction lower only deferrable work, holds overlap.
+    qt_add_executable(resource-policy-test
+        tests/ResourcePolicyTest.cpp
+        src/app/ResourcePolicy.h
+        src/app/ResourcePolicy.cpp
+    )
+    target_include_directories(resource-policy-test PRIVATE src)
+    target_link_libraries(resource-policy-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME resource-policy COMMAND resource-policy-test)
+    set_tests_properties(resource-policy PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(log-color-test
         tests/LogColorTest.cpp
@@ -4691,6 +4707,8 @@ if(BUILD_TESTING)
         src/calls/RtcController.cpp
         src/calls/SfuCallController.h
         src/calls/SfuCallController.cpp
+        src/crypto/E2eeDiagnostics.h
+        src/crypto/E2eeDiagnostics.cpp
         # SfuCallController.h calls wincap::available() inline, so every target
         # including it needs this file; off Windows it is a few stubs.
         src/calls/WindowCaptureSrc.h

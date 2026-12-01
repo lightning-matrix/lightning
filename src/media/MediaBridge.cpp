@@ -621,7 +621,10 @@ QString MediaBridge::animatedSource(const QString &mediaKey, bool speculative)
         request.mediaKey = mediaKey;
         request.kind = 0;
         request.priority = 3;
+        request.speculative = speculative;
         dispatch(request);
+    } else if (!speculative) {
+        promoteQueuedRequest(cacheKey, 3, 0);
     }
     return {};
 }
@@ -903,6 +906,12 @@ QString MediaBridge::playableSource(const QString &mediaKey)
 void MediaBridge::prefetchPlayable(const QString &mediaKey, double sizeBytes,
                                    double capBytes)
 {
+    prefetchPlayable(mediaKey, sizeBytes, capBytes, true);
+}
+
+void MediaBridge::prefetchPlayable(const QString &mediaKey, double sizeBytes,
+                                   double capBytes, bool speculative)
+{
     if (mediaKey.isEmpty()
         || mediaKey.contains(QLatin1String("send-queue.localhost"))
         || !supported())
@@ -928,8 +937,11 @@ void MediaBridge::prefetchPlayable(const QString &mediaKey, double sizeBytes,
         beginPlayableWrite(cacheKey, mediaKey, cached, {}, false);
         return;
     }
-    if (alreadyPending(cacheKey))
+    if (alreadyPending(cacheKey)) {
+        if (!speculative)
+            promoteQueuedRequest(cacheKey, 3, 1);
         return;
+    }
     m_prefetchWanted.insert(cacheKey);
     Pending request;
     request.cacheKey = cacheKey;
@@ -937,6 +949,7 @@ void MediaBridge::prefetchPlayable(const QString &mediaKey, double sizeBytes,
     request.kind = 0;
     request.timeoutClass = 1;
     request.priority = 3;
+    request.speculative = speculative;
     qCDebug(lcMediaTrace, "prefetch %s (declared %lld bytes)",
             qUtf8Printable(keyTag(cacheKey)),
             static_cast<long long>(declared));
@@ -1017,7 +1030,7 @@ QString MediaBridge::requestVideoPoster(const QString &mediaKey, double sizeByte
         return {};
     }
     m_posterWanted.insert(playableKey);
-    prefetchPlayable(mediaKey, sizeBytes, capBytes);
+    prefetchPlayable(mediaKey, sizeBytes, capBytes, true);
     if (!alreadyPending(playableKey) && !m_playableFiles.contains(playableKey)
         && !m_playableWriting.contains(playableKey))
         m_posterWanted.remove(playableKey);
@@ -1398,6 +1411,67 @@ QString MediaBridge::mxcImageSource(const QString &mxcUri, int edge)
     return {};
 }
 
+void MediaBridge::setAdmissionLimits(int max, int heavy, bool prefetchAllowed)
+{
+    const int nextMax = qMax(1, max);
+    const int nextHeavy = qBound(0, heavy, nextMax);
+    if (nextMax == m_maxConcurrent && nextHeavy == m_maxHeavyConcurrent
+        && prefetchAllowed == m_prefetchAllowed)
+        return;
+    const bool lowered = nextMax < m_maxConcurrent
+        || nextHeavy < m_maxHeavyConcurrent;
+    m_maxConcurrent = nextMax;
+    m_maxHeavyConcurrent = nextHeavy;
+    m_prefetchAllowed = prefetchAllowed;
+    if (lowered)
+        shedOptionalInflight();
+    pump();
+}
+
+void MediaBridge::shedOptionalInflight()
+{
+    const int totalLimit = qMax(0, m_maxConcurrent - kInteractiveReserve);
+    const int heavyLimit = qMax(0, m_maxHeavyConcurrent - kInteractiveReserve);
+    int total = 0;
+    int heavy = 0;
+    for (const Pending &p : m_inflight) {
+        if (isInteractiveRequest(p))
+            continue;
+        ++total;
+        if (p.priority >= 2)
+            ++heavy;
+    }
+    while (total > totalLimit || heavy > heavyLimit) {
+        quint64 victim = 0;
+        int victimPriority = -1;
+        for (auto it = m_inflight.constBegin(); it != m_inflight.constEnd();
+             ++it) {
+            const Pending &p = it.value();
+            if (isInteractiveRequest(p))
+                continue;
+            if (heavy > heavyLimit && p.priority < 2)
+                continue;
+            if (p.priority > victimPriority) {
+                victim = it.key();
+                victimPriority = p.priority;
+            }
+        }
+        if (!victim)
+            break;
+        const Pending request = m_inflight.value(victim);
+        m_inflight.remove(victim);
+        ++m_statCancelled;
+        qCDebug(lcMediaTrace, "policy shed %s opId=%llu",
+                qUtf8Printable(keyTag(request.cacheKey)),
+                static_cast<unsigned long long>(victim));
+        if (m_client)
+            m_client->cancelMediaFetch(victim);
+        --total;
+        if (request.priority >= 2)
+            --heavy;
+    }
+}
+
 int MediaBridge::heavyInflightCount() const
 {
     int heavy = 0;
@@ -1408,11 +1482,34 @@ int MediaBridge::heavyInflightCount() const
     return heavy;
 }
 
+bool MediaBridge::isInteractiveRequest(const Pending &request)
+{
+    return !request.speculative && request.priority != 1;
+}
+
+bool MediaBridge::canDispatch(const Pending &request) const
+{
+    if (request.speculative && !m_prefetchAllowed)
+        return false;
+    const bool interactive = isInteractiveRequest(request);
+    const int totalLimit = interactive
+        ? m_maxConcurrent
+        : qMax(0, m_maxConcurrent - kInteractiveReserve);
+    if (m_inflight.size() >= totalLimit)
+        return false;
+    if (request.priority >= 2) {
+        const int heavyLimit = interactive
+            ? m_maxHeavyConcurrent
+            : qMax(0, m_maxHeavyConcurrent - kInteractiveReserve);
+        if (heavyInflightCount() >= heavyLimit)
+            return false;
+    }
+    return true;
+}
+
 void MediaBridge::dispatch(const Pending &request)
 {
-    const bool heavyBlocked =
-        request.priority >= 2 && heavyInflightCount() >= kMaxHeavyConcurrent;
-    if (m_inflight.size() >= kMaxConcurrent || heavyBlocked) {
+    if (!canDispatch(request)) {
         Pending queued = request;
         queued.enqueuedAtMs = m_failureClock.elapsed();
         m_queue.enqueue(queued);
@@ -1553,14 +1650,13 @@ quint64 MediaBridge::dispatchLinkMedia(Pending &request)
 
 void MediaBridge::pump()
 {
-    while (!m_queue.isEmpty() && m_inflight.size() < kMaxConcurrent) {
+    while (!m_queue.isEmpty() && m_inflight.size() < m_maxConcurrent) {
         const qint64 now = m_failureClock.elapsed();
-        const int heavy = heavyInflightCount();
         int chosen = -1;
         int oldest = -1;
         for (int i = 0; i < m_queue.size(); ++i) {
             const Pending &p = m_queue.at(i);
-            if (p.priority >= 2 && heavy >= kMaxHeavyConcurrent)
+            if (!canDispatch(p))
                 continue;
             if (oldest < 0
                 || p.enqueuedAtMs < m_queue.at(oldest).enqueuedAtMs)
@@ -1960,10 +2056,30 @@ void MediaBridge::promoteQueuedRequest(const QString &cacheKey, int priority,
         Pending &p = m_queue[i];
         if (p.cacheKey != cacheKey || p.saveRequest || p.starRequest)
             continue;
+        const bool changed = priority < p.priority || p.speculative
+            || timeoutClass > p.timeoutClass;
         if (priority < p.priority)
             p.priority = priority;
+        p.speculative = false;
         if (timeoutClass > p.timeoutClass)
             p.timeoutClass = timeoutClass;
+        if (changed)
+            pump();
+        return;
+    }
+    for (auto it = m_inflight.begin(); it != m_inflight.end(); ++it) {
+        Pending &p = it.value();
+        if (p.cacheKey != cacheKey || p.saveRequest || p.starRequest)
+            continue;
+        const bool changed = priority < p.priority || p.speculative
+            || timeoutClass > p.timeoutClass;
+        if (priority < p.priority)
+            p.priority = priority;
+        p.speculative = false;
+        if (timeoutClass > p.timeoutClass)
+            p.timeoutClass = timeoutClass;
+        if (changed)
+            pump();
         return;
     }
 }

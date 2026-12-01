@@ -959,6 +959,31 @@ true);
     }
 };
 
+struct CameraSwitchLog {
+    QList<QString> started;
+    QList<QString> applied;
+    QList<QString> failed;
+    QList<quint64> ended;
+    quint64 nextSerial = 100;
+};
+
+SfuCallController::CameraSwitchReporter reporterFor(CameraSwitchLog &log)
+{
+    return {[&log](quint64, const QString &id) {
+                log.started.append(id);
+                return ++log.nextSerial;
+            },
+            [&log](quint64, quint64, const QString &id) {
+                log.applied.append(id);
+                return true;
+            },
+            [&log](quint64, quint64, const QString &category) {
+                log.failed.append(category);
+                return true;
+            },
+            [&log](quint64) { log.ended.append(1); }};
+}
+
 const QString kReconnectRoom = QStringLiteral("!reconnect:example.org");
 const QString kReconnectFocus = QStringLiteral("https://sfu.example.org");
 
@@ -8678,6 +8703,199 @@ false);
                 QCOMPARE(c.requests, 1);
             }
         }
+    }
+
+    void aRapidCameraPickAppliesOnlyTheLastChoice()
+    {
+        CameraSwitchLog log;
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!cam:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setCameraPathForTest([](int) {}, [] {}, false, false);
+        call.setCameraRouteForTest(false, false, true);
+        call.setCameraSwitchReporter(reporterFor(log));
+
+        call.setCameraOn(true);
+        QCOMPARE(call.cameraPublishesForTest(), 1);
+        const QString first = call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
+
+        call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QCOMPARE(call.cameraPublishesForTest(), 2);
+        const QString second = call.cameraCidForTest();
+        QVERIFY(second != first);
+
+        call.setCameraChoiceForTest(QStringLiteral("camera-c"));
+        QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QCOMPARE(call.cameraPublishesForTest(), 3);
+        const QString third = call.cameraCidForTest();
+        QVERIFY(third != second);
+        QCOMPARE(log.started,
+                 (QStringList{QStringLiteral("camera-b"),
+                              QStringLiteral("camera-c")}));
+
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReady", Qt::DirectConnection,
+            Q_ARG(QString, second)));
+        QVERIFY2(log.applied.isEmpty(),
+                 "the superseded camera's first frame completed the switch");
+        QVERIFY(call.cameraSwitchPendingForTest());
+        QVERIFY(call.cameraOn());
+
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReady", Qt::DirectConnection,
+            Q_ARG(QString, third)));
+        QCOMPARE(log.applied, QStringList{QStringLiteral("camera-c")});
+        QVERIFY(!call.cameraSwitchPendingForTest());
+        QVERIFY(call.cameraOn());
+        call.leave();
+    }
+
+    void aDeniedPortalSwitchLeavesTheCameraOffAndDropsTheRelease()
+    {
+#ifndef Q_OS_UNIX
+        QSKIP("portal descriptors exist on Unix only");
+#endif
+        CameraSwitchLog log;
+        CameraPortalCall c;
+        c.call.setCameraSwitchReporter(reporterFor(log));
+        c.call.setCameraOn(true);
+        QCOMPARE(c.requests, 1);
+        const int fd = CameraPortalCall::portalFd();
+        QVERIFY(fd >= 0);
+        Q_EMIT c.portal.ready(fd);
+        QCOMPARE(c.published, QList<int>{fd});
+        const QString retired = c.call.cameraCidForTest();
+        QVERIFY(!retired.isEmpty());
+        QVERIFY(c.call.cameraViaPortalForTest());
+
+        c.call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&c.call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QVERIFY(c.call.cameraSwitchPendingForTest());
+        QCOMPARE(c.published.size(), 1);
+        Q_EMIT c.portal.failed(QStringLiteral("not_allowed"));
+
+        QCOMPARE(log.failed, QStringList{QStringLiteral("denied")});
+        QVERIFY(!c.call.cameraOn());
+        QVERIFY(!c.call.cameraSwitchPendingForTest());
+        QCOMPARE(c.published.size(), 1);
+        QCOMPARE(c.requests, 1);
+        QVERIFY(!c.call.microphoneMuted());
+        for (const auto &mute : c.client.muteRequests)
+            QVERIFY2(mute.first != QLatin1String("audio-sid"),
+                     "the denied camera muted the microphone track");
+
+        c.call.releaseCameraPortalForTest(retired);
+        QTest::qWait(50);
+        QCOMPARE(c.published.size(), 1);
+        QCOMPARE(c.requests, 1);
+
+        QVERIFY(QMetaObject::invokeMethod(&c.call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QCOMPARE(c.requests, 1);
+        c.call.leave();
+    }
+
+    void aPortalSwitchWithoutAReleaseTimesOutAndStaysOff()
+    {
+#ifndef Q_OS_UNIX
+        QSKIP("portal descriptors exist on Unix only");
+#endif
+        CameraSwitchLog log;
+        CameraPortalCall c;
+        c.call.setCameraSwitchReporter(reporterFor(log));
+        c.call.setCameraSwitchWindowForTest(100);
+        c.call.setCameraOn(true);
+        const int fd = CameraPortalCall::portalFd();
+        QVERIFY(fd >= 0);
+        Q_EMIT c.portal.ready(fd);
+        const QString retired = c.call.cameraCidForTest();
+        QVERIFY(!retired.isEmpty());
+
+        c.call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&c.call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            log.failed, QStringList{QStringLiteral("timeout")}, 3000);
+        QVERIFY(!c.call.cameraOn());
+        QVERIFY(!c.call.cameraSwitchPendingForTest());
+        QCOMPARE(c.published, QList<int>{fd});
+
+        c.call.releaseCameraPortalForTest(retired);
+        QTest::qWait(50);
+        QCOMPARE(c.requests, 1);
+        QCOMPARE(c.published, QList<int>{fd});
+        c.call.leave();
+    }
+
+    void aCallEndDropsAPendingCameraSwitchAndItsLateRelease()
+    {
+#ifndef Q_OS_UNIX
+        QSKIP("portal descriptors exist on Unix only");
+#endif
+        CameraSwitchLog log;
+        CameraPortalCall c;
+        c.call.setCameraSwitchReporter(reporterFor(log));
+        c.call.setCameraOn(true);
+        const int fd = CameraPortalCall::portalFd();
+        QVERIFY(fd >= 0);
+        Q_EMIT c.portal.ready(fd);
+        const QString retired = c.call.cameraCidForTest();
+        QVERIFY(!retired.isEmpty());
+
+        c.call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&c.call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        QVERIFY(c.call.cameraSwitchPendingForTest());
+        c.call.leave();
+        QVERIFY(!c.call.cameraSwitchPendingForTest());
+        QVERIFY(!log.ended.isEmpty());
+
+        c.call.releaseCameraPortalForTest(retired);
+        QTest::qWait(50);
+        QCOMPARE(c.requests, 1);
+        QCOMPARE(c.published, QList<int>{fd});
+        QVERIFY(log.applied.isEmpty());
+        QVERIFY(log.failed.isEmpty());
+    }
+
+    void aCameraOffDropsAPendingSwitchCompletion()
+    {
+        CameraSwitchLog log;
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!cam:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setCameraPathForTest([](int) {}, [] {}, false, false);
+        call.setCameraRouteForTest(false, false, true);
+        call.setCameraSwitchReporter(reporterFor(log));
+        call.setCameraOn(true);
+        const QString first = call.cameraCidForTest();
+        QVERIFY(!first.isEmpty());
+
+        call.setCameraChoiceForTest(QStringLiteral("camera-b"));
+        QVERIFY(QMetaObject::invokeMethod(&call, "onCameraChoiceChanged",
+                                          Qt::DirectConnection));
+        const QString second = call.cameraCidForTest();
+        QVERIFY(second != first);
+        QVERIFY(call.cameraSwitchPendingForTest());
+
+        call.setCameraOn(false);
+        QVERIFY(!call.cameraSwitchPendingForTest());
+        QVERIFY(!log.ended.isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onCameraCaptureReady", Qt::DirectConnection,
+            Q_ARG(QString, second)));
+        QVERIFY(log.applied.isEmpty());
+        QVERIFY(!call.cameraOn());
+        call.leave();
     }
 
     void aBusyCameraTheUserChoseOrWithNoPortalIsNamedNotRetried()

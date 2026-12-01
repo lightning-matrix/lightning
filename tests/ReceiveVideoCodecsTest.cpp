@@ -17,6 +17,16 @@ class ReceiveVideoCodecsTest : public QObject
         return out;
     }
 
+    static QStringList encodings(const QList<QByteArray> &present, bool encrypted)
+    {
+        QStringList out;
+        for (const ReceiveVideoCodec &codec : receivableVideoCodecs(
+                 [&](const QByteArray &name) { return present.contains(name); },
+                 encrypted))
+            out << codec.encoding;
+        return out;
+    }
+
 private Q_SLOTS:
     void aCodecIsOfferedOnlyWhenItsWholeChainExists()
     {
@@ -37,6 +47,112 @@ private Q_SLOTS:
         QCOMPARE(encodings(base + QList<QByteArray>{"rtph264depay",
                                                     "avdec_h264"}),
                  QStringList{"VP8"});
+    }
+
+    void anEncryptedCallReceivesEveryCodecWhoseChainExists()
+    {
+        const QList<QByteArray> all{"rtpvp8depay", "vp8dec",
+                                   "rtph264depay", "h264parse", "avdec_h264",
+                                   "rtpvp9depay", "vp9dec"};
+        QCOMPARE(encodings(all, true), (QStringList{"VP8", "H264", "VP9"}));
+        QCOMPARE(encodings(all + QList<QByteArray>{"avdec_vp9"}, true),
+                 (QStringList{"VP8", "H264", "VP9"}));
+    }
+
+    void anUnencryptedCallDoesNotReceiveVp9()
+    {
+        const QList<QByteArray> all{"rtpvp8depay", "vp8dec",
+                                   "rtph264depay", "h264parse", "avdec_h264",
+                                   "rtpvp9depay", "vp9dec"};
+        QCOMPARE(encodings(all, false), (QStringList{"VP8", "H264"}));
+        QCOMPARE(encodings({"rtpvp8depay", "vp8dec", "rtpvp9depay", "vp9dec"},
+                           false),
+                 QStringList{"VP8"});
+    }
+
+    void aMissingVp9FactoryDropsVp9OnAnEncryptedCall()
+    {
+        const QList<QByteArray> h264{"rtph264depay", "h264parse", "avdec_h264"};
+        const QList<QByteArray> base = QList<QByteArray>{"rtpvp8depay", "vp8dec"}
+            + h264;
+        QCOMPARE(encodings(base + QList<QByteArray>{"vp9dec"}, true),
+                 (QStringList{"VP8", "H264"}));
+        QCOMPARE(encodings(base + QList<QByteArray>{"rtpvp9depay"}, true),
+                 (QStringList{"VP8", "H264"}));
+        QCOMPARE(encodings(base + QList<QByteArray>{"rtpvp9depay", "vp9dec"},
+                           true),
+                 (QStringList{"VP8", "H264", "VP9"}));
+        QCOMPARE(encodings({"rtpvp8depay", "vp8dec"}, true),
+                 QStringList{"VP8"});
+    }
+
+    void av1IsNeverReceivedOnAnyCall()
+    {
+        const QList<QByteArray> av1{"rtpav1depay", "av1parse", "dav1ddec",
+                                   "av1dec", "avdec_av1"};
+        const QList<QByteArray> base{"rtpvp8depay", "vp8dec",
+                                    "rtph264depay", "h264parse", "avdec_h264",
+                                    "rtpvp9depay", "vp9dec"};
+        QCOMPARE(encodings(base + av1, true),
+                 (QStringList{"VP8", "H264", "VP9"}));
+        QCOMPARE(encodings(base + av1, false), (QStringList{"VP8", "H264"}));
+        QCOMPARE(encodings(av1, true), QStringList{});
+    }
+
+    void aMissingDecoderIsNotTheSameShapeAsAnUnsupportedCodec()
+    {
+        QCOMPARE(unsupportedVideoReason({"video/VP8"}, {"VP8"}, true),
+                 QString());
+        QCOMPARE(unsupportedVideoCodec({"video/VP8"}, {"VP8"}, true),
+                 QString());
+        QCOMPARE(unsupportedVideoCodec(
+                     {"video/H264"},
+                     {"VP8"}, true),
+                 QStringLiteral("H.264"));
+        QCOMPARE(unsupportedVideoReason(
+                     {"video/H264"},
+                     {"VP8"}, true),
+                 QStringLiteral("missing_plugin"));
+        QCOMPARE(unsupportedVideoReason(
+                     {"video/VP9"},
+                     {"VP8"}, true),
+                 QStringLiteral("missing_plugin"));
+        QCOMPARE(unsupportedVideoReason(
+                     {"video/VP9"},
+                     {"VP8"}, false),
+                 QStringLiteral("unsupported_codec"));
+        QCOMPARE(unsupportedVideoReason(
+                     {"video/AV1"},
+                     {"VP8", "H264", "VP9"}, true),
+                 QStringLiteral("unsupported_codec"));
+        // AV1 comes first, but the pair must name the offer whose plugin is
+        // actually absent.
+        QCOMPARE(unsupportedVideoCodec(
+                     {"video/AV1", "video/H264"},
+                     {"VP8"}, true),
+                 QStringLiteral("H.264"));
+        QCOMPARE(unsupportedVideoReason(
+                     {"video/AV1", "video/H264"},
+                     {"VP8"}, true),
+                 QStringLiteral("missing_plugin"));
+        QCOMPARE(unsupportedVideoCodec(
+                     {"video/AV1", "video/H264"},
+                     {}, true),
+                 QStringLiteral("H.264"));
+        QCOMPARE(unsupportedVideoReason(
+                     {"video/AV1", "video/H264"},
+                     {}, true),
+                 QStringLiteral("missing_plugin"));
+        QCOMPARE(unsupportedVideoCodec(
+                     {"video/AV1"},
+                     {}, true),
+                 QStringLiteral("AV1"));
+        QCOMPARE(unsupportedVideoReason(
+                     {"video/AV1"},
+                     {}, true),
+                 QStringLiteral("unsupported_codec"));
+        QCOMPARE(unsupportedVideoReason({}, {"VP8"}, true), QString());
+        QCOMPARE(unsupportedVideoReason({}, {}, true), QString());
     }
 
     void av1IsNeverOfferedEvenWithAWholeChain()

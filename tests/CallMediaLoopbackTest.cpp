@@ -10,12 +10,15 @@
 // track into the Opus chain, which stopped the whole transport.
 #include <QtTest/QtTest>
 
+#include <QColor>
 #include <QMutex>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStringList>
 #include <QTimer>
+#include <QVideoFrame>
+#include <QVideoSink>
 
 #include <gst/gst.h>
 #define GST_USE_UNSTABLE_API
@@ -26,6 +29,8 @@
 
 #if defined(Q_OS_UNIX)
 #include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -285,6 +290,60 @@ GstPadProbeReturn countBuffer(GstPad *, GstPadProbeInfo *, gpointer counter)
 {
     static_cast<std::atomic<int> *>(counter)->fetch_add(1);
     return GST_PAD_PROBE_OK;
+}
+
+QColor centreColour(QVideoFrame frame)
+{
+    if (!frame.isValid() || !frame.map(QVideoFrame::ReadOnly))
+        return {};
+    QColor colour;
+    const uchar *bits = frame.bits(0);
+    if (bits) {
+        const int x = frame.width() / 2;
+        const int y = frame.height() / 2;
+        const uchar *pixel =
+            bits + y * frame.bytesPerLine(0) + x * 4;
+        colour = QColor(pixel[0], pixel[1], pixel[2], pixel[3]);
+    }
+    frame.unmap();
+    return colour;
+}
+
+bool looksRed(const QColor &colour)
+{
+    return colour.isValid() && colour.red() > 120 && colour.green() < 100
+        && colour.blue() < 100;
+}
+
+bool looksGreen(const QColor &colour)
+{
+    return colour.isValid() && colour.green() > 120 && colour.red() < 100
+        && colour.blue() < 100;
+}
+
+bool looksBlue(const QColor &colour)
+{
+    return colour.isValid() && colour.blue() > 120 && colour.red() < 100
+        && colour.green() < 100;
+}
+
+[[maybe_unused]] int unusedFd()
+{
+#if defined(Q_OS_LINUX)
+    return ::open("/dev/null", O_RDONLY | O_CLOEXEC);
+#else
+    return -1;
+#endif
+}
+
+[[maybe_unused]] bool fdIsClosed(int fd)
+{
+#if defined(Q_OS_LINUX)
+    return fd >= 0 && ::fcntl(fd, F_GETFD) == -1 && errno == EBADF;
+#else
+    Q_UNUSED(fd);
+    return true;
+#endif
 }
 
 class AvOfferer : public QObject
@@ -1144,6 +1203,567 @@ private Q_SLOTS:
             pair.caller.decodedVideoFramesForTest() > settled + 10, 20000);
         QCOMPARE(pair.negotiations, 0);
         QVERIFY(pair.failure.isEmpty());
+    }
+
+    void selectingAnotherCameraReplacesTheLivePicture()
+    {
+        if (!GstCallMediaBackend::videoRuntimeAvailable())
+            QSKIP("VP8 elements unavailable here");
+        WiredPair pair(QStringLiteral("camera-replace"));
+        QString camera = QStringLiteral("red");
+        pair.caller.setCameraResolver([&camera](int) {
+            GstCallMediaBackend::CameraPlan plan;
+            plan.front = QStringLiteral(
+                "videotestsrc is-live=true pattern=%1 name=capsrc "
+                "! video/x-raw,width=160,height=120,"
+                "framerate=(fraction)15/1")
+                .arg(camera);
+            return plan;
+        });
+        pair.caller.prepareCall(pair.callId, true, true);
+        pair.callee.prepareCall(pair.callId, true, false);
+        pair.caller.createOffer(pair.callId);
+        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
+                                  qPrintable(pair.failure), 45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+        QTRY_VERIFY_WITH_TIMEOUT(pair.callee.decodedVideoFramesForTest() > 10,
+                                 20000);
+
+        QVideoSink sink;
+        QColor shown;
+        QObject::connect(&sink, &QVideoSink::videoFrameChanged, &pair.guard,
+                         [&shown](const QVideoFrame &frame) {
+                             shown = centreColour(frame);
+                         });
+        pair.callee.attachVideoSink(false, &sink);
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            looksRed(shown),
+            qPrintable(QStringLiteral("far end colour %1").arg(shown.name())),
+            15000);
+        QCOMPARE(pair.negotiations, 0);
+
+        camera = QStringLiteral("green");
+        QSignalSpy applied(&pair.caller,
+                           &GstCallMediaBackend::cameraSelectionApplied);
+        pair.caller.cameraSelectionChanged(pair.callId, 101);
+        QTRY_COMPARE_WITH_TIMEOUT(applied.count(), 1, 6000);
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            looksGreen(shown),
+            qPrintable(QStringLiteral("far end colour %1 after the switch")
+                           .arg(shown.name())),
+            10000);
+        QCOMPARE(pair.negotiations, 0);
+        QVERIFY(pair.failure.isEmpty());
+    }
+
+    void tearingDownDuringACameraSwitchLeavesNoCapture()
+    {
+        if (!GstCallMediaBackend::videoRuntimeAvailable())
+            QSKIP("VP8 elements unavailable here");
+        WiredPair pair(QStringLiteral("camera-teardown-switch"));
+        pair.caller.setCameraResolver([](int) {
+            GstCallMediaBackend::CameraPlan plan;
+            plan.front = QStringLiteral(
+                "videotestsrc is-live=true pattern=red name=capsrc "
+                "! video/x-raw,width=160,height=120,"
+                "framerate=(fraction)15/1");
+            return plan;
+        });
+        pair.caller.prepareCall(pair.callId, true, true);
+        pair.callee.prepareCall(pair.callId, true, false);
+        pair.caller.createOffer(pair.callId);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            pair.callee.decodedVideoFramesForTest() > 5
+                || !pair.failure.isEmpty(),
+            45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+
+        QSignalSpy applied(&pair.caller,
+                           &GstCallMediaBackend::cameraSelectionApplied);
+        pair.caller.cameraSelectionChanged(pair.callId, 111);
+        pair.caller.close(pair.callId);
+        QVERIFY(!pair.caller.cameraFrontLiveForTest());
+        QTest::qWait(500);
+        QVERIFY(!pair.caller.cameraFrontLiveForTest());
+        QCOMPARE(applied.count(), 0);
+    }
+
+    void rapidCameraSwitchesApplyOnlyTheLastChoice()
+    {
+        if (!GstCallMediaBackend::videoRuntimeAvailable())
+            QSKIP("VP8 elements unavailable here");
+        WiredPair pair(QStringLiteral("camera-rapid"));
+        QString camera = QStringLiteral("red");
+        pair.caller.setCameraResolver([&camera](int) {
+            GstCallMediaBackend::CameraPlan plan;
+            plan.front = QStringLiteral(
+                "videotestsrc is-live=true pattern=%1 name=capsrc "
+                "! video/x-raw,width=160,height=120,"
+                "framerate=(fraction)15/1")
+                .arg(camera);
+            return plan;
+        });
+        pair.caller.prepareCall(pair.callId, true, true);
+        pair.callee.prepareCall(pair.callId, true, false);
+        pair.caller.createOffer(pair.callId);
+        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
+                                  qPrintable(pair.failure), 45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+        QTRY_VERIFY_WITH_TIMEOUT(pair.callee.decodedVideoFramesForTest() > 10,
+                                 20000);
+
+        QVideoSink sink;
+        QColor shown;
+        QObject::connect(&sink, &QVideoSink::videoFrameChanged, &pair.guard,
+                         [&shown](const QVideoFrame &frame) {
+                             shown = centreColour(frame);
+                         });
+        pair.callee.attachVideoSink(false, &sink);
+        QTRY_VERIFY_WITH_TIMEOUT(looksRed(shown), 15000);
+
+        QSignalSpy applied(&pair.caller,
+                           &GstCallMediaBackend::cameraSelectionApplied);
+        QSignalSpy failed(&pair.caller,
+                          &GstCallMediaBackend::cameraSelectionFailed);
+        camera = QStringLiteral("green");
+        pair.caller.cameraSelectionChanged(pair.callId, 121);
+        camera = QStringLiteral("blue");
+        pair.caller.cameraSelectionChanged(pair.callId, 122);
+        QTRY_COMPARE_WITH_TIMEOUT(applied.count(), 1, 6000);
+        QCOMPARE(applied.at(0).at(1).toULongLong(), quint64(122));
+        QCOMPARE(failed.count(), 0);
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            looksBlue(shown),
+            qPrintable(QStringLiteral("far end colour %1 after the rapid "
+                                      "switch")
+                           .arg(shown.name())),
+            15000);
+        QCOMPARE(pair.negotiations, 0);
+        QVERIFY(pair.failure.isEmpty());
+    }
+
+    void aFailingCameraSwitchLeavesTheCameraOffAndAudioRunning()
+    {
+        if (!GstCallMediaBackend::videoRuntimeAvailable())
+            QSKIP("VP8 elements unavailable here");
+        WiredPair pair(QStringLiteral("camera-switch-failure"));
+        bool broken = false;
+        pair.caller.setCameraResolver([&broken](int) {
+            GstCallMediaBackend::CameraPlan plan;
+            plan.front = broken
+                ? QStringLiteral(
+                      "videotestsrc is-live=true name=capsrc "
+                      "! video/x-raw,width=160,height=120,"
+                      "framerate=(fraction)15/1 ! no-such-element")
+                : QStringLiteral(
+                      "videotestsrc is-live=true pattern=red name=capsrc "
+                      "! video/x-raw,width=160,height=120,"
+                      "framerate=(fraction)15/1");
+            return plan;
+        });
+        pair.caller.prepareCall(pair.callId, true, true);
+        pair.callee.prepareCall(pair.callId, true, false);
+        pair.caller.createOffer(pair.callId);
+        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
+                                  qPrintable(pair.failure), 45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+        QTRY_VERIFY_WITH_TIMEOUT(pair.callee.decodedVideoFramesForTest() > 5,
+                                 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(pair.callee.receivedAudioPacketsForTest() > 20,
+                                 15000);
+
+        QString cameraFailure;
+        connect(&pair.caller, &CallMediaBackend::cameraFailed, &pair.guard,
+                [&cameraFailure](const QString &, const QString &why) {
+                    cameraFailure = why;
+                });
+        QSignalSpy failed(&pair.caller,
+                          &GstCallMediaBackend::cameraSelectionFailed);
+        broken = true;
+        pair.caller.cameraSelectionChanged(pair.callId, 131);
+        QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 6000);
+        QCOMPARE(failed.at(0).at(2).toString(), QStringLiteral("start_failed"));
+        QCOMPARE(cameraFailure, QStringLiteral("camera_failed"));
+        QVERIFY(!pair.caller.cameraFrontLiveForTest());
+
+        const int audio = pair.callee.receivedAudioPacketsForTest();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            pair.callee.receivedAudioPacketsForTest() > audio + 20, 10000);
+        QVERIFY(pair.failure.isEmpty());
+    }
+
+    void aRefusedRetryStartsNothingWithTheCaptureAlreadyOff()
+    {
+        if (!GstCallMediaBackend::videoRuntimeAvailable())
+            QSKIP("VP8 elements unavailable here");
+        GstCallMediaBackend engine;
+        engine.setTestToneMode(true);
+        bool broken = false;
+        engine.setCameraResolver([&broken](int) {
+            GstCallMediaBackend::CameraPlan plan;
+            plan.front = broken
+                ? QStringLiteral(
+                      "videotestsrc is-live=true name=capsrc "
+                      "! video/x-raw,width=160,height=120,"
+                      "framerate=(fraction)15/1 ! no-such-element")
+                : QStringLiteral(
+                      "videotestsrc is-live=true pattern=red name=capsrc "
+                      "! video/x-raw,width=160,height=120,"
+                      "framerate=(fraction)15/1");
+            return plan;
+        });
+        const QString callId = QStringLiteral("camera-retry-refusal");
+        engine.prepareCall(callId, true, true);
+        engine.createOffer(callId);
+        QTRY_VERIFY_WITH_TIMEOUT(engine.cameraFrontLiveForTest(), 15000);
+
+        engine.setCameraEnabled(callId, false);
+        QVERIFY(!engine.cameraFrontLiveForTest());
+
+        broken = true;
+        QSignalSpy failed(&engine,
+                          &GstCallMediaBackend::cameraSelectionFailed);
+        QSignalSpy cameraFailed(&engine, &CallMediaBackend::cameraFailed);
+        QVERIFY2(!engine.retryCameraSelection(callId, 41),
+                 "a retry whose capture refused synchronously claimed to "
+                 "have started");
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.at(0).at(1).toULongLong(), quint64(41));
+        QCOMPARE(failed.at(0).at(2).toString(),
+                 QStringLiteral("start_failed"));
+        QCOMPARE(cameraFailed.count(), 1);
+        QVERIFY(!engine.cameraFrontLiveForTest());
+        engine.close(callId);
+    }
+
+    void aFailedSwitchKeepsItsCategoryBeforeTheCameraTurnsOff()
+    {
+        if (!GstCallMediaBackend::videoRuntimeAvailable())
+            QSKIP("VP8 elements unavailable here");
+        WiredPair pair(QStringLiteral("camera-failure-order"));
+        bool broken = false;
+        pair.caller.setCameraResolver([&broken](int) {
+            GstCallMediaBackend::CameraPlan plan;
+            plan.front = broken
+                ? QStringLiteral(
+                      "videotestsrc is-live=true name=capsrc "
+                      "! video/x-raw,width=160,height=120,"
+                      "framerate=(fraction)15/1 ! no-such-element")
+                : QStringLiteral(
+                      "videotestsrc is-live=true pattern=red name=capsrc "
+                      "! video/x-raw,width=160,height=120,"
+                      "framerate=(fraction)15/1");
+            return plan;
+        });
+        pair.caller.prepareCall(pair.callId, true, true);
+        pair.callee.prepareCall(pair.callId, true, false);
+        pair.caller.createOffer(pair.callId);
+        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
+                                  qPrintable(pair.failure), 45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+        QTRY_VERIFY_WITH_TIMEOUT(pair.callee.decodedVideoFramesForTest() > 5,
+                                 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(pair.callee.receivedAudioPacketsForTest() > 20,
+                                 15000);
+
+        QStringList order;
+        QString category;
+        connect(&pair.caller, &GstCallMediaBackend::cameraSelectionFailed,
+                &pair.guard,
+                [&order, &category](const QString &, quint64,
+                                    const QString &why) {
+                    order.append(QStringLiteral("selection"));
+                    category = why;
+                });
+        connect(&pair.caller, &CallMediaBackend::cameraFailed, &pair.guard,
+                [&order](const QString &, const QString &) {
+                    order.append(QStringLiteral("camera"));
+                });
+
+        broken = true;
+        pair.caller.cameraSelectionChanged(pair.callId, 401);
+        QTRY_VERIFY_WITH_TIMEOUT(order.size() >= 2, 6000);
+        QCOMPARE(order.at(0), QStringLiteral("selection"));
+        QCOMPARE(order.at(1), QStringLiteral("camera"));
+        QCOMPARE(category, QStringLiteral("start_failed"));
+        QVERIFY(!pair.caller.cameraFrontLiveForTest());
+
+        const int audio = pair.callee.receivedAudioPacketsForTest();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            pair.callee.receivedAudioPacketsForTest() > audio + 20, 10000);
+        QCOMPARE(pair.negotiations, 0);
+        QVERIFY(pair.failure.isEmpty());
+    }
+
+    void aFrontWithoutAFrameIsNeverApplied()
+    {
+        if (!GstCallMediaBackend::videoRuntimeAvailable())
+            QSKIP("VP8 elements unavailable here");
+        WiredPair pair(QStringLiteral("camera-no-frame"));
+        QString camera = QStringLiteral("red");
+        pair.caller.setCameraResolver([&camera](int) {
+            GstCallMediaBackend::CameraPlan plan;
+            if (camera == QLatin1String("no-frame")) {
+                plan.front = QStringLiteral(
+                    "videotestsrc is-live=true name=capsrc "
+                    "! valve drop=true name=novid");
+            } else {
+                plan.front = QStringLiteral(
+                    "videotestsrc is-live=true pattern=%1 name=capsrc "
+                    "! video/x-raw,width=160,height=120,"
+                    "framerate=(fraction)15/1")
+                    .arg(camera);
+            }
+            return plan;
+        });
+        pair.caller.prepareCall(pair.callId, true, true);
+        pair.callee.prepareCall(pair.callId, true, false);
+        pair.caller.createOffer(pair.callId);
+        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
+                                  qPrintable(pair.failure), 45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+        QTRY_VERIFY_WITH_TIMEOUT(pair.callee.decodedVideoFramesForTest() > 5,
+                                 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(pair.callee.receivedAudioPacketsForTest() > 20,
+                                 15000);
+
+        QSignalSpy applied(&pair.caller,
+                           &GstCallMediaBackend::cameraSelectionApplied);
+        QSignalSpy failed(&pair.caller,
+                          &GstCallMediaBackend::cameraSelectionFailed);
+        camera = QStringLiteral("no-frame");
+        pair.caller.cameraSelectionChanged(pair.callId, 402);
+        QVERIFY(pair.caller.cameraFrontLiveForTest());
+        QTest::qWait(800);
+        QCOMPARE(applied.count(), 0);
+
+        pair.caller.postCameraFrontErrorForTest();
+        QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 6000);
+        QCOMPARE(failed.at(0).at(1).toULongLong(), quint64(402));
+        QCOMPARE(failed.at(0).at(2).toString(), QStringLiteral("start_failed"));
+        QVERIFY(!pair.caller.cameraFrontLiveForTest());
+
+        const int audio = pair.callee.receivedAudioPacketsForTest();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            pair.callee.receivedAudioPacketsForTest() > audio + 20, 10000);
+        QCOMPARE(pair.negotiations, 0);
+        QVERIFY(pair.failure.isEmpty());
+    }
+
+    void aProvenCameraFailureClearsItsAppliedState()
+    {
+        if (!GstCallMediaBackend::videoRuntimeAvailable())
+            QSKIP("VP8 elements unavailable here");
+        WiredPair pair(QStringLiteral("camera-proven-loss"));
+        QString camera = QStringLiteral("red");
+        pair.caller.setCameraResolver([&camera](int) {
+            GstCallMediaBackend::CameraPlan plan;
+            plan.front = QStringLiteral(
+                "videotestsrc is-live=true pattern=%1 name=capsrc "
+                "! video/x-raw,width=160,height=120,"
+                "framerate=(fraction)15/1")
+                .arg(camera);
+            return plan;
+        });
+        pair.caller.prepareCall(pair.callId, true, true);
+        pair.callee.prepareCall(pair.callId, true, false);
+        pair.caller.createOffer(pair.callId);
+        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
+                                  qPrintable(pair.failure), 45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+        QTRY_VERIFY_WITH_TIMEOUT(pair.callee.decodedVideoFramesForTest() > 5,
+                                 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(pair.callee.receivedAudioPacketsForTest() > 20,
+                                 15000);
+
+        QSignalSpy applied(&pair.caller,
+                           &GstCallMediaBackend::cameraSelectionApplied);
+        QSignalSpy failed(&pair.caller,
+                          &GstCallMediaBackend::cameraSelectionFailed);
+        camera = QStringLiteral("green");
+        pair.caller.cameraSelectionChanged(pair.callId, 403);
+        QTRY_COMPARE_WITH_TIMEOUT(applied.count(), 1, 6000);
+        QCOMPARE(applied.at(0).at(1).toULongLong(), quint64(403));
+
+        pair.caller.postCameraFrontErrorForTest();
+        QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 6000);
+        QCOMPARE(failed.at(0).at(1).toULongLong(), quint64(403));
+        QCOMPARE(failed.at(0).at(2).toString(), QStringLiteral("start_failed"));
+        QVERIFY(!pair.caller.cameraFrontLiveForTest());
+
+        const int audio = pair.callee.receivedAudioPacketsForTest();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            pair.callee.receivedAudioPacketsForTest() > audio + 20, 10000);
+        QCOMPARE(pair.negotiations, 0);
+        QVERIFY(pair.failure.isEmpty());
+    }
+
+    void aRetiredCamerasErrorCannotStopItsReplacement()
+    {
+        if (!GstCallMediaBackend::videoRuntimeAvailable())
+            QSKIP("VP8 elements unavailable here");
+        WiredPair pair(QStringLiteral("camera-retired-error"));
+        QString camera = QStringLiteral("red");
+        pair.caller.setCameraResolver([&camera](int) {
+            GstCallMediaBackend::CameraPlan plan;
+            plan.front = QStringLiteral(
+                "videotestsrc is-live=true pattern=%1 name=capsrc "
+                "! video/x-raw,width=160,height=120,"
+                "framerate=(fraction)15/1")
+                .arg(camera);
+            return plan;
+        });
+        pair.caller.prepareCall(pair.callId, true, true);
+        pair.callee.prepareCall(pair.callId, true, false);
+        pair.caller.createOffer(pair.callId);
+        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
+                                  qPrintable(pair.failure), 45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+        QTRY_VERIFY_WITH_TIMEOUT(pair.callee.decodedVideoFramesForTest() > 10,
+                                 20000);
+
+        QVideoSink sink;
+        QColor shown;
+        QObject::connect(&sink, &QVideoSink::videoFrameChanged, &pair.guard,
+                         [&shown](const QVideoFrame &frame) {
+                             shown = centreColour(frame);
+                         });
+        pair.callee.attachVideoSink(false, &sink);
+        QTRY_VERIFY_WITH_TIMEOUT(looksRed(shown), 15000);
+
+        QSignalSpy applied(&pair.caller,
+                           &GstCallMediaBackend::cameraSelectionApplied);
+        QSignalSpy failed(&pair.caller,
+                          &GstCallMediaBackend::cameraSelectionFailed);
+        camera = QStringLiteral("green");
+        pair.caller.cameraSelectionChanged(pair.callId, 201);
+        QTRY_VERIFY_WITH_TIMEOUT(applied.count() >= 1, 6000);
+        QCOMPARE(applied.at(0).at(1).toULongLong(), quint64(201));
+        QTRY_VERIFY_WITH_TIMEOUT(looksGreen(shown), 10000);
+
+        // B posts a bus error while it is still current; the queued camera
+        // loss is delivered after C replaced it.
+        pair.caller.postCameraFrontErrorForTest();
+        camera = QStringLiteral("blue");
+        pair.caller.cameraSelectionChanged(pair.callId, 202);
+        QTRY_VERIFY_WITH_TIMEOUT(applied.count() >= 2, 6000);
+        int appliedToC = 0;
+        for (const QList<QVariant> &args : applied) {
+            if (args.at(1).toULongLong() == quint64(202))
+                ++appliedToC;
+        }
+        QCOMPARE(appliedToC, 1);
+        QCOMPARE(failed.count(), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(looksBlue(shown), 10000);
+
+        QTest::qWait(800);
+        QVERIFY2(pair.caller.cameraFrontLiveForTest(),
+                 "a retired front's late error stopped its replacement");
+        QTRY_VERIFY_WITH_TIMEOUT(looksBlue(shown), 3000);
+        QCOMPARE(pair.negotiations, 0);
+        QVERIFY(pair.failure.isEmpty());
+    }
+
+    void aPortalGrantForARetiredRequestIsClosed()
+    {
+        if (!GstCallMediaBackend::videoRuntimeAvailable())
+            QSKIP("VP8 elements unavailable here");
+#ifndef Q_OS_LINUX
+        QSKIP("the camera portal is Linux-only");
+#else
+        WiredPair pair(QStringLiteral("portal-supersede"));
+        pair.caller.setCameraResolver([](int fd) {
+            GstCallMediaBackend::CameraPlan plan;
+            if (fd < 0) {
+                plan.needsPortal = true;
+                return plan;
+            }
+            plan.front = QStringLiteral(
+                "videotestsrc is-live=true pattern=blue name=capsrc "
+                "! video/x-raw,width=160,height=120,"
+                "framerate=(fraction)15/1");
+            return plan;
+        });
+        pair.caller.prepareCall(pair.callId, true, true);
+        pair.callee.prepareCall(pair.callId, true, false);
+        pair.caller.createOffer(pair.callId);
+        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
+                                  qPrintable(pair.failure), 45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+        QVERIFY(!pair.caller.cameraFrontLiveForTest());
+
+        QSignalSpy access(&pair.caller,
+                          &GstCallMediaBackend::cameraAccessNeeded);
+        pair.caller.cameraSelectionChanged(pair.callId, 301);
+        pair.caller.cameraSelectionChanged(pair.callId, 302);
+        QCOMPARE(access.count(), 2);
+        QCOMPARE(access.at(0).at(1).toULongLong(), quint64(301));
+        QCOMPARE(access.at(1).at(1).toULongLong(), quint64(302));
+
+        const int stale = unusedFd();
+        QVERIFY(stale >= 0);
+        pair.caller.providePortalCamera(pair.callId, 301, stale, QString());
+        QVERIFY2(fdIsClosed(stale),
+                 "a retired request's grant leaked its descriptor");
+        QVERIFY(!pair.caller.cameraFrontLiveForTest());
+
+        QSignalSpy applied(&pair.caller,
+                           &GstCallMediaBackend::cameraSelectionApplied);
+        const int granted = unusedFd();
+        QVERIFY(granted >= 0);
+        pair.caller.providePortalCamera(pair.callId, 302, granted, QString());
+        QTRY_COMPARE_WITH_TIMEOUT(applied.count(), 1, 6000);
+        QCOMPARE(applied.at(0).at(1).toULongLong(), quint64(302));
+        QVERIFY(pair.caller.cameraFrontLiveForTest());
+        pair.caller.close(pair.callId);
+        QVERIFY2(fdIsClosed(granted),
+                 "the granted portal descriptor outlived the call");
+#endif
+    }
+
+    void aPortalGrantAfterCameraOffOrCallEndIsClosed()
+    {
+        if (!GstCallMediaBackend::videoRuntimeAvailable())
+            QSKIP("VP8 elements unavailable here");
+#ifndef Q_OS_LINUX
+        QSKIP("the camera portal is Linux-only");
+#else
+        WiredPair pair(QStringLiteral("portal-stale"));
+        pair.caller.setCameraResolver([](int fd) {
+            GstCallMediaBackend::CameraPlan plan;
+            if (fd < 0) {
+                plan.needsPortal = true;
+                return plan;
+            }
+            plan.front = QStringLiteral(
+                "videotestsrc is-live=true pattern=blue name=capsrc "
+                "! video/x-raw,width=160,height=120,"
+                "framerate=(fraction)15/1");
+            return plan;
+        });
+        pair.caller.prepareCall(pair.callId, true, true);
+        pair.callee.prepareCall(pair.callId, true, false);
+        pair.caller.createOffer(pair.callId);
+        QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
+                                  qPrintable(pair.failure), 45000);
+        QVERIFY2(pair.failure.isEmpty(), qPrintable(pair.failure));
+
+        const int afterOff = unusedFd();
+        QVERIFY(afterOff >= 0);
+        pair.caller.setCameraEnabled(pair.callId, false);
+        pair.caller.providePortalCamera(pair.callId, 0, afterOff, QString());
+        QVERIFY2(fdIsClosed(afterOff),
+                 "a grant arriving after camera-off leaked its descriptor");
+        QVERIFY(!pair.caller.cameraFrontLiveForTest());
+
+        pair.caller.setCameraEnabled(pair.callId, true);
+        const int afterClose = unusedFd();
+        QVERIFY(afterClose >= 0);
+        pair.caller.close(pair.callId);
+        pair.caller.providePortalCamera(pair.callId, 0, afterClose, QString());
+        QVERIFY2(fdIsClosed(afterClose),
+                 "a grant arriving after the call ended leaked its descriptor");
+#endif
     }
 
     void aVoiceCallUpgradesToVideoFromEitherEnd_data()

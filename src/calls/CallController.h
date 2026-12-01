@@ -142,6 +142,8 @@ public:
     }
     Q_INVOKABLE bool setCameraOn(bool on);
     Q_INVOKABLE bool toggleCamera() { return setCameraOn(!m_cameraOn); }
+    /// Attempt the current camera choice again under `serial` after a failure.
+    bool retryCameraSelection(quint64 serial);
     Q_INVOKABLE void attachVideoSink(bool self, QObject *sink);
 
     Q_INVOKABLE bool placeCall(const QString &roomId,

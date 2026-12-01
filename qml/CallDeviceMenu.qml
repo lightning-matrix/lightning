@@ -9,6 +9,25 @@ AppMenu {
     property string kind: "microphone"
 
     readonly property bool isMicrophone: kind === "microphone"
+    readonly property bool isCamera: kind === "camera"
+    readonly property string cameraPhase: app.callDevices.cameraSwitchPhase
+    readonly property bool cameraCaptureLive: app.groupCall.cameraOn
+                                              || app.calls.cameraOn
+    readonly property bool cameraSwitching: root.isCamera
+                                             && cameraPhase === "switching"
+    readonly property bool cameraFailed: root.isCamera
+                                         && cameraPhase === "failed"
+
+    function cameraName(id) {
+        if (id === "")
+            return qsTr("System default")
+        var rows = app.callDevices.cameras
+        for (var i = 0; i < rows.length; ++i) {
+            if (rows[i].id === id)
+                return rows[i].description
+        }
+        return qsTr("The chosen camera")
+    }
 
     readonly property var _entries: {
         var _ = root.refreshTick
@@ -27,12 +46,16 @@ AppMenu {
     }
 
     function selectDevice(id) {
-        if (root.kind === "speaker")
-            app.callDevices.selectSpeaker(id)
-        else if (root.kind === "camera")
-            app.callDevices.selectCamera(id)
-        else
-            app.callDevices.selectMicrophone(id)
+        // The selection rebuilds this menu's rows; doing it inside the item's
+        // triggered signal destroys the item before the menu can dismiss.
+        Qt.callLater(function() {
+            if (root.kind === "speaker")
+                app.callDevices.selectSpeaker(id)
+            else if (root.kind === "camera")
+                app.callDevices.selectCamera(id)
+            else
+                app.callDevices.selectMicrophone(id)
+        })
     }
 
     MenuSectionLabel {
@@ -42,7 +65,12 @@ AppMenu {
     }
 
     AppMenuItem {
+        objectName: root.isCamera ? "callMenuCameraSystemDefault" : ""
         text: qsTr("System default")
+              + (root.isCamera && root.cameraCaptureLive
+                 && root.cameraPhase === "active"
+                 && app.callDevices.appliedCameraId === ""
+                 ? " " + qsTr("(in use)") : "")
         radio: true
         radioSelected: {
             var _ = root.refreshTick
@@ -59,15 +87,67 @@ AppMenu {
     AppMenuSeparator {}
 
     Repeater {
+        objectName: root.isCamera ? "callMenuCameraRows" : ""
         model: root._entries
         delegate: AppMenuItem {
             required property var modelData
             text: modelData.description
                   + (modelData.isDefault ? " " + qsTr("(default)") : "")
+                  + (root.isCamera && root.cameraCaptureLive
+                     && modelData.id === app.callDevices.appliedCameraId
+                     ? " " + qsTr("(in use)") : "")
             radio: true
             radioSelected: modelData.chosen
             onTriggered: root.selectDevice(modelData.id)
         }
+    }
+
+    Loader {
+        objectName: "callMenuCameraApplied"
+        active: root.isCamera && root.cameraCaptureLive
+                && root.cameraPhase === "active"
+        visible: active
+        sourceComponent: AppMenuItem {
+            objectName: "callMenuCameraAppliedRow"
+            enabled: false
+            text: qsTr("Camera in use: %1")
+                  .arg(root.cameraName(app.callDevices.appliedCameraId))
+        }
+    }
+
+    Loader {
+        objectName: "callMenuCameraSwitching"
+        active: root.cameraSwitching
+        visible: active
+        sourceComponent: AppMenuItem {
+            objectName: "callMenuCameraSwitchingRow"
+            enabled: false
+            text: app.callDevices.camerasChosenByDesktop
+                  ? qsTr("Switching camera… Your desktop picks which camera.")
+                  : qsTr("Switching camera…")
+        }
+    }
+
+    Loader {
+        objectName: "callMenuCameraFailed"
+        active: root.cameraFailed
+        visible: active
+        sourceComponent: AppMenuItem {
+            objectName: "callMenuCameraFailureText"
+            enabled: false
+            text: {
+                var _phase = app.callDevices.cameraSwitchPhase
+                var _failure = app.callDevices.cameraSwitchFailure
+                return app.callDevices.cameraSwitchFailureText()
+            }
+        }
+    }
+
+    AppMenuItem {
+        objectName: "callMenuCameraRetry"
+        visible: root.cameraFailed
+        text: qsTr("Try again")
+        onTriggered: app.callDevices.retryCameraSwitch()
     }
 
     AppMenuItem {

@@ -769,12 +769,12 @@ private Q_SLOTS:
         for (int i = 0; i < 10; ++i)
             bridge.mediaSource(QStringLiteral("$ev%1").arg(i),
                                QStringLiteral("thumb"));
-        QCOMPARE(client.fetches.size(), 8);
+        QCOMPARE(client.fetches.size(), 7);
 
         client.succeed(client.fetches.first().opId, QByteArray("x"));
-        QCOMPARE(client.fetches.size(), 9);
+        QCOMPARE(client.fetches.size(), 8);
         client.fail(client.fetches.at(1).opId, QStringLiteral("network"));
-        QCOMPARE(client.fetches.size(), 10);
+        QCOMPARE(client.fetches.size(), 9);
     }
 
     void transientFailureExpiresAndRedispatches()
@@ -804,7 +804,7 @@ private Q_SLOTS:
 
         for (int i = 0; i < 10; ++i)
             bridge.avatarSource(QStringLiteral("mxc://remote.example/a%1").arg(i), 64);
-        QCOMPARE(client.fetches.size(), 8);
+        QCOMPARE(client.fetches.size(), 7);
 
         for (int i = 0; i < 8; ++i)
             client.fail(client.fetches.at(i).opId, QStringLiteral("server_error"));
@@ -996,6 +996,7 @@ private Q_SLOTS:
         client.rejectFetches = true;
         MediaBridge bridge;
         bridge.setClient(&client);
+        bridge.setAdmissionLimits(601, 601, true);
         for (int i = 0; i < 600; ++i)
             bridge.avatarSource(QStringLiteral("mxc://example.org/a%1").arg(i), 64);
         client.rejectFetches = false;
@@ -1106,24 +1107,24 @@ private Q_SLOTS:
         for (int i = 0; i < 8; ++i)
             bridge.mediaSource(QStringLiteral("$stuck%1").arg(i),
                                QStringLiteral("thumb"));
-        QCOMPARE(client.fetches.size(), 8);
-        QCOMPARE(bridge.inflightCountForTest(), 8);
+        QCOMPARE(client.fetches.size(), 7);
+        QCOMPARE(bridge.inflightCountForTest(), 7);
 
         bridge.mediaSource(QStringLiteral("$fresh"), QStringLiteral("thumb"));
-        QCOMPARE(client.fetches.size(), 8);
-        QCOMPARE(bridge.queuedCountForTest(), 1);
+        QCOMPARE(client.fetches.size(), 7);
+        QCOMPARE(bridge.queuedCountForTest(), 2);
 
         bridge.setInflightTimeoutMsForTest(0);
         bridge.checkInflightTimeouts();
 
-        QCOMPARE(failed.count(), 8);
+        QCOMPARE(failed.count(), 7);
         QCOMPARE(failed.first().at(1).toString(), QStringLiteral("timeout"));
-        QCOMPARE(bridge.inflightCountForTest(), 1);
+        QCOMPARE(bridge.inflightCountForTest(), 2);
         QCOMPARE(bridge.queuedCountForTest(), 0);
         QCOMPARE(client.fetches.size(), 9);
         QCOMPARE(bridge.healthSnapshot().value(QStringLiteral("timedOut"))
                      .toLongLong(),
-                 8);
+                 7);
     }
 
     void timedOutRequestRedispatchesAfterTransientExpiry()
@@ -1154,8 +1155,8 @@ private Q_SLOTS:
         for (int i = 0; i < kN; ++i)
             bridge.mediaSource(QStringLiteral("$soak%1").arg(i),
                                QStringLiteral("thumb"));
-        QCOMPARE(bridge.inflightCountForTest(), 8);
-        QCOMPARE(bridge.queuedCountForTest(), kN - 8);
+        QCOMPARE(bridge.inflightCountForTest(), 7);
+        QCOMPARE(bridge.queuedCountForTest(), kN - 7);
 
         int resolved = 0;
         int guard = 0;
@@ -2354,16 +2355,16 @@ private Q_SLOTS:
         FakeClient client;
         MediaBridge bridge;
         bridge.setClient(&client);
-        for (int i = 0; i < 8; ++i)
+        for (int i = 0; i < 7; ++i)
             bridge.mediaSource(QStringLiteral("$m%1").arg(i),
                                QStringLiteral("thumb"));
-        QCOMPARE(client.fetches.size(), 8);
-        bridge.animatedSource(QStringLiteral("$gif1"));
-        bridge.animatedSource(QStringLiteral("$gif2"));
+        QCOMPARE(client.fetches.size(), 7);
+        bridge.animatedSource(QStringLiteral("$gif1"), true);
+        bridge.animatedSource(QStringLiteral("$gif2"), true);
+        QCOMPARE(bridge.queuedCountForTest(), 2);
         bridge.playableSource(QStringLiteral("$song"));
-        QCOMPARE(bridge.queuedCountForTest(), 3);
-        client.succeed(client.fetches.at(0).opId, QByteArray("img"));
-        QCOMPARE(client.fetches.size(), 9);
+        QCOMPARE(bridge.queuedCountForTest(), 2);
+        QCOMPARE(client.fetches.size(), 8);
         QCOMPARE(client.fetches.last().key, QStringLiteral("$song"));
         QCOMPARE(client.fetches.last().timeoutClass, 1);
     }
@@ -2386,16 +2387,219 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.size(), 8);
     }
 
+    void heldPrefetchWaitsForVisibleMedia()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        constexpr qint64 mb = 1024 * 1024;
+        bridge.setAdmissionLimits(2, 2, false);
+
+        bridge.prefetchPlayable(QStringLiteral("$ahead"), mb);
+        QCOMPARE(client.fetches.size(), 0);
+        QCOMPARE(bridge.queuedCountForTest(), 1);
+
+        bridge.mediaSource(QStringLiteral("$shown"), QStringLiteral("full"));
+        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$shown"));
+
+        client.succeed(client.fetches.first().opId, QByteArray("img"));
+        QCOMPARE(client.fetches.size(), 1);
+
+        bridge.setAdmissionLimits(2, 2, true);
+        QCOMPARE(client.fetches.size(), 2);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$ahead"));
+    }
+
+    void heavySpeculativeSaturationLeavesAHeavySlot()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        constexpr qint64 mb = 1024 * 1024;
+        for (int i = 0; i < 6; ++i)
+            bridge.prefetchPlayable(QStringLiteral("$spec%1").arg(i), mb);
+        QCOMPARE(client.fetches.size(), 5);
+        QCOMPARE(bridge.queuedCountForTest(), 1);
+
+        bridge.mediaSource(QStringLiteral("$visible"), QStringLiteral("full"));
+        QCOMPARE(client.fetches.size(), 6);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$visible"));
+
+        bridge.mediaSource(QStringLiteral("$visible2"), QStringLiteral("full"));
+        QCOMPARE(client.fetches.size(), 6);
+        QCOMPARE(bridge.queuedCountForTest(), 2);
+    }
+
+    void stalledThumbnailsLeaveTheReservedSlotForASave()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setAdmissionLimits(4, 2, true);
+        for (int i = 0; i < 6; ++i)
+            bridge.mediaSource(QStringLiteral("$thumb%1").arg(i),
+                               QStringLiteral("thumb"));
+        QCOMPARE(client.fetches.size(), 3);
+        QCOMPARE(bridge.inflightCountForTest(), 3);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        bridge.saveAs(QStringLiteral("$save"),
+                      QUrl::fromLocalFile(dir.filePath(QStringLiteral("save.bin"))));
+        QCOMPARE(client.fetches.size(), 4);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$save"));
+        QCOMPARE(bridge.inflightCountForTest(), 4);
+        QCOMPARE(bridge.queuedCountForTest(), 3);
+    }
+
+    void heldSpeculativeAnimationNeedsExplicitDemand()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setAdmissionLimits(4, 2, false);
+        bridge.animatedSource(QStringLiteral("$gif"), true);
+        QCOMPARE(client.fetches.size(), 0);
+        QCOMPARE(bridge.queuedCountForTest(), 1);
+
+        bridge.animatedSource(QStringLiteral("$gif"), false);
+        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$gif"));
+        QCOMPARE(bridge.queuedCountForTest(), 0);
+
+        bridge.animatedSource(QStringLiteral("$gif"), false);
+        QCOMPARE(client.fetches.size(), 1);
+    }
+
+    void idleToCallKeepsActiveVisibleAndShedsHeavyPrefetch()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        constexpr qint64 mb = 1024 * 1024;
+        for (int i = 0; i < 5; ++i)
+            bridge.prefetchPlayable(QStringLiteral("$spec%1").arg(i), mb);
+        bridge.mediaSource(QStringLiteral("$active"), QStringLiteral("full"));
+        QCOMPARE(client.fetches.size(), 6);
+        QCOMPARE(bridge.inflightCountForTest(), 6);
+        const quint64 activeOp = client.fetches.last().opId;
+
+        bridge.setAdmissionLimits(6, 4, false);
+        QCOMPARE(client.cancels.size(), 2);
+        QVERIFY(!client.cancels.contains(activeOp));
+        QCOMPARE(bridge.inflightCountForTest(), 4);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        bridge.saveAs(QStringLiteral("$save"),
+                      QUrl::fromLocalFile(dir.filePath(QStringLiteral("save.bin"))));
+        QCOMPARE(client.fetches.size(), 7);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$save"));
+        QCOMPARE(bridge.inflightCountForTest(), 5);
+    }
+
+    void idleToCallKeepsADemandedPrefetch()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        constexpr qint64 mb = 1024 * 1024;
+        bridge.prefetchPlayable(QStringLiteral("$shared"), mb);
+        QCOMPARE(bridge.inflightCountForTest(), 1);
+        const quint64 opId = client.fetches.first().opId;
+
+        bridge.playableSource(QStringLiteral("$shared"));
+        QCOMPARE(bridge.inflightCountForTest(), 1);
+
+        bridge.setAdmissionLimits(1, 1, false);
+        QCOMPARE(client.cancels.size(), 0);
+        QVERIFY(!client.cancels.contains(opId));
+        QCOMPARE(bridge.inflightCountForTest(), 1);
+    }
+
+    void idleToCallShedsHeavyPrefetchForVisibleMediaAndSave()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        constexpr qint64 mb = 1024 * 1024;
+        for (int i = 0; i < 5; ++i)
+            bridge.prefetchPlayable(QStringLiteral("$spec%1").arg(i), mb);
+        QCOMPARE(client.fetches.size(), 5);
+
+        bridge.setAdmissionLimits(6, 4, false);
+        QCOMPARE(client.cancels.size(), 2);
+        QCOMPARE(bridge.inflightCountForTest(), 3);
+
+        bridge.mediaSource(QStringLiteral("$visible"), QStringLiteral("full"));
+        QCOMPARE(client.fetches.size(), 6);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$visible"));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        bridge.saveAs(QStringLiteral("$save"),
+                      QUrl::fromLocalFile(dir.filePath(QStringLiteral("save.bin"))));
+        QCOMPARE(client.fetches.size(), 7);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$save"));
+        QCOMPARE(bridge.inflightCountForTest(), 5);
+    }
+
+    void idleToCallShedsThumbnailsForASave()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        for (int i = 0; i < 7; ++i)
+            bridge.mediaSource(QStringLiteral("$thumb%1").arg(i),
+                               QStringLiteral("thumb"));
+        QCOMPARE(client.fetches.size(), 7);
+        QCOMPARE(bridge.inflightCountForTest(), 7);
+
+        bridge.setAdmissionLimits(6, 4, false);
+        QCOMPARE(client.cancels.size(), 2);
+        QCOMPARE(bridge.inflightCountForTest(), 5);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        bridge.saveAs(QStringLiteral("$save"),
+                      QUrl::fromLocalFile(dir.filePath(QStringLiteral("save.bin"))));
+        QCOMPARE(client.fetches.size(), 8);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$save"));
+        QCOMPARE(bridge.inflightCountForTest(), 6);
+    }
+
+    void automaticPosterWaitsBehindVisibleMedia()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setAdmissionLimits(2, 2, false);
+        bridge.videoPosterSource(QStringLiteral("$video"), 2 * 1024 * 1024);
+        QCOMPARE(client.fetches.size(), 0);
+        QCOMPARE(bridge.queuedCountForTest(), 1);
+
+        bridge.mediaSource(QStringLiteral("$image"), QStringLiteral("full"));
+        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$image"));
+
+        bridge.playableSource(QStringLiteral("$video"));
+        QCOMPARE(client.fetches.size(), 2);
+        QCOMPARE(client.fetches.last().key, QStringLiteral("$video"));
+        QCOMPARE(client.fetches.last().timeoutClass, 1);
+        QCOMPARE(bridge.queuedCountForTest(), 0);
+    }
+
     void starvedSpeculativeEventuallyDispatches()
     {
         FakeClient client;
         MediaBridge bridge;
         bridge.setClient(&client);
         bridge.setStarvationMsForTest(0);
-        for (int i = 0; i < 8; ++i)
+        for (int i = 0; i < 7; ++i)
             bridge.mediaSource(QStringLiteral("$m%1").arg(i),
                                QStringLiteral("thumb"));
-        bridge.animatedSource(QStringLiteral("$gif"));
+        bridge.animatedSource(QStringLiteral("$gif"), true);
         bridge.mediaSource(QStringLiteral("$late"), QStringLiteral("thumb"));
         QCOMPARE(bridge.queuedCountForTest(), 2);
         client.succeed(client.fetches.at(0).opId, QByteArray("img"));
@@ -3066,18 +3270,17 @@ private Q_SLOTS:
         FakeClient client;
         MediaBridge bridge;
         bridge.setClient(&client);
-        for (int i = 0; i < 8; ++i)
+        for (int i = 0; i < 7; ++i)
             bridge.mediaSource(QStringLiteral("$m%1").arg(i),
                                QStringLiteral("thumb"));
-        bridge.animatedSource(QStringLiteral("$gif"));
+        bridge.animatedSource(QStringLiteral("$gif"), true);
         bridge.mediaSource(QStringLiteral("$keep"), QStringLiteral("thumb"));
         QCOMPARE(bridge.queuedCountForTest(), 2);
         bridge.dropQueuedSpeculative();
         QCOMPARE(bridge.queuedCountForTest(), 1);
         client.succeed(client.fetches.at(0).opId, QByteArray("img"));
         QCOMPARE(client.fetches.last().key, QStringLiteral("$keep"));
-        client.succeed(client.fetches.at(1).opId, QByteArray("img"));
-        QCOMPARE(client.fetches.size(), 9);
+        QCOMPARE(client.fetches.size(), 8);
     }
 
     void cancelPlayableAbortsBackendAndFreesSlot()
@@ -3170,7 +3373,7 @@ private Q_SLOTS:
         FakeClient client;
         MediaBridge bridge;
         bridge.setClient(&client);
-        for (int i = 0; i < 8; ++i)
+        for (int i = 0; i < 7; ++i)
             bridge.mediaSource(QStringLiteral("$m%1").arg(i),
                                QStringLiteral("thumb"));
         bridge.prefetchPlayable(QStringLiteral("$spec"), 1024 * 1024);

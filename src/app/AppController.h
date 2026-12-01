@@ -140,6 +140,7 @@
 
 namespace lightning {
 class MouseNavigationFilter;
+class ResourcePolicy;
 }
 
 class MatrixClient;
@@ -1412,6 +1413,7 @@ private:
     // Published by TimelinePane: state a timeline reset would destroy.
     bool m_idleTrimBlocked = false;
     bool m_timelineWindowActive = true;
+    std::unique_ptr<lightning::ResourcePolicy> m_resourcePolicy;
     void armIdleLiveTrim();
     void onIdleLiveTrimTimeout();
     std::unique_ptr<CryptoBootstrapModel> m_cryptoBootstrap;

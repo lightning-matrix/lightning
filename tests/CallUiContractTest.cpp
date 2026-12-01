@@ -5,6 +5,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlExpression>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRegularExpression>
@@ -36,6 +37,7 @@
 #ifdef HAVE_LIGHTNING_WEBRTC
 #include <QVideoSink>
 
+#include "calls/GstCallMediaBackend.h"
 #include "calls/SfuVideoRouter.h"
 #endif
 
@@ -70,24 +72,42 @@ class StubGroupCall : public QObject
     Q_OBJECT
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     Q_PROPERTY(QString roomId READ roomId NOTIFY roomIdChanged)
+    Q_PROPERTY(int participantsRevision READ participantsRevision
+               NOTIFY participantsRevisionChanged)
 public:
     using QObject::QObject;
 
     bool active() const { return m_active; }
     QString roomId() const { return m_roomId; }
+    int participantsRevision() const { return m_revision; }
     void setActive(bool v) { if (m_active != v) { m_active = v; Q_EMIT activeChanged(); } }
     void setRoomId(const QString &v)
     { if (m_roomId != v) { m_roomId = v; Q_EMIT roomIdChanged(); } }
+    void setUnsupportedVideo(const QString &codec, const QString &reason)
+    {
+        m_codec = codec;
+        m_reason = reason;
+        ++m_revision;
+        Q_EMIT participantsRevisionChanged();
+    }
 
     Q_INVOKABLE void join(const QString &) {}
+    Q_INVOKABLE QString unsupportedVideoCodec(const QString &) const
+    { return m_codec; }
+    Q_INVOKABLE QString unsupportedVideoReason(const QString &) const
+    { return m_reason; }
 
 Q_SIGNALS:
     void activeChanged();
     void roomIdChanged();
+    void participantsRevisionChanged();
 
 private:
     bool m_active = false;
     QString m_roomId;
+    QString m_codec;
+    QString m_reason;
+    int m_revision = 0;
 };
 
 class StubApp : public QObject
@@ -108,6 +128,323 @@ public:
 private:
     StubRtc *m_rtc = nullptr;
     StubGroupCall *m_groupCall = nullptr;
+};
+
+class CameraSettingsStub : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(int microphoneGain READ microphoneGain WRITE setMicrophoneGain
+                   NOTIFY microphoneGainChanged)
+    Q_PROPERTY(QString noiseSuppressionMode READ noiseSuppressionMode
+                   WRITE setNoiseSuppressionMode
+                   NOTIFY noiseSuppressionModeChanged)
+public:
+    using QObject::QObject;
+    int microphoneGain() const { return m_gain; }
+    void setMicrophoneGain(int gain)
+    {
+        if (m_gain == gain)
+            return;
+        m_gain = gain;
+        Q_EMIT microphoneGainChanged();
+    }
+    QString noiseSuppressionMode() const { return m_noise; }
+    void setNoiseSuppressionMode(const QString &mode)
+    {
+        if (m_noise == mode)
+            return;
+        m_noise = mode;
+        Q_EMIT noiseSuppressionModeChanged();
+    }
+    Q_INVOKABLE void holdWritesWhileDragging(bool) {}
+    Q_INVOKABLE bool shareQualityDemandingAt(int, int) const { return false; }
+
+Q_SIGNALS:
+    void microphoneGainChanged();
+    void noiseSuppressionModeChanged();
+
+private:
+    int m_gain = 100;
+    QString m_noise = QStringLiteral("off");
+};
+
+class CameraGroupCallStub : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    Q_PROPERTY(QString roomId READ roomId NOTIFY roomIdChanged)
+    Q_PROPERTY(int state READ state CONSTANT)
+    Q_PROPERTY(bool cameraOn READ cameraOn NOTIFY cameraOnChanged)
+    Q_PROPERTY(bool cameraPermissionPending READ cameraPermissionPending
+                   NOTIFY cameraPermissionChanged)
+    Q_PROPERTY(bool cameraPermissionCancelled READ cameraPermissionCancelled
+                   NOTIFY cameraPermissionChanged)
+    Q_PROPERTY(bool microphoneMuted READ microphoneMuted
+                   NOTIFY audioChanged)
+    Q_PROPERTY(bool microphoneSilent READ microphoneSilent CONSTANT)
+    Q_PROPERTY(double microphoneLevel READ microphoneLevel CONSTANT)
+    Q_PROPERTY(bool deafened READ deafened NOTIFY audioChanged)
+    Q_PROPERTY(bool screenSharing READ screenSharing CONSTANT)
+    Q_PROPERTY(bool screenShareStarting READ screenShareStarting CONSTANT)
+    Q_PROPERTY(bool sharePermissionCancelled READ sharePermissionCancelled
+                   CONSTANT)
+    Q_PROPERTY(QString noiseSuppressionFailedMode READ noiseSuppressionFailedMode
+                   CONSTANT)
+    Q_PROPERTY(bool noiseSuppressionFallbackToWebrtc
+                   READ noiseSuppressionFallbackToWebrtc CONSTANT)
+public:
+    using QObject::QObject;
+    bool active() const { return m_active; }
+    void setActive(bool active)
+    {
+        if (m_active == active)
+            return;
+        m_active = active;
+        Q_EMIT activeChanged();
+    }
+    QString roomId() const { return QStringLiteral("!room:mock.local"); }
+    int state() const { return 0; }
+    bool cameraOn() const { return m_cameraOn; }
+    void setCameraOn(bool on)
+    {
+        if (m_cameraOn == on)
+            return;
+        m_cameraOn = on;
+        Q_EMIT cameraOnChanged();
+    }
+    bool cameraPermissionPending() const { return false; }
+    bool cameraPermissionCancelled() const { return false; }
+    bool microphoneMuted() const { return false; }
+    bool microphoneSilent() const { return false; }
+    double microphoneLevel() const { return 0; }
+    bool deafened() const { return false; }
+    bool screenSharing() const { return false; }
+    bool screenShareStarting() const { return false; }
+    bool sharePermissionCancelled() const { return false; }
+    QString noiseSuppressionFailedMode() const { return {}; }
+    bool noiseSuppressionFallbackToWebrtc() const { return false; }
+    Q_INVOKABLE QVariantList noiseSuppressionChoices() const { return {}; }
+    Q_INVOKABLE void retryNoiseSuppression() {}
+    Q_INVOKABLE void toggleCamera() { setCameraOn(!m_cameraOn); }
+    Q_INVOKABLE void toggleMicrophoneMuted() {}
+    Q_INVOKABLE void toggleDeafened() {}
+    Q_INVOKABLE void requestScreenShare() {}
+    Q_INVOKABLE void stopScreenShare() {}
+
+Q_SIGNALS:
+    void activeChanged();
+    void roomIdChanged();
+    void cameraOnChanged();
+    void cameraPermissionChanged();
+    void audioChanged();
+
+private:
+    bool m_active = false;
+    bool m_cameraOn = false;
+};
+
+class CameraCallsStub : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(int state READ state NOTIFY stateChanged)
+    Q_PROPERTY(bool videoSupported READ videoSupported CONSTANT)
+    Q_PROPERTY(bool microphoneMuted READ microphoneMuted CONSTANT)
+    Q_PROPERTY(bool deafened READ deafened CONSTANT)
+    Q_PROPERTY(bool muteControlAvailable READ muteControlAvailable CONSTANT)
+    Q_PROPERTY(bool videoCall READ videoCall CONSTANT)
+    Q_PROPERTY(bool cameraOn READ cameraOn NOTIFY cameraOnChanged)
+    Q_PROPERTY(QString activeRoomId READ activeRoomId CONSTANT)
+public:
+    using QObject::QObject;
+    int state() const { return m_state; }
+    void setState(int state)
+    {
+        if (m_state == state)
+            return;
+        m_state = state;
+        Q_EMIT stateChanged();
+    }
+    bool videoSupported() const { return true; }
+    bool microphoneMuted() const { return false; }
+    bool deafened() const { return false; }
+    bool muteControlAvailable() const { return true; }
+    bool videoCall() const { return true; }
+    bool cameraOn() const { return m_cameraOn; }
+    void setCameraOn(bool on)
+    {
+        if (m_cameraOn == on)
+            return;
+        m_cameraOn = on;
+        Q_EMIT cameraOnChanged();
+    }
+    QString activeRoomId() const
+    { return QStringLiteral("!room:mock.local"); }
+    Q_INVOKABLE void toggleCamera() { setCameraOn(!m_cameraOn); }
+    Q_INVOKABLE void toggleMicrophoneMuted() {}
+    Q_INVOKABLE void toggleDeafened() {}
+
+Q_SIGNALS:
+    void stateChanged();
+    void cameraOnChanged();
+
+private:
+    int m_state = static_cast<int>(CallController::State::Idle);
+    bool m_cameraOn = false;
+};
+
+class CameraDevicesStub : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList cameras READ cameras NOTIFY devicesChanged)
+    Q_PROPERTY(QVariantList microphones READ microphones NOTIFY devicesChanged)
+    Q_PROPERTY(QVariantList speakers READ speakers NOTIFY devicesChanged)
+    Q_PROPERTY(QString activeCameraId READ activeCameraId
+                   NOTIFY selectionChanged)
+    Q_PROPERTY(QString appliedCameraId READ appliedCameraId
+                   NOTIFY cameraSwitchChanged)
+    Q_PROPERTY(QString requestedCameraId READ requestedCameraId
+                   NOTIFY cameraSwitchChanged)
+    Q_PROPERTY(QString cameraSwitchPhase READ cameraSwitchPhase
+                   NOTIFY cameraSwitchChanged)
+    Q_PROPERTY(QString cameraSwitchFailure READ cameraSwitchFailure
+                   NOTIFY cameraSwitchChanged)
+    Q_PROPERTY(bool camerasChosenByDesktop READ camerasChosenByDesktop CONSTANT)
+    Q_PROPERTY(bool preferredCameraMissing READ preferredCameraMissing CONSTANT)
+    Q_PROPERTY(bool microphonePinned READ microphonePinned CONSTANT)
+    Q_PROPERTY(QString activeMicrophoneId READ activeMicrophoneId
+                   NOTIFY selectionChanged)
+    Q_PROPERTY(QString activeSpeakerId READ activeSpeakerId CONSTANT)
+    Q_PROPERTY(bool preferredMicrophoneUnusable
+                   READ preferredMicrophoneUnusable CONSTANT)
+public:
+    using QObject::QObject;
+    QVariantList cameras() const
+    {
+        QVariantList out;
+        for (int i = 0; i < 2; ++i) {
+            const QString id = i == 0 ? QStringLiteral("camera-a")
+                                      : QStringLiteral("camera-b");
+            out.append(QVariantMap{
+                { QStringLiteral("id"), id },
+                { QStringLiteral("description"),
+                  i == 0 ? QStringLiteral("Camera A")
+                         : QStringLiteral("Camera B") },
+                { QStringLiteral("isDefault"), i == 0 },
+                { QStringLiteral("active"), id == m_active },
+                { QStringLiteral("chosen"), id == m_active },
+            });
+        }
+        return out;
+    }
+    QVariantList microphones() const { return {}; }
+    QVariantList speakers() const { return {}; }
+    QString activeCameraId() const { return m_active; }
+    QString appliedCameraId() const { return m_applied; }
+    QString requestedCameraId() const { return m_requested; }
+    QString cameraSwitchPhase() const { return m_phase; }
+    QString cameraSwitchFailure() const { return m_failure; }
+    bool camerasChosenByDesktop() const { return false; }
+    bool preferredCameraMissing() const { return false; }
+    bool microphonePinned() const { return false; }
+    QString activeMicrophoneId() const { return {}; }
+    QString activeSpeakerId() const { return {}; }
+    bool preferredMicrophoneUnusable() const { return false; }
+    Q_INVOKABLE void selectCamera(const QString &id)
+    {
+        selectedId = id;
+        m_active = id;
+        Q_EMIT selectionChanged();
+    }
+    Q_INVOKABLE void selectMicrophone(const QString &) {}
+    Q_INVOKABLE void selectSpeaker(const QString &) {}
+    Q_INVOKABLE QString cameraSwitchFailureText() const
+    {
+        if (m_phase != QLatin1String("failed"))
+            return {};
+        if (m_failure == QLatin1String("denied"))
+            return QStringLiteral("Camera access was denied. Your camera is off.");
+        return QStringLiteral("The camera could not be started. Your camera is off.");
+    }
+    quint64 noteCameraSwitchStarted(quint64, const QString &requested)
+    {
+        m_requested = requested;
+        m_applied.clear();
+        m_failure.clear();
+        m_phase = QStringLiteral("switching");
+        Q_EMIT cameraSwitchChanged();
+        return ++m_serial;
+    }
+    bool noteCameraSwitchApplied(quint64 serial, quint64, const QString &id)
+    {
+        if (serial != m_serial || m_phase != QLatin1String("switching"))
+            return false;
+        m_applied = id;
+        m_phase = QStringLiteral("active");
+        Q_EMIT cameraSwitchChanged();
+        return true;
+    }
+    bool noteCameraSwitchFailed(quint64 serial, quint64,
+                                const QString &category)
+    {
+        if (serial != m_serial || m_phase != QLatin1String("switching"))
+            return false;
+        m_failure = category;
+        m_phase = QStringLiteral("failed");
+        Q_EMIT cameraSwitchChanged();
+        return true;
+    }
+    void noteCameraCallEnded(quint64)
+    {
+        m_phase = QStringLiteral("idle");
+        m_requested.clear();
+        m_applied.clear();
+        m_failure.clear();
+        Q_EMIT cameraSwitchChanged();
+    }
+
+    QString selectedId;
+
+Q_SIGNALS:
+    void devicesChanged();
+    void selectionChanged();
+    void cameraSwitchChanged();
+
+private:
+    QString m_active = QStringLiteral("camera-a");
+    QString m_applied;
+    QString m_requested;
+    QString m_phase = QStringLiteral("idle");
+    QString m_failure;
+    quint64 m_serial = 0;
+};
+
+class CameraUiApp : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QObject *calls READ calls CONSTANT)
+    Q_PROPERTY(QObject *groupCall READ groupCall CONSTANT)
+    Q_PROPERTY(QObject *callDevices READ callDevices CONSTANT)
+    Q_PROPERTY(QObject *settings READ settings CONSTANT)
+    Q_PROPERTY(QString currentRoomId READ currentRoomId CONSTANT)
+public:
+    CameraUiApp(QObject *devices, QObject *settings, QObject *parent = nullptr)
+        : QObject(parent), m_calls(new CameraCallsStub(this)),
+          m_groupCall(new CameraGroupCallStub(this)),
+          m_devices(devices), m_settings(settings) {}
+    QObject *calls() const { return m_calls; }
+    QObject *groupCall() const { return m_groupCall; }
+    QObject *callDevices() const { return m_devices; }
+    QObject *settings() const { return m_settings; }
+    QString currentRoomId() const { return QStringLiteral("!room:mock.local"); }
+    Q_INVOKABLE void showSettingsSection(const QString &) {}
+    CameraCallsStub *callsStub() const { return m_calls; }
+    CameraGroupCallStub *groupCallStub() const { return m_groupCall; }
+
+private:
+    CameraCallsStub *m_calls = nullptr;
+    CameraGroupCallStub *m_groupCall = nullptr;
+    QObject *m_devices = nullptr;
+    QObject *m_settings = nullptr;
 };
 
 class VolumeGroupCall : public QObject
@@ -5835,6 +6172,94 @@ Item {
         QVERIFY(badge("plainCamera") == nullptr);
     }
 
+    void aMissingDecoderIsSaidDifferentlyFromAnUnsupportedShape()
+    {
+        StubApp stub;
+        stub.callStub()->setUnsupportedVideo(QStringLiteral("H264"),
+                                             QStringLiteral("missing_plugin"));
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &stub);
+        QQuickWindow window;
+        window.resize(500, 300);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 500
+    height: 300
+    CallShareTile {
+        objectName: "share"
+        width: 240; height: 168
+        shareId: "S1"; trackKey: "TR_h264"; ownerDisplayName: "Bob"
+    }
+    CallParticipantTile {
+        objectName: "camera"
+        x: 250; width: 140; height: 88
+        displayName: "Bob"; mediaKind: "camera"; cameraTrackKey: "TR_h264"
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/callcodecreasontest.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY(outer != nullptr);
+        outer->setParentItem(window.contentItem());
+        window.show();
+        settle();
+
+        const auto share = outer->findChild<QQuickItem *>(QStringLiteral("share"));
+        const auto camera = outer->findChild<QQuickItem *>(QStringLiteral("camera"));
+        QVERIFY(share && camera);
+        QCOMPARE(share->property("unsupportedCodec").toString(),
+                 QStringLiteral("H264"));
+        QCOMPARE(share->property("unsupportedReason").toString(),
+                 QStringLiteral("missing_plugin"));
+        QCOMPARE(camera->property("unsupportedReason").toString(),
+                 QStringLiteral("missing_plugin"));
+        const auto status = [&] {
+            return share->findChild<QQuickItem *>(
+                QStringLiteral("callShareStatus"));
+        };
+        QVERIFY(status() != nullptr);
+        QVERIFY2(status()->property("text").toString().contains(
+                     QStringLiteral("H264 can't be played: this build is "
+                                    "missing its decoder")),
+                 qPrintable(status()->property("text").toString()));
+        QVERIFY2(!status()->property("text").toString().contains(
+                     QStringLiteral("Waiting for the picture")),
+                 "the share still waits while it has a finite reason");
+        const auto badge = camera->findChild<QQuickItem *>(
+            QStringLiteral("callTileUnsupportedCodec"));
+        QVERIFY(badge != nullptr);
+        QVERIFY2(badge->property("tooltip").toString().contains(
+                     QStringLiteral("H264 can't be played: this build is "
+                                    "missing its decoder")),
+                 qPrintable(badge->property("tooltip").toString()));
+
+        stub.callStub()->setUnsupportedVideo(QStringLiteral("AV1"),
+                                             QStringLiteral("unsupported_codec"));
+        settle();
+        QCOMPARE(share->property("unsupportedReason").toString(),
+                 QStringLiteral("unsupported_codec"));
+        QVERIFY2(status()->property("text").toString().contains(
+                     QStringLiteral("AV1 isn't supported")),
+                 qPrintable(status()->property("text").toString()));
+        QVERIFY2(badge->property("tooltip").toString().contains(
+                     QStringLiteral("AV1 isn't supported")),
+                 qPrintable(badge->property("tooltip").toString()));
+
+        stub.callStub()->setUnsupportedVideo(QString(), QString());
+        settle();
+        QCOMPARE(share->property("unsupportedCodec").toString(), QString());
+        QVERIFY2(status()->property("text").toString().contains(
+                     QStringLiteral("Waiting for the picture")),
+                 qPrintable(status()->property("text").toString()));
+        QTRY_VERIFY(camera->findChild<QQuickItem *>(
+                        QStringLiteral("callTileUnsupportedCodec")) == nullptr);
+    }
+
     void aLateBackupCodecClearsTheNoticeAtTheSameParticipantCount()
     {
 #ifndef HAVE_LIGHTNING_WEBRTC
@@ -7190,6 +7615,755 @@ Item {
         QVERIFY2(pane.contains(QStringLiteral(
                      "objectName: \"callResultNoticeRedial\"")),
                  "the Redial control has no object name");
+    }
+
+    void theCameraMenuShowsSwitchingAndAFailedRetry()
+    {
+        AppController app(AppController::MockBackend);
+        QSignalSpy loginSpy(app.auth(), &AuthManager::loginSucceeded);
+        app.auth()->login(QStringLiteral("https://mock.local"),
+                          QStringLiteral("alice"), QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+        app.groupCall()->setLocalMediaStateForTest(true, false);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &app);
+        QQuickWindow window;
+        window.resize(420, 700);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 420
+    height: 700
+    CallDeviceChevron {
+        objectName: "fixtureCameraChevron"
+        kind: "camera"
+        x: 20
+        y: 20
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/cameramenuphase.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY2(outer != nullptr, "the camera menu fixture must instantiate");
+        outer->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        settle();
+
+        auto *chevron =
+            outer->findChild<QQuickItem *>(QStringLiteral("fixtureCameraChevron"));
+        QVERIFY(chevron != nullptr);
+        auto *menu =
+            chevron->findChild<QObject *>(QStringLiteral("callDeviceMenu"));
+        QVERIFY(menu != nullptr);
+        QMetaObject::invokeMethod(chevron, "openMenu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        CallDeviceController *devices = app.callDevices();
+        const quint64 generation = 7;
+        const quint64 first = devices->noteCameraSwitchStarted(
+            generation, QStringLiteral("camera-a"));
+        QVERIFY(first != 0);
+        auto *switching =
+            menu->findChild<QQuickItem *>(QStringLiteral("callMenuCameraSwitching"));
+        QVERIFY(switching != nullptr);
+        QTRY_VERIFY(switching->property("active").toBool());
+        auto *switchingRow = switching->property("item").value<QQuickItem *>();
+        QVERIFY(switchingRow != nullptr);
+        QVERIFY2(switchingRow->property("text").toString()
+                     .startsWith(QStringLiteral("Switching camera")),
+                 qPrintable(switchingRow->property("text").toString()));
+
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QMetaObject::invokeMethod(chevron, "openMenu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTRY_VERIFY2(switching->property("active").toBool(),
+                     "reopening the menu while switching lost the phase");
+
+        QVERIFY(devices->noteCameraSwitchApplied(
+            first, generation, QStringLiteral("camera-a")));
+        QTRY_VERIFY(!switching->property("active").toBool());
+        auto *applied =
+            menu->findChild<QQuickItem *>(QStringLiteral("callMenuCameraApplied"));
+        QVERIFY(applied != nullptr);
+        QTRY_VERIFY(applied->property("active").toBool());
+
+        app.settings()->setPreferredCameraId(QStringLiteral("camera-b"));
+        app.groupCall()->setLocalMediaStateForTest(false, false);
+        const quint64 second = devices->noteCameraSwitchStarted(
+            generation, QStringLiteral("camera-b"));
+        QVERIFY(devices->noteCameraSwitchFailed(second, generation,
+                                                QStringLiteral("denied")));
+        auto *failed =
+            menu->findChild<QQuickItem *>(QStringLiteral("callMenuCameraFailed"));
+        QVERIFY(failed != nullptr);
+        QTRY_VERIFY(failed->property("active").toBool());
+        auto *failureText = menu->findChild<QQuickItem *>(
+            QStringLiteral("callMenuCameraFailureText"));
+        QVERIFY(failureText != nullptr);
+        QTRY_COMPARE(failureText->property("text").toString(),
+                     devices->cameraSwitchFailureText());
+        auto *retry =
+            menu->findChild<QQuickItem *>(QStringLiteral("callMenuCameraRetry"));
+        QVERIFY(retry != nullptr);
+        QTRY_VERIFY(retry->property("visible").toBool());
+        auto *systemDefault = menu->findChild<QQuickItem *>(
+            QStringLiteral("callMenuCameraSystemDefault"));
+        QVERIFY(systemDefault != nullptr);
+        QVERIFY2(systemDefault->property("enabled").toBool(),
+                 "a failed switch must leave the system default usable");
+
+        QSignalSpy retries(devices,
+                           SIGNAL(cameraSwitchRetryRequested(QString)));
+        QVERIFY(QMetaObject::invokeMethod(retry, "triggered"));
+        QTRY_COMPARE(retries.count(), 1);
+        QCOMPARE(retries.at(0).at(0).toString(), QStringLiteral("camera-b"));
+        QCOMPARE(app.settings()->preferredCameraId(),
+                 QStringLiteral("camera-b"));
+        QVERIFY2(!app.groupCall()->cameraOn(),
+                 "the failed camera must stay off until an attempt starts");
+
+        app.groupCall()->setLocalMediaStateForTest(true, false);
+        const quint64 third = devices->noteCameraSwitchStarted(
+            generation, QStringLiteral("camera-a"));
+        QVERIFY(devices->noteCameraSwitchApplied(
+            third, generation, QStringLiteral("camera-a")));
+        QTRY_VERIFY(applied->property("active").toBool());
+        app.groupCall()->setLocalMediaStateForTest(false, false);
+        QTRY_VERIFY2(!applied->property("active").toBool(),
+                     "the in-use row survived the camera being turned off");
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QMetaObject::invokeMethod(chevron, "openMenu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *systemDefaultAfterOff = menu->findChild<QQuickItem *>(
+            QStringLiteral("callMenuCameraSystemDefault"));
+        QVERIFY(systemDefaultAfterOff != nullptr);
+        QVERIFY2(!systemDefaultAfterOff->property("text").toString()
+                      .contains(QStringLiteral("(in use)")),
+                 qPrintable(systemDefaultAfterOff->property("text").toString()));
+        QCOMPARE(app.settings()->preferredCameraId(),
+                 QStringLiteral("camera-b"));
+    }
+
+    void theCameraPanelTellsSelectedFromAppliedAndOffersRetry()
+    {
+        AppController app(AppController::MockBackend);
+        QSignalSpy loginSpy(app.auth(), &AuthManager::loginSucceeded);
+        app.auth()->login(QStringLiteral("https://mock.local"),
+                          QStringLiteral("alice"), QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+        app.groupCall()->setLocalMediaStateForTest(true, false);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &app);
+        QQuickWindow window;
+        window.resize(480, 900);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 480
+    height: 900
+    CallDeviceSettings {
+        objectName: "fixtureCameraSettings"
+        width: 460
+        activated: true
+        settingsOnly: false
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/camerapanelphase.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY2(outer != nullptr, "the camera panel fixture must instantiate");
+        outer->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        settle();
+
+        auto *panel =
+            outer->findChild<QQuickItem *>(QStringLiteral("fixtureCameraSettings"));
+        QVERIFY(panel != nullptr);
+        CallDeviceController *devices = app.callDevices();
+        const quint64 generation = 11;
+
+        const quint64 switchingSerial = devices->noteCameraSwitchStarted(
+            generation, QStringLiteral("camera-a"));
+        auto *switching = panel->findChild<QQuickItem *>(
+            QStringLiteral("callDeviceCameraSwitching"));
+        QVERIFY(switching != nullptr);
+        QTRY_VERIFY(switching->property("active").toBool());
+        auto *switchingText = panel->findChild<QQuickItem *>(
+            QStringLiteral("callDeviceCameraSwitchingText"));
+        QVERIFY(switchingText != nullptr);
+        QVERIFY2(switchingText->property("text").toString()
+                     .startsWith(QStringLiteral("Switching camera")),
+                 qPrintable(switchingText->property("text").toString()));
+        QVERIFY(devices->noteCameraSwitchApplied(
+            switchingSerial, generation, QStringLiteral("camera-a")));
+        QTRY_VERIFY(!switching->property("active").toBool());
+        auto *applied = panel->findChild<QQuickItem *>(
+            QStringLiteral("callDeviceCameraApplied"));
+        QVERIFY(applied != nullptr);
+        QTRY_VERIFY(applied->property("active").toBool());
+        auto *appliedText = panel->findChild<QQuickItem *>(
+            QStringLiteral("callDeviceCameraAppliedText"));
+        QVERIFY(appliedText != nullptr);
+        QVERIFY2(appliedText->property("text").toString()
+                     .startsWith(QStringLiteral("In use now")),
+                 qPrintable(appliedText->property("text").toString()));
+
+        app.settings()->setPreferredCameraId(QStringLiteral("camera-b"));
+        app.groupCall()->setLocalMediaStateForTest(false, false);
+        const quint64 failedSerial = devices->noteCameraSwitchStarted(
+            generation, QStringLiteral("camera-b"));
+        QVERIFY(devices->noteCameraSwitchFailed(
+            failedSerial, generation, QStringLiteral("busy")));
+        auto *failed = panel->findChild<QQuickItem *>(
+            QStringLiteral("callDeviceCameraFailed"));
+        QVERIFY(failed != nullptr);
+        QTRY_VERIFY(failed->property("active").toBool());
+        auto *failureText = panel->findChild<QQuickItem *>(
+            QStringLiteral("callDeviceCameraFailedText"));
+        QVERIFY(failureText != nullptr);
+        QTRY_COMPARE(failureText->property("text").toString(),
+                     devices->cameraSwitchFailureText());
+        auto *retry = panel->findChild<QQuickItem *>(
+            QStringLiteral("callDeviceCameraRetry"));
+        QVERIFY(retry != nullptr);
+        QSignalSpy retries(devices,
+                           SIGNAL(cameraSwitchRetryRequested(QString)));
+        QVERIFY(QMetaObject::invokeMethod(retry, "clicked"));
+        QTRY_COMPARE(retries.count(), 1);
+        QCOMPARE(retries.at(0).at(0).toString(), QStringLiteral("camera-b"));
+        QCOMPARE(app.settings()->preferredCameraId(),
+                 QStringLiteral("camera-b"));
+        QVERIFY2(!app.groupCall()->cameraOn(),
+                 "the failed camera must stay off until an attempt starts");
+
+        app.groupCall()->setLocalMediaStateForTest(true, false);
+        const quint64 freshSerial = devices->noteCameraSwitchStarted(
+            generation, QStringLiteral("camera-a"));
+        QVERIFY(devices->noteCameraSwitchApplied(
+            freshSerial, generation, QStringLiteral("camera-a")));
+        QTRY_VERIFY(applied->property("active").toBool());
+        app.groupCall()->setLocalMediaStateForTest(false, false);
+        QTRY_VERIFY2(!applied->property("active").toBool(),
+                     "the in-use line survived the camera being turned off");
+        QCOMPARE(app.settings()->preferredCameraId(),
+                 QStringLiteral("camera-b"));
+    }
+
+#ifdef HAVE_LIGHTNING_WEBRTC
+    void aRefusedLegacyReplacementKeepsItsCategoryAndTurnsTheHeaderOff()
+    {
+        QString whyNot;
+        if (!GstCallMediaBackend::runtimeAvailable(&whyNot))
+            QSKIP(qPrintable(
+                QStringLiteral("webrtc runtime unavailable: ") + whyNot));
+        class SignallingMock : public MockMatrixClient
+        {
+        public:
+            using MockMatrixClient::MockMatrixClient;
+            bool supportsCallSignaling() const override { return true; }
+        };
+        SignallingMock client;
+        SettingsManager settings;
+        CallDeviceController devices;
+        devices.setSettings(&settings);
+        GstCallMediaBackend backend;
+        backend.setTestToneMode(true);
+        QString camera = QStringLiteral("red");
+        int attempts = 0;
+        backend.setCameraResolver([&camera, &attempts](int) {
+            ++attempts;
+            GstCallMediaBackend::CameraPlan plan;
+            plan.front = camera == QLatin1String("broken")
+                ? QStringLiteral(
+                      "videotestsrc is-live=true name=capsrc "
+                      "! video/x-raw,width=160,height=120,"
+                      "framerate=(fraction)15/1 ! no-such-element")
+                : QStringLiteral(
+                      "videotestsrc is-live=true pattern=red name=capsrc "
+                      "! video/x-raw,width=160,height=120,"
+                      "framerate=(fraction)15/1");
+            return plan;
+        });
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&backend);
+
+        quint64 generation = 0;
+        QObject::connect(
+            &backend, &GstCallMediaBackend::cameraSelectionFailed, &devices,
+            [&devices, &generation](const QString &, quint64 serial,
+                                    const QString &category) {
+                devices.noteCameraSwitchFailed(serial, generation, category);
+            });
+        QObject::connect(&calls, &CallController::videoStateChanged, &devices,
+                         [&calls, &devices, &generation] {
+                             if (!calls.cameraOn())
+                                 devices.noteCameraSwitchedOff(generation);
+                         });
+        QObject::connect(
+            &devices, &CallDeviceController::cameraSwitchRetryRequested,
+            &calls, [&calls, &devices, &generation](const QString &requestedId) {
+                const quint64 retrySerial = devices.noteCameraSwitchStarted(
+                    ++generation, requestedId);
+                if (retrySerial != 0 && !calls.retryCameraSelection(retrySerial))
+                    devices.noteCameraSwitchFailed(
+                        retrySerial, generation, QStringLiteral("start_failed"));
+            });
+
+        QVERIFY2(calls.placeCall(QStringLiteral("!r:x"),
+                                 QStringLiteral("@peer:x"), true),
+                 qPrintable(calls.lastRefusal()));
+        const QString callId = calls.activeCallId();
+        QVERIFY(!callId.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(backend.cameraFrontLiveForTest(), 15000);
+        QVERIFY(calls.cameraOn());
+
+        const quint64 serial = devices.noteCameraSwitchStarted(
+            ++generation, QStringLiteral("camera-b"));
+        QVERIFY(serial != 0);
+        camera = QStringLiteral("broken");
+        backend.cameraSelectionChanged(callId, serial);
+
+        QTRY_COMPARE_WITH_TIMEOUT(devices.cameraSwitchPhase(),
+                                  QStringLiteral("failed"), 6000);
+        QCOMPARE(devices.cameraSwitchFailure(),
+                 QStringLiteral("start_failed"));
+        QVERIFY2(devices.cameraSwitchFailureText().contains(
+                     QStringLiteral("could not be started")),
+                 qPrintable(devices.cameraSwitchFailureText()));
+        QVERIFY2(!calls.cameraOn(),
+                 "the header still reads the camera as on after a refusal");
+        QVERIFY(!backend.cameraFrontLiveForTest());
+
+        const int attemptsBeforeRetry = attempts;
+        QSignalSpy retries(&devices,
+                           SIGNAL(cameraSwitchRetryRequested(QString)));
+        devices.retryCameraSwitch();
+        QCOMPARE(retries.count(), 1);
+        QCOMPARE(retries.at(0).at(0).toString(),
+                 QStringLiteral("camera-b"));
+        QTRY_COMPARE_WITH_TIMEOUT(devices.cameraSwitchPhase(),
+                                  QStringLiteral("failed"), 6000);
+        QVERIFY2(attempts > attemptsBeforeRetry,
+                 "retry did not start a new capture attempt");
+        QVERIFY2(!calls.cameraOn(),
+                 "a refused retry marked the camera on");
+        QVERIFY(!backend.cameraFrontLiveForTest());
+
+        QVERIFY(calls.hangup());
+    }
+#endif
+
+    void theCameraInUseRowsFollowTheOwningCallsCapture()
+    {
+        CameraSettingsStub settings;
+        CameraDevicesStub devices;
+        CameraUiApp app(&devices, &settings);
+        app.callsStub()->setState(
+            static_cast<int>(CallController::State::Active));
+        app.callsStub()->setCameraOn(true);
+
+        const quint64 serial = devices.noteCameraSwitchStarted(
+            4, QStringLiteral("camera-b"));
+        QVERIFY(devices.noteCameraSwitchApplied(
+            serial, 4, QStringLiteral("camera-b")));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &app);
+        QQuickWindow window;
+        window.resize(400, 600);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 400
+    height: 600
+    CallDeviceChevron {
+        objectName: "fixtureCameraChevron"
+        kind: "camera"
+        x: 20
+        y: 20
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/camerainusecapture.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY2(outer != nullptr, "the in-use fixture must instantiate");
+        outer->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        settle();
+
+        auto *chevron =
+            outer->findChild<QQuickItem *>(QStringLiteral("fixtureCameraChevron"));
+        QVERIFY(chevron != nullptr);
+        auto *menu =
+            chevron->findChild<QObject *>(QStringLiteral("callDeviceMenu"));
+        QVERIFY(menu != nullptr);
+        QMetaObject::invokeMethod(chevron, "openMenu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        auto *rows =
+            menu->findChild<QObject *>(QStringLiteral("callMenuCameraRows"));
+        QVERIFY(rows != nullptr);
+        const auto row = [rows](int index) {
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(rows, "itemAt",
+                                      Q_RETURN_ARG(QQuickItem *, item),
+                                      Q_ARG(int, index));
+            return item;
+        };
+        auto *selectedRow = row(0);
+        auto *appliedRow = row(1);
+        QVERIFY(selectedRow != nullptr);
+        QVERIFY(appliedRow != nullptr);
+        auto *appliedLoader = menu->findChild<QQuickItem *>(
+            QStringLiteral("callMenuCameraApplied"));
+        QVERIFY(appliedLoader != nullptr);
+
+        QTRY_VERIFY(appliedLoader->property("active").toBool());
+        QTRY_VERIFY2(appliedRow->property("text").toString()
+                         .contains(QStringLiteral("(in use)")),
+                     qPrintable(appliedRow->property("text").toString()));
+        QVERIFY(selectedRow->property("radioSelected").toBool());
+
+        app.callsStub()->setCameraOn(false);
+        QTRY_VERIFY(!appliedLoader->property("active").toBool());
+        QTRY_VERIFY2(!appliedRow->property("text").toString()
+                         .contains(QStringLiteral("(in use)")),
+                     qPrintable(appliedRow->property("text").toString()));
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QMetaObject::invokeMethod(chevron, "openMenu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTRY_VERIFY(!appliedLoader->property("active").toBool());
+        QVERIFY2(!appliedRow->property("text").toString()
+                      .contains(QStringLiteral("(in use)")),
+                 qPrintable(appliedRow->property("text").toString()));
+        QVERIFY2(selectedRow->property("radioSelected").toBool(),
+                 "turning the camera off dropped the selected camera");
+        QCOMPARE(devices.activeCameraId(), QStringLiteral("camera-a"));
+
+        app.callsStub()->setCameraOn(false);
+        app.groupCallStub()->setActive(true);
+        app.groupCallStub()->setCameraOn(true);
+        QTRY_VERIFY(appliedLoader->property("active").toBool());
+        QTRY_VERIFY2(appliedRow->property("text").toString()
+                         .contains(QStringLiteral("(in use)")),
+                     qPrintable(appliedRow->property("text").toString()));
+        app.groupCallStub()->setCameraOn(false);
+        QTRY_VERIFY2(!appliedLoader->property("active").toBool(),
+                     "the SFU lane kept an in-use row with no capture");
+        QTRY_VERIFY2(!appliedRow->property("text").toString()
+                         .contains(QStringLiteral("(in use)")),
+                     qPrintable(appliedRow->property("text").toString()));
+    }
+
+    void theCameraChevronMenuIsKeyboardOperable()
+    {
+        CameraSettingsStub settings;
+        CameraDevicesStub devices;
+        CameraUiApp app(&devices, &settings);
+        app.groupCallStub()->setCameraOn(true);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &app);
+        QQuickWindow window;
+        window.resize(400, 600);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 400
+    height: 600
+    CallDeviceChevron {
+        objectName: "fixtureCameraChevron"
+        kind: "camera"
+        x: 20
+        y: 20
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/cameramenukeyboard.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY2(outer != nullptr, "the keyboard fixture must instantiate");
+        outer->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        settle();
+
+        auto *chevron =
+            outer->findChild<QQuickItem *>(QStringLiteral("fixtureCameraChevron"));
+        QVERIFY(chevron != nullptr);
+        chevron->forceActiveFocus();
+        settle();
+        QVERIFY(chevron->hasActiveFocus());
+
+        const quint64 appliedSerial = devices.noteCameraSwitchStarted(
+            3, QStringLiteral("camera-b"));
+        QVERIFY(devices.noteCameraSwitchApplied(
+            appliedSerial, 3, QStringLiteral("camera-b")));
+        auto *menu =
+            chevron->findChild<QObject *>(QStringLiteral("callDeviceMenu"));
+        QVERIFY(menu != nullptr);
+        QMetaObject::invokeMethod(chevron, "openMenu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTRY_VERIFY(menu->property("activeFocus").toBool());
+
+        auto *rows =
+            menu->findChild<QObject *>(QStringLiteral("callMenuCameraRows"));
+        QVERIFY(rows != nullptr);
+        QQuickItem *selectedRow = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(
+                        rows, "itemAt",
+                        Q_RETURN_ARG(QQuickItem *, selectedRow),
+                        Q_ARG(int, 0))
+                    && selectedRow != nullptr);
+        QVERIFY2(selectedRow->property("radioSelected").toBool(),
+                 "the selected camera row is not marked selected");
+        QQuickItem *appliedCameraRow = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(
+                        rows, "itemAt",
+                        Q_RETURN_ARG(QQuickItem *, appliedCameraRow),
+                        Q_ARG(int, 1))
+                    && appliedCameraRow != nullptr);
+        QVERIFY2(appliedCameraRow->property("text").toString()
+                     .contains(QStringLiteral("(in use)")),
+                 qPrintable(appliedCameraRow->property("text").toString()));
+        auto *appliedLoader =
+            menu->findChild<QQuickItem *>(QStringLiteral("callMenuCameraApplied"));
+        QVERIFY(appliedLoader != nullptr);
+        auto *appliedRow = appliedLoader->property("item").value<QQuickItem *>();
+        QVERIFY(appliedRow != nullptr);
+        QVERIFY2(appliedRow->property("text").toString()
+                     .contains(QStringLiteral("Camera B")),
+                 qPrintable(appliedRow->property("text").toString()));
+
+        QTest::keyClick(&window, Qt::Key_Down);
+        QTest::keyClick(&window, Qt::Key_Down);
+        QTest::keyClick(&window, Qt::Key_Down);
+        QTest::keyClick(&window, Qt::Key_Return);
+        QTRY_COMPARE(devices.selectedId, QStringLiteral("camera-b"));
+        QTRY_VERIFY(!menu->property("opened").toBool());
+        QTRY_VERIFY2(chevron->hasActiveFocus(),
+                     "focus did not return to the camera chevron");
+    }
+
+    void theCameraMenuKeepsItsStatusInsideANarrowWindow()
+    {
+        AppController app(AppController::MockBackend);
+        QSignalSpy loginSpy(app.auth(), &AuthManager::loginSucceeded);
+        app.auth()->login(QStringLiteral("https://mock.local"),
+                          QStringLiteral("alice"), QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &app);
+        QQuickWindow window;
+        window.resize(360, 640);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 360
+    height: 640
+    CallDeviceChevron {
+        objectName: "fixtureCameraChevron"
+        kind: "camera"
+        x: 20
+        y: 20
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/cameramenunarrow.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY2(outer != nullptr, "the narrow fixture must instantiate");
+        outer->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        settle();
+
+        auto *chevron =
+            outer->findChild<QQuickItem *>(QStringLiteral("fixtureCameraChevron"));
+        QVERIFY(chevron != nullptr);
+        auto *menu =
+            chevron->findChild<QObject *>(QStringLiteral("callDeviceMenu"));
+        QVERIFY(menu != nullptr);
+        QMetaObject::invokeMethod(chevron, "openMenu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content != nullptr);
+
+        const auto insideMenu = [content](QQuickItem *row) {
+            const qreal left = row->mapToItem(content, QPointF(0, 0)).x();
+            const qreal right =
+                row->mapToItem(content, QPointF(row->width(), 0)).x();
+            return row->width() > 0.0 && left >= -0.5
+                && right <= content->width() + 0.5;
+        };
+
+        CallDeviceController *devices = app.callDevices();
+        const quint64 serial = devices->noteCameraSwitchStarted(
+            21, QStringLiteral("camera-b"));
+        auto *switching = menu->findChild<QQuickItem *>(
+            QStringLiteral("callMenuCameraSwitching"));
+        QVERIFY(switching != nullptr);
+        QTRY_VERIFY(switching->property("active").toBool());
+        auto *switchingRow = switching->property("item").value<QQuickItem *>();
+        QVERIFY(switchingRow != nullptr);
+        QVERIFY2(insideMenu(switchingRow),
+                 "the switching row is wider than the narrow menu");
+
+        QVERIFY(devices->noteCameraSwitchFailed(serial, 21,
+                                                QStringLiteral("denied")));
+        auto *failureText = menu->findChild<QQuickItem *>(
+            QStringLiteral("callMenuCameraFailureText"));
+        QVERIFY(failureText != nullptr);
+        auto *retry =
+            menu->findChild<QQuickItem *>(QStringLiteral("callMenuCameraRetry"));
+        QVERIFY(retry != nullptr);
+        QTRY_VERIFY(retry->property("visible").toBool());
+        QVERIFY2(insideMenu(failureText),
+                 "the failure text overflows the narrow menu");
+        QVERIFY2(insideMenu(retry),
+                 "the retry item overflows the narrow menu");
+        QVERIFY2(retry->mapToItem(content, QPointF(retry->width(), 0)).x()
+                     <= 360.0,
+                 "the retry item is drawn outside the window");
+    }
+
+    void theCallBarCameraButtonsReadTheRealCapture()
+    {
+        SettingsManager settings;
+        CallDeviceController devices;
+        devices.setSettings(&settings);
+        CameraSettingsStub settingsStub;
+        CameraUiApp app(&devices, &settingsStub);
+        app.callsStub()->setState(
+            static_cast<int>(CallController::State::Active));
+        app.callsStub()->setCameraOn(true);
+        app.groupCallStub()->setCameraOn(true);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &app);
+        QQuickWindow window;
+        window.resize(760, 260);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 760
+    height: 260
+    CallHeaderBar { objectName: "legacyBar"; y: 0 }
+    CallHeaderBar { objectName: "groupBar"; y: 110; previewMode: true }
+}
+)"), QUrl(QStringLiteral("qrc:/callbarcameracapture.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY2(outer != nullptr, "the header fixture must instantiate");
+        outer->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        settle();
+
+        auto *legacyBar =
+            outer->findChild<QQuickItem *>(QStringLiteral("legacyBar"));
+        auto *groupBar =
+            outer->findChild<QQuickItem *>(QStringLiteral("groupBar"));
+        QVERIFY(legacyBar != nullptr);
+        QVERIFY(groupBar != nullptr);
+        QQuickItem *legacyButton = nullptr;
+        QQuickItem *groupButton = nullptr;
+        QTRY_VERIFY((legacyButton = legacyBar->findChild<QQuickItem *>(
+                         QStringLiteral("callBarLegacyCameraButton")))
+                    != nullptr);
+        QTRY_VERIFY((groupButton = groupBar->findChild<QQuickItem *>(
+                         QStringLiteral("callBarCameraButton")))
+                    != nullptr);
+
+        const auto accessible = [](QQuickItem *item) {
+            return QQmlProperty::read(item, QStringLiteral("Accessible.name"),
+                                      qmlContext(item))
+                .toString();
+        };
+        const auto captureMatches = [&](const QString &icon,
+                                        const QString &role,
+                                        const QString &name) {
+            for (QQuickItem *button : { legacyButton, groupButton }) {
+                const bool iconed = QTest::qWaitFor(
+                    [button, &icon] {
+                        return button->property("iconName").toString() == icon;
+                    },
+                    5000);
+                if (!iconed || button->property("role").toString() != role)
+                    return false;
+                if (!accessible(button).contains(name))
+                    return false;
+            }
+            return true;
+        };
+
+        QVERIFY2(captureMatches(QStringLiteral("videocam"),
+                                QStringLiteral("active"),
+                                QStringLiteral("Turn off")),
+                 "a live camera did not read as on");
+
+        const quint64 generation = 31;
+        const quint64 switching = devices.noteCameraSwitchStarted(
+            generation, QStringLiteral("camera-b"));
+        QVERIFY2(captureMatches(QStringLiteral("videocam_off"),
+                                QStringLiteral("neutral"),
+                                QStringLiteral("Switching camera")),
+                 "a switching camera still read as on");
+        QVERIFY(devices.noteCameraSwitchFailed(switching, generation,
+                                               QStringLiteral("denied")));
+        app.callsStub()->setCameraOn(false);
+        app.groupCallStub()->setCameraOn(false);
+        QVERIFY2(captureMatches(QStringLiteral("videocam_off"),
+                                QStringLiteral("neutral"),
+                                QStringLiteral("failed")),
+                 "a failed switch did not read as off");
+        app.callsStub()->setCameraOn(true);
+        app.groupCallStub()->setCameraOn(true);
+        QVERIFY2(captureMatches(QStringLiteral("videocam"),
+                                QStringLiteral("active"),
+                                QStringLiteral("Turn off")),
+                 "a camera recovered after a failed switch still read as off");
+
+        const quint64 applied = devices.noteCameraSwitchStarted(
+            generation, QStringLiteral("camera-b"));
+        QVERIFY(devices.noteCameraSwitchApplied(
+            applied, generation, QStringLiteral("camera-b")));
+        QVERIFY2(captureMatches(QStringLiteral("videocam"),
+                                QStringLiteral("active"),
+                                QStringLiteral("Turn off")),
+                 "an applied camera did not read as on");
     }
 
 private:

@@ -1308,6 +1308,7 @@ void SfuMediaEngine::start()
     m_outputMuted.store(false);
     m_publishedMedia.store(0);
     m_publisherEverPublished = false;
+    m_cameraEverLive = false;
     Q_EMIT connectionStateChanged(QStringLiteral("connecting"));
 }
 
@@ -1438,6 +1439,7 @@ true);
     m_outputMuted.store(false);
     m_publishedMedia.store(0);
     m_publisherEverPublished = false;
+    m_cameraEverLive = false;
     if (endOfCall)
         clearKeys();
     else
@@ -2454,6 +2456,7 @@ void SfuMediaEngine::setPreferredDevices(const DeviceChoice &camera,
 {
     bool speakerChanged = false;
     bool microphoneChanged = false;
+    bool cameraChanged = false;
     {
         QMutexLocker lock(&m_deviceMutex);
         speakerChanged = speaker.id != m_speakerChoice.id
@@ -2462,6 +2465,9 @@ void SfuMediaEngine::setPreferredDevices(const DeviceChoice &camera,
             || microphone.description != m_microphoneChoice.description
             || microphone.preferredMissing != m_microphoneChoice.preferredMissing
             || microphone.requireIdentity != m_microphoneChoice.requireIdentity;
+        cameraChanged = camera.id != m_cameraChoice.id
+            || camera.description != m_cameraChoice.description
+            || camera.preferredMissing != m_cameraChoice.preferredMissing;
         m_cameraChoice = camera;
         m_microphoneChoice = microphone;
         m_speakerChoice = speaker;
@@ -2470,6 +2476,8 @@ void SfuMediaEngine::setPreferredDevices(const DeviceChoice &camera,
         refreshSpeakerSink(true);
     if (microphoneChanged)
         refreshMicrophoneCapture();
+    if (cameraChanged && m_active && m_cameraEverLive)
+        Q_EMIT cameraChoiceChanged();
 }
 
 void SfuMediaEngine::refreshSpeakerSink(bool applyLive)
@@ -6406,6 +6414,8 @@ void SfuMediaEngine::publishVideo(const QString &cid, bool screenShare,
         gst_element_sync_state_with_parent(bin);
     }
     m_publisherEverPublished = true;
+    if (!screenShare)
+        m_cameraEverLive = true;
     renegotiatePublisher();
     if (portalShare) {
         qCInfo(lcSfuMedia) << "screen share path=" << ShareTargetFallback::name(shareTarget.path());
@@ -6558,12 +6568,11 @@ QList<lightning::calls::ReceiveVideoCodec> SfuMediaEngine::receivableVideoCodecs
     auto codecs = lightning::calls::receivableVideoCodecs(
         [](const QByteArray &name) {
             return firstMissingElement({name}).isEmpty();
-        });
+        }, encrypted);
     const bool vp8Only = qEnvironmentVariable("LIGHTNING_RECEIVE_VIDEO_CODEC")
         == QLatin1String("vp8");
     codecs.removeIf([&](const lightning::calls::ReceiveVideoCodec &codec) {
-        return (vp8Only && codec.encoding != QLatin1String("VP8"))
-            || (!encrypted && codec.encoding == QLatin1String("VP9"));
+        return vp8Only && codec.encoding != QLatin1String("VP8");
     });
     return codecs;
 }

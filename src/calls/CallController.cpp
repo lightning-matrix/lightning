@@ -464,6 +464,24 @@ bool CallController::setCameraOn(bool on)
     return m_cameraOn == on;
 }
 
+bool CallController::retryCameraSelection(quint64 serial)
+{
+    if (!m_mediaBackend || !sessionLive() || m_session.rtc
+        || !m_mediaBackend->supportsVideo() || serial == 0)
+        return false;
+    const bool wasOn = m_cameraOn;
+    if (!m_mediaBackend->retryCameraSelection(m_session.callId, serial))
+        return false;
+    if (!wasOn) {
+        m_cameraOn = true;
+        m_session.cameraOnAnswer = true;
+        m_session.video = true;
+        Q_EMIT videoStateChanged();
+        publishStreamMetadata();
+    }
+    return true;
+}
+
 void CallController::attachVideoSink(bool self, QObject *sink)
 {
     if (m_mediaBackend)

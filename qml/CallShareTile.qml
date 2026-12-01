@@ -24,6 +24,17 @@ Item {
         return root.local || root.trackKey.length === 0
             ? "" : app.groupCall.unsupportedVideoCodec(root.trackKey)
     }
+    property string unsupportedReason: {
+        app.groupCall.participantsRevision
+        return root.local || root.trackKey.length === 0
+            ? "" : app.groupCall.unsupportedVideoReason(root.trackKey)
+    }
+    readonly property string _unsupportedText:
+        root.unsupportedReason === "missing_plugin"
+        ? qsTr("%1 can't be played: this build is missing its decoder").arg(root.unsupportedCodec)
+        : (root.compact
+           ? qsTr("%1 isn't supported by this build").arg(root.unsupportedCodec)
+           : qsTr("Can't play this stream: %1 isn't supported by this build").arg(root.unsupportedCodec))
 
     property bool compact: false
     property bool focused: false
@@ -155,9 +166,7 @@ Item {
                     textFormat: Text.PlainText
                     text: root.unsupportedCodec.length === 0
                           ? qsTr("Waiting for the picture…")
-                          : (root.compact
-                             ? qsTr("%1 isn't supported by this build").arg(root.unsupportedCodec)
-                             : qsTr("Can't play this stream: %1 isn't supported by this build").arg(root.unsupportedCodec))
+                          : root._unsupportedText
                     color: AppTheme.stormTextSecondary
                     font.pixelSize: AppTheme.scaled(root.compact ? 11 : 12)
                     wrapMode: Text.WordWrap
