@@ -5971,6 +5971,9 @@ void RustSdkMatrixClient::handleOutboxUpdate(const QJsonObject &event,
                       row.value(QStringLiteral("preview")).toString());
         parsed.insert(QStringLiteral("state"),
                       row.value(QStringLiteral("state")).toString());
+        parsed.insert(QStringLiteral("progressRestarted"),
+                      row.value(QStringLiteral("progress_restarted"))
+                          .toBool());
         parsed.insert(QStringLiteral("retryable"),
                       row.value(QStringLiteral("retryable")).toBool());
         parsed.insert(QStringLiteral("cancelable"),

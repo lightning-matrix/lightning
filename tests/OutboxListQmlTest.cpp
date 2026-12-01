@@ -20,7 +20,8 @@ const QString kRoom = QStringLiteral("!general:mock.local");
 QVariantMap outboxRow(const QString &txn, const QString &state,
                       bool retryable = false, bool cancelable = false,
                       const QVariantMap &progress = {},
-                      const QVariantMap &attachment = {})
+                      const QVariantMap &attachment = {},
+                      bool progressRestarted = false)
 {
     return {
         { QStringLiteral("roomId"), kRoom },
@@ -34,6 +35,7 @@ QVariantMap outboxRow(const QString &txn, const QString &state,
         { QStringLiteral("state"), state },
         { QStringLiteral("progress"),
           progress.isEmpty() ? QVariant() : QVariant(progress) },
+        { QStringLiteral("progressRestarted"), progressRestarted },
         { QStringLiteral("retryable"), retryable },
         { QStringLiteral("cancelable"), cancelable },
         { QStringLiteral("errorCategory"), QString() },
@@ -276,6 +278,36 @@ private Q_SLOTS:
             QVERIFY2(!warning.contains(QStringLiteral("Binding loop")),
                      qPrintable(warning));
         }
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
+    void uploadPhasesAreDistinct()
+    {
+        Fixture f;
+        QVariantList rows;
+        rows << outboxRow(QStringLiteral("uploaded"),
+                          QStringLiteral("uploaded"), false, true)
+             << outboxRow(QStringLiteral("restarted"),
+                          QStringLiteral("sending"), false, true,
+                          QVariantMap{ { QStringLiteral("current"), 20 },
+                                       { QStringLiteral("total"), 100 } },
+                          {}, true)
+             << outboxRow(QStringLiteral("progress"),
+                          QStringLiteral("sending"), false, true,
+                          QVariantMap{ { QStringLiteral("current"), 20 },
+                                       { QStringLiteral("total"), 100 } });
+        QVERIFY(f.create(rows, QStringLiteral("healthy"), QStringLiteral("kept")));
+        QVERIFY(f.open(kListWindowQml));
+        auto *list = listOf(f);
+        QVERIFY(list);
+        QTRY_VERIFY(rowAt(list, 2));
+
+        QCOMPARE(stateText(rowAt(list, 0)),
+                 QStringLiteral("Uploaded, waiting for the server to accept "
+                                "the message"));
+        QCOMPARE(stateText(rowAt(list, 1)),
+                 QStringLiteral("Retrying from the start"));
+        QCOMPARE(stateText(rowAt(list, 2)), QStringLiteral("Uploading 20%"));
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 
