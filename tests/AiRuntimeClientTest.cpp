@@ -2,6 +2,7 @@
 #include "ai/AiTypes.h"
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -9,6 +10,7 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include <algorithm>
@@ -74,6 +76,7 @@ private Q_SLOTS:
     void idleUnloadExitsOnItsOwn();
     void stderrContentNeverReachesTheLog();
     void childEnvironmentCarriesOnlyTheAllowlist();
+    void oversizedRuntimeFrameIsRuntimeCrashed();
 };
 
 void AiRuntimeClientTest::initTestCase()
@@ -213,6 +216,28 @@ void AiRuntimeClientTest::idleUnloadExitsOnItsOwn()
     QVERIFY(takeResult(finished).error == ErrorCode::None);
 
     QTRY_VERIFY_WITH_TIMEOUT(exited.count() >= 1, 5000);
+}
+
+void AiRuntimeClientTest::oversizedRuntimeFrameIsRuntimeCrashed()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString script = dir.path() + QStringLiteral("/bad-runtime");
+    QFile file(script);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    // A header length above the frame limit, then a live process the client
+    // must not keep feeding.
+    file.write("#!/bin/sh\nprintf '\\000\\020\\000\\001'\nsleep 30\n");
+    file.close();
+    QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ExeOwner));
+
+    AiRuntimeClient client(script);
+    QSignalSpy finished(&client, &AiRuntime::jobFinished);
+    client.run(1, transcriptionRequest());
+    QVERIFY(finished.wait(15000));
+    const JobResult result = takeResult(finished);
+    QCOMPARE(result.error, ErrorCode::RuntimeCrashed);
+    client.shutdown();
 }
 
 void AiRuntimeClientTest::stderrContentNeverReachesTheLog()

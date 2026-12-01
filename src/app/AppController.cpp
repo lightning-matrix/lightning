@@ -4461,9 +4461,50 @@ QObject *AppController::callCaptions()
             m_callCaptions->setRecognizer(recognizer);
         }
 #endif
+        wireCallCaptionTap();
         updateCallCaptionContext();
     }
     return m_callCaptions.get();
+}
+
+void AppController::wireCallCaptionTap()
+{
+#ifdef HAVE_LIGHTNING_WEBRTC
+    if (!m_callCaptions)
+        return;
+    // The SFU engine is a QObject child of this controller; the caption tap
+    // must follow the controller's stream and consent state, not survive it.
+    for (SfuMediaEngine *engine : findChildren<SfuMediaEngine *>()) {
+        if (!engine)
+            continue;
+        QObject::disconnect(m_callCaptions.get(),
+                            &CallCaptionController::stateChanged, engine,
+                            nullptr);
+        QObject::disconnect(m_callCaptions.get(),
+                            &CallCaptionController::announcementStreamReset,
+                            engine, nullptr);
+        QObject::disconnect(m_callCaptions.get(), &QObject::destroyed, engine,
+                            nullptr);
+        const auto apply = [this, engine] {
+            if (!m_callCaptions)
+                return;
+            engine->setCaptionStreamId(m_callCaptions->streamId());
+            engine->setCaptionTapEnabled(m_callCaptions->wantsAudio());
+        };
+        engine->setCaptionMixer(std::shared_ptr<CaptionAudioMixer>(
+            m_callCaptions->mixer(), [](CaptionAudioMixer *) {}));
+        apply();
+        connect(m_callCaptions.get(), &CallCaptionController::stateChanged,
+                engine, apply);
+        connect(m_callCaptions.get(),
+                &CallCaptionController::announcementStreamReset, engine,
+                apply);
+        connect(m_callCaptions.get(), &QObject::destroyed, engine, [engine] {
+            engine->setCaptionTapEnabled(false);
+            engine->setCaptionMixer(nullptr);
+        });
+    }
+#endif
 }
 
 void AppController::updateCallCaptionContext()
@@ -4689,6 +4730,7 @@ void AppController::enableCallMediaEngine()
     if (SfuMediaEngine::runtimeAvailable(&sfuWhyNot)) {
         auto *sfu = new SfuMediaEngine(this);
         m_groupCall->setMediaEngine(sfu);
+        wireCallCaptionTap();
         m_audioTester->setRuntimeAvailable(true);
         const auto applySfuDevices = [this, sfu] {
             const auto camera = m_callDevices->cameraSelection();

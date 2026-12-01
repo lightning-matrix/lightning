@@ -3720,6 +3720,7 @@ if(BUILD_TESTING)
     # Account-switch lifecycle on a real AppController (mock backend).
     qt_add_executable(account-switch-test
         tests/AccountSwitchTest.cpp
+        tests/support/FakeCaptionRecognizer.h
         ${APP_LIB_SOURCES}
     )
     lightning_configure_qml_test(account-switch-test)

@@ -1,11 +1,17 @@
 #include "ai/AiController.h"
 #include "ai/AiEngineRegistry.h"
+#include "ai/AiJobManager.h"
 #include "ai/AiModelManager.h"
 #include "ai/AiRuntimeClient.h"
 #include "app/AppController.h"
 #include "auth/AuthManager.h"
+#include "calls/SfuCallController.h"
 #include "calls/captions/AiCaptionRecognizer.h"
+#include "calls/captions/CallCaptionController.h"
 #include "calls/captions/CaptionRecognizer.h"
+#ifdef HAVE_LIGHTNING_WEBRTC
+#include "calls/SfuMediaEngine.h"
+#endif
 
 #include <QDateTime>
 #include <QDir>
@@ -14,6 +20,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLoggingCategory>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -112,7 +120,7 @@ public:
     {
         cancels.append(jobId);
     }
-    void shutdown() override {}
+    void shutdown() override { ++shutdowns; }
 
     void finishHeld(quint64 jobId, ErrorCode error)
     {
@@ -147,6 +155,7 @@ public:
     QStringList resultTexts;
     QList<JobRequest> runs;
     QList<quint64> cancels;
+    int shutdowns = 0;
 
 private:
     quint64 m_nextRequest = 0;
@@ -320,6 +329,7 @@ private Q_SLOTS:
         m_factory.runtime.resultTexts.clear();
         m_factory.runtime.runs.clear();
         m_factory.runtime.cancels.clear();
+        m_factory.runtime.shutdowns = 0;
         QSettings().clear();
         resetDirs();
     }
@@ -579,6 +589,8 @@ private Q_SLOTS:
         QVERIFY(primaryDir.cdUp());
         const QString primaryRoot = primaryDir.absolutePath();
         const QStringList before = filesUnder(primaryRoot, modelStore);
+        const QStringList configBefore =
+            filesUnder(m_configHome.path(), QString());
 
         AiCaptionRecognizer recognizer(
             &controller, [] { return QStringLiteral("!call:test"); });
@@ -595,6 +607,226 @@ private Q_SLOTS:
         QTest::qWait(50);
 
         QCOMPARE(filesUnder(primaryRoot, modelStore), before);
+        QCOMPARE(filesUnder(m_configHome.path(), QString()), configBefore);
+    }
+
+    void withoutTheRuntimeNoProcessStarts()
+    {
+        QTemporaryDir emptyRuntime;
+        QVERIFY(emptyRuntime.isValid());
+        m_controller = std::make_unique<AiController>(nullptr, &m_factory);
+        m_controller->setAccount(QStringLiteral("@tester:example.org"));
+        m_controller->engineRegistry()->setSearchDirectoriesForTest(
+            { emptyRuntime.path() });
+        enableTranscription();
+        makeRecognizer();
+        QCOMPARE(m_recognizer->availability(), QStringLiteral("unavailable"));
+        QVERIFY2(m_recognizer->availabilityText().contains(
+                     QStringLiteral("Not installed in this build")),
+                 qPrintable(m_recognizer->availabilityText()));
+
+        const CaptionStreamId id{ 1, 1, 1 };
+        m_recognizer->start(id, QStringLiteral("auto"));
+        m_recognizer->feed(CaptionPcmChunk{ id, burst(), 0, false });
+        QTest::qWait(1000);
+        QCOMPARE(m_factory.calls, 0);
+        QCOMPARE(m_controller->spawnCountForTest(), 0);
+        QVERIFY(m_factory.runtime.runs.isEmpty());
+    }
+
+    void timedOutWorkerRestartsTwiceThenFails()
+    {
+        makeController(true);
+        enableTranscription();
+        makeRecognizer();
+        m_factory.runtime.mode = FakeRuntime::Mode::Hold;
+        QSignalSpy failed(m_recognizer.get(), &CaptionRecognizer::failed);
+
+        const CaptionStreamId id{ 1, 1, 1 };
+        m_recognizer->start(id, QStringLiteral("auto"));
+        m_recognizer->feed(CaptionPcmChunk{ id, burst(), 0, false });
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+
+        auto timeoutInFlight = [this] {
+            const quint64 job = m_recognizer->inFlightJobForTest();
+            QVERIFY(job != 0);
+            JobResult timeout;
+            timeout.jobId = job;
+            timeout.capability = Capability::Transcription;
+            timeout.error = ErrorCode::Timeout;
+            QVERIFY(QMetaObject::invokeMethod(
+                m_controller.get(), "jobResult", Qt::DirectConnection,
+                Q_ARG(lightning::ai::JobResult, timeout)));
+        };
+        timeoutInFlight();
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        timeoutInFlight();
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 3);
+        timeoutInFlight();
+
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().at(1).toString(), QStringLiteral("runtime"));
+        QCOMPARE(m_factory.runtime.runs.size(), 3);
+    }
+
+    void modelMissingAndCorruptResultsAreBounded()
+    {
+        makeController(true);
+        enableTranscription();
+        makeRecognizer();
+        m_factory.runtime.mode = FakeRuntime::Mode::Hold;
+        QSignalSpy segments(m_recognizer.get(), &CaptionRecognizer::segment);
+        QSignalSpy availability(m_recognizer.get(),
+                                &CaptionRecognizer::availabilityChanged);
+        QSignalSpy failed(m_recognizer.get(), &CaptionRecognizer::failed);
+
+        const CaptionStreamId id{ 1, 1, 1 };
+        m_recognizer->start(id, QStringLiteral("auto"));
+        m_recognizer->feed(CaptionPcmChunk{ id, burst(), 0, false });
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+
+        JobResult missing;
+        missing.jobId = m_recognizer->inFlightJobForTest();
+        missing.capability = Capability::Transcription;
+        missing.error = ErrorCode::ModelMissing;
+        QVERIFY(QMetaObject::invokeMethod(
+            m_controller.get(), "jobResult", Qt::DirectConnection,
+            Q_ARG(lightning::ai::JobResult, missing)));
+        QTRY_VERIFY(!availability.isEmpty());
+        QVERIFY(finalSegments(segments).isEmpty());
+
+        m_recognizer->start(id, QStringLiteral("auto"));
+        m_recognizer->feed(CaptionPcmChunk{ id, burst(), 0, false });
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        JobResult corrupt;
+        corrupt.jobId = m_recognizer->inFlightJobForTest();
+        corrupt.capability = Capability::Transcription;
+        corrupt.error = ErrorCode::ModelIncompatible;
+        QVERIFY(QMetaObject::invokeMethod(
+            m_controller.get(), "jobResult", Qt::DirectConnection,
+            Q_ARG(lightning::ai::JobResult, corrupt)));
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().at(1).toString(),
+                 QStringLiteral("model_incompatible"));
+        QVERIFY(finalSegments(segments).isEmpty());
+    }
+
+    void rapidTogglesLeaveNoQueuedCaptionJobs()
+    {
+        makeController(true);
+        enableTranscription();
+        makeRecognizer();
+        m_factory.runtime.mode = FakeRuntime::Mode::Hold;
+        auto *jobs = m_controller->findChild<lightning::ai::AiJobManager *>();
+        QVERIFY(jobs);
+
+        const CaptionStreamId id{ 1, 1, 1 };
+        for (int i = 0; i < 20; ++i) {
+            m_recognizer->start(id, QStringLiteral("auto"));
+            m_recognizer->feed(CaptionPcmChunk{ id, burst(), 0, false });
+            m_recognizer->stop();
+        }
+        QTest::qWait(50);
+        QCOMPARE(jobs->queuedCount(Capability::Transcription), 0);
+        QCOMPARE(m_recognizer->inFlightJobForTest(), quint64(0));
+        QCOMPARE(m_recognizer->bufferedBytesForTest(), qint64(0));
+        QVERIFY(!m_factory.runtime.cancels.isEmpty());
+    }
+
+    void aKnownCaptionPhraseNeverReachesTheLog()
+    {
+        static QStringList captured;
+        captured.clear();
+        const QtMessageHandler previous = qInstallMessageHandler(
+            [](QtMsgType, const QMessageLogContext &, const QString &message) {
+                captured.append(message);
+            });
+        QLoggingCategory::setFilterRules(
+            QStringLiteral("lightning.calls.captions.debug=true"));
+        auto restoreLogging = qScopeGuard([previous] {
+            qInstallMessageHandler(previous);
+            QLoggingCategory::setFilterRules(QString());
+        });
+        Q_UNUSED(restoreLogging);
+
+        makeController(true);
+        enableTranscription();
+        makeRecognizer();
+        const QString phrase = QStringLiteral("PRIVATE-CAPTION-PHRASE");
+        const QByteArray marker = QByteArrayLiteral("PRIVATE-PCM-MARKER");
+        m_factory.runtime.resultTexts = { phrase };
+        QSignalSpy segments(m_recognizer.get(), &CaptionRecognizer::segment);
+
+        const CaptionStreamId id{ 1, 1, 1 };
+        m_recognizer->start(id, QStringLiteral("auto"));
+        QByteArray pcm = burst();
+        pcm.replace(0, marker.size(), marker);
+        m_recognizer->feed(CaptionPcmChunk{ id, pcm, 0, false });
+        QTRY_VERIFY(!finalSegments(segments).isEmpty());
+        QCOMPARE(finalSegments(segments).first().text, phrase);
+        m_recognizer->stop();
+        QTest::qWait(50);
+
+        for (const QString &message : std::as_const(captured)) {
+            QVERIFY2(!message.contains(phrase),
+                     qPrintable(QStringLiteral("captions log leaked text: %1")
+                                    .arg(message.left(120))));
+            QVERIFY2(!message.contains(QString::fromLatin1(marker)),
+                     qPrintable(QStringLiteral("captions log leaked PCM: %1")
+                                    .arg(message.left(120))));
+        }
+    }
+
+    void appControllerDrivesTheTapFromCaptionState()
+    {
+        auto app = std::make_unique<AppController>(AppController::MockBackend);
+        QSignalSpy login(app->auth(), &AuthManager::loginSucceeded);
+        app->auth()->login(QStringLiteral("https://mock.local"),
+                           QStringLiteral("alice"), QStringLiteral("unused"));
+        QVERIFY(login.wait(3000));
+
+        auto *ai = qobject_cast<AiController *>(app->ai());
+        QVERIFY(ai);
+        ai->engineRegistry()->setSearchDirectoriesForTest(
+            { m_runtimeDir.path() });
+        writeModel(*ai, QStringLiteral("mock-transcription"));
+        ai->setEnabled(true);
+        ai->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        ai->setLabsVisible(true);
+#ifdef HAVE_LIGHTNING_WEBRTC
+        auto *engine = new SfuMediaEngine(app.get());
+        QObject *captionsObject = app->callCaptions();
+        auto *captions = qobject_cast<CallCaptionController *>(captionsObject);
+        QVERIFY(captions);
+        QCOMPARE(captions->state(), QStringLiteral("ready"));
+        QVERIFY(!engine->captionTapEnabled());
+
+        app->groupCall()->setCallStateForTest(
+            SfuCallController::State::Connected);
+        Q_EMIT app->groupCall()->stateChanged();
+        captions->setEnabledForCall(true);
+        QCOMPARE(captions->state(), QStringLiteral("loading"));
+        QTRY_VERIFY(engine->captionTapEnabled());
+        QVERIFY(engine->captionStreamIdForTest() == captions->streamId());
+
+        // Turning transcription off mid-call detaches the tap at once.
+        ai->setCapabilityEnabled(QStringLiteral("transcription"), false);
+        QTRY_COMPARE(captions->state(), QStringLiteral("unavailable"));
+        QVERIFY(!engine->captionTapEnabled());
+        QVERIFY(!captions->wantsAudio());
+
+        // Removing the model mid-call has the same effect with its own state.
+        ai->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        QTRY_COMPARE(captions->state(), QStringLiteral("ready"));
+        captions->setEnabledForCall(true);
+        QTRY_VERIFY(engine->captionTapEnabled());
+        ai->removeModel(QStringLiteral("mock-transcription"));
+        QTRY_COMPARE(captions->state(), QStringLiteral("model_missing"));
+        QVERIFY(!engine->captionTapEnabled());
+#else
+        Q_UNUSED(ai);
+        QVERIFY(app->callCaptions());
+#endif
     }
 
     void appControllerWiresTheRecognizer()

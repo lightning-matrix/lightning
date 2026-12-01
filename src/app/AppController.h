@@ -145,6 +145,7 @@ class ResourcePolicy;
 
 class CallCaptionController;
 class MatrixClient;
+class SfuMediaEngine;
 
 namespace lightning::ai {
 class AiController;
@@ -1447,6 +1448,7 @@ private:
     quint64 m_callCaptionGeneration = 0;
     bool m_callCaptionWasActive = false;
     void updateCallCaptionContext();
+    void wireCallCaptionTap();
     std::unique_ptr<SfuCallController> m_groupCall;
     std::unique_ptr<CallDeviceController> m_callDevices;
     std::unique_ptr<CallSoundController> m_callSounds;
