@@ -200,7 +200,8 @@ int opusPayloadTypeFromSdp(const QString &sdp)
 }
 
 constexpr int kDefaultVp8PayloadType = 96;
-// Two consecutive unchanged counters are a stall observation, not a blip.
+// Two consecutive unchanged valid counter intervals warn; an unusable reply
+// is not an interval.
 constexpr int kStallStatsReportsBeforeWarning = 2;
 
 int vp8PayloadTypeFromSdp(const QString &sdp)
@@ -573,6 +574,8 @@ struct StatsTotals {
     qint64 inboundLost = 0;
     quint64 outboundAudio = 0;
     quint64 inboundOther = 0;
+    bool inboundAudioObserved = false;
+    bool outboundAudioObserved = false;
 };
 
 gboolean addStat(GQuark, const GValue *value, gpointer data)
@@ -592,13 +595,17 @@ gboolean addStat(GQuark, const GValue *value, gpointer data)
     const bool video = g_strcmp0(kind, "video") == 0;
     guint64 packets = 0;
     if (type == GST_WEBRTC_STATS_INBOUND_RTP) {
-        if (gst_structure_has_field(s, "packets-received"))
-            gst_structure_get_uint64(s, "packets-received", &packets);
+        const bool hasPackets =
+            gst_structure_has_field(s, "packets-received")
+            && gst_structure_get_uint64(s, "packets-received", &packets);
         if (video) {
             totals->inboundOther += packets;
             return TRUE;
         }
-        totals->inboundAudio += packets;
+        if (hasPackets) {
+            totals->inboundAudio += packets;
+            totals->inboundAudioObserved = true;
+        }
         guint64 bytes = 0;
         if (gst_structure_has_field(s, "bytes-received")
             && gst_structure_get_uint64(s, "bytes-received", &bytes))
@@ -609,8 +616,10 @@ gboolean addStat(GQuark, const GValue *value, gpointer data)
             totals->inboundLost += lost;
     } else if (type == GST_WEBRTC_STATS_OUTBOUND_RTP && !video) {
         if (gst_structure_has_field(s, "packets-sent")
-            && gst_structure_get_uint64(s, "packets-sent", &packets))
+            && gst_structure_get_uint64(s, "packets-sent", &packets)) {
             totals->outboundAudio += packets;
+            totals->outboundAudioObserved = true;
+        }
     }
     return TRUE;
 }
@@ -2167,12 +2176,14 @@ void GstCallMediaBackend::requestStats()
             GstCallMediaBackend *backend = ctx->backend;
             const quintptr token = ctx->token;
             StatsTotals totals;
-            if (gst_promise_wait(promise) == GST_PROMISE_RESULT_REPLIED) {
+            const bool sampleValid =
+                gst_promise_wait(promise) == GST_PROMISE_RESULT_REPLIED;
+            if (sampleValid) {
                 if (const GstStructure *reply = gst_promise_get_reply(promise))
                     gst_structure_foreach(reply, addStat, &totals);
             }
             gst_promise_unref(promise);
-            marshal(backend, [backend, token, totals] {
+            marshal(backend, [backend, token, totals, sampleValid] {
                 int ice = -1;
                 if (backend->tokenMatchesLiveSession(token)
                     && backend->m_session.webrtc) {
@@ -2185,7 +2196,9 @@ void GstCallMediaBackend::requestStats()
                 backend->handleStats(token, totals.inboundAudio,
                                      totals.inboundAudioBytes,
                                      totals.inboundLost, totals.outboundAudio,
-                                     totals.inboundOther, ice);
+                                     totals.inboundOther, ice, sampleValid,
+                                     totals.inboundAudioObserved,
+                                     totals.outboundAudioObserved);
             });
         },
         ctx, [](gpointer data) { delete static_cast<StatsCtx *>(data); });
@@ -2196,30 +2209,49 @@ void GstCallMediaBackend::handleStats(quintptr token, quint64 inboundAudio,
                                       quint64 inboundAudioBytes,
                                       qint64 inboundLost,
                                       quint64 outboundAudio,
-                                      quint64 inboundOther, int iceState)
+                                      quint64 inboundOther, int iceState,
+                                      bool sampleValid,
+                                      bool inboundAudioObserved,
+                                      bool outboundAudioObserved)
 {
     if (!tokenMatchesLiveSession(token))
         return;
     const int report = m_session.statsReports++;
     const bool transportUp = iceState == GST_WEBRTC_ICE_CONNECTION_STATE_CONNECTED
         || iceState == GST_WEBRTC_ICE_CONNECTION_STATE_COMPLETED;
-    const bool inStalled = report > 0 && transportUp
-        && inboundAudio == m_session.lastInboundAudioPackets;
-    const bool outStalled = report > 0 && transportUp && !m_session.micMuted
-        && outboundAudio == m_session.lastOutboundAudioPackets;
-    m_session.lastInboundAudioPackets = inboundAudio;
-    m_session.lastOutboundAudioPackets = outboundAudio;
-    const bool stalled = inStalled || outStalled;
-    m_session.stalledStatsReports =
-        stalled ? m_session.stalledStatsReports + 1 : 0;
-    const bool warn =
-        m_session.stalledStatsReports >= kStallStatsReportsBeforeWarning;
-    if (warn != m_session.packetStallWarning) {
-        m_session.packetStallWarning = warn;
-        const QString callId = m_session.callId;
-        Q_EMIT packetStallChanged(callId, warn);
-        if (!tokenMatchesLiveSession(token))
-            return;
+    bool inStalled = false;
+    bool outStalled = false;
+    bool observed = false;
+    if (sampleValid) {
+        if (inboundAudioObserved) {
+            observed = true;
+            inStalled = transportUp && m_session.haveInboundAudioBaseline
+                && inboundAudio == m_session.lastInboundAudioPackets;
+            m_session.lastInboundAudioPackets = inboundAudio;
+            m_session.haveInboundAudioBaseline = true;
+        }
+        if (outboundAudioObserved) {
+            observed = true;
+            outStalled = transportUp && !m_session.micMuted
+                && m_session.haveOutboundAudioBaseline
+                && outboundAudio == m_session.lastOutboundAudioPackets;
+            m_session.lastOutboundAudioPackets = outboundAudio;
+            m_session.haveOutboundAudioBaseline = true;
+        }
+        if (observed) {
+            const bool stalled = inStalled || outStalled;
+            m_session.stalledStatsReports =
+                stalled ? m_session.stalledStatsReports + 1 : 0;
+            const bool warn =
+                m_session.stalledStatsReports >= kStallStatsReportsBeforeWarning;
+            if (warn != m_session.packetStallWarning) {
+                m_session.packetStallWarning = warn;
+                const QString callId = m_session.callId;
+                Q_EMIT packetStallChanged(callId, warn);
+                if (!tokenMatchesLiveSession(token))
+                    return;
+            }
+        }
     }
     if (m_remoteVideoReceiving
         && QDateTime::currentMSecsSinceEpoch() - m_lastRemoteFrameMs.load()

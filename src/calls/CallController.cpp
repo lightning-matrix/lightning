@@ -24,7 +24,7 @@ constexpr int kRecentNoticesCap = 32;
 // At most this many busy auto-rejects per session; further unsolicited
 // invites are dropped silently so a hostile sender cannot pump outbound sends.
 constexpr int kMaxBusyRejectsPerSession = 8;
-constexpr int kMaxDeferredIncoming = 8;
+constexpr int kMaxDeferredSignals = 8;
 constexpr int kMaxPendingOps = 64;
 constexpr qint64 kMediaProductionTimeoutMs = 15000;
 constexpr quint64 kNegotiateLifetimeMs = 60000;
@@ -805,11 +805,8 @@ bool CallController::placeCall(const QString &roomId, const QString &invitee,
     session.mediaWaitingForTurn = true;
     session.invitee = invitee;
     session.remoteUserId = invitee;
-    beginSession(session);
-    m_session = session;
-    m_busyRejectsThisSession = 0;
-    setEndReason(EndReason::None);
-    setState(State::Inviting);
+    if (!installSession(session, State::Inviting))
+        return true;
     requestTurnServersIfStale();
     armLifetimeTimer(kMediaProductionTimeoutMs);
     if (m_turnOp != 0)
@@ -914,11 +911,8 @@ bool CallController::placeCallWithOffer(const QString &roomId,
     }
     trackOp(opId, session.callId);
     session.inviteDispatched = true;
-    beginSession(session);
-    m_session = session;
-    m_busyRejectsThisSession = 0;
-    setEndReason(EndReason::None);
-    setState(State::Inviting);
+    if (!installSession(session, State::Inviting))
+        return true;
     armLifetimeTimer(lifetime);
     qCInfo(lcCalls) << "outbound call invite dispatched call_id="
                     << m_session.callId;
@@ -1068,6 +1062,18 @@ bool CallController::noticeAllowed(const QString &roomId,
 
 void CallController::onCallSignal(const CallSignal &signal)
 {
+    // Arrival order decides meaning, so nothing may overtake a queued signal
+    // or a teardown it arrived during.
+    if (m_endingSession || m_dispatchingDeferredSignals
+        || !m_deferredSignals.isEmpty()) {
+        deferSignal(signal);
+        return;
+    }
+    handleCallSignal(signal);
+}
+
+void CallController::handleCallSignal(const CallSignal &signal)
+{
     switch (signal.kind) {
     case CallSignal::Kind::Invite:          handleInvite(signal); break;
     case CallSignal::Kind::Answer:          handleAnswer(signal); break;
@@ -1111,8 +1117,7 @@ void CallController::onCallSendFinished(quint64 opId, bool ok,
 
 void CallController::onLoggedOut()
 {
-    if (m_endingSession)
-        return;
+    const bool ending = m_endingSession;
     m_pendingOps.clear();
     m_pendingOpOrder.clear();
     m_busyRejectsThisSession = 0;
@@ -1125,16 +1130,19 @@ void CallController::onLoggedOut()
     m_turnUris.clear();
     m_turnUsername.clear();
     m_turnPassword.clear();
+    m_deferredSignals.clear();
     if (m_mediaBackend)
         m_mediaBackend->setIceServers({}, {}, {});
     resetAudioIntent();
     m_resumeProbeId = 0;
-    if (sessionLive())
-        endSession(EndReason::SessionLost);
-    else {
-        m_session = Session();
-        setEndReason(EndReason::None);
-        setState(State::Idle);
+    if (!ending) {
+        if (sessionLive())
+            endSession(EndReason::SessionLost);
+        else {
+            m_session = Session();
+            setEndReason(EndReason::None);
+            setState(State::Idle);
+        }
     }
     ++m_accountGeneration;
     m_recentEnded.clear();
@@ -1145,10 +1153,6 @@ void CallController::handleInvite(const CallSignal &signal)
 {
     if (signal.own)
         return;
-    if (m_endingSession) {
-        deferIncoming(signal);
-        return;
-    }
     if (recentlyEnded(signal.callId))
         return;
     // An ignored sender gets nothing from us, not even a reject: any outbound
@@ -1189,7 +1193,12 @@ void CallController::handleInvite(const CallSignal &signal)
                 }
                 glareAnswer = !m_session.invitee.isEmpty();
                 glareVideo = m_session.video;
+                const quint64 accountGeneration = m_accountGeneration;
                 endSession(EndReason::GlareReplaced);
+                // A terminal observer may have retired the account while the
+                // winner was still uninstalled.
+                if (m_accountGeneration != accountGeneration)
+                    return;
             } else {
                 if (m_client) {
                     trackOp(m_client->callReject(signal.roomId, signal.callId,
@@ -1225,11 +1234,8 @@ void CallController::handleInvite(const CallSignal &signal)
     session.video = signal.hasVideo && videoSupported();
     session.remoteAudioMuted = signal.remoteAudioMuted;
     session.remoteVideoMuted = signal.remoteVideoMuted;
-    beginSession(session);
-    m_session = session;
-    m_busyRejectsThisSession = 0;
-    setEndReason(EndReason::None);
-    setState(State::Ringing);
+    if (!installSession(session, State::Ringing))
+        return;
     Q_EMIT videoStateChanged();
     armLifetimeTimer(remaining);
     if (m_client
@@ -1400,10 +1406,6 @@ void CallController::handleRtcNotification(const CallSignal &signal)
 {
     if (signal.own)
         return;
-    if (m_endingSession) {
-        deferIncoming(signal);
-        return;
-    }
     if (recentlyEnded(signal.eventId) || m_recentNotices.contains(signal.eventId))
         return;
     if (m_senderIgnoredCheck && m_senderIgnoredCheck(signal.sender))
@@ -1441,11 +1443,8 @@ void CallController::handleRtcNotification(const CallSignal &signal)
         : (signal.senderTs > 0 ? signal.senderTs
                                : QDateTime::currentMSecsSinceEpoch());
     session.ringDeadlineMs = QDateTime::currentMSecsSinceEpoch() + remaining;
-    beginSession(session);
-    m_session = session;
-    m_busyRejectsThisSession = 0;
-    setEndReason(EndReason::None);
-    setState(State::Ringing);
+    if (!installSession(session, State::Ringing))
+        return;
     armLifetimeTimer(remaining);
     Q_EMIT incomingCallStarted(signal.roomId, session.callId, signal.sender,
                                remaining);
@@ -1632,12 +1631,20 @@ void CallController::rememberEnded(const QString &callId)
         m_recentEnded.removeFirst();
 }
 
-void CallController::beginSession(Session &session)
+bool CallController::installSession(Session &session, State state)
 {
     m_disconnectTimer.stop();
     m_resumeProbeId = 0;
     session.accountGeneration = m_accountGeneration;
     session.callGeneration = ++m_callGeneration;
+    m_session = session;
+    m_busyRejectsThisSession = 0;
+    const bool reasonChanged = m_endReason != EndReason::None;
+    m_endReason = EndReason::None;
+    setState(state);
+    if (reasonChanged)
+        Q_EMIT endReasonChanged();
+    return sessionLive() && m_session.callGeneration == session.callGeneration;
 }
 
 void CallController::setEndReason(EndReason reason)
@@ -1648,25 +1655,42 @@ void CallController::setEndReason(EndReason reason)
     Q_EMIT endReasonChanged();
 }
 
-void CallController::deferIncoming(const CallSignal &signal)
+void CallController::deferSignal(const CallSignal &signal)
 {
-    if (m_deferredIncoming.size() >= kMaxDeferredIncoming)
+    if (m_deferredSignals.size() >= kMaxDeferredSignals)
         return;
-    m_deferredIncoming.append({signal, m_accountGeneration});
+    m_deferredSignals.append({signal, m_accountGeneration});
+    scheduleDeferredDispatch();
 }
 
-void CallController::dispatchDeferredIncoming()
+void CallController::scheduleDeferredDispatch()
 {
-    const QList<DeferredIncoming> pending = m_deferredIncoming;
-    m_deferredIncoming.clear();
-    for (const DeferredIncoming &entry : pending) {
-        if (entry.accountGeneration != m_accountGeneration || m_endingSession)
+    if (m_deferredDispatchPending || m_dispatchingDeferredSignals
+        || m_endingSession || m_deferredSignals.isEmpty())
+        return;
+    m_deferredDispatchPending = true;
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+            m_deferredDispatchPending = false;
+            dispatchDeferredSignals();
+        },
+        Qt::QueuedConnection);
+}
+
+void CallController::dispatchDeferredSignals()
+{
+    if (m_endingSession || m_dispatchingDeferredSignals)
+        return;
+    m_dispatchingDeferredSignals = true;
+    while (!m_deferredSignals.isEmpty() && !m_endingSession) {
+        const DeferredSignal entry = m_deferredSignals.takeFirst();
+        if (entry.accountGeneration != m_accountGeneration)
             continue;
-        if (entry.signal.kind == CallSignal::Kind::Invite)
-            handleInvite(entry.signal);
-        else if (entry.signal.kind == CallSignal::Kind::RtcNotification)
-            handleRtcNotification(entry.signal);
+        handleCallSignal(entry.signal);
     }
+    m_dispatchingDeferredSignals = false;
+    scheduleDeferredDispatch();
 }
 
 void CallController::endSession(EndReason reason)
@@ -1714,10 +1738,7 @@ void CallController::endSession(EndReason reason)
     setMediaConnectionWarning(false);
     setPacketStallWarning(false);
     m_endingSession = false;
-    if (!m_deferredIncoming.isEmpty()) {
-        QMetaObject::invokeMethod(
-            this, [this] { dispatchDeferredIncoming(); }, Qt::QueuedConnection);
-    }
+    scheduleDeferredDispatch();
 }
 
 void CallController::setState(State state)
