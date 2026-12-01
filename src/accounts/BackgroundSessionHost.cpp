@@ -422,7 +422,7 @@ void BackgroundSessionHost::handleQueued(const QString &raw)
         if (!redacts.isEmpty() && m_deps.notifications)
             m_deps.notifications->withdrawEvent(redacts);
         if (!redacts.isEmpty() && m_deps.inbox)
-            m_deps.inbox->dropEvent(m_identity.userId, redacts);
+            m_deps.inbox->dropEvent(m_identity.userId, redacts, true);
         return;
     }
     if (type == QLatin1String("reaction_event")) {
@@ -495,7 +495,7 @@ void BackgroundSessionHost::handleTimelineEvent(const QJsonObject &event, bool d
     }
     const NotificationManager::Context context = contextFor(roomId, bg, timelineEvent);
     m_lastContext = context;
-    feedInbox(timelineEvent, context);
+    feedInbox(timelineEvent, context, decrypted);
     ++m_notifyEvents;
     if (lateForwarded)
         ++m_lateDecryptedEvents;
@@ -508,7 +508,8 @@ void BackgroundSessionHost::handleTimelineEvent(const QJsonObject &event, bool d
 }
 
 void BackgroundSessionHost::feedInbox(const TimelineEvent &event,
-                                      const NotificationManager::Context &context)
+                                      const NotificationManager::Context &context,
+                                      bool isDecryption)
 {
     if (!m_deps.inbox)
         return;
@@ -547,7 +548,7 @@ void BackgroundSessionHost::feedInbox(const TimelineEvent &event,
     entry.highlight = decision.mention;
     entry.undecryptable = event.undecryptable;
     entry.backlog = event.backlog;
-    m_deps.inbox->add(m_epoch, entry, event.replacesEventId);
+    m_deps.inbox->add(m_epoch, entry, event.replacesEventId, isDecryption);
 }
 
 void BackgroundSessionHost::rememberForwardedUtd(const QString &eventId)

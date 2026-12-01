@@ -122,6 +122,7 @@ GridLayout {
             x: accountTile.width - width
             y: accountTile.height + AppTheme.spacing4
             margins: AppTheme.spacing12
+            chooserHostActive: app.settings ? !app.settings.spacesRailVisible : false
         }
     }
 }

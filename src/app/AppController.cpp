@@ -6,6 +6,7 @@
 #include "app/LogExport.h"
 #include "app/GuiStallTracer.h"
 #include "app/MouseNavigationFilter.h"
+#include "app/ResourcePolicy.h"
 
 #include "app/RichComposerBridge.h"
 #include "app/RendererNotice.h"
@@ -448,6 +449,24 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     connect(AppLocale::instance(), &AppLocale::changed,
             m_mediaHistory.get(), &MediaHistoryModel::retranslate);
     m_cryptoBootstrap = std::make_unique<CryptoBootstrapModel>(this);
+    m_recoveryCenter = std::make_unique<RecoveryCenterModel>(this);
+    m_recoveryCenter->setSources(m_cryptoHealth.get(), m_cryptoBootstrap.get(),
+                                 m_backup.get());
+    m_recoveryCenter->setHealthRefresh([this] { refreshCryptoHealth(); });
+    m_recoveryCenter->setAccountUserId(
+        m_settings ? m_settings->activeAccountUserId() : QString());
+    m_recoveryCenter->setCredentialsUnavailable(m_keyringUnavailable);
+    connect(this, &AppController::keyringUnavailableChanged, m_recoveryCenter.get(),
+            [this] {
+        m_recoveryCenter->setCredentialsUnavailable(m_keyringUnavailable);
+    });
+    connect(this, &AppController::sessionDevicesChanged, m_recoveryCenter.get(),
+            [this] {
+        m_recoveryCenter->setSessionDevices(
+            !m_sessionDevicesLoading && !m_sessionDevicesFailed
+                && !m_sessionDevices.isEmpty(),
+            m_sessionDevices);
+    });
     m_spaces       = std::make_unique<SpaceManager>(this);
     m_threads      = std::make_unique<ThreadManager>(this);
     m_presence     = std::make_unique<PresenceManager>(this);
@@ -2143,7 +2162,17 @@ true, ringSeconds, acceptOffered,
     connect(&m_searchIndexTimer, &QTimer::timeout, this, [this] {
         m_messageSearch->sweepIndex();
     });
-    const auto refreshIndexAllCallHold = [this] {
+    m_resourcePolicy = std::make_unique<lightning::ResourcePolicy>(this);
+    const auto applyResourcePolicy = [this] {
+        m_messageSearch->setIndexAllHolds(m_resourcePolicy->indexHoldBits());
+        m_mediaBridge->setAdmissionLimits(
+            m_resourcePolicy->mediaMaxConcurrent(),
+            m_resourcePolicy->mediaMaxHeavyConcurrent(),
+            m_resourcePolicy->prefetchAllowed());
+    };
+    connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
+            this, applyResourcePolicy);
+    const auto refreshResourcePolicyCall = [this] {
         using CallState = CallController::State;
         const int oneToOne = m_calls ? m_calls->stateInt()
                                      : static_cast<int>(CallState::Idle);
@@ -2151,18 +2180,18 @@ true, ringSeconds, acceptOffered,
             (oneToOne != static_cast<int>(CallState::Idle)
              && oneToOne != static_cast<int>(CallState::Ended))
             || (m_groupCall && m_groupCall->active());
-        m_messageSearch->setIndexAllHold(MatrixClient::IndexAllHoldCall,
-                                         inCall);
+        m_resourcePolicy->setCallActive(inCall);
     };
     connect(m_calls.get(), &CallController::stateChanged, this,
-            refreshIndexAllCallHold);
+            refreshResourcePolicyCall);
     connect(m_groupCall.get(), &SfuCallController::stateChanged, this,
-            refreshIndexAllCallHold);
+            refreshResourcePolicyCall);
     connect(m_timelineScroll.get(),
             &TimelineScrollController::motionActiveChanged, this, [this] {
-        m_messageSearch->setIndexAllHold(MatrixClient::IndexAllHoldScroll,
-                                         m_timelineScroll->motionActive());
+        m_resourcePolicy->setInteracting(
+            m_timelineScroll->motionActive());
     });
+    applyResourcePolicy();
     m_ownDeviceKeyTimer.setInterval(
         static_cast<int>(matrix::crypto::OwnDeviceKeyWatch::kRecheckIntervalMs));
     m_ownDeviceKeyTimer.setSingleShot(false);
@@ -2175,10 +2204,10 @@ true, ringSeconds, acceptOffered,
         if (m_client && !eventId.isEmpty())
             m_client->forgetIndexedEvent(eventId);
     });
-    // Nor may a redacted voice message keep playing. Backends that signal the
-    // redaction (HTTP, mock) say so here. The Rust SDK never does: it rewrites
-    // the event in a timeline instead, so the clip is also re-checked against
-    // the open room timeline and the thread timeline whenever either changes
+    // Nor may a redacted voice message keep playing. The backend signals the
+    // redaction directly, and the Rust SDK also rewrites the open timeline's
+    // row, so the clip is re-checked against the open room timeline and the
+    // thread timeline whenever either changes
     // (a row rewritten, rows inserted, a reload) and on every room switch.
     // That covers a redaction seen live, one that landed while another room
     // was open, and a clip whose event was already redacted when its room is
@@ -2873,6 +2902,10 @@ true, ringSeconds, acceptOffered,
             // at dispatch so a logout before the answer arrives rejects it.
             m_cryptoHealth->resetForNewGeneration();
             m_cryptoQueryGeneration = m_cryptoHealth->generation();
+            if (m_recoveryCenter) {
+                m_recoveryCenter->resetForAccount(
+                    m_settings ? m_settings->activeAccountUserId() : QString());
+            }
             rust->queryCryptoHealth();
         });
         // Re-read once sync has run: loginSucceeded fires before the first
@@ -2910,6 +2943,10 @@ true, ringSeconds, acceptOffered,
         connect(rust, &MatrixClient::loggedOut, this, [this] {
             m_cryptoHealth->resetForNewGeneration();
             m_cryptoBootstrap->reset();
+            if (m_recoveryCenter) {
+                m_recoveryCenter->resetForAccount(
+                    m_settings ? m_settings->activeAccountUserId() : QString());
+            }
             m_sessionDevices.clear();
             m_sessionDevicesLoading = false;
             m_sessionDevicesFailed = false;
@@ -3677,6 +3714,184 @@ bool AppController::loggedIn() const
 QString AppController::userIdFromMatrixLink(const QString &link) const
 {
     return MessageHtml::userIdFromLink(link);
+}
+
+QStringList AppController::matrixLinkAccounts() const
+{
+    QStringList eligible;
+    if (!m_settings)
+        return eligible;
+    for (const QString &uid : m_settings->savedAccountUserIds()) {
+        if (uid.isEmpty() || m_liveRemovals.contains(uid))
+            continue;
+        if (m_accountActivity) {
+            if (m_accountActivity->isRemoved(uid))
+                continue;
+        }
+        if (signInStateFor(uid) != SignInState::Usable)
+            continue;
+        eligible.append(uid);
+    }
+    return eligible;
+}
+
+void AppController::routeMatrixLink(const QString &link, bool external)
+{
+    if (link.trimmed().isEmpty())
+        return;
+    // A person's link is presentation, not a room: any signed-in account can
+    // show the profile, and it neither joins nor sends.
+    if (!MessageHtml::userIdFromLink(link).isEmpty()) {
+        clearPendingMatrixLink();
+        Q_EMIT matrixLinkRequested(link);
+        return;
+    }
+    // Clicked inside an account's own UI: that session is the choice, even
+    // when Settings has no record yet (first interactive sign-in).
+    if (!external) {
+        const QString captured = m_client && m_client->isLoggedIn()
+            ? m_client->currentUserId() : QString{};
+        clearPendingMatrixLink();
+        if (!captured.isEmpty())
+            armMatrixLinkNavigation(captured);
+        Q_EMIT matrixLinkRequested(link);
+        return;
+    }
+    const QStringList eligible = matrixLinkAccounts();
+    if (eligible.isEmpty()) {
+        clearPendingMatrixLink();
+        qCInfo(lcApp) << "matrix link refused: no signed-in account";
+        Q_EMIT errorReported(
+            tr("No signed-in account can open this link."));
+        return;
+    }
+    const QString active = m_settings->activeAccountUserId();
+    QString target;
+    if (!external && eligible.contains(active) && m_client
+        && m_client->isLoggedIn() && m_client->currentUserId() == active) {
+        // Clicked inside an account's own UI: that account is the choice.
+        target = active;
+    } else if (eligible.size() == 1) {
+        target = eligible.first();
+    } else {
+        m_matrixLinkSwitchAttempt = 0;
+        m_pendingMatrixLink = PendingMatrixLink{
+            link, QString{}, eligible, ++m_matrixLinkSerial, true };
+        Q_EMIT matrixLinkAccountChoiceChanged();
+        Q_EMIT matrixLinkAccountChoiceRequested(link, eligible);
+        qCInfo(lcApp) << "matrix link needs an account choice accounts="
+                      << eligible.size();
+        return;
+    }
+    m_matrixLinkSwitchAttempt = 0;
+    m_pendingMatrixLink = PendingMatrixLink{
+        link, target, eligible, ++m_matrixLinkSerial, false };
+    Q_EMIT matrixLinkAccountChoiceChanged();
+    dispatchMatrixLink();
+}
+
+void AppController::dispatchMatrixLink()
+{
+    if (!m_pendingMatrixLink || m_pendingMatrixLink->choosing)
+        return;
+    const PendingMatrixLink pending = *m_pendingMatrixLink;
+    bool removed = false;
+    if (m_accountActivity)
+        removed = m_accountActivity->isRemoved(pending.userId);
+    const bool usable =
+        m_settings && m_settings->hasSavedAccount(pending.userId)
+        && !m_liveRemovals.contains(pending.userId) && !removed
+        && signInStateFor(pending.userId) == SignInState::Usable;
+    if (!usable) {
+        qCWarning(lcApp) << "matrix link target is no longer usable";
+        clearPendingMatrixLink();
+        Q_EMIT errorReported(
+            tr("That account can't open this link. Nothing was opened."));
+        return;
+    }
+    const bool inFront = m_client && m_client->isLoggedIn()
+        && m_client->currentUserId() == pending.userId
+        && m_settings->activeAccountUserId() == pending.userId;
+    if (!inFront) {
+        if (m_accountSwitching)
+            return;
+        if (m_matrixLinkSwitchAttempt == pending.request) {
+            clearPendingMatrixLink();
+            Q_EMIT errorReported(
+                tr("That account can't open this link. Nothing was opened."));
+            return;
+        }
+        m_matrixLinkSwitchAttempt = pending.request;
+        switchToAccount(pending.userId);
+        return;
+    }
+    m_pendingMatrixLink.reset();
+    Q_EMIT matrixLinkAccountChoiceChanged();
+    armMatrixLinkNavigation(pending.userId);
+    qCInfo(lcApp) << "matrix link dispatched acct="
+                  << matrix::app_data::safeUserSlug(pending.userId);
+    Q_EMIT matrixLinkRequested(pending.link);
+}
+
+void AppController::armMatrixLinkNavigation(const QString &accountUserId)
+{
+    m_matrixLinkRoomAccount = accountUserId;
+    if (!m_matrixLinkRoomTimer) {
+        m_matrixLinkRoomTimer = std::make_unique<QTimer>();
+        m_matrixLinkRoomTimer->setSingleShot(true);
+        connect(m_matrixLinkRoomTimer.get(), &QTimer::timeout, this, [this] {
+            m_matrixLinkRoomAccount.clear();
+        });
+    }
+    m_matrixLinkRoomTimer->start(kMatrixLinkResolveBudgetMs);
+}
+
+bool AppController::chooseMatrixLinkAccount(const QString &accountUserId)
+{
+    if (!m_pendingMatrixLink || !m_pendingMatrixLink->choosing
+        || !m_pendingMatrixLink->candidates.contains(accountUserId))
+        return false;
+    if (!m_settings->hasSavedAccount(accountUserId)
+        || signInStateFor(accountUserId) != SignInState::Usable) {
+        clearPendingMatrixLink();
+        Q_EMIT errorReported(
+            tr("That account can't open this link. Nothing was opened."));
+        return false;
+    }
+    m_pendingMatrixLink->userId = accountUserId;
+    m_pendingMatrixLink->choosing = false;
+    m_matrixLinkSwitchAttempt = 0;
+    Q_EMIT matrixLinkAccountChoiceChanged();
+    dispatchMatrixLink();
+    return true;
+}
+
+void AppController::cancelMatrixLinkChoice()
+{
+    if (m_pendingMatrixLink && m_pendingMatrixLink->choosing)
+        clearPendingMatrixLink();
+}
+
+void AppController::clearPendingMatrixLink()
+{
+    if (!m_pendingMatrixLink)
+        return;
+    m_pendingMatrixLink.reset();
+    Q_EMIT matrixLinkAccountChoiceChanged();
+}
+
+void AppController::openMatrixLink(const QString &link)
+{
+    routeMatrixLink(link, false);
+}
+
+QString AppController::takeExternalMatrixLink()
+{
+    const QString link = std::exchange(m_externalMatrixLink, {});
+    if (link.isEmpty() || link.startsWith(QLatin1String("file:")))
+        return link;
+    routeMatrixLink(link, true);
+    return {};
 }
 
 QString AppController::backendName() const
@@ -5223,15 +5438,21 @@ void AppController::refreshMainWindowState()
         return;
     QQuickWindow *window = mainWindow();
     bool active = false;
+    bool hidden = false;
     if (window) {
         const QWindow::Visibility visibility = window->visibility();
+        hidden = visibility == QWindow::Hidden || !window->isVisible();
         active = notices::mainWindowCountsAsActive(
             focusBelongsToMainWindow(window, QGuiApplication::focusWindow()),
-            visibility == QWindow::Minimized,
-            visibility == QWindow::Hidden || !window->isVisible());
+            visibility == QWindow::Minimized, hidden);
+        hidden = hidden || visibility == QWindow::Minimized;
     } else if (auto *guiApp =
                    qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
         active = guiApp->applicationState() == Qt::ApplicationActive;
+    }
+    if (m_resourcePolicy) {
+        m_resourcePolicy->setWindowActive(active);
+        m_resourcePolicy->setWindowHidden(hidden);
     }
     m_readReceipts->setWindowActive(active);
 }
@@ -5324,6 +5545,21 @@ void AppController::routeNotificationOpen(const QString &roomId,
 
 void AppController::openRoom(const QString &roomId)
 {
+    // A Matrix URI resolved asynchronously: if the account changed while the
+    // resolver ran, the result belongs to the account that started it.
+    if (!m_matrixLinkRoomAccount.isEmpty()) {
+        const QString captured = std::exchange(m_matrixLinkRoomAccount, {});
+        if (m_matrixLinkRoomTimer)
+            m_matrixLinkRoomTimer->stop();
+        if (m_client && m_client->isLoggedIn()
+            && m_client->currentUserId() != captured) {
+            qCInfo(lcApp) << "matrix link result dropped: account changed";
+            Q_EMIT errorReported(
+                tr("The account changed while this link was opening. "
+                   "Nothing was opened."));
+            return;
+        }
+    }
     // Do not reopen the room that is already open: that restarts the SDK
     // subscription and forces a full timeline reset. Explicit refresh goes
     // through reloadCurrentRoomTimeline().
@@ -7240,6 +7476,9 @@ void AppController::setAccountSwitching(bool switching)
     if (switching)
         m_idleLiveTrimTimer.stop();
     Q_EMIT accountSwitchingChanged();
+    if (!switching && m_pendingMatrixLink && !m_pendingMatrixLink->choosing)
+        QMetaObject::invokeMethod(this, [this] { dispatchMatrixLink(); },
+                                  Qt::QueuedConnection);
     if (!switching && !m_queuedSwitchTarget.isEmpty()) {
         const QString next = std::exchange(m_queuedSwitchTarget, QString{});
         const quint64 epoch = m_queuedSwitchEpoch;
@@ -7599,6 +7838,10 @@ void AppController::switchToAccount(const QString &userId)
     const QString target = userId.trimmed();
     if (target.isEmpty())
         return;
+    if (m_pendingMatrixLink
+        && (m_pendingMatrixLink->choosing
+            || m_pendingMatrixLink->userId != target))
+        clearPendingMatrixLink();
     lightning::switchtrace::noteIntent(target);
     if (m_accountSwitching) {
         m_queuedSwitchTarget = target;
@@ -7708,6 +7951,8 @@ void AppController::switchToAccount(const QString &userId)
     trace::stepBegin(trace::Step::S4);
     m_settings->setActiveAccountUserId(target);
     trace::stepEnd(trace::Step::S4);
+    if (m_recoveryCenter)
+        m_recoveryCenter->resetForAccount(m_settings->activeAccountUserId());
     clearCrossAccountCaches();
     if (m_shortcuts)
         m_shortcuts->reload();
@@ -7773,6 +8018,8 @@ void AppController::failAccountSwitch(const QString &message)
             return;
         }
         m_settings->setActiveAccountUserId(fallback);
+        if (m_recoveryCenter)
+            m_recoveryCenter->resetForAccount(m_settings->activeAccountUserId());
         clearCrossAccountCaches();
         if (m_client->restoreSession())
             return;
@@ -8082,6 +8329,10 @@ bool AppController::removeAccountLocalStateFiles(
 void AppController::removeAccount(const QString &userId)
 {
     const QString target = userId.trimmed();
+    if (m_pendingMatrixLink
+        && (m_pendingMatrixLink->choosing
+            || m_pendingMatrixLink->userId == target))
+        clearPendingMatrixLink();
     if (!target.isEmpty() && target == m_queuedSwitchTarget)
         clearQueuedAccountSwitch("removed-target");
     if (target.isEmpty() || m_accountSwitching)
@@ -8160,6 +8411,8 @@ void AppController::removeAccount(const QString &userId)
     }
     m_accounts->removeAccount(target);
     if (isActive) {
+        if (m_recoveryCenter)
+            m_recoveryCenter->resetForAccount(QString());
         m_lastSessionUserId.clear();
         m_sessionAccountRoot.clear();
         refreshTrayAccountLabel();
@@ -8528,6 +8781,7 @@ void AppController::stopLiveAccounts()
         return;
     m_liveAccountsStopping = true;
     noteLiveAccountsStep(QStringLiteral("labs:off"), QString());
+    m_accountActionRequest = 0;
     m_parkedOpen.reset();
     m_claimedOpen.reset();
     if (m_parkedOpenTimer)
@@ -8728,6 +8982,8 @@ void AppController::finishFallbackRelease(const QString &fallback, int result)
     if (Release(result) == Release::Free && m_settings->hasSavedAccount(fallback)) {
         noteLiveAccountsStep(QStringLiteral("switch:fallback-free"), fallback);
         m_settings->setActiveAccountUserId(fallback);
+        if (m_recoveryCenter)
+            m_recoveryCenter->resetForAccount(m_settings->activeAccountUserId());
         clearCrossAccountCaches();
         if (m_client->restoreSession())
             return;
@@ -8751,43 +9007,80 @@ bool AppController::claimCrossAccountOpen(const QString &accountUserId,
 {
     if (!m_sessionPool || !m_settings->hasSavedAccount(accountUserId))
         return false;
-    m_claimedOpen = ClaimedOpen{ roomId, eventId, threadRootId };
+    // A thread reply is parked by its real room, never the composite id.
+    QString targetRoom = roomId;
+    QString targetRoot = threadRootId;
+    if (MatrixClient::isThreadTimelineId(roomId)) {
+        targetRoom = MatrixClient::threadTimelineRoomId(roomId);
+        if (targetRoot.isEmpty())
+            targetRoot = MatrixClient::threadTimelineRootId(roomId);
+    }
+    m_claimedOpen = ClaimedOpen{ targetRoom, eventId, targetRoot };
     if (m_parkedOpen)
         cancelParkedOpenFor(m_parkedOpen->userId);
-    if (!roomId.isEmpty()) {
-        m_parkedOpen = ParkedOpen{ accountUserId, roomId, eventId,
-                                   threadRootId,
-                                   m_sessionPool->epochFor(accountUserId) };
+    const quint64 request = ++m_accountActionSerial;
+    m_accountActionRequest = request;
+    ParkedOpen action{ accountUserId, targetRoom, eventId, targetRoot,
+                       m_sessionPool->epochFor(accountUserId), request };
+    if (!targetRoom.isEmpty()) {
+        m_parkedOpen = action;
         if (!m_parkedOpenTimer) {
             m_parkedOpenTimer = std::make_unique<QTimer>();
             m_parkedOpenTimer->setSingleShot(true);
             connect(m_parkedOpenTimer.get(), &QTimer::timeout, this, [this] {
                 if (!m_parkedOpen)
                     return;
+                const ParkedOpen open = *m_parkedOpen;
                 qCInfo(lcApp) << "notification open for another account "
                                  "expired before its rooms arrived acct="
-                              << matrix::app_data::safeUserSlug(
-                                     m_parkedOpen->userId);
+                              << matrix::app_data::safeUserSlug(open.userId);
                 noteLiveAccountsStep(QStringLiteral("open:expired"),
-                                     m_parkedOpen->userId);
+                                     open.userId);
+                if (m_accountActionRequest == open.request)
+                    m_accountActionRequest = 0;
                 m_parkedOpen.reset();
+                // Only the account still in front hears about its own failure;
+                // a stale or superseded request leaves the foreground alone.
+                if (m_sessionPool && m_client && m_client->isLoggedIn()
+                    && !m_accountSwitching
+                    && m_client->currentUserId() == open.userId
+                    && m_settings->activeAccountUserId() == open.userId
+                    && m_sessionPool->epochFor(open.userId) == open.epoch) {
+                    Q_EMIT errorReported(
+                        tr("That room could not be opened. It may no longer "
+                           "be available to that account."));
+                }
             });
         }
         m_parkedOpenTimer->start(m_parkedOpenTimeoutMs);
         noteLiveAccountsStep(QStringLiteral("open:parked"), accountUserId);
     }
     Q_EMIT notificationOpenRequested(QString(), QString(), QString());
-    QMetaObject::invokeMethod(this, [this, accountUserId] {
-        if (!m_sessionPool)
-            return;
-        switchToAccount(accountUserId);
-        if (!m_accountSwitching && m_liveSwitchTarget != accountUserId
-            && m_settings->activeAccountUserId() != accountUserId)
-            cancelParkedOpenFor(accountUserId);
-        else
-            tryFireParkedOpen();
+    QMetaObject::invokeMethod(this, [this, action] {
+        dispatchAccountAction(action);
     }, Qt::QueuedConnection);
     return true;
+}
+
+void AppController::dispatchAccountAction(const ParkedOpen &action)
+{
+    // A newer action replaced this one, or its account was cancelled/removed.
+    if (!m_sessionPool || action.request == 0
+        || action.request != m_accountActionRequest)
+        return;
+    if (!action.roomId.isEmpty()
+        && (!m_parkedOpen || m_parkedOpen->request != action.request))
+        return;
+    switchToAccount(action.userId);
+    if (m_accountSwitching || m_liveSwitchTarget == action.userId)
+        return;
+    if (!m_client->isLoggedIn()
+        || m_client->currentUserId() != action.userId
+        || m_settings->activeAccountUserId() != action.userId) {
+        cancelParkedOpenFor(action.userId);
+        return;
+    }
+    tryFireParkedOpen();
 }
 
 bool AppController::openUnifiedInboxEntry(const QString &accountUserId,
@@ -8798,6 +9091,12 @@ bool AppController::openUnifiedInboxEntry(const QString &accountUserId,
     if (accountUserId.isEmpty() || roomId.isEmpty()
         || accountUserId == m_settings->activeAccountUserId())
         return false;
+    if (m_liveRemovals.contains(accountUserId))
+        return false;
+    if (m_accountActivity) {
+        if (m_accountActivity->isRemoved(accountUserId))
+            return false;
+    }
     qCInfo(lcApp) << "unified inbox open for another account acct="
                   << matrix::app_data::safeUserSlug(accountUserId);
     const bool claimed =
@@ -8805,6 +9104,18 @@ bool AppController::openUnifiedInboxEntry(const QString &accountUserId,
     // No notification click follows this one for the claim to swallow.
     m_claimedOpen.reset();
     return claimed;
+}
+
+void AppController::setParkedOpenForTest(const QString &userId,
+                                         const QString &roomId,
+                                         const QString &eventId,
+                                         const QString &threadRootId,
+                                         quint64 epoch)
+{
+    const quint64 request = ++m_accountActionSerial;
+    m_accountActionRequest = request;
+    m_parkedOpen = ParkedOpen{ userId, roomId, eventId, threadRootId, epoch,
+                               request };
 }
 
 void AppController::tryFireParkedOpen()
@@ -8823,6 +9134,8 @@ void AppController::tryFireParkedOpen()
     }
     if (m_client->roomInfo(open.roomId).id.isEmpty())
         return;
+    if (m_accountActionRequest == open.request)
+        m_accountActionRequest = 0;
     m_parkedOpen.reset();
     if (m_parkedOpenTimer)
         m_parkedOpenTimer->stop();
@@ -8834,6 +9147,8 @@ void AppController::cancelParkedOpenFor(const QString &accountUserId)
 {
     if (!m_parkedOpen || m_parkedOpen->userId != accountUserId)
         return;
+    if (m_accountActionRequest == m_parkedOpen->request)
+        m_accountActionRequest = 0;
     m_parkedOpen.reset();
     if (m_parkedOpenTimer)
         m_parkedOpenTimer->stop();
@@ -8844,6 +9159,10 @@ void AppController::removeLiveBackgroundAccount(const QString &userId)
 {
     if (m_liveRemovals.contains(userId))
         return;
+    if (m_pendingMatrixLink
+        && (m_pendingMatrixLink->choosing
+            || m_pendingMatrixLink->userId == userId))
+        clearPendingMatrixLink();
     // As today's removal: a keyring that cannot answer would keep the
     // sign-in it holds after the record goes. Asked of the settings file
     // only; a live background account is never read from here.

@@ -194,8 +194,13 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   background account received that its notification rule would show
   (`NotificationManager::decide` without the notifications-on, synced and
   backlog gates), each row labelled with its account (`UnifiedInboxModel`,
-  fed by `BackgroundSessionHost::feedInbox`). In memory only, never
-  persisted; at most 100 rows. A row goes when it is redacted, when its room
+  fed by `BackgroundSessionHost::feedInbox`). "All accounts" means the other
+  accounts signed in and Running in the background right now: paused, stopped,
+  signed-out, waiting for sign-in, keyring-locked and not enabled to keep
+  running in Settings > Labs contribute no rows, and an account's rows go when
+  it leaves Running. The feed is bounded (100 rows), in memory and
+  notification-derived; it persists no message content and is not an archive
+  or an offline history of any account. A row goes when it is redacted, when its room
   stops being unread for that account, when a decrypted copy does not notify,
   and all of an account's rows go when it leaves Running (switched to,
   paused, stopped, removed, Labs off). Caught-up history (older than the
@@ -1300,6 +1305,28 @@ A user-created collection filter only narrows the shown references.
 
 These mechanisms cannot guarantee recovery of historical messages whose keys
 were never backed up or shared.
+
+**Recovery center.** Settings → Privacy & security shows one section built
+from the separate dimensions the crypto health and bootstrap models already
+observe: device verification, whether a key backup exists and whether this
+session can use it, upload progress, interrupted setup and credential
+availability. Each row keeps `unknown` and `checking` distinct from a definite
+"absent", and a verified session never implies that every older message is
+recoverable. Opening or refreshing the section performs observational checks
+only; every row action navigates to the existing verification, recovery-key,
+setup or progress control and never enables backup, rotates keys, resets
+identity or runs recovery. Recipient-side recovery reconciliation,
+encrypted-history migration and portable key backups remain parked.
+
+The readiness group inside that section reports only what this installation
+observes: session verification, backup existence and usability, local-key
+upload counts, a known other verified session and a recovery-key reminder, each
+with its observation time. Its `readinessResultType` is always
+`readinessObserved`; `savedKeyChecked` (not implemented) and
+`freshDeviceRestoreExercised` (the parked fresh-device harness) are separate
+result types, and no string or property may present readiness as a restore.
+The section explains the manual separate-device test and states that Lightning
+has not tested a restore.
 
 #### Room-key export (2026-10-13)
 

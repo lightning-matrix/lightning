@@ -81,6 +81,11 @@ public:
     }
     static constexpr int kMaxMotionSlots = 24;
     static constexpr int kMotionIntentReserve = 4;
+    // The admission ceilings ResourcePolicy's idle defaults must match.
+    static constexpr int maxConcurrent() { return kMaxConcurrent; }
+    static constexpr int maxHeavyConcurrent() { return kMaxHeavyConcurrent; }
+    // Interactive work may use one slot beyond the ceiling while chrome holds it.
+    void setAdmissionLimits(int max, int heavy, bool prefetchAllowed);
     // fetchMxcThumbnail(mxc, 0, kMotionProbeHeight) asks Rust for the original
     // under the motion-probe size class (rust/src/rooms.rs mxc_fetch_cap).
     static constexpr int kMotionProbeHeight = 1;
@@ -225,6 +230,7 @@ private:
         QUrl saveDestination;
         bool saveUniquify = false;
         bool starRequest = false;
+        bool speculative = false;
         int timeoutClass = 0;
         int priority = 2;
         qint64 enqueuedAtMs = 0;
@@ -247,6 +253,9 @@ private:
     void dispatch(const Pending &request);
     quint64 dispatchLinkMedia(Pending &request);
     void pump();
+    bool canDispatch(const Pending &request) const;
+    static bool isInteractiveRequest(const Pending &request);
+    int interactiveInflightCount() const;
     bool alreadyPending(const QString &cacheKey) const;
     void promoteQueuedRequest(const QString &cacheKey, int priority,
                               int timeoutClass);
@@ -283,6 +292,8 @@ private:
     VideoPosterExtractor *ensurePosterExtractor();
     void startPosterExtraction(const QString &mediaKey,
                                const QString &filePath);
+    void prefetchPlayable(const QString &mediaKey, double sizeBytes,
+                          double capBytes, bool speculative);
     void warmMultimediaBackend();
     void onPosterReady(const QString &mediaKey, const QByteArray &jpeg);
 
@@ -437,8 +448,12 @@ private:
     qint64 m_playablePendingBudget = kPlayablePendingBudget;
     qint64 m_statPlayableWritesRefused = 0;
     qint64 m_starvationMs = 15 * 1000;
+    int m_maxConcurrent = kMaxConcurrent;
+    int m_maxHeavyConcurrent = kMaxHeavyConcurrent;
+    bool m_prefetchAllowed = true;
     static constexpr int kMaxConcurrent = 8;
     static constexpr int kMaxHeavyConcurrent = 6;
+    static constexpr int kInteractiveReserve = 1;
     static constexpr int kMaxFailureMarks = 512;
     static constexpr int kMaxParked = 512;
     static constexpr int kAvatarCanonicalEdge = 224;

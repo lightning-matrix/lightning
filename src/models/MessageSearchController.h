@@ -194,6 +194,7 @@ public:
     Q_INVOKABLE void refreshIndexAllStatus();
     void resumeIndexAllIfPending();
     void setIndexAllHold(unsigned reason, bool held);
+    void setIndexAllHolds(unsigned bits);
     unsigned indexAllHold() const { return m_indexAllHold; }
     /// Arm the one-time offer: only after a sign-in the user just made here
     /// (never a restored session), only when this account has never answered
@@ -252,6 +253,10 @@ private:
     QString effectiveSource() const;
     void setState(const QString &state);
     void invalidatePending();
+    void onRedacted(const QString &eventId);
+    void rememberRedacted(const QString &eventId);
+    void forgetRedacted();
+    bool isRedactedRow(const QVariantMap &row) const;
     void requestPage(bool append);
     bool matchesFilters(const QVariantMap &row, bool local) const;
     void rebuildFilterSets();
@@ -330,5 +335,8 @@ private:
     /// Once per sign-in lifecycle: set when the background pass was asked
     /// for, or when this lifecycle must not ask (the index was cleared).
     bool m_backgroundIndexSpent = false;
+    QSet<QString> m_redactedIds;
+    QList<QString> m_redactedOrder;
     static constexpr int kLocalPage = 50;
+    static constexpr int kMaxRedactedIds = 2048;
 };

@@ -18,6 +18,8 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     readonly property bool connected: app.connectionStatus === qsTr("Connected")
+    // Only the chooser host the current layout shows answers the link prompt.
+    property bool chooserHostActive: true
 
     readonly property int rowH: AppTheme.scaled(44)
     readonly property int maxVisibleRows: 6
@@ -98,7 +100,20 @@ Popup {
         cardList.forceLayout()
         cardList.positionViewAtBeginning()
     }
-    onClosed: root.syncRowIds(true)
+    onClosed: {
+        root.syncRowIds(true)
+        if (app.matrixLinkAccountChoicePending
+                && typeof app.cancelMatrixLinkChoice === "function")
+            app.cancelMatrixLinkChoice()
+    }
+    Connections {
+        target: app
+        ignoreUnknownSignals: true
+        function onMatrixLinkAccountChoiceRequested(link, accountUserIds) {
+            if (root.chooserHostActive)
+                root.open()
+        }
+    }
     Connections {
         target: app
         // The signal only exists in builds that carry Labs.
@@ -301,6 +316,16 @@ Popup {
             MenuSectionLabel { text: qsTr("Accounts") }
         }
 
+        Label {
+            objectName: "accountLinkChoiceHint"
+            visible: app.matrixLinkAccountChoicePending
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("Choose an account to open this link.")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textMeta
+        }
+
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.stormBorder }
 
         ListView {
@@ -371,6 +396,12 @@ Popup {
                     cardList.positionViewAtIndex(card.index, ListView.Contain)
 
                 onActivated: {
+                    if (app.matrixLinkAccountChoicePending
+                            && typeof app.chooseMatrixLinkAccount === "function") {
+                        if (app.chooseMatrixLinkAccount(card.modelData))
+                            root.close()
+                        return
+                    }
                     if (card.modelData
                             === (app.accounts ? app.accounts.activeUserId : ""))
                         return

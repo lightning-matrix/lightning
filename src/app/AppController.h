@@ -34,6 +34,7 @@
 #include "crypto/CryptoBootstrapModel.h"
 #include "crypto/CryptoHealthModel.h"
 #include "crypto/CryptoManager.h"
+#include "crypto/RecoveryCenterModel.h"
 #include "crypto/QrImageProvider.h"
 #include "app/AboutController.h"
 #include "app/PolicyListController.h"
@@ -140,6 +141,7 @@
 
 namespace lightning {
 class MouseNavigationFilter;
+class ResourcePolicy;
 }
 
 class MatrixClient;
@@ -307,6 +309,8 @@ class AppController : public QObject
                NOTIFY liveAccountsActiveChanged)
     Q_PROPERTY(UnifiedInboxModel* unifiedInbox READ unifiedInbox
                NOTIFY liveAccountsActiveChanged)
+    Q_PROPERTY(bool matrixLinkAccountChoicePending READ matrixLinkAccountChoicePending
+               NOTIFY matrixLinkAccountChoiceChanged)
     Q_PROPERTY(AccountListModel* accountList READ accountList
                NOTIFY liveAccountsActiveChanged)
     Q_PROPERTY(int liveAccountCount READ liveAccountCount
@@ -343,6 +347,7 @@ class AppController : public QObject
     Q_PROPERTY(ModerationQueueController* moderationQueue READ moderationQueue CONSTANT)
     Q_PROPERTY(AboutController* about READ about CONSTANT)
     Q_PROPERTY(CryptoHealthModel* cryptoHealth READ cryptoHealth CONSTANT)
+    Q_PROPERTY(RecoveryCenterModel* recoveryCenter READ recoveryCenter CONSTANT)
     Q_PROPERTY(QObject* backup READ backup CONSTANT)
     Q_PROPERTY(QObject* accountPrefs READ accountPrefs CONSTANT)
     Q_PROPERTY(QObject* scheduledSends READ scheduledSends CONSTANT)
@@ -603,6 +608,7 @@ public:
     ModerationQueueController *moderationQueue() const { return m_moderationQueue.get(); }
     AboutController *about() const { return m_about.get(); }
     CryptoHealthModel *cryptoHealth() const { return m_cryptoHealth.get(); }
+    RecoveryCenterModel *recoveryCenter() const { return m_recoveryCenter.get(); }
     QObject *backup() const;
     QObject *accountPrefs() const;
     QObject *scheduledSends() const;
@@ -673,6 +679,9 @@ public:
     { m_liveAccountsQuitBudgetMs = ms; }
     void setParkedOpenTimeoutMsForTest(int ms) { m_parkedOpenTimeoutMs = ms; }
     bool hasParkedOpenForTest() const { return m_parkedOpen.has_value(); }
+    void setParkedOpenForTest(const QString &userId, const QString &roomId,
+                              const QString &eventId,
+                              const QString &threadRootId, quint64 epoch);
     PinnedMessagesController *pinned() const { return m_pinned.get(); }
     SavedMessagesController *savedMessages() const { return m_savedMessages.get(); }
     RemindersController *reminders() const { return m_reminders.get(); }
@@ -773,15 +782,19 @@ public Q_SLOTS:
     bool showMain();
     void showSettings();
     void openRoom(const QString &roomId);
-    void openMatrixLink(const QString &link) { Q_EMIT matrixLinkRequested(link); }
+    void openMatrixLink(const QString &link);
     // From argv or a second launch: held until a signed-in MainScreen takes it.
     void queueExternalMatrixLink(const QString &link)
     {
         m_externalMatrixLink = link;
         Q_EMIT externalMatrixLinkQueued();
     }
-    QString takeExternalMatrixLink() { return std::exchange(m_externalMatrixLink, {}); }
+    QString takeExternalMatrixLink();
     QString userIdFromMatrixLink(const QString &link) const;
+    bool matrixLinkAccountChoicePending() const
+    { return m_pendingMatrixLink.has_value() && m_pendingMatrixLink->choosing; }
+    Q_INVOKABLE bool chooseMatrixLinkAccount(const QString &accountUserId);
+    Q_INVOKABLE void cancelMatrixLinkChoice();
 
     void openSpaceHome(const QString &spaceId);
     Q_INVOKABLE void openLobby();
@@ -1038,6 +1051,11 @@ Q_SIGNALS:
     void noticeReported(const QString &message);
     void callStartRefused(const QString &message);
     void matrixLinkRequested(const QString &link);
+    // No account information in the URI and more than one eligible account:
+    // the existing account switcher must choose one before anything resolves.
+    void matrixLinkAccountChoiceRequested(const QString &link,
+                                          const QStringList &accountUserIds);
+    void matrixLinkAccountChoiceChanged();
     void externalMatrixLinkQueued();
     /// Row, in the room list's own model, of the room openAdjacentRoom() opened.
     void roomCycled(int row);
@@ -1157,6 +1175,13 @@ private:
     bool claimCrossAccountOpen(const QString &accountUserId,
                                const QString &roomId, const QString &eventId,
                                const QString &threadRootId);
+    void routeMatrixLink(const QString &link, bool external);
+    void dispatchMatrixLink();
+    void clearPendingMatrixLink();
+    void armMatrixLinkNavigation(const QString &accountUserId);
+    QStringList matrixLinkAccounts() const;
+    struct ParkedOpen;
+    void dispatchAccountAction(const ParkedOpen &action);
     void tryFireParkedOpen();
     void cancelParkedOpenFor(const QString &accountUserId);
     void removeLiveBackgroundAccount(const QString &userId);
@@ -1324,8 +1349,11 @@ private:
         QString eventId;
         QString threadRootId;
         quint64 epoch = 0;
+        quint64 request = 0;
     };
     std::optional<ParkedOpen> m_parkedOpen;
+    quint64 m_accountActionSerial = 0;
+    quint64 m_accountActionRequest = 0;
     std::unique_ptr<QTimer> m_parkedOpenTimer;
     int m_parkedOpenTimeoutMs = 30000;
     struct ClaimedOpen {
@@ -1334,6 +1362,19 @@ private:
         QString threadRootId;
     };
     std::optional<ClaimedOpen> m_claimedOpen;
+    struct PendingMatrixLink {
+        QString link;
+        QString userId;
+        QStringList candidates;
+        quint64 request = 0;
+        bool choosing = false;
+    };
+    std::optional<PendingMatrixLink> m_pendingMatrixLink;
+    quint64 m_matrixLinkSerial = 0;
+    quint64 m_matrixLinkSwitchAttempt = 0;
+    QString m_matrixLinkRoomAccount;
+    std::unique_ptr<QTimer> m_matrixLinkRoomTimer;
+    static constexpr int kMatrixLinkResolveBudgetMs = 30000;
     QSet<QString> m_liveRemovals;
     QStringList m_liveAccountsSteps;
     std::unique_ptr<MatrixClient> m_client;
@@ -1363,6 +1404,7 @@ private:
     std::unique_ptr<CryptoManager> m_crypto;
     std::unique_ptr<CryptoHealthModel> m_cryptoHealth;
     std::unique_ptr<class BackupController> m_backup;
+    std::unique_ptr<RecoveryCenterModel> m_recoveryCenter;
     std::unique_ptr<class AccountPrefsController> m_accountPrefs;
     std::unique_ptr<class ScheduledSendController> m_scheduledSends;
     std::unique_ptr<class ActivityModel> m_activity;
@@ -1379,6 +1421,7 @@ private:
     // Published by TimelinePane: state a timeline reset would destroy.
     bool m_idleTrimBlocked = false;
     bool m_timelineWindowActive = true;
+    std::unique_ptr<lightning::ResourcePolicy> m_resourcePolicy;
     void armIdleLiveTrim();
     void onIdleLiveTrimTimeout();
     std::unique_ptr<CryptoBootstrapModel> m_cryptoBootstrap;

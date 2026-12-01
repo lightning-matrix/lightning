@@ -104,7 +104,8 @@ private:
     void handleQueued(const QString &raw);
     void handleTimelineEvent(const QJsonObject &event, bool decrypted);
     void rememberForwardedUtd(const QString &eventId);
-    void feedInbox(const TimelineEvent &event, const NotificationManager::Context &context);
+    void feedInbox(const TimelineEvent &event, const NotificationManager::Context &context,
+                   bool isDecryption);
     NotificationManager::Context contextFor(const QString &roomId, const QJsonObject &bg,
                                             const TimelineEvent &event);
     int modeFor(const QString &roomId);

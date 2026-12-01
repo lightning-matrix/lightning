@@ -251,6 +251,16 @@ public:
         }
         Q_EMIT roomsChanged();
     }
+    void addRoomForTest(const QString &roomId,
+                        RoomInfo::Membership membership = RoomInfo::Joined)
+    {
+        RoomInfo room;
+        room.id = roomId;
+        room.name = roomId;
+        room.membership = membership;
+        m_rooms.append(room);
+        Q_EMIT roomsChanged();
+    }
     void setRoomAvatarForTest(const QString &roomId, const QString &mxc)
     {
         for (auto &r : m_rooms) {
@@ -595,11 +605,16 @@ public:
     quint64 pauseIndexAll() override;
     quint64 cancelIndexAll() override;
     quint64 requestIndexAllStatus() override;
-    void setIndexAllHold(unsigned bits) override { indexAllHold = bits; }
+    void setIndexAllHold(unsigned bits) override
+    {
+        indexAllHold = bits;
+        ++indexAllHoldCalls;
+    }
     QList<bool> indexAllStarts;
     int indexAllPauses = 0;
     int indexAllCancels = 0;
     unsigned indexAllHold = 0;
+    int indexAllHoldCalls = 0;
     /// A run the mock considers interrupted and resumable.
     bool mockIndexAllPending = false;
     static constexpr int kMockMinQueryChars = 3;
