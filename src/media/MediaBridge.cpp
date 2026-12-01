@@ -26,13 +26,24 @@
 #include <QMutexLocker>
 #include <QPointer>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QThreadPool>
 #include <QUuid>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstring>
 #include <utility>
+
+#if defined(Q_OS_UNIX)
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+#if defined(Q_OS_LINUX)
+#include <sys/syscall.h>
+#endif
+#elif defined(Q_OS_WIN)
+#include <windows.h>
+#endif
 
 Q_LOGGING_CATEGORY(lcMedia, "lightning.media")
 
@@ -1776,8 +1787,7 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
         ? m_failureClock.elapsed() - request.dispatchedAtMs : -1;
 
     if (request.saveRequest) {
-        writeSaveFile(request.saveDestination, bytes, request.mediaKey,
-                      request.saveUniquify);
+        writeSaveFile(request.saveDestination, bytes, request.mediaKey);
         return;
     }
     if (request.starRequest) {
@@ -2347,7 +2357,7 @@ QString MediaBridge::suggestedSaveName(const QString &rawName) const
 
 void MediaBridge::saveAs(const QString &mediaKey, const QUrl &destination)
 {
-    startSave(mediaKey, destination, false);
+    startSave(mediaKey, destination);
 }
 
 void MediaBridge::saveInto(const QString &mediaKey, const QString &folder,
@@ -2358,12 +2368,10 @@ void MediaBridge::saveInto(const QString &mediaKey, const QString &folder,
         return;
     }
     startSave(mediaKey,
-              QUrl::fromLocalFile(QDir(folder).filePath(sanitizedFileName(leaf))),
-              true);
+              QUrl::fromLocalFile(QDir(folder).filePath(sanitizedFileName(leaf))));
 }
 
-void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination,
-                            bool uniquify)
+void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination)
 {
     if (mediaKey.isEmpty() || !supported() || !destination.isLocalFile()) {
         Q_EMIT saveFinished(false, tr("No destination selected."), mediaKey);
@@ -2371,7 +2379,7 @@ void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination,
     }
     const QByteArray cached = cachedBytes(fullContentCacheKey(mediaKey));
     if (!cached.isEmpty()) {
-        writeSaveFile(destination, cached, mediaKey, uniquify);
+        writeSaveFile(destination, cached, mediaKey);
         return;
     }
     Pending request;
@@ -2381,7 +2389,6 @@ void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination,
     request.kind = 0;
     request.saveRequest = true;
     request.saveDestination = destination;
-    request.saveUniquify = uniquify;
     request.timeoutClass = 2;
     request.priority = 0;
     m_activeSaves.append({mediaKey,
@@ -2540,65 +2547,155 @@ struct SaveWriteResult
     QString path;
 };
 
-SaveWriteResult writeSaveFileBlocking(const QString &folder, const QString &leaf,
-                                      const QByteArray &bytes, bool uniquify,
-                                      const std::atomic<bool> &cancelled)
+enum class SavePublish { Done, NameTaken, Unsupported, Failed };
+
+SavePublish publishSaveByRename(const QString &tempPath, const QString &target)
 {
-    stalltrace::noteGuiWork("media-save", bytes.size());
+#if defined(Q_OS_WIN)
+    if (::MoveFileW(reinterpret_cast<LPCWSTR>(tempPath.utf16()),
+                    reinterpret_cast<LPCWSTR>(target.utf16())))
+        return SavePublish::Done;
+    const DWORD error = ::GetLastError();
+    if (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS)
+        return SavePublish::NameTaken;
+    return SavePublish::Failed;
+#elif defined(Q_OS_LINUX) && defined(SYS_renameat2)
+    const QByteArray from = QFile::encodeName(tempPath);
+    const QByteArray to = QFile::encodeName(target);
+#ifdef RENAME_NOREPLACE
+    constexpr unsigned noReplace = RENAME_NOREPLACE;
+#else
+    constexpr unsigned noReplace = 1u;
+#endif
+    if (::syscall(SYS_renameat2, AT_FDCWD, from.constData(), AT_FDCWD,
+                  to.constData(), noReplace)
+        == 0)
+        return SavePublish::Done;
+    if (errno == EEXIST)
+        return SavePublish::NameTaken;
+    if (errno == EINVAL || errno == ENOSYS || errno == ENOTSUP
+        || errno == EOPNOTSUPP)
+        return SavePublish::Unsupported;
+    return SavePublish::Failed;
+#elif defined(Q_OS_DARWIN) && defined(RENAME_EXCL)
+    if (::renameatx_np(AT_FDCWD, QFile::encodeName(tempPath).constData(),
+                       AT_FDCWD, QFile::encodeName(target).constData(),
+                       RENAME_EXCL)
+        == 0)
+        return SavePublish::Done;
+    if (errno == EEXIST)
+        return SavePublish::NameTaken;
+    return SavePublish::Unsupported;
+#else
+    return SavePublish::Unsupported;
+#endif
+}
+
+SavePublish publishSaveNoReplace(const QString &tempPath, const QString &target,
+                                 bool forceRename, bool unavailable)
+{
+    if (unavailable)
+        return SavePublish::Unsupported;
+    if (forceRename)
+        return publishSaveByRename(tempPath, target);
+#if defined(Q_OS_WIN)
+    return publishSaveByRename(tempPath, target);
+#else
+    // A hard link is an atomic create-if-absent; there is no copy fallback,
+    // which could publish through a symlink or leave a partial destination.
+    if (::link(QFile::encodeName(tempPath).constData(),
+               QFile::encodeName(target).constData()) == 0)
+        return SavePublish::Done;
+    if (errno == EEXIST)
+        return SavePublish::NameTaken;
+    if (errno == EPERM || errno == EOPNOTSUPP)
+        return publishSaveByRename(tempPath, target);
+    return SavePublish::Failed;
+#endif
+}
+
+SaveWriteResult writeSaveFileNoReplace(const QDir &parent, const QString &leaf,
+                                       const QByteArray &bytes,
+                                       const std::function<void()> &publishHook,
+                                       bool forceRename, bool unavailable,
+                                       const std::atomic<bool> &cancelled)
+{
     const auto result = [](Outcome outcome, const QString &path = {}) {
         return SaveWriteResult{outcome, path};
     };
-    // An empty canonical path would make QDir the working directory.
-    const QString parentPath = QFileInfo(folder).canonicalFilePath();
-    if (parentPath.isEmpty() || !QFileInfo(parentPath).isDir())
-        return result(Outcome::FolderUnavailable);
-    const QDir parent(parentPath);
-    if (uniquify) {
-        for (int n = 0; n < 1000; ++n) {
-            const QString candidate =
-                parent.filePath(savenaming::numberedName(leaf, n));
-            QFile file(candidate);
-            if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-                if (QFileInfo::exists(candidate))
-                    continue;
-                return result(Outcome::NotWritable);
-            }
-            if (file.write(bytes) != bytes.size() || !file.flush()) {
-                file.close();
-                file.remove();
-                return result(Outcome::WriteFailed);
-            }
-            file.close();
-            if (cancelled.load()) {
-                file.remove();
-                return result(Outcome::Cancelled);
-            }
+    if (cancelled.load())
+        return result(Outcome::Cancelled);
+    // Independent of the leaf: a valid long UTF-8 name would otherwise make
+    // the staging name exceed NAME_MAX while the destination itself fits.
+    const QString tempPath = parent.filePath(
+        QStringLiteral(".lightning-save-%1.part")
+            .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+    QFile temp(tempPath);
+    if (!temp.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+        return result(Outcome::NotWritable);
+    if (!temp.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
+        temp.close();
+        QFile::remove(tempPath);
+        return result(Outcome::NotWritable);
+    }
+    if (temp.write(bytes) != bytes.size() || !temp.flush()) {
+        temp.close();
+        QFile::remove(tempPath);
+        return result(Outcome::WriteFailed);
+    }
+    temp.close();
+    if (cancelled.load()) {
+        QFile::remove(tempPath);
+        return result(Outcome::Cancelled);
+    }
+    if (publishHook)
+        publishHook();
+    for (int n = 0; n < 1000; ++n) {
+        const QString candidate =
+            parent.filePath(savenaming::numberedName(leaf, n));
+        if (QFileInfo::exists(candidate))
+            continue;
+        if (cancelled.load()) {
+            QFile::remove(tempPath);
+            return result(Outcome::Cancelled);
+        }
+        const SavePublish published =
+            publishSaveNoReplace(tempPath, candidate, forceRename, unavailable);
+        if (published == SavePublish::Done) {
+            QFile::remove(tempPath);
             savenaming::markAsDownloaded(candidate);
             return result(Outcome::Saved, QFileInfo(candidate).absoluteFilePath());
         }
+        if (published == SavePublish::NameTaken)
+            continue;
+        QFile::remove(tempPath);
         return result(Outcome::NotWritable);
     }
-    const QString target = parent.filePath(leaf);
-    QSaveFile file(target);
-    file.setDirectWriteFallback(true);
-    if (!file.open(QIODevice::WriteOnly))
-        return result(Outcome::NotWritable);
-    if (file.write(bytes) != bytes.size())
-        return result(Outcome::WriteFailed);
-    if (cancelled.load()) {
-        file.cancelWriting();
-        return result(Outcome::Cancelled);
-    }
-    if (!file.commit())
-        return result(Outcome::WriteFailed);
-    savenaming::markAsDownloaded(target);
-    return result(Outcome::Saved, QFileInfo(target).absoluteFilePath());
+    QFile::remove(tempPath);
+    return result(Outcome::NotWritable);
+}
+
+SaveWriteResult writeSaveFileBlocking(const QString &folder, const QString &leaf,
+                                      const QByteArray &bytes,
+                                      const std::function<void()> &publishHook,
+                                      bool forceRename, bool unavailable,
+                                      const std::atomic<bool> &cancelled)
+{
+    stalltrace::noteGuiWork("media-save", bytes.size());
+    // An empty canonical path would make QDir the working directory.
+    const QString parentPath = QFileInfo(folder).canonicalFilePath();
+    if (parentPath.isEmpty() || !QFileInfo(parentPath).isDir())
+        return SaveWriteResult{Outcome::FolderUnavailable, {}};
+    // Publication never replaces: a target that exists at this point, even the
+    // one the user approved, may have been swapped, so it gets a sibling.
+    return writeSaveFileNoReplace(QDir(parentPath), leaf, bytes, publishHook,
+                                  forceRename, unavailable, cancelled);
 }
 
 }
 
 void MediaBridge::writeSaveFile(const QUrl &destination, const QByteArray &bytes,
-                                const QString &mediaKey, bool uniquify)
+                                const QString &mediaKey)
 {
     const QFileInfo chosen(destination.toLocalFile());
     const QString folder = chosen.absolutePath();
@@ -2615,12 +2712,15 @@ void MediaBridge::writeSaveFile(const QUrl &destination, const QByteArray &bytes
     m_saveWrites.insert(serial, {mediaKey, cancelled});
     QPointer<MediaBridge> self(this);
     QThreadPool::globalInstance()->start(
-        [self, folder, leaf, bytes, uniquify, cancelled, serial,
-         hook = m_saveWriteHook] {
+        [self, folder, leaf, bytes, cancelled, serial,
+         hook = m_saveWriteHook, publishHook = m_savePublishHook,
+         forceRename = m_saveForceRenamePublish,
+         unavailable = m_savePublishUnavailable] {
             if (hook)
                 hook();
             const SaveWriteResult result = writeSaveFileBlocking(
-                folder, leaf, bytes, uniquify, *cancelled);
+                folder, leaf, bytes, publishHook, forceRename, unavailable,
+                *cancelled);
             if (!self)
                 return;
             QMetaObject::invokeMethod(
