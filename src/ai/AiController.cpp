@@ -1431,18 +1431,26 @@ void AiController::onJobFinished(const JobResult &result)
         return;
     it->progress = 1;
     const auto capability = capabilityFromId(it->capability);
+    JobResult published = result;
     if (result.error != ErrorCode::None
         || (capability && !validateSource(result.source, *capability))) {
         it->state = QStringLiteral("failed");
         it->error = result.error != ErrorCode::None
             ? result.error : ErrorCode::SourceChanged;
+        published.error = it->error;
+        published.text.clear();
+        published.segments.clear();
+        published.language.clear();
+        published.extra = QJsonObject{};
     } else {
         it->state = QStringLiteral("done");
         it->error = ErrorCode::None;
         m_results.put(result);
     }
     bump();
-    Q_EMIT jobResult(result);
+    if (!attemptCurrent(job.key, job.attempt, job.generation))
+        return;
+    Q_EMIT jobResult(published);
     Q_EMIT resultReady(result.jobId);
 }
 

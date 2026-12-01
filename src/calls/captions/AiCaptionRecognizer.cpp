@@ -71,7 +71,24 @@ void AiCaptionRecognizer::feed(const CaptionPcmChunk &chunk)
 {
     if (!m_active || chunk.id != m_stream || chunk.pcm16.isEmpty())
         return;
-    m_segmenter.push(chunk.pcm16);
+    constexpr qsizetype frameBytes = 320 * 2;
+    for (qsizetype offset = 0; offset < chunk.pcm16.size()
+         && m_active && chunk.id == m_stream; offset += frameBytes) {
+        const QByteArray frame = chunk.pcm16.mid(offset, frameBytes);
+        if (bufferedBytesForTest() + frame.size() > kMaxBufferedBytes) {
+            m_hasWaiting = false;
+            m_waiting = Utterance{};
+            if (bufferedBytesForTest() + frame.size() > kMaxBufferedBytes) {
+                m_segmenter.reset();
+                m_segmenterOffsetMs = m_samplesFed * 1000 / 16000;
+            }
+            setLagging(true);
+        }
+        if (!m_active || chunk.id != m_stream)
+            return;
+        m_samplesFed += frame.size() / 2;
+        m_segmenter.push(frame);
+    }
 }
 
 void AiCaptionRecognizer::stop()
@@ -84,6 +101,8 @@ void AiCaptionRecognizer::stop()
     m_hasWaiting = false;
     m_waiting = Utterance{};
     m_segmenter.reset();
+    m_samplesFed = 0;
+    m_segmenterOffsetMs = 0;
     m_lagging = false;
     m_onTimeStreak = 0;
     m_restarts = 0;
@@ -99,8 +118,10 @@ void AiCaptionRecognizer::onUtterance(const QByteArray &pcm)
     Utterance utterance;
     utterance.pcm = pcm;
     utterance.sequence = ++m_nextSequence;
-    utterance.startMs = m_segmenter.lastUtteranceStartMsForTest();
-    utterance.endMs = m_segmenter.lastUtteranceEndMsForTest();
+    utterance.startMs = m_segmenterOffsetMs
+        + m_segmenter.lastUtteranceStartMsForTest();
+    utterance.endMs = m_segmenterOffsetMs
+        + m_segmenter.lastUtteranceEndMsForTest();
 
     if (!m_hasInFlight) {
         submit(utterance);
