@@ -137,6 +137,12 @@ public:
     // Starts an explicit verification of another account. The user must have
     // accepted the DM/invite disclosure first; op_id correlates the answer.
     void startUserVerification(const QString &userId, quint64 opId);
+    quint64 verificationSessionGeneration() const
+    {
+        return m_lifecycle.acceptsActive(m_handleGeneration)
+            ? m_handleGeneration : 0;
+    }
+    quint64 verificationLifecycle() const { return m_rustLifecycle; }
 
     void requestMissingSecrets();
 
@@ -877,7 +883,8 @@ Q_SIGNALS:
                                         const QString &targetUserId);
     void verificationUserRequestStartFailed(const QString &targetUserId,
                                             quint64 opId,
-                                            const QString &category);
+                                            const QString &category,
+                                            quint64 lifecycle);
 
     // Sanitized E2EE health snapshot (booleans, enum names, public device id
     // only). Any "Verified" label derives from deviceCrossSigned, not generic
@@ -1113,6 +1120,7 @@ private:
     friend class NotificationProducerTest;
     friend class RoomListDrainTest;
     friend class VerificationFlowTest;
+    std::function<QString(const QString &)> m_cancelVerificationForTest;
 
     void finishSignOut(const QString &serverResult, const QString &serverMessage);
     bool clearPersistedAccount(const matrix::app_data::AccountIdentity &identity,
