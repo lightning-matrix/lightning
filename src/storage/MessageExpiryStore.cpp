@@ -383,7 +383,7 @@ ScheduleBatchOutcome MessageExpiryStore::scheduleBatch(
             ++outcome.invalid;
             continue;
         }
-        const auto clashes = [&job](const ExpiryJob &existing) {
+        const auto clashes = [&job, &reclaimed](const ExpiryJob &existing) {
             return !reclaimed(existing.state)
                 && (existing.jobId == job.jobId
                     || (existing.roomId == job.roomId
