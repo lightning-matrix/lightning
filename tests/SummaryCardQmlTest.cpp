@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QGuiApplication>
+#include <QMetaType>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -707,37 +708,139 @@ private Q_SLOTS:
         QTRY_VERIFY(!loader->property("active").toBool());
     }
 
+    void noComposerOrSendEffect_data()
+    {
+        QTest::addColumn<QString>("action");
+        QTest::newRow("citation") << QStringLiteral("summaryCitation_1_1");
+        QTest::newRow("thread-citation") << QStringLiteral("threadCitation");
+        QTest::newRow("invalid-citation") << QStringLiteral("invalidCitation");
+        QTest::newRow("copy") << QStringLiteral("summaryCopyButton");
+        QTest::newRow("regenerate") << QStringLiteral("summaryRegenerateButton");
+        QTest::newRow("change-model") << QStringLiteral("summaryChangeModelButton");
+        QTest::newRow("cancel") << QStringLiteral("summaryCancelButton");
+        QTest::newRow("dismiss") << QStringLiteral("summaryDismissButton");
+        QTest::newRow("escape") << QStringLiteral("escape");
+    }
+
     void noComposerOrSendEffect()
     {
+        QFETCH(QString, action);
         login();
         m_fake.install(summaries());
         const QString room = roomIdAt(0);
         QVERIFY(!room.isEmpty());
         openRoom(room, roomEvents());
-        summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
-                                                QStringLiteral("$s2"),
-                                                QStringLiteral("$s3") });
-        deliverResult(QStringLiteral("- First [m1]\n- Second [m2][m3]\n"));
+        auto *client = mock();
+        QVERIFY(client);
+        auto *composer = m_controller->composer();
+        QVERIFY(client->metaObject()->indexOfProperty("roomTextSends") >= 0);
+        const QVariant roomSendsBefore = client->property("roomTextSends");
+        QVERIFY(roomSendsBefore.isValid());
+        QCOMPARE(roomSendsBefore.metaType().id(), int(QMetaType::Int));
+        const int threadSendsBefore = client->threadTextSendsForTest();
+        const auto eventsBefore = client->timeline(room).size();
+        const QString probe = QStringLiteral("Synthetic room send");
+        composer->setText(probe);
+        QVERIFY(composer->canSend());
+        composer->send();
+        const QVariant roomSends = client->property("roomTextSends");
+        QVERIFY(roomSends.isValid());
+        QCOMPARE(roomSends, QVariant(roomSendsBefore.toInt() + 1));
+        QCOMPARE(client->threadTextSendsForTest(), threadSendsBefore);
+        QCOMPARE(client->timeline(room).size(), eventsBefore + 1);
+        QCOMPARE(client->timeline(room).last().body, probe);
+        QVERIFY(client->timeline(room).last().threadRootId.isEmpty());
+        QTRY_COMPARE(client->timeline(room).last().status, TimelineEvent::Sent);
+
+        const bool threadCitation = action == QStringLiteral("threadCitation");
+        auto *thread = m_controller->thread();
+        const QString rootId = QStringLiteral("$s1");
+        if (threadCitation) {
+            thread->openThread(room, rootId);
+            QTRY_COMPARE(thread->state(), ThreadController::Ready);
+            QTRY_VERIFY(thread->model()->rowForStableId(QStringLiteral("$s2")) >= 0);
+            thread->setText(QStringLiteral("thread draft stays here"));
+        }
+        const QString threadDraft = thread->text();
+        const QString draft = QStringLiteral("draft stays here");
+        composer->setText(draft);
+        QSignalSpy textChanges(composer, &MessageComposer::textChanged);
+        QSignalSpy threadTextChanges(thread, &ThreadController::textChanged);
+        QVERIFY(textChanges.isValid());
+        QVERIFY(threadTextChanges.isValid());
+        if (threadCitation)
+            summaries()->summarizeThread(room, rootId);
+        else
+            summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
+                                                    QStringLiteral("$s2"),
+                                                    QStringLiteral("$s3") });
+        QTRY_COMPARE(summaries()->state(), QStringLiteral("running"));
+        if (threadCitation) {
+            QCOMPARE(m_fake.requests.size(), 1);
+            QCOMPARE(m_fake.requests.last().source.eventIds,
+                     (QStringList{ rootId, QStringLiteral("$s2") }));
+            deliverResult(QStringLiteral("- Reply [m2]\n"));
+        } else if (action != QStringLiteral("summaryCancelButton")) {
+            deliverResult(QStringLiteral("- First [m1]\n- Second [m2][m3]\n"));
+        }
         QVERIFY(loadComponent("SummaryCard", 600, 700));
+        if (threadCitation)
+            QVERIFY(m_root->setProperty("viewThreadRootId", rootId));
 
-        m_controller->composer()->setText(QStringLiteral("draft stays here"));
-        QQuickItem *chip =
-            itemByName(m_root, QStringLiteral("summaryCitation_0_0"));
-        QVERIFY(chip);
-        QVERIFY(QMetaObject::invokeMethod(chip, "clicked"));
-        QQuickItem *copy =
-            itemByName(m_root, QStringLiteral("summaryCopyButton"));
-        QVERIFY(copy);
-        QVERIFY(QMetaObject::invokeMethod(copy, "clicked"));
-        QQuickItem *regenerate =
-            itemByName(m_root, QStringLiteral("summaryRegenerateButton"));
-        QVERIFY(regenerate);
-        QVERIFY(QMetaObject::invokeMethod(regenerate, "clicked"));
+        if (action == QStringLiteral("invalidCitation")) {
+            Q_EMIT client->eventRedacted(room, QStringLiteral("$s3"));
+            QTRY_COMPARE(summaries()->state(), QStringLiteral("invalidated"));
+            QVERIFY(QMetaObject::invokeMethod(m_root, "activateCitation",
+                Q_ARG(QVariant, QVariant(1)), Q_ARG(QVariant, QVariant(1))));
+            QQuickItem *missing =
+                itemByName(m_root, QStringLiteral("summaryCitationMissing"));
+            QVERIFY(missing);
+            QTRY_VERIFY(missing->isVisible());
+            QVERIFY(m_controller->pagination()->highlightedEventId().isEmpty());
+        } else if (action == QStringLiteral("escape")) {
+            m_root->forceActiveFocus();
+            QTest::keyClick(m_window.get(), Qt::Key_Escape);
+            QTRY_COMPARE(summaries()->state(), QStringLiteral("idle"));
+        } else {
+            QQuickItem *button = itemByName(m_root, threadCitation
+                ? QStringLiteral("summaryCitation_0_0") : action);
+            QVERIFY(button);
+            QTRY_VERIFY(button->isVisible() && button->isEnabled());
+            if (action == QStringLiteral("summaryCopyButton"))
+                QGuiApplication::clipboard()->clear();
+            QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+            if (threadCitation) {
+                QTRY_COMPARE(thread->navigationHighlightEventId(),
+                             QStringLiteral("$s2"));
+                QVERIFY(m_controller->pagination()->highlightedEventId().isEmpty());
+            } else if (action == QStringLiteral("summaryCitation_1_1")) {
+                QTRY_COMPARE(m_controller->pagination()->highlightedEventId(),
+                             QStringLiteral("$s3"));
+            } else if (action == QStringLiteral("summaryCopyButton")) {
+                QTRY_VERIFY(QGuiApplication::clipboard()->text().contains(
+                    QStringLiteral("Experimental summary")));
+            } else if (action == QStringLiteral("summaryRegenerateButton")) {
+                QTRY_COMPARE(m_fake.submits, 2);
+                QTRY_COMPARE(summaries()->state(), QStringLiteral("running"));
+            } else if (action == QStringLiteral("summaryChangeModelButton")) {
+                QCOMPARE(m_fake.settingsOpened, 1);
+            } else if (action == QStringLiteral("summaryCancelButton")) {
+                QTRY_COMPARE(m_fake.cancels, (QList<quint64>{ m_fake.lastJob() }));
+                QTRY_COMPARE(summaries()->state(), QStringLiteral("idle"));
+            } else if (action == QStringLiteral("summaryDismissButton")) {
+                QTRY_COMPARE(summaries()->state(), QStringLiteral("idle"));
+            }
+        }
 
-        QCOMPARE(m_controller->composer()->text(),
-                 QStringLiteral("draft stays here"));
-        QCOMPARE(mock()->property("roomTextSends").toInt(), 0);
-        QCOMPARE(mock()->threadTextSendsForTest(), 0);
+        QCoreApplication::processEvents();
+        QCOMPARE(composer->text(), draft);
+        QCOMPARE(textChanges.size(), 0);
+        QCOMPARE(thread->text(), threadDraft);
+        QCOMPARE(threadTextChanges.size(), 0);
+        QVERIFY(client->property("roomTextSends").isValid());
+        QCOMPARE(client->property("roomTextSends"), roomSends);
+        QCOMPARE(client->threadTextSendsForTest(), threadSendsBefore);
+        QCOMPARE(client->timeline(room).size(), eventsBefore + 1);
     }
 
     void narrowWidthKeepsButtonsInside()
