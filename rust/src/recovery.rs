@@ -1,9 +1,10 @@
 
 use std::fs;
+use std::future::Future;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use matrix_sdk::encryption::recovery::RecoveryError;
 use matrix_sdk::encryption::secret_storage::{ImportError, SecretStorageError};
@@ -95,6 +96,33 @@ fn classify_sdk_error(err: &matrix_sdk::Error) -> &'static str {
     }
 }
 
+/// Category for the start-failure event after a refused claim. `None` keeps
+/// the operation silent because the lifecycle that started it is gone.
+pub(crate) fn recover_claim_failure_category(
+    error: &ClaimError,
+    lifecycle_current: bool,
+) -> Option<&'static str> {
+    if !lifecycle_current {
+        return None;
+    }
+    match error {
+        ClaimError::Stale => None,
+        ClaimError::Busy | ClaimError::Io(_) => Some("local_storage_unavailable"),
+    }
+}
+
+/// Recover errors raised while parsing the key or reading secret storage,
+/// before any secret is imported. Every other category may follow an import.
+pub(crate) fn recover_failed_before_import(category: &str) -> bool {
+    matches!(
+        category,
+        "recovery_key_wrong"
+            | "recovery_key_malformed"
+            | "no_secret_storage"
+            | "secret_storage_unsupported"
+    )
+}
+
 /// What a `recover()` that returned Ok actually restored. `Ok(())` alone
 /// also covers a recovery that restored no message keys, which was reported
 /// as "Recovery complete" (§6: never report a success that did nothing).
@@ -126,6 +154,9 @@ const MAX_MARKER_BYTES: u64 = 16 * 1024;
 static SETUP_IN_FLIGHT: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
     std::sync::Mutex::new(std::collections::BTreeSet::new());
 
+/// Serialises the check and the file replacement of every marker mutation.
+static MARKER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 static NEXT_ATTEMPT: AtomicU64 = AtomicU64::new(1);
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(1);
 
@@ -140,6 +171,7 @@ fn marker_path(store: &Path) -> Option<PathBuf> {
 pub(crate) enum SetupAction {
     Enable,
     ResetKey,
+    Recover,
     Unknown,
 }
 
@@ -355,6 +387,16 @@ fn sync_parent(path: &Path) {
     let _ = path;
 }
 
+#[derive(Debug)]
+pub(crate) enum ClaimError {
+    /// The lifecycle retired while the preflight was running; stay silent.
+    Stale,
+    /// Another attempt owns the marker or is already in flight; the lifecycle
+    /// is still current, so the caller must settle the visible operation.
+    Busy,
+    Io(io::Error),
+}
+
 pub(crate) struct SetupMarker {
     store: PathBuf,
     record: SetupRecord,
@@ -368,8 +410,41 @@ impl SetupMarker {
         action: SetupAction,
         pre: RecoveryFacts,
     ) -> io::Result<Self> {
+        let expected = read_marker(store);
+        Self::begin_claimed(store, action, pre, &expected, || true).map_err(|err| match err {
+            ClaimError::Io(err) => err,
+            ClaimError::Stale => io::Error::new(io::ErrorKind::Other, "marker changed"),
+            ClaimError::Busy => io::Error::new(io::ErrorKind::Other, "marker busy"),
+        })
+    }
+
+    /// Claim the marker only while `still_current` is true and the marker is
+    /// still the snapshot taken before the preflight. The lifecycle check and
+    /// the write share the marker lock, so a retired lifecycle or a newer
+    /// attempt cannot lose its marker to this prepare.
+    pub(crate) fn begin_claimed(
+        store: &Path,
+        action: SetupAction,
+        pre: RecoveryFacts,
+        expected: &MarkerState,
+        still_current: impl FnOnce() -> bool,
+    ) -> Result<Self, ClaimError> {
         let path = marker_path(store)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no account store"))?;
+            .ok_or_else(|| ClaimError::Io(io::Error::new(
+                io::ErrorKind::NotFound, "no account store",
+            )))?;
+        let _guard = MARKER_LOCK.lock().map_err(|_| {
+            ClaimError::Io(io::Error::new(
+                io::ErrorKind::Other,
+                "marker lock poisoned",
+            ))
+        })?;
+        if !still_current() {
+            return Err(ClaimError::Stale);
+        }
+        if setup_in_flight(store) || read_marker(store) != *expected {
+            return Err(ClaimError::Busy);
+        }
         let record = SetupRecord {
             v: MARKER_VERSION,
             action,
@@ -379,7 +454,7 @@ impl SetupMarker {
             post_key_id: None,
             started_ms: now_ms(),
         };
-        write_record(&path, &record)?;
+        write_record(&path, &record).map_err(ClaimError::Io)?;
         if let Ok(mut running) = SETUP_IN_FLIGHT.lock() {
             running.insert(store.to_path_buf());
         }
@@ -452,6 +527,18 @@ impl SetupMarker {
     fn advance(&mut self, phase: SetupPhase, post_key_id: Option<SsssKeyId>) -> io::Result<()> {
         let path = marker_path(&self.store)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no account store"))?;
+        let _guard = MARKER_LOCK.lock().map_err(|_| {
+            io::Error::new(io::ErrorKind::Other, "marker lock poisoned")
+        })?;
+        match read_marker(&self.store) {
+            MarkerState::Recorded(current) if current.attempt == self.record.attempt => {}
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::Other,
+                    "a newer attempt owns the marker",
+                ))
+            }
+        }
         let mut next = self.record.clone();
         next.phase = phase;
         if post_key_id.is_some() {
@@ -463,6 +550,9 @@ impl SetupMarker {
     }
 
     pub(crate) fn finish(self) {
+        let Ok(_guard) = MARKER_LOCK.lock() else {
+            return;
+        };
         if let MarkerState::Recorded(current) = read_marker(&self.store) {
             if current.attempt == self.record.attempt {
                 if let Some(path) = marker_path(&self.store) {
@@ -513,9 +603,13 @@ pub(crate) fn interrupted_setup_to_report(store: &Path, bridge: u64, lifecycle: 
     if !path.exists() {
         return false;
     }
+    // A completed setup is not an interrupted attempt; an interrupted restore
+    // still needs its own reconciliation notice.
     if matches!(
         read_marker(store),
-        MarkerState::Recorded(record) if record.phase == SetupPhase::ResultKnown
+        MarkerState::Recorded(record)
+            if record.phase == SetupPhase::ResultKnown
+                && record.action != SetupAction::Recover
     ) {
         return false;
     }
@@ -565,6 +659,419 @@ pub(crate) fn acknowledge_reconciled_attempt(store: &Path, attempt: u64) -> bool
     }
     true
 }
+
+/// The account lifecycle and marker attempt a fact snapshot belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FactsIdentity {
+    pub(crate) lifecycle: u64,
+    pub(crate) attempt: u64,
+}
+
+pub(crate) const FRESH_FACTS_DEADLINE: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FactsFailure {
+    Timeout,
+    /// A read failed; the missing fact stays unknown and is never `false`.
+    Read,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FreshFacts {
+    pub(crate) identity: FactsIdentity,
+    pub(crate) facts: RecoveryFacts,
+    pub(crate) failure: Option<FactsFailure>,
+}
+
+impl FreshFacts {
+    pub(crate) fn complete(&self) -> bool {
+        self.failure.is_none() && self.facts.facts_known
+    }
+}
+
+/// The read-only SDK calls reconciliation may make. A failed read is `Err`,
+/// never a fabricated `false`.
+pub(crate) trait RecoveryFactsSource {
+    fn backup_exists_on_server(&self) -> impl Future<Output = Result<bool, ()>> + Send;
+    fn backup_enabled_here(&self) -> impl Future<Output = bool> + Send;
+    fn own_cross_signed(&self) -> impl Future<Output = Result<bool, ()>> + Send;
+    fn ssss_key_id(&self) -> impl Future<Output = Result<Option<SsssKeyId>, ()>> + Send;
+}
+
+impl RecoveryFactsSource for matrix_sdk::Client {
+    fn backup_exists_on_server(&self) -> impl Future<Output = Result<bool, ()>> + Send {
+        async move {
+            self.encryption()
+                .backups()
+                .fetch_exists_on_server()
+                .await
+                .map_err(|_| ())
+        }
+    }
+
+    fn backup_enabled_here(&self) -> impl Future<Output = bool> + Send {
+        async move { self.encryption().backups().are_enabled().await }
+    }
+
+    fn own_cross_signed(&self) -> impl Future<Output = Result<bool, ()>> + Send {
+        async move {
+            self.encryption()
+                .get_own_device()
+                .await
+                .map_err(|_| ())?
+                .map(|device| device.is_cross_signed_by_owner())
+                .ok_or(())
+        }
+    }
+
+    fn ssss_key_id(&self) -> impl Future<Output = Result<Option<SsssKeyId>, ()>> + Send {
+        async move {
+            let raw = self
+                .encryption()
+                .secret_storage()
+                .fetch_default_key_id()
+                .await
+                .map_err(|_| ())?;
+            match raw {
+                None => Ok(None),
+                Some(raw) => {
+                    let content = raw.deserialize().map_err(|_| ())?;
+                    SsssKeyId::public(content.key_id.as_str()).map(Some).ok_or(())
+                }
+            }
+        }
+    }
+}
+
+/// Read the fresh facts under the caller's deadline. Only queries: no recovery
+/// mutation is started or repaired here.
+pub(crate) async fn collect_fresh_facts<S>(
+    source: &S,
+    identity: FactsIdentity,
+    deadline: Duration,
+) -> FreshFacts
+where
+    S: RecoveryFactsSource + Sync,
+{
+    collect_fresh_facts_until(source, identity, tokio::time::sleep(deadline)).await
+}
+
+async fn collect_fresh_facts_until<S, T>(
+    source: &S,
+    identity: FactsIdentity,
+    deadline: T,
+) -> FreshFacts
+where
+    S: RecoveryFactsSource + Sync,
+    T: Future<Output = ()>,
+{
+    tokio::select! {
+        facts = read_fresh_facts(source, identity) => facts,
+        _ = deadline => FreshFacts {
+            identity,
+            facts: RecoveryFacts::unknown(),
+            failure: Some(FactsFailure::Timeout),
+        },
+    }
+}
+
+async fn read_fresh_facts<S>(source: &S, identity: FactsIdentity) -> FreshFacts
+where
+    S: RecoveryFactsSource + Sync,
+{
+    let (backup_exists, backup_enabled_here, own_cross_signed, ssss_key_id) = tokio::join!(
+        source.backup_exists_on_server(),
+        source.backup_enabled_here(),
+        source.own_cross_signed(),
+        source.ssss_key_id(),
+    );
+    let mut failure = None;
+    let backup_exists = match backup_exists {
+        Ok(exists) => Some(exists),
+        Err(()) => {
+            failure = Some(FactsFailure::Read);
+            None
+        }
+    };
+    let own_cross_signed = match own_cross_signed {
+        Ok(cross_signed) => Some(cross_signed),
+        Err(()) => {
+            failure = Some(FactsFailure::Read);
+            None
+        }
+    };
+    let ssss_key_id = match ssss_key_id {
+        Ok(key_id) => key_id,
+        Err(()) => {
+            failure = Some(FactsFailure::Read);
+            None
+        }
+    };
+    FreshFacts {
+        identity,
+        facts: RecoveryFacts::new(
+            ssss_key_id,
+            backup_exists,
+            Some(backup_enabled_here),
+            own_cross_signed,
+        ),
+        failure,
+    }
+}
+
+pub(crate) fn marker_attempt(marker: &MarkerState) -> u64 {
+    match marker {
+        MarkerState::Recorded(record) => record.attempt,
+        MarkerState::Absent | MarkerState::Unknown => 0,
+    }
+}
+
+pub(crate) fn marker_action(marker: &MarkerState) -> Option<SetupAction> {
+    match marker {
+        MarkerState::Recorded(record) => Some(record.action),
+        MarkerState::Absent | MarkerState::Unknown => None,
+    }
+}
+
+pub(crate) fn setup_in_flight(store: &Path) -> bool {
+    SETUP_IN_FLIGHT
+        .lock()
+        .map(|running| running.contains(store))
+        .unwrap_or(true)
+}
+
+/// Snapshot identity for a fact read that the caller will reconcile later.
+pub(crate) fn marker_identity(store: &Path, lifecycle: u64) -> FactsIdentity {
+    FactsIdentity { lifecycle, attempt: marker_attempt(&read_marker(store)) }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RecoveryReconciliation {
+    Unknown,
+    NoChange,
+    ReconcileRequired,
+    KeyNotAcknowledged,
+    Reconciled,
+    RecoveryPartlyApplied,
+}
+
+impl RecoveryReconciliation {
+    /// Only proven never-started work or a confirmed postcondition may clear
+    /// the durable attempt marker.
+    pub(crate) fn clears_marker(self) -> bool {
+        matches!(self, Self::NoChange | Self::Reconciled)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ReconcileInputs<'a> {
+    pub(crate) marker: &'a MarkerState,
+    pub(crate) fresh: &'a FreshFacts,
+    pub(crate) acknowledged: Option<&'a SsssKeyId>,
+    pub(crate) current: FactsIdentity,
+    pub(crate) operation_in_flight: bool,
+}
+
+fn facts_healthy(facts: &RecoveryFacts) -> bool {
+    facts.backup_exists == Some(true)
+        && facts.backup_enabled_here == Some(true)
+        && facts.own_cross_signed == Some(true)
+}
+
+fn key_acknowledged(
+    acknowledged: Option<&SsssKeyId>,
+    current: Option<&SsssKeyId>,
+) -> bool {
+    matches!(
+        (acknowledged, current),
+        (Some(acknowledged), Some(current)) if acknowledged == current
+    )
+}
+
+fn key_mismatch(acknowledged: Option<&SsssKeyId>, current: Option<&SsssKeyId>) -> bool {
+    match (acknowledged, current) {
+        (Some(acknowledged), Some(current)) => acknowledged != current,
+        (Some(_), None) | (None, Some(_)) => true,
+        (None, None) => false,
+    }
+}
+
+pub(crate) fn reconcile(input: ReconcileInputs<'_>) -> RecoveryReconciliation {
+    use RecoveryReconciliation::*;
+
+    if input.fresh.identity != input.current
+        || input.operation_in_flight
+        || !input.fresh.complete()
+    {
+        return Unknown;
+    }
+    let facts = &input.fresh.facts;
+    let current_key = facts.ssss_key_id.as_ref();
+    let acknowledged = key_acknowledged(input.acknowledged, current_key);
+    let healthy = facts_healthy(facts);
+
+    let record = match input.marker {
+        MarkerState::Unknown => return Unknown,
+        MarkerState::Absent => {
+            return if key_mismatch(input.acknowledged, current_key) {
+                KeyNotAcknowledged
+            } else if healthy && acknowledged {
+                Reconciled
+            } else {
+                ReconcileRequired
+            };
+        }
+        MarkerState::Recorded(record) => record,
+    };
+
+    if record.phase == SetupPhase::Prepared {
+        return NoChange;
+    }
+    if key_mismatch(input.acknowledged, current_key) {
+        return KeyNotAcknowledged;
+    }
+    if record.action == SetupAction::Recover {
+        return if healthy && acknowledged {
+            Reconciled
+        } else {
+            RecoveryPartlyApplied
+        };
+    }
+    if record.phase == SetupPhase::ResultKnown && healthy && acknowledged {
+        return Reconciled;
+    }
+    if record.phase == SetupPhase::MutationStarted
+        && record.pre.ssss_key_id.as_ref() == current_key
+        && record.pre.backup_exists == facts.backup_exists
+        && record.pre.backup_enabled_here == facts.backup_enabled_here
+        && record.pre.own_cross_signed == facts.own_cross_signed
+    {
+        // Matching public IDs after a mutation started cannot prove the server
+        // was untouched: a partial import or rotation may have completed.
+        return ReconcileRequired;
+    }
+    if record.phase == SetupPhase::ResultKnown && !healthy {
+        return RecoveryPartlyApplied;
+    }
+    ReconcileRequired
+}
+
+/// Reconcile a snapshot without changing the marker. The attempt is read again
+/// so a newer attempt (or a removed one) makes the snapshot stale.
+pub(crate) fn reconcile_stored(
+    store: &Path,
+    fresh: &FreshFacts,
+    acknowledged: Option<&SsssKeyId>,
+    lifecycle: u64,
+) -> RecoveryReconciliation {
+    let marker = read_marker(store);
+    let current = FactsIdentity {
+        lifecycle,
+        attempt: marker_attempt(&marker),
+    };
+    reconcile(ReconcileInputs {
+        marker: &marker,
+        fresh,
+        acknowledged,
+        current,
+        operation_in_flight: setup_in_flight(store),
+    })
+}
+
+/// The restart verdict for an interrupted restore. The key the user entered is
+/// not a saved-key acknowledgement, so only the observed postcondition decides.
+pub(crate) fn recover_reconciliation(
+    marker: &MarkerState,
+    fresh: &FreshFacts,
+    current: FactsIdentity,
+    operation_in_flight: bool,
+) -> RecoveryReconciliation {
+    use RecoveryReconciliation::*;
+    if fresh.identity != current || operation_in_flight || !fresh.complete() {
+        return Unknown;
+    }
+    let record = match marker {
+        MarkerState::Unknown => return Unknown,
+        MarkerState::Absent => return NoChange,
+        MarkerState::Recorded(record) if record.action == SetupAction::Recover => record,
+        MarkerState::Recorded(_) => return NoChange,
+    };
+    if record.phase == SetupPhase::Prepared {
+        return NoChange;
+    }
+    if facts_healthy(&fresh.facts) {
+        Reconciled
+    } else {
+        RecoveryPartlyApplied
+    }
+}
+
+pub(crate) fn reconcile_recover_stored(
+    store: &Path,
+    fresh: &FreshFacts,
+    lifecycle: u64,
+) -> RecoveryReconciliation {
+    let marker = read_marker(store);
+    let current = FactsIdentity { lifecycle, attempt: marker_attempt(&marker) };
+    recover_reconciliation(&marker, fresh, current, setup_in_flight(store))
+}
+
+/// Machine token for the restart notice. `state` is one allow-listed verdict
+/// name and the three flags are public booleans only (`?` = unread).
+pub(crate) fn recovery_notice_state(
+    state: RecoveryReconciliation,
+    facts: &RecoveryFacts,
+) -> String {
+    let verdict = match state {
+        RecoveryReconciliation::Unknown => "unknown",
+        RecoveryReconciliation::NoChange => "no_change",
+        RecoveryReconciliation::ReconcileRequired => "needs_retry",
+        RecoveryReconciliation::KeyNotAcknowledged => "key_not_acknowledged",
+        RecoveryReconciliation::Reconciled => "reconciled",
+        RecoveryReconciliation::RecoveryPartlyApplied => "partly_applied",
+    };
+    let flag = |value: Option<bool>| match value {
+        Some(true) => '1',
+        Some(false) => '0',
+        None => '?',
+    };
+    format!(
+        "recovery_reconcile:{verdict}:{}:{}:{}",
+        flag(facts.own_cross_signed),
+        flag(facts.backup_enabled_here),
+        flag(facts.backup_exists)
+    )
+}
+
+/// Remove the attempt marker only for a verdict that proves this attempt has
+/// nothing left to reconcile, and only while it is still the same attempt.
+pub(crate) fn settle_marker(
+    store: &Path,
+    attempt: u64,
+    state: RecoveryReconciliation,
+) -> bool {
+    if !state.clears_marker() {
+        return false;
+    }
+    let Ok(_guard) = MARKER_LOCK.lock() else {
+        return false;
+    };
+    match read_marker(store) {
+        MarkerState::Recorded(record) if record.attempt == attempt => {}
+        _ => return false,
+    }
+    let Some(path) = marker_path(store) else {
+        return false;
+    };
+    if fs::remove_file(&path).is_err() {
+        return false;
+    }
+    if let Ok(mut reported) = SETUP_REPORTED.lock() {
+        reported.remove(store);
+    }
+    true
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -1031,6 +1538,803 @@ mod tests {
             ]
         );
         drop(marker);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    fn key_id(value: &str) -> SsssKeyId {
+        SsssKeyId::public(value).expect("public key id")
+    }
+
+    fn facts(
+        ssss_key_id: Option<&str>,
+        backup_exists: bool,
+        backup_enabled_here: bool,
+        own_cross_signed: bool,
+    ) -> RecoveryFacts {
+        RecoveryFacts::new(
+            ssss_key_id.map(key_id),
+            Some(backup_exists),
+            Some(backup_enabled_here),
+            Some(own_cross_signed),
+        )
+    }
+
+    fn snapshot(identity: FactsIdentity, facts: RecoveryFacts) -> FreshFacts {
+        FreshFacts { identity, facts, failure: None }
+    }
+
+    fn setup_record(
+        action: SetupAction,
+        phase: SetupPhase,
+        pre: RecoveryFacts,
+        post_key_id: Option<&str>,
+    ) -> SetupRecord {
+        SetupRecord {
+            v: MARKER_VERSION,
+            action,
+            phase,
+            attempt: 7,
+            pre,
+            post_key_id: post_key_id.map(key_id),
+            started_ms: 0,
+        }
+    }
+
+    fn verdict(
+        marker: &MarkerState,
+        fresh: &FreshFacts,
+        acknowledged: Option<&SsssKeyId>,
+        current: FactsIdentity,
+        operation_in_flight: bool,
+    ) -> RecoveryReconciliation {
+        reconcile(ReconcileInputs {
+            marker,
+            fresh,
+            acknowledged,
+            current,
+            operation_in_flight,
+        })
+    }
+
+    struct MockSource {
+        backup_exists: Result<bool, ()>,
+        backup_enabled: bool,
+        cross_signed: Result<bool, ()>,
+        key_id: Result<Option<&'static str>, ()>,
+    }
+
+    impl RecoveryFactsSource for MockSource {
+        fn backup_exists_on_server(
+            &self,
+        ) -> impl std::future::Future<Output = Result<bool, ()>> + Send {
+            let value = self.backup_exists;
+            async move { value }
+        }
+
+        fn backup_enabled_here(&self) -> impl std::future::Future<Output = bool> + Send {
+            let value = self.backup_enabled;
+            async move { value }
+        }
+
+        fn own_cross_signed(
+            &self,
+        ) -> impl std::future::Future<Output = Result<bool, ()>> + Send {
+            let value = self.cross_signed;
+            async move { value }
+        }
+
+        fn ssss_key_id(
+            &self,
+        ) -> impl std::future::Future<Output = Result<Option<SsssKeyId>, ()>> + Send {
+            let value = self.key_id.map(|id| id.map(key_id));
+            async move { value }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_fact_read_that_misses_the_deadline_is_unknown_and_keeps_the_marker() {
+        struct Hanging;
+        impl RecoveryFactsSource for Hanging {
+            fn backup_exists_on_server(
+                &self,
+            ) -> impl std::future::Future<Output = Result<bool, ()>> + Send {
+                async { std::future::pending::<Result<bool, ()>>().await }
+            }
+
+            fn backup_enabled_here(&self) -> impl std::future::Future<Output = bool> + Send {
+                async { std::future::pending::<bool>().await }
+            }
+
+            fn own_cross_signed(
+                &self,
+            ) -> impl std::future::Future<Output = Result<bool, ()>> + Send {
+                async { std::future::pending::<Result<bool, ()>>().await }
+            }
+
+            fn ssss_key_id(
+                &self,
+            ) -> impl std::future::Future<Output = Result<Option<SsssKeyId>, ()>> + Send {
+                async { std::future::pending::<Result<Option<SsssKeyId>, ()>>().await }
+            }
+        }
+
+        let identity = FactsIdentity { lifecycle: 4, attempt: 7 };
+        let found =
+            collect_fresh_facts_until(&Hanging, identity, std::future::ready(())).await;
+        assert_eq!(found.failure, Some(FactsFailure::Timeout));
+        assert_eq!(found.facts, RecoveryFacts::unknown());
+        assert!(!found.complete());
+
+        let marker = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::Prepared,
+            RecoveryFacts::unknown(),
+            None,
+        ));
+        let state = verdict(&marker, &found, None, identity, false);
+        assert_eq!(state, RecoveryReconciliation::Unknown);
+        assert!(!state.clears_marker());
+    }
+
+    #[tokio::test]
+    async fn a_failed_read_is_not_a_false_fact() {
+        let identity = FactsIdentity { lifecycle: 4, attempt: 7 };
+        let source = MockSource {
+            backup_exists: Err(()),
+            backup_enabled: true,
+            cross_signed: Ok(true),
+            key_id: Ok(Some("key-a")),
+        };
+        let found =
+            collect_fresh_facts(&source, identity, Duration::from_secs(10)).await;
+        assert_eq!(found.failure, Some(FactsFailure::Read));
+        assert_eq!(
+            found.facts.backup_exists, None,
+            "a failed read must not become false"
+        );
+        assert!(!found.complete());
+
+        let marker = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::Prepared,
+            RecoveryFacts::unknown(),
+            None,
+        ));
+        assert_eq!(
+            verdict(&marker, &found, None, identity, false),
+            RecoveryReconciliation::Unknown
+        );
+    }
+
+    #[test]
+    fn a_missing_key_and_an_unread_key_are_different_facts() {
+        let identity = FactsIdentity { lifecycle: 4, attempt: 7 };
+        let missing_key = snapshot(identity, facts(None, true, true, true));
+        assert!(missing_key.complete());
+
+        let prepared = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::Prepared,
+            RecoveryFacts::unknown(),
+            None,
+        ));
+        assert_eq!(
+            verdict(&prepared, &missing_key, None, identity, false),
+            RecoveryReconciliation::NoChange
+        );
+
+        let unread = FreshFacts {
+            identity,
+            facts: facts(Some("key-a"), true, true, true),
+            failure: Some(FactsFailure::Read),
+        };
+        assert!(!unread.complete());
+        assert_eq!(
+            verdict(&prepared, &unread, None, identity, false),
+            RecoveryReconciliation::Unknown
+        );
+    }
+
+    #[test]
+    fn the_reconciliation_state_table_covers_each_evidence_row() {
+        use RecoveryReconciliation::*;
+        let identity = FactsIdentity { lifecycle: 4, attempt: 7 };
+        let healthy = facts(Some("key-a"), true, true, true);
+        let good = snapshot(identity, healthy.clone());
+        let ack = key_id("key-a");
+
+        assert_eq!(
+            verdict(&MarkerState::Unknown, &good, Some(&ack), identity, false),
+            Unknown,
+            "a corrupt marker stays unknown"
+        );
+
+        let prepared = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::Prepared,
+            RecoveryFacts::unknown(),
+            None,
+        ));
+        let failed = FreshFacts {
+            identity,
+            facts: RecoveryFacts::unknown(),
+            failure: Some(FactsFailure::Read),
+        };
+        assert_eq!(
+            verdict(&prepared, &failed, Some(&ack), identity, false),
+            Unknown,
+            "a failed fact fetch stays unknown"
+        );
+        assert_eq!(
+            verdict(
+                &prepared,
+                &good,
+                Some(&ack),
+                FactsIdentity { lifecycle: 4, attempt: 8 },
+                false,
+            ),
+            Unknown,
+            "a conflicting attempt stays unknown"
+        );
+        assert_eq!(
+            verdict(
+                &prepared,
+                &good,
+                Some(&ack),
+                FactsIdentity { lifecycle: 5, attempt: 7 },
+                false,
+            ),
+            Unknown,
+            "a stale account lifecycle stays unknown"
+        );
+
+        assert_eq!(
+            verdict(&prepared, &good, None, identity, false),
+            NoChange,
+            "prepared proves the mutation never started"
+        );
+
+        let started = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::MutationStarted,
+            healthy.clone(),
+            None,
+        ));
+        assert_eq!(
+            verdict(&started, &good, Some(&ack), identity, false),
+            ReconcileRequired,
+            "equal IDs after mutation_started are not proof of no change"
+        );
+
+        let rotated = snapshot(identity, facts(Some("key-b"), true, true, true));
+        assert_eq!(
+            verdict(&started, &rotated, Some(&ack), identity, false),
+            KeyNotAcknowledged,
+            "a new current key must stay unacknowledged"
+        );
+
+        let done = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::ResultKnown,
+            healthy.clone(),
+            Some("key-a"),
+        ));
+        assert_eq!(
+            verdict(&done, &good, Some(&ack), identity, false),
+            Reconciled,
+            "known postcondition, healthy facts, matching acknowledgement"
+        );
+        assert_eq!(
+            verdict(&done, &good, None, identity, false),
+            KeyNotAcknowledged,
+            "a successful setup alone does not prove the user saved the key"
+        );
+
+        let partial_mint = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::ResultKnown,
+            healthy.clone(),
+            Some("key-a"),
+        ));
+        let not_backed_up = snapshot(identity, facts(Some("key-a"), true, false, true));
+        assert_eq!(
+            verdict(&partial_mint, &not_backed_up, Some(&ack), identity, false),
+            RecoveryPartlyApplied,
+            "a mint without a usable backup is not green health"
+        );
+
+        let restore = MarkerState::Recorded(setup_record(
+            SetupAction::Recover,
+            SetupPhase::MutationStarted,
+            RecoveryFacts::unknown(),
+            None,
+        ));
+        let partly = snapshot(identity, facts(Some("key-a"), false, true, true));
+        assert_eq!(
+            verdict(&restore, &partly, Some(&ack), identity, false),
+            RecoveryPartlyApplied,
+            "an interrupted restore reports what actually applied"
+        );
+    }
+
+    #[test]
+    fn matching_ids_after_a_started_mutation_are_not_no_change() {
+        let identity = FactsIdentity { lifecycle: 2, attempt: 9 };
+        let ack = key_id("key-a");
+        let before = facts(Some("key-a"), true, true, true);
+        let marker = MarkerState::Recorded(setup_record(
+            SetupAction::ResetKey,
+            SetupPhase::MutationStarted,
+            before.clone(),
+            None,
+        ));
+        let found = snapshot(identity, before);
+        let state = verdict(&marker, &found, Some(&ack), identity, false);
+        assert_ne!(state, RecoveryReconciliation::NoChange);
+        assert_ne!(state, RecoveryReconciliation::Reconciled);
+        assert_eq!(state, RecoveryReconciliation::ReconcileRequired);
+        assert!(!state.clears_marker());
+    }
+
+    #[test]
+    fn a_changed_key_identity_needs_acknowledgement_before_health_is_green() {
+        use RecoveryReconciliation::*;
+        let identity = FactsIdentity { lifecycle: 2, attempt: 9 };
+        let before = facts(Some("key-a"), true, true, true);
+        let after = snapshot(identity, facts(Some("key-b"), true, true, true));
+        let marker = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::MutationStarted,
+            before.clone(),
+            None,
+        ));
+
+        let old_ack = key_id("key-a");
+        let state = verdict(&marker, &after, Some(&old_ack), identity, false);
+        assert_eq!(state, KeyNotAcknowledged);
+        assert!(!state.clears_marker());
+        assert_eq!(
+            verdict(&marker, &after, None, identity, false),
+            KeyNotAcknowledged,
+            "an unacknowledged current key is the same notice"
+        );
+
+        let new_ack = key_id("key-b");
+        let done = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::ResultKnown,
+            before,
+            Some("key-b"),
+        ));
+        assert_eq!(
+            verdict(&done, &after, Some(&new_ack), identity, false),
+            Reconciled
+        );
+    }
+
+    #[test]
+    fn a_stale_account_result_never_reaches_green_health() {
+        let identity = FactsIdentity { lifecycle: 2, attempt: 9 };
+        let found = snapshot(identity, facts(Some("key-a"), true, true, true));
+        let ack = key_id("key-a");
+        let done = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::ResultKnown,
+            RecoveryFacts::unknown(),
+            Some("key-a"),
+        ));
+        assert_eq!(
+            verdict(
+                &done,
+                &found,
+                Some(&ack),
+                FactsIdentity { lifecycle: 3, attempt: 9 },
+                false,
+            ),
+            RecoveryReconciliation::Unknown
+        );
+        assert_eq!(
+            verdict(
+                &done,
+                &found,
+                Some(&ack),
+                FactsIdentity { lifecycle: 2, attempt: 10 },
+                false,
+            ),
+            RecoveryReconciliation::Unknown
+        );
+    }
+
+    #[test]
+    fn a_running_setup_is_never_reconciled() {
+        let identity = FactsIdentity { lifecycle: 2, attempt: 9 };
+        let found = snapshot(identity, facts(Some("key-a"), true, true, true));
+        let ack = key_id("key-a");
+        let done = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::ResultKnown,
+            RecoveryFacts::unknown(),
+            Some("key-a"),
+        ));
+        assert_eq!(
+            verdict(&done, &found, Some(&ack), identity, true),
+            RecoveryReconciliation::Unknown
+        );
+    }
+
+    #[test]
+    fn a_finished_marker_with_a_matching_acknowledgement_is_reconciled() {
+        use RecoveryReconciliation::*;
+        let identity = FactsIdentity { lifecycle: 2, attempt: 0 };
+        let found = snapshot(identity, facts(Some("key-a"), true, true, true));
+        let ack = key_id("key-a");
+        assert_eq!(verdict(&MarkerState::Absent, &found, Some(&ack), identity, false), Reconciled);
+        assert_eq!(
+            verdict(&MarkerState::Absent, &found, None, identity, false),
+            KeyNotAcknowledged
+        );
+    }
+
+    #[test]
+    fn only_no_change_or_reconciled_can_remove_the_marker() {
+        use RecoveryReconciliation::*;
+        for state in [Unknown, ReconcileRequired, KeyNotAcknowledged, RecoveryPartlyApplied] {
+            assert!(!state.clears_marker(), "{state:?}");
+        }
+        assert!(NoChange.clears_marker());
+        assert!(Reconciled.clears_marker());
+
+        let store = test_store("settle");
+        let marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        drop(marker);
+        for state in [Unknown, ReconcileRequired, KeyNotAcknowledged, RecoveryPartlyApplied] {
+            assert!(!settle_marker(&store, attempt, state), "{state:?} must keep the marker");
+            assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        }
+        assert!(
+            !settle_marker(&store, attempt + 1, NoChange),
+            "a newer attempt is not this one"
+        );
+        assert!(settle_marker(&store, attempt, NoChange));
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_stored_reconciliation_rejects_a_newer_attempt() {
+        let store = test_store("stored");
+        let marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        assert_eq!(marker_identity(&store, 6), FactsIdentity { lifecycle: 6, attempt });
+        drop(marker);
+
+        let found = snapshot(
+            marker_identity(&store, 6),
+            facts(Some("key-a"), true, true, true),
+        );
+        let ack = key_id("key-a");
+        assert_eq!(
+            reconcile_stored(&store, &found, Some(&ack), 6),
+            RecoveryReconciliation::NoChange
+        );
+
+        let newer =
+            SetupMarker::begin(&store, SetupAction::ResetKey, RecoveryFacts::unknown()).unwrap();
+        assert_ne!(newer.attempt(), attempt);
+        drop(newer);
+        assert_eq!(
+            reconcile_stored(&store, &found, Some(&ack), 6),
+            RecoveryReconciliation::Unknown,
+            "a snapshot from the older attempt is stale"
+        );
+        acknowledge_interrupted_setup(&store);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_setup_in_progress_is_never_reconciled() {
+        let store = test_store("in-flight");
+        let marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        assert!(setup_in_flight(&store));
+        let found = snapshot(
+            marker_identity(&store, 1),
+            facts(Some("key-a"), true, true, true),
+        );
+        let ack = key_id("key-a");
+        assert_eq!(
+            reconcile_stored(&store, &found, Some(&ack), 1),
+            RecoveryReconciliation::Unknown
+        );
+        drop(marker);
+        assert!(!setup_in_flight(&store));
+        acknowledge_interrupted_setup(&store);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    struct ControlledPreflight {
+        started: tokio::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+        release: std::sync::Arc<tokio::sync::Notify>,
+    }
+
+    impl RecoveryFactsSource for ControlledPreflight {
+        fn backup_exists_on_server(
+            &self,
+        ) -> impl std::future::Future<Output = Result<bool, ()>> + Send {
+            async move {
+                let sender = self.started.lock().await.take();
+                if let Some(sender) = sender {
+                    let _ = sender.send(());
+                }
+                self.release.notified().await;
+                Ok(true)
+            }
+        }
+
+        fn backup_enabled_here(&self) -> impl std::future::Future<Output = bool> + Send {
+            async { false }
+        }
+
+        fn own_cross_signed(
+            &self,
+        ) -> impl std::future::Future<Output = Result<bool, ()>> + Send {
+            async { Ok(false) }
+        }
+
+        fn ssss_key_id(
+            &self,
+        ) -> impl std::future::Future<Output = Result<Option<SsssKeyId>, ()>> + Send {
+            async { Ok(None) }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_retired_preflight_cannot_replace_the_current_marker() {
+        let store = test_store("recover-retired-preflight");
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let release = std::sync::Arc::new(tokio::sync::Notify::new());
+        let source = ControlledPreflight {
+            started: tokio::sync::Mutex::new(Some(started_tx)),
+            release: std::sync::Arc::clone(&release),
+        };
+        let expected = read_marker(&store);
+        let identity = FactsIdentity {
+            lifecycle: 6,
+            attempt: marker_attempt(&expected),
+        };
+        let mut facts = std::pin::pin!(collect_fresh_facts(
+            &source,
+            identity,
+            Duration::from_secs(10),
+        ));
+        tokio::select! {
+            _ = started_rx => {}
+            _ = &mut facts => panic!("the fact read finished before it was released"),
+        }
+
+        let current = SetupMarker::begin(
+            &store,
+            SetupAction::Recover,
+            RecoveryFacts::unknown(),
+        )
+        .unwrap();
+        let current_attempt = current.attempt();
+        let before = marker_bytes(&store);
+        let live = std::sync::atomic::AtomicBool::new(false);
+        release.notify_one();
+        let fresh = facts.await;
+        assert!(fresh.complete());
+
+        let claim = SetupMarker::begin_claimed(
+            &store,
+            SetupAction::Recover,
+            fresh.facts,
+            &expected,
+            || live.load(std::sync::atomic::Ordering::SeqCst),
+        );
+        assert!(
+            matches!(claim, Err(ClaimError::Stale)),
+            "a retired preflight must not claim the marker"
+        );
+        assert_eq!(
+            marker_bytes(&store),
+            before,
+            "the current attempt's marker must survive unchanged"
+        );
+        assert_eq!(marker_attempt(&read_marker(&store)), current_attempt);
+        assert_eq!(
+            phase_on_disk(&store),
+            Some(SetupPhase::Prepared),
+            "the stale preflight must not record a started mutation"
+        );
+        drop(current);
+        acknowledge_interrupted_setup(&store);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_busy_claim_reports_a_failure_and_leaves_the_newer_marker() {
+        let store = test_store("recover-busy");
+        let expected = MarkerState::Absent;
+        let current = SetupMarker::begin(
+            &store,
+            SetupAction::Recover,
+            RecoveryFacts::unknown(),
+        )
+        .unwrap();
+        let current_attempt = current.attempt();
+        let before = marker_bytes(&store);
+
+        let rewritten = SetupMarker::begin_claimed(
+            &store,
+            SetupAction::Recover,
+            RecoveryFacts::unknown(),
+            &expected,
+            || true,
+        );
+        assert!(
+            matches!(rewritten, Err(ClaimError::Busy)),
+            "a marker rewritten after the preflight snapshot is Busy, not Stale"
+        );
+
+        let expected_current = read_marker(&store);
+        let in_flight = SetupMarker::begin_claimed(
+            &store,
+            SetupAction::Recover,
+            RecoveryFacts::unknown(),
+            &expected_current,
+            || true,
+        );
+        assert!(
+            matches!(in_flight, Err(ClaimError::Busy)),
+            "a claim while another attempt is in flight is Busy"
+        );
+
+        assert_eq!(
+            recover_claim_failure_category(&ClaimError::Busy, true),
+            Some("local_storage_unavailable"),
+            "a live lifecycle must settle the visible Recovery key operation"
+        );
+        assert_eq!(
+            recover_claim_failure_category(&ClaimError::Busy, false),
+            None,
+            "a retired lifecycle stays silent"
+        );
+        assert_eq!(
+            recover_claim_failure_category(&ClaimError::Stale, true),
+            None
+        );
+        assert_eq!(marker_bytes(&store), before);
+        assert_eq!(marker_attempt(&read_marker(&store)), current_attempt);
+        assert_eq!(phase_on_disk(&store), Some(SetupPhase::Prepared));
+        drop(current);
+        acknowledge_interrupted_setup(&store);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_failure_before_import_does_not_keep_a_restore_marker() {
+        for category in [
+            "recovery_key_wrong",
+            "recovery_key_malformed",
+            "no_secret_storage",
+            "secret_storage_unsupported",
+        ] {
+            assert!(recover_failed_before_import(category), "{category}");
+        }
+        for category in [
+            "network",
+            "server_refused",
+            "secret_storage_mismatch",
+            "backup_key_unreadable",
+            "failed",
+        ] {
+            assert!(
+                !recover_failed_before_import(category),
+                "{category} may follow an import"
+            );
+        }
+
+        let store = test_store("recover-before-import");
+        let mut marker =
+            SetupMarker::begin(&store, SetupAction::Recover, RecoveryFacts::unknown()).unwrap();
+        marker.mutation_started().unwrap();
+        marker.finish();
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        let fresh = snapshot(
+            FactsIdentity { lifecycle: 6, attempt: 0 },
+            facts(None, false, false, false),
+        );
+        assert_eq!(
+            reconcile_recover_stored(&store, &fresh, 6),
+            RecoveryReconciliation::NoChange
+        );
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn an_import_then_backup_failure_keeps_the_actual_effects() {
+        let store = test_store("recover-import-then-backup-failure");
+        let mut marker = SetupMarker::begin(
+            &store,
+            SetupAction::Recover,
+            facts(Some("key-a"), true, false, false),
+        )
+        .unwrap();
+        let attempt = marker.attempt();
+        marker.mutation_started().unwrap();
+        marker.result_known(Some(key_id("key-a"))).unwrap();
+        drop(marker);
+
+        let imported_only = snapshot(
+            FactsIdentity { lifecycle: 6, attempt },
+            facts(Some("key-a"), true, false, true),
+        );
+        assert_eq!(
+            reconcile_recover_stored(&store, &imported_only, 6),
+            RecoveryReconciliation::RecoveryPartlyApplied,
+            "a verified session with no usable backup is a partial restore"
+        );
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        assert_eq!(
+            recovery_notice_state(
+                RecoveryReconciliation::RecoveryPartlyApplied,
+                &imported_only.facts
+            ),
+            "recovery_reconcile:partly_applied:1:0:1"
+        );
+
+        let healthy = snapshot(
+            FactsIdentity { lifecycle: 6, attempt },
+            facts(Some("key-a"), true, true, true),
+        );
+        assert_eq!(
+            recover_reconciliation(&read_marker(&store), &healthy,
+                FactsIdentity { lifecycle: 6, attempt }, false),
+            RecoveryReconciliation::Reconciled
+        );
+        assert!(settle_marker(
+            &store,
+            attempt,
+            RecoveryReconciliation::Reconciled
+        ));
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_stale_restore_result_does_not_touch_the_marker() {
+        let store = test_store("recover-stale");
+        let marker =
+            SetupMarker::begin(&store, SetupAction::Recover, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        drop(marker);
+        let current = snapshot(
+            FactsIdentity { lifecycle: 6, attempt },
+            facts(Some("key-a"), true, true, true),
+        );
+        assert_eq!(
+            reconcile_recover_stored(&store, &current, 7),
+            RecoveryReconciliation::Unknown,
+            "a result from another lifecycle cannot clear the marker"
+        );
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+
+        let older = snapshot(
+            FactsIdentity { lifecycle: 6, attempt: attempt.saturating_sub(1) },
+            facts(Some("key-a"), true, true, true),
+        );
+        assert_eq!(
+            reconcile_recover_stored(&store, &older, 6),
+            RecoveryReconciliation::Unknown,
+            "a result from another attempt cannot clear the marker"
+        );
+        assert!(!settle_marker(&store, attempt, RecoveryReconciliation::Unknown));
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        acknowledge_interrupted_setup(&store);
         let _ = std::fs::remove_dir_all(&store);
     }
 }

@@ -2858,12 +2858,15 @@ true, ringSeconds, acceptOffered,
     if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get())) {
         connect(rust, &RustSdkMatrixClient::keyBackupResult,
                 this, [this](const QString &state, const QString &message) {
+            if (applyRecoveryInterruptedState(state))
+                return;
             Q_EMIT recoveryStateChanged(state, message);
             if (state == QLatin1String("ok") && !m_currentRoomId.isEmpty())
                 retryDecryptionInCurrentRoom();
         });
         connect(rust, &MatrixClient::loginSucceeded,
                 this, [this, rust](const QString &) {
+            clearRecoveryInterruptedNotice();
             Q_EMIT rustDeviceIdChanged();
             rust->refreshOwnDeviceStatus();
             requestOwnDeviceKeyCheck();
@@ -2908,6 +2911,7 @@ true, ringSeconds, acceptOffered,
             m_cryptoHealth->setSyncing(state == MatrixClient::Syncing);
         });
         connect(rust, &MatrixClient::loggedOut, this, [this] {
+            clearRecoveryInterruptedNotice();
             m_cryptoHealth->resetForNewGeneration();
             m_cryptoBootstrap->reset();
             m_sessionDevices.clear();
@@ -4538,6 +4542,47 @@ QString AppController::rustDeviceIdRedacted() const
 #else
     return {};
 #endif
+}
+
+bool AppController::applyRecoveryInterruptedState(const QString &state)
+{
+    static const QString prefix = QStringLiteral("recovery_reconcile:");
+    if (!state.startsWith(prefix))
+        return false;
+    const QStringList parts = state.split(QLatin1Char(':'));
+    if (parts.size() != 5)
+        return true;
+    const QString verdict = parts.at(1);
+    static const QStringList known = {
+        QStringLiteral("unknown"),
+        QStringLiteral("no_change"),
+        QStringLiteral("needs_retry"),
+        QStringLiteral("key_not_acknowledged"),
+        QStringLiteral("reconciled"),
+        QStringLiteral("partly_applied"),
+    };
+    if (!known.contains(verdict))
+        return true;
+    const bool cleared = verdict == QLatin1String("reconciled")
+        || verdict == QLatin1String("no_change");
+    m_recoveryInterruptedState = cleared ? QString() : verdict;
+    m_recoveryInterruptedSessionVerified = parts.at(2) == QLatin1String("1");
+    m_recoveryInterruptedBackupUsable = parts.at(3) == QLatin1String("1");
+    Q_EMIT recoveryInterruptedChanged();
+    return true;
+}
+
+void AppController::clearRecoveryInterruptedNotice()
+{
+    const bool shown = !m_recoveryInterruptedState.isEmpty()
+        || m_recoveryInterruptedSessionVerified
+        || m_recoveryInterruptedBackupUsable;
+    if (!shown)
+        return;
+    m_recoveryInterruptedState.clear();
+    m_recoveryInterruptedSessionVerified = false;
+    m_recoveryInterruptedBackupUsable = false;
+    Q_EMIT recoveryInterruptedChanged();
 }
 
 void AppController::requestRecoverFromBackup(const QString &recoveryKey)

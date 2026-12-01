@@ -1635,18 +1635,58 @@ pub unsafe extern "C" fn mx_rust_start_sync(ptr: *mut c_void) {
         });
         drop(task_slot);
 
+        let interrupted_lifecycle = bridge.timelines.lifecycle();
         if recovery::interrupted_setup_to_report(
-            &bridge.store_path, bridge.bridge_id, bridge.timelines.lifecycle(),
+            &bridge.store_path, bridge.bridge_id, interrupted_lifecycle,
         ) {
-            enqueue(
-                &bridge.events,
-                json!({
-                    "type": "backup_action_result", "op_id": 0,
-                    "lifecycle": bridge.timelines.lifecycle(),
-                    "action": "enable", "ok": false,
-                    "category": "setup_interrupted",
-                }),
-            );
+            let marker = recovery::read_marker(&bridge.store_path);
+            if recovery::marker_action(&marker) == Some(recovery::SetupAction::Recover) {
+                let events = Arc::clone(&bridge.events);
+                let store_path = bridge.store_path.clone();
+                let timelines = Arc::clone(&bridge.timelines);
+                let reconcile_client = client.clone();
+                bridge.spawn_reported_action("recover_reconciliation", async move {
+                    let identity =
+                        recovery::marker_identity(&store_path, interrupted_lifecycle);
+                    let fresh = recovery::collect_fresh_facts(
+                        &reconcile_client,
+                        identity,
+                        recovery::FRESH_FACTS_DEADLINE,
+                    )
+                    .await;
+                    if !timelines.lifecycle_current(interrupted_lifecycle) {
+                        return;
+                    }
+                    let state = recovery::reconcile_recover_stored(
+                        &store_path, &fresh, interrupted_lifecycle,
+                    );
+                    if state.clears_marker() {
+                        recovery::settle_marker(
+                            &store_path, fresh.identity.attempt, state,
+                        );
+                    }
+                    enqueue(
+                        &events,
+                        json!({
+                            "type": "key_backup_status",
+                            "state": recovery::recovery_notice_state(
+                                state, &fresh.facts,
+                            ),
+                            "lifecycle": interrupted_lifecycle,
+                        }),
+                    );
+                });
+            } else {
+                enqueue(
+                    &bridge.events,
+                    json!({
+                        "type": "backup_action_result", "op_id": 0,
+                        "lifecycle": interrupted_lifecycle,
+                        "action": "enable", "ok": false,
+                        "category": "setup_interrupted",
+                    }),
+                );
+            }
         }
 
         if let Ok(mut slot) = bridge.bootstrap_task.lock() {
@@ -3518,24 +3558,93 @@ pub unsafe extern "C" fn mx_rust_recover_from_backup(
         };
         let events = Arc::clone(&bridge.events);
         let timelines = Arc::clone(&bridge.timelines);
+        let lifecycle = bridge.timelines.lifecycle();
+        let store_path = bridge.store_path.clone();
         bridge.spawn_reported_action("recover_backup", async move {
             enqueue(
                 &events,
                 json!({ "type": "key_backup_status", "state": "attempted" }),
             );
+            let expected_marker = recovery::read_marker(&store_path);
+            let pre_identity = recovery::FactsIdentity { lifecycle, attempt: 0 };
+            let pre_facts = recovery::collect_fresh_facts(
+                &client,
+                pre_identity,
+                recovery::FRESH_FACTS_DEADLINE,
+            )
+            .await;
+            let verified_before = match pre_facts.facts.own_cross_signed {
+                Some(verified) => verified,
+                None => own_session_cross_signed(&client).await,
+            };
+            let mut marker = match recovery::SetupMarker::begin_claimed(
+                &store_path,
+                recovery::SetupAction::Recover,
+                pre_facts.facts,
+                &expected_marker,
+                || timelines.lifecycle_current(lifecycle),
+            ) {
+                Ok(marker) => marker,
+                Err(error) => {
+                    if recovery::recover_claim_failure_category(
+                        &error,
+                        timelines.lifecycle_current(lifecycle),
+                    )
+                    .is_some()
+                    {
+                        enqueue_recover_start_failure(
+                            &events, &client, lifecycle, verified_before,
+                        )
+                        .await;
+                    }
+                    return;
+                }
+            };
+            if marker.mutation_started().is_err() {
+                enqueue_recover_start_failure(
+                    &events, &client, lifecycle, verified_before,
+                )
+                .await;
+                return;
+            }
+            if !timelines.lifecycle_current(lifecycle) {
+                // Leave the claimed record for the next start to reconcile
+                // instead of deleting an interruption record on retirement.
+                return;
+            }
+
             let encryption = client.encryption();
-            // Whether this session's own device is cross-signed by its owner,
-            // the question matrix-sdk's `verification_state()` asks. Read after
-            // the call on BOTH arms: `import_secrets()` signs this device before
-            // it touches the key backup (secret_store.rs:403-461), so a failure
-            // in the backup step arrives with the session already verified.
-            // Read BEFORE as well, so "now verified" is said only when this
-            // call did it, not for a session verified earlier by SAS.
-            let verified_before = own_session_cross_signed(&client).await;
-            match encryption.recovery().recover(&recovery_key).await {
+            let result = encryption.recovery().recover(&recovery_key).await;
+            let post_identity = recovery::FactsIdentity {
+                lifecycle,
+                attempt: marker.attempt(),
+            };
+            // import_secrets() signs this device before it touches the key
+            // backup, so a failure in the backup step can already be verified.
+            let post = recovery::collect_fresh_facts(
+                &client,
+                post_identity,
+                recovery::FRESH_FACTS_DEADLINE,
+            )
+            .await;
+            let session_verified = match post.facts.own_cross_signed {
+                Some(verified) => verified,
+                None => own_session_cross_signed(&client).await,
+            };
+            let backup_usable = match post.facts.backup_enabled_here {
+                Some(usable) => usable,
+                None => encryption.backups().are_enabled().await,
+            };
+
+            match result {
                 Ok(_) => {
-                    let backup_usable = encryption.backups().are_enabled().await;
-                    let identity_held = own_session_cross_signed(&client).await;
+                    if post.complete() {
+                        let _ = marker.result_known(post.facts.ssss_key_id.clone());
+                    }
+                    marker.finish();
+                    if !timelines.lifecycle_current(lifecycle) {
+                        return;
+                    }
                     if backup_usable {
                         if let Some(room_id) = timelines.active_room_id() {
                             timelines.clear_backup_attempt(&room_id);
@@ -3546,19 +3655,69 @@ pub unsafe extern "C" fn mx_rust_recover_from_backup(
                                 .await;
                         }
                     }
+                    if !timelines.lifecycle_current(lifecycle) {
+                        return;
+                    }
+                    enqueue(
+                        &events,
+                        json!({
+                            "type": "key_backup_status",
+                            "state": recovery::recovery_notice_state(
+                                recovery::RecoveryReconciliation::Reconciled,
+                                &post.facts,
+                            ),
+                        }),
+                    );
                     enqueue(
                         &events,
                         json!({
                             "type": "key_backup_status",
                             "state": recovery::recover_outcome(
-                                backup_usable, identity_held,
+                                backup_usable, session_verified,
                             ),
+                            "session_verified": session_verified,
+                            "backup_usable": backup_usable,
+                            "backup_exists": post.facts.backup_exists,
                         }),
                     );
                 }
                 Err(err) => {
                     let category = recovery::classify_recover_error(&err);
-                    let session_verified = own_session_cross_signed(&client).await;
+                    let before_import = recovery::recover_failed_before_import(category);
+                    let attempt = marker.attempt();
+                    if post.complete() {
+                        let _ = marker.result_known(post.facts.ssss_key_id.clone());
+                    }
+                    let notice = if before_import {
+                        marker.finish();
+                        recovery::RecoveryReconciliation::NoChange
+                    } else {
+                        let marker = recovery::read_marker(&store_path);
+                        recovery::recover_reconciliation(
+                            &marker,
+                            &post,
+                            recovery::FactsIdentity {
+                                lifecycle,
+                                attempt: recovery::marker_attempt(&marker),
+                            },
+                            false,
+                        )
+                    };
+                    if !before_import && notice.clears_marker() {
+                        recovery::settle_marker(&store_path, attempt, notice);
+                    }
+                    if !timelines.lifecycle_current(lifecycle) {
+                        return;
+                    }
+                    enqueue(
+                        &events,
+                        json!({
+                            "type": "key_backup_status",
+                            "state": recovery::recovery_notice_state(
+                                notice, &post.facts,
+                            ),
+                        }),
+                    );
                     enqueue(
                         &events,
                         json!({
@@ -3571,6 +3730,8 @@ pub unsafe extern "C" fn mx_rust_recover_from_backup(
                             "category": category,
                             "session_verified": session_verified,
                             "became_verified": !verified_before && session_verified,
+                            "backup_usable": backup_usable,
+                            "backup_exists": post.facts.backup_exists,
                         }),
                     );
                 }
@@ -3578,6 +3739,29 @@ pub unsafe extern "C" fn mx_rust_recover_from_backup(
         });
         Ok(String::new())
     })
+}
+
+async fn enqueue_recover_start_failure(
+    events: &EventQueueRef,
+    client: &Client,
+    lifecycle: u64,
+    verified_before: bool,
+) {
+    let session_verified = own_session_cross_signed(client).await;
+    let backup_usable = client.encryption().backups().are_enabled().await;
+    enqueue(
+        events,
+        json!({
+            "type": "key_backup_status",
+            "state": "failed",
+            "category": "local_storage_unavailable",
+            "session_verified": session_verified,
+            "became_verified": !verified_before && session_verified,
+            "backup_usable": backup_usable,
+            "backup_exists": null,
+            "lifecycle": lifecycle,
+        }),
+    );
 }
 
 async fn backup_room_key_counts(client: &Client) -> Option<(u64, u64)> {
