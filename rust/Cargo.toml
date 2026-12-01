@@ -43,6 +43,9 @@ matrix-sdk = { version = "0.18", default-features = false, features = ["e2e-encr
 matrix-sdk-ui = { version = "=0.18.0", default-features = false }
 # Direct dependency for UtdCause; same version matrix-sdk already pulls in.
 matrix-sdk-base = { version = "=0.18.0", default-features = false, features = ["e2e-encryption"] }
+# Direct dependency for the connection-key hook and the generic copy adapter:
+# this is the same pinned crate matrix-sdk uses, extended in patched/.
+matrix-sdk-sqlite = { version = "=0.18.0", default-features = false, features = ["state-store", "crypto-store", "event-cache"] }
 futures-util = { version = "0.3", default-features = false }
 # gzip/deflate: without them reqwest sends no Accept-Encoding and cannot
 # decode compressed responses, which breaks some link previews (CDN/WAF
@@ -153,6 +156,8 @@ lto = true
 codegen-units = 1
 strip = "symbols"
 
-# matrix-sdk 0.18.0 plus one upstream fix; see rust/patched/README.md.
+# matrix-sdk 0.18.0 plus one upstream fix, and matrix-sdk-sqlite 0.18.0 plus
+# the reviewed connection-key/migration extension; see the PROVENANCE files.
 [patch.crates-io]
 matrix-sdk = { path = "patched/matrix-sdk-0.18.0-lightning" }
+matrix-sdk-sqlite = { path = "patched/matrix-sdk-sqlite-0.18.0-lightning" }

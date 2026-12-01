@@ -3044,19 +3044,6 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/matrix-sdk-sqlite/matrix-sdk-sqlite-0.18.0.crate",
-        "sha256": "a49133429271005745f8d5a05362d2ba6567274777250236799927ca30dc0670",
-        "dest": "cargo/vendor/matrix-sdk-sqlite-0.18.0"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": \"a49133429271005745f8d5a05362d2ba6567274777250236799927ca30dc0670\", \"files\": {}}",
-        "dest": "cargo/vendor/matrix-sdk-sqlite-0.18.0",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/matrix-sdk-store-encryption/matrix-sdk-store-encryption-0.18.0.crate",
         "sha256": "2f48f304e553fb6200b1d7d1f77a88fd182076d4b25624e9dbfa42d6a37de35e",
         "dest": "cargo/vendor/matrix-sdk-store-encryption-0.18.0"
