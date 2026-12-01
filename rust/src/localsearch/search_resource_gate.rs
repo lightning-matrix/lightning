@@ -89,7 +89,7 @@ fn dataset() -> Vec<Row> {
 
 fn queries() -> Vec<String> {
     let words = [
-        "quick", "brown", "лиса", "быстрая", "测试", "消息", "الثعلب", "الكلب", "niño", "corazón",
+        "quick", "brown", "лиса", "быстрая", "测试消息", "敏捷的", "الثعلب", "الكلب", "niño", "corazón",
     ];
     (0..SEARCH_SAMPLES)
         .map(|i| words[i % words.len()].to_owned())
