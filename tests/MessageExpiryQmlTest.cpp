@@ -715,6 +715,7 @@ private Q_SLOTS:
                     .value(QStringLiteral("scheduled")).toInt() == 1);
         QCOMPARE(controller.messageExpiry()->removals().size(), 1);
         QTRY_COMPARE(card->property("jobs").toList().size(), 1);
+        QTRY_COMPARE(card->property("jobCount").toInt(), 1);
         QTRY_COMPARE(statusOf(scene.window.get(), cancelJob.eventId),
                      QStringLiteral("Scheduled"));
         QObject *row = nullptr;

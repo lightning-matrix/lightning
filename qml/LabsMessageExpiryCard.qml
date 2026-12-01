@@ -23,8 +23,13 @@ ColumnLayout {
     readonly property bool hasPending: root.pendingJobs.length > 0
 
     ListModel { id: jobModel }
+    readonly property int jobCount: jobModel.count
     onJobsChanged: root.syncJobs()
     Component.onCompleted: root.syncJobs()
+    Connections {
+        target: (typeof app !== "undefined" && app) ? app.messageExpiry : null
+        function onChanged() { root.syncJobs() }
+    }
     function syncJobs() {
         jobModel.clear()
         const list = root.jobs || []
