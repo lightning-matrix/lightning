@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use matrix_sdk::SqliteStoreConfig;
+use matrix_sdk_base::crypto::{CollectStrategy, TrustRequirement};
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -213,13 +214,80 @@ pub(crate) fn sqlite_config(path: &Path, low_memory: bool) -> SqliteStoreConfig 
     }
 }
 
+/// The strict-trust policy a handle captures once, at construction. A later
+/// setting change cannot alter a live client; it only becomes a pending change
+/// for the next handle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TrustPolicy {
+    strict: bool,
+    source: TrustPolicySource,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TrustPolicySource {
+    ForegroundSetting,
+    BackgroundProfile,
+}
+
+impl Default for TrustPolicy {
+    fn default() -> Self {
+        Self::from_setting(false)
+    }
+}
+
+impl TrustPolicy {
+    pub(crate) fn from_setting(strict: bool) -> Self {
+        Self { strict, source: TrustPolicySource::ForegroundSetting }
+    }
+
+    pub(crate) fn from_background_profile(strict: bool) -> Self {
+        Self { strict, source: TrustPolicySource::BackgroundProfile }
+    }
+
+    pub(crate) fn strict(self) -> bool {
+        self.strict
+    }
+
+    pub(crate) fn room_key_recipient_strategy(self) -> CollectStrategy {
+        if self.strict {
+            CollectStrategy::IdentityBasedStrategy
+        } else {
+            CollectStrategy::AllDevices
+        }
+    }
+
+    pub(crate) fn sender_device_trust_requirement(self) -> TrustRequirement {
+        if self.strict {
+            TrustRequirement::CrossSignedOrLegacy
+        } else {
+            TrustRequirement::Untrusted
+        }
+    }
+
+    /// Safe diagnostics: the captured policy and whether a rebuild would change it.
+    pub(crate) fn report(self, configured_strict: bool) -> serde_json::Value {
+        serde_json::json!({
+            "strict": self.strict,
+            "source": match self.source {
+                TrustPolicySource::ForegroundSetting => "foreground_setting",
+                TrustPolicySource::BackgroundProfile => "background_profile",
+            },
+            "room_key_recipients": if self.strict { "identity_based" } else { "all_devices" },
+            "sender_device_trust":
+                if self.strict { "cross_signed_or_legacy" } else { "untrusted" },
+            "configured_strict": configured_strict,
+            "pending_change": self.strict != configured_strict,
+        })
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct OpenContext {
     pub serial: u64,
     pub require_account: Option<(String, String)>,
     pub low_memory_sqlite: bool,
     pub request_limits: Option<(usize, u64)>,
-    pub strict_trust: Option<bool>,
+    pub trust: TrustPolicy,
     /// The store refusal this open hit, if any (`refuse_store`). Out of band
     /// on purpose: the restore's `login_failed` is given `"stage":"store"`
     /// from HERE, never from its message text, which also carries the

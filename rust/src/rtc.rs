@@ -2841,6 +2841,23 @@ pub(crate) fn undecryptable_key_report_due(
     is_media_key_peer && device_refresh_due(since_last_report_secs)
 }
 
+pub(crate) struct CallKeySendPlan {
+    pub client: Client,
+    pub own_user: String,
+    pub own_device: String,
+    pub targets: Vec<(String, String)>,
+    pub dropped: Vec<(String, String)>,
+    pub content: serde_json::Value,
+    pub strategy: CollectStrategy,
+}
+
+pub(crate) struct CallKeyDelivery {
+    pub sent: usize,
+    pub failures: Vec<(String, String)>,
+    pub unresolved: Vec<(String, String)>,
+    pub failed: Option<&'static str>,
+}
+
 pub(crate) fn send_media_key(
     bridge: &RustClient,
     room_id: String,
@@ -2849,6 +2866,165 @@ pub(crate) fn send_media_key(
     targets_json: String,
     op_id: u64,
 ) -> Result<(), String> {
+    send_media_key_with(
+        bridge,
+        room_id,
+        key_base64,
+        key_index,
+        targets_json,
+        op_id,
+        |plan| async move {
+            let CallKeySendPlan {
+                client,
+                own_user,
+                own_device,
+                targets,
+                dropped,
+                content,
+                strategy,
+            } = plan;
+            // Resolve target devices. An unresolvable device is skipped, never
+            // substituted: sending a key to the wrong device is worse. It is
+            // reported as undelivered, so the caller does not count it a holder.
+            let mut resolved = Vec::new();
+            let mut unresolved: Vec<(String, String)> = dropped;
+            for (user, device) in &targets {
+                if user == &own_user && device == &own_device {
+                    continue;
+                }
+                let Ok(user_id) = matrix_sdk::ruma::UserId::parse(user) else {
+                    unresolved.push((user.clone(), device.clone()));
+                    continue;
+                };
+                let device_id: matrix_sdk::ruma::OwnedDeviceId =
+                    device.as_str().into();
+                let refresh_due = {
+                    let marks = device_refresh_marks().lock().ok();
+                    match marks {
+                        Some(marks) => device_refresh_due(
+                            marks.get(user).map(|at| at.elapsed().as_secs()),
+                        ),
+                        None => true,
+                    }
+                };
+                if refresh_due {
+                    let _ = client.encryption().request_user_identity(&user_id).await;
+                    if let Ok(mut marks) = device_refresh_marks().lock() {
+                        marks.insert(user.clone(), std::time::Instant::now());
+                    }
+                }
+                let mut found =
+                    client.encryption().get_device(&user_id, &device_id).await;
+                // `get_device` only reads the store; a peer whose keys were never
+                // downloaded is absent, and the key would go to nobody.
+                // `request_user_identity` does a real `/keys/query`, so the second lookup
+                // succeeds. Only on a miss.
+                // A device the server keeps not having backs off (doubling, reset
+                // when found): see device_miss_refresh_due().
+                let miss_key = format!("{user}\u{1f}{device}");
+                let mut queried = false;
+                if !matches!(found, Ok(Some(_))) {
+                    let due = match device_miss_marks().lock() {
+                        Ok(marks) => match marks.get(&miss_key) {
+                            Some((at, misses)) => device_miss_refresh_due(
+                                Some(at.elapsed().as_secs()),
+                                *misses,
+                            ),
+                            None => true,
+                        },
+                        Err(_) => true,
+                    };
+                    if due {
+                        let _ = client.encryption().request_user_identity(&user_id).await;
+                        found =
+                            client.encryption().get_device(&user_id, &device_id).await;
+                        queried = true;
+                    }
+                }
+                let found_now = matches!(found, Ok(Some(_)));
+                if let Ok(mut marks) = device_miss_marks().lock() {
+                    note_device_lookup(
+                        &mut marks,
+                        &miss_key,
+                        found_now,
+                        queried,
+                        std::time::Instant::now(),
+                    );
+                }
+                if let Ok(Some(device)) = found {
+                    resolved.push(device);
+                } else {
+                    unresolved.push((user.clone(), device.clone()));
+                }
+            }
+
+            if resolved.is_empty() {
+                return CallKeyDelivery {
+                    sent: 0,
+                    failures: Vec::new(),
+                    unresolved,
+                    failed: Some("no_devices"),
+                };
+            }
+            let total = resolved.len();
+            let raw = matrix_sdk::ruma::serde::Raw::new(&content)
+                .map(|raw| raw.cast_unchecked())
+                .ok();
+            match raw {
+                Some(raw) => {
+                    let result = client
+                        .encryption()
+                        .encrypt_and_send_raw_to_device(
+                            resolved.iter().collect(),
+                            EV_CALL_KEYS,
+                            raw,
+                            strategy,
+                        )
+                        .await;
+                    match result {
+                        Ok(failures) => CallKeyDelivery {
+                            sent: total,
+                            failures: failures
+                                .into_iter()
+                                .map(|(user, device)| {
+                                    (user.to_string(), device.to_string())
+                                })
+                                .collect(),
+                            unresolved,
+                            failed: None,
+                        },
+                        Err(err) => CallKeyDelivery {
+                            sent: 0,
+                            failures: Vec::new(),
+                            unresolved,
+                            failed: Some(classify_room_error(&err.to_string())),
+                        },
+                    }
+                }
+                None => CallKeyDelivery {
+                    sent: 0,
+                    failures: Vec::new(),
+                    unresolved,
+                    failed: Some("invalid"),
+                },
+            }
+        },
+    )
+}
+
+pub(crate) fn send_media_key_with<F, Fut>(
+    bridge: &RustClient,
+    room_id: String,
+    key_base64: String,
+    key_index: u8,
+    targets_json: String,
+    op_id: u64,
+    deliver: F,
+) -> Result<(), String>
+where
+    F: FnOnce(CallKeySendPlan) -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = CallKeyDelivery> + Send,
+{
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
     if key_index > MAX_SEND_KEY_INDEX {
@@ -2872,141 +3048,42 @@ pub(crate) fn send_media_key(
         .device_id()
         .ok_or_else(|| "no session".to_owned())?
         .to_string();
+    let content = json!({
+        "keys": { "index": key_index, "key": key_base64 },
+        "member": {
+            "id": format!("{own_user}:{own_device}"),
+            "claimed_device_id": own_device.clone(),
+        },
+        "room_id": room.room_id().to_string(),
+        "session": {
+            "application": APPLICATION_CALL,
+            "call_id": "",
+            "scope": "m.room",
+        },
+        "sent_ts": u64::from(MilliSecondsSinceUnixEpoch::now().get()),
+    });
+    let plan = CallKeySendPlan {
+        client,
+        own_user,
+        own_device,
+        targets,
+        dropped,
+        content,
+        strategy: bridge.call_key_recipient_strategy(),
+    };
 
     let events = Arc::clone(&bridge.events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
 
     bridge.spawn_room_action(async move {
-        let content = json!({
-            "keys": { "index": key_index, "key": key_base64 },
-            "member": {
-                "id": format!("{own_user}:{own_device}"),
-                "claimed_device_id": own_device,
-            },
-            "room_id": room.room_id().to_string(),
-            "session": {
-                "application": APPLICATION_CALL,
-                "call_id": "",
-                "scope": "m.room",
-            },
-            "sent_ts": u64::from(MilliSecondsSinceUnixEpoch::now().get()),
-        });
-
-        // Resolve target devices. An unresolvable device is skipped, never
-        // substituted: sending a key to the wrong device is worse. It is
-        // reported as undelivered, so the caller does not count it a holder.
-        let mut resolved = Vec::new();
-        let mut unresolved: Vec<(String, String)> = dropped;
-        for (user, device) in &targets {
-            if user == &own_user && device == &own_device {
-                continue;
-            }
-            let Ok(user_id) = matrix_sdk::ruma::UserId::parse(user) else {
-                unresolved.push((user.clone(), device.clone()));
-                continue;
-            };
-            let device_id: matrix_sdk::ruma::OwnedDeviceId =
-                device.as_str().into();
-            let refresh_due = {
-                let marks = device_refresh_marks().lock().ok();
-                match marks {
-                    Some(marks) => device_refresh_due(
-                        marks.get(user).map(|at| at.elapsed().as_secs()),
-                    ),
-                    None => true,
-                }
-            };
-            if refresh_due {
-                let _ = client.encryption().request_user_identity(&user_id).await;
-                if let Ok(mut marks) = device_refresh_marks().lock() {
-                    marks.insert(user.clone(), std::time::Instant::now());
-                }
-            }
-            let mut found =
-                client.encryption().get_device(&user_id, &device_id).await;
-            // `get_device` only reads the store; a peer whose keys were never
-            // downloaded is absent, and the key would go to nobody.
-            // `request_user_identity` does a real `/keys/query`, so the second lookup
-            // succeeds. Only on a miss.
-            // A device the server keeps not having backs off (doubling, reset
-            // when found): see device_miss_refresh_due().
-            let miss_key = format!("{user}\u{1f}{device}");
-            let mut queried = false;
-            if !matches!(found, Ok(Some(_))) {
-                let due = match device_miss_marks().lock() {
-                    Ok(marks) => match marks.get(&miss_key) {
-                        Some((at, misses)) => device_miss_refresh_due(
-                            Some(at.elapsed().as_secs()),
-                            *misses,
-                        ),
-                        None => true,
-                    },
-                    Err(_) => true,
-                };
-                if due {
-                    let _ = client.encryption().request_user_identity(&user_id).await;
-                    found =
-                        client.encryption().get_device(&user_id, &device_id).await;
-                    queried = true;
-                }
-            }
-            let found_now = matches!(found, Ok(Some(_)));
-            if let Ok(mut marks) = device_miss_marks().lock() {
-                note_device_lookup(
-                    &mut marks,
-                    &miss_key,
-                    found_now,
-                    queried,
-                    std::time::Instant::now(),
-                );
-            }
-            if let Ok(Some(device)) = found {
-                resolved.push(device);
-            } else {
-                unresolved.push((user.clone(), device.clone()));
-            }
-        }
-
-        let report = if resolved.is_empty() {
-            key_send_report(0, &[], &unresolved, Some("no_devices"))
-        } else {
-            let total = resolved.len();
-            let raw = matrix_sdk::ruma::serde::Raw::new(&content)
-                .map(|raw| raw.cast_unchecked())
-                .ok();
-            match raw {
-                Some(raw) => {
-                    let result = client
-                        .encryption()
-                        .encrypt_and_send_raw_to_device(
-                            resolved.iter().collect(),
-                            EV_CALL_KEYS,
-                            raw,
-                            CollectStrategy::AllDevices,
-                        )
-                        .await;
-                    match result {
-                        Ok(failures) => {
-                            let failures: Vec<(String, String)> = failures
-                                .into_iter()
-                                .map(|(user, device)| {
-                                    (user.to_string(), device.to_string())
-                                })
-                                .collect();
-                            key_send_report(total, &failures, &unresolved, None)
-                        }
-                        Err(err) => key_send_report(
-                            0,
-                            &[],
-                            &unresolved,
-                            Some(classify_room_error(&err.to_string())),
-                        ),
-                    }
-                }
-                None => key_send_report(0, &[], &unresolved, Some("invalid")),
-            }
-        };
+        let delivery = deliver(plan).await;
+        let report = key_send_report(
+            delivery.sent,
+            &delivery.failures,
+            &delivery.unresolved,
+            delivery.failed,
+        );
         let KeySendReport {
             ok,
             category,
@@ -4804,6 +4881,378 @@ mod tests {
                 "membership without {missing} must be refused"
             );
         }
+    }
+
+    fn call_key_profile(strict: bool) -> crate::labs::Profile {
+        crate::labs::parse_profile(
+            &json!({
+                "v": 1, "slot": "t1",
+                "require_account": {"user_id": "@example:localhost", "device_id": "DEVICEID"},
+                "strict_trust": strict, "receipt_privacy": 2,
+                "index_all_hold": 4294967295u64,
+                "floor_ms": 0, "local_rule_rooms": [], "max_blocking_threads": 2,
+                "sqlite": "default", "retry_limit": 1, "max_retry_time_ms": 5000,
+                "watch_cap": 200
+            })
+            .to_string(),
+        )
+        .expect("call-key test profile")
+    }
+
+    async fn call_key_bridge(strict: bool) -> crate::RustClient {
+        use matrix_sdk::ruma::room_id;
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        server
+            .sync_joined_room(&client, room_id!("!call:localhost"))
+            .await;
+        let bridge = crate::RustClient::new_with(
+            std::path::PathBuf::new(),
+            Some(&call_key_profile(strict)),
+        )
+        .expect("call-key bridge");
+        *bridge.client.lock().unwrap() = Some(client);
+        bridge
+    }
+
+    async fn rtc_key_sent(bridge: &crate::RustClient) -> serde_json::Value {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let found = bridge.events.lock().unwrap().iter().find_map(|raw| {
+                let value: serde_json::Value = serde_json::from_str(raw).ok()?;
+                (value["type"] == "rtc_key_sent").then_some(value)
+            });
+            if let Some(value) = found {
+                return value;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the call-key send never reported"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn call_key_sends_follow_the_handles_captured_trust_strategy() {
+        // The strict handle differs from the process default (strict off), so a
+        // send that reads the pending setting would pick AllDevices here.
+        assert!(!crate::STRICT_DEVICE_TRUST.load(std::sync::atomic::Ordering::SeqCst));
+        for (strict, expected) in [
+            (true, CollectStrategy::IdentityBasedStrategy),
+            (false, CollectStrategy::AllDevices),
+        ] {
+            let bridge = call_key_bridge(strict).await;
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let recorder = Arc::clone(&seen);
+            send_media_key_with(
+                &bridge,
+                "!call:localhost".to_owned(),
+                "AAAAAAAAAAAAAAAAAAAAAA==".to_owned(),
+                0,
+                json!([{ "user_id": "@bob:localhost", "device_id": "BOB" }]).to_string(),
+                7,
+                move |plan| {
+                    recorder.lock().unwrap().push(plan.strategy);
+                    async move {
+                        CallKeyDelivery {
+                            sent: 1,
+                            failures: vec![(
+                                "@bob:localhost".to_owned(),
+                                "BOB".to_owned(),
+                            )],
+                            unresolved: Vec::new(),
+                            failed: None,
+                        }
+                    }
+                },
+            )
+            .expect("call-key send accepted");
+            let sent = rtc_key_sent(&bridge).await;
+            // RustClient::drop blocks on its own runtime; do it outside the test runtime.
+            std::thread::spawn(move || drop(bridge))
+                .join()
+                .expect("call-key bridge drop");
+            assert_eq!(seen.lock().unwrap().clone(), vec![expected]);
+            assert_eq!(sent["ok"], false);
+            assert_eq!(sent["category"], "partial");
+            assert_eq!(sent["delivered"], 0);
+            assert_eq!(
+                sent["undelivered"],
+                json!([{ "user_id": "@bob:localhost", "device_id": "BOB" }])
+            );
+            let wire = sent.to_string();
+            assert!(!wire.contains("AAAAAAAAAAAAAAAAAAAAAA=="));
+            assert!(!wire.contains("error"));
+        }
+    }
+
+    fn keys_query_from_json(
+        raw: serde_json::Value,
+    ) -> matrix_sdk::ruma::api::client::keys::get_keys::v3::Response {
+        use matrix_sdk::ruma::encryption::{CrossSigningKey, DeviceKeys};
+        use matrix_sdk::ruma::serde::Raw;
+        use matrix_sdk::ruma::{OwnedDeviceId, UserId};
+
+        let object = raw.as_object().expect("keys query object");
+        let mut query =
+            matrix_sdk::ruma::api::client::keys::get_keys::v3::Response::new();
+        if let Some(by_user) = object.get("device_keys").and_then(|v| v.as_object()) {
+            for (user, devices) in by_user {
+                let user = UserId::parse(user).expect("user id").to_owned();
+                let mut map = std::collections::BTreeMap::new();
+                for (device, keys) in devices.as_object().expect("device map") {
+                    let keys: Raw<DeviceKeys> =
+                        Raw::from_json_string(keys.to_string()).expect("device keys");
+                    map.insert(OwnedDeviceId::from(device.as_str()), keys);
+                }
+                query.device_keys.insert(user, map);
+            }
+        }
+        for field in ["master_keys", "self_signing_keys", "user_signing_keys"] {
+            let Some(entries) = object.get(field).and_then(|v| v.as_object()) else {
+                continue;
+            };
+            for (user, key) in entries {
+                let user = UserId::parse(user).expect("user id").to_owned();
+                let key: Raw<CrossSigningKey> =
+                    Raw::from_json_string(key.to_string()).expect("cross-signing key");
+                match field {
+                    "master_keys" => {
+                        query.master_keys.insert(user, key);
+                    }
+                    "self_signing_keys" => {
+                        query.self_signing_keys.insert(user, key);
+                    }
+                    _ => {
+                        query.user_signing_keys.insert(user, key);
+                    }
+                }
+            }
+        }
+        query
+    }
+
+    #[tokio::test]
+    async fn identity_based_selection_withholds_unverified_call_key_recipients() {
+        use matrix_sdk::deserialized_responses::WithheldCode;
+        use matrix_sdk::ruma::{device_id, user_id, TransactionId};
+        use matrix_sdk_base::crypto::OlmMachine;
+        use std::ops::Deref;
+
+        let machine =
+            OlmMachine::new(user_id!("@me:localhost"), device_id!("ABCDEFGH")).await;
+        let me: serde_json::Value = serde_json::from_str(r#"{
+  "master_keys": {
+    "@me:localhost": {
+      "keys": {
+        "ed25519:KOS8zz9SJnMOxpfPOx9LO2+abuEcnZP/lxDo5RsXao4": "KOS8zz9SJnMOxpfPOx9LO2+abuEcnZP/lxDo5RsXao4"
+      },
+      "signatures": {
+        "@me:localhost": {
+          "ed25519:KOS8zz9SJnMOxpfPOx9LO2+abuEcnZP/lxDo5RsXao4": "5G9+Ns28rzNd+2DvP73Y0orr8sxduRQcrJj0YB7ZygH7oeXshvGLeQn6mcNs7q7ZrMR5bYlXxopufKSWWoKpCg"
+        }
+      },
+      "usage": ["master"],
+      "user_id": "@me:localhost"
+    }
+  },
+  "self_signing_keys": {
+    "@me:localhost": {
+      "keys": {
+        "ed25519:9gXJQzvqZ+KQunfBTd0g9AkrulwEeFfspyWTSQFqqrw": "9gXJQzvqZ+KQunfBTd0g9AkrulwEeFfspyWTSQFqqrw"
+      },
+      "signatures": {
+        "@me:localhost": {
+          "ed25519:KOS8zz9SJnMOxpfPOx9LO2+abuEcnZP/lxDo5RsXao4": "amiKDLpWIwUQPzq+eov6KJsoskkWA1YzrGNb7HF3OcGV0nm4t7df0tUdZB/OpREtT5D78BKtzOPUipde2DxUAw"
+        }
+      },
+      "usage": ["self_signing"],
+      "user_id": "@me:localhost"
+    }
+  },
+  "user_signing_keys": {
+    "@me:localhost": {
+      "keys": {
+        "ed25519:mvzOc2EuHoVfZTk1hX3y0hyjUs4MrfPv2V/PUFzMQJY": "mvzOc2EuHoVfZTk1hX3y0hyjUs4MrfPv2V/PUFzMQJY"
+      },
+      "signatures": {
+        "@me:localhost": {
+          "ed25519:KOS8zz9SJnMOxpfPOx9LO2+abuEcnZP/lxDo5RsXao4": "Cv56vTHAzRkvdcELleOlhECZQP0pXcikCdEZrnXbkjXQ/k0ZvVOJ1beG/SiH8xc6zh1bCIMYv96C9p8o+7VZCQ"
+        }
+      },
+      "usage": ["user_signing"],
+      "user_id": "@me:localhost"
+    }
+  }
+}"#).expect("own keys query fixture");
+        machine
+            .mark_request_as_sent(&TransactionId::new(), &keys_query_from_json(me))
+            .await
+            .expect("own keys query accepted");
+        machine
+            .import_cross_signing_keys(matrix_sdk_base::crypto::CrossSigningKeyExport {
+                master_key: Some(
+                    "9kquJqAtEUoTXljh5W2QSsCm4FH9WvWzIkDkIMUsM2k".to_owned(),
+                ),
+                self_signing_key: Some(
+                    "QifnGfudByh/GpBgJYEMzq7/DGbp6fZjp58faQj3n1M".to_owned(),
+                ),
+                user_signing_key: Some(
+                    "zQSosK46giUFs2ACsaf32bA7drcIXbmViyEt+TLfloI".to_owned(),
+                ),
+            })
+            .await
+            .expect("own cross-signing keys imported");
+        let raw: serde_json::Value =
+            serde_json::from_str(r#"            {
+                        "device_keys": {
+                            "@good:localhost": {
+                                "JAXGBVZYLA": {
+                                    "algorithms": [
+                                        "m.olm.v1.curve25519-aes-sha2",
+                                        "m.megolm.v1.aes-sha2"
+                                    ],
+                                    "device_id": "JAXGBVZYLA",
+                                    "keys": {
+                                        "curve25519:JAXGBVZYLA": "a4vWxnHUKvELfB7WYLCW07vEbwybZReyKReWHxQhgW0",
+                                        "ed25519:JAXGBVZYLA": "m22nVxqJK72iph+FhOMqX/MDd7AoF9BJ033MlMLnDCg"
+                                    },
+                                    "signatures": {
+                                        "@good:localhost": {
+                                            "ed25519:JAXGBVZYLA": "EXKQiXNKjWSE76WxF8TUvxjCyw/qsV27gcbsgpSN1zzHzGzVdY1Qr4EB8t/76SL5rZP/9hqcAvqPSJW/N7iKCg",
+                                            "ed25519:YwQVBWn2sA5lLqp/dQsNk7fiYOuQuQhujefOPjejc+U": "sXJUXKE7hqXnsNbqlzS/1MGlGmeJU54v6/UMWAs+6bCzOFUC1+uqU1KlzfmpsVG3MKxR4r/ZLZdxoKVfUuQMAA"
+                                        }
+                                    },
+                                    "user_id": "@good:localhost"
+                                },
+                                "ZGLCFWEPCY": {
+                                    "algorithms": [
+                                        "m.olm.v1.curve25519-aes-sha2",
+                                        "m.megolm.v1.aes-sha2"
+                                    ],
+                                    "device_id": "ZGLCFWEPCY",
+                                    "keys": {
+                                        "curve25519:ZGLCFWEPCY": "kfcIEf6ZRgTP184yuIJYabfsBFsGXiVQE/cyW9qYnQA",
+                                        "ed25519:ZGLCFWEPCY": "WLSA1tSe0eOZCeESH5WMb9cp3AgRZzm4ooSud+NwcEw"
+                                    },
+                                    "signatures": {
+                                        "@good:localhost": {
+                                            "ed25519:ZGLCFWEPCY": "AVXFgHk/QcAbOVBF5Xu4OW+03CZKBs2qAYh0fjIA49r+X+aX7QIKrbRyXU/ictPBLMpj1yXF+2J5vwR/KQYVCA"}
+                                    },
+                                    "user_id": "@good:localhost"
+                                }
+                            }
+                        },
+                        "failures": {},
+                        "master_keys": {
+                            "@good:localhost": {
+                                "keys": {
+                                    "ed25519:5vTK2S2wVXo4xGT4BhcwpINVjRLjorkkJgCjnrHgtl8": "5vTK2S2wVXo4xGT4BhcwpINVjRLjorkkJgCjnrHgtl8"
+                                },
+                                "signatures": {
+                                    "@good:localhost": {
+                                        "ed25519:5vTK2S2wVXo4xGT4BhcwpINVjRLjorkkJgCjnrHgtl8": "imAhrTIlPuf6hNqlbcSUnC2ndZPk5NwQLzbi9kZ8nmnPGjmv39f4U4Vh/KiweqQnI4ActGpcYyM7k9S2Ef8/CQ",
+                                        "ed25519:HPNYOQGUEE": "6w3egsvd+oVPCclef+hF1CfFMZrGTf/plFvPU5iP69WNw4w0UPAKSV1jOzh7Wv4LVGX5O3afjA9DG+O7aHZmBw"
+                                    }
+                                },
+                                "usage": [
+                                    "master"
+                                ],
+                                "user_id": "@good:localhost"
+                            }
+                        },
+                        "self_signing_keys": {
+                            "@good:localhost": {
+                                "keys": {
+                                    "ed25519:YwQVBWn2sA5lLqp/dQsNk7fiYOuQuQhujefOPjejc+U": "YwQVBWn2sA5lLqp/dQsNk7fiYOuQuQhujefOPjejc+U"
+                                },
+                                "signatures": {
+                                    "@good:localhost": {
+                                        "ed25519:5vTK2S2wVXo4xGT4BhcwpINVjRLjorkkJgCjnrHgtl8": "2AyR8lovFv8J1DwPwdCsAM9Tw877QhaVHmVkPopsmSokS2fst8LDQtsg/PiftVc+74NGz5tnYIMDxn4BjAisAg"
+                                    }
+                                },
+                                "usage": [
+                                    "self_signing"
+                                ],
+                                "user_id": "@good:localhost"
+                            }
+                        },
+                        "user_signing_keys": {
+                            "@good:localhost": {
+                                "keys": {
+                                    "ed25519:u1PwO3/a/HTnN9IF7BVa2dJQ7bc00J22eNS0vM4FjTA": "u1PwO3/a/HTnN9IF7BVa2dJQ7bc00J22eNS0vM4FjTA"
+                                },
+                                "signatures": {
+                                    "@good:localhost": {
+                                        "ed25519:5vTK2S2wVXo4xGT4BhcwpINVjRLjorkkJgCjnrHgtl8": "88v9/Z3TJeY2lsu3cFQaEuhHH5ixjJs22ALQRKY+O6VPGCT/BAzH6kUb7teinFfpvQjoXN3t5fVJxbP9mVlxDg"
+                                    }
+                                },
+                                "usage": [
+                                    "user_signing"
+                                ],
+                                "user_id": "@good:localhost"
+                            }
+                        }
+                    }"#).expect("keys query fixture");
+        let query = keys_query_from_json(raw);
+
+        machine
+            .mark_request_as_sent(&TransactionId::new(), &query)
+            .await
+            .expect("keys query accepted");
+        let user = user_id!("@good:localhost");
+        let signed = machine
+            .get_device(user, device_id!("JAXGBVZYLA"), None)
+            .await
+            .unwrap()
+            .expect("cross-signed device");
+        let unsigned = machine
+            .get_device(user, device_id!("ZGLCFWEPCY"), None)
+            .await
+            .unwrap()
+            .expect("unsigned device");
+        let content = json!({ "keys": { "index": 0, "key": "AAAAAAAAAAAAAAAAAAAAAA==" } });
+
+        let (_, withheld) = machine
+            .encrypt_content_for_devices(
+                vec![signed.deref().clone(), unsigned.deref().clone()],
+                "io.element.call.encryption_keys",
+                &content,
+                CollectStrategy::IdentityBasedStrategy,
+            )
+            .await
+            .expect("identity-based selection");
+        let code = |withheld: &[(matrix_sdk_base::crypto::DeviceData, WithheldCode)],
+                    device: &str| {
+            withheld
+                .iter()
+                .find(|(d, _)| d.device_id().as_str() == device)
+                .map(|(_, code)| code.clone())
+        };
+        assert_eq!(
+            code(&withheld, "ZGLCFWEPCY"),
+            Some(WithheldCode::Unverified)
+        );
+        assert_ne!(
+            code(&withheld, "JAXGBVZYLA"),
+            Some(WithheldCode::Unverified)
+        );
+
+        let (_, withheld) = machine
+            .encrypt_content_for_devices(
+                vec![unsigned.deref().clone()],
+                "io.element.call.encryption_keys",
+                &content,
+                CollectStrategy::AllDevices,
+            )
+            .await
+            .expect("all-devices selection");
+        assert_ne!(
+            code(&withheld, "ZGLCFWEPCY"),
+            Some(WithheldCode::Unverified)
+        );
     }
 
     #[test]

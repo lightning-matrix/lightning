@@ -171,6 +171,8 @@ struct RustClient {
     store_path: PathBuf,
     serial: u64,
     custody: Arc<labs::CustodyFacts>,
+    /// Captured once here; a setting change is visible only to the next handle.
+    trust: labs::TrustPolicy,
     bg: Option<Arc<bgsession::BgState>>,
     account_state_forgotten: AtomicBool,
     bridge_id: u64,
@@ -278,10 +280,15 @@ impl RustClient {
             .build()
             .map_err(|err| format!("failed to create shared Tokio runtime: {err}"))?;
         let index_all = Arc::new(indexall::Control::new(&store_path));
+        let trust = match profile {
+            Some(profile) => labs::TrustPolicy::from_background_profile(profile.strict_trust),
+            None => labs::TrustPolicy::from_setting(STRICT_DEVICE_TRUST.load(Ordering::SeqCst)),
+        };
         Ok(Self {
             store_path,
             serial: labs::next_handle_serial(),
             custody: Arc::new(labs::CustodyFacts::default()),
+            trust,
             bg: None,
             account_state_forgotten: AtomicBool::new(false),
             bridge_id: recovery::next_bridge_id(),
@@ -357,18 +364,22 @@ impl RustClient {
     }
 
     fn open_context(&self) -> Option<Arc<labs::OpenContext>> {
-        if !labs::store_guards_active() {
-            return None;
-        }
         let profile = self.bg.as_ref().map(|bg| &bg.profile);
         Some(Arc::new(labs::OpenContext {
             serial: self.serial,
             require_account: profile.map(|p| (p.user_id.clone(), p.device_id.clone())),
             low_memory_sqlite: profile.is_some_and(|p| p.low_memory_sqlite),
             request_limits: profile.map(|p| (p.retry_limit, p.max_retry_time_ms)),
-            strict_trust: profile.map(|p| p.strict_trust),
+            trust: self.trust,
             refusal: Mutex::new(None),
         }))
+    }
+
+    /// Call media keys are to-device events, so they use the captured policy
+    /// directly instead of a live setting the built client cannot follow.
+    pub(crate) fn call_key_recipient_strategy(&self)
+        -> matrix_sdk_base::crypto::CollectStrategy {
+        self.trust.room_key_recipient_strategy()
     }
 
     fn op_thread_name(&self) -> Option<String> {
@@ -10962,11 +10973,26 @@ pub unsafe extern "C" fn mx_rust_free_cstring(ptr: *mut c_char) {
 
 static STRICT_DEVICE_TRUST: AtomicBool = AtomicBool::new(false);
 
+/// The setting for handles built after this call. A live handle keeps the
+/// policy it captured; its report marks the difference as a pending change.
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_set_strict_device_trust(enabled: c_int) -> *mut c_char {
     ffi_string(|| {
         STRICT_DEVICE_TRUST.store(enabled != 0, Ordering::SeqCst);
         Ok(String::new())
+    })
+}
+
+/// The strict-trust policy this handle captured at construction, with the
+/// sending/receiving strategies and whether a rebuild would change it.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_trust_policy(ptr: *mut c_void) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        Ok(bridge
+            .trust
+            .report(STRICT_DEVICE_TRUST.load(Ordering::SeqCst))
+            .to_string())
     })
 }
 
@@ -11228,14 +11254,15 @@ async fn build_client_full(
     // `is_from_verified_device_or_allowed_type`) does not include
     // `io.element.call.encryption_keys`. With this on, call media keys from
     // non-cross-signed devices are refused while their room keys are accepted,
-    // making such calls one-way silent. That is correct (we never promote
+    // and `rtc::send_media_key` withholds our own call key from those devices
+    // too, making such calls one-way silent. That is correct (we never promote
     // trust), but any user-facing copy for this setting must say so. The
     // `m.room.encrypted` to-device counter in install_event_handlers is what
     // makes it observable.
-    // Labs: a Background handle builds with ITS strict-trust snapshot and
-    // bounded SDK retries, so the SDK's own 15-minute retry cannot hide an
-    // outage from the scheduler (design §3.2.11, R2-M1). Every other build
-    // reads the global exactly as before.
+    // Labs: a Background handle builds with bounded SDK retries, so the SDK's
+    // own 15-minute retry cannot hide an outage from the scheduler (design
+    // §3.2.11, R2-M1). Every handle builds with the strict-trust policy it
+    // captured at construction.
     let labs_context = labs::open_context();
     if let Some((retry_limit, max_retry_ms)) =
         labs_context.as_ref().and_then(|context| context.request_limits)
@@ -11246,18 +11273,19 @@ async fn build_client_full(
                 .max_retry_time(std::time::Duration::from_millis(max_retry_ms)),
         );
     }
-    let strict_trust = labs_context
+    // The handle captured this at construction; only an unscoped discovery
+    // client reads the setting now, and it owns no persistent session.
+    let trust = labs_context
         .as_ref()
-        .and_then(|context| context.strict_trust)
-        .unwrap_or_else(|| STRICT_DEVICE_TRUST.load(Ordering::SeqCst));
-    if strict_trust {
+        .map(|context| context.trust)
+        .unwrap_or_else(|| {
+            labs::TrustPolicy::from_setting(STRICT_DEVICE_TRUST.load(Ordering::SeqCst))
+        });
+    if trust.strict() {
         builder = builder
-            .with_room_key_recipient_strategy(
-                matrix_sdk_base::crypto::CollectStrategy::IdentityBasedStrategy,
-            )
+            .with_room_key_recipient_strategy(trust.room_key_recipient_strategy())
             .with_decryption_settings(matrix_sdk_base::crypto::DecryptionSettings {
-                sender_device_trust_requirement:
-                    matrix_sdk_base::crypto::TrustRequirement::CrossSignedOrLegacy,
+                sender_device_trust_requirement: trust.sender_device_trust_requirement(),
             });
     }
     if let Some(http) = route::client_for(route_of).map_err(str::to_owned)? {
@@ -20776,11 +20804,16 @@ mod labs_tests {
     const DEVICE: &str = "LABSDEVICE";
 
     fn profile(user: &str, device: &str) -> CString {
+        profile_with_trust(user, device, false)
+    }
+
+    fn profile_with_trust(user: &str, device: &str, strict_trust: bool) -> CString {
         CString::new(
             json!({
                 "v": 1, "slot": "t1",
                 "require_account": {"user_id": user, "device_id": device},
-                "strict_trust": false, "receipt_privacy": 2, "index_all_hold": 4294967295u64,
+                "strict_trust": strict_trust, "receipt_privacy": 2,
+                "index_all_hold": 4294967295u64,
                 "floor_ms": 0, "local_rule_rooms": [], "max_blocking_threads": 8,
                 "sqlite": "low_memory", "retry_limit": 1, "max_retry_time_ms": 5000,
                 "watch_cap": 200
@@ -21309,6 +21342,236 @@ mod labs_tests {
         }
         bgsession::unregister(&background, &commands);
         labs::disable_for_test();
+    }
+
+    fn set_strict_trust(enabled: bool) {
+        assert_eq!(
+            unsafe { take(super::mx_rust_set_strict_device_trust(if enabled { 1 } else { 0 })) },
+            "",
+            "the setting command was refused"
+        );
+    }
+
+    /// Runs a setting-mutating test in its own process: the strict-trust
+    /// setting is process-global, and a sibling test must never observe it.
+    fn run_isolated(test: &str) -> bool {
+        const CHILD: &str = "LIGHTNING_STRICT_TRUST_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            return false;
+        }
+        let name = format!("labs_tests::{test}");
+        let out = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args(["--exact", &name, "--test-threads=1"])
+            .env(CHILD, "1")
+            .output()
+            .expect("isolated strict-trust test runs");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && stdout.contains("1 passed"),
+            "{name}: {stdout}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        true
+    }
+
+    fn policy_for(handle: *mut c_void) -> Value {
+        let raw = unsafe { take(super::mx_rust_trust_policy(handle)) };
+        assert!(!raw.starts_with("error:"), "{raw}");
+        serde_json::from_str(&raw).expect("policy JSON")
+    }
+
+    #[test]
+    fn strict_trust_off_keeps_the_sdk_defaults() {
+        let policy = labs::TrustPolicy::from_setting(false);
+        assert!(!policy.strict());
+        assert_eq!(
+            policy.room_key_recipient_strategy(),
+            matrix_sdk_base::crypto::CollectStrategy::AllDevices
+        );
+        assert!(matches!(
+            policy.sender_device_trust_requirement(),
+            matrix_sdk_base::crypto::TrustRequirement::Untrusted
+        ));
+        let report = policy.report(false);
+        assert_eq!(report["strict"], false);
+        assert_eq!(report["source"], "foreground_setting");
+        assert_eq!(report["room_key_recipients"], "all_devices");
+        assert_eq!(report["sender_device_trust"], "untrusted");
+        assert_eq!(report["pending_change"], false);
+    }
+
+    #[test]
+    fn strict_trust_on_selects_identity_based_sending_and_cross_signed_or_legacy_receiving() {
+        let policy = labs::TrustPolicy::from_setting(true);
+        assert!(policy.strict());
+        assert_eq!(
+            policy.room_key_recipient_strategy(),
+            matrix_sdk_base::crypto::CollectStrategy::IdentityBasedStrategy
+        );
+        assert!(matches!(
+            policy.sender_device_trust_requirement(),
+            matrix_sdk_base::crypto::TrustRequirement::CrossSignedOrLegacy
+        ));
+        let report = policy.report(true);
+        assert_eq!(report["strict"], true);
+        assert_eq!(report["source"], "foreground_setting");
+        assert_eq!(report["room_key_recipients"], "identity_based");
+        assert_eq!(report["sender_device_trust"], "cross_signed_or_legacy");
+        assert_eq!(report["pending_change"], false);
+    }
+
+    #[test]
+    fn strict_trust_setting_changes_after_build_are_pending_not_applied() {
+        if run_isolated("strict_trust_setting_changes_after_build_are_pending_not_applied") {
+            return;
+        }
+        let _labs = labs_off();
+        let store = StoreDir::new("strict-pending");
+        let fresh_store = StoreDir::new("strict-pending-fresh");
+        unsafe {
+            set_strict_trust(false);
+            let handle = super::mx_rust_create(store.c().as_ptr());
+            assert!(!handle.is_null());
+            let before = policy_for(handle);
+            assert_eq!(before["strict"], false);
+            assert_eq!(before["pending_change"], false);
+
+            set_strict_trust(true);
+            let after = policy_for(handle);
+            assert_eq!(after["strict"], false, "the live handle changed invisibly");
+            assert_eq!(after["configured_strict"], true);
+            assert_eq!(after["pending_change"], true);
+
+            let newer = super::mx_rust_create(fresh_store.c().as_ptr());
+            assert!(!newer.is_null());
+            let fresh = policy_for(newer);
+            assert_eq!(fresh["strict"], true);
+            assert_eq!(fresh["pending_change"], false);
+
+            super::mx_rust_destroy(handle);
+            super::mx_rust_destroy(newer);
+            set_strict_trust(false);
+        }
+    }
+
+    #[test]
+    fn strict_trust_background_profile_overrides_the_setting_and_survives_promotion() {
+        if run_isolated(
+            "strict_trust_background_profile_overrides_the_setting_and_survives_promotion",
+        ) {
+            return;
+        }
+        let _labs = labs_on();
+        let homeserver = serve();
+        let store = StoreDir::new("strict-background");
+        unsafe {
+            set_strict_trust(false);
+            let foreground = super::mx_rust_create(store.c().as_ptr());
+            restore(foreground, &homeserver);
+            let mut fg_seen = Vec::new();
+            wait_for(foreground, &mut fg_seen, "foreground login_ok", |v| {
+                assert_ne!(v["type"], "login_failed", "{v}");
+                v["type"] == "login_ok"
+            });
+            let report = retire(foreground);
+            assert!(report.starts_with("store_closed=true "), "{report}");
+
+            let handle = super::mx_rust_create_background(
+                store.c().as_ptr(),
+                profile_with_trust(USER, DEVICE, true).as_ptr(),
+            );
+            assert!(!handle.is_null(), "a background handle was refused");
+            let before = policy_for(handle);
+            assert_eq!(before["strict"], true);
+            assert_eq!(before["source"], "background_profile");
+            assert_eq!(before["room_key_recipients"], "identity_based");
+            assert_eq!(before["sender_device_trust"], "cross_signed_or_legacy");
+            assert_eq!(before["configured_strict"], false);
+            assert_eq!(before["pending_change"], true);
+
+            restore(handle, &homeserver);
+            let mut seen = Vec::new();
+            wait_for(handle, &mut seen, "login_ok", |v| {
+                assert_ne!(v["type"], "login_failed", "{v}");
+                v["type"] == "login_ok"
+            });
+            assert_eq!(take(super::mx_rust_bg_promote(handle)), "");
+            assert_eq!(policy_for(handle), before, "promotion changed the policy");
+            let _ = retire(handle);
+        }
+    }
+
+    #[test]
+    fn strict_trust_off_snapshot_survives_a_setting_change_before_the_client_builds() {
+        if run_isolated(
+            "strict_trust_off_snapshot_survives_a_setting_change_before_the_client_builds",
+        ) {
+            return;
+        }
+        let _labs = labs_off();
+        let homeserver = serve();
+        let store = StoreDir::new("strict-off-snapshot");
+        unsafe {
+            set_strict_trust(false);
+            let handle = super::mx_rust_create(store.c().as_ptr());
+            assert!(!handle.is_null());
+            set_strict_trust(true);
+            restore(handle, &homeserver);
+            let mut seen = Vec::new();
+            wait_for(handle, &mut seen, "login_ok", |v| {
+                assert_ne!(v["type"], "login_failed", "{v}");
+                v["type"] == "login_ok"
+            });
+            let bridge = super::bridge(handle).expect("handle");
+            let client = bridge.client.lock().expect("client slot");
+            let settings = client.as_ref().expect("built client").decryption_settings();
+            assert!(
+                matches!(
+                    settings.sender_device_trust_requirement,
+                    matrix_sdk_base::crypto::TrustRequirement::Untrusted
+                ),
+                "the handle captured strict off, so the later setting must not reach its build"
+            );
+            drop(client);
+            set_strict_trust(false);
+            let _ = retire(handle);
+        }
+    }
+
+    #[test]
+    fn strict_trust_on_snapshot_survives_a_setting_change_before_the_client_builds() {
+        if run_isolated(
+            "strict_trust_on_snapshot_survives_a_setting_change_before_the_client_builds",
+        ) {
+            return;
+        }
+        let _labs = labs_off();
+        let homeserver = serve();
+        let store = StoreDir::new("strict-on-snapshot");
+        unsafe {
+            set_strict_trust(true);
+            let handle = super::mx_rust_create(store.c().as_ptr());
+            assert!(!handle.is_null());
+            set_strict_trust(false);
+            restore(handle, &homeserver);
+            let mut seen = Vec::new();
+            wait_for(handle, &mut seen, "login_ok", |v| {
+                assert_ne!(v["type"], "login_failed", "{v}");
+                v["type"] == "login_ok"
+            });
+            let bridge = super::bridge(handle).expect("handle");
+            let client = bridge.client.lock().expect("client slot");
+            let settings = client.as_ref().expect("built client").decryption_settings();
+            assert!(
+                matches!(
+                    settings.sender_device_trust_requirement,
+                    matrix_sdk_base::crypto::TrustRequirement::CrossSignedOrLegacy
+                ),
+                "the handle captured strict on, so the later setting must not reach its build"
+            );
+            drop(client);
+            let _ = retire(handle);
+        }
     }
 }
 
