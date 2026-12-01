@@ -21,6 +21,23 @@ bool isCancelCategory(const QString &category)
         || category == QLatin1String("cancelled_reset_unconfirmed");
 }
 
+bool isReconciliationCategory(const QString &category)
+{
+    return category == QLatin1String("setup_interrupted")
+        || category == QLatin1String("recovery_unknown")
+        || category == QLatin1String("reconcile_required")
+        || category == QLatin1String("key_not_acknowledged")
+        || category == QLatin1String("recovery_partly_applied")
+        || category == QLatin1String("reconciled")
+        || category == QLatin1String("no_change");
+}
+
+bool reconciliationClears(const QString &category)
+{
+    return category == QLatin1String("reconciled")
+        || category == QLatin1String("no_change");
+}
+
 }
 
 BackupController::BackupController(QObject *parent)
@@ -59,6 +76,8 @@ void BackupController::setClient(MatrixClient *client)
     clearAuth();
     m_recoveryKey.clear();
     m_recoveryKeyId.clear();
+    m_reconciliation.clear();
+    m_pendingReconciliation.clear();
     m_lastAction.clear();
     Q_EMIT stateChanged();
     if (!m_client)
@@ -93,12 +112,12 @@ void BackupController::setClient(MatrixClient *client)
             [this](quint64 opId, const QString &action, bool ok,
                    const QString &recoveryKey, const QString &category,
                    const QString &keyId) {
-        if (opId == 0 && !ok && category == QLatin1String("setup_interrupted")) {
+        if (opId == 0 && isReconciliationCategory(category)) {
             if (busy()) {
-                m_setupInterruptedPending = true;
+                m_pendingReconciliation = category;
                 return;
             }
-            showSetupInterrupted();
+            showReconciliation(category);
             return;
         }
         if (opId == 0 || opId != m_op)
@@ -115,6 +134,8 @@ void BackupController::setClient(MatrixClient *client)
                 m_recoveryKeyId.clear();
                 m_errorCategory.clear();
                 m_error.clear();
+                m_notice.clear();
+                m_reconciliation.clear();
             } else {
                 m_errorCategory = category;
                 m_error = failureText(category);
@@ -122,16 +143,23 @@ void BackupController::setClient(MatrixClient *client)
             Q_EMIT stateChanged();
             requestProgress();
             Q_EMIT cryptoHealthStale();
-            if (m_setupInterruptedPending)
-                showSetupInterrupted();
+            if (!m_pendingReconciliation.isEmpty()) {
+                const QString pending = m_pendingReconciliation;
+                m_pendingReconciliation.clear();
+                showReconciliation(pending);
+            }
             return;
         }
         if (ok) {
             m_errorCategory.clear();
             m_error.clear();
+            m_reconciliation.clear();
             m_recoveryKey = recoveryKey;
             m_recoveryKeyId = keyId;
-            if (cancelWasRequested) {
+            if (!recoveryKey.isEmpty()) {
+                m_notice = tr("Save this recovery key now. Once you leave this "
+                              "screen Lightning cannot show it again.");
+            } else if (cancelWasRequested) {
                 m_notice = tr("The approval had already gone through before "
                               "Cancel took effect, so the change was completed.");
             }
@@ -155,8 +183,11 @@ void BackupController::setClient(MatrixClient *client)
         Q_EMIT stateChanged();
         requestProgress();
         Q_EMIT cryptoHealthStale();
-        if (m_setupInterruptedPending)
-            showSetupInterrupted();
+        if (!m_pendingReconciliation.isEmpty()) {
+            const QString pending = m_pendingReconciliation;
+            m_pendingReconciliation.clear();
+            showReconciliation(pending);
+        }
     });
     connect(m_client, &MatrixClient::backupProgress, this,
             [this](const QString &backupState, const QString &uploadState,
@@ -173,7 +204,8 @@ void BackupController::setClient(MatrixClient *client)
     connect(m_client, &MatrixClient::loggedOut, this, [this] {
         // Key material must not outlive the session it was minted in.
         m_op = 0;
-        m_setupInterruptedPending = false;
+        m_pendingReconciliation.clear();
+        m_reconciliation.clear();
         clearAuth();
         m_recoveryKey.clear();
         m_recoveryKeyId.clear();
@@ -281,11 +313,11 @@ QString BackupController::failureText(const QString &category) const
     }
     if (category == QLatin1String("setup_interrupted")) {
         return tr("Setting up recovery (or creating a new recovery key) was "
-                  "interrupted, when Lightning closed or switched accounts, "
-                  "before the new recovery key could be shown. Your account may "
-                  "now have secret storage whose key you were never given. "
-                  "Check the state above: if recovery reads as set up, create a "
-                  "new recovery key so that you hold one that works.");
+                  "interrupted before Lightning could confirm what the server "
+                  "did. Nothing has been erased, but Lightning cannot tell yet "
+                  "whether a new key was created, and it cannot show a key from "
+                  "an interrupted setup again. Check the recovery state above "
+                  "and try setting up again if it is still incomplete.");
     }
     if (category == QLatin1String("key_changed")) {
         return tr("The recovery key on your account has changed since this one "
@@ -313,21 +345,57 @@ QString BackupController::failureText(const QString &category) const
               "been applied — check the state above.");
 }
 
-void BackupController::showSetupInterrupted()
+QString BackupController::reconciliationText(const QString &category) const
 {
-    m_setupInterruptedPending = false;
-    const QString text = failureText(QStringLiteral("setup_interrupted"));
-    if (m_error.isEmpty()) {
+    if (category == QLatin1String("key_not_acknowledged")) {
+        return tr("A new recovery key was created, but Lightning has no record "
+                  "that you saved it, and it cannot show that key again. If you "
+                  "did not save it, set up recovery again to create a new key "
+                  "you can keep.");
+    }
+    if (category == QLatin1String("recovery_partly_applied")) {
+        const QString facts = m_progressAnswered && m_total > 0
+            ? tr("The last check found %1 of %2 keys backed up.")
+                  .arg(m_backedUp).arg(m_total)
+            : tr("Lightning could not read the current backup state.");
+        return tr("Restoring your keys was interrupted after part of it had "
+                  "already been applied, so some messages may now be readable "
+                  "and others not. %1 Retry restoring your keys when you are "
+                  "ready.").arg(facts);
+    }
+    if (category == QLatin1String("reconcile_required")) {
+        return tr("Lightning cannot yet tell whether the interrupted setup "
+                  "changed anything. Nothing has been erased. Check the recovery "
+                  "state above and try again in a moment.");
+    }
+    return failureText(QStringLiteral("setup_interrupted"));
+}
+
+void BackupController::showReconciliation(const QString &category)
+{
+    m_pendingReconciliation.clear();
+    if (reconciliationClears(category)) {
+        if (!m_reconciliation.isEmpty() || isReconciliationCategory(m_errorCategory)) {
+            m_error.clear();
+            m_errorCategory.clear();
+            m_notice.clear();
+        }
+        m_reconciliation.clear();
+        Q_EMIT stateChanged();
+        Q_EMIT cryptoHealthStale();
+        return;
+    }
+    m_reconciliation = category;
+    const QString text = reconciliationText(category);
+    if (m_error.isEmpty() || isReconciliationCategory(m_errorCategory)) {
         m_lastAction = QStringLiteral("enable");
-        m_errorCategory = QStringLiteral("setup_interrupted");
+        m_errorCategory = category;
         m_error = text;
     } else {
         m_notice = text;
     }
     Q_EMIT stateChanged();
     Q_EMIT cryptoHealthStale();
-    if (m_client)
-        m_client->acknowledgeInterruptedSetup();
 }
 
 QString BackupController::recoveryFailureText(const QString &category,
@@ -418,6 +486,7 @@ void BackupController::runAction(const QString &action)
     m_recoveryKey.clear();
     m_errorCategory.clear();
     m_notice.clear();
+    m_reconciliation.clear();
     clearAuth();
     const quint64 opId = m_client->backupAction(action);
     if (opId == 0) {
@@ -452,6 +521,7 @@ void BackupController::runCrossSigning(const QString &action,
     m_recoveryKey.clear();
     m_errorCategory.clear();
     m_notice.clear();
+    m_reconciliation.clear();
     clearAuth();
     const quint64 opId = m_client->crossSigningAction(
         action, haveKey ? currentRecoveryKey : QString(), replaceRecoveryKey);
@@ -499,6 +569,9 @@ void BackupController::dismissRecoveryKey()
         return;
     m_recoveryKey.clear();
     m_recoveryKeyId.clear();
+    m_notice = tr("The recovery key is no longer shown. If you did not save it, "
+                  "Lightning cannot show it again; set up recovery again to "
+                  "create a new key you can keep.");
     Q_EMIT stateChanged();
 }
 

@@ -78,6 +78,8 @@ private:
     void clearAuth();
     void requestCancel(const QString &reason);
     QString failureText(const QString &category) const;
+    QString reconciliationText(const QString &category) const;
+    void showReconciliation(const QString &category);
     MatrixClient *m_client = nullptr;
     quint64 m_op = 0;
     QString m_lastAction;
@@ -91,8 +93,8 @@ private:
     QString m_notice;
     QString m_recoveryKey;
     QString m_recoveryKeyId;
-    bool m_setupInterruptedPending = false;
-    void showSetupInterrupted();
+    QString m_reconciliation;
+    QString m_pendingReconciliation;
     QString m_backupState;
     QString m_uploadState;
     qint64 m_backedUp = 0;
