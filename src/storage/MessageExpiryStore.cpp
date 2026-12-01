@@ -332,7 +332,9 @@ ScheduleResult MessageExpiryStore::schedule(const ExpiryJob &job)
                 && existing.eventId == job.eventId))
             return ScheduleResult::Duplicate;
     }
-    if (m_jobs.size() >= kMaxJobs)
+    const int maxJobs = m_maxJobsForTest > 0
+        ? std::min(m_maxJobsForTest, kMaxJobs) : kMaxJobs;
+    if (m_jobs.size() >= maxJobs)
         return ScheduleResult::Full;
 
     const QVector<ExpiryJob> before = m_jobs;
@@ -407,6 +409,11 @@ bool MessageExpiryStore::write()
 {
     if (m_path.isEmpty() || m_writeFailureForTest)
         return false;
+    if (m_writeFailureAfterForTest >= 0) {
+        if (m_writeFailureAfterForTest == 0)
+            return false;
+        --m_writeFailureAfterForTest;
+    }
 
     QJsonArray records;
     for (const ExpiryJob &job : std::as_const(m_jobs)) {

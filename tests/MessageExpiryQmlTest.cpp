@@ -21,6 +21,7 @@
 #include <memory>
 
 #include "app/AppController.h"
+#include "app/BulkRedactionController.h"
 #include "app/MessageExpiryController.h"
 #include "app/SettingsManager.h"
 #include "auth/AuthManager.h"
@@ -594,21 +595,41 @@ private Q_SLOTS:
         QVERIFY(mock);
         const QString roomId = firstRoomId(controller);
         QVERIFY(!roomId.isEmpty());
-        const TimelineEvent own = message(roomId,
-                                          QStringLiteral("$own:results.local"),
-                                          mock->currentUserId(),
-                                          TimelineEvent::Sent);
-        const TimelineEvent peer = message(roomId,
-                                           QStringLiteral("$peer:results.local"),
-                                           QStringLiteral("@peer:mock.local"),
+        const TimelineEvent ownA = message(roomId, QStringLiteral("$own:a:results"),
+                                           mock->currentUserId(),
                                            TimelineEvent::Sent);
-        seed(controller, roomId, {own, peer});
+        const TimelineEvent ownB = message(roomId, QStringLiteral("$own:b:results"),
+                                           mock->currentUserId(),
+                                           TimelineEvent::Sent);
+        const TimelineEvent ownC = message(roomId, QStringLiteral("$own:c:results"),
+                                           mock->currentUserId(),
+                                           TimelineEvent::Sent);
+        const TimelineEvent ownD = message(roomId, QStringLiteral("$own:d:results"),
+                                           mock->currentUserId(),
+                                           TimelineEvent::Sent);
+        seed(controller, roomId, {ownA, ownB, ownC, ownD});
         enableExpiry(controller, mock);
 
         Delegate d;
-        QVERIFY(buildDelegate(controller, baseFixture(own, true), d));
+        QVERIFY(buildDelegate(controller, baseFixture(ownA, true), d));
         QObject *dialog = openExpiryDialogFromMenu(d);
         QVERIFY(dialog);
+        QObject *schedule = dialog->findChild<QObject *>(
+            QStringLiteral("messageExpirySchedule"));
+        QVERIFY(schedule);
+
+        const auto openFor = [&](const QStringList &ids) {
+            QVariantList list;
+            for (const QString &id : ids)
+                list.append(id);
+            QVERIFY(QMetaObject::invokeMethod(
+                dialog, "openFor", Q_ARG(QVariant, roomId),
+                Q_ARG(QVariant, QVariant(list)),
+                Q_ARG(QVariant, QString()),
+                Q_ARG(QVariant, mock->currentUserId())));
+            QTRY_VERIFY(dialog->property("visible").toBool());
+            QTRY_VERIFY(schedule->property("visible").toBool());
+        };
 
         const auto textFor = [&](const QVariantMap &result) {
             QVariant text;
@@ -618,28 +639,51 @@ private Q_SLOTS:
                 return QString{};
             return text.toString();
         };
-        QVERIFY(textFor({{QStringLiteral("status"), QStringLiteral("full")}})
-                    .contains(QStringLiteral("full")));
-        QVERIFY(textFor({{QStringLiteral("status"),
-                          QStringLiteral("persistFailed")}})
-                    .contains(QStringLiteral("could not be saved")));
+
+        // A batch filling the last slot keeps the inserted job and reports
+        // both counts.
+        controller.messageExpiry()->setStoreMaxJobsForTest(1);
+        openFor({ownA.eventId, ownB.eventId});
+        click(schedule);
+        QTRY_COMPARE(dialog->property("resultStatus").toString(),
+                     QStringLiteral("full"));
+        const QString fullText = dialog->property("resultText").toString();
+        QVERIFY(fullText.contains(QStringLiteral("1 of 2")));
+        QVERIFY(fullText.contains(QStringLiteral("full")));
+        QCOMPARE(controller.messageExpiry()->pending().size(), 1);
+        QCOMPARE(controller.messageExpiry()->pending().first().toMap()
+                     .value(QStringLiteral("eventId")).toString(),
+                 ownA.eventId);
+        controller.messageExpiry()->setStoreMaxJobsForTest(0);
+
+        // A save failure after one insert reports the persisted count and
+        // keeps the saved jobs.
+        controller.messageExpiry()->setWriteFailureAfterForTest(1);
+        openFor({ownC.eventId, ownD.eventId});
+        click(schedule);
+        QTRY_COMPARE(dialog->property("resultStatus").toString(),
+                     QStringLiteral("persistFailed"));
+        const QString failedText = dialog->property("resultText").toString();
+        QVERIFY(failedText.contains(QStringLiteral("1 of 2")));
+        QVERIFY(failedText.contains(QStringLiteral("stay scheduled")));
+        QVERIFY(!failedText.contains(QStringLiteral("Nothing will be removed")));
+        QCOMPARE(controller.messageExpiry()->pending().size(), 2);
+        bool hasC = false;
+        bool hasD = false;
+        for (const QVariant &entry : controller.messageExpiry()->pending()) {
+            const QString id = entry.toMap()
+                .value(QStringLiteral("eventId")).toString();
+            hasC = hasC || id == ownC.eventId;
+            hasD = hasD || id == ownD.eventId;
+        }
+        QVERIFY(hasC);
+        QVERIFY(!hasD);
+        controller.messageExpiry()->setWriteFailureAfterForTest(-1);
+
         QVERIFY(textFor({{QStringLiteral("status"), QStringLiteral("partial")},
                          {QStringLiteral("scheduled"), 1},
                          {QStringLiteral("refused"), 1}})
                     .contains(QStringLiteral("1 of 2")));
-
-        controller.messageExpiry()->setWriteFailureForTest(true);
-        QMetaObject::invokeMethod(dialog, "selectPreset",
-                                  Q_ARG(QVariant, QStringLiteral("1h")));
-        QObject *schedule = dialog->findChild<QObject *>(
-            QStringLiteral("messageExpirySchedule"));
-        QVERIFY(schedule);
-        click(schedule);
-        QTRY_COMPARE(dialog->property("resultStatus").toString(),
-                     QStringLiteral("persistFailed"));
-        QVERIFY(dialog->property("resultText").toString()
-                    .contains(QStringLiteral("could not be saved")));
-        controller.messageExpiry()->setWriteFailureForTest(false);
     }
 
     void turningLabsOffAsksBeforeDroppingPendingJobs()
@@ -692,9 +736,19 @@ private Q_SLOTS:
         auto *cancelAll = offDialog->findChild<QObject *>(
             QStringLiteral("labsMessageExpiryCancelAll"));
         QVERIFY(cancelAll);
+        controller.messageExpiry()->setWriteFailureForTest(true);
         click(cancelAll);
         QTRY_VERIFY(!controller.settings()->labsMessageExpiry());
-        QTRY_COMPARE(controller.messageExpiry()->pending().size(), 0);
+        QVERIFY(!controller.messageExpiry()->enabled());
+        QCOMPARE(controller.messageExpiry()->pending().size(), 1);
+        QVERIFY(removalRow(card, own.eventId));
+        auto *error = card->findChild<QObject *>(
+            QStringLiteral("labsMessageExpiryError"));
+        QVERIFY(error);
+        QTRY_VERIFY(error->property("visible").toBool());
+        QVERIFY(error->property("text").toString().contains(
+            QStringLiteral("could not be cancelled")));
+        controller.messageExpiry()->setWriteFailureForTest(false);
     }
 
     void pendingListShowsStatesAndOffersCancelAndRetry()
@@ -859,6 +913,85 @@ private Q_SLOTS:
         QCOMPARE(opened.first().at(0).toString(), roomId);
         QCOMPARE(opened.first().at(1).toString(), replyId);
         QCOMPARE(opened.first().at(2).toString(), rootId);
+    }
+
+    void bulkSelectionSchedulesRoomAndInlineThreadRowsTogether()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller, QStringLiteral("alice-bulk")));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString roomId = firstRoomId(controller);
+        QVERIFY(!roomId.isEmpty());
+        const QString rootId = QStringLiteral("$root:bulk.local");
+        const TimelineEvent normal = message(
+            roomId, QStringLiteral("$own:bulk:main"), mock->currentUserId(),
+            TimelineEvent::Sent);
+        TimelineEvent reply = message(
+            roomId, QStringLiteral("$own:bulk:reply"), mock->currentUserId(),
+            TimelineEvent::Sent);
+        reply.threadRootId = rootId;
+        mock->setThreadRepliesInLiveTimeline(true);
+        controller.timeline()->setThreadRepliesInline(true);
+        seed(controller, roomId, {normal, reply});
+        enableExpiry(controller, mock);
+
+        QVERIFY(controller.bulkRedaction()->adopt(
+            controller.timeline(), {normal.eventId, reply.eventId}, false));
+
+        Scene scene;
+        const QString sceneText = QStringLiteral(R"QML(
+import QtQuick
+import QtQuick.Controls
+import MatrixClient
+ApplicationWindow {
+    width: 700
+    height: 300
+    visible: true
+    BulkRedactionBar {
+        objectName: "bulkBar"
+        width: parent.width
+        y: 20
+        timelineModel: app.timeline
+    }
+}
+)QML");
+        QVERIFY(buildScene(controller, sceneText, scene));
+        auto *bar = waitChild<QQuickItem>(scene.window.get(),
+                                         QStringLiteral("bulkBar"));
+        QVERIFY(bar);
+        auto *button = waitChild<QObject>(
+            bar, QStringLiteral("bulkRedactionRemoveLater"));
+        QVERIFY(button);
+        QTRY_VERIFY(button->property("visible").toBool());
+        click(button);
+        QObject *dialog = waitChild<QObject>(
+            bar, QStringLiteral("messageExpiryDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QCOMPARE(dialog->property("messageCount").toInt(), 2);
+        auto *schedule = dialog->findChild<QObject *>(
+            QStringLiteral("messageExpirySchedule"));
+        QVERIFY(schedule);
+        click(schedule);
+        QTRY_COMPARE(dialog->property("resultStatus").toString(),
+                     QStringLiteral("ok"));
+        QCOMPARE(controller.messageExpiry()->pending().size(), 2);
+
+        QString mainRoot;
+        QString replyRoot;
+        for (const QVariant &entry : controller.messageExpiry()->pending()) {
+            const QVariantMap job = entry.toMap();
+            if (job.value(QStringLiteral("eventId")).toString()
+                == normal.eventId) {
+                mainRoot = job.value(QStringLiteral("threadRootId")).toString();
+            } else if (job.value(QStringLiteral("eventId")).toString()
+                       == reply.eventId) {
+                replyRoot = job.value(QStringLiteral("threadRootId")).toString();
+            }
+        }
+        QVERIFY(mainRoot.isEmpty());
+        QCOMPARE(replyRoot, rootId);
     }
 
     void noVisibleStringPromisesMoreThanTheServerRemoval()

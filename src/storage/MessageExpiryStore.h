@@ -80,6 +80,9 @@ public:
 
     void setWriteFailureForTest(bool fail) { m_writeFailureForTest = fail; }
     void setCommitFailureForTest(bool fail) { m_commitFailureForTest = fail; }
+    void setMaxJobsForTest(int max) { m_maxJobsForTest = max; }
+    void setWriteFailureAfterForTest(int writes)
+    { m_writeFailureAfterForTest = writes; }
 
 private:
     bool pathAllowed(const QString &cleanPath) const;
@@ -94,6 +97,8 @@ private:
     bool m_enforceAccountRoot = false;
     bool m_writeFailureForTest = false;
     bool m_commitFailureForTest = false;
+    int m_maxJobsForTest = 0;
+    int m_writeFailureAfterForTest = -1;
     ExpiryOpenStatus m_openStatus = ExpiryOpenStatus::NotOpened;
     int m_droppedRecords = 0;
 };

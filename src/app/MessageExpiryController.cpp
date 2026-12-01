@@ -268,6 +268,7 @@ bool MessageExpiryController::canSchedule(const QString &roomId,
 int MessageExpiryController::cancelAllPending()
 {
     bool requesting = false;
+    bool failedUpdate = false;
     int cancelled = 0;
     for (const ExpiryJob &stored : m_store.jobs()) {
         if (stored.state == ExpiryJob::State::Confirmed
@@ -282,8 +283,13 @@ int MessageExpiryController::cancelAllPending()
         job.nextRetryUtcMs = 0;
         if (m_store.update(job))
             ++cancelled;
+        else
+            failedUpdate = true;
     }
-    if (requesting)
+    if (failedUpdate)
+        m_lastError = tr("Some removals could not be cancelled and are still "
+                         "listed.");
+    else if (requesting)
         m_lastError = tr("A removal request already on its way cannot be "
                          "stopped.");
     else
@@ -356,7 +362,8 @@ QVariantMap MessageExpiryController::schedule(const QString &roomId,
         job.accountUserId = m_accountUserId;
         job.roomId = roomId;
         job.eventId = eventId;
-        job.threadRootId = threadRootId;
+        job.threadRootId = threadRootId.isEmpty() ? row->threadRootId
+                                                  : threadRootId;
         job.dueUtcMs = dueUtcMs;
         job.state = ExpiryJob::State::Scheduled;
         switch (m_store.schedule(job)) {

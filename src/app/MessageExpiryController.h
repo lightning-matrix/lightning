@@ -65,6 +65,9 @@ public:
     void setDispatchTimeoutForTest(int ms) { m_dispatchTimeoutMs = ms; }
     void setWriteFailureForTest(bool fail)
     { m_store.setWriteFailureForTest(fail); }
+    void setStoreMaxJobsForTest(int max) { m_store.setMaxJobsForTest(max); }
+    void setWriteFailureAfterForTest(int writes)
+    { m_store.setWriteFailureAfterForTest(writes); }
     ExpiryJob::State jobStateForTest(const QString &jobId) const;
     qint64 nextRetryForTest(const QString &jobId) const;
 

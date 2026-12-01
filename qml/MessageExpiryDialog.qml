@@ -96,15 +96,26 @@ AppDialog {
                         ? Number(result.refused) : 0
         switch (result.status) {
         case "ok":
-            return qsTr("Scheduled for %1.").arg(root.formatDue(root.lastDueMs))
+            return qsTr("Scheduled %1 of %2 messages for %3.")
+                .arg(scheduled).arg(root.messageCount)
+                .arg(root.formatDue(root.lastDueMs))
         case "partial":
             return qsTr("Scheduled %1 of %2 messages; %3 could not be scheduled.")
-                .arg(scheduled).arg(scheduled + refused).arg(refused)
+                .arg(scheduled).arg(root.messageCount).arg(refused)
         case "full":
-            return qsTr("The remove-later schedule is full. Nothing was added.")
+            return scheduled > 0
+                ? qsTr("Scheduled %1 of %2 messages; the remove-later "
+                       + "schedule is now full.")
+                    .arg(scheduled).arg(root.messageCount)
+                : qsTr("The remove-later schedule is full. Nothing was added.")
         case "persistFailed":
-            return qsTr("The remove-later schedule could not be saved. "
-                        + "Nothing will be removed.")
+            return scheduled > 0
+                ? qsTr("Scheduled %1 of %2 messages, but the schedule could "
+                       + "not be saved. The removals saved so far stay "
+                       + "scheduled.")
+                    .arg(scheduled).arg(root.messageCount)
+                : qsTr("The remove-later schedule could not be saved. "
+                       + "Nothing was scheduled.")
         case "featureOff":
             return qsTr("Remove later is turned off in Labs.")
         default:

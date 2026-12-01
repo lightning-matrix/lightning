@@ -293,8 +293,8 @@ ColumnLayout {
                     text: qsTr("Cancel all pending")
                     kind: "dangerPrimary"
                     onClicked: {
-                        root.cancelAll()
                         app.settings.labsMessageExpiry = false
+                        root.cancelAll()
                         offDialog.close()
                     }
                 }

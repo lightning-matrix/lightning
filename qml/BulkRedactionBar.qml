@@ -22,16 +22,20 @@ Rectangle {
         const ids = root.expiryIds
         if (!ids || ids.length === 0)
             return false
-        let oneRoot = null
+        let roomId = ""
         for (let i = 0; i < ids.length; ++i) {
             const id = ids[i]
-            const threadRoot = root.threadRootFor(id)
-            if (oneRoot === null)
-                oneRoot = threadRoot
-            else if (oneRoot !== threadRoot)
+            const idRoom = root.timelineModel.realRoomIdForEvent(id)
+            if (idRoom === "")
                 return false
-            const roomId = root.timelineModel.realRoomIdForEvent(id)
-            if (!app.messageExpiry.canSchedule(roomId, id, threadRoot))
+            if (roomId === "")
+                roomId = idRoom
+            else if (roomId !== idRoom)
+                return false
+            const threadRoot = root.inThreadContext
+                  ? (app.thread.rootEventId || "")
+                  : (root.timelineModel.messageDetails(id).threadRootId || "")
+            if (!app.messageExpiry.canSchedule(idRoom, id, threadRoot))
                 return false
         }
         return true
@@ -51,9 +55,11 @@ Rectangle {
                         ? app.accounts.activeUserId
                         : (app.messageExpiry ? app.messageExpiry.accountUserId
                                              : "")
+        const explicitRoot = root.inThreadContext
+                             ? (app.thread.rootEventId || "") : ""
         expiryDialogItem.openFor(
             root.timelineModel.realRoomIdForEvent(ids[0]), ids,
-            root.threadRootFor(ids[0]), account)
+            explicitRoot, account)
     }
     property var expiryDialogItem: null
     visible: ours && (app.bulkRedaction.selecting
