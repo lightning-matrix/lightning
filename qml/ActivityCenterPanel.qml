@@ -24,7 +24,11 @@ Dialog {
     property bool unsentFilter: false
     readonly property bool unsentAvailable: !!outbox
         && (outbox.count > 0 || outbox.health !== "healthy")
-    readonly property bool showingUnsent: unsentFilter && unsentAvailable
+    readonly property bool showingUnsent: unsentFilter
+    onUnsentAvailableChanged: {
+        if (!unsentAvailable && unsentFilter)
+            Qt.callLater(root.leaveUnavailableUnsent)
+    }
     readonly property bool showingThreads: !showingUnsent && !!activity
                                           && activity.filter === "threads"
     readonly property bool showingFollowUps: !showingUnsent && !!activity
@@ -56,6 +60,18 @@ Dialog {
         activity.searchQuery = ""
         if (activity.releaseSeenRows)
             activity.releaseSeenRows()
+    }
+
+    function leaveUnavailableUnsent() {
+        // A snapshot can change health before it replaces the rows.
+        if (unsentAvailable || !unsentFilter)
+            return
+        unsentFilter = false
+        if (!opened)
+            return
+        var target = showingFollowUps ? followUpList
+                   : showingThreads ? threadList : listView
+        target.forceActiveFocus(Qt.ShortcutFocusReason)
     }
 
     function openPanel() {
@@ -290,7 +306,7 @@ Dialog {
             }
             StatusChip {
                 storm: true
-                visible: root.activity && root.activity.unseenCount > 0
+                visible: !root.showingUnsent && root.activity && root.activity.unseenCount > 0
                 label: root.activity
                        ? qsTr("%n new", "", root.activity.unseenCount) : ""
                 tone: "bolt"
@@ -298,6 +314,7 @@ Dialog {
             Item { Layout.fillWidth: true }
             AppButton {
                 objectName: "activityMarkAllSeen"
+                visible: !root.showingUnsent
                 Keys.forwardTo: [dialogKeySink]
                 storm: true
                 kind: "ghost"
@@ -310,6 +327,7 @@ Dialog {
             IconButton {
                 id: activityOptionsButton
                 objectName: "activityOptionsButton"
+                visible: !root.showingUnsent
                 Keys.forwardTo: [dialogKeySink]
                 storm: true
                 iconName: "more_horiz"
@@ -399,9 +417,12 @@ Dialog {
                                        : (root.activity ? root.activity.filter : "all")
             onActivated: (value) => {
                 if (value === "unsent") {
+                    if (!root.unsentAvailable)
+                        return
                     root.unsentFilter = true
                     Qt.callLater(function() {
-                        unsentList.forceActiveFocus(Qt.ShortcutFocusReason)
+                        if (root.opened && root.showingUnsent)
+                            unsentList.forceActiveFocus(Qt.ShortcutFocusReason)
                     })
                     return
                 }

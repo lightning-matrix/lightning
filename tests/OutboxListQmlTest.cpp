@@ -3,14 +3,18 @@
 #include <memory>
 #include <utility>
 
+#include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QSignalSpy>
+#include <QTemporaryDir>
 
 #include "matrix/MockMatrixClient.h"
+#include "models/MessageComposer.h"
 #include "models/OutboxModel.h"
 
 namespace {
@@ -39,6 +43,20 @@ QVariantMap outboxRow(const QString &txn, const QString &state,
         { QStringLiteral("errorCategory"), QString() },
     };
 }
+
+class DeferredAttachmentClient final : public MockMatrixClient
+{
+public:
+    quint64 sendAttachment(const QString &, const QString &, const QString &,
+                           const QString &, const QString &, int, int, bool,
+                           qint64, const QString &) override
+    {
+        ++sends;
+        return 100;
+    }
+
+    int sends = 0;
+};
 
 const char *kAppQml = R"QML(
 import QtQuick
@@ -498,8 +516,139 @@ private Q_SLOTS:
         auto *keywordSettings = findVisualItem(f.window->contentItem(),
                                                 QStringLiteral("activityOpenKeywordSettings"));
         QVERIFY(keywordSettings && !keywordSettings->isVisible());
+        auto *markAll = findVisualItem(f.window->contentItem(),
+                                       QStringLiteral("activityMarkAllSeen"));
+        auto *options = findVisualItem(f.window->contentItem(),
+                                       QStringLiteral("activityOptionsButton"));
+        QVERIFY(markAll && !markAll->isVisible());
+        QVERIFY(options && !options->isVisible());
         QTRY_VERIFY(rowAt(outboxList, 0));
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
+    void drainingUnsentReturnsToPreviousFilterWithoutReopening()
+    {
+        Fixture f;
+        QVERIFY(f.create({ outboxRow(QStringLiteral("one"), QStringLiteral("queued")) },
+                         QStringLiteral("healthy"), QStringLiteral("kept")));
+        QVERIFY(f.open(kPanelWindowQml));
+        auto *panel = f.window->property("panel").value<QObject *>();
+        QVERIFY(panel);
+        QVERIFY(QMetaObject::invokeMethod(panel, "openThreads"));
+        Fixture::settle();
+        auto *segment = findVisualItem(f.window->contentItem(),
+                                       QStringLiteral("activityFilter_unsent"));
+        QVERIFY(segment);
+        QVERIFY(QMetaObject::invokeMethod(segment, "clicked"));
+        auto *list = findVisualItem(f.window->contentItem(), QStringLiteral("outboxList"));
+        auto *threads = findVisualItem(f.window->contentItem(),
+                                       QStringLiteral("threadActivityList"));
+        QVERIFY(list && threads);
+        QTRY_VERIFY(list->hasActiveFocus());
+
+        f.client->setOutboxRowsForTest({}, QStringLiteral("healthy"));
+        f.outbox->refresh();
+        QTRY_VERIFY(!panel->property("unsentAvailable").toBool());
+        QTRY_VERIFY(!panel->property("unsentFilter").toBool());
+        QTRY_VERIFY(threads->hasActiveFocus());
+        QVERIFY(!list->isVisible());
+
+        f.client->setOutboxRowsForTest(
+            { outboxRow(QStringLiteral("two"), QStringLiteral("queued")) },
+            QStringLiteral("healthy"));
+        f.outbox->refresh();
+        QTRY_VERIFY(panel->property("unsentAvailable").toBool());
+        QVERIFY(!panel->property("showingUnsent").toBool());
+        QVERIFY(threads->hasActiveFocus());
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
+    void selectedUnsentSurvivesRecoveryWithPendingRows()
+    {
+        Fixture f;
+        QVERIFY(f.create({}, QStringLiteral("unavailable"), QStringLiteral("kept")));
+        QVERIFY(f.open(kPanelWindowQml));
+        auto *panel = f.window->property("panel").value<QObject *>();
+        QVERIFY(panel);
+        QVERIFY(QMetaObject::invokeMethod(panel, "openPanel"));
+        Fixture::settle();
+        auto *segment = findVisualItem(f.window->contentItem(),
+                                       QStringLiteral("activityFilter_unsent"));
+        QVERIFY(segment);
+        QVERIFY(QMetaObject::invokeMethod(segment, "clicked"));
+        auto *list = findVisualItem(f.window->contentItem(), QStringLiteral("outboxList"));
+        QVERIFY(list);
+        QTRY_VERIFY(list->hasActiveFocus());
+
+        f.client->setOutboxRowsForTest(
+            { outboxRow(QStringLiteral("one"), QStringLiteral("queued")) },
+            QStringLiteral("healthy"));
+        f.outbox->refresh();
+        QTRY_COMPARE(f.outbox->rowCount(), 1);
+        Fixture::settle();
+        QVERIFY(panel->property("showingUnsent").toBool());
+        QVERIFY(list->hasActiveFocus());
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
+    void outboxUpdateBeforeAcceptanceKeepsOneSdkRow()
+    {
+        DeferredAttachmentClient client;
+        client.setOutboxRowsForTest({}, QStringLiteral("healthy"));
+        OutboxModel outbox;
+        outbox.setClient(&client);
+        QTRY_COMPARE(outbox.health(), QStringLiteral("healthy"));
+
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(kRoom);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile file(dir.filePath(QStringLiteral("notes.txt")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const QByteArray bytes = QByteArrayLiteral("reviewed bytes\n");
+        QCOMPARE(file.write(bytes), qint64(bytes.size()));
+        file.close();
+        composer.addAttachment(QUrl::fromLocalFile(file.fileName()));
+        auto *tray = composer.attachments();
+        QCOMPARE(tray->rowCount(), 1);
+        QCOMPARE(outbox.rowCount(), 0);
+        const QString artifact = tray->entries().at(0).artifactPath;
+        QVERIFY(QFile::exists(artifact));
+
+        composer.send();
+        QCOMPARE(client.sends, 1);
+        QCOMPARE(tray->rowCount(), 1);
+        QCOMPARE(tray->entries().at(0).state, QStringLiteral("dispatching"));
+        const quint64 op = tray->entries().at(0).opId;
+        QVERIFY(op != 0);
+        const QString txn = QStringLiteral("txn-accepted");
+        const QVariantList rows{
+            outboxRow(txn, QStringLiteral("queued"), false, true, {},
+                      QVariantMap{ { QStringLiteral("mime"), QStringLiteral("text/plain") } })
+        };
+        Q_EMIT client.outboxUpdated(0, 2, QStringLiteral("healthy"), rows);
+        QCOMPARE(outbox.rowCount(), 1);
+        QCOMPARE(tray->rowCount(), 1);
+        QVERIFY(QFile::exists(artifact));
+
+        QSignalSpy removed(tray, &QAbstractItemModel::rowsRemoved);
+        QVERIFY(removed.isValid());
+        Q_EMIT client.attachmentQueueFinished(op, kRoom, false, {}, true, txn);
+        QCOMPARE(tray->rowCount(), 0);
+        QCOMPARE(removed.size(), 1);
+        QVERIFY(!QFile::exists(artifact));
+        QCOMPARE(outbox.rowCount(), 1);
+        const QModelIndex row = outbox.index(0, 0);
+        QCOMPARE(outbox.data(row, OutboxModel::RoomIdRole).toString(), kRoom);
+        QCOMPARE(outbox.data(row, OutboxModel::TransactionIdRole).toString(), txn);
+
+        Q_EMIT client.attachmentQueueFinished(op, kRoom, true, {}, true, txn);
+        Q_EMIT client.outboxUpdated(0, 3, QStringLiteral("healthy"), rows);
+        QCOMPARE(tray->rowCount(), 0);
+        QCOMPARE(removed.size(), 1);
+        QCOMPARE(outbox.rowCount(), 1);
+        QCOMPARE(client.sends, 1);
     }
 
     void unsentKeysNeverFocusTheHiddenActivitySearch()
