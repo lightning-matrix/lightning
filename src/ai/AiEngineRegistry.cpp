@@ -192,6 +192,16 @@ void AiEngineRegistry::startHello(const QString &engineId, bool retried)
         return;
 
     const QFileInfo file(it->path);
+    const CacheEntry cached = m_cache.value(engineId);
+    const bool matchesCache = cached.helloDone && cached.path == it->path
+        && cached.size == file.size() && cached.modified == file.lastModified();
+    if (!matchesCache) {
+        it->version.clear();
+        it->capabilities.clear();
+        it->modelFormats.clear();
+        it->installed = true;
+    }
+
     const quint64 serial = ++m_helloSerial;
     clearHelloConnections(engineId);
     m_inFlight.insert(engineId, InFlightHello{serial, it->path, file.size(),

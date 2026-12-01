@@ -90,6 +90,12 @@ public:
         emit helloFinished(true, cachedReply);
     }
 
+    void failHello()
+    {
+        outstanding = false;
+        emit helloFinished(false, {});
+    }
+
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &, Capability, int) override { return 0; }
     void run(quint64, const lightning::ai::JobRequest &) override {}
@@ -165,6 +171,7 @@ private Q_SLOTS:
     void destroyedRuntimeSettlesPendingHelloAndALaterProbeSucceeds();
     void unresponsiveRuntimeTimesOutAndALaterProbeSucceeds();
     void timedOutHelloIgnoresTheStaleChildReply();
+    void replacedExecutableDropsCapabilitiesUntilAValidHello();
 };
 
 void AiEngineRegistryTest::cleanup()
@@ -616,6 +623,64 @@ void AiEngineRegistryTest::timedOutHelloIgnoresTheStaleChildReply()
     QCOMPARE(callbacks, 2);
     QCOMPARE(version, QStringLiteral("1.0.0"));
     QCOMPARE(registry.spawnCountForTest(), 2);
+}
+
+void AiEngineRegistryTest::replacedExecutableDropsCapabilitiesUntilAValidHello()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("lightning-ai-foo"));
+    QVERIFY(writeFile(path));
+
+    AiRegistryFakeRuntime runtime;
+    runtime.autoHello = false;
+    AiRegistryFakeFactory factory;
+    factory.sequence = {&runtime};
+
+    AiEngineRegistry registry(&factory);
+    registry.setSearchDirectoriesForTest({directory.path()});
+    registry.refresh();
+
+    int callbacks = 0;
+    registry.ensureHello(QStringLiteral("foo"), [&](const EngineInfo &info) {
+        Q_UNUSED(info);
+        ++callbacks;
+    });
+    runtime.completeHello(QStringLiteral("1.0"), {QStringLiteral("transcription")});
+    QCOMPARE(callbacks, 1);
+    QCOMPARE(registry.engine(QStringLiteral("foo"))->version, QStringLiteral("1.0"));
+    QCOMPARE(registry.engines(Capability::Transcription).size(), 1);
+    QCOMPARE(runtime.helloCalls, 1);
+
+    QVERIFY(writeFile(path, QByteArrayLiteral("changed-size")));
+    int replacementCallbacks = 0;
+    QString replacementVersion = QStringLiteral("sentinel");
+    registry.ensureHello(QStringLiteral("foo"), [&](const EngineInfo &info) {
+        ++replacementCallbacks;
+        replacementVersion = info.version;
+    });
+    QVERIFY(registry.engines(Capability::Transcription).isEmpty());
+    QVERIFY(registry.engine(QStringLiteral("foo"))->version.isEmpty());
+    QCOMPARE(runtime.helloCalls, 2);
+
+    runtime.failHello();
+    QCOMPARE(runtime.helloCalls, 3);
+    QCOMPARE(replacementCallbacks, 0);
+    runtime.failHello();
+    QCOMPARE(replacementCallbacks, 1);
+    QVERIFY(replacementVersion.isEmpty());
+    QVERIFY(registry.engines(Capability::Transcription).isEmpty());
+
+    registry.ensureHello(QStringLiteral("foo"), [&](const EngineInfo &info) {
+        ++replacementCallbacks;
+        replacementVersion = info.version;
+    });
+    QCOMPARE(runtime.helloCalls, 4);
+    runtime.completeHello(QStringLiteral("2.0"), {QStringLiteral("transcription")});
+    QCOMPARE(replacementCallbacks, 2);
+    QCOMPARE(replacementVersion, QStringLiteral("2.0"));
+    QCOMPARE(registry.engines(Capability::Transcription).size(), 1);
+    QCOMPARE(registry.engine(QStringLiteral("foo"))->version, QStringLiteral("2.0"));
 }
 
 QTEST_GUILESS_MAIN(AiEngineRegistryTest)

@@ -98,6 +98,11 @@ private Q_SLOTS:
     void orderedWorkQueueKeepsLoadsAndCancelConsistent();
     void cancelBeforeTheFirstWriteNeverSendsTheRun();
     void eofOutsideAFrameExitsZeroAndInsideAFrameExitsTwo();
+    void failedLaunchSettlesDeferredJobAndRequestOnce();
+    void failedLaunchReportsTheRequestAfterReturningItsId();
+    void cancelledBeforeAShortWatchdogUsesTheCancelDeadline();
+    void backendErrorAfterCancelStaysCancelled();
+    void watchdogBeforeCancelStaysTimeoutOnce();
 };
 
 void AiRuntimeClientTest::initTestCase()
@@ -882,13 +887,20 @@ void AiRuntimeClientTest::orderedWorkQueueKeepsLoadsAndCancelConsistent()
 void AiRuntimeClientTest::cancelBeforeTheFirstWriteNeverSendsTheRun()
 {
     AiRuntimeClient client(kMockRuntime);
-    QSignalSpy finished(&client, &AiRuntime::jobFinished);
+    QSignalSpy first(&client, &AiRuntime::jobFinished);
+    client.run(109, transcriptionRequest());
+    QVERIFY(first.wait(15000));
+    QVERIFY(takeResult(first).error == ErrorCode::None);
+    const int spawns = client.spawnCount();
+
+    QSignalSpy exited(&client, &AiRuntime::exited);
+    client.shutdown();
 
     JobRequest request = transcriptionRequest(QStringLiteral("stderr"));
     request.payload = QByteArrayLiteral("STARTUP-PAYLOAD-MARKER");
 
+    QSignalSpy finished(&client, &AiRuntime::jobFinished);
     client.run(110, request);
-    QCOMPARE(client.spawnCount(), 1);
     client.cancel(110);
 
     QCOMPARE(finished.count(), 1);
@@ -896,7 +908,9 @@ void AiRuntimeClientTest::cancelBeforeTheFirstWriteNeverSendsTheRun()
     QCOMPARE(result.error, ErrorCode::Cancelled);
     QVERIFY(result.text.isEmpty());
 
-    QTest::qWait(500);
+    QVERIFY(exited.wait(8000));
+    QTest::qWait(300);
+    QCOMPARE(client.spawnCount(), spawns);
     QCOMPARE(client.stderrBytes(), 0);
     QCOMPARE(finished.count(), 0);
 }
@@ -961,6 +975,102 @@ void AiRuntimeClientTest::eofOutsideAFrameExitsZeroAndInsideAFrameExitsTwo()
     const auto missingPayload = exitFor(emptyPayload);
     QVERIFY(missingPayload.has_value());
     QCOMPARE(*missingPayload, 2);
+}
+
+void AiRuntimeClientTest::failedLaunchSettlesDeferredJobAndRequestOnce()
+{
+    AiRuntimeClient client(kMockRuntime);
+    QSignalSpy first(&client, &AiRuntime::jobFinished);
+    client.run(120, transcriptionRequest());
+    QVERIFY(first.wait(15000));
+    QVERIFY(takeResult(first).error == ErrorCode::None);
+    const int spawns = client.spawnCount();
+
+    client.shutdown();
+    QSignalSpy loads(&client, &AiRuntime::loadFinished);
+    QSignalSpy jobs(&client, &AiRuntime::jobFinished);
+    client.load(QStringLiteral("/models/a.gguf"), Capability::Transcription, 0);
+    client.run(121, transcriptionRequest());
+    client.setLaunchFailureForTest(true);
+    QTRY_COMPARE_WITH_TIMEOUT(loads.count(), 1, 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(jobs.count(), 1, 5000);
+
+    const QList<QVariant> loadArgs = loads.takeFirst();
+    QVERIFY(!loadArgs.at(1).toBool());
+    QCOMPARE(loadArgs.at(2).toString(), QStringLiteral("runtime_crashed"));
+    QCOMPARE(takeResult(jobs).error, ErrorCode::RuntimeCrashed);
+    QCOMPARE(client.spawnCount(), spawns + 1);
+
+    QTest::qWait(300);
+    QCOMPARE(loads.count(), 0);
+    QCOMPARE(jobs.count(), 0);
+
+    client.setLaunchFailureForTest(false);
+    QSignalSpy later(&client, &AiRuntime::jobFinished);
+    client.run(122, transcriptionRequest());
+    QVERIFY(later.wait(15000));
+    QVERIFY(takeResult(later).error == ErrorCode::None);
+    QCOMPARE(client.spawnCount(), spawns + 2);
+}
+
+void AiRuntimeClientTest::failedLaunchReportsTheRequestAfterReturningItsId()
+{
+    AiRuntimeClient client(kMockRuntime);
+    client.setLaunchFailureForTest(true);
+    QSignalSpy loads(&client, &AiRuntime::loadFinished);
+    const quint64 id =
+        client.load(QStringLiteral("/models/a.gguf"), Capability::Transcription, 0);
+    QVERIFY(id != 0);
+    QCOMPARE(loads.count(), 0);
+    QTRY_COMPARE(loads.count(), 1);
+    QCOMPARE(loads.first().at(0).toULongLong(), id);
+    QVERIFY(!loads.first().at(1).toBool());
+}
+
+void AiRuntimeClientTest::cancelledBeforeAShortWatchdogUsesTheCancelDeadline()
+{
+    AiRuntimeClient client(kMockRuntime);
+    client.setWatchdogTimeoutForTest(500);
+    QSignalSpy partial(&client, &AiRuntime::jobPartial);
+    QSignalSpy finished(&client, &AiRuntime::jobFinished);
+
+    client.run(130, transcriptionRequest(QStringLiteral("hangpartial")));
+    QTRY_VERIFY_WITH_TIMEOUT(partial.count() > 0, 5000);
+    client.cancel(130);
+
+    QVERIFY(finished.wait(6000));
+    QCOMPARE(takeResult(finished).error, ErrorCode::Cancelled);
+    QCOMPARE(finished.count(), 0);
+}
+
+void AiRuntimeClientTest::backendErrorAfterCancelStaysCancelled()
+{
+    AiRuntimeClient client(kMockRuntime);
+    client.setWatchdogTimeoutForTest(2000);
+    QSignalSpy partial(&client, &AiRuntime::jobPartial);
+    QSignalSpy finished(&client, &AiRuntime::jobFinished);
+
+    client.run(131, transcriptionRequest(QStringLiteral("errorafter")));
+    QTRY_VERIFY_WITH_TIMEOUT(partial.count() > 0, 5000);
+    client.cancel(131);
+
+    QVERIFY(finished.wait(6000));
+    QCOMPARE(takeResult(finished).error, ErrorCode::Cancelled);
+    QCOMPARE(finished.count(), 0);
+}
+
+void AiRuntimeClientTest::watchdogBeforeCancelStaysTimeoutOnce()
+{
+    AiRuntimeClient client(kMockRuntime);
+    client.setWatchdogTimeoutForTest(150);
+    QSignalSpy finished(&client, &AiRuntime::jobFinished);
+
+    client.run(132, transcriptionRequest(QStringLiteral("hang")));
+    QVERIFY(finished.wait(5000));
+    QCOMPARE(takeResult(finished).error, ErrorCode::Timeout);
+    client.cancel(132);
+    QTest::qWait(200);
+    QCOMPARE(finished.count(), 0);
 }
 
 QTEST_GUILESS_MAIN(AiRuntimeClientTest)

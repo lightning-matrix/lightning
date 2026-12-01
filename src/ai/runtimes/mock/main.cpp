@@ -104,6 +104,11 @@ public:
             for (;;)
                 std::this_thread::sleep_for(std::chrono::seconds(1));
         }
+        if (mode == QLatin1String("hangpartial")) {
+            context.partial(QStringLiteral("running"));
+            for (;;)
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
         if (mode == QLatin1String("stderr")) {
             std::fprintf(stderr, "sk-live-MOCK-STDERR-secret\n");
             std::fflush(stderr);
@@ -120,6 +125,16 @@ public:
                     return cancelledResult(capability);
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
             }
+        }
+        if (mode == QLatin1String("errorafter")) {
+            context.partial(QStringLiteral("running"));
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            JobResult result;
+            result.capability = capability;
+            result.error = ErrorCode::EngineFailed;
+            result.engineId = QStringLiteral("mock");
+            result.engineVersion = QStringLiteral("1.0.0");
+            return result;
         }
         if (mode == QLatin1String("late")) {
             std::this_thread::sleep_for(std::chrono::milliseconds(400));
