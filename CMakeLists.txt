@@ -213,6 +213,8 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
     Widgets
     # Inline video/audio playback.
     Multimedia
+    # Off-thread audio preparation for local transcription.
+    Concurrent
 )
 # Qt SVG library to rasterise SVGs the user picks to upload. Linking it makes the
 # deploy tools add the qsvg image PLUGIN, which the AppImage, macOS and Windows
@@ -457,6 +459,10 @@ include(cmake/ThirdPartyRnnoise.cmake)
 # Vendored DeepFilterNet (third_party/deepfilternet): option, cargo feature
 # arguments, C++ wrapper. Must precede the Rust block and the noise block.
 include(cmake/ThirdPartyDeepFilterNet.cmake)
+
+# Experimental local AI: runtime protocol/SDK, the mock runtime and the
+# lightning_add_ai_runtime() helper feature cards use.
+include(cmake/LightningAiRuntimes.cmake)
 if(LIGHTNING_TEST_LOOPBACK_FOCI)
     list(APPEND LIGHTNING_CARGO_FEATURE_ARGS --features test-loopback-foci)
 endif()
@@ -1192,6 +1198,40 @@ if(HAVE_LIGHTNING_WEBRTC)
         ${LIGHTNING_NOISE_SOURCES})
 endif()
 
+if(LIGHTNING_ENABLE_LOCAL_AI)
+    list(APPEND APP_SOURCES
+        src/ai/AiTypes.h
+        src/ai/AiTypes.cpp
+        src/ai/AiLog.h
+        src/ai/runtime/AiFrame.h
+        src/ai/runtime/AiFrame.cpp
+        src/ai/AiRuntimeClient.h
+        src/ai/AiRuntimeClient.cpp
+        src/ai/AiEngineRegistry.h
+        src/ai/AiEngineRegistry.cpp
+        src/ai/AiJobManager.h
+        src/ai/AiJobManager.cpp
+        src/ai/AiResultStore.h
+        src/ai/AiResultStore.cpp
+        src/ai/AiCatalog.h
+        src/ai/AiCatalog.cpp
+        src/ai/AiSettings.h
+        src/ai/AiSettings.cpp
+        src/ai/AiModelDownloader.h
+        src/ai/AiModelDownloader.cpp
+        src/ai/AiModelManager.h
+        src/ai/AiModelManager.cpp
+        src/ai/AiController.h
+        src/ai/AiController.cpp
+        src/ai/AiPreparers.h
+        src/ai/AiPreparers.cpp
+        src/ai/AudioPcm.h
+        src/ai/AudioPcm.cpp
+        src/ai/TranscriptionPreparer.h
+        src/ai/TranscriptionPreparer.cpp
+    )
+endif()
+
 set(APP_LIB_SOURCES ${APP_SOURCES})
 list(REMOVE_ITEM APP_LIB_SOURCES src/main.cpp)
 
@@ -1471,6 +1511,15 @@ set(APP_QML_FILES
     qml/FollowUpsList.qml
     qml/CallAgendaPanel.qml
     qml/LabsConcurrentAccountsCard.qml
+    qml/LocalAiSettings.qml
+    qml/LocalAiCapabilityCard.qml
+    qml/LocalAiTranscriptionOptions.qml
+    qml/LocalAiOcrOptions.qml
+    qml/LocalAiTranslationOptions.qml
+    qml/LocalAiDictationOptions.qml
+    qml/LocalAiResultBlock.qml
+    qml/LocalAiResultLoaders.qml
+    qml/LocalAiTranslationResultBar.qml
     qml/TrustCard.qml
     qml/RecoveryKeyEntry.qml
     qml/CrossSigningSetupCard.qml
@@ -1621,6 +1670,29 @@ function(_lightning_configure_qml_module target _scope)
 
     target_include_directories(${target} ${_scope} src)
 
+    if(LIGHTNING_ENABLE_LOCAL_AI)
+        target_compile_definitions(${target} ${_scope} LIGHTNING_ENABLE_LOCAL_AI=1)
+        # Compiled-in model catalog: one JSON file per capability so feature
+        # cards never edit the same file. The mock entry exists only in test
+        # builds and is loaded only when LIGHTNING_AI_ALLOW_MOCK=1.
+        set(_ai_catalog_files
+            data/ai/catalog/transcription.json
+            data/ai/catalog/ocr.json
+            data/ai/catalog/translation.json
+            data/ai/catalog/dictation.json
+            data/ai/catalog/summarization.json)
+        qt_add_resources(${target} "lightning_ai_catalog_${target}"
+            PREFIX "/ai/catalog"
+            BASE "data/ai/catalog"
+            FILES ${_ai_catalog_files})
+        if(BUILD_TESTING)
+            qt_add_resources(${target} "lightning_ai_catalog_mock_${target}"
+                PREFIX "/ai/catalog"
+                BASE "tests/data/ai"
+                FILES tests/data/ai/catalog-mock.json)
+        endif()
+    endif()
+
     # Embedded translation catalogs, loaded by LocalizationManager from
     # ":/i18n/lightning_<code>.qm". The resource name is per-target.
     if(LIGHTNING_TRANSLATIONS_ENABLED)
@@ -1647,6 +1719,7 @@ function(_lightning_configure_qml_module target _scope)
         Qt6::Sql
         Qt6::Widgets
         Qt6::Multimedia
+        Qt6::Concurrent
         OpenSSL::Crypto
     )
     # Importing a sticker pack reads a user-supplied ZIP with the updater's
@@ -1778,6 +1851,14 @@ endfunction()
 # recompiling all of APP_LIB_SOURCES per target. Linking the generated
 # ...plugin target is what runs the static QML module's type registration.
 function(lightning_configure_qml_test target)
+    # The catalog resource is compiled into lightning-app-testlib, and a static
+    # library's resource is only initialised through a referenced symbol; the
+    # test binaries read the same files from the source tree instead.
+    if(LIGHTNING_ENABLE_LOCAL_AI)
+        target_compile_definitions(${target} PRIVATE
+            LIGHTNING_AI_TEST_CATALOG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/ai/catalog"
+            LIGHTNING_AI_TEST_MOCK_CATALOG="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/ai/catalog-mock.json")
+    endif()
     # qmlimportscanner runs serially at configure time for every QML-linking
     # executable and dominated configure time. It only matters for static Qt
     # plugins; with a shared Qt, tests resolve plugins at runtime, and the
@@ -1969,6 +2050,174 @@ if(BUILD_TESTING)
     # Blanked so every `${APP_LIB_SOURCES}` in the test targets below expands
     # to nothing; they link lightning-app-testlib instead.
     set(APP_LIB_SOURCES "")
+
+    if(LIGHTNING_ENABLE_LOCAL_AI)
+        qt_add_executable(ai-frame-test tests/AiFrameTest.cpp)
+        target_include_directories(ai-frame-test PRIVATE src)
+        target_link_libraries(ai-frame-test PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-frame COMMAND ai-frame-test)
+        set_tests_properties(ai-frame PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-runtime-client-test tests/AiRuntimeClientTest.cpp)
+        target_include_directories(ai-runtime-client-test PRIVATE src)
+        target_compile_definitions(ai-runtime-client-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(ai-runtime-client-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_dependencies(ai-runtime-client-test lightning-ai-mock)
+        add_test(NAME ai-runtime-client COMMAND ai-runtime-client-test)
+        set_tests_properties(ai-runtime-client PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        if(TARGET lightning-ai-whisper)
+            qt_add_executable(ai-whisper-runtime-test
+                tests/WhisperRuntimeTest.cpp
+                src/ai/runtimes/whisper/WhisperBackend.cpp)
+            target_include_directories(ai-whisper-runtime-test PRIVATE src)
+            target_compile_definitions(ai-whisper-runtime-test PRIVATE
+                AI_WHISPER_RUNTIME="$<TARGET_FILE:lightning-ai-whisper>"
+                AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>"
+                LIGHTNING_AI_TEST_CATALOG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/ai/catalog")
+            target_link_libraries(ai-whisper-runtime-test
+                PRIVATE lightning-app-testlib Qt6::Test)
+            add_dependencies(ai-whisper-runtime-test lightning-ai-whisper lightning-ai-mock)
+            add_test(NAME ai-runtime-whisper COMMAND ai-whisper-runtime-test)
+            set_tests_properties(ai-runtime-whisper PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        endif()
+
+        qt_add_executable(ai-job-manager-test tests/AiJobManagerTest.cpp)
+        target_include_directories(ai-job-manager-test PRIVATE src)
+        target_link_libraries(ai-job-manager-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-job-manager COMMAND ai-job-manager-test)
+        set_tests_properties(ai-job-manager PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-result-store-test tests/AiResultStoreTest.cpp)
+        target_include_directories(ai-result-store-test PRIVATE src)
+        target_link_libraries(ai-result-store-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-result-store COMMAND ai-result-store-test)
+        set_tests_properties(ai-result-store PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-engine-registry-test tests/AiEngineRegistryTest.cpp)
+        target_include_directories(ai-engine-registry-test PRIVATE src)
+        target_link_libraries(ai-engine-registry-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-engine-registry COMMAND ai-engine-registry-test)
+        set_tests_properties(ai-engine-registry PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-model-manager-test tests/AiModelManagerTest.cpp)
+        target_include_directories(ai-model-manager-test PRIVATE src)
+        qt_add_resources(ai-model-manager-test "ai_catalog"
+            PREFIX "/ai/catalog"
+            BASE "data/ai/catalog"
+            FILES
+                data/ai/catalog/transcription.json
+                data/ai/catalog/ocr.json
+                data/ai/catalog/translation.json
+                data/ai/catalog/dictation.json
+                data/ai/catalog/summarization.json)
+        qt_add_resources(ai-model-manager-test "ai_catalog_mock"
+            PREFIX "/ai/catalog"
+            BASE "tests/data/ai"
+            FILES tests/data/ai/catalog-mock.json)
+        target_link_libraries(ai-model-manager-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-model-manager COMMAND ai-model-manager-test)
+        set_tests_properties(ai-model-manager PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-controller-test tests/AiControllerTest.cpp)
+        target_include_directories(ai-controller-test PRIVATE src)
+        qt_add_resources(ai-controller-test "ai_catalog"
+            PREFIX "/ai/catalog"
+            BASE "data/ai/catalog"
+            FILES
+                data/ai/catalog/transcription.json
+                data/ai/catalog/ocr.json
+                data/ai/catalog/translation.json
+                data/ai/catalog/dictation.json
+                data/ai/catalog/summarization.json)
+        target_link_libraries(ai-controller-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-controller COMMAND ai-controller-test)
+        set_tests_properties(ai-controller PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-audio-pcm-test tests/AudioPcmTest.cpp)
+        target_include_directories(ai-audio-pcm-test PRIVATE src)
+        target_link_libraries(ai-audio-pcm-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-audio-pcm COMMAND ai-audio-pcm-test)
+        set_tests_properties(ai-audio-pcm PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-transcription-test tests/AiTranscriptionTest.cpp)
+        target_include_directories(ai-transcription-test PRIVATE src)
+        target_link_libraries(ai-transcription-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-transcription COMMAND ai-transcription-test)
+        set_tests_properties(ai-transcription PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(local-ai-settings-qml-test
+            tests/LocalAiSettingsQmlTest.cpp)
+        lightning_configure_qml_test(local-ai-settings-qml-test)
+        target_include_directories(local-ai-settings-qml-test PRIVATE src)
+        target_compile_definitions(local-ai-settings-qml-test PRIVATE
+            QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+        target_link_libraries(local-ai-settings-qml-test PRIVATE Qt6::Test)
+        add_test(NAME local-ai-settings-qml COMMAND local-ai-settings-qml-test)
+        set_tests_properties(local-ai-settings-qml PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(local-ai-message-hook-qml-test
+            tests/LocalAiMessageHookQmlTest.cpp)
+        lightning_configure_qml_test(local-ai-message-hook-qml-test)
+        target_include_directories(local-ai-message-hook-qml-test PRIVATE src)
+        target_compile_definitions(local-ai-message-hook-qml-test PRIVATE
+            QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(local-ai-message-hook-qml-test PRIVATE Qt6::Test)
+        add_dependencies(local-ai-message-hook-qml-test lightning-ai-mock)
+        add_test(NAME local-ai-message-hook-qml
+            COMMAND local-ai-message-hook-qml-test)
+        set_tests_properties(local-ai-message-hook-qml PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(local-ai-thread-panel-qml-test
+            tests/LocalAiThreadPanelQmlTest.cpp)
+        lightning_configure_qml_test(local-ai-thread-panel-qml-test)
+        target_include_directories(local-ai-thread-panel-qml-test PRIVATE src)
+        target_compile_definitions(local-ai-thread-panel-qml-test PRIVATE
+            QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(local-ai-thread-panel-qml-test PRIVATE Qt6::Test)
+        add_dependencies(local-ai-thread-panel-qml-test lightning-ai-mock)
+        add_test(NAME local-ai-thread-panel-qml
+            COMMAND local-ai-thread-panel-qml-test)
+        set_tests_properties(local-ai-thread-panel-qml PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(local-ai-transcript-qml-test
+            tests/LocalAiTranscriptQmlTest.cpp)
+        lightning_configure_qml_test(local-ai-transcript-qml-test)
+        target_include_directories(local-ai-transcript-qml-test PRIVATE src)
+        target_compile_definitions(local-ai-transcript-qml-test PRIVATE
+            QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(local-ai-transcript-qml-test PRIVATE Qt6::Test)
+        add_dependencies(local-ai-transcript-qml-test lightning-ai-mock)
+        add_test(NAME local-ai-transcript-qml
+            COMMAND local-ai-transcript-qml-test)
+        set_tests_properties(local-ai-transcript-qml PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
 
     # SignPath Foundation code-signing prerequisites kept in this repository
     # (policy documents, version consistency, no committed secrets).

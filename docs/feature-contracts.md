@@ -4206,3 +4206,18 @@ until that exact device id returns, and a same-name device is never used.
 A voice message uses the default input selected at the start of that take.
 Losing that input's device id interrupts and discards the take. Starting another
 take resolves the current default. Samples are not checked.
+
+### Local AI transcription
+
+- Transcription is manual and local. The result block renders under the
+  original message; the message body, media, reactions and edit state are never
+  rewritten. Text, OCR and translation results never expose transcript
+  segments.
+- A segment row belongs to its originating voice/audio event. Activating it
+  switches `app.voicePlayback` to that event and applies the segment offset in
+  the same play request; it never seeks whichever clip happened to be playing.
+- Editing or replacing the source marks the transcript failed with
+  `source_changed`; redacting it removes the transcript and its segment rows.
+  A source without a media key cannot start or redirect playback.
+- The UI contract does not establish engine accuracy, inference time or peak
+  memory; those require the real-engine evidence on the authorized test host.
