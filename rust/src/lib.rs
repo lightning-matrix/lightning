@@ -5052,16 +5052,13 @@ trait FlowLiveness {
     fn is_finished(&self) -> bool;
 }
 
-fn claim_start_request<R: FlowLiveness>(
+fn claim_request_if<R: FlowLiveness>(
     slot: &Mutex<Option<R>>,
     request: R,
-    attempts: &std::sync::atomic::AtomicU64,
-    attempt: u64,
+    allowed: impl FnOnce() -> bool,
 ) -> bool {
     let Ok(mut guard) = slot.lock() else { return false };
-    if !start_attempt_is_current(attempts, attempt)
-        || guard.as_ref().is_some_and(|request| !request.is_finished())
-    {
+    if !allowed() || guard.as_ref().is_some_and(|request| !request.is_finished()) {
         return false;
     }
     *guard = Some(request);
@@ -5809,9 +5806,6 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
                     verification_failure_event("", lifecycle, category, attempt, true),
                 );
             };
-            if !start_attempt_is_current(&start_attempt, attempt) {
-                return;
-            }
             let Some(user_id) = client.user_id().map(|u| u.to_owned()) else {
                 fail(VerificationFailureCategory::OwnIdentityMissing);
                 return;
@@ -5843,9 +5837,6 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
                 return;
             }
 
-            if !start_attempt_is_current(&start_attempt, attempt) {
-                return;
-            }
             let request = match identity
                 .request_verification_with_methods(advertised_verification_methods())
                 .await
@@ -5911,9 +5902,7 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
 
             let mut ready = false;
             for _ in 0..VERIFICATION_PEER_TICKS {
-                if shutdown.load(Ordering::SeqCst)
-                    || !start_attempt_is_current(&start_attempt, attempt)
-                {
+                if shutdown.load(Ordering::SeqCst) {
                     cancel_flow_best_effort(
                         None, None, Some(&request),
                         std::time::Duration::from_millis(SHUTDOWN_FLOW_CANCEL_MS),
@@ -14849,7 +14838,10 @@ fn install_event_handlers(
                     return;
                 }
 
-                if flow_slots_are_live(&slot, &sas_slot, &qr_slot) {
+                // An outgoing start can claim the request slot after the liveness check.
+                if flow_slots_are_live(&slot, &sas_slot, &qr_slot)
+                    || !claim_request_if(&slot, request.clone(), || true)
+                {
                     let _ = request.cancel().await;
                     return;
                 }
@@ -14870,9 +14862,6 @@ fn install_event_handlers(
                 );
                 let watched_flow = request.flow_id().to_string();
                 let watched_peer = request.other_user_id().to_owned();
-                if let Ok(mut g) = slot.lock() {
-                    *g = Some(request);
-                }
                 tokio::spawn(watch_pending_request(
                     Arc::clone(&slot), Arc::clone(&events), watched_flow, watched_peer,
                     lifecycle, Arc::clone(&timelines),
@@ -20475,24 +20464,33 @@ mod tests {
         }
 
         #[test]
-        fn a_cancelled_start_cannot_claim_a_request_slot() {
-            use std::sync::atomic::{AtomicU64, Ordering};
+        fn incoming_admission_cannot_overwrite_a_concurrent_outgoing_request() {
+            let (request, sas, qr) = slots();
+            assert!(!crate::flow_slots_are_live(&request, &sas, &qr));
+            assert!(crate::claim_request_if(
+                &request, FakeFlow::live("outgoing"), || true,
+            ));
+            assert!(!crate::claim_request_if(
+                &request, FakeFlow::live("incoming"), || true,
+            ));
+            assert_eq!(request_flow(&request).as_deref(), Some("outgoing"));
+        }
 
-            let (request, _, _) = slots();
-            let attempts = AtomicU64::new(1);
-            attempts.fetch_add(1, Ordering::SeqCst);
-            assert!(!crate::claim_start_request(
-                &request, FakeFlow::live("stale"), &attempts, 1,
+        #[test]
+        fn incoming_admission_reserves_the_slot_before_delivery() {
+            let (request, sas, qr) = slots();
+            *request.lock().unwrap() = Some(FakeFlow::finished("old"));
+            assert!(!crate::flow_slots_are_live(&request, &sas, &qr));
+            assert!(crate::claim_request_if(
+                &request, FakeFlow::live("incoming"), || true,
             ));
-            assert!(request_flow(&request).is_none());
-            assert!(crate::claim_start_request(
-                &request, FakeFlow::live("current"), &attempts, 2,
+            assert!(!crate::claim_request_if(
+                &request, FakeFlow::live("outgoing"), || true,
             ));
-            assert_eq!(request_flow(&request).as_deref(), Some("current"));
-            assert!(!crate::claim_start_request(
-                &request, FakeFlow::live("stale"), &attempts, 1,
+            assert!(!crate::claim_request_if(
+                &request, FakeFlow::live("second-incoming"), || true,
             ));
-            assert_eq!(request_flow(&request).as_deref(), Some("current"));
+            assert_eq!(request_flow(&request).as_deref(), Some("incoming"));
         }
 
         #[test]
