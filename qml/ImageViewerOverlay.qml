@@ -140,13 +140,12 @@ Popup {
         : (animatedSource.length > 0 && animateGifs ? animatedSource
            : usesBridge ? bridgeSource
            : String(current.httpUrl || ""))
-    property string loadedImageSource: ""
-    function markImageLoaded(source) {
-        if (source.length > 0 && source === currentImageSource)
-            loadedImageSource = source
-    }
-    function markImageUnloaded() {
-        loadedImageSource = ""
+    readonly property string loadedImageSource: {
+        if (animatedImage.visible && animatedImage.status === Image.Ready)
+            return animatedImage.source.toString()
+        if (staticImage.visible && staticImage.status === Image.Ready)
+            return staticImage.source.toString()
+        return ""
     }
     readonly property string mediaVisibilityKey:
         current === null ? ""
@@ -718,15 +717,8 @@ Popup {
                                                         ? viewer.current.httpUrl : ""))
                                 : ""
                         onStatusChanged: {
-                            if (status === Image.Ready) {
-                                if (viewer.baseWidth === 0)
-                                    viewer.fitImage(implicitWidth, implicitHeight)
-                                viewer.markImageLoaded(
-                                    staticImage.source.toString())
-                            } else if (viewer.currentImageSource
-                                       === staticImage.source.toString()) {
-                                viewer.markImageUnloaded()
-                            }
+                            if (status === Image.Ready && viewer.baseWidth === 0)
+                                viewer.fitImage(implicitWidth, implicitHeight)
                         }
                     }
                     AnimatedImage {
@@ -746,15 +738,8 @@ Popup {
                         // Keeps the bridge from evicting the file mid-play.
                         AnimationFileHold {}
                         onStatusChanged: {
-                            if (status === Image.Ready) {
-                                if (viewer.baseWidth === 0)
-                                    viewer.fitImage(implicitWidth, implicitHeight)
-                                viewer.markImageLoaded(
-                                    animatedImage.source.toString())
-                            } else if (viewer.currentImageSource
-                                       === animatedImage.source.toString()) {
-                                viewer.markImageUnloaded()
-                            }
+                            if (status === Image.Ready && viewer.baseWidth === 0)
+                                viewer.fitImage(implicitWidth, implicitHeight)
                         }
                     }
                 }
