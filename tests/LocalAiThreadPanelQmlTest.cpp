@@ -239,6 +239,17 @@ private Q_SLOTS:
         QQuickItem *translate = nullptr;
         QTRY_VERIFY((translate = m_row->findChild<QQuickItem *>(
                          QStringLiteral("localAiTranslateMenuItem"))));
+        {
+            auto *model = m_row->property("timelineModel").value<QObject *>();
+            const QString event = m_row->property("menuEventId").toString();
+            qInfo() << "local-ai diag availability" << ai()->availability(
+                           QStringLiteral("translation"))
+                    << "pane" << m_controller->localAiPaneIdForModel(model)
+                    << "event" << event
+                    << "canRun" << m_controller->canRunLocalAiForModel(
+                           QStringLiteral("translation"), model, event)
+                    << "viewRoot" << m_row->property("aiViewRootId").toString();
+        }
         QVERIFY(translate->isVisible());
         const QString menuEventId = m_row->property("menuEventId").toString();
         QVERIFY(!menuEventId.isEmpty());
