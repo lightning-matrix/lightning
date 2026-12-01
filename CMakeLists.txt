@@ -1239,6 +1239,8 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/DictationAudioInput.cpp
         src/ai/UtteranceSegmenter.h
         src/ai/UtteranceSegmenter.cpp
+        src/calls/captions/AiCaptionRecognizer.h
+        src/calls/captions/AiCaptionRecognizer.cpp
     )
 endif()
 
@@ -2205,6 +2207,18 @@ if(BUILD_TESTING)
         add_dependencies(ai-dictation-test lightning-ai-mock)
         add_test(NAME ai-dictation COMMAND ai-dictation-test)
         set_tests_properties(ai-dictation PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(call-caption-ai-test
+            tests/CallCaptionAiTest.cpp)
+        target_include_directories(call-caption-ai-test PRIVATE src)
+        target_compile_definitions(call-caption-ai-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(call-caption-ai-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_dependencies(call-caption-ai-test lightning-ai-mock)
+        add_test(NAME call-caption-ai COMMAND call-caption-ai-test)
+        set_tests_properties(call-caption-ai PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(local-ai-settings-qml-test

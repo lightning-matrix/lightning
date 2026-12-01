@@ -1412,6 +1412,7 @@ void AiController::onJobFinished(const JobResult &result)
         if (stored.modelId.isEmpty() && !direct.modelIds.isEmpty())
             stored.modelId = direct.modelIds.first();
         insertDirectResult(publicId, stored);
+        Q_EMIT jobResult(stored);
         Q_EMIT resultReady(publicId);
         return;
     }
@@ -1441,6 +1442,7 @@ void AiController::onJobFinished(const JobResult &result)
         m_results.put(result);
     }
     bump();
+    Q_EMIT jobResult(result);
     Q_EMIT resultReady(result.jobId);
 }
 
@@ -1664,6 +1666,7 @@ quint64 AiController::submit(JobRequest request)
         refused.error = ErrorCode::SourceUnavailable;
         refused.source = request.source;
         insertDirectResult(publicId, refused);
+        Q_EMIT jobResult(refused);
         Q_EMIT resultReady(publicId);
         return publicId;
     }
@@ -1674,6 +1677,7 @@ quint64 AiController::submit(JobRequest request)
         refused.error = error;
         refused.source = request.source;
         insertDirectResult(publicId, refused);
+        Q_EMIT jobResult(refused);
         Q_EMIT resultReady(publicId);
         return publicId;
     }
@@ -1711,6 +1715,7 @@ quint64 AiController::submit(JobRequest request)
                 failed.source = directIt->source;
                 insertDirectResult(publicId, failed);
                 m_directJobs.erase(directIt);
+                Q_EMIT jobResult(failed);
                 Q_EMIT resultReady(publicId);
                 return;
             }
@@ -1724,6 +1729,7 @@ quint64 AiController::submit(JobRequest request)
                 failed.source = directIt->source;
                 insertDirectResult(publicId, failed);
                 m_directJobs.erase(directIt);
+                Q_EMIT jobResult(failed);
                 Q_EMIT resultReady(publicId);
                 return;
             }
@@ -1735,6 +1741,7 @@ quint64 AiController::submit(JobRequest request)
                 failed.source = directIt->source;
                 insertDirectResult(publicId, failed);
                 m_directJobs.erase(directIt);
+                Q_EMIT jobResult(failed);
                 Q_EMIT resultReady(publicId);
                 return;
             }

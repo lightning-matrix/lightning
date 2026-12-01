@@ -133,6 +133,8 @@ signals:
     void settingsChanged();
     void revisionChanged();
     void resultReady(quint64 jobId);
+    // C++ producers (call captions) need the result itself, not a QML id.
+    void jobResult(const JobResult &result);
 
 private:
     struct PendingResult
