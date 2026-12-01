@@ -9,7 +9,15 @@ publish = false
 [lib]
 name = "matrix_client_rust"
 # staticlib: linked into the C++ executable, producing a single binary.
-crate-type = ["staticlib"]
+# rlib: integration tests (rust/tests) link the crate like any Rust dependency.
+crate-type = ["staticlib", "rlib"]
+
+# The document helper is a separate process; its module graph is only the
+# document modules, so it holds no credentials or network stack.
+[[bin]]
+name = "lightning-doc-worker"
+path = "src/bin/lightning-doc-worker.rs"
+test = false
 
 [dependencies]
 # testing: matrix-sdk 0.18 gates the only public OlmMachine accessor
@@ -77,6 +85,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }
 # Source for the committed emoji catalogue (generate_emoji_catalog); already
 # pinned transitively by matrix-sdk-ui 0.18.0.
 emojis = "=0.8.2"
+# Collaborative documents (D19): UTF-16 indices match Qt's QTextDocument
+# offsets; pinned here and vendored for Flatpak.
+automerge = { version = "=0.12.0", default-features = false, features = ["utf16-indexing"] }
 # Opt-in forwarding of matrix-sdk's `tracing` diagnostics (to-device
 # decryption, Olm sessions, key gossip); see `install_sdk_tracing` in lib.rs.
 # Same version already in the lock file.
@@ -88,6 +99,11 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 # 0.21 and friends) are pinned in Cargo.lock like every other crate, at
 # versions whose rust-version allows the CI toolchain (1.93).
 deep_filter = { path = "../third_party/deepfilternet/libDF", default-features = false, features = ["tract"], optional = true }
+
+[dev-dependencies]
+# The gzip/deflate consumers' flate2 under the feature graph automerge creates;
+# see rust/tests/flate2_contract.rs.
+flate2 = "=1.1.9"
 
 [features]
 # `deepfilternet` is on by default; CMake passes --no-default-features when

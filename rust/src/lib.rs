@@ -121,6 +121,7 @@ mod purge;
 mod search;
 mod sso;
 mod stablepoll;
+pub mod document;
 mod stickers;
 mod uia;
 mod warm_rooms;

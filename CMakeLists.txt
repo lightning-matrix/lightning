@@ -2064,6 +2064,40 @@ if(BUILD_TESTING)
     target_link_libraries(rust-session-lifecycle-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME rust-session-lifecycle COMMAND rust-session-lifecycle-test)
 
+    # Offline proof for the pinned Automerge source (rust/tests/offline/run.sh).
+    # Registered only where its tools and fixture exist; the script itself still
+    # runs the offline missing-source and changed-checksum negative checks.
+    if(ENABLE_RUST_SDK_BACKEND)
+        find_program(LIGHTNING_OFFLINE_CONTRACT_BASH bash)
+        find_program(LIGHTNING_OFFLINE_CONTRACT_RUSTC rustc)
+        set(_automerge_offline "${CMAKE_CURRENT_SOURCE_DIR}/rust/tests/offline")
+        set(_automerge_features "")
+        if(DEFINED LIGHTNING_CARGO_FEATURE_ARGS)
+            string(JOIN " " _automerge_features ${LIGHTNING_CARGO_FEATURE_ARGS})
+        endif()
+        get_filename_component(_automerge_report_dir "${CMAKE_BINARY_DIR}/automerge-offline-contract" ABSOLUTE)
+        # The default proof path uses only POSIX sed/awk/du/wc, so it stays
+        # registered on every supported test host; the opt-in size lane may
+        # use host build tools.
+        if(LIGHTNING_OFFLINE_CONTRACT_BASH
+           AND LIGHTNING_OFFLINE_CONTRACT_RUSTC
+           AND CARGO_EXECUTABLE
+           AND EXISTS "${_automerge_offline}/run.sh"
+           AND EXISTS "${_automerge_offline}/Cargo.toml"
+           AND EXISTS "${_automerge_offline}/Cargo.lock"
+           AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/rust/tests/automerge_contract.rs"
+           AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.lock")
+            add_test(NAME automerge-offline-contract
+                     COMMAND ${LIGHTNING_OFFLINE_CONTRACT_BASH} "${_automerge_offline}/run.sh")
+            set_tests_properties(automerge-offline-contract PROPERTIES
+                TIMEOUT 900
+                ENVIRONMENT
+"LIGHTNING_CONTRACT_FINAL_STATICLIB=${_rust_staticlib};LIGHTNING_CONTRACT_PROFILE=${_cargo_profile};LIGHTNING_CONTRACT_FEATURES=${_automerge_features};LIGHTNING_CONTRACT_CARGO=${CARGO_EXECUTABLE};LIGHTNING_CONTRACT_RUSTC=${LIGHTNING_OFFLINE_CONTRACT_RUSTC};LIGHTNING_CONTRACT_BUILD_DIR=${CMAKE_BINARY_DIR};LIGHTNING_CONTRACT_SOURCE_DIR=${CMAKE_SOURCE_DIR};LIGHTNING_CONTRACT_REPORT_DIR=${_automerge_report_dir}")
+        else()
+            message(STATUS "automerge-offline-contract not registered: cargo, bash, rustc or fixture missing")
+        endif()
+    endif()
+
     # Live accounts Phase 0 (record-only and behaviour-identical factorings):
     # store ownership keyed by file identity, the revocation classification,
     # and token custody, each with a parity test against today's rules.
