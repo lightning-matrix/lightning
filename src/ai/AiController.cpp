@@ -1320,6 +1320,7 @@ void AiController::submitRequest(const QString &key, JobRequest request,
     const auto fail = [this, key, chargeId](ErrorCode error) {
         releasePreparedCharge(chargeId);
         finishWithError(key, error);
+        drainDescriptors();
     };
     if (!attemptCurrent(key, attempt, generation)) {
         releasePreparedCharge(chargeId);
@@ -1358,6 +1359,7 @@ void AiController::submitRequest(const QString &key, JobRequest request,
             std::optional<EngineInfo> verified) mutable {
             if (!attemptCurrent(key, attempt, generation)) {
                 releasePreparedCharge(chargeId);
+                drainDescriptors();
                 return;
             }
             if (!m_settings->enabled()
@@ -1417,12 +1419,15 @@ void AiController::submitRequest(const QString &key, JobRequest request,
             if (m_earlyResults.contains(jobId)) {
                 const JobResult rejected = m_earlyResults.take(jobId);
                 onJobFinished(rejected);
+                drainDescriptors();
                 return;
             }
 
             pendingIt = m_pending.find(key);
-            if (pendingIt == m_pending.end())
+            if (pendingIt == m_pending.end()) {
+                drainDescriptors();
                 return;
+            }
             pendingIt->jobId = jobId;
             pendingIt->state = m_jobs->isAdmitted(jobId)
                 ? QStringLiteral("running") : QStringLiteral("queued");
@@ -1431,6 +1436,7 @@ void AiController::submitRequest(const QString &key, JobRequest request,
             pendingIt->modelIds = ids;
             bump();
             Q_EMIT resultReady(jobId);
+            drainDescriptors();
         });
 }
 
