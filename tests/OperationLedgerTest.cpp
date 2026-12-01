@@ -291,6 +291,108 @@ private Q_SLOTS:
         QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
     }
 
+    void roomKnockSuccessSettlesOnceAndDropsADuplicate()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        const QString room = QStringLiteral("!knocked:example.org");
+        QCOMPARE(client.admitOperationForTest(
+                     66, matrix::operations::Family::Rooms,
+                     QStringLiteral("room_knock"), room),
+                 66ull);
+        QSignalSpy knocked(&client, &MatrixClient::roomKnockFinished);
+        deliver(client, typedRoomResult(QStringLiteral("room_knock_result"),
+                                        66, true, room));
+        QCOMPARE(knocked.count(), 1);
+        QCOMPARE(knocked.at(0).at(0).toULongLong(), 66ull);
+        QCOMPARE(knocked.at(0).at(1).toBool(), true);
+        QCOMPARE(knocked.at(0).at(2).toString(), room);
+
+        deliver(client, typedRoomResult(QStringLiteral("room_knock_result"),
+                                        66, true, room));
+        QCOMPARE(knocked.count(), 1);
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
+    }
+
+    void knockCancelSuccessSettlesOnceAndDropsADuplicate()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        const QString room = QStringLiteral("!cancelled:example.org");
+        QCOMPARE(client.admitOperationForTest(
+                     67, matrix::operations::Family::Rooms,
+                     QStringLiteral("knock_cancel"), room),
+                 67ull);
+        QSignalSpy cancelled(&client, &MatrixClient::knockCancelFinished);
+        deliver(client, typedRoomResult(QStringLiteral("knock_cancel_result"),
+                                        67, true, room));
+        QCOMPARE(cancelled.count(), 1);
+        QCOMPARE(cancelled.at(0).at(0).toULongLong(), 67ull);
+        QCOMPARE(cancelled.at(0).at(1).toBool(), true);
+        QCOMPARE(cancelled.at(0).at(2).toString(), room);
+
+        deliver(client, typedRoomResult(QStringLiteral("knock_cancel_result"),
+                                        67, true, room));
+        QCOMPARE(cancelled.count(), 1);
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
+    }
+
+    void genericKnockFailuresReachTheirFamilyConsumer()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitOperationForTest(
+                     68, matrix::operations::Family::Rooms,
+                     QStringLiteral("room_knock")),
+                 68ull);
+        QCOMPARE(client.admitOperationForTest(
+                     69, matrix::operations::Family::Rooms,
+                     QStringLiteral("knock_cancel"),
+                     QStringLiteral("!knocked:example.org")),
+                 69ull);
+        QSignalSpy knocked(&client, &MatrixClient::roomKnockFinished);
+        QSignalSpy cancelled(&client, &MatrixClient::knockCancelFinished);
+        deliver(client, genericOutcome(68, QStringLiteral("rooms"),
+                                       QStringLiteral("failed"),
+                                       QStringLiteral("forbidden")));
+        QCOMPARE(knocked.count(), 1);
+        QCOMPARE(knocked.at(0).at(0).toULongLong(), 68ull);
+        QCOMPARE(knocked.at(0).at(1).toBool(), false);
+        QCOMPARE(knocked.at(0).at(3).toString(), QStringLiteral("forbidden"));
+
+        deliver(client, genericOutcome(69, QStringLiteral("rooms"),
+                                       QStringLiteral("failed"),
+                                       QStringLiteral("network")));
+        QCOMPARE(cancelled.count(), 1);
+        QCOMPARE(cancelled.at(0).at(0).toULongLong(), 69ull);
+        QCOMPARE(cancelled.at(0).at(1).toBool(), false);
+        QCOMPARE(cancelled.at(0).at(2).toString(),
+                 QStringLiteral("!knocked:example.org"));
+        QCOMPARE(cancelled.at(0).at(3).toString(), QStringLiteral("network"));
+    }
+
+    void lateRoomKnockTerminalAfterRetirementIsDropped()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitOperationForTest(
+                     70, matrix::operations::Family::Rooms,
+                     QStringLiteral("room_knock"),
+                     QStringLiteral("!knocked:example.org")),
+                 70ull);
+        QSignalSpy knocked(&client, &MatrixClient::roomKnockFinished);
+        client.retireOperationsForTest();
+        deliver(client, typedRoomResult(QStringLiteral("room_knock_result"),
+                                        70, true,
+                                        QStringLiteral("!knocked:example.org")));
+        QCOMPARE(knocked.count(), 0);
+        QCOMPARE(client.operationDiagnosticsForTest().stale, 1ull);
+    }
+
     void lateRoomJoinTerminalAfterRetirementIsDropped()
     {
         SettingsManager settings;
@@ -380,6 +482,11 @@ private Q_SLOTS:
         QCOMPARE(client.leaveRoom(QStringLiteral("!room:example.org")), 0ull);
         QCOMPARE(client.joinRoomByIdOrAlias(QStringLiteral("!room:example.org"),
                                             {}),
+                 0ull);
+        QCOMPARE(client.knockRoom(QStringLiteral("!room:example.org"), {},
+                                  QString()),
+                 0ull);
+        QCOMPARE(client.cancelKnock(QStringLiteral("!room:example.org")),
                  0ull);
     }
 
