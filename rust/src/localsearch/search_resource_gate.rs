@@ -183,7 +183,7 @@ fn build(dir: &Path, mode: Mode, rows: &[Row]) -> Build {
     write_rows(&ix, rows);
     let _ = ix.conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
     let wall = start.elapsed();
-    let cpu = cpu_time() - cpu;
+    let cpu = cpu_time().saturating_sub(cpu);
     let peak_rss = peak_rss_bytes();
     let count = ix.stats().unwrap().messages;
     let (db, wal, shm) = files(dir);
@@ -275,6 +275,17 @@ fn idle(dir: &Path, mode: Mode) -> u64 {
 fn concurrent_read_write(dir: &Path, mode: Mode) {
     let ix = open(dir, mode).expect("concurrent open");
     let path = dir.join(INDEX_FILE);
+    let mut more = Vec::new();
+    for i in 0..2_000 {
+        more.push(Row {
+            event_id: format!("$concurrent{i:06}"),
+            room_id: "!concurrent:fixture".to_owned(),
+            sender: "@a:fixture".to_owned(),
+            sender_name: "Ann".to_owned(),
+            body: format!("concurrent quick brown fox {i}"),
+            ts: 1_800_000_000_000 + i,
+        });
+    }
     std::thread::scope(|scope| {
         let reader = scope.spawn(|| {
             let conn = Connection::open(&path).unwrap();
@@ -296,27 +307,13 @@ fn concurrent_read_write(dir: &Path, mode: Mode) {
             }
             found
         });
-        let writer = scope.spawn(|| {
-            let mut more = Vec::new();
-            for i in 0..2_000 {
-                more.push(Row {
-                    event_id: format!("$concurrent{i:06}"),
-                    room_id: "!concurrent:fixture".to_owned(),
-                    sender: "@a:fixture".to_owned(),
-                    sender_name: "Ann".to_owned(),
-                    body: format!("concurrent quick brown fox {i}"),
-                    ts: 1_800_000_000_000 + i,
-                });
-            }
-            write_rows(&ix, &more);
-        });
+        write_rows(&ix, &more);
         assert!(reader.join().unwrap() > 0);
-        writer.join().unwrap();
     });
     println!(
         "SEARCH_RESOURCE_GATE concurrent mode={} rows={}",
         mode.name(),
-        open(dir, mode).unwrap().stats().unwrap().messages
+        ix.stats().unwrap().messages
     );
 }
 
