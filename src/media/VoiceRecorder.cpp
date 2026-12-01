@@ -147,7 +147,7 @@ bool oggAudioUsable(QFile &file)
 bool mp4BoxHeader(QFile &file, qint64 pos, qint64 end, QByteArray *type,
                   qint64 *payload, qint64 *boxEnd)
 {
-    if (pos + 8 > end || !file.seek(pos))
+    if (end - pos < 8 || !file.seek(pos))
         return false;
     QByteArray header(16, '\0');
     const qint64 got = file.read(header.data(), 16);
@@ -164,7 +164,7 @@ bool mp4BoxHeader(QFile &file, qint64 pos, qint64 end, QByteArray *type,
     } else if (size == 0) {
         size = quint64(end - pos);
     }
-    if (size < quint64(headerLength) || pos + qint64(size) > end)
+    if (size < quint64(headerLength) || size > quint64(end - pos))
         return false;
     *type = header.mid(4, 4);
     *payload = pos + headerLength;
@@ -232,7 +232,7 @@ bool mp4AudioUsable(QFile &file)
     bool moov = false;
     bool mdat = false;
     bool audioTrack = false;
-    while (pos + 8 <= fileSize) {
+    while (pos < fileSize) {
         QByteArray type;
         qint64 payload = 0;
         qint64 boxEnd = 0;
