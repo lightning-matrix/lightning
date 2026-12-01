@@ -135,6 +135,7 @@ bool load(AppController &app, TimelineModel &model, const QVariantMap &fixture,
                      });
     out.engine->rootContext()->setContextProperty("app", &app);
     out.engine->rootContext()->setContextProperty("model", fixture);
+    out.engine->rootContext()->setContextProperty("index", 0);
     QSignalSpy created(out.engine.get(), &QQmlApplicationEngine::objectCreated);
     out.engine->loadFromModule(QStringLiteral("MatrixClient"),
                                QStringLiteral("MessageDelegate"));
@@ -155,6 +156,8 @@ QtObject {
     property bool readOnlyContext: false
     property var dragSelection: null
     property bool roomEncrypted: false
+    property string hoveredActionsKey: ""
+    property string pinnedActionsKey: ""
     property int profileCalls: 0
     property string profileUser: ""
     property var openSenderProfile: function(member, anchor) {
@@ -278,6 +281,9 @@ void SendPolicyFailureQmlTest::aSessionPolicyActionStartsVerificationWithoutRese
 
 void SendPolicyFailureQmlTest::aSessionPolicyActionStartsVerificationWithoutResending()
 {
+#ifndef ENABLE_RUST_SDK_BACKEND
+    QSKIP("Session verification exists only on the Rust SDK backend.");
+#else
     QFETCH(QString, category);
 
     AppController app(AppController::MockBackend);
@@ -301,6 +307,7 @@ void SendPolicyFailureQmlTest::aSessionPolicyActionStartsVerificationWithoutRese
     QCOMPARE(client.retried, 0);
     QCOMPARE(harness.root->property("sendPolicySessionAction").toBool(), true);
     QCOMPARE(harness.root->property("sendPolicyIdentityAction").toBool(), false);
+#endif
 }
 
 void SendPolicyFailureQmlTest::aChangedIdentityActionOpensReviewWithoutResending_data()
