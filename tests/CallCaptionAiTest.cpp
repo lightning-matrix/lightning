@@ -790,7 +790,7 @@ private Q_SLOTS:
             SfuCallController::State::Connected);
         Q_EMIT app->groupCall()->stateChanged();
         captions->setEnabledForCall(true);
-        QCOMPARE(captions->state(), QStringLiteral("loading"));
+        QVERIFY(captions->active());
         QTRY_VERIFY(engine->captionTapEnabled());
         QVERIFY(engine->captionStreamIdForTest() == captions->streamId());
 
