@@ -2446,7 +2446,7 @@ pub(crate) fn set_hand_raised(
 
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
 
@@ -2481,7 +2481,7 @@ pub(crate) fn set_hand_raised(
                     ),
                     Err(_) => (false, "network".to_owned(), String::new()),
                 };
-                enqueue(&events, json!({
+                crate::enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "rtc_hand_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -2522,7 +2522,7 @@ pub(crate) fn set_hand_raised(
                 }
                 Err(_) => (false, "network".to_owned()),
             };
-            enqueue(&events, json!({
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "rtc_hand_result",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -2748,7 +2748,7 @@ pub(crate) fn send_call_reaction(
         relates_to: Reference::new(target),
     };
 
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     if !bridge.spawn_correlated_action(
@@ -2772,8 +2772,9 @@ pub(crate) fn send_call_reaction(
                 ),
                 Err(_) => (false, "network".to_owned(), String::new()),
             };
-            enqueue(&events, json!({
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "rtc_send_result",
+                "kind": "rtc_call_reaction",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
                 "ok": ok,
@@ -2929,7 +2930,7 @@ pub(crate) fn send_media_key(
         .ok_or_else(|| "no session".to_owned())?
         .to_string();
 
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
 
@@ -3077,7 +3078,7 @@ pub(crate) fn send_media_key(
             if !timelines.lifecycle_current(lifecycle) {
                 return;
             }
-            enqueue(&events, json!({
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "rtc_key_sent",
                 "op_id": op_id,
                 "lifecycle": lifecycle,

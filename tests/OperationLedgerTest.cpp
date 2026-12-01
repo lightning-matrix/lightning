@@ -147,6 +147,7 @@ QJsonObject rtcSendResultEvent(quint64 opId, bool ok, const QString &category,
 {
     return QJsonObject{
         { QStringLiteral("type"), QStringLiteral("rtc_send_result") },
+        { QStringLiteral("kind"), QStringLiteral("rtc_call_reaction") },
         { QStringLiteral("op_id"), static_cast<double>(opId) },
         { QStringLiteral("ok"), ok },
         { QStringLiteral("category"), category },
@@ -1044,14 +1045,48 @@ private Q_SLOTS:
         QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
     }
 
+    void rtcCallReactionUnknownAndEvictedTerminalsAreDropped()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy sendFinished(&client, &MatrixClient::rtcSendFinished);
+        const QJsonObject result = rtcSendResultEvent(
+            92, true, QString(), QStringLiteral("$event"));
+        deliver(client, result);
+        QCOMPARE(sendFinished.count(), 0);
+        QCOMPARE(client.operationDiagnosticsForTest().unknown, 1ull);
+
+        QCOMPARE(client.admitOperationForTest(
+                     92, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_call_reaction")),
+                 92ull);
+        deliver(client, result);
+        QCOMPARE(sendFinished.count(), 1);
+        const matrix::operations::OperationLedger bounds;
+        for (quint64 op = 1000; op < 1000 + bounds.capacity(); ++op) {
+            QCOMPARE(client.admitOperationForTest(
+                         op, matrix::operations::Family::Calls,
+                         QStringLiteral("rtc_media_key")),
+                     op);
+            deliver(client, rtcKeySentResult(op, true, QString(), 1, 0));
+        }
+        const auto unknown = client.operationDiagnosticsForTest().unknown;
+        deliver(client, result);
+        QCOMPARE(client.operationDiagnosticsForTest().unknown, unknown + 1);
+        QCOMPARE(sendFinished.count(), 1);
+    }
+
     void rtcNotifyTypedResultStaysUncorrelatedButDelivered()
     {
         SettingsManager settings;
         settings.setSecretStore(nullptr);
         RustSdkMatrixClient client(&settings);
         QSignalSpy sendFinished(&client, &MatrixClient::rtcSendFinished);
-        deliver(client, rtcSendResultEvent(93, true, QString(),
-                                           QStringLiteral("$event")));
+        QJsonObject notify = rtcSendResultEvent(
+            93, true, QString(), QStringLiteral("$event"));
+        notify.remove(QStringLiteral("kind"));
+        deliver(client, notify);
         QCOMPARE(sendFinished.count(), 1);
         QCOMPARE(sendFinished.at(0).at(0).toULongLong(), 93ull);
         QCOMPARE(sendFinished.at(0).at(1).toBool(), true);

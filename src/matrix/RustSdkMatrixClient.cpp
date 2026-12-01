@@ -6003,9 +6003,9 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
         m_operations.settle(opId, eventGeneration, wired->family, outcome);
     if (settled.verdict == matrix::operations::Settlement::Won)
         return true;
-    // rtc_send_result is shared with the not-yet-correlated notify flow; an
-    // operation this bridge never admitted still keeps its typed delivery.
+    // Only the untagged legacy notify producer may bypass ledger ownership.
     if (type == QLatin1String("rtc_send_result")
+        && !event.contains(QStringLiteral("kind"))
         && settled.verdict == matrix::operations::Settlement::Unknown)
         return true;
     qCInfo(lcRust) << "rejected operation terminal"

@@ -24026,12 +24026,14 @@ mod rtc_send_outcome_tests {
     }
 
     fn typed_events(bridge: &RustClient, kind: &str) -> Vec<serde_json::Value> {
-        bridge
-            .events
-            .lock()
-            .expect("events")
-            .iter()
-            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+        [&bridge.events, &bridge.command_events]
+            .into_iter()
+            .flat_map(|queue| {
+                queue.lock().expect("events").iter()
+                    .map(|raw| serde_json::from_str::<serde_json::Value>(raw)
+                        .expect("event JSON"))
+                    .collect::<Vec<_>>()
+            })
             .filter(|event| event["type"] == kind)
             .collect()
     }
@@ -24167,6 +24169,7 @@ mod rtc_send_outcome_tests {
         await_send(&rt, &bridge);
         let events = typed_events(&bridge, "rtc_send_result");
         assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["kind"], "rtc_call_reaction");
         assert_eq!(events[0]["op_id"].as_u64(), Some(op));
         assert_eq!(events[0]["ok"], true);
         assert_eq!(events[0]["event_id"], "$sent");
@@ -24194,6 +24197,7 @@ mod rtc_send_outcome_tests {
         await_send(&rt, &bridge);
         let events = typed_events(&bridge, "rtc_send_result");
         assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["kind"], "rtc_call_reaction");
         assert_eq!(events[0]["ok"], false);
         assert_eq!(events[0]["category"], "network");
         assert!(generic_terminals(&bridge).is_empty());
@@ -24227,6 +24231,63 @@ mod rtc_send_outcome_tests {
         assert!(generic_terminals(&bridge).is_empty());
         assert_eq!(bridge.completions.reserved(), 0);
         assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+    }
+
+    #[test]
+    fn rtc_send_outcome_terminals_survive_event_queue_saturation() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-protected-terminal:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        rt.block_on(server.mock_room_redact().ok(event_id!("$redacted")).mount());
+        let client = bridge.client.lock().expect("client").clone().expect("session");
+        let targets = serde_json::json!([{
+            "user_id": client.user_id().expect("user").as_str(),
+            "device_id": client.device_id().expect("device").as_str(),
+        }]).to_string();
+        for (index, kind) in ["rtc_send_result", "rtc_hand_result",
+                              "rtc_hand_result", "rtc_key_sent"].iter().enumerate() {
+            let op = 93_000 + index as u64;
+            let result = match index {
+                0 => crate::rtc::send_call_reaction(
+                    &bridge, room.to_string(), "$membership".to_owned(),
+                    "👍".to_owned(), String::new(), op),
+                1 => crate::rtc::set_hand_raised(
+                    &bridge, room.to_string(), "$membership".to_owned(),
+                    String::new(), true, op),
+                2 => crate::rtc::set_hand_raised(
+                    &bridge, room.to_string(), String::new(),
+                    "$reaction".to_owned(), false, op),
+                _ => crate::rtc::send_media_key(
+                    &bridge, room.to_string(), "AAAAAAAAAAAAAAAAAAAAAA==".to_owned(),
+                    1, targets.clone(), op),
+            };
+            result.expect("accepted operation");
+            await_send(&rt, &bridge);
+            for i in 0..=super::EVENT_QUEUE_CAP {
+                super::enqueue(&bridge.events, serde_json::json!({
+                    "type": "fixture_update", "index": i,
+                }));
+            }
+            for i in 0..=COMMAND_QUEUE_CAP {
+                super::enqueue_terminal_routed(
+                    &bridge.command_events, None, None, serde_json::json!({
+                        "type": "fixture_legacy_terminal", "op_id": 100_000 + i,
+                    }));
+            }
+            let events = typed_events(&bridge, kind);
+            let matching: Vec<_> = events.iter()
+                .filter(|event| event["op_id"].as_u64() == Some(op))
+                .collect();
+            assert_eq!(matching.len(), 1);
+            assert!(generic_terminals(&bridge).is_empty());
+            assert!(bridge.command_events.lock().expect("command events").iter()
+                .any(|raw| serde_json::from_str::<serde_json::Value>(raw)
+                    .expect("event JSON")["op_id"].as_u64() == Some(op)));
+            assert_eq!(bridge.completions.reserved(), 0);
+        }
+        assert_eq!(requests_with(&rt, &server, "/send/"), 2);
+        assert_eq!(requests_with(&rt, &server, "/redact/"), 1);
     }
 
     #[test]
