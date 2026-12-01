@@ -44,9 +44,20 @@ class ResourceRuntime final : public AiRuntime
 public:
     quint64 hello() override
     {
-        const quint64 id = ++m_nextLoad;
-        emit helloFinished(id, true,
-                           QJsonObject{{QStringLiteral("protocol"), 1}});
+        const quint64 id = ++m_nextRequest;
+        QJsonArray capabilities;
+        for (const char *name : { "transcription", "ocr", "translation",
+                                  "dictation", "summarization" }) {
+            capabilities.append(QString::fromLatin1(name));
+        }
+        emit helloFinished(id, true, QJsonObject{
+            { QStringLiteral("protocol"), 1 },
+            { QStringLiteral("engine"), QStringLiteral("mock") },
+            { QStringLiteral("engineVersion"), QStringLiteral("1.0.0") },
+            { QStringLiteral("capabilities"), capabilities },
+            { QStringLiteral("modelFormats"),
+              QJsonArray{ QStringLiteral("mock") } },
+        });
         return id;
     }
     quint64 probe(const QString &, Capability) override { return 0; }
@@ -112,6 +123,7 @@ public:
     QString loadError;
 
 private:
+    quint64 m_nextRequest = 0;
     quint64 m_nextLoad = 0;
 };
 
