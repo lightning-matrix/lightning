@@ -7953,18 +7953,24 @@ mod member_freshness_tests {
 
     fn invite_outcomes(bridge: &crate::RustClient, op_id: u64) -> Vec<serde_json::Value> {
         let started = std::time::Instant::now();
+        let mut rows = Vec::new();
         loop {
-            let mut rows = Vec::new();
             let mut done = false;
+            let mut progress = crate::lock_invite_outcomes(&bridge.invite_outcomes);
+            while let Some(raw) = progress.pop_front() {
+                let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else { continue };
+                if value["op_id"] == json!(op_id)
+                    && value["type"] == "room_invite_result"
+                {
+                    rows.push(value);
+                }
+            }
             for raw in bridge.command_events.lock().unwrap().iter() {
                 let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else { continue };
-                if value["op_id"] != json!(op_id) {
-                    continue;
-                }
-                match value["type"].as_str() {
-                    Some("room_invite_result") => rows.push(value),
-                    Some("room_invite_done") => done = true,
-                    _ => {}
+                if value["op_id"] == json!(op_id)
+                    && value["type"] == "room_invite_done"
+                {
+                    done = true;
                 }
             }
             if done {

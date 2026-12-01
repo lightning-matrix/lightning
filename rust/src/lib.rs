@@ -20582,11 +20582,11 @@ mod room_mutation_outcome_tests {
             assert!(super::reserve_terminal(&bridge.command_events, 9902));
             super::enqueue_terminal_routed(
                 &bridge.command_events, None, None,
-                json!({"type": "unrelated_result", "op_id": 9902}));
+                json!({"type": "room_leave_result", "op_id": 9902}));
             for index in 0..700u64 {
                 super::enqueue_terminal_routed(
                     &bridge.command_events, None, None,
-                    json!({"type": "flood", "op_id": 100000 + index}));
+                    json!({"type": "room_leave_result", "op_id": 100000 + index}));
             }
 
             let events = drain(handle, true);
@@ -20615,7 +20615,7 @@ mod room_mutation_outcome_tests {
             assert!(final_pos > last_result_pos,
                 "the batch final moved ahead of unreconciled user results");
             assert!(events.iter().any(|value| {
-                value["type"] == "unrelated_result" && value["op_id"] == 9902
+                value["type"] == "room_leave_result" && value["op_id"] == 9902
             }), "invite progress evicted an unrelated reserved final");
 
             let requests = bridge
