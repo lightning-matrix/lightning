@@ -1730,59 +1730,60 @@ Item {
                                {QStringLiteral("previously_verified"), previously},
                                {QStringLiteral("verification_violation"), violation}};
         };
+        const auto result = [](const QVariantMap &facts, const QString &query,
+                               const QVariantList &devices = {}) {
+            QVariantMap map{{QStringLiteral("identity"), facts},
+                            {QStringLiteral("identityQuery"), query}};
+            if (!devices.isEmpty())
+                map.insert(QStringLiteral("devices"), devices);
+            return map;
+        };
         // The unverified case carries a verified DEVICE: a device boolean must
         // not promote the person's identity.
         const QVariantList verifiedDevice{
             QVariantMap{{QStringLiteral("known"), true},
                         {QStringLiteral("verified"), true},
                         {QStringLiteral("locally_trusted"), true}}};
-        const struct {
-            const char *userId;
-            QVariantMap result;
-            const char *label;
-            const char *detail;
-            const char *action;
-        } cases[] = {
-            {"@verified:mock.local",
-             {{QStringLiteral("identity"), identity(true, true, false, false)},
-              {QStringLiteral("identityQuery"), QStringLiteral("ready")}},
-             "Verified", "verified on this device", "Verify again"},
-            {"@unverified:mock.local",
-             {{QStringLiteral("identity"), identity(true, false, false, false)},
-              {QStringLiteral("identityQuery"), QStringLiteral("ready")},
-              {QStringLiteral("devices"), verifiedDevice}},
-             "Not verified", "not verified on this device", "Verify"},
-            {"@changed:mock.local",
-             {{QStringLiteral("identity"), identity(true, false, true, true)},
-              {QStringLiteral("identityQuery"), QStringLiteral("ready")}},
-             "Identity changed", "changed after it was verified", "Verify"},
-            {"@unknown:mock.local",
-             {{QStringLiteral("identity"), identity(false, false, false, false)},
-              {QStringLiteral("identityQuery"), QStringLiteral("failed")}},
-             "Unknown", "unknown to this device", "Verify"},
-        };
-
-        for (const auto &c : cases) {
-            const QString userId = QString::fromLatin1(c.userId);
-            mock->setUserClientsResultForTest(userId, c.result);
+        const auto check = [&](const QString &userId, const QVariantMap &facts,
+                               const QString &label, const QString &detailPart,
+                               const QString &actionText) {
+            mock->setUserClientsResultForTest(userId, facts);
             openProfile(userId, QStringLiteral("Test Person"));
 
             auto *state = find(QStringLiteral("profileTrustState"));
             auto *detail = find(QStringLiteral("profileTrustDetail"));
             auto *action = find(QStringLiteral("profileTrustVerifyButton"));
-            QVERIFY2(state && detail && action, c.userId);
-            QTRY_COMPARE(state->property("text").toString(),
-                         QString::fromLatin1(c.label));
+            QVERIFY2(state && detail && action, qPrintable(userId));
+            QTRY_COMPARE(state->property("text").toString(), label);
             const QString shownDetail = detail->property("text").toString();
-            QVERIFY2(shownDetail.contains(QString::fromLatin1(c.detail),
-                                          Qt::CaseInsensitive),
+            QVERIFY2(shownDetail.contains(detailPart, Qt::CaseInsensitive),
                      qPrintable(QStringLiteral("%1: \"%2\"")
-                                    .arg(QString::fromLatin1(c.userId), shownDetail)));
+                                    .arg(userId, shownDetail)));
             QVERIFY(action->property("visible").toBool());
-            QCOMPARE(action->property("text").toString(),
-                     QString::fromLatin1(c.action));
+            QCOMPARE(action->property("text").toString(), actionText);
             closeProfile();
-        }
+        };
+
+        check(QStringLiteral("@verified:mock.local"),
+              result(identity(true, true, false, false), QStringLiteral("ready")),
+              QStringLiteral("Verified"), QStringLiteral("verified on this device"),
+              QStringLiteral("Verify again"));
+        check(QStringLiteral("@unverified:mock.local"),
+              result(identity(true, false, false, false), QStringLiteral("ready"),
+                     verifiedDevice),
+              QStringLiteral("Not verified"),
+              QStringLiteral("not verified on this device"),
+              QStringLiteral("Verify"));
+        check(QStringLiteral("@changed:mock.local"),
+              result(identity(true, false, true, true), QStringLiteral("ready")),
+              QStringLiteral("Identity changed"),
+              QStringLiteral("changed after it was verified"),
+              QStringLiteral("Verify"));
+        check(QStringLiteral("@unknown:mock.local"),
+              result(identity(false, false, false, false), QStringLiteral("failed")),
+              QStringLiteral("Unknown"),
+              QStringLiteral("unknown to this device"),
+              QStringLiteral("Verify"));
 
         openProfile(kAlice, QStringLiteral("Alice"), true);
         QTRY_VERIFY(!find(QStringLiteral("profileTrustSection"))
