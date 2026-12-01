@@ -156,6 +156,14 @@ impl Registry {
         purge_identity_events(events, None);
     }
 
+    pub fn lifecycle(&self) -> u64 {
+        self.epoch.load(Ordering::SeqCst)
+    }
+
+    pub fn lifecycle_current(&self, lifecycle: u64) -> bool {
+        self.lifecycle() == lifecycle
+    }
+
     pub fn live_handlers(&self) -> usize {
         self.inner.lock().map(|inner| inner.rooms.len()).unwrap_or(0)
     }
@@ -624,7 +632,9 @@ impl ReviewedIdentity for SdkReviewed {
 
 struct Outcome {
     events: EventQueueRef,
+    identities: Arc<Registry>,
     timelines: Arc<TimelineRegistry>,
+    timeline_lifecycle: u64,
     op_id: u64,
     lifecycle: u64,
     action: Action,
@@ -635,7 +645,9 @@ struct Outcome {
 impl Outcome {
     fn new(
         events: EventQueueRef,
+        identities: Arc<Registry>,
         timelines: Arc<TimelineRegistry>,
+        timeline_lifecycle: u64,
         op_id: u64,
         lifecycle: u64,
         action: Action,
@@ -643,7 +655,9 @@ impl Outcome {
     ) -> Self {
         Self {
             events,
+            identities,
             timelines,
+            timeline_lifecycle,
             op_id,
             lifecycle,
             action,
@@ -652,8 +666,13 @@ impl Outcome {
         }
     }
 
+    fn is_current(&self) -> bool {
+        self.identities.lifecycle_current(self.lifecycle)
+            && self.timelines.lifecycle_current(self.timeline_lifecycle)
+    }
+
     fn succeed(mut self, facts: Option<IdentityFacts>) {
-        if !self.timelines.lifecycle_current(self.lifecycle) {
+        if !self.is_current() {
             self.finished = true;
             return;
         }
@@ -675,7 +694,7 @@ impl Outcome {
     }
 
     fn fail(mut self, failure: ActionFailure) {
-        if !self.timelines.lifecycle_current(self.lifecycle) {
+        if !self.is_current() {
             self.finished = true;
             return;
         }
@@ -700,7 +719,7 @@ impl Outcome {
 
 impl Drop for Outcome {
     fn drop(&mut self) {
-        if self.finished || !self.timelines.lifecycle_current(self.lifecycle) {
+        if self.finished || !self.is_current() {
             return;
         }
         enqueue(
@@ -722,26 +741,30 @@ pub(crate) async fn execute<B: IdentityBackend + ?Sized>(
     user_id: matrix_sdk::ruma::OwnedUserId,
     expected_fingerprint: String,
     lifecycle: u64,
+    identities: Arc<Registry>,
     timelines: Arc<TimelineRegistry>,
+    timeline_lifecycle: u64,
     events: EventQueueRef,
     op_id: u64,
 ) {
     let mut outcome = Outcome::new(
         events,
-        Arc::clone(&timelines),
+        identities,
+        timelines,
+        timeline_lifecycle,
         op_id,
         lifecycle,
         action,
         user_id.to_string(),
     );
-    if !timelines.lifecycle_current(lifecycle) {
+    if !outcome.is_current() {
         outcome.disarm();
         return;
     }
     let reviewed = match backend.refetch(&user_id).await {
         Ok(Some(reviewed)) => reviewed,
         Ok(None) => {
-            if timelines.lifecycle_current(lifecycle) {
+            if outcome.is_current() {
                 outcome.fail(ActionFailure::Missing);
             } else {
                 outcome.disarm();
@@ -749,7 +772,7 @@ pub(crate) async fn execute<B: IdentityBackend + ?Sized>(
             return;
         }
         Err(failure) => {
-            if timelines.lifecycle_current(lifecycle) {
+            if outcome.is_current() {
                 outcome.fail(failure);
             } else {
                 outcome.disarm();
@@ -757,7 +780,7 @@ pub(crate) async fn execute<B: IdentityBackend + ?Sized>(
             return;
         }
     };
-    if !timelines.lifecycle_current(lifecycle) {
+    if !outcome.is_current() {
         outcome.disarm();
         return;
     }
@@ -769,14 +792,14 @@ pub(crate) async fn execute<B: IdentityBackend + ?Sized>(
         Action::Pin => reviewed.pin().await,
         Action::WithdrawVerification => reviewed.withdraw_verification().await,
     };
-    if !timelines.lifecycle_current(lifecycle) {
+    if !outcome.is_current() {
         outcome.disarm();
         return;
     }
     match result {
         Ok(()) => {
             let facts = reviewed.refresh().await;
-            if !timelines.lifecycle_current(lifecycle) {
+            if !outcome.is_current() {
                 outcome.disarm();
                 return;
             }
@@ -803,26 +826,35 @@ pub(crate) fn start(
     let Some(client) = bridge.client.lock().ok().and_then(|guard| guard.clone()) else {
         return Err("Rust SDK session is not logged in.".to_owned());
     };
-    let lifecycle = bridge.timelines.lifecycle();
+    let lifecycle = bridge.identities.lifecycle();
     if expected_lifecycle != lifecycle {
         return Err("stale_lifecycle".to_owned());
     }
+    let identities = Arc::clone(&bridge.identities);
     let timelines = Arc::clone(&bridge.timelines);
+    let timeline_lifecycle = timelines.lifecycle();
     let events = Arc::clone(&bridge.events);
     let backend = SdkBackend { client };
-    bridge.spawn_room_action(async move {
+    let mut tasks = bridge
+        .room_action_tasks
+        .lock()
+        .map_err(|_| "storage".to_owned())?;
+    tasks.retain(|task| !task.is_finished());
+    tasks.push(bridge.runtime.spawn(async move {
         execute(
             &backend,
             action,
             user_id,
             expected_fingerprint,
             lifecycle,
+            identities,
             timelines,
+            timeline_lifecycle,
             events,
             op_id,
         )
         .await;
-    });
+    }));
     Ok(())
 }
 
@@ -1257,7 +1289,8 @@ mod tests {
         action_failure: Option<ActionFailure>,
         refreshed: Option<IdentityFacts>,
         calls: Arc<Mutex<FakeCalls>>,
-        advance: Option<Arc<TimelineRegistry>>,
+        advance: Option<(Arc<Registry>, EventQueueRef)>,
+        advance_timeline: Option<Arc<TimelineRegistry>>,
     }
 
     impl FakeBackend {
@@ -1269,6 +1302,7 @@ mod tests {
                 refreshed: None,
                 calls: Arc::new(Mutex::new(FakeCalls::default())),
                 advance: None,
+                advance_timeline: None,
             }
         }
     }
@@ -1279,8 +1313,11 @@ mod tests {
             &self,
             _user_id: &UserId,
         ) -> Result<Option<Box<dyn ReviewedIdentity>>, ActionFailure> {
-            if let Some(registry) = &self.advance {
-                registry.advance_lifecycle();
+            if let Some((registry, events)) = &self.advance {
+                registry.clear(events);
+            }
+            if let Some(timelines) = &self.advance_timeline {
+                timelines.advance_lifecycle();
             }
             if let Some(failure) = self.refetch_failure {
                 return Err(failure);
@@ -1306,17 +1343,22 @@ mod tests {
         action: Action,
         expected_fingerprint: &str,
         lifecycle: u64,
-        timelines: Arc<TimelineRegistry>,
+        identities: Arc<Registry>,
         events: &EventQueueRef,
         op_id: u64,
     ) -> Vec<Value> {
+        let timelines = backend.advance_timeline.as_ref().map(Arc::clone)
+            .unwrap_or_else(|| Arc::new(TimelineRegistry::new(Arc::clone(events))));
+        let timeline_lifecycle = timelines.lifecycle();
         execute(
             backend,
             action,
             UserId::parse("@bob:example.org").unwrap().to_owned(),
             expected_fingerprint.to_owned(),
             lifecycle,
+            identities,
             timelines,
+            timeline_lifecycle,
             Arc::clone(events),
             op_id,
         )
@@ -1332,11 +1374,84 @@ mod tests {
         }
     }
 
+    fn test_bridge() -> RustClient {
+        let bridge = RustClient::new(
+            std::env::temp_dir().join("lightning-identity-action-test"),
+        )
+        .unwrap();
+        let client = bridge.runtime.block_on(async {
+            Client::builder()
+                .homeserver_url("http://127.0.0.1:9")
+                .build()
+                .await
+                .unwrap()
+        });
+        *bridge.client.lock().unwrap() = Some(client);
+        bridge
+    }
+
+    #[test]
+    fn an_action_accepts_the_lifecycle_published_after_identity_clear() {
+        let bridge = test_bridge();
+        bridge.identities.clear(&bridge.events);
+        if bridge.identities.epoch.load(Ordering::SeqCst) == bridge.timelines.lifecycle() {
+            bridge.identities.clear(&bridge.events);
+        }
+        let generation = bridge.identities.sync_visible(
+            &bridge.events,
+            &rooms(&["!room:example.org"]),
+        )[0].1;
+        assert!(bridge.identities.publish_snapshot_with_fingerprints(
+            &bridge.events,
+            "!room:example.org",
+            generation,
+            &[change("@bob:example.org", IdentityState::PinViolation)],
+            &BTreeMap::from([("@bob:example.org".to_owned(), "REVIEWED".to_owned())]),
+        ));
+        let warning = take(&bridge.events).remove(0);
+        let lifecycle = warning["lifecycle"].as_u64().unwrap();
+        assert_ne!(lifecycle, bridge.timelines.lifecycle());
+
+        let accepted = start(
+            &bridge,
+            Action::Pin,
+            "@bob:example.org".to_owned(),
+            "REVIEWED".to_owned(),
+            lifecycle,
+            21,
+        );
+        let tasks = std::mem::take(&mut *bridge.room_action_tasks.lock().unwrap());
+        for task in &tasks {
+            task.abort();
+        }
+        bridge.runtime.block_on(futures_util::future::join_all(tasks));
+        assert_eq!(accepted, Ok(()));
+    }
+
+    #[test]
+    fn an_unavailable_task_pool_refuses_the_action_synchronously() {
+        let bridge = test_bridge();
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _tasks = bridge.room_action_tasks.lock().unwrap();
+            panic!("poison the task pool");
+        }));
+        let result = start(
+            &bridge,
+            Action::Pin,
+            "@bob:example.org".to_owned(),
+            "REVIEWED".to_owned(),
+            bridge.identities.epoch.load(Ordering::SeqCst),
+            22,
+        );
+        assert_eq!(result, Err("storage".to_owned()));
+        assert!(take(&bridge.events).is_empty());
+    }
+
     #[tokio::test]
     async fn pin_acknowledges_only_the_reviewed_identity() {
         let events = queue();
-        let timelines = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
-        let lifecycle = timelines.lifecycle();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
         let mut backend = FakeBackend::new(Some("REVIEWED"));
         backend.refreshed = Some(clear_facts());
 
@@ -1345,7 +1460,7 @@ mod tests {
             Action::Pin,
             "REVIEWED",
             lifecycle,
-            timelines,
+            identities,
             &events,
             11,
         )
@@ -1368,8 +1483,8 @@ mod tests {
     #[tokio::test]
     async fn withdraw_never_runs_a_verification() {
         let events = queue();
-        let timelines = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
-        let lifecycle = timelines.lifecycle();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
         let mut backend = FakeBackend::new(Some("REVIEWED"));
         backend.refreshed = Some(clear_facts());
 
@@ -1378,7 +1493,7 @@ mod tests {
             Action::WithdrawVerification,
             "REVIEWED",
             lifecycle,
-            timelines,
+            identities,
             &events,
             12,
         )
@@ -1401,8 +1516,8 @@ mod tests {
     #[tokio::test]
     async fn a_changed_identity_is_refused_before_acting() {
         let events = queue();
-        let timelines = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
-        let lifecycle = timelines.lifecycle();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
         let backend = FakeBackend::new(Some("CHANGED"));
 
         let out = run_action(
@@ -1410,7 +1525,7 @@ mod tests {
             Action::Pin,
             "REVIEWED",
             lifecycle,
-            timelines,
+            identities,
             &events,
             13,
         )
@@ -1430,8 +1545,8 @@ mod tests {
     #[tokio::test]
     async fn a_missing_identity_is_reported_not_acknowledged() {
         let events = queue();
-        let timelines = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
-        let lifecycle = timelines.lifecycle();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
         let backend = FakeBackend::new(None);
 
         let out = run_action(
@@ -1439,7 +1554,7 @@ mod tests {
             Action::WithdrawVerification,
             "REVIEWED",
             lifecycle,
-            timelines,
+            identities,
             &events,
             14,
         )
@@ -1454,8 +1569,8 @@ mod tests {
     #[tokio::test]
     async fn one_failure_outcome_and_no_second_event() {
         let events = queue();
-        let timelines = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
-        let lifecycle = timelines.lifecycle();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
         let mut backend = FakeBackend::new(Some("REVIEWED"));
         backend.action_failure = Some(ActionFailure::Storage);
 
@@ -1464,7 +1579,7 @@ mod tests {
             Action::Pin,
             "REVIEWED",
             lifecycle,
-            timelines,
+            identities,
             &events,
             15,
         )
@@ -1479,17 +1594,17 @@ mod tests {
     #[tokio::test]
     async fn a_retired_account_receives_no_identity_outcome() {
         let events = queue();
-        let timelines = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
-        let lifecycle = timelines.lifecycle();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
         let mut backend = FakeBackend::new(Some("REVIEWED"));
-        backend.advance = Some(Arc::clone(&timelines));
+        backend.advance = Some((Arc::clone(&identities), Arc::clone(&events)));
 
         let out = run_action(
             &backend,
             Action::Pin,
             "REVIEWED",
             lifecycle,
-            timelines,
+            identities,
             &events,
             16,
         )
@@ -1501,10 +1616,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn timeline_retirement_alone_prevents_identity_mutation() {
+        let events = queue();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
+        let mut backend = FakeBackend::new(Some("REVIEWED"));
+        backend.advance_timeline = Some(Arc::new(TimelineRegistry::new(Arc::clone(&events))));
+
+        let out = run_action(
+            &backend, Action::Pin, "REVIEWED", lifecycle,
+            Arc::clone(&identities), &events, 18,
+        ).await;
+
+        assert!(identities.lifecycle_current(lifecycle));
+        assert!(out.is_empty(), "a retired timeline projected an outcome: {out:?}");
+        let calls = backend.calls.lock().unwrap();
+        assert_eq!(calls.pin, 0);
+        assert_eq!(calls.withdraw, 0);
+    }
+
+    #[tokio::test]
     async fn a_lookup_failure_is_one_network_outcome() {
         let events = queue();
-        let timelines = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
-        let lifecycle = timelines.lifecycle();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
         let mut backend = FakeBackend::new(Some("REVIEWED"));
         backend.refetch_failure = Some(ActionFailure::Network);
 
@@ -1513,7 +1648,7 @@ mod tests {
             Action::Pin,
             "REVIEWED",
             lifecycle,
-            timelines,
+            identities,
             &events,
             17,
         )
