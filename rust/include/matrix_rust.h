@@ -409,6 +409,9 @@ char *mx_rust_confirm_qr_verification(void *client, const char *flow_id);
  * the client is not logged in.
  */
 char *mx_rust_start_own_verification(void *client);
+/* The caller-owned attempt id is echoed on pre-flow verification failures so
+ * a dismissed or replaced start cannot settle a newer one. */
+char *mx_rust_start_own_verification_attempt(void *client, uint64_t owner_attempt);
 
 /*
  * Report the current session's cross-signing trust state (v0.5.6).

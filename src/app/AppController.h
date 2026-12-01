@@ -1092,7 +1092,8 @@ private:
                               const QString &threadRootId,
                               bool *known) const;
     QString verificationRoleAtStart(bool isSelf) const;
-    bool verificationEventIsCurrent(const QString &flowId) const;
+    bool verificationEventIsCurrent(const QString &flowId, quint64 attempt,
+                                    int weStarted) const;
     void armStatusErrorExpiry(quint64 seq);
     void clearStatusError(bool keepCallNotice);
     bool statusErrorIsRunningCallNotice() const;
@@ -1547,6 +1548,8 @@ private:
     QString m_verificationRole;
     QString m_verificationAccountId;
     QString m_verificationDirection;
+    quint64 m_verificationStartSerial = 0;
+    quint64 m_verificationStartAttempt = 0;
     QString m_verificationCancelReason;
     QString m_verificationFailureCategory;
     QString m_verificationState;
