@@ -132,16 +132,47 @@ private Q_SLOTS:
             mx_rust_destroy(client.m_rustHandle);
             client.m_rustHandle = nullptr;
         });
-        client.m_lifecycle.beginSession();
+        const quint64 generation = client.m_lifecycle.beginSession();
+        client.m_handleGeneration = generation;
         QSignalSpy finished(&client, &MatrixClient::scheduledRedactionFinished);
 
         const QString composite = MatrixClient::threadTimelineId(kRoom, kRoot);
         client.m_scheduledRedactionFfiCalls = 0;
         const quint64 op = client.requestScheduledOwnRedaction(composite, kEvent);
         QVERIFY(op != 0);
+        QCOMPARE(finished.count(), 0);
         QCoreApplication::processEvents();
         QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), op);
         QCOMPARE(finished.at(0).at(3).toBool(), false);
+        QCOMPARE(finished.at(0).at(4).toString(), QStringLiteral("rejected"));
+        QCOMPARE(client.m_scheduledRedactionFfiCalls, quint64(0));
+
+        const QString nullRoom =
+            QStringLiteral("!room") + QChar(0) + QStringLiteral(":example.org");
+        finished.clear();
+        const quint64 nullRoomOp =
+            client.requestScheduledOwnRedaction(nullRoom, kEvent);
+        QVERIFY(nullRoomOp != 0);
+        QCOMPARE(finished.count(), 0);
+        QCoreApplication::processEvents();
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), nullRoomOp);
+        QCOMPARE(finished.at(0).at(1).toString(), nullRoom);
+        QCOMPARE(finished.at(0).at(4).toString(), QStringLiteral("rejected"));
+        QCOMPARE(client.m_scheduledRedactionFfiCalls, quint64(0));
+
+        const QString nullEvent =
+            QStringLiteral("$event") + QChar(0) + QStringLiteral(":example.org");
+        finished.clear();
+        const quint64 nullEventOp =
+            client.requestScheduledOwnRedaction(kRoom, nullEvent);
+        QVERIFY(nullEventOp != 0);
+        QCOMPARE(finished.count(), 0);
+        QCoreApplication::processEvents();
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), nullEventOp);
+        QCOMPARE(finished.at(0).at(2).toString(), nullEvent);
         QCOMPARE(finished.at(0).at(4).toString(), QStringLiteral("rejected"));
         QCOMPARE(client.m_scheduledRedactionFfiCalls, quint64(0));
 
@@ -152,6 +183,34 @@ private Q_SLOTS:
         QCoreApplication::processEvents();
         QCOMPARE(finished.count(), 1);
         QCOMPARE(finished.at(0).at(4).toString(), QStringLiteral("rejected"));
+    }
+
+    void aRequestDuringSignOutWithTheHandleStillInstalledSkipsTheFfi()
+    {
+        QTemporaryDir store;
+        QVERIFY(store.isValid());
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        client.m_rustHandle =
+            mx_rust_create(store.path().toUtf8().constData());
+        QVERIFY(client.m_rustHandle);
+        const auto cleanup = qScopeGuard([&] {
+            mx_rust_destroy(client.m_rustHandle);
+            client.m_rustHandle = nullptr;
+        });
+        const quint64 generation = client.m_lifecycle.beginSession();
+        client.m_handleGeneration = generation;
+        client.m_lifecycle.beginSignOut(generation);
+        QSignalSpy finished(&client, &MatrixClient::scheduledRedactionFinished);
+
+        client.m_scheduledRedactionFfiCalls = 0;
+        const quint64 op = client.requestScheduledOwnRedaction(kRoom, kEvent);
+        QVERIFY(op != 0);
+        QCOMPARE(finished.count(), 0);
+
+        QCoreApplication::processEvents();
+        QCOMPARE(client.m_scheduledRedactionFfiCalls, quint64(0));
+        QCOMPARE(finished.count(), 0);
     }
 
     void aResultForAnotherLifecycleIsIgnored()
