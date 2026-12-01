@@ -288,8 +288,6 @@ private:
     Q_SLOT void handleConnectionState(quintptr token, int state);
     void reportTransportHealth(quintptr token, int state);
     void handleTransportLiveness(quintptr token, quint64 probeId);
-    Q_SLOT void handleCameraLost(quintptr token, const QString &category);
-    Q_SLOT void handleFailure(quintptr token, const QString &category);
     bool tokenMatchesLiveSession(quintptr token) const;
 
     static void onNegotiationNeeded(GstElement *webrtc, void *userData);

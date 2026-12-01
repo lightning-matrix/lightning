@@ -90,13 +90,7 @@ public:
     QHash<QString, RoomInfo> roomOverrides;
     quint64 requestRoomMembers(const QString &roomId) override
     {
-        memberRequests.append(roomId);
-        return MockMatrixClient::requestRoomMembers(roomId);
-    }
-    QStringList memberRequests;
-
-    quint64 requestRoomMembers(const QString &roomId) override
-    {
+        memberRequestRooms.append(roomId);
         ++memberRequests;
         if (refuseRosterDispatch)
             return 0;
@@ -180,6 +174,7 @@ public:
             Q_EMIT roomMembersReceived(reply.first, reply.second.first,
                                        reply.second.second);
     }
+    QStringList memberRequestRooms;
     int memberRequests = 0;
     int memberCheckRequests = 0;
     QStringList memberCheckMembers;
@@ -11711,7 +11706,7 @@ false);
                  static_cast<int>(CallController::EndReason::SessionLost));
         QCOMPARE(incoming.count(), 1);
         QCOMPARE(started.count(), 0);
-        QVERIFY(replacement.memberRequests.isEmpty());
+        QVERIFY(replacement.memberRequestRooms.isEmpty());
         QVERIFY(media.prepared.isEmpty());
         const int before = terminal.count();
         QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired",

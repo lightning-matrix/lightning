@@ -1974,7 +1974,7 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(pair.callee.receivedAudioPacketsForTest() > 20,
                                  15000);
         QVERIFY(cameraFailed.isEmpty());
-        pair.caller.providePortalCamera(pair.callId, -1);
+        pair.caller.providePortalCamera(pair.callId, 0, -1, QString());
         QTRY_COMPARE_WITH_TIMEOUT(cameraFailed.count(), 1, 5000);
         QCOMPARE(cameraFailed.first().at(1).toString(),
                  QStringLiteral("camera_failed"));
