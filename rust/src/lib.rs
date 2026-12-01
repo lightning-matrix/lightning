@@ -20232,23 +20232,40 @@ mod room_mutation_outcome_tests {
         RawMutationServer { paths, stop, handle: Some(handle) }
     }
 
-    unsafe fn assert_no_terminal(handle: *mut c_void, op_id: u64, window: Duration) {
-        let deadline = Instant::now() + window;
-        while Instant::now() < deadline {
-            let queued = unsafe { drain(handle, true) };
-            assert!(
-                queued.iter().all(|value| value["op_id"] != op_id),
-                "late terminal was delivered: {queued:?}"
-            );
-            let events = unsafe { drain(handle, false) };
-            assert!(
-                events.iter().all(|value| {
-                    value["type"] != "op_outcome" || value["op_id"] != op_id
-                }),
-                "late outcome was delivered: {events:?}"
-            );
-            std::thread::sleep(Duration::from_millis(20));
+    unsafe fn collect_knock_terminals(
+        handle: *mut c_void,
+        op_id: u64,
+    ) -> Vec<(bool, Value)> {
+        let bridge = state(handle);
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut terminals = Vec::new();
+        loop {
+            let finished = bridge.room_action_tasks.lock().expect("action tasks")
+                .iter().all(|task| task.is_finished());
+            for command in [true, false] {
+                terminals.extend(unsafe { drain(handle, command) }.into_iter()
+                    .filter(|value| value["op_id"] == op_id)
+                    .map(|value| (command, value)));
+            }
+            if finished {
+                return terminals;
+            }
+            assert!(Instant::now() < deadline, "operation {op_id} did not finish");
+            std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    unsafe fn one_knock_terminal(
+        handle: *mut c_void,
+        op_id: u64,
+        kind: &str,
+    ) -> Value {
+        let mut terminals = unsafe { collect_knock_terminals(handle, op_id) };
+        assert_eq!(terminals.len(), 1, "operation {op_id}: {terminals:?}");
+        let (command, terminal) = terminals.pop().unwrap();
+        assert!(command, "the typed terminal did not use the reserved lane");
+        assert_eq!(terminal["type"], kind, "{terminal}");
+        terminal
     }
 
     #[test]
@@ -20513,15 +20530,11 @@ mod room_mutation_outcome_tests {
                 handle, target.as_ptr(), empty_via.as_ptr(), reason.as_ptr(),
                 9801));
             assert!(err.is_empty(), "knock refused: {err}");
-            let (command, found) = wait_any(handle, "knock result", |value| {
-                value["type"] == "room_knock_result" && value["op_id"] == 9801
-            });
-            assert!(command, "the typed result did not use the reserved terminal lane");
+            let found = one_knock_terminal(handle, 9801, "room_knock_result");
             assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
             assert_eq!(found["room_id"], room.as_str());
             assert_eq!(found["ok"], true, "{found}");
             assert_eq!(server.requests("/knock/"), 1, "knock request count");
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
             wait_settled(bridge, 9801, lifecycle);
         }
         drop(server);
@@ -20543,15 +20556,11 @@ mod room_mutation_outcome_tests {
                 handle, target.as_ptr(), empty_via.as_ptr(), reason.as_ptr(),
                 9811));
             assert!(err.is_empty(), "knock refused: {err}");
-            let (command, found) = wait_any(handle, "knock failure", |value| {
-                value["type"] == "room_knock_result" && value["op_id"] == 9811
-            });
-            assert!(command, "the typed failure did not use the reserved terminal lane");
+            let found = one_knock_terminal(handle, 9811, "room_knock_result");
             assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
             assert_eq!(found["ok"], false, "{found}");
             assert_eq!(found["category"], "forbidden", "{found}");
             assert_eq!(server.requests("/knock/"), 1, "knock request count");
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
             wait_settled(bridge, 9811, lifecycle);
         }
         drop(server);
@@ -20573,25 +20582,19 @@ mod room_mutation_outcome_tests {
                 handle, target.as_ptr(), empty_via.as_ptr(), reason.as_ptr(),
                 9821));
             assert!(err.is_empty(), "knock refused: {err}");
-            let (command, knocked) = wait_any(handle, "knock result", |value| {
-                value["type"] == "room_knock_result" && value["op_id"] == 9821
-            });
-            assert!(command, "the knock did not use the reserved terminal lane");
+            let knocked = one_knock_terminal(handle, 9821, "room_knock_result");
             assert_eq!(knocked["ok"], true, "{knocked}");
             wait_settled(bridge, 9821, lifecycle);
 
             let err = take(super::mx_rust_cancel_knock(
                 handle, target.as_ptr(), 9822));
             assert!(err.is_empty(), "cancel knock refused: {err}");
-            let (command, cancelled) = wait_any(handle, "knock cancel", |value| {
-                value["type"] == "knock_cancel_result" && value["op_id"] == 9822
-            });
-            assert!(command, "the cancel did not use the reserved terminal lane");
+            let cancelled = one_knock_terminal(handle, 9822, "knock_cancel_result");
             assert_eq!(cancelled["lifecycle"].as_u64(), Some(lifecycle));
             assert_eq!(cancelled["room_id"], room.as_str());
             assert_eq!(cancelled["ok"], true, "{cancelled}");
+            assert_eq!(server.requests("/knock/"), 1, "knock request count");
             assert_eq!(server.requests("/leave"), 1, "leave request count");
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
             wait_settled(bridge, 9822, lifecycle);
         }
         drop(server);
@@ -20619,7 +20622,8 @@ mod room_mutation_outcome_tests {
         bridge.timelines.advance_lifecycle();
         gate.store(true, Ordering::SeqCst);
         unsafe {
-            assert_no_terminal(handle, 9831, Duration::from_millis(750));
+            let terminals = collect_knock_terminals(handle, 9831);
+            assert!(terminals.is_empty(), "late terminals: {terminals:?}");
             wait_settled(bridge, 9831, lifecycle);
             assert_eq!(server.requests("/knock/"), 1, "knock request count");
         }
