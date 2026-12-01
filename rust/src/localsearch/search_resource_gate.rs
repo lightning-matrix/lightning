@@ -175,7 +175,11 @@ struct Build {
     shm: u64,
 }
 
-fn build(dir: &Path, mode: Mode, rows: &[Row]) -> Build {
+fn build(dir: &Path, mode: Mode, rows: &[Row], fresh: bool) -> Build {
+    if fresh {
+        let _ = fs::remove_dir_all(dir);
+        fs::create_dir_all(dir).unwrap();
+    }
     reset_peak_rss();
     let cpu = cpu_time();
     let start = Instant::now();
@@ -251,7 +255,7 @@ fn deletion(dir: &Path, mode: Mode) {
     drop(ix);
 }
 
-fn idle(dir: &Path, mode: Mode) -> u64 {
+fn idle(dir: &Path, mode: Mode) -> (u64, u64) {
     let ix = open(dir, mode).expect("idle open");
     let _ = ix.search("quick", "", 20, 0);
     let mut low = u64::MAX;
@@ -269,7 +273,7 @@ fn idle(dir: &Path, mode: Mode) -> u64 {
         high - low
     );
     drop(ix);
-    high
+    (low, high)
 }
 
 fn concurrent_read_write(dir: &Path, mode: Mode) {
@@ -335,8 +339,8 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
     let keyed_dir = scratch("keyed");
 
     // Cold distribution: first build after the directories are created.
-    let plain_cold = build(&plain_dir, Mode::Plain, &rows);
-    let keyed_cold = build(&keyed_dir, Mode::Keyed, &rows);
+    let plain_cold = build(&plain_dir, Mode::Plain, &rows, false);
+    let keyed_cold = build(&keyed_dir, Mode::Keyed, &rows, false);
     let (plain_cold_query, plain_query_p95, plain_queries) =
         search_samples(&plain_dir, Mode::Plain, &queries);
     let (keyed_cold_query, keyed_query_p95, keyed_queries) =
@@ -345,8 +349,8 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
     let (keyed_reopen_p95, keyed_first_p95) = reopen_samples(&keyed_dir, Mode::Keyed, "quick");
 
     // Warm distribution: rebuild the same dataset in the same process.
-    let plain_warm = build(&plain_dir, Mode::Plain, &rows);
-    let keyed_warm = build(&keyed_dir, Mode::Keyed, &rows);
+    let plain_warm = build(&plain_dir, Mode::Plain, &rows, true);
+    let keyed_warm = build(&keyed_dir, Mode::Keyed, &rows, true);
     let (_, plain_warm_p95, _) = search_samples(&plain_dir, Mode::Plain, &queries);
     let (_, keyed_warm_p95, _) = search_samples(&keyed_dir, Mode::Keyed, &queries);
 
@@ -391,8 +395,8 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
 
     deletion(&keyed_dir, Mode::Keyed);
     concurrent_read_write(&keyed_dir, Mode::Keyed);
-    let plain_idle = idle(&plain_dir, Mode::Plain);
-    let keyed_idle = idle(&keyed_dir, Mode::Keyed);
+    let (plain_idle_low, plain_idle_high) = idle(&plain_dir, Mode::Plain);
+    let (keyed_idle_low, keyed_idle_high) = idle(&keyed_dir, Mode::Keyed);
 
     let plain_query_p95 = plain_query_p95.max(plain_warm_p95);
     let keyed_query_p95 = keyed_query_p95.max(keyed_warm_p95);
@@ -423,7 +427,9 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
                 "query_p95_ms": p95_ms(plain_query_p95),
                 "reopen_p95_ms": p95_ms(plain_reopen_p95),
                 "first_search_p95_ms": p95_ms(plain_first_p95),
-                "idle_rss": plain_idle,
+                "idle_rss_low": plain_idle_low,
+                "idle_rss_high": plain_idle_high,
+                "idle_rss_growth": plain_idle_high.saturating_sub(plain_idle_low),
             },
             "keyed": {
                 "build_cold_ms": p95_ms(keyed_cold.wall),
@@ -438,7 +444,9 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
                 "query_p95_ms": p95_ms(keyed_query_p95),
                 "reopen_p95_ms": p95_ms(keyed_reopen_p95),
                 "first_search_p95_ms": p95_ms(keyed_first_p95),
-                "idle_rss": keyed_idle,
+                "idle_rss_low": keyed_idle_low,
+                "idle_rss_high": keyed_idle_high,
+                "idle_rss_growth": keyed_idle_high.saturating_sub(keyed_idle_low),
             },
             "budgets": {
                 "query_p95_limit_ms": p95_ms(plain_query_p95) * 1.5 + 20.0,
