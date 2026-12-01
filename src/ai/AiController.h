@@ -20,6 +20,8 @@
 #include <optional>
 #include <utility>
 
+class QTimer;
+
 namespace lightning {
 class ResourcePolicy;
 }
@@ -264,6 +266,7 @@ private:
     quint64 m_nextModelJobId = 1ULL << 61;
     quint64 m_preparingAdmissionId = 0;
     qint64 m_preparedHeldBytes = 0;
+    QTimer *m_descriptorTimer = nullptr;
     int m_revision = 0;
     bool m_labsVisible = false;
     mutable bool m_registryScanned = false;

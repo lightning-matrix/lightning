@@ -78,6 +78,10 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
     : QObject(parent)
     , m_policy(policy)
 {
+    m_descriptorTimer = new QTimer(this);
+    m_descriptorTimer->setSingleShot(true);
+    connect(m_descriptorTimer, &QTimer::timeout, this,
+            [this] { drainDescriptors(); });
     if (!runtimeFactory) {
         m_ownedRuntimes = std::make_unique<ProcessRuntimeFactory>(this);
         runtimeFactory = m_ownedRuntimes.get();
@@ -1006,6 +1010,13 @@ void AiController::drainDescriptors()
     }
     if (decision.terminateJobId != 0 && m_jobs)
         m_jobs->terminate(decision.terminateJobId);
+    if (decision.state == AiAdmissionState::Hold
+        && (decision.cancelJobId != 0 || decision.terminateJobId != 0
+            || decision.reason == AiAdmissionReason::CancellingLowerPriority)
+        && !m_descriptorTimer->isActive()) {
+        m_descriptorTimer->start(
+            int(lightning::ResourcePolicy::kAiStopGraceMs));
+    }
     if (decision.state == AiAdmissionState::Busy) {
         for (int i = m_descriptors.size() - 1; i >= 0; --i) {
             if (m_descriptors.at(i).admissionId == descriptor.admissionId)

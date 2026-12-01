@@ -619,6 +619,42 @@ private Q_SLOTS:
                  WorkOrigin::UserMessage);
     }
 
+    void descriptorHandoffTerminatesAnIgnoringWorker()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        auto preparer = std::make_unique<StealingPreparer>(
+            Capability::Transcription);
+        StealingPreparer *preparerPtr = preparer.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(preparer));
+
+        JobRequest longJob = request(Capability::Transcription,
+                                     WorkOrigin::DeferrableWork,
+                                     QStringLiteral("!r:example.org"),
+                                     QStringLiteral("$long"), 40);
+        longJob.source.sessionGeneration = 0;
+        longJob.params.insert(QStringLiteral("modelIds"),
+                              QJsonArray{ QStringLiteral("mock-model") });
+        m_controller->submit(longJob);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$foreground"));
+        QTRY_VERIFY_WITH_TIMEOUT(m_factory.runtime.shutdowns == 1, 2500);
+        QCOMPARE(preparerPtr->prepares, 0);
+        QCOMPARE(m_controller->result(QStringLiteral("$foreground"),
+                                      QStringLiteral("transcription"))
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("failed"));
+    }
+
     void preparedByteBudgetDelaysPreparation()
     {
         writeModel();
