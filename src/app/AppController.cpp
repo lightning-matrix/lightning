@@ -3722,9 +3722,12 @@ QStringList AppController::matrixLinkAccounts() const
     if (!m_settings)
         return eligible;
     for (const QString &uid : m_settings->savedAccountUserIds()) {
-        if (uid.isEmpty() || m_liveRemovals.contains(uid)
-            || (m_accountActivity && m_accountActivity->isRemoved(uid)))
+        if (uid.isEmpty() || m_liveRemovals.contains(uid))
             continue;
+        if (m_accountActivity) {
+            if (m_accountActivity->isRemoved(uid))
+                continue;
+        }
         if (signInStateFor(uid) != SignInState::Usable)
             continue;
         eligible.append(uid);
@@ -3743,12 +3746,14 @@ void AppController::routeMatrixLink(const QString &link, bool external)
         Q_EMIT matrixLinkRequested(link);
         return;
     }
-    // Clicked inside an account's own UI: that signed-in session is the
-    // choice, even before Settings records it (first interactive sign-in).
-    if (!external && m_client && m_client->isLoggedIn()
-        && !m_client->currentUserId().isEmpty()) {
+    // Clicked inside an account's own UI: that session is the choice, even
+    // when Settings has no record yet (first interactive sign-in).
+    if (!external) {
+        const QString captured = m_client && m_client->isLoggedIn()
+            ? m_client->currentUserId() : QString{};
         clearPendingMatrixLink();
-        armMatrixLinkNavigation(m_client->currentUserId());
+        if (!captured.isEmpty())
+            armMatrixLinkNavigation(captured);
         Q_EMIT matrixLinkRequested(link);
         return;
     }
@@ -3790,10 +3795,12 @@ void AppController::dispatchMatrixLink()
     if (!m_pendingMatrixLink || m_pendingMatrixLink->choosing)
         return;
     const PendingMatrixLink pending = *m_pendingMatrixLink;
+    bool removed = false;
+    if (m_accountActivity)
+        removed = m_accountActivity->isRemoved(pending.userId);
     const bool usable =
         m_settings && m_settings->hasSavedAccount(pending.userId)
-        && !m_liveRemovals.contains(pending.userId)
-        && !(m_accountActivity && m_accountActivity->isRemoved(pending.userId))
+        && !m_liveRemovals.contains(pending.userId) && !removed
         && signInStateFor(pending.userId) == SignInState::Usable;
     if (!usable) {
         qCWarning(lcApp) << "matrix link target is no longer usable";
@@ -9084,9 +9091,12 @@ bool AppController::openUnifiedInboxEntry(const QString &accountUserId,
     if (accountUserId.isEmpty() || roomId.isEmpty()
         || accountUserId == m_settings->activeAccountUserId())
         return false;
-    if (m_liveRemovals.contains(accountUserId)
-        || (m_accountActivity && m_accountActivity->isRemoved(accountUserId)))
+    if (m_liveRemovals.contains(accountUserId))
         return false;
+    if (m_accountActivity) {
+        if (m_accountActivity->isRemoved(accountUserId))
+            return false;
+    }
     qCInfo(lcApp) << "unified inbox open for another account acct="
                   << matrix::app_data::safeUserSlug(accountUserId);
     const bool claimed =
