@@ -95,8 +95,7 @@ Resolution read(SecretStore *store, const AccountBinding &account,
         }
         if (store->lastReadFailed())
             return out;
-        const bool vouched =
-            !store->missesAreInconclusive() || !store->isSecure();
+        const bool vouched = !store->missesAreInconclusive();
         out.state = vouched ? ResolutionState::AbsentConfirmed
                             : ResolutionState::Unreadable;
         return out;
@@ -133,8 +132,12 @@ Resolution resolve(SecretStore *store, const AccountBinding &account,
         out.state = ResolutionState::Locked;
         return out;
     }
-    if (store->missesAreInconclusive() && store->isSecure()) {
+    if (store->missesAreInconclusive()) {
         out.state = ResolutionState::Unreadable;
+        return out;
+    }
+    if (!store->isSecure() && kind != StoreKeyKind::Media) {
+        out.state = ResolutionState::Unsupported;
         return out;
     }
 

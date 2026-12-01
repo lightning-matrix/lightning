@@ -28,6 +28,8 @@
           cmake
           ninja
           pkg-config
+          # openssl-src builds the vendored OpenSSL with its perl Configure.
+          perl
           gcc
           # Opt-in build accelerators (see the hints printed below). Kept
           # out of CMakeLists.txt so official builds are unaffected and a

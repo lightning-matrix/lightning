@@ -1,5 +1,6 @@
 
 use std::collections::HashSet;
+use std::io::Read;
 use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -20,6 +21,7 @@ pub(crate) struct Hit {
     pub msgtype: String,
     pub ts: i64,
     pub filename: String,
+    pub edit_id: String,
 }
 
 const MAX_FILENAME_BYTES: usize = 255;
@@ -73,6 +75,8 @@ pub(crate) struct SearchIndex {
     conn: Connection,
     generation: std::sync::atomic::AtomicU64,
     unpruned: std::sync::atomic::AtomicUsize,
+    protected: bool,
+    rebuilt: bool,
 }
 
 /// Rows written between two eviction checks; `prune` counts the whole table.
@@ -86,12 +90,163 @@ fn next_generation() -> u64 {
     GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
+const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
+pub(crate) const SEARCH_KEY_BYTES: usize = 32;
+
+/// A SQLCipher key. Zeroed when dropped, so a replaced handle does not leave
+/// the account's search key in freed memory.
+pub(crate) struct SearchKey(pub(crate) [u8; SEARCH_KEY_BYTES]);
+
+impl Drop for SearchKey {
+    fn drop(&mut self) {
+        for byte in self.0.iter_mut() {
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+    }
+}
+
+/// What this handle may do with its search index. A protected account whose
+/// key cannot be read is `Locked`: opening or creating the plaintext index is
+/// never an acceptable fallback.
+pub(crate) enum SearchAccess {
+    Plain,
+    Keyed(SearchKey),
+    Locked,
+}
+
+impl Default for SearchAccess {
+    fn default() -> Self {
+        Self::Plain
+    }
+}
+
+fn cipher_version(conn: &Connection) -> Option<String> {
+    conn.query_row("PRAGMA cipher_version", [], |r| r.get::<_, String>(0))
+        .optional()
+        .ok()
+        .flatten()
+        .filter(|version| !version.trim().is_empty())
+}
+
+fn apply_key(conn: &Connection, key: &SearchKey) -> Result<(), String> {
+    if !cfg!(feature = "sqlcipher") {
+        return Err("this build has no SQLCipher support for the search index".to_owned());
+    }
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut sql = Vec::with_capacity(key.0.len() * 2 + 32);
+    sql.extend_from_slice(b"PRAGMA key = \"x'");
+    for &byte in key.0.iter() {
+        sql.push(HEX[usize::from(byte >> 4)]);
+        sql.push(HEX[usize::from(byte & 0x0f)]);
+    }
+    sql.extend_from_slice(b"'\";");
+    let result = conn.execute_batch(
+        std::str::from_utf8(&sql).map_err(|_| "invalid search key literal".to_owned())?,
+    );
+    for byte in sql.iter_mut() {
+        unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+    result.map_err(|e| format!("cannot key the search index: {e}"))?;
+    if cipher_version(conn).is_none() {
+        return Err("this build has no SQLCipher support for the search index".to_owned());
+    }
+    Ok(())
+}
+
+fn is_plaintext_sqlite(path: &Path) -> Result<bool, String> {
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("cannot inspect the search index: {e}")),
+    };
+    let mut header = [0u8; 16];
+    match file.read_exact(&mut header) {
+        Ok(()) => Ok(&header == SQLITE_HEADER),
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(e) => Err(format!("cannot inspect the search index: {e}")),
+    }
+}
+
+fn existing_index_is_encrypted(path: &Path) -> Result<bool, String> {
+    match std::fs::metadata(path) {
+        Ok(meta) if meta.len() == 0 => Ok(false),
+        Ok(_) => Ok(!is_plaintext_sqlite(path)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("cannot inspect the search index: {e}")),
+    }
+}
+
+fn remove_index_files(path: &Path) -> Result<(), String> {
+    for suffix in ["", "-wal", "-shm"] {
+        let file = path.with_file_name(format!(
+            "{}{suffix}",
+            path.file_name().and_then(|n| n.to_str()).unwrap_or(INDEX_FILE)
+        ));
+        match std::fs::remove_file(&file) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("cannot replace the old search index: {e}")),
+        }
+    }
+    Ok(())
+}
+
 impl SearchIndex {
     pub(crate) fn open_in(store_dir: &Path) -> Result<Self, String> {
+        Self::open_with(store_dir, &SearchAccess::Plain)
+    }
+
+    /// The key is applied before the first schema query. A plaintext index is a
+    /// disposable derived projection and is replaced once the key exists; an
+    /// encrypted index is never replaced because a key is missing or wrong.
+    pub(crate) fn open_with(store_dir: &Path, access: &SearchAccess) -> Result<Self, String> {
         let path = store_dir.join(INDEX_FILE);
-        let conn = Connection::open(&path)
+        match access {
+            SearchAccess::Locked => {
+                Err("the search index is locked: its key is unavailable".to_owned())
+            }
+            SearchAccess::Plain => {
+                if existing_index_is_encrypted(&path)? {
+                    return Err(
+                        "the search index is encrypted and its key is unavailable".to_owned()
+                    );
+                }
+                let conn = Connection::open(&path)
+                    .map_err(|e| format!("cannot open the search index: {e}"))?;
+                Self::from_connection(conn)
+            }
+            SearchAccess::Keyed(key) => Self::open_keyed(&path, key),
+        }
+    }
+
+    fn open_keyed(path: &Path, key: &SearchKey) -> Result<Self, String> {
+        let conn = Connection::open(path)
             .map_err(|e| format!("cannot open the search index: {e}"))?;
-        Self::from_connection(conn)
+        apply_key(&conn, key)?;
+        if conn
+            .query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
+            .is_ok()
+        {
+            let mut index = Self::from_connection(conn)?;
+            index.protected = true;
+            return Ok(index);
+        }
+        drop(conn);
+        if !is_plaintext_sqlite(path)? {
+            return Err(
+                "the search index could not be opened with its key (wrong key or unsupported format)"
+                    .to_owned(),
+            );
+        }
+        // Derived data only: the authoritative SDK stores are never touched.
+        remove_index_files(path)?;
+        let conn = Connection::open(path)
+            .map_err(|e| format!("cannot recreate the search index: {e}"))?;
+        apply_key(&conn, key)?;
+        let mut index = Self::from_connection(conn)?;
+        index.protected = true;
+        index.rebuilt = true;
+        Ok(index)
     }
 
     #[cfg(test)]
@@ -105,6 +260,8 @@ impl SearchIndex {
             conn,
             generation: std::sync::atomic::AtomicU64::new(next_generation()),
             unpruned: std::sync::atomic::AtomicUsize::new(0),
+            protected: false,
+            rebuilt: false,
         };
         index.ensure_schema()?;
         index
@@ -495,6 +652,14 @@ impl SearchIndex {
         self.generation.load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    pub(crate) fn protected(&self) -> bool {
+        self.protected
+    }
+
+    pub(crate) fn rebuilt(&self) -> bool {
+        self.rebuilt
+    }
+
     pub(crate) fn clear(&self) -> Result<(), String> {
         self.generation
             .store(next_generation(), std::sync::atomic::Ordering::Relaxed);
@@ -597,7 +762,8 @@ impl SearchIndex {
 
         let sql = if room_id.is_empty() {
             "SELECT m.event_id, m.room_id, m.sender, m.sender_name, m.body,
-                    m.msgtype, m.ts, ifnull(m.filename, '')
+                    m.msgtype, m.ts, ifnull(m.filename, ''),
+                    ifnull(m.edit_id, '')
              FROM messages m
              WHERE (m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?1)
                  OR m.id IN (SELECT rowid FROM messages_fn_fts WHERE messages_fn_fts MATCH ?1))
@@ -605,7 +771,8 @@ impl SearchIndex {
              LIMIT ?2 OFFSET ?3"
         } else {
             "SELECT m.event_id, m.room_id, m.sender, m.sender_name, m.body,
-                    m.msgtype, m.ts, ifnull(m.filename, '')
+                    m.msgtype, m.ts, ifnull(m.filename, ''),
+                    ifnull(m.edit_id, '')
              FROM messages m
              WHERE (m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?1)
                  OR m.id IN (SELECT rowid FROM messages_fn_fts WHERE messages_fn_fts MATCH ?1))
@@ -625,6 +792,7 @@ impl SearchIndex {
                 msgtype: row.get(5)?,
                 ts: row.get(6)?,
                 filename: row.get(7)?,
+                edit_id: row.get(8)?,
             })
         };
         let rows = if room_id.is_empty() {
@@ -2278,6 +2446,8 @@ mod tests {
             conn,
             generation: std::sync::atomic::AtomicU64::new(1),
             unpruned: std::sync::atomic::AtomicUsize::new(0),
+            protected: false,
+            rebuilt: false,
         };
         ix.conn.execute_batch("PRAGMA query_only = ON;").unwrap();
         assert!(ix.migrate().is_err());
@@ -2760,6 +2930,8 @@ mod tests {
             conn,
             generation: std::sync::atomic::AtomicU64::new(1),
             unpruned: std::sync::atomic::AtomicUsize::new(0),
+            protected: false,
+            rebuilt: false,
         };
         let fingerprint_before = body_fts_fingerprint(&ix_before);
         let changes_before = ix_before.conn.total_changes();
@@ -2905,6 +3077,134 @@ mod tests {
         assert!(ix.search("redacted", "", 10, 0).unwrap().is_empty());
     }
 
+    fn temp_index_dir(tag: &str) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-localsearch-{tag}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_redaction_survives_reopening_the_index() {
+        let dir = temp_index_dir("restart");
+        let id = "$restart-secret";
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            ix.upsert(id, "!r:x", "@a:x", "Ann", "secret before restart", "m.text", 1000)
+                .unwrap();
+            ix.remove_event(id).unwrap();
+        }
+        let ix = SearchIndex::open_in(&dir).unwrap();
+        assert!(
+            ix.search("secret", "", 10, 0).unwrap().is_empty(),
+            "a redacted row came back with the reopened index"
+        );
+        let batch = RoomBatch {
+            ordinary: vec![Indexable {
+                event_id: id.to_owned(),
+                sender: "@a:x".to_owned(),
+                body: "secret before restart".to_owned(),
+                msgtype: "m.text".to_owned(),
+                ts: 1000,
+                filename: None,
+                edit_id: None,
+            }],
+            edits: vec![],
+            names: std::collections::HashMap::new(),
+            undecryptable: vec![],
+            redactions: vec![],
+        };
+        assert_eq!(write_batch_ok(&ix, "!r:x", &batch), 0);
+        assert!(
+            ix.search("secret", "", 10, 0).unwrap().is_empty(),
+            "a stale sweep reindexed a redacted row after restart"
+        );
+        drop(ix);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_replacement_after_its_predecessors_redaction_wins() {
+        let ix = index();
+        let original = Indexable {
+            edit_id: None,
+            ..edit_of("$o", "$o", "@a:x", "original wording", 1000)
+        };
+        write_batch_ok(
+            &ix,
+            "!r:x",
+            &edits_batch(vec![original.clone()], vec![edit_of("$o", "$e1", "@a:x", "regretted", 2000)]),
+        );
+        assert_eq!(body_of(&ix, "$o"), "regretted");
+
+        ix.remove_event("$e1").unwrap();
+        write_batch_ok(
+            &ix,
+            "!r:x",
+            &edits_batch(vec![original], vec![edit_of("$o", "$e2", "@a:x", "replacement", 3000)]),
+        );
+        assert_eq!(body_of(&ix, "$o"), "replacement");
+        assert!(ix.search("regretted", "", 10, 0).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_duplicate_redaction_removes_nothing_else() {
+        let ix = index();
+        add(&ix, "$gone", "!r:x", "redacted words", 1000);
+        add(&ix, "$kept", "!r:x", "kept words", 2000);
+        ix.remove_event("$gone").unwrap();
+        ix.remove_event("$gone").unwrap();
+        assert!(ix.search("redacted", "", 10, 0).unwrap().is_empty());
+        assert_eq!(ix.search("kept", "", 10, 0).unwrap().len(), 1);
+        let tombstones: i64 = ix
+            .conn
+            .query_row("SELECT count(*) FROM redacted", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tombstones, 1);
+    }
+
+    #[test]
+    fn an_evicted_tombstone_still_yields_to_the_cached_redacted_marker() {
+        let ix = index();
+        ix.conn.execute_batch("BEGIN").unwrap();
+        {
+            let mut insert = ix
+                .conn
+                .prepare("INSERT INTO redacted(event_id) VALUES (?1)")
+                .unwrap();
+            for n in 0..MAX_REDACTED {
+                insert.execute(params![format!("$zz{n:06}")]).unwrap();
+            }
+        }
+        ix.conn.execute_batch("COMMIT").unwrap();
+
+        let evicted = "$mid";
+        ix.remove_event(evicted).unwrap();
+        assert!(ix.redacted_among(&[evicted.to_owned()]).unwrap().contains(evicted));
+
+        ix.remove_event("$zzzz-new").unwrap();
+        assert!(
+            !ix.redacted_among(&[evicted.to_owned()]).unwrap().contains(evicted),
+            "the tombstone list was assumed to keep every id"
+        );
+        let raw = serde_json::json!({
+            "event_id": evicted, "sender": "@a:x", "origin_server_ts": 10i64,
+            "type": "m.room.message",
+            "content": {"msgtype": "m.text", "body": "words that were redacted"},
+            "unsigned": {"redacted_because": {"type": "m.room.redaction"}}
+        });
+        assert!(
+            indexable_from(&raw).is_none(),
+            "the SDK's redacted marker must still keep the event out"
+        );
+    }
+
     fn edit_of(target: &str, id: &str, sender: &str, body: &str, ts: i64) -> Indexable {
         Indexable {
             event_id: target.into(), sender: sender.into(), body: body.into(),
@@ -2938,6 +3238,8 @@ mod tests {
         );
         write_batch_ok(&ix, "!r:x", &batch);
         assert_eq!(body_of(&ix, "$o"), "final wording");
+        let hit = ix.search("final wording", "", 10, 0).unwrap().remove(0);
+        assert_eq!(hit.edit_id, "$e2", "the shown revision id must reach the result");
         let before = ix.conn.total_changes();
         write_batch_ok(&ix, "!r:x", &batch);
         assert_eq!(ix.conn.total_changes(), before, "a repeat sweep wrote again");
@@ -3130,5 +3432,462 @@ mod tests {
         assert!(with_ix(&index, |ix| ix.search("needle", "", 10, 0).unwrap().is_empty()));
         with_ix(&index, |ix| ix.clear().unwrap());
         assert_eq!(write_locked(&index, generation, "!r:x", &redaction), Written::Cleared);
+    }
+}
+
+#[cfg(test)]
+mod sqlcipher_spike {
+    use super::*;
+    use matrix_sdk::{SqliteStateStore, SqliteStoreConfig};
+    use matrix_sdk_base::{StateStore, StateStoreDataKey, StateStoreDataValue};
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    // Keyed cases require the SQLCipher provider.
+    fn enabled() -> bool {
+        cfg!(feature = "sqlcipher")
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-sqlcipher-{tag}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("scratch directory");
+        dir
+    }
+
+    fn fixed_key(byte: u8) -> [u8; 32] {
+        [byte; 32]
+    }
+
+    fn key_literal(key: &[u8; 32]) -> String {
+        let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
+        format!("x'{hex}'")
+    }
+
+    fn cipher_version(conn: &Connection) -> Option<String> {
+        conn.query_row("PRAGMA cipher_version", [], |r| r.get::<_, String>(0))
+            .optional()
+            .expect("cipher_version query")
+    }
+
+    fn open_keyed(path: &Path, key: &[u8; 32]) -> Result<SearchIndex, String> {
+        let conn = Connection::open(path).map_err(|e| e.to_string())?;
+        conn.pragma_update(None, "key", key_literal(key))
+            .map_err(|e| e.to_string())?;
+        // The first schema read is where a wrong key or a plaintext file fails.
+        conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?;
+        SearchIndex::from_connection(conn)
+    }
+
+    fn read(path: &Path) -> Vec<u8> {
+        fs::read(path).unwrap_or_default()
+    }
+
+    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack.windows(needle.len()).any(|window| window == needle)
+    }
+
+    #[test]
+    fn sqlcipher_is_the_linked_sqlite_provider() {
+        if !enabled() {
+            return;
+        }
+        // cipher_provider exists only once a key has created the codec context.
+        let conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "key", key_literal(&fixed_key(1))).unwrap();
+        let version = cipher_version(&conn).expect("SQLCipher is not linked");
+        assert!(version.starts_with("4."), "unexpected SQLCipher version {version}");
+        let provider: String = conn
+            .query_row("PRAGMA cipher_provider", [], |r| r.get(0))
+            .expect("cipher_provider");
+        assert_eq!(provider, "openssl");
+        let sqlite: String = conn
+            .query_row("SELECT sqlite_version()", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(sqlite, "3.46.1");
+        let fts5: i64 = conn
+            .query_row("SELECT sqlite_compileoption_used('ENABLE_FTS5')", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(fts5, 1, "the selected amalgamation has no FTS5");
+    }
+
+    #[tokio::test]
+    async fn an_existing_plain_sdk_database_still_opens_unkeyed() {
+        let dir = scratch("plain-sdk");
+        let path = dir.join("matrix-sdk-state.sqlite3");
+        let config = SqliteStoreConfig::new(&dir);
+        {
+            let store = SqliteStateStore::open_with_config(&config).await.unwrap();
+            store
+                .set_kv_data(
+                    StateStoreDataKey::OneTimeKeyAlreadyUploaded,
+                    StateStoreDataValue::OneTimeKeyAlreadyUploaded,
+                )
+                .await
+                .unwrap();
+        }
+        assert!(read(&path).starts_with(b"SQLite format 3\0"));
+        let store = SqliteStateStore::open_with_config(&config).await.unwrap();
+        let value = store
+            .get_kv_data(StateStoreDataKey::OneTimeKeyAlreadyUploaded)
+            .await
+            .unwrap();
+        assert!(matches!(value, Some(StateStoreDataValue::OneTimeKeyAlreadyUploaded)));
+        drop(store);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_plain_search_index_still_opens_unkeyed() {
+        let dir = scratch("plain-index");
+        {
+            let ix = SearchIndex::open_in(&dir).expect("plain index");
+            ix.upsert("$1", "!r:x", "@a:x", "Ann", "hello world", "m.text", 1000).unwrap();
+        }
+        assert!(read(&dir.join(INDEX_FILE)).starts_with(b"SQLite format 3\0"));
+        let ix = SearchIndex::open_in(&dir).expect("reopen plain index");
+        assert_eq!(ix.search("hello", "", 10, 0).unwrap().len(), 1);
+        drop(ix);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_key_cannot_convert_an_existing_plain_database_in_place() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("plain-reject");
+        let path = dir.join("state.sqlite3");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch("CREATE TABLE t(v TEXT); INSERT INTO t VALUES('original');")
+                .unwrap();
+        }
+        let before = read(&path);
+        let conn = Connection::open(&path).unwrap();
+        conn.pragma_update(None, "key", key_literal(&fixed_key(7))).unwrap();
+        assert!(
+            conn.query_row("SELECT v FROM t", [], |r| r.get::<_, String>(0)).is_err(),
+            "a plaintext database accepted a SQLCipher key"
+        );
+        drop(conn);
+        assert_eq!(read(&path), before, "a failed keyed open changed the plaintext database");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_keyed_index_runs_the_trigram_schema_and_refuses_the_wrong_key() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("keyed");
+        let path = dir.join(INDEX_FILE);
+        let secret = fixed_key(0x42);
+        let marker = "SQLCIPHER-SPIKE-PLAINTEXT-MARKER-4c1f";
+        let wal = dir.join(format!("{INDEX_FILE}-wal"));
+        let mut during = Vec::new();
+        {
+            let ix = open_keyed(&path, &secret).expect("keyed open");
+            let journal: String =
+                ix.conn.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
+            assert_eq!(journal.to_ascii_lowercase(), "wal");
+            let body = format!("这是一个测试消息 quick brown {marker}");
+            ix.upsert("$1", "!r:x", "@a:x", "Ann", &body, "m.text", 1000).unwrap();
+            ix.upsert("$2", "!r:x", "@a:x", "Ann", "rinse and repeat", "m.text", 2000).unwrap();
+            assert_eq!(ix.search("一个测", "", 10, 0).unwrap().len(), 1);
+            assert_eq!(ix.search("quick", "", 10, 0).unwrap().len(), 1);
+            ix.remove_event("$2").unwrap();
+            assert!(ix.search("rinse", "", 10, 0).unwrap().is_empty());
+            assert!(ix.redacted_among(&["$2".to_string()]).unwrap().contains("$2"));
+            during.push(read(&path));
+            during.push(read(&wal));
+        }
+        for file in &during {
+            assert!(
+                !file.starts_with(b"SQLite format 3\0"),
+                "keyed database kept a plaintext SQLite header"
+            );
+            assert!(
+                !contains(file, marker.as_bytes()),
+                "plaintext message body found in the keyed database or WAL"
+            );
+        }
+        assert!(!read(&path).starts_with(b"SQLite format 3\0"));
+        {
+            let ix = open_keyed(&path, &secret).expect("reopen with the correct key");
+            assert_eq!(ix.search("quick", "", 10, 0).unwrap().len(), 1);
+            assert_eq!(ix.room_count("!r:x").unwrap(), 1);
+        }
+        let before = read(&path);
+        assert!(
+            open_keyed(&path, &fixed_key(0x43)).is_err(),
+            "a wrong key opened the keyed index"
+        );
+        assert_eq!(read(&path), before, "a wrong-key open modified the keyed index");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod search_key_tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn enabled() -> bool {
+        cfg!(feature = "sqlcipher")
+    }
+
+    fn key(byte: u8) -> SearchKey {
+        SearchKey([byte; SEARCH_KEY_BYTES])
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-search-key-{tag}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn search_files(dir: &Path) -> Vec<Vec<u8>> {
+        ["", "-wal", "-shm"]
+            .into_iter()
+            .filter_map(|suffix| std::fs::read(dir.join(format!("{INDEX_FILE}{suffix}"))).ok())
+            .collect()
+    }
+
+    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack.windows(needle.len()).any(|window| window == needle)
+    }
+
+    fn add(ix: &SearchIndex, id: &str, body: &str) {
+        ix.upsert(id, "!r:x", "@a:x", "Ann", body, "m.text", 1000).unwrap();
+    }
+
+    #[test]
+    fn the_runtime_provider_check_rejects_a_keyed_open_without_sqlcipher() {
+        let dir = scratch("capability");
+        let result = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(9)));
+        if enabled() {
+            let ix = result.expect("the default build must provide SQLCipher");
+            assert!(ix.protected());
+        } else {
+            assert!(result.is_err(), "a build without SQLCipher opened a keyed index");
+            assert!(
+                !is_plaintext_sqlite(&dir.join(INDEX_FILE)).unwrap(),
+                "the refused keyed open left a plaintext index"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_keyed_index_round_trips_unicode_and_redaction_across_reopen() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("roundtrip");
+        let id = "$late-redacted";
+        {
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x42))).unwrap();
+            assert!(ix.protected());
+            add(&ix, "$unicode", "这是一个测试消息 quick brown fox");
+            add(&ix, id, "secret before redaction");
+            assert_eq!(ix.search("一个测", "", 10, 0).unwrap().len(), 1);
+            assert_eq!(ix.search("quick", "", 10, 0).unwrap().len(), 1);
+            ix.remove_event(id).unwrap();
+            assert!(ix.search("secret", "", 10, 0).unwrap().is_empty());
+        }
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x42))).unwrap();
+        assert_eq!(ix.search("quick", "", 10, 0).unwrap().len(), 1);
+        assert!(ix.search("secret", "", 10, 0).unwrap().is_empty());
+        assert!(ix.redacted_among(&[id.to_owned()]).unwrap().contains(id));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn keyed_results_match_the_plaintext_index_on_identical_data() {
+        if !enabled() {
+            return;
+        }
+        let plain_dir = scratch("parity-plain");
+        let keyed_dir = scratch("parity-keyed");
+        let plain = SearchIndex::open_in(&plain_dir).unwrap();
+        let keyed = SearchIndex::open_with(&keyed_dir, &SearchAccess::Keyed(key(0x31))).unwrap();
+        let rows = [
+            ("$1", "!a:x", "the quick brown fox", 1000),
+            ("$2", "!a:x", "这是一个测试消息", 2000),
+            ("$3", "!b:x", "Köln im Sommer", 3000),
+            ("$4", "!b:x", "regrettable wording", 4000),
+        ];
+        for (id, room, body, ts) in rows {
+            for ix in [&plain, &keyed] {
+                ix.upsert(id, room, "@a:x", "Ann", body, "m.text", ts).unwrap();
+            }
+        }
+        for ix in [&plain, &keyed] {
+            ix.remove_event("$4").unwrap();
+            ix.upsert("$5", "!b:x", "@a:x", "Ann", "quick again", "m.text", 5000).unwrap();
+        }
+        for query in ["quick", "一个测", "koln", "regrettable"] {
+            let a: Vec<String> = plain
+                .search(query, "", 10, 0)
+                .unwrap()
+                .into_iter()
+                .map(|hit| hit.event_id)
+                .collect();
+            let b: Vec<String> = keyed
+                .search(query, "", 10, 0)
+                .unwrap()
+                .into_iter()
+                .map(|hit| hit.event_id)
+                .collect();
+            assert_eq!(a, b, "keyed search differs from plaintext for {query}");
+        }
+        assert_eq!(plain.stats().unwrap().messages, keyed.stats().unwrap().messages);
+        let _ = std::fs::remove_dir_all(&plain_dir);
+        let _ = std::fs::remove_dir_all(&keyed_dir);
+    }
+
+    #[test]
+    fn a_late_index_write_cannot_revive_a_redacted_message() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("late-redaction");
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x44))).unwrap();
+        let id = "$stale";
+        add(&ix, id, "regrettable wording");
+        ix.remove_event(id).unwrap();
+        let batch = RoomBatch {
+            ordinary: vec![Indexable {
+                event_id: id.to_owned(),
+                sender: "@a:x".to_owned(),
+                body: "regrettable wording".to_owned(),
+                msgtype: "m.text".to_owned(),
+                ts: 1000,
+                filename: None,
+                edit_id: None,
+            }],
+            edits: vec![],
+            names: Default::default(),
+            undecryptable: vec![],
+            redactions: vec![],
+        };
+        assert_eq!(write_batch(&ix, "!r:x", &batch).unwrap(), 0);
+        assert!(ix.search("regrettable", "", 10, 0).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_wrong_or_missing_key_never_opens_or_rewrites_the_encrypted_index() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("wrong-key");
+        {
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x51))).unwrap();
+            add(&ix, "$1", "keyed only");
+        }
+        let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
+        let wrong = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x52)));
+        assert!(wrong.is_err(), "a wrong key opened the encrypted index");
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before);
+        let plain = SearchIndex::open_with(&dir, &SearchAccess::Plain);
+        assert!(plain.is_err(), "a keyless open accepted an encrypted index");
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before);
+        assert!(SearchIndex::open_with(&dir, &SearchAccess::Locked).is_err());
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_protected_account_without_its_key_creates_no_plaintext_index() {
+        let dir = scratch("locked-empty");
+        assert!(SearchIndex::open_with(&dir, &SearchAccess::Locked).is_err());
+        assert!(!dir.join(INDEX_FILE).exists(), "a locked search created an index");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_plaintext_index_is_a_disposable_projection_not_a_fallback() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("replacement");
+        let sentinel = b"SEARCH-PLAINTEXT-SENTINEL-4c1f";
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            assert!(!ix.protected());
+            add(&ix, "$old", "SEARCH-PLAINTEXT-SENTINEL-4c1f old wording");
+        }
+        assert!(
+            search_files(&dir).iter().any(|file| contains(file, sentinel)),
+            "the plaintext control does not expose its sentinel"
+        );
+        let durable = dir.join("matrix-sdk-state.sqlite3");
+        std::fs::write(&durable, b"authoritative store bytes").unwrap();
+
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x61))).unwrap();
+        assert!(ix.protected());
+        assert!(ix.rebuilt(), "the plaintext index was not replaced");
+        assert_eq!(ix.stats().unwrap().messages, 0);
+        drop(ix);
+
+        assert_eq!(std::fs::read(&durable).unwrap(), b"authoritative store bytes");
+        for file in search_files(&dir) {
+            assert!(!file.starts_with(SQLITE_HEADER), "replacement is plaintext SQLite");
+            assert!(!contains(&file, sentinel), "old plaintext survived in the keyed index");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_plaintext_index_survives_while_its_key_is_unavailable() {
+        let dir = scratch("preserve-plain");
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            add(&ix, "$old", "keep this plaintext only while locked");
+        }
+        let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
+        assert!(SearchIndex::open_with(&dir, &SearchAccess::Locked).is_err());
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_interrupted_rebuild_reopens_as_an_empty_keyed_index() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("interrupted");
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            add(&ix, "$old", "plaintext body that must not survive");
+        }
+        {
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x71))).unwrap();
+            assert!(ix.rebuilt());
+        }
+        // As if the process stopped before the rebuilt file was durable.
+        std::fs::remove_file(dir.join(INDEX_FILE)).unwrap();
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x71))).unwrap();
+        assert_eq!(ix.stats().unwrap().messages, 0);
+        add(&ix, "$new", "rebuilt after the interruption");
+        assert_eq!(ix.search("rebuilt", "", 10, 0).unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -16,9 +16,10 @@ a claim that any of it is implemented.
   `libsqlite3-sys 0.35.0` (checksum
   `133c182a6a2c87864fe97778797e46c7e999672690dc9fa3ee8e241aa4a9c13f`),
   `bundled-sqlite`; the amalgamation is linked statically and includes FTS5.
-- SQLCipher and age are **not** dependencies at this SHA. `rust/patched/`
+- SQLCipher and age are **not** dependencies at the baseline SHA. `rust/patched/`
   contains matrix-sdk only; `rust/Cargo.lock` has no `age` entry. Their
-  releases, hashes, licences and providers are gates, not facts.
+  releases, hashes, licences and providers are gates, not facts. PJ-EHM-08's
+  reviewed proposal in section 6.1 pins SQLCipher; age stays unpinned.
 - Store inventory source: the `rel-1`…`rel-4` ownership inventory as of
   `c48e2a3449d436d45fe7e741875bf0fd612ccbea` (`oc/rel-4`), which is not on the
   baseline. The rows below are the inventory those cards publish as
@@ -371,6 +372,93 @@ A failing gate means investigate/tune once with evidence or leave the feature
 blocked. It never means silently relaxing the gate or declaring the plaintext
 index protected.
 
+### 6.1 Provider decision (PJ-EHM-08)
+
+**Choice.** One SQLite provider: `libsqlite3-sys 0.35.0` built as SQLCipher
+4.6.1 (community) on SQLite 3.46.1, with OpenSSL linked statically from
+`openssl-src 300.6.1+3.6.3`. It is selected by the default-on `sqlcipher` crate
+feature, which enables `rusqlite/bundled-sqlcipher-vendored-openssl`:
+
+| Crate | Version | Lock checksum | Licence |
+|---|---|---|---|
+| `libsqlite3-sys` | 0.35.0 | `133c182a6a2c87864fe97778797e46c7e999672690dc9fa3ee8e241aa4a9c13f` | MIT |
+| `rusqlite` | 0.37.0 | `165ca6e57b20e1351573e3729b958bc62f0e48025386970b6e4d29e7a7e71f3f` | MIT |
+| SQLCipher amalgamation (inside `libsqlite3-sys`) | 4.6.1 community on SQLite 3.46.1 | same crate | BSD-style (Zetetic); SQLite public domain |
+| `openssl-sys` | 0.9.118 | `19c413d6ec9ebaf5e1c829d355cb3e9f783778d700f135be0921d52fce3c60ae` | MIT |
+| `openssl-src` | 300.6.1+3.6.3 | `46eb8fb9fb3b61ce1c0f8a026c4c1a0714d3a9e138e7fbde78753ce2babc3846` | MIT/Apache-2.0; OpenSSL 3.6.3 Apache-2.0 |
+
+`libsqlite3-sys 0.35.0` is the version `rusqlite 0.37.0` and
+`matrix-sdk-sqlite 0.18.0` already resolve; a newer `libsqlite3-sys` would
+require a newer `rusqlite` and therefore a different SDK, which this card does
+not authorize. The vendored OpenSSL avoids a runtime `libcrypto` dependency and
+keeps the C++ link line unchanged.
+
+**Link graph.** `matrix-client-rust` and `matrix-sdk-sqlite 0.18.0` both depend
+on `rusqlite 0.37.0`; Cargo unifies their features onto one
+`libsqlite3-sys 0.35.0`. `matrix-sdk` still enables `bundled-sqlite`
+(`rusqlite/bundled`), the `sqlcipher` feature adds `bundled-sqlcipher` and
+`bundled-sqlcipher-vendored-openssl`, and Cargo builds that crate once with the
+union. `libsqlite3-sys` then compiles `sqlcipher/sqlite3.c` with
+`SQLITE_HAS_CODEC`, `SQLITE_ENABLE_FTS5` and `SQLITE_TEMP_STORE=2`, and links
+the static OpenSSL built by `openssl-src`. `CMakeLists.txt` still finds no
+system SQLite.
+
+**Rejected alternatives.**
+
+- `bundled-sqlcipher` with the host OpenSSL: adds a runtime `libcrypto`
+  dependency and a final C++ link flag; the package would have to ship or
+  resolve OpenSSL on every lane.
+- A second `libsqlite3-sys` version or a second SQLite in the package: two
+  providers in one process, the failure the acceptance criteria exclude.
+- Upgrading `rusqlite`/the SDK to reach a newer SQLCipher: an unrelated
+  dependency upgrade, outside this card.
+- Applying `SqliteStoreConfig::key` or SQLCipher `PRAGMA key` to an existing
+  plaintext SDK database: not migration; the provider can only open an existing
+  plaintext file unkeyed. A keyed open of plaintext bytes must fail without
+  rewriting them.
+- SDK value encryption as a substitute: it is a different layer; section 2
+  keeps the modes distinct.
+
+**Evidence.** The Linux x86-64 runner (NixOS, matrix-sdk 0.18.0) passes
+`localsearch::sqlcipher_spike`:
+
+- `sqlcipher_is_the_linked_sqlite_provider` reads `PRAGMA cipher_version`
+  (`4.6.1 community`), `PRAGMA cipher_provider` (`openssl`),
+  `sqlite_version()` (`3.46.1`) and `sqlite_compileoption_used('ENABLE_FTS5')`
+  from the linked library, so the test binds the binary, not Cargo metadata.
+- `an_existing_plain_sdk_database_still_opens_unkeyed` writes through the SDK
+  state store and reads the saved value after reopening it unkeyed;
+  `a_plain_search_index_still_opens_unkeyed` does the same for the real
+  `SearchIndex` file. Both keep the `SQLite format 3` header.
+- `a_key_cannot_convert_an_existing_plain_database_in_place` proves a keyed
+  open of plaintext bytes fails and leaves the bytes unchanged.
+- `a_keyed_index_runs_the_trigram_schema_and_refuses_the_wrong_key` opens a
+  keyed connection before the first schema query, runs the real
+  `ensure_schema`/`upsert`/redaction path in WAL, searches Unicode trigram text,
+  finds no plaintext marker in the main file or WAL, reopens with the correct
+  key, and rejects a wrong key without modifying the file.
+
+The exact package byte delta is **not measured** by this card. The method is to
+compare the release artifact of the plain-provider build with the SQLCipher
+build on the same runner and profile (both pipelines build one); the focused
+runner does not export that artifact to the worker, and this worker may not read
+the API credential. Until that comparison is recorded, the section 5.2 "no more
+than 15 MiB" package gate is unproven. The focused runner does not execute the
+Windows or macOS package lanes.
+
+**Platform status.** Linux x86-64 is proved by the runner above. Windows and
+macOS remain **blocked** for a package claim: the vendored OpenSSL path is
+expected to compile with MSVC and Apple clang, but neither lane was built by
+this card, so neither may be reported as supported. An untested lane stays
+blocked for migration availability.
+
+**Feature off.** Without `sqlcipher`, the crate builds the unchanged plain
+bundled SQLite amalgamation. The two unkeyed cases in
+`localsearch::sqlcipher_spike` exercise it, and the keyed cases are bypassed. The default
+set enables `sqlcipher`; disabling it is the escape hatch if a lane cannot build
+the vendored crypto. The plain configuration is not a second provider: it is
+the same single `libsqlite3-sys` crate with the SQLCipher feature set removed.
+
 ## 7. Existing-store migration is an unresolved feasibility gate
 
 **Status: UNRESOLVED at this baseline. Not implemented, not proven.**
@@ -583,7 +671,7 @@ assumed from another platform's result.
 
 | Gate | Owner | Status at this SHA | Blocks |
 |---|---|---|---|
-| SQLCipher-capable provider selection, single SQLite provider, FTS5 parity, package linkage and byte delta per platform | PJ-EHM-08 | NOT STARTED / UNPROVEN | search encryption, migration, any package claim |
+| SQLCipher-capable provider selection, single SQLite provider, FTS5 parity, package linkage and byte delta per platform | PJ-EHM-08 | Provider, FTS5 parity and Linux linkage proved (section 6.1); Windows/macOS package lanes and exact package byte gates remain blocked; Opus review pending | search encryption, migration, any package claim |
 | Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | NOT STARTED | enabling SQLCipher search |
 | Preservation prerequisite: rel-2/rel-3 (or an equivalent account-scoped mode) must stop destructive legacy/key-mismatch/layout cleanup before preflight | rel-2, rel-3, migration cards | BASELINE BEHAVIOUR IS DESTRUCTIVE; not in force at `83f82652` | every existing-store migration card |
 | Upstream-compatible connection hook in the pinned SDK SQLite crate, with Opus-approved patch/licence/provenance and negative tests | PJ-EHM-09 | NOT STARTED / UNRESOLVED | every existing-store migration card |

@@ -517,14 +517,26 @@ void MediaStoreKeyTest::anUnavailableProviderOrInconclusiveMissGeneratesNothing(
     QVERIFY(!noBackend.created);
     QCOMPARE(unavailable.writes, 0);
 
-    FakeStore inconclusive;
-    inconclusive.inconclusive = true;
-    const stk::Resolution noAnswer =
-        stk::resolve(&inconclusive, account, stk::StoreKeyKind::State, true);
-    QCOMPARE(noAnswer.state, stk::ResolutionState::Unreadable);
-    QVERIFY(noAnswer.key.isEmpty());
-    QVERIFY(!noAnswer.created);
-    QCOMPARE(inconclusive.writes, 0);
+    for (bool secure : {true, false}) {
+        FakeStore inconclusive;
+        inconclusive.secure = secure;
+        inconclusive.inconclusive = true;
+        const stk::Resolution noAnswer =
+            stk::resolve(&inconclusive, account, stk::StoreKeyKind::State, true);
+        QCOMPARE(noAnswer.state, stk::ResolutionState::Unreadable);
+        QVERIFY(noAnswer.key.isEmpty());
+        QVERIFY(!noAnswer.created);
+        QCOMPARE(inconclusive.writes, 0);
+    }
+
+    FakeStore insecure;
+    insecure.secure = false;
+    const stk::Resolution unsupported =
+        stk::resolve(&insecure, account, stk::StoreKeyKind::State, true);
+    QCOMPARE(unsupported.state, stk::ResolutionState::Unsupported);
+    QVERIFY(unsupported.key.isEmpty());
+    QVERIFY(!unsupported.created);
+    QCOMPARE(insecure.writes, 0);
 }
 
 void MediaStoreKeyTest::absenceWithoutFreshOwnershipMakesNoKey()
