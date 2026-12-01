@@ -305,6 +305,13 @@ private slots:
         m_window->setHeight(944);
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
 
+        // The mock backend does not persist a login; the account registry
+        // needs the saved record before the login reports the active user.
+        QVERIFY(m_controller->settings()->saveSession(
+            QStringLiteral("https://mock.local"),
+            QStringLiteral("@alice:mock.local"),
+            QStringLiteral("ALICEDEVICE"),
+            QStringLiteral("alice-fixture-token")));
         QSignalSpy loginSpy(m_controller->auth(), &AuthManager::loginSucceeded);
         m_controller->auth()->login(QStringLiteral("https://mock.local"),
                                     QStringLiteral("alice"),
