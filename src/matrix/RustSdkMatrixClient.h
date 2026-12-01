@@ -1436,6 +1436,7 @@ private:
     bool m_quitRetirementBegun = false;
     QElapsedTimer m_quitRetirementClock;
     bool m_loggedIn = false;
+    quint64 m_verificationStartOwner = 0;
     bool m_restoredOffline = false;
     QString m_mediaKeyOutcome;
     bool m_storeProtectionRequested = false;

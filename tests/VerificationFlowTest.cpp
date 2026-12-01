@@ -3,6 +3,7 @@
 
 #include <QJsonObject>
 #include <QSignalSpy>
+#include <QSignalBlocker>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -394,6 +395,72 @@ private Q_SLOTS:
         QCOMPARE(app.verificationState(), QStringLiteral("failed"));
         QCOMPARE(app.property("verificationFailureCategory").toString(),
                  QStringLiteral("timeout"));
+#endif
+    }
+
+    void aStaleStartCompletionCannotRestoreItsTerminalOwner()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("SAS verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+        QSignalSpy failures(rust, &RustSdkMatrixClient::verificationFailed);
+        app.startOwnVerification();
+        QCOMPARE(failures.count(), 1);
+        quint64 nextAttempt = failures.first().at(2).toULongLong();
+        app.cancelVerification();
+        const auto startPending = [&] {
+            const QSignalBlocker blockSynchronousRefusal(rust);
+            app.startOwnVerification();
+            return ++nextAttempt;
+        };
+        const auto deliverStarted = [rust](quint64 attempt, const QString &flowId) {
+            const QJsonObject event{
+                {QStringLiteral("type"), QStringLiteral("verification_request_started")},
+                {QStringLiteral("attempt"), QJsonValue(qint64(attempt))},
+                {QStringLiteral("flow_id"), flowId},
+                {QStringLiteral("other_user_id"), QStringLiteral("@self:example.org")},
+                {QStringLiteral("is_self_verification"), true},
+            };
+            QMetaObject::invokeMethod(rust, [rust, event] {
+                rust->handleRustEventForTest(event);
+            }, Qt::QueuedConnection);
+            QCoreApplication::sendPostedEvents(rust, QEvent::MetaCall);
+        };
+        const QString oldFlow = QStringLiteral("flow-dismissed");
+        const quint64 first = startPending();
+        QVERIFY(first != 0);
+        app.cancelVerification();
+        deliverStarted(first, oldFlow);
+        failVerification(rust, oldFlow, QStringLiteral("network"));
+        QVERIFY(app.verificationState().isEmpty());
+        QVERIFY(app.property("verificationTerminalText").toString().isEmpty());
+
+        const quint64 retry = startPending();
+        QVERIFY(retry != first);
+        deliverStarted(first, oldFlow);
+        QCOMPARE(app.verificationState(), QStringLiteral("starting"));
+        QVERIFY(app.verificationFlowId().isEmpty());
+
+        rust->handleRustEventForTest(QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("verification_request_received")},
+            {QStringLiteral("flow_id"), QStringLiteral("flow-replacement")},
+            {QStringLiteral("we_started"), false},
+        });
+        deliverStarted(retry, QStringLiteral("flow-superseded"));
+        QCOMPARE(app.verificationState(), QStringLiteral("requested"));
+        QCOMPARE(app.verificationFlowId(), QStringLiteral("flow-replacement"));
+
+        app.cancelVerification();
+        const quint64 current = startPending();
+        deliverStarted(current, QStringLiteral("flow-current"));
+        QCOMPARE(app.verificationState(), QStringLiteral("waiting_for_other_session"));
+        failVerification(rust, QStringLiteral("flow-current"), QStringLiteral("network"));
+        QCOMPARE(app.verificationState(), QStringLiteral("failed"));
+        QVERIFY(app.property("verificationTerminalText").toString()
+                    .contains(QStringLiteral("connection")));
 #endif
     }
 

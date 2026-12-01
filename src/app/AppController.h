@@ -1077,7 +1077,11 @@ public:
     // straight to Rust and is never stored or logged.
     Q_INVOKABLE void importRoomKeys(const QUrl &fileUrl, const QString &passphrase);
 
-    bool verificationActive() const { return !m_verificationFlowId.isEmpty(); }
+    bool verificationActive() const
+    {
+        return m_verificationStartAttempt != 0 || !m_verificationFlowId.isEmpty()
+            || m_verificationState == QLatin1String("starting");
+    }
     QString verificationFlowId() const { return m_verificationFlowId; }
     QString verificationOtherUser() const { return m_verificationOtherUser; }
     QString verificationOtherDevice() const { return m_verificationOtherDevice; }
