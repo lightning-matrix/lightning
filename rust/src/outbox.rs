@@ -1381,7 +1381,7 @@ mod tests {
                 std::env::var("LIGHTNING_OUTBOX_CRASH_MARKER").expect("marker path"),
             );
             let client = open(&url, &store, Some(KEY)).await;
-            client.send_queue().set_enabled(false);
+            client.send_queue().set_enabled(false).await;
             let room = client.get_room(&rid).expect("the seeded room is loaded");
             match mode {
                 "prepared" => {
@@ -1400,7 +1400,7 @@ mod tests {
                     let txn = queue_text(&room, "in flight").await;
                     std::fs::write(&marker, txn.as_str()).expect("marker");
                     tokio::time::sleep(StdDuration::from_millis(300)).await;
-                    client.send_queue().set_enabled(true);
+                    client.send_queue().set_enabled(true).await;
                 }
                 "cancelled" => {
                     let queue = room.send_queue();
@@ -1452,7 +1452,7 @@ mod tests {
         async fn restarted(server: &MatrixMockServer, store: &Path) -> Client {
             let client = open(&server.uri(), store, Some(KEY)).await;
             // A restart must be able to read the queue without draining it.
-            client.send_queue().set_enabled(false);
+            client.send_queue().set_enabled(false).await;
             client
         }
 
@@ -1613,7 +1613,7 @@ mod tests {
             assert_eq!(before.rows[0].state, State::Queued);
 
             let mut updates = client.send_queue().subscribe();
-            client.send_queue().set_enabled(true);
+            client.send_queue().set_enabled(true).await;
             client
                 .send_queue()
                 .respawn_tasks_for_rooms_with_unsent_requests()
@@ -1764,7 +1764,7 @@ mod tests {
             let sealed = std::fs::read(&db).expect("the sealed media database");
 
             let locked = open(&server.uri(), &store.0, None).await;
-            locked.send_queue().set_enabled(false);
+            locked.send_queue().set_enabled(false).await;
             let outbox = Outbox::new();
             let locked_snapshot = outbox.refresh(&locked).await;
             assert_eq!(
@@ -1785,7 +1785,7 @@ mod tests {
             );
 
             let mut updates = locked.send_queue().subscribe();
-            locked.send_queue().set_enabled(true);
+            locked.send_queue().set_enabled(true).await;
             locked
                 .send_queue()
                 .respawn_tasks_for_rooms_with_unsent_requests()
