@@ -4798,7 +4798,9 @@ void AppController::closeCurrentRoomNoLongerIn(const QString &roomId)
     if (m_voicePlayback && m_voicePlayback->active()
         && m_voicePlayback->roomId() == roomId)
         m_voicePlayback->stop();
-    if (m_currentRoomId == roomId) {
+    if (m_panes && m_panes->paneForRoom(roomId)) {
+        m_panes->refreshAvailability();
+    } else if (m_currentRoomId == roomId) {
         qCInfo(lcApp) << "open room closed: no longer joined or invited";
 #ifdef ENABLE_RUST_SDK_BACKEND
         if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
@@ -4934,8 +4936,9 @@ void AppController::onFocusedPaneChanged()
     applyFocusedPaneGlobals();
 #ifdef ENABLE_RUST_SDK_BACKEND
     if (m_backend == RustBackend && m_currentScreen == MainScreen && m_panes
-        && m_panes->visiblePaneCount() <= 1 && !m_currentRoomId.isEmpty()
-        && pane && pane->availability() == ConversationPane::Available) {
+        && m_panes->rowCount() == 1 && !m_currentRoomId.isEmpty()
+        && pane && pane->isVisible()
+        && pane->availability() == ConversationPane::Available) {
         if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get());
             rust && !rust->openRoomViews().contains(m_currentRoomId))
             rust->openRoomTimeline(m_currentRoomId);
@@ -5594,9 +5597,13 @@ void AppController::openRoom(const QString &roomId)
     if (m_currentScreen == SettingsScreen)
         setCurrentScreen(MainScreen);
 #ifdef ENABLE_RUST_SDK_BACKEND
-    if (m_backend == RustBackend && !roomId.isEmpty() && !alreadyOpen) {
-        if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get())) {
-            if (m_panes && m_panes->visiblePaneCount() > 1)
+    ConversationPane *pane = focusedPane();
+    if (m_backend == RustBackend && !roomId.isEmpty() && !alreadyOpen
+        && pane && pane->roomId() == roomId && pane->isVisible()
+        && pane->availability() == ConversationPane::Available) {
+        if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get());
+            rust && !rust->openRoomViews().contains(roomId)) {
+            if (m_panes && m_panes->rowCount() > 1)
                 rust->openRoomView(roomId);
             else
                 rust->openRoomTimeline(roomId);
@@ -7251,6 +7258,8 @@ void AppController::onLoginSucceeded()
     m_addAccountReturnTo.clear();
     Q_EMIT errorReported(QString{});
     setCurrentScreen(MainScreen);
+    if (focusedPane() && m_currentRoomId != focusedPane()->roomId())
+        onFocusedPaneChanged();
     Q_EMIT loggedInChanged();
 }
 

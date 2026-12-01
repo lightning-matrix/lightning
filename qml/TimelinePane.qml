@@ -2806,6 +2806,7 @@ Rectangle {
                     pane.timelineView && pane.timelineView.windowSkip !== undefined
                     ? pane.timelineView.windowSkip : 0
 
+                property bool presentationComponentReady: false
                 property bool presentationReady: pane.roomId === ""
                 property bool presentationResetPending: false
                 property bool presentationGeometryStale: false
@@ -2826,8 +2827,8 @@ Rectangle {
                     onTriggered: timeline.releaseRestoreHold()
                 }
                 function recomputePresentationReady() {
-                    if (presentationReady || presentationResetPending
-                            || restoreHoldsGate)
+                    if (!presentationComponentReady || presentationReady
+                            || presentationResetPending || restoreHoldsGate)
                         return
                     if (pane.roomId === "") {
                         presentationReady = true
@@ -4447,7 +4448,8 @@ Rectangle {
 
                 function cancelWheelMotion() {
                     followLatestOnArrival = false
-                    pane.timelineScroll.cancel()
+                    if (pane && pane.timelineScroll)
+                        pane.timelineScroll.cancel()
                 }
 
                 function revealRow(row) {
@@ -4828,7 +4830,8 @@ Rectangle {
                     target: pane.readReceipts
                     property: "timelineVisible"
                     value: timeline.visible && timeline.presentationReady
-                           && pane.roomId !== ""
+                           && pane.visible && !root.paneUnavailable
+                           && !root.paneLoading && pane.roomId !== ""
                 }
                 Binding {
                     target: pane.readReceipts
@@ -5155,7 +5158,19 @@ Rectangle {
                 }
                 Component.onCompleted: {
                     refreshMediaBand()
-                    scrollToEndTimer.restart()
+                    if (!presentationResetPending && pane.visible
+                            && !root.paneUnavailable && !root.paneLoading
+                            && pane.pagination.hasHistoricalReturn(
+                                pane.roomId, app.settings.conversationReturnMode)) {
+                        restoreHoldsGate = true
+                        presentationReady = false
+                        restoreHoldGuard.restart()
+                        pane.pagination.restoreConversation(
+                            pane.roomId, app.settings.conversationReturnMode)
+                    }
+                    if (!restoreHoldsGate)
+                        scrollToEndTimer.restart()
+                    presentationComponentReady = true
                     maybeFillViewport()
                     if (pane.roomId !== "" && count > 0)
                         presentationGuard.restart()

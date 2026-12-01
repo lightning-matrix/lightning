@@ -403,7 +403,7 @@ Rectangle {
                 + (backToListButton.visible ? backToListButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + threadGlyph.implicitWidth + threadTitle.implicitWidth
                 + 3 * AppTheme.headerActionSpacing
-                + (openInNewPaneButton.visible ? openInNewPaneButton.implicitWidth + AppTheme.headerActionSpacing : 0)
+                + (openInNewPaneButton.available ? openInNewPaneButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + (pane.thread.followSupported ? followButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + 2 * (AppTheme.headerActionSize + AppTheme.headerActionSpacing)
             readonly property bool foldActions: pane.thread.active
@@ -459,8 +459,8 @@ Rectangle {
             IconButton {
                 id: openInNewPaneButton
                 objectName: "threadOpenInNewPaneButton"
-                visible: pane.thread.active && app.workspaces.canOpenPane
-                         && !threadHeader.foldActions
+                readonly property bool available: pane.thread.active && app.workspaces.canOpenPane
+                visible: available && !threadHeader.foldActions
                 iconName: "open_in_full"
                 iconSize: 18
                 Accessible.name: qsTr("Open in new pane")

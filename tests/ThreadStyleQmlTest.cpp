@@ -160,9 +160,57 @@ class ThreadStyleQmlTest : public QObject
     void click(QQuickItem *target)
     {
         QVERIFY(target);
+        QVERIFY(target->isVisible());
+        QVERIFY(target->isEnabled());
         const QPointF centre =
             target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+        QVERIFY(QRectF(0, 0, m_window->width(), m_window->height()).contains(centre));
         QTest::mouseClick(m_window, Qt::LeftButton, {}, centre.toPoint());
+    }
+
+    void clickHeaderAction(const char *buttonName, const char *overflowName,
+                           const char *menuName, const char *rowName)
+    {
+        QQuickItem *button = item(buttonName);
+        QVERIFY(button);
+        if (button->isVisible()) {
+            click(button);
+            return;
+        }
+        QQuickItem *overflow = item(overflowName);
+        QVERIFY(overflow);
+        QTRY_VERIFY(overflow->isVisible());
+        QObject *menu = objectNamed(QString::fromLatin1(menuName));
+        QVERIFY(menu);
+        click(overflow);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *row = menu->findChild<QQuickItem *>(QString::fromLatin1(rowName));
+        QVERIFY(row);
+        QTRY_VERIFY(row->isVisible());
+        click(row);
+        QTRY_VERIFY(!menu->property("opened").toBool());
+    }
+
+    void clickThreadTag(const QString &eventId)
+    {
+        QQuickItem *view = item("timelineListView");
+        QVERIFY(view);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+        QTRY_VERIFY(rowFor(eventId));
+        QVariant row;
+        QVERIFY(QMetaObject::invokeMethod(view, "viewRowForStableId",
+                    Q_RETURN_ARG(QVariant, row), Q_ARG(QVariant, QVariant(eventId))));
+        QVERIFY(row.toInt() >= 0);
+        QVERIFY(QMetaObject::invokeMethod(view, "ensureMessageVisible",
+                    Q_ARG(QVariant, row)));
+        const auto tagInViewport = [&] {
+            QQuickItem *tag = tagOn(eventId);
+            return tag && tag->isVisible()
+                && view->contains(view->mapFromItem(
+                    tag, QPointF(tag->width() / 2, tag->height() / 2)));
+        };
+        QTRY_VERIFY(tagInViewport());
+        click(tagOn(eventId));
     }
 
     void openThreadPanel(QString *rootOut)
@@ -276,6 +324,38 @@ ApplicationWindow {
         m_window = nullptr;
         m_engine = nullptr;
         m_controller = nullptr;
+    }
+
+    void foldingTheThreadHeaderDoesNotChangeItsRequiredWidth()
+    {
+        QVERIFY(m_controller->settings()->setProperty("threadPlacement", 0));
+        QVERIFY(m_controller->settings()->setProperty("sidePanelWidth", 600));
+        QString root;
+        openThreadPanel(&root);
+        auto *button = item("threadOpenInNewPaneButton");
+        QVERIFY(button);
+        QTRY_VERIFY(button->isVisible());
+        auto *header = button->parentItem();
+        while (header && header->metaObject()->indexOfProperty("inlineWidth") < 0)
+            header = header->parentItem();
+        QVERIFY(header);
+        const qreal required = header->property("inlineWidth").toReal();
+        QVERIFY(required > 260);
+        QVERIFY(!header->property("foldActions").toBool());
+
+        QVERIFY(m_controller->settings()->setProperty("sidePanelWidth", 260));
+        QTRY_VERIFY(header->width() < required);
+        QTRY_VERIFY(header->property("foldActions").toBool());
+        QVERIFY(!button->isVisible());
+        QCOMPARE(header->property("inlineWidth").toReal(), required);
+        auto *overflow = item("threadHeaderOverflowButton");
+        QVERIFY(overflow);
+        QTRY_VERIFY(overflow->isVisible());
+
+        QVERIFY(m_controller->settings()->setProperty("sidePanelWidth", 600));
+        QTRY_VERIFY(!header->property("foldActions").toBool());
+        QTRY_VERIFY(button->isVisible());
+        QCOMPARE(header->property("inlineWidth").toReal(), required);
     }
 
     void showHiddenEventsReopensTheOpenThreadPanel()
@@ -406,7 +486,7 @@ ApplicationWindow {
         QVERIFY(receipts);
         QTRY_VERIFY(receipts->property("timelineVisible").toBool());
 
-        click(tagOn(replies.at(1)));
+        clickThreadTag(replies.at(1));
         QTRY_VERIFY2(m_controller->thread()->active(),
                      "a thread tag must open the thread session");
         QCOMPARE(m_controller->thread()->rootEventId(), root);
@@ -428,7 +508,8 @@ ApplicationWindow {
                  QString());
 
         QSignalSpy states(m_controller->thread(), SIGNAL(stateChanged()));
-        click(item("threadPlacementButton"));
+        clickHeaderAction("threadPlacementButton", "threadHeaderOverflowButton",
+                          "threadHeaderOverflowMenu", "threadPlacementButtonItem");
         QTRY_COMPARE(m_controller->settings()->property("threadPlacement").toInt(), 0);
         QTRY_VERIFY(roomColumn->isVisible());
         QVERIFY(panel->isVisible());
@@ -436,7 +517,8 @@ ApplicationWindow {
                      qPrintable(QStringLiteral("panel %1 in a %2 px pane")
                                     .arg(panel->width()).arg(pane->width())));
         QTRY_VERIFY(receipts->property("timelineVisible").toBool());
-        click(item("threadPlacementButton"));
+        clickHeaderAction("threadPlacementButton", "threadHeaderOverflowButton",
+                          "threadHeaderOverflowMenu", "threadPlacementButtonItem");
         QTRY_COMPARE(m_controller->settings()->property("threadPlacement").toInt(), 1);
         QTRY_VERIFY(!roomColumn->isVisible());
         QVERIFY(m_controller->thread()->active());
@@ -576,8 +658,9 @@ ApplicationWindow {
 
         QQuickItem *toggle = item("threadRepliesToggleButton");
         QVERIFY(toggle);
-        QTRY_VERIFY(toggle->isVisible());
-        click(toggle);
+        QTRY_VERIFY(toggle->property("available").toBool());
+        clickHeaderAction("threadRepliesToggleButton", "roomHeaderOverflowButton",
+                          "roomHeaderOverflowMenu", "overflowThreadReplies");
         QTRY_VERIFY(m_controller->settings()->property("hideThreadReplies").toBool());
         for (const QString &id : replies)
             QTRY_COMPARE(rowHeight(id), 0.0);
@@ -588,7 +671,7 @@ ApplicationWindow {
             QVERIFY(fresh.property("hideThreadReplies").toBool());
         }
 
-        click(tagOn(root));
+        clickThreadTag(root);
         QTRY_VERIFY(m_controller->thread()->active());
         QTRY_VERIFY(m_controller->thread()->model()->rowCount() >= replies.size());
         click(item("threadBackToRoomButton"));
@@ -597,7 +680,8 @@ ApplicationWindow {
             QTRY_COMPARE(rowHeight(id), 0.0);
         QTRY_VERIFY(rowHeight(later) > 0);
 
-        click(toggle);
+        clickHeaderAction("threadRepliesToggleButton", "roomHeaderOverflowButton",
+                          "roomHeaderOverflowMenu", "overflowThreadReplies");
         QTRY_VERIFY(!m_controller->settings()->property("hideThreadReplies").toBool());
         for (const QString &id : replies)
             QTRY_VERIFY(rowHeight(id) > 0);

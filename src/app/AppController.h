@@ -1401,7 +1401,7 @@ private:
     std::vector<std::unique_ptr<ConversationPane>> m_testPanes;
     std::unique_ptr<PaneManager> m_panes;
     std::unique_ptr<WorkspaceController> m_workspaces;
-    ConversationPane *m_lastFocusedPane = nullptr;
+    QPointer<ConversationPane> m_lastFocusedPane;
     bool m_workspaceLoading = false;
     std::unique_ptr<DraftStore> m_draftStore;
     std::unique_ptr<EmojiCatalog> m_emojiCatalog;

@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJSValue>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -305,13 +306,13 @@ private Q_SLOTS:
                 restoreB = std::make_unique<QSignalSpy>(
                     pane->pagination(), &PaginationController::targetLocated);
         });
-        QVERIFY(signInMock());
-        m_window->resize(1920, 800);
+        QVERIFY(signInMock(1920));
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 3, 5000);
         QCOMPARE(mock->readReceiptsSentForTest(), 0);
         QCOMPARE(mock->fullyReadMarkersForTest(), 0);
 
         QCOMPARE(m_app->panes()->focusedPaneId(), focusedId);
+        QCOMPARE(m_app->currentRoomId(), kGeneral);
         QCOMPARE(m_app->panes()->paneIdAt(0), QStringLiteral("p1"));
         QCOMPARE(m_app->panes()->paneIdAt(1), QStringLiteral("p2"));
         QCOMPARE(m_app->panes()->paneIdAt(2), QStringLiteral("p3"));
@@ -399,6 +400,7 @@ private Q_SLOTS:
         QVERIFY(!m_app->panes()->paneForRoom(kDevs));
         QVERIFY(m_app->focusedPane()->roomId() != kGeneral);
         QVERIFY(m_app->focusedPane()->roomId() != kDevs);
+        QCOMPARE(m_app->currentRoomId(), m_app->focusedPane()->roomId());
         QVERIFY(m_app->focusedPane()->composer()->text().isEmpty());
         QVERIFY(!m_app->panes()->isCurrent(aliceSource));
         QVERIFY(m_app->settings()->roomDraft(kGeneral).isEmpty());
@@ -437,7 +439,8 @@ private Q_SLOTS:
         QCOMPARE(mock->openRoomViews().size(), 3);
         QVERIFY(!visibleItem(QStringLiteral("paneSwitcherButton")));
 
-        QVariant sizesBefore = paneSizes();
+        const QVariantList sizesBefore = paneSizes();
+        QCOMPARE(sizesBefore.size(), 3);
         m_window->resize(640, 360);
         QTest::qWait(350);
         QCOMPARE(visiblePaneCount(), 1);
@@ -631,7 +634,7 @@ private:
         return m_app ? m_app->findChild<MockMatrixClient *>() : nullptr;
     }
 
-    bool buildScene()
+    bool buildScene(int width = 1280)
     {
         if (m_engine || m_root || m_window)
             return false;
@@ -641,12 +644,13 @@ private:
         QQmlComponent component(m_engine);
         component.setData(QByteArray(kScene),
                           QUrl(QStringLiteral("workspaceintegration.qml")));
-        m_root = component.create();
+        m_root = component.createWithInitialProperties({
+            {QStringLiteral("width"), width}
+        });
         if (!m_root) {
             qWarning() << component.errorString();
             return false;
         }
-        component.setParent(m_root);
         m_window = qobject_cast<QQuickWindow *>(m_root);
         if (!m_window || !QTest::qWaitForWindowExposed(m_window))
             return false;
@@ -676,7 +680,7 @@ private:
         return autoSignIn ? signInMock() : true;
     }
 
-    bool signInMock()
+    bool signInMock(int width = 1280)
     {
         QSignalSpy spy(m_app->auth(), &AuthManager::loginSucceeded);
         m_app->auth()->login(QStringLiteral("https://mock.local"),
@@ -684,7 +688,7 @@ private:
                              QStringLiteral("unused"));
         if (!spy.wait(5000))
             return false;
-        if (!m_engine && !buildScene())
+        if (!m_engine && !buildScene(width))
             return false;
         return true;
     }
@@ -759,19 +763,19 @@ private:
         return slot ? slot->property("timeline").value<QQuickItem *>() : nullptr;
     }
 
-    QVariant paneSizes()
+    QVariantList paneSizes()
     {
         QVariant sizes;
         QMetaObject::invokeMethod(findItem(m_window->contentItem(),
                                            QStringLiteral("workspacePanes")),
                                   "paneSizes", Q_RETURN_ARG(QVariant, sizes));
-        return sizes;
+        if (sizes.metaType().id() == qMetaTypeId<QJSValue>())
+            return sizes.value<QJSValue>().toVariant().toList();
+        return sizes.toList();
     }
 
-    static void compareSizes(const QVariant &actual, const QVariant &expected)
+    static void compareSizes(const QVariantList &a, const QVariantList &e)
     {
-        const QList<QVariant> a = actual.toList();
-        const QList<QVariant> e = expected.toList();
         QCOMPARE(a.size(), e.size());
         for (int i = 0; i < a.size(); ++i)
             QVERIFY(qAbs(a.at(i).toDouble() - e.at(i).toDouble()) < 0.001);

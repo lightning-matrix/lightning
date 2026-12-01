@@ -275,7 +275,6 @@ private Q_SLOTS:
                           QUrl(QStringLiteral("workspacepanes.qml")));
         m_root = component.create();
         QVERIFY2(m_root, qPrintable(component.errorString()));
-        component.setParent(m_root);
         m_window = qobject_cast<QQuickWindow *>(m_root);
         QVERIFY(m_window);
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
@@ -287,9 +286,11 @@ private Q_SLOTS:
     {
         delete m_root;
         m_root = nullptr;
+        m_window = nullptr;
+        delete m_engine;
+        m_engine = nullptr;
         delete m_controller;
         m_controller = nullptr;
-        m_engine = nullptr;
     }
 
     void onePaneLooksLikeToday()
@@ -310,10 +311,16 @@ private Q_SLOTS:
         const QRectF railRect = sceneRect(rail);
         const QRectF roomsRect = sceneRect(rooms);
         const QRectF paneRect = sceneRect(pane);
-        const qreal baseX = railRect.right() + 1 + roomsRect.width() + 1;
-        QCOMPARE(qRound(baseX), 370);
-        QCOMPARE(qRound(paneRect.x()), 370);
-        QCOMPARE(qRound(paneRect.width()), 910);
+        QCOMPARE(qRound(railRect.width()),
+                 qMax(m_controller->settings()->spacesRailWidth(),
+                      rail->property("minRailWidth").toInt()));
+        QCOMPARE(qRound(roomsRect.width()),
+                 m_controller->settings()->roomListWidth());
+        QCOMPARE(qRound(railRect.x()), 0);
+        QCOMPARE(qRound(roomsRect.x()), qRound(railRect.right()) + 1);
+        const qreal baseX = roomsRect.right() + 1;
+        QCOMPARE(qRound(paneRect.x()), qRound(baseX));
+        QCOMPARE(qRound(paneRect.width()), m_window->width() - qRound(baseX));
         qInfo() << "one-pane timeline x/width" << paneRect.x() << paneRect.width();
 
         QList<QQuickItem *> rings;
@@ -478,13 +485,20 @@ private Q_SLOTS:
         const QRectF workspaceRect = sceneRect(findItem(
             m_window->contentItem(), QStringLiteral("workspacePanes")));
         QCOMPARE(qRound(workspaceRect.x()), 0);
-        QCOMPARE(qRound(workspaceRect.width()), 910);
+        auto *rail = findItem(m_window->contentItem(),
+                              QStringLiteral("spacesRail"));
+        auto *rooms = findItem(m_window->contentItem(),
+                               QStringLiteral("roomsPanel"));
+        QVERIFY(rail && rooms);
+        QCOMPARE(qRound(workspaceRect.right()), qRound(sceneRect(rooms).x()) - 1);
+        QCOMPARE(qRound(sceneRect(rooms).right()), qRound(sceneRect(rail).x()) - 1);
+        QCOMPARE(qRound(sceneRect(rail).right()), m_window->width());
         const QRectF before1 = sceneRect(pane1);
         const QRectF before2 = sceneRect(pane2);
         QVERIFY2(before1.x() > before2.x(),
                  "pane 1 is not on the right under RTL");
         QCOMPARE(qRound(before2.x()), 0);
-        QCOMPARE(qRound(before1.right()), 910);
+        QCOMPARE(qRound(before1.right()), qRound(workspaceRect.right()));
 
         QObject *menu = openPaneOverflowMenu(p1->paneId());
         QVERIFY(menu);
@@ -499,7 +513,7 @@ private Q_SLOTS:
         QCOMPARE(m_controller->panes()->paneIdAt(0), QStringLiteral("p2"));
         QCOMPARE(m_controller->panes()->paneIdAt(1), QStringLiteral("p1"));
 
-        pane1 = timelineForPane(p1->paneId());
+        pane1 = timelineForPane(QStringLiteral("p1"));
         pane2 = timelineForPane(QStringLiteral("p2"));
         QVERIFY(pane1 && pane2);
         const QRectF after1 = sceneRect(pane1);
@@ -507,7 +521,7 @@ private Q_SLOTS:
         QVERIFY2(after1.x() < after2.x(),
                  "the moved pane did not take the left visual slot under RTL");
         QCOMPARE(qRound(after1.x()), 0);
-        QCOMPARE(qRound(after2.right()), 910);
+        QCOMPARE(qRound(after2.right()), qRound(workspaceRect.right()));
     }
 
     void closePaneRemovesItAndFocusesTheNeighbour()
