@@ -109,8 +109,15 @@ private:
 
     QQuickItem *item(QQuickWindow *window, const char *name) const
     {
-        return window ? window->findChild<QQuickItem *>(QLatin1String(name))
-                      : nullptr;
+        if (!window)
+            return nullptr;
+        const QString objectName = QLatin1String(name);
+        for (int attempt = 0; attempt < 200; ++attempt) {
+            if (auto *hit = window->findChild<QQuickItem *>(objectName))
+                return hit;
+            QTest::qWait(10);
+        }
+        return nullptr;
     }
 
     QObject *dialog() const

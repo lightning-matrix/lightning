@@ -145,7 +145,7 @@ void MultiViewClientTest::reloadAndReuseReachTheIdentityRegistry()
         QStringLiteral("#[no_mangle]"), reloadStart + 1);
     QVERIFY(reloadEnd > reloadStart);
     const QString reload = libSource.mid(reloadStart, reloadEnd - reloadStart);
-    QVERIFY2(reload.contains(QStringLiteral("retain_only(&room_id)")),
+    QVERIFY2(reload.contains(QStringLiteral("retain_only(&bridge.events, &room_id)")),
              "reload must retire the identity subscriptions of other views");
 
     QFile identities(
