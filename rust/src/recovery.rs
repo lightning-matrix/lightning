@@ -1029,6 +1029,83 @@ pub(crate) fn record_key_acknowledgement(
     AckOutcome::Recorded
 }
 
+/// Read-only recovery facts for the crypto-health projection. No public key
+/// identifier is included, so the UI cannot leak one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RecoveryHealth {
+    pub(crate) reconciliation: RecoveryReconciliation,
+    pub(crate) facts_known: bool,
+    pub(crate) key_known: bool,
+    pub(crate) backup_exists_known: bool,
+    pub(crate) backup_enabled_known: bool,
+    pub(crate) own_cross_signed_known: bool,
+    pub(crate) key_acknowledged: Option<bool>,
+}
+
+impl RecoveryHealth {
+    fn unknown() -> Self {
+        Self {
+            reconciliation: RecoveryReconciliation::Unknown,
+            facts_known: false,
+            key_known: false,
+            backup_exists_known: false,
+            backup_enabled_known: false,
+            own_cross_signed_known: false,
+            key_acknowledged: None,
+        }
+    }
+}
+
+fn snapshot_is_stale(store: &Path, fresh: &FreshFacts, lifecycle: u64) -> bool {
+    fresh.failure.is_some()
+        || fresh.identity != marker_identity(store, lifecycle)
+        || setup_in_flight(store)
+}
+
+/// Project reconciliation and acknowledgement without writing the marker or
+/// the acknowledgement record. A stale snapshot can never read as healthy.
+pub(crate) fn project_recovery_health(
+    store: &Path,
+    fresh: &FreshFacts,
+    acknowledged: Option<&SsssKeyId>,
+    lifecycle: u64,
+) -> RecoveryHealth {
+    if snapshot_is_stale(store, fresh, lifecycle) {
+        return RecoveryHealth::unknown();
+    }
+    let facts = &fresh.facts;
+    let key_acknowledged = match (acknowledged, facts.ssss_key_id.as_ref()) {
+        (Some(acknowledged), Some(current)) => Some(acknowledged == current),
+        (Some(_), None) | (None, Some(_)) => Some(false),
+        (None, None) => None,
+    };
+    RecoveryHealth {
+        reconciliation: reconcile_stored(store, fresh, acknowledged, lifecycle),
+        facts_known: facts.facts_known,
+        key_known: true,
+        backup_exists_known: facts.backup_exists.is_some(),
+        backup_enabled_known: facts.backup_enabled_here.is_some(),
+        own_cross_signed_known: facts.own_cross_signed.is_some(),
+        key_acknowledged,
+    }
+}
+
+/// Collect and project the recovery facts used by the health snapshot. Only
+/// SDK reads and file reads happen here.
+pub(crate) async fn recovery_health<S>(
+    store: &Path,
+    source: &S,
+    lifecycle: u64,
+) -> RecoveryHealth
+where
+    S: RecoveryFactsSource + Sync,
+{
+    let identity = marker_identity(store, lifecycle);
+    let fresh = collect_fresh_facts(source, identity, FRESH_FACTS_DEADLINE).await;
+    let acknowledged = acknowledged_key(store);
+    project_recovery_health(store, &fresh, acknowledged.as_ref(), lifecycle)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2549,5 +2626,151 @@ mod tests {
             ledger.take_terminal(&key).is_none(),
             "a retired account must not deliver a saved terminal"
         );
+    }
+
+    fn write_ack(store: &Path, key: &str) {
+        let record = KeyAcknowledgement { v: ACK_VERSION, key_id: key_id(key) };
+        std::fs::write(
+            store.join(KEY_ACK_FILE),
+            serde_json::to_vec(&record).unwrap(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn health_unknown_facts_stay_unknown() {
+        let store = test_store("health-unknown");
+        let identity = marker_identity(&store, 7);
+        let fresh = FreshFacts {
+            identity,
+            facts: RecoveryFacts::unknown(),
+            failure: Some(FactsFailure::Timeout),
+        };
+        let health = project_recovery_health(&store, &fresh, None, 7);
+        assert_eq!(health.reconciliation, RecoveryReconciliation::Unknown);
+        assert!(!health.facts_known);
+        assert!(!health.key_known);
+        assert!(!health.backup_exists_known);
+        assert!(!health.backup_enabled_known);
+        assert!(!health.own_cross_signed_known);
+        assert_eq!(health.key_acknowledged, None);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn health_healthy_but_unacknowledged_is_not_reconciled() {
+        let store = test_store("health-unacknowledged");
+        let fresh = snapshot(
+            marker_identity(&store, 4),
+            facts(Some("key-a"), true, true, true),
+        );
+        let health = project_recovery_health(&store, &fresh, None, 4);
+        assert_eq!(
+            health.reconciliation,
+            RecoveryReconciliation::KeyNotAcknowledged
+        );
+        assert_eq!(health.key_acknowledged, Some(false));
+        assert!(health.facts_known);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn health_a_new_key_invalidates_the_old_acknowledgement() {
+        let store = test_store("health-new-key");
+        write_ack(&store, "key-a");
+        let acknowledged = key_id("key-a");
+        let fresh = snapshot(
+            marker_identity(&store, 4),
+            facts(Some("key-b"), true, true, true),
+        );
+        let health =
+            project_recovery_health(&store, &fresh, Some(&acknowledged), 4);
+        assert_eq!(
+            health.reconciliation,
+            RecoveryReconciliation::KeyNotAcknowledged
+        );
+        assert_eq!(health.key_acknowledged, Some(false));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn health_a_legacy_marker_stays_unknown() {
+        let store = test_store("health-legacy");
+        std::fs::write(store.join(SETUP_MARKER), b"").unwrap();
+        let fresh = snapshot(
+            marker_identity(&store, 3),
+            facts(Some("key-a"), true, true, true),
+        );
+        let health = project_recovery_health(&store, &fresh, None, 3);
+        assert_eq!(health.reconciliation, RecoveryReconciliation::Unknown);
+        assert!(!health.reconciliation.clears_marker());
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn health_stale_lifecycle_and_attempt_payloads_stay_unknown() {
+        let store = test_store("health-stale");
+        let marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        drop(marker);
+        let acknowledged = key_id("key-a");
+
+        let stale_lifecycle = snapshot(
+            FactsIdentity { lifecycle: 9, attempt },
+            facts(Some("key-a"), true, true, true),
+        );
+        let health = project_recovery_health(
+            &store, &stale_lifecycle, Some(&acknowledged), 8,
+        );
+        assert_eq!(health.reconciliation, RecoveryReconciliation::Unknown);
+        assert_eq!(health.key_acknowledged, None);
+        assert!(!health.facts_known);
+
+        let stale_attempt = snapshot(
+            FactsIdentity { lifecycle: 8, attempt: attempt + 1 },
+            facts(Some("key-a"), true, true, true),
+        );
+        let health = project_recovery_health(
+            &store, &stale_attempt, Some(&acknowledged), 8,
+        );
+        assert_eq!(health.reconciliation, RecoveryReconciliation::Unknown);
+        assert_eq!(health.key_acknowledged, None);
+        acknowledge_interrupted_setup(&store);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn health_projection_reads_without_mutating_recovery_state() {
+        let store = test_store("health-read-only");
+        let acknowledged = key_id("key-a");
+        let marker = marker_for_key(&store, &acknowledged);
+        drop(marker);
+        write_ack(&store, "key-a");
+        let marker_before = marker_bytes(&store);
+        let ack_path = store.join(KEY_ACK_FILE);
+        let ack_before = std::fs::read(&ack_path).unwrap();
+
+        let fresh = snapshot(
+            marker_identity(&store, 5),
+            facts(Some("key-a"), true, true, true),
+        );
+        let health =
+            project_recovery_health(&store, &fresh, Some(&acknowledged), 5);
+        assert_eq!(health.reconciliation, RecoveryReconciliation::Reconciled);
+        assert_eq!(health.key_acknowledged, Some(true));
+        assert_eq!(health.facts_known, true);
+        assert_eq!(
+            marker_bytes(&store),
+            marker_before,
+            "a health read must not settle the marker"
+        );
+        assert_eq!(
+            std::fs::read(&ack_path).unwrap(),
+            ack_before,
+            "a health read must not rewrite the acknowledgement"
+        );
+        acknowledge_interrupted_setup(&store);
+        let _ = std::fs::remove_dir_all(&store);
     }
 }

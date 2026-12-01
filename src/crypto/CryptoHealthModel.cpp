@@ -1,5 +1,22 @@
 #include "crypto/CryptoHealthModel.h"
 
+namespace {
+CryptoHealthModel::RecoveryReconciliation reconciliationFromSnapshot(const QString &value)
+{
+    if (value == QLatin1String("no_change"))
+        return CryptoHealthModel::NoChange;
+    if (value == QLatin1String("reconcile_required"))
+        return CryptoHealthModel::ReconcileRequired;
+    if (value == QLatin1String("key_not_acknowledged"))
+        return CryptoHealthModel::KeyNotAcknowledged;
+    if (value == QLatin1String("reconciled"))
+        return CryptoHealthModel::Reconciled;
+    if (value == QLatin1String("recovery_partly_applied"))
+        return CryptoHealthModel::RecoveryPartlyApplied;
+    return CryptoHealthModel::ReconciliationUnknown;
+}
+}
+
 CryptoHealthModel::CryptoHealthModel(QObject *parent)
     : QObject(parent)
 {
@@ -86,6 +103,23 @@ void CryptoHealthModel::applySnapshot(const QVariantMap &snapshot,
         snapshot.value(QStringLiteral("recovery_state")).toString();
     if (m_recoveryState.isEmpty())
         m_recoveryState = QStringLiteral("unknown");
+    m_recoveryReconciliation = reconciliationFromSnapshot(
+        snapshot.value(QStringLiteral("recovery_reconciliation")).toString());
+    m_recoveryFactsKnown =
+        snapshot.value(QStringLiteral("recovery_facts_known")).toBool();
+    m_recoveryKeyKnown =
+        snapshot.value(QStringLiteral("recovery_key_known")).toBool();
+    m_recoveryBackupExistsKnown =
+        snapshot.value(QStringLiteral("recovery_backup_exists_known")).toBool();
+    m_recoveryBackupEnabledKnown =
+        snapshot.value(QStringLiteral("recovery_backup_enabled_known")).toBool();
+    m_recoveryOwnCrossSignedKnown =
+        snapshot.value(QStringLiteral("recovery_own_cross_signed_known")).toBool();
+    const QVariant acknowledged =
+        snapshot.value(QStringLiteral("key_acknowledged"));
+    m_keyAcknowledged = !acknowledged.isValid() || acknowledged.isNull()
+        ? Unknown
+        : (acknowledged.toBool() ? Yes : No);
     m_secretStorageAvailable =
         snapshot.value(QStringLiteral("secret_storage_enabled")).toBool();
     m_lastRefreshed = QDateTime::currentDateTimeUtc();
@@ -110,6 +144,13 @@ void CryptoHealthModel::resetForNewGeneration()
     m_backupUsable = false;
     m_backupState = QStringLiteral("unknown");
     m_recoveryState = QStringLiteral("unknown");
+    m_recoveryReconciliation = ReconciliationUnknown;
+    m_recoveryFactsKnown = false;
+    m_recoveryKeyKnown = false;
+    m_recoveryBackupExistsKnown = false;
+    m_recoveryBackupEnabledKnown = false;
+    m_recoveryOwnCrossSignedKnown = false;
+    m_keyAcknowledged = Unknown;
     m_secretStorageAvailable = false;
     m_pendingVerifications = 0;
     m_lastRefreshed = QDateTime{};
@@ -124,7 +165,15 @@ QString CryptoHealthModel::statusSummary() const
         return tr("Encryption state could not be read.");
     if (!m_hasSnapshot)
         return tr("Checking encryption state…");
-    if (m_deviceVerified == Yes && m_backupUsable)
+    if (m_recoveryReconciliation == KeyNotAcknowledged)
+        return tr("The current recovery key has not been confirmed saved.");
+    if (m_recoveryReconciliation == RecoveryPartlyApplied)
+        return tr("Recovery was interrupted after it started; some changes "
+                  "may already have been applied.");
+    if (m_recoveryReconciliation == ReconcileRequired)
+        return tr("An interrupted recovery setup still needs to be checked.");
+    if (m_deviceVerified == Yes && m_backupUsable
+        && m_recoveryReconciliation == Reconciled)
         return tr("This session is verified and key backup is active.");
     if (m_deviceVerified == Yes)
         return tr("This session is verified.");

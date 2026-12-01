@@ -1769,6 +1769,20 @@ fn recovery_state_name(
     }
 }
 
+fn recovery_reconciliation_name(
+    state: recovery::RecoveryReconciliation,
+) -> &'static str {
+    use recovery::RecoveryReconciliation;
+    match state {
+        RecoveryReconciliation::Unknown => "unknown",
+        RecoveryReconciliation::NoChange => "no_change",
+        RecoveryReconciliation::ReconcileRequired => "reconcile_required",
+        RecoveryReconciliation::KeyNotAcknowledged => "key_not_acknowledged",
+        RecoveryReconciliation::Reconciled => "reconciled",
+        RecoveryReconciliation::RecoveryPartlyApplied => "recovery_partly_applied",
+    }
+}
+
 fn backup_state_name(state: matrix_sdk::encryption::backups::BackupState) -> &'static str {
     use matrix_sdk::encryption::backups::BackupState;
     match state {
@@ -5095,6 +5109,8 @@ pub unsafe extern "C" fn mx_rust_query_crypto_health(ptr: *mut c_void) -> *mut c
         };
         let events = Arc::clone(&bridge.events);
         let lifecycle = bridge.timelines.lifecycle();
+        let timelines = Arc::clone(&bridge.timelines);
+        let store_path = bridge.store_path.clone();
         let uia_slot = Arc::clone(&bridge.uia_pending);
         bridge.spawn_room_action(async move {
             use matrix_sdk::encryption::{backups::BackupState, recovery::RecoveryState};
@@ -5199,6 +5215,10 @@ pub unsafe extern "C" fn mx_rust_query_crypto_health(ptr: *mut c_void) -> *mut c
                 .is_enabled()
                 .await
                 .unwrap_or(false);
+            let health = recovery::recovery_health(&store_path, &client, lifecycle).await;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
+            }
 
             enqueue(&events, json!({
                 "type": "crypto_health",
@@ -5214,6 +5234,14 @@ pub unsafe extern "C" fn mx_rust_query_crypto_health(ptr: *mut c_void) -> *mut c
                 "backup_state": backup_state,
                 "recovery_state": recovery_state,
                 "secret_storage_enabled": secret_storage_enabled,
+                "recovery_reconciliation":
+                    recovery_reconciliation_name(health.reconciliation),
+                "recovery_facts_known": health.facts_known,
+                "recovery_key_known": health.key_known,
+                "recovery_backup_exists_known": health.backup_exists_known,
+                "recovery_backup_enabled_known": health.backup_enabled_known,
+                "recovery_own_cross_signed_known": health.own_cross_signed_known,
+                "key_acknowledged": health.key_acknowledged,
             }));
         });
         Ok(String::new())
