@@ -674,7 +674,13 @@ private Q_SLOTS:
         m_controller->runForEvent(QStringLiteral("transcription"),
                                   QStringLiteral("!r:example.org"),
                                   QStringLiteral("$manual"));
-        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        QTest::qWait(300);
+        const QVariantMap manualState = m_controller->result(
+            QStringLiteral("$manual"), QStringLiteral("transcription"));
+        QVERIFY2(m_factory.runtime.runs.size() == 1,
+                 qPrintable(QStringLiteral("state=%1 error=%2")
+                                .arg(manualState.value(QStringLiteral("state")).toString(),
+                                     manualState.value(QStringLiteral("errorId")).toString())));
         QCOMPARE(m_factory.runtime.runs.at(0).second.origin,
                  WorkOrigin::UserMessage);
         m_factory.runtime.finish(m_factory.runtime.runs.at(0).first);
