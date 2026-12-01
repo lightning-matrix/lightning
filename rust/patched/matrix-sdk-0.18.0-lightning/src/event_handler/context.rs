@@ -86,9 +86,16 @@ impl EventHandlerContext for Option<EncryptionInfo> {
     }
 }
 
-impl EventHandlerContext for ToDeviceUnableToDecryptReason {
+/// The SDK's typed reason a to-device event could not be decrypted.
+///
+/// The inner value is `None` for events that were not processed as an
+/// undecryptable encrypted envelope.
+#[derive(Clone, Debug)]
+pub struct ToDeviceUtd(pub Option<ToDeviceUnableToDecryptReason>);
+
+impl EventHandlerContext for ToDeviceUtd {
     fn from_data(data: &EventHandlerData<'_>) -> Option<Self> {
-        data.to_device_utd_reason.cloned()
+        Some(Self(data.to_device_utd_reason.cloned()))
     }
 }
 

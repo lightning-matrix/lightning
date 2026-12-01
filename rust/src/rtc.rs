@@ -7,7 +7,7 @@ use std::time::Duration;
 use matrix_sdk::deserialized_responses::{
     EncryptionInfo, RawAnySyncOrStrippedState, ToDeviceUnableToDecryptReason,
 };
-use matrix_sdk::event_handler::EventHandlerDropGuard;
+use matrix_sdk::event_handler::{EventHandlerDropGuard, ToDeviceUtd};
 use matrix_sdk::ruma::events::macros::EventContent;
 use matrix_sdk::ruma::events::relation::Reference;
 use matrix_sdk::ruma::events::{Mentions, StateEventType};
@@ -3362,7 +3362,7 @@ pub(crate) fn register_rtc_handlers(
         let handle = client.add_event_handler(
             move |ev: matrix_sdk::ruma::events::room::encrypted::ToDeviceRoomEncryptedEvent,
                   client: Client,
-                  utd: Option<ToDeviceUnableToDecryptReason>| {
+                  utd: ToDeviceUtd| {
                 let events = Arc::clone(&events);
                 let timelines = Arc::clone(&timelines);
                 async move {
@@ -3372,14 +3372,14 @@ pub(crate) fn register_rtc_handlers(
                     };
                     let lifecycles = timelines.lifecycle();
                     if matches!(
-                        utd.as_ref(),
+                        utd.0.as_ref(),
                         Some(ToDeviceUnableToDecryptReason::UnverifiedSenderDevice)
                     ) {
                         let device = media_key_sender_device(
                             &client, &ev.sender, &ev.content.scheme)
                             .await;
                         if let Some(refusal) = media_key_trust_refusal_event(
-                            utd.as_ref(), sender, device.as_deref(), lifecycles)
+                            utd.0.as_ref(), sender, device.as_deref(), lifecycles)
                         {
                             enqueue(&events, refusal);
                             return;
@@ -3447,7 +3447,7 @@ async fn media_key_sender_device(
         return None;
     };
     let devices = client.encryption().get_user_devices(sender).await.ok()?;
-    devices
+    let device_id = devices
         .devices()
         .find(|device| {
             device
@@ -3456,7 +3456,8 @@ async fn media_key_sender_device(
                 .as_deref()
                 == Some(olm.sender_key.as_str())
         })
-        .map(|device| device.device_id().to_string())
+        .map(|device| device.device_id().to_string());
+    device_id
 }
 
 fn media_key_trust_refusal_event(

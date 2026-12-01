@@ -73,7 +73,7 @@ mod context;
 mod maps;
 mod static_events;
 
-pub use self::context::{Ctx, EventHandlerContext, RawEvent};
+pub use self::context::{Ctx, EventHandlerContext, RawEvent, ToDeviceUtd};
 
 #[cfg(not(target_family = "wasm"))]
 type EventHandlerFut = Pin<Box<dyn Future<Output = ()> + Send>>;
