@@ -102,7 +102,7 @@ private:
     void onHomeserverInfo(quint64 opId, const QVariantMap &info);
     void onAccountData(quint64 opId, const QVariantMap &listing);
     void onUserClients(quint64 opId, const QVariantMap &result);
-    void onMediaCleared(quint64 opId, bool ok);
+    void onMediaCleared(quint64 opId, bool ok, const QString &outcome);
     void onEventCacheCleared(quint64 opId, bool ok);
     void onCacheCompacted(quint64 opId, const QString &store,
                           const QString &outcome, qint64 bytesBefore,
@@ -125,6 +125,7 @@ private:
     QString m_resetState = QStringLiteral("idle");
     QString m_resetSummary;
     quint64 m_mediaOp = 0;
+    QString m_mediaOutcome;
     quint64 m_eventCacheOp = 0;
     QStringList m_resetFailed;
     struct Compaction {

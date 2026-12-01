@@ -997,6 +997,15 @@ public:
     virtual void requestActivitySeed(int limit) { Q_UNUSED(limit); }
     virtual void requestActivitySeedPage(const QString &from, int limit)
     { Q_UNUSED(from); Q_UNUSED(limit); }
+    // The active account's SDK send queue. The mock/HTTP backends answer 0,
+    // meaning the outbox is unavailable rather than empty.
+    virtual quint64 requestOutboxSnapshot() { return 0; }
+    virtual quint64 retryOutboxItem(const QString &roomId,
+                                    const QString &transactionId)
+    { Q_UNUSED(roomId); Q_UNUSED(transactionId); return 0; }
+    virtual quint64 cancelOutboxItem(const QString &roomId,
+                                     const QString &transactionId)
+    { Q_UNUSED(roomId); Q_UNUSED(transactionId); return 0; }
     virtual quint64 setRoomCanonicalAlias(const QString &roomId,
                                           const QString &alias)
     { Q_UNUSED(roomId); Q_UNUSED(alias); return 0; }
@@ -1784,7 +1793,8 @@ Q_SIGNALS:
     void roomProfileResult(quint64 opId, const QString &roomId,
                            const QString &field, bool ok,
                            const QString &error);
-    void storedMediaCleared(quint64 opId, bool ok, qint64 files, qint64 bytes);
+    void storedMediaCleared(quint64 opId, bool ok, qint64 files, qint64 bytes,
+                            const QString &outcome);
     void mediaKeepStateChanged();
     void searchIndexStatsReceived(quint64 opId, qint64 messages, qint64 rooms);
     void searchIndexSwept(quint64 opId, int rooms, int written,
@@ -1817,6 +1827,13 @@ Q_SIGNALS:
                                   const QString &nextToken);
     void activitySeedPageFailed(const QString &category);
     void activitySeedFailed(const QString &category = QString());
+    // Rows carry presentation-safe metadata only; health is healthy, partial
+    // or unavailable, and unavailable always means "last known rows".
+    void outboxSnapshot(quint64 revision, const QString &health,
+                        const QVariantList &rows);
+    void outboxUpdated(quint64 opId, quint64 revision, const QString &health,
+                       const QVariantList &rows);
+    void outboxActionResult(quint64 opId, const QString &category);
     void inviteAnswered(const QString &roomId, bool accepted);
     void roomLeaveFinished(quint64 opId, const QString &roomId, bool ok,
                            const QString &category);
@@ -1970,8 +1987,12 @@ Q_SIGNALS:
     void spaceChildSuggestedFinished(quint64 opId, const QString &spaceId,
                                      const QString &roomId, bool suggested,
                                      bool ok);
+    // `accepted` is the SDK send queue taking ownership of the payload, not
+    // delivery; `transactionId` identifies that queued job.
     void attachmentQueueFinished(quint64 opId, const QString &roomId,
-                                 bool ok, const QString &category);
+                                 bool ok, const QString &category,
+                                 bool accepted = false,
+                                 const QString &transactionId = QString());
     void mediaReady(quint64 opId, const QString &mediaKey, int kind,
                     const QByteArray &bytes, const QString &mimetype,
                     const QString &filename);

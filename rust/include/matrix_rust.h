@@ -1340,6 +1340,22 @@ char *mx_rust_media_store_state(void *client);
  * store may drop. Answers with `media_cache_cleared {op_id, ok, files,
  * bytes}`; files/bytes count the kept files only. */
 char *mx_rust_media_cache_clear(void *client, unsigned long long op_id);
+/* The account's outbox read model (docs/outbox-and-transfers.md). Snapshot
+ * answers `outbox_update` with the current rows, a monotonic revision and
+ * health healthy/partial/unavailable. It never sends, retries or cancels. */
+char *mx_rust_outbox_snapshot(void *client, unsigned long long op_id);
+/* Retry (unwedge) the existing queued request (room_id, transaction_id). It
+ * never creates a new send; answers `outbox_update` with category
+ * retried/too_late/not_found/unknown. */
+char *mx_rust_outbox_retry(void *client, const char *room_id,
+                           const char *transaction_id,
+                           unsigned long long op_id);
+/* Cancel the existing queued request (room_id, transaction_id). An in-flight
+ * send answers too_late and is never redacted; category is
+ * removed/too_late/not_found/unknown on `outbox_update`. */
+char *mx_rust_outbox_cancel(void *client, const char *room_id,
+                            const char *transaction_id,
+                            unsigned long long op_id);
 /* Add or remove a room widget (`im.vector.modular.widgets` state under
  * `widget_id`). `content_json` is the full event content; an empty object
  * removes. Power-level gated on the Rust side; a non-https `url` is refused

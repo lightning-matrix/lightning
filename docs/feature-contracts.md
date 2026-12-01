@@ -759,29 +759,38 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     fallback group that SURVIVES `migrateInsecureSecretsGroup` (a partial
     migration, or a group kept whole for a key it does not know) still holds
     the account's token; at a LATER outage the fallback answers for that
-    account, a miss for the media key there is taken as absent, a fallback
-    key is made, and the keyring-keyed store is wiped at that start, unsent
-    attachments in it included. After a PARTIAL migration the fallback group
-    wins the next one, so the keys agree from then on; a group KEPT whole
-    never overwrites the keyring's value, so each switch between an outage
-    and a working keyring hands the store the other key and wipes it again
-    (a cache, plus unsent attachments). Rare: it needs a group kept for a key
-    a newer build wrote;
+    account, a miss for the media key there is taken as absent, and a fallback
+    key is made. The keyring-keyed store is then preserved for its old key,
+    unsent attachments in it included, and that session keeps media in memory
+    (`key_mismatch_preserved`); returning to the original key opens it again.
+    After a PARTIAL migration the fallback group wins the next one, so the
+    keys agree from then on; a group KEPT whole never overwrites the
+    keyring's value, so each switch between an outage and a working keyring
+    hands the store the other key and preserves it for the key it belongs to.
+    Rare: it needs a group kept for a key a newer build wrote;
   * no key means an IN-MEMORY media store for the session: nothing kept,
     nothing on disk, never a plaintext file. The encrypted store on disk is
     left exactly as it is for the next start;
   * a store recorded for another key (`lightning-key-id`, a one-way id) is
-    unreadable and is deleted: it is only a cache;
+    never re-keyed or deleted: it is preserved for that key and this session
+    keeps media in memory (`key_mismatch_preserved`). A key marker that is
+    unreadable, or absent from a non-empty store, is treated the same way: it
+    cannot prove which key the store belongs to;
   * encrypted-room media is cached only in that store and only when the key
     is in a secure keyring (`isSecure()`: Secret Service, Credential
     Manager). Never as a kept file (`lightning-media-files/`), which is plain;
-  * the old plaintext `matrix-sdk-media.sqlite3` is deleted (database first,
-    then -wal/-shm) at the first start where no row is pinned by the send
-    queue (`ignore_policy`); while one is, it is used as before for that
-    session so the upload can finish, and new attachments sent then are
-    written to it unencrypted. BOUNDED: pins not accessed for 7 days
-    (`ABANDONED_AFTER`) count as abandoned, and a file that is not a readable
-    database is deleted at once;
+  * the old plaintext `matrix-sdk-media.sqlite3` is removed only when it is
+    a readable store with no row pinned by the send queue (`ignore_policy`).
+    A pinned row keeps the whole store in use for that session, whatever its
+    age: the upload can finish, and new attachments sent then are written to
+    it unencrypted. Its state is `migration_pending`, never "encrypted". An
+    unreadable database, or lone -wal/-shm files, are preserved: they may be
+    the only copy of an unsent attachment;
+  * cache clearing (`rooms::clear_kept_media`, `mx_rust_media_cache_clear`)
+    runs the SDK's own clean under a zero-size policy. It removes only rows
+    the SDK considers evictable and keeps the send queue's pinned rows; it
+    never deletes `lightning-media-store/` or its key record. Account removal
+    is the only path that deletes the media store;
   * nothing from an encrypted room becomes a plain kept file, judged by the
     ROOM (unknown counts as encrypted), not by the media's own encryption;
   * the key is read through `SettingsManager::secretStore()` on every handle,
@@ -809,9 +818,10 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     (`MatrixClient::mediaKeepState`, read from `mx_rust_media_store_state`
     once the client is built): kept / kept except encrypted rooms (key not in
     a secure keyring) / kept except encrypted rooms this session (the old
-    plaintext store, kept for an unsent attachment) / not kept (first session
-    after sign-in, keyring locked or its key unreadable, store would not
-    open);
+    plaintext store, kept for an unsent attachment, never labelled encrypted)
+    / not kept (first session after sign-in, keyring locked or its key
+    unreadable or belonging to another key, an unreadable store, or both
+    store locations present without a layout marker);
   * `mediaStoreKey` is one of the keys `migrateInsecureSecretsGroup` moves, so
     a fallback group holding it still migrates whole. A key the fallback made
     is thereby PROMOTED: once a secure keyring holds it, the same store opens
