@@ -264,17 +264,37 @@ private Q_SLOTS:
         ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
         setMasterOn();
         ai()->setCapabilityEnabled(QStringLiteral("transcription"), true);
-        QQuickItem *first = nullptr;
-        QQuickItem *second = nullptr;
-        QTRY_VERIFY((first = item(QStringLiteral("localAiUse_ts-a"))));
-        QTRY_VERIFY((second = item(QStringLiteral("localAiUse_ts-b"))));
-        QVERIFY(QMetaObject::invokeMethod(second, "toggle"));
-        QTRY_COMPARE(ai()->selectedModel(QStringLiteral("transcription")),
-                     QStringLiteral("ts-b"));
-        QCOMPARE(first->property("checked").toBool(), false);
-        QVERIFY(QMetaObject::invokeMethod(first, "toggle"));
-        QTRY_COMPARE(ai()->selectedModel(QStringLiteral("transcription")),
-                     QStringLiteral("ts-a"));
+        const QString capability = QStringLiteral("transcription");
+        const QString firstId = QStringLiteral("ts-a");
+        const QString secondId = QStringLiteral("ts-b");
+        QTRY_COMPARE(ai()->selectedModel(capability), firstId);
+        QCOMPARE(ai()->selectedModels(capability), QStringList{firstId});
+        m_window->requestActivate();
+        QTRY_VERIFY_WITH_TIMEOUT(m_window->isActive(), 3000);
+
+        for (const QString &next : {secondId, firstId}) {
+            const QString previous = next == secondId ? firstId : secondId;
+            const QString nextName = QStringLiteral("localAiUse_") + next;
+            const QString previousName = QStringLiteral("localAiUse_") + previous;
+            QQuickItem *oldButton = nullptr;
+            QTRY_VERIFY((oldButton = item(previousName))
+                        && oldButton->property("checked").toBool());
+            QQuickItem *button = nullptr;
+            QTRY_VERIFY((button = item(nextName)) && button->isVisible()
+                        && button->isEnabled());
+            QVERIFY(!button->property("checked").toBool());
+            button->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY((button = item(nextName)) && button->hasActiveFocus());
+            QTest::keyClick(m_window, Qt::Key_Space);
+
+            QTRY_COMPARE(ai()->selectedModel(capability), next);
+            QCOMPARE(ai()->selectedModels(capability), QStringList{next});
+            // A selection revision can rebuild the model repeater's delegates.
+            QTRY_VERIFY((button = item(nextName))
+                        && button->property("checked").toBool());
+            QTRY_VERIFY((oldButton = item(previousName))
+                        && !oldButton->property("checked").toBool());
+        }
     }
 
     void ocrMultiSelectEnablesThreeAndDisablesTheFourth()
