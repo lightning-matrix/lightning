@@ -20564,7 +20564,7 @@ mod room_mutation_outcome_tests {
         let room = room_id!("!invite-512:localhost");
         let server = attach_mock_joined(bridge, room);
         bridge.runtime.block_on(async {
-            server.mock_invite_user_by_id().ok().expect(USERS as u32).mount().await;
+            server.mock_invite_user_by_id().ok().expect(USERS as u64).mount().await;
         });
         let users: Vec<String> = (0..USERS)
             .map(|index| format!("@user{index}:example.org"))
