@@ -436,7 +436,7 @@ Popup {
         return "unverified"
     }
     readonly property string trustLabel:
-        root.trustState === "verified" ? qsTr("Verified")
+        root.trustState === "verified" ? qsTr("Identity verified")
         : root.trustState === "unverified" ? qsTr("Not verified")
         : root.trustState === "changed" ? qsTr("Identity changed")
         : qsTr("Unknown")
@@ -986,63 +986,6 @@ Popup {
                 }
 
             }
-            ColumnLayout {
-                objectName: "profileTrustSection"
-                Layout.fillWidth: true
-                visible: root.trustVisible
-                spacing: AppTheme.spacing4
-                Accessible.role: Accessible.Grouping
-                Accessible.name: qsTr("Trust")
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: AppTheme.spacing6
-
-                    Icon {
-                        objectName: "profileTrustIcon"
-                        name: root.trustIcon
-                        size: AppTheme.textBody + 2
-                        color: root.trustInk
-                    }
-                    Label {
-                        objectName: "profileTrustState"
-                        text: root.trustLabel
-                        textFormat: Text.PlainText
-                        color: root.trustInk
-                        font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textBody
-                        font.weight: AppTheme.weightStrong
-                        Accessible.name: qsTr("Trust: %1").arg(root.trustLabel)
-                    }
-                    Item { Layout.fillWidth: true }
-                    AppButton {
-                        objectName: "profileTrustVerifyButton"
-                        storm: true
-                        kind: "secondary"
-                        text: root.trustState === "verified"
-                              ? qsTr("Verify again") : qsTr("Verify")
-                        Accessible.name: qsTr("Verify %1").arg(root.visibleName)
-                        onClicked: {
-                            root.close()
-                            app.beginUserVerification(root.userId,
-                                                      root.visibleName)
-                        }
-                    }
-                }
-                Label {
-                    objectName: "profileTrustDetail"
-                    Layout.fillWidth: true
-                    text: root.trustDetail
-                    textFormat: Text.PlainText
-                    color: root.trustState === "changed"
-                           ? AppTheme.stormDanger : AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
-                    lineHeight: AppTheme.lineHeightBody
-                    lineHeightMode: Text.ProportionalHeight
-                    wrapMode: Text.Wrap
-                    Accessible.name: text
-                }
-            }
             AbstractButton {
                 id: messageButton
                 text: qsTr("Message")
@@ -1189,6 +1132,63 @@ Popup {
                 }
             }
 
+            ColumnLayout {
+                objectName: "profileTrustSection"
+                Layout.fillWidth: true
+                visible: root.trustVisible
+                spacing: AppTheme.spacing4
+                Accessible.role: Accessible.Grouping
+                Accessible.name: qsTr("Trust")
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: AppTheme.spacing6
+
+                    Icon {
+                        objectName: "profileTrustIcon"
+                        name: root.trustIcon
+                        size: AppTheme.textBody + 2
+                        color: root.trustInk
+                    }
+                    Label {
+                        objectName: "profileTrustState"
+                        text: root.trustLabel
+                        textFormat: Text.PlainText
+                        color: root.trustInk
+                        font.family: AppTheme.uiFont
+                        font.pixelSize: AppTheme.textBody
+                        font.weight: AppTheme.weightStrong
+                        Accessible.name: qsTr("Trust: %1").arg(root.trustLabel)
+                    }
+                    Item { Layout.fillWidth: true }
+                    AppButton {
+                        objectName: "profileTrustVerifyButton"
+                        storm: true
+                        kind: "secondary"
+                        text: root.trustState === "verified"
+                              ? qsTr("Verify again") : qsTr("Verify")
+                        Accessible.name: qsTr("Verify %1").arg(root.visibleName)
+                        onClicked: {
+                            root.close()
+                            app.beginUserVerification(root.userId,
+                                                      root.visibleName)
+                        }
+                    }
+                }
+                Label {
+                    objectName: "profileTrustDetail"
+                    Layout.fillWidth: true
+                    text: root.trustDetail
+                    textFormat: Text.PlainText
+                    color: root.trustState === "changed"
+                           ? AppTheme.stormDanger : AppTheme.stormTextMuted
+                    font.pixelSize: AppTheme.textMeta
+                    lineHeight: AppTheme.lineHeightBody
+                    lineHeightMode: Text.ProportionalHeight
+                    wrapMode: Text.Wrap
+                    Accessible.name: text
+                }
+            }
             UserClientsInfo {
                 userId: root.userId
             }

@@ -1754,7 +1754,8 @@ Item {
         const QList<TrustCase> cases{
             {QStringLiteral("@verified:mock.local"),
              result(identity(true, true, false, false), QStringLiteral("ready")),
-             QStringLiteral("Verified"), QStringLiteral("verified on this device"),
+             QStringLiteral("Identity verified"),
+             QStringLiteral("verified on this device"),
              QStringLiteral("Verify again")},
             {QStringLiteral("@unverified:mock.local"),
              result(identity(true, false, false, false), QStringLiteral("ready"),
@@ -1783,10 +1784,12 @@ Item {
             auto *action = find(QStringLiteral("profileTrustVerifyButton"));
             QVERIFY2(state && detail && action, qPrintable(c.userId));
             QTRY_COMPARE(state->property("text").toString(), c.label);
-            const QString shownDetail = detail->property("text").toString();
-            QVERIFY2(shownDetail.contains(c.detailPart, Qt::CaseInsensitive),
-                     qPrintable(QStringLiteral("%1: \"%2\"")
-                                    .arg(c.userId, shownDetail)));
+            QTRY_VERIFY2(
+                detail->property("text").toString().contains(
+                    c.detailPart, Qt::CaseInsensitive),
+                qPrintable(QStringLiteral("%1: \"%2\"")
+                               .arg(c.userId,
+                                    detail->property("text").toString())));
             QVERIFY(action->property("visible").toBool());
             QCOMPARE(action->property("text").toString(), c.actionText);
             closeProfile();
@@ -1861,6 +1864,7 @@ Item {
 
         QSignalSpy verificationStates(
             m_controller, &AppController::verificationStateChanged);
+        QSignalSpy errors(m_controller, &AppController::errorReported);
         openProfile(target, QStringLiteral("Dana"));
 
         auto *state = find(QStringLiteral("profileTrustState"));
@@ -1870,6 +1874,7 @@ Item {
         QCOMPARE(m_controller->verificationState(), QString());
         QCOMPARE(m_controller->verificationTargetUserId(), QString());
         QCOMPARE(verificationStates.count(), 0);
+        QCOMPARE(errors.count(), 0);
         // The only request made while opening is the read-only key lookup.
         QVERIFY(mock->userClientRequests.contains(target));
 
@@ -1878,11 +1883,15 @@ Item {
         QVERIFY(action->property("visible").toBool());
         QMetaObject::invokeMethod(action, "clicked");
 
-        QTRY_COMPARE(m_controller->verificationState(),
-                     QStringLiteral("confirm_target"));
-        QCOMPARE(m_controller->verificationTargetUserId(), target);
-        // Opening/closing the profile sent nothing; the click selected the
-        // outgoing other-user flow and still needs its own confirmation.
+        // The profile button reached beginUserVerification(). This suite runs
+        // the mock backend, where that entry point refuses with its backend
+        // message; the Rust-backed target/consent path is covered by
+        // verification-flow.
+        QTRY_COMPARE(errors.count(), 1);
+        QVERIFY(errors.takeFirst().at(0).toString().contains(
+            QStringLiteral("Rust backend")));
+        QCOMPARE(m_controller->verificationState(), QString());
+        QCOMPARE(m_controller->verificationTargetUserId(), QString());
         QVERIFY(!find(QStringLiteral("profilePopover"))
                      ->property("opened").toBool());
     }
