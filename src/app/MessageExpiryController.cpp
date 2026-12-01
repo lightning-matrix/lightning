@@ -1,28 +1,159 @@
 #include "app/MessageExpiryController.h"
 
+#include "app/MessageExpiryPolicy.h"
 #include "matrix/MatrixClient.h"
+#include "matrix/TimelineEvent.h"
+
+#include <QDateTime>
+#include <QFileInfo>
+#include <QUuid>
+
+#include <algorithm>
+#include <limits>
+#include <utility>
+
+namespace {
+
+qint64 backoffForAttempt(int attempts)
+{
+    static const qint64 kBackoff[] = { 30'000, 2 * 60'000, 10 * 60'000,
+                                       60 * 60'000, 60 * 60'000 };
+    const int index = std::clamp(attempts - 1, 0, 4);
+    return kBackoff[index];
+}
+
+bool transientCategory(const QString &category)
+{
+    static const QStringList kTransient{
+        QStringLiteral("network"),      QStringLiteral("timeout"),
+        QStringLiteral("server_error"), QStringLiteral("overloaded"),
+        QStringLiteral("unknown"),
+    };
+    return kTransient.contains(category);
+}
+
+QString stateName(ExpiryJob::State state)
+{
+    switch (state) {
+    case ExpiryJob::State::Scheduled:
+        return QStringLiteral("scheduled");
+    case ExpiryJob::State::WaitingAccount:
+        return QStringLiteral("waitingAccount");
+    case ExpiryJob::State::WaitingConnection:
+        return QStringLiteral("waitingConnection");
+    case ExpiryJob::State::Requesting:
+        return QStringLiteral("requesting");
+    case ExpiryJob::State::RetryWait:
+        return QStringLiteral("retryWait");
+    case ExpiryJob::State::Confirmed:
+        return QStringLiteral("confirmed");
+    case ExpiryJob::State::Failed:
+        return QStringLiteral("failed");
+    case ExpiryJob::State::Cancelled:
+        return QStringLiteral("cancelled");
+    case ExpiryJob::State::OutcomeUnknown:
+        return QStringLiteral("outcomeUnknown");
+    }
+    return QStringLiteral("unknown");
+}
+
+bool activeForQueue(ExpiryJob::State state)
+{
+    return state == ExpiryJob::State::Scheduled
+        || state == ExpiryJob::State::WaitingAccount
+        || state == ExpiryJob::State::WaitingConnection
+        || state == ExpiryJob::State::RetryWait;
+}
+
+} // namespace
 
 MessageExpiryController::MessageExpiryController(QObject *parent)
     : QObject(parent)
 {
+    m_timer.setSingleShot(true);
+    connect(&m_timer, &QTimer::timeout, this, [this] {
+        ++m_timerWakeCount;
+        processDue();
+    });
+    m_dispatchTimer.setSingleShot(true);
+    connect(&m_dispatchTimer, &QTimer::timeout, this,
+            &MessageExpiryController::onDispatchTimeout);
 }
 
 MessageExpiryController::~MessageExpiryController() = default;
 
 void MessageExpiryController::setClient(MatrixClient *client)
 {
+    if (m_client == client)
+        return;
+    if (m_client)
+        disconnect(m_client, nullptr, this, nullptr);
     m_client = client;
+    if (m_client) {
+        connect(m_client, &MatrixClient::connectionStateChanged, this,
+                &MessageExpiryController::onConnectionStateChanged);
+        connect(m_client, &MatrixClient::scheduledRedactionFinished, this,
+                &MessageExpiryController::onScheduledRedactionFinished);
+    }
 }
 
 bool MessageExpiryController::openFor(const QString &accountUserId,
                                       const QString &filePath)
 {
-    Q_UNUSED(accountUserId);
-    Q_UNUSED(filePath);
-    return false;
+    if (accountUserId.isEmpty() || filePath.isEmpty())
+        return false;
+    close();
+    m_accountUserId = accountUserId;
+    m_filePath = filePath;
+    m_store.setAccountUserId(accountUserId);
+    m_store.setAccountRoot(QFileInfo(filePath).absolutePath());
+    if (!m_store.open(filePath)) {
+        m_accountUserId.clear();
+        m_filePath.clear();
+        m_store.close();
+        m_lastError = tr("The remove-later schedule could not be opened.");
+        ++m_generation;
+        bump();
+        return false;
+    }
+    // A queue closed by a previous session resumes when this account returns.
+    for (const ExpiryJob &stored : m_store.jobs()) {
+        if (stored.state != ExpiryJob::State::WaitingAccount)
+            continue;
+        ExpiryJob resumed = stored;
+        resumed.state = ExpiryJob::State::Scheduled;
+        m_store.update(resumed);
+    }
+    m_lastError.clear();
+    ++m_generation;
+    bump();
+    processDue();
+    return true;
 }
 
-void MessageExpiryController::close() {}
+void MessageExpiryController::close()
+{
+    m_timer.stop();
+    m_dispatchTimer.stop();
+    m_armedDelayMs = -1;
+    if (isOpen()) {
+        for (const ExpiryJob &stored : m_store.jobs()) {
+            if (!activeForQueue(stored.state))
+                continue;
+            ExpiryJob waiting = stored;
+            waiting.state = ExpiryJob::State::WaitingAccount;
+            m_store.update(waiting);
+        }
+    }
+    m_store.close();
+    m_accountUserId.clear();
+    m_filePath.clear();
+    m_inFlightOp = 0;
+    m_inFlightGeneration = 0;
+    m_dispatchBlocked = false;
+    ++m_generation;
+    bump();
+}
 
 void MessageExpiryController::setEnabled(bool on)
 {
@@ -30,90 +161,493 @@ void MessageExpiryController::setEnabled(bool on)
         return;
     m_enabled = on;
     Q_EMIT enabledChanged();
+    if (m_enabled) {
+        processDue();
+    } else {
+        m_timer.stop();
+        m_armedDelayMs = -1;
+    }
 }
 
-QVariantList MessageExpiryController::pending() const { return {}; }
+QVariantList MessageExpiryController::pending() const
+{
+    QVariantList out;
+    for (const ExpiryJob &job : m_store.jobs()) {
+        if (job.state == ExpiryJob::State::Confirmed
+            || job.state == ExpiryJob::State::Cancelled)
+            continue;
+        out.append(QVariantMap{
+            { QStringLiteral("jobId"), job.jobId },
+            { QStringLiteral("roomId"), job.roomId },
+            { QStringLiteral("eventId"), job.eventId },
+            { QStringLiteral("threadRootId"), job.threadRootId },
+            { QStringLiteral("dueUtcMs"), job.dueUtcMs },
+            { QStringLiteral("state"), stateName(job.state) },
+            { QStringLiteral("category"), job.lastCategory },
+        });
+    }
+    return out;
+}
 
 QVariantMap MessageExpiryController::schedule(const QString &roomId,
                                               const QStringList &eventIds,
                                               const QString &threadRootId,
                                               qint64 dueUtcMs)
 {
-    Q_UNUSED(roomId);
-    Q_UNUSED(eventIds);
-    Q_UNUSED(threadRootId);
-    Q_UNUSED(dueUtcMs);
-    return { { QStringLiteral("status"), QStringLiteral("invalid") } };
+    QVariantMap result{
+        { QStringLiteral("status"), QStringLiteral("invalid") },
+        { QStringLiteral("scheduled"), 0 },
+        { QStringLiteral("refused"), 0 },
+    };
+    if (!m_enabled) {
+        result[QStringLiteral("status")] = QStringLiteral("featureOff");
+        return result;
+    }
+    if (!isOpen() || !m_client || !m_client->supportsScheduledRedaction())
+        return result;
+    if (!roomId.startsWith(QLatin1Char('!')) || eventIds.isEmpty()
+        || dueUtcMs < nowMs())
+        return result;
+    const QString ownUserId = m_client->currentUserId();
+    if (ownUserId.isEmpty() || ownUserId != m_accountUserId)
+        return result;
+    if (!threadRootId.isEmpty()
+        && !threadRootId.startsWith(QLatin1Char('$')))
+        return result;
+
+    QList<TimelineEvent> rows = m_client->timeline(roomId);
+    if (!threadRootId.isEmpty())
+        rows += m_client->timeline(
+            MatrixClient::threadTimelineId(roomId, threadRootId));
+
+    int scheduled = 0;
+    int refused = 0;
+    bool full = false;
+    bool persistFailed = false;
+    for (const QString &eventId : eventIds) {
+        const TimelineEvent *row = nullptr;
+        for (const TimelineEvent &candidate : std::as_const(rows)) {
+            if (candidate.eventId == eventId) {
+                row = &candidate;
+                break;
+            }
+        }
+        ExpiryCandidate eligibility;
+        eligibility.ownUserId = ownUserId;
+        eligibility.eventId = eventId;
+        eligibility.backendSupportsScheduledRedaction = true;
+        if (row) {
+            eligibility.senderUserId = row->sender;
+            eligibility.isStateEvent = row->type == TimelineEvent::StateChange;
+            eligibility.isRedacted = row->redacted;
+        }
+        if (!row || expiryEligibility(eligibility) != ExpiryEligibility::Eligible) {
+            ++refused;
+            continue;
+        }
+
+        ExpiryJob job;
+        job.jobId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        job.accountUserId = m_accountUserId;
+        job.roomId = roomId;
+        job.eventId = eventId;
+        job.threadRootId = threadRootId;
+        job.dueUtcMs = dueUtcMs;
+        job.state = ExpiryJob::State::Scheduled;
+        switch (m_store.schedule(job)) {
+        case ScheduleResult::Ok:
+            ++scheduled;
+            break;
+        case ScheduleResult::Duplicate:
+            ++refused;
+            break;
+        case ScheduleResult::Full:
+            full = true;
+            ++refused;
+            break;
+        case ScheduleResult::Invalid:
+            ++refused;
+            break;
+        case ScheduleResult::PersistFailed:
+            persistFailed = true;
+            break;
+        }
+        if (persistFailed)
+            break;
+    }
+
+    result[QStringLiteral("scheduled")] = scheduled;
+    result[QStringLiteral("refused")] = refused;
+    if (persistFailed) {
+        m_lastError = tr("The remove-later schedule could not be saved.");
+        m_dispatchBlocked = true;
+        result[QStringLiteral("status")] = QStringLiteral("persistFailed");
+        bump();
+        return result;
+    }
+    if (full) {
+        result[QStringLiteral("status")] = QStringLiteral("full");
+    } else if (scheduled > 0 && refused == 0) {
+        result[QStringLiteral("status")] = QStringLiteral("ok");
+    } else if (scheduled > 0) {
+        result[QStringLiteral("status")] = QStringLiteral("partial");
+    } else {
+        result[QStringLiteral("status")] = QStringLiteral("invalid");
+    }
+    if (scheduled > 0) {
+        m_lastError.clear();
+        bump();
+        arm();
+    }
+    return result;
 }
 
 bool MessageExpiryController::cancel(const QString &jobId)
 {
-    Q_UNUSED(jobId);
-    return false;
+    ExpiryJob job;
+    if (!findJob(jobId, &job))
+        return false;
+    if (job.state == ExpiryJob::State::Requesting) {
+        m_lastError = tr("The removal request is already on its way; it "
+                         "cannot be undone when it was sent.");
+        bump();
+        return false;
+    }
+    if (job.state == ExpiryJob::State::Confirmed
+        || job.state == ExpiryJob::State::Cancelled)
+        return false;
+    job.state = ExpiryJob::State::Cancelled;
+    job.nextRetryUtcMs = 0;
+    if (!m_store.update(job)) {
+        m_lastError = tr("The remove-later schedule could not be saved.");
+        bump();
+        return false;
+    }
+    m_lastError.clear();
+    bump();
+    arm();
+    return true;
 }
 
 bool MessageExpiryController::retry(const QString &jobId)
 {
-    Q_UNUSED(jobId);
-    return false;
+    ExpiryJob job;
+    if (!findJob(jobId, &job))
+        return false;
+    if (job.state != ExpiryJob::State::Failed
+        && job.state != ExpiryJob::State::OutcomeUnknown)
+        return false;
+    job.state = ExpiryJob::State::Scheduled;
+    job.attempts = 0;
+    job.dueUtcMs = nowMs();
+    job.nextRetryUtcMs = 0;
+    job.requestOpId = 0;
+    job.lastCategory.clear();
+    if (!m_store.update(job)) {
+        m_lastError = tr("The remove-later schedule could not be saved.");
+        bump();
+        return false;
+    }
+    m_dispatchBlocked = false;
+    m_lastError.clear();
+    bump();
+    if (m_inFlightOp == 0)
+        processDue();
+    else
+        arm();
+    return true;
 }
 
-void MessageExpiryController::recheck() {}
+void MessageExpiryController::recheck()
+{
+    processDue();
+}
 
-void MessageExpiryController::simulateTimerTimeoutForTest() {}
+void MessageExpiryController::simulateTimerTimeoutForTest()
+{
+    ++m_timerWakeCount;
+    processDue();
+}
 
 ExpiryJob::State MessageExpiryController::jobStateForTest(
     const QString &jobId) const
 {
-    Q_UNUSED(jobId);
-    return ExpiryJob::State::Scheduled;
+    ExpiryJob job;
+    return findJob(jobId, &job) ? job.state : ExpiryJob::State::Cancelled;
 }
 
 qint64 MessageExpiryController::nextRetryForTest(const QString &jobId) const
 {
-    Q_UNUSED(jobId);
-    return 0;
+    ExpiryJob job;
+    return findJob(jobId, &job) ? job.nextRetryUtcMs : 0;
 }
 
-qint64 MessageExpiryController::nowMs() const { return 0; }
-void MessageExpiryController::arm() {}
-void MessageExpiryController::processDue() {}
-void MessageExpiryController::dispatch(const ExpiryJob &job) { Q_UNUSED(job); }
+qint64 MessageExpiryController::nowMs() const
+{
+    return m_nowForTest >= 0 ? m_nowForTest
+                             : QDateTime::currentMSecsSinceEpoch();
+}
+
+void MessageExpiryController::arm()
+{
+    if (!m_enabled || !isOpen() || m_dispatchBlocked || m_inFlightOp != 0) {
+        m_timer.stop();
+        m_armedDelayMs = -1;
+        return;
+    }
+    const bool connected =
+        m_client && m_client->connectionState() == MatrixClient::Syncing;
+    const qint64 now = nowMs();
+    qint64 next = -1;
+    const auto consider = [&next](qint64 when) {
+        if (when > 0 && (next < 0 || when < next))
+            next = when;
+    };
+    for (const ExpiryJob &job : m_store.jobs()) {
+        if (job.state == ExpiryJob::State::Scheduled
+            || job.state == ExpiryJob::State::WaitingAccount) {
+            consider(job.dueUtcMs);
+        } else if (job.state == ExpiryJob::State::WaitingConnection) {
+            if (connected)
+                consider(job.dueUtcMs);
+        } else if (job.state == ExpiryJob::State::RetryWait && connected) {
+            consider(job.nextRetryUtcMs > 0 ? job.nextRetryUtcMs : now);
+        }
+    }
+    if (next < 0) {
+        m_timer.stop();
+        m_armedDelayMs = -1;
+        return;
+    }
+    qint64 delay = std::max<qint64>(0, next - now);
+    delay = std::min<qint64>(delay, std::numeric_limits<int>::max());
+    m_armedDelayMs = int(delay);
+    m_timer.start(m_armedDelayMs);
+}
+
+void MessageExpiryController::processDue()
+{
+    if (!m_enabled || !isOpen() || m_dispatchBlocked) {
+        arm();
+        return;
+    }
+    if (m_inFlightOp != 0)
+        return;
+    const qint64 now = nowMs();
+    const bool connected =
+        m_client && m_client->connectionState() == MatrixClient::Syncing;
+
+    if (!connected) {
+        bool changed = false;
+        for (const ExpiryJob &stored : m_store.jobs()) {
+            if ((stored.state != ExpiryJob::State::Scheduled
+                 && stored.state != ExpiryJob::State::WaitingAccount)
+                || stored.dueUtcMs > now)
+                continue;
+            ExpiryJob waiting = stored;
+            waiting.state = ExpiryJob::State::WaitingConnection;
+            if (m_store.update(waiting))
+                changed = true;
+        }
+        if (changed)
+            bump();
+        if (m_dispatchBlocked) {
+            arm();
+            return;
+        }
+    }
+
+    ExpiryJob best;
+    bool found = false;
+    qint64 bestWhen = 0;
+    for (const ExpiryJob &job : m_store.jobs()) {
+        bool due = false;
+        qint64 when = 0;
+        if (job.state == ExpiryJob::State::Scheduled
+            || job.state == ExpiryJob::State::WaitingAccount) {
+            due = job.dueUtcMs <= now;
+            when = job.dueUtcMs;
+        } else if (job.state == ExpiryJob::State::WaitingConnection) {
+            due = connected && job.dueUtcMs <= now;
+            when = job.dueUtcMs;
+        } else if (job.state == ExpiryJob::State::RetryWait) {
+            due = connected && job.nextRetryUtcMs <= now;
+            when = job.nextRetryUtcMs;
+        }
+        if (!due)
+            continue;
+        if (!found || when < bestWhen) {
+            best = job;
+            bestWhen = when;
+            found = true;
+        }
+    }
+    if (found) {
+        dispatch(best);
+        return;
+    }
+    arm();
+}
+
+void MessageExpiryController::dispatch(const ExpiryJob &job)
+{
+    ExpiryJob attempt = job;
+    attempt.attempts += 1;
+    attempt.state = ExpiryJob::State::Requesting;
+    attempt.lastCategory.clear();
+    attempt.requestOpId = 0;
+    if (!persist(attempt))
+        return;
+    m_timer.stop();
+    m_armedDelayMs = -1;
+    if (!m_client || !m_client->supportsScheduledRedaction()) {
+        finishJob(attempt, ExpiryJob::State::Failed,
+                  QStringLiteral("rejected"), 0);
+        return;
+    }
+    const quint64 opId =
+        m_client->requestScheduledOwnRedaction(attempt.roomId, attempt.eventId);
+    if (opId == 0) {
+        finishJob(attempt, ExpiryJob::State::Failed,
+                  QStringLiteral("rejected"), 0);
+        return;
+    }
+    m_inFlightOp = opId;
+    m_inFlightGeneration = m_generation;
+    m_dispatchTimer.start(m_dispatchTimeoutMs);
+    attempt.requestOpId = opId;
+    // The request is already on the wire; a failed op-id write only loses the
+    // correlation, so the watchdog still bounds it.
+    if (!persist(attempt))
+        return;
+    bump();
+}
+
 void MessageExpiryController::onScheduledRedactionFinished(
     quint64 opId, const QString &roomId, const QString &eventId, bool ok,
     const QString &category, qint64 retryAfterMs)
 {
-    Q_UNUSED(opId);
-    Q_UNUSED(roomId);
-    Q_UNUSED(eventId);
-    Q_UNUSED(ok);
-    Q_UNUSED(category);
-    Q_UNUSED(retryAfterMs);
+    if (opId == 0 || opId != m_inFlightOp
+        || m_inFlightGeneration != m_generation)
+        return;
+    ExpiryJob job;
+    bool found = false;
+    for (const ExpiryJob &candidate : m_store.jobs()) {
+        if (candidate.requestOpId == opId
+            || (candidate.roomId == roomId && candidate.eventId == eventId
+                && candidate.state == ExpiryJob::State::Requesting)) {
+            job = candidate;
+            found = true;
+            break;
+        }
+    }
+    if (!found)
+        return;
+    m_dispatchTimer.stop();
+    m_inFlightOp = 0;
+    m_inFlightGeneration = 0;
+
+    if (ok || category == QLatin1String("already_redacted")) {
+        finishJob(job, ExpiryJob::State::Confirmed, category, 0);
+    } else if (category == QLatin1String("rate_limited")) {
+        if (job.attempts > kMaxAutomaticRetries) {
+            finishJob(job, ExpiryJob::State::Failed, category, 0);
+        } else {
+            const qint64 wait = retryAfterMs > 0
+                ? retryAfterMs
+                : backoffForAttempt(job.attempts);
+            finishJob(job, ExpiryJob::State::RetryWait, category,
+                      nowMs() + wait);
+        }
+    } else if (transientCategory(category)) {
+        if (job.attempts > kMaxAutomaticRetries) {
+            finishJob(job, ExpiryJob::State::Failed, category, 0);
+        } else {
+            finishJob(job, ExpiryJob::State::RetryWait, category,
+                      nowMs() + backoffForAttempt(job.attempts));
+        }
+    } else {
+        finishJob(job, ExpiryJob::State::Failed, category, 0);
+    }
+    processDue();
 }
-void MessageExpiryController::onDispatchTimeout() {}
-void MessageExpiryController::onConnectionStateChanged() {}
+
+void MessageExpiryController::onDispatchTimeout()
+{
+    if (m_inFlightOp == 0)
+        return;
+    ExpiryJob job;
+    bool found = false;
+    for (const ExpiryJob &candidate : m_store.jobs()) {
+        if (candidate.requestOpId == m_inFlightOp
+            || candidate.state == ExpiryJob::State::Requesting) {
+            job = candidate;
+            found = true;
+            break;
+        }
+    }
+    m_dispatchTimer.stop();
+    m_inFlightOp = 0;
+    m_inFlightGeneration = 0;
+    if (!found)
+        return;
+    const ExpiryJob::State state = job.attempts > kMaxAutomaticRetries
+        ? ExpiryJob::State::Failed
+        : ExpiryJob::State::OutcomeUnknown;
+    finishJob(job, state, QStringLiteral("timeout"), 0);
+    processDue();
+}
+
+void MessageExpiryController::onConnectionStateChanged()
+{
+    processDue();
+}
+
 void MessageExpiryController::finishJob(ExpiryJob job, ExpiryJob::State state,
                                         const QString &category,
                                         qint64 nextRetryUtcMs)
 {
-    Q_UNUSED(job);
-    Q_UNUSED(state);
-    Q_UNUSED(category);
-    Q_UNUSED(nextRetryUtcMs);
+    job.state = state;
+    job.lastCategory = category;
+    job.nextRetryUtcMs = nextRetryUtcMs;
+    if (!persist(job))
+        return;
+    bump();
 }
-bool MessageExpiryController::findJob(const QString &jobId, ExpiryJob *job) const
+
+bool MessageExpiryController::findJob(const QString &jobId,
+                                      ExpiryJob *job) const
 {
-    Q_UNUSED(jobId);
-    Q_UNUSED(job);
+    if (jobId.isEmpty())
+        return false;
+    for (const ExpiryJob &candidate : m_store.jobs()) {
+        if (candidate.jobId == jobId) {
+            if (job)
+                *job = candidate;
+            return true;
+        }
+    }
     return false;
 }
+
 bool MessageExpiryController::persist(const ExpiryJob &job)
 {
-    Q_UNUSED(job);
+    if (m_store.update(job))
+        return true;
+    m_lastError = tr("The remove-later schedule could not be saved.");
+    m_dispatchBlocked = true;
+    bump();
     return false;
 }
+
 void MessageExpiryController::setError(const QString &message)
 {
-    Q_UNUSED(message);
+    m_lastError = message;
+    bump();
 }
-void MessageExpiryController::bump() {}
+
+void MessageExpiryController::bump()
+{
+    ++m_revision;
+    Q_EMIT changed();
+}

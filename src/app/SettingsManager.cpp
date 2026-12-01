@@ -188,6 +188,7 @@ constexpr auto kAccountNetworkRoute = "networkRoute";
 constexpr auto kAccountDismissedSpaceBanners = "dismissedSpaceBanners";
 constexpr auto kLabsConcurrentAccounts = "labs/concurrentAccounts";
 constexpr auto kLabsConcurrentAccountsWarmSlot = "labs/concurrentAccountsWarmSlot";
+constexpr auto kLabsMessageExpiry = "labs/messageExpiry";
 constexpr auto kActivityReadHorizonDays = "ui/activityReadHorizonDays";
 constexpr auto kActivityUnseenOnly = "ui/activityUnseenOnly";
 
@@ -2409,6 +2410,21 @@ void SettingsManager::setLabsConcurrentAccountsWarmSlot(bool on)
         return;
     m_store->setValue(QLatin1String(kLabsConcurrentAccountsWarmSlot), on);
     Q_EMIT labsConcurrentAccountsWarmSlotChanged();
+}
+
+bool SettingsManager::labsMessageExpiry() const
+{
+    // Off unless switched on: only a stored true turns it on.
+    const QVariant v = m_store->value(QLatin1String(kLabsMessageExpiry));
+    return v.metaType().id() == QMetaType::Bool && v.toBool();
+}
+
+void SettingsManager::setLabsMessageExpiry(bool on)
+{
+    if (labsMessageExpiry() == on)
+        return;
+    m_store->setValue(QLatin1String(kLabsMessageExpiry), on);
+    Q_EMIT labsMessageExpiryChanged();
 }
 
 bool SettingsManager::developerTools() const

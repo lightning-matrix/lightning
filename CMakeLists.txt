@@ -4097,6 +4097,8 @@ if(BUILD_TESTING)
         tests/MessageExpiryControllerTest.cpp
         src/app/MessageExpiryController.h
         src/app/MessageExpiryController.cpp
+        src/app/MessageExpiryPolicy.h
+        src/app/MessageExpiryPolicy.cpp
         src/storage/MessageExpiryStore.h
         src/storage/MessageExpiryStore.cpp
         src/storage/AppDataPaths.h

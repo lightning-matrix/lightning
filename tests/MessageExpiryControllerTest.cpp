@@ -2,6 +2,7 @@
 #include "matrix/MatrixClient.h"
 #include "matrix/TimelineEvent.h"
 
+#include <QHash>
 #include <QPair>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
@@ -29,6 +30,17 @@ TimelineEvent ownEvent(const QString &eventId)
     event.type = TimelineEvent::TextMessage;
     event.status = TimelineEvent::Sent;
     return event;
+}
+
+QString jobIdForEvent(const MessageExpiryController &controller,
+                      const QString &eventId)
+{
+    for (const QVariant &entry : controller.pending()) {
+        const QVariantMap job = entry.toMap();
+        if (job.value(QStringLiteral("eventId")).toString() == eventId)
+            return job.value(QStringLiteral("jobId")).toString();
+    }
+    return {};
 }
 }
 
@@ -192,9 +204,7 @@ private Q_SLOTS:
         QCOMPARE(client.requests.size(), 2);
         client.deliver(2, true, QString());
         QCOMPARE(client.requests.size(), 2);
-        for (const QVariant &entry : controller.pending())
-            QVERIFY(entry.toMap().value(QStringLiteral("state")).toString()
-                    != QStringLiteral("requesting"));
+        QVERIFY(controller.pending().isEmpty());
     }
 
     void rateLimitWaitsForServerRetryAfter()
@@ -344,16 +354,12 @@ private Q_SLOTS:
 
         controller.schedule(kRoom, { kEvent1, kEvent2 }, {}, kNow);
         controller.runDueForTest();
-        QString first =
-            controller.pending().first().toMap().value(QStringLiteral("jobId"))
-                .toString();
+        const QString first = jobIdForEvent(controller, kEvent1);
         client.deliver(1, false, QStringLiteral("not_own"));
         QCOMPARE(controller.jobStateForTest(first), ExpiryJob::State::Failed);
 
         QCOMPARE(client.requests.size(), 2);
-        QString second =
-            controller.pending().first().toMap().value(QStringLiteral("jobId"))
-                .toString();
+        const QString second = jobIdForEvent(controller, kEvent2);
         client.deliver(2, false, QStringLiteral("forbidden"));
         QCOMPARE(controller.jobStateForTest(second), ExpiryJob::State::Failed);
     }
