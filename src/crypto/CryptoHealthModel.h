@@ -32,6 +32,14 @@ class CryptoHealthModel : public QObject
     Q_PROPERTY(bool recoveryAvailable READ recoveryAvailable NOTIFY healthChanged)
     Q_PROPERTY(bool recoveryRequired READ recoveryRequired NOTIFY healthChanged)
     Q_PROPERTY(QString recoveryState READ recoveryState NOTIFY healthChanged)
+    Q_PROPERTY(RecoveryReconciliation recoveryReconciliation
+               READ recoveryReconciliation NOTIFY healthChanged)
+    Q_PROPERTY(bool recoveryFactsKnown READ recoveryFactsKnown NOTIFY healthChanged)
+    Q_PROPERTY(bool recoveryKeyKnown READ recoveryKeyKnown NOTIFY healthChanged)
+    Q_PROPERTY(bool recoveryBackupExistsKnown READ recoveryBackupExistsKnown NOTIFY healthChanged)
+    Q_PROPERTY(bool recoveryBackupEnabledKnown READ recoveryBackupEnabledKnown NOTIFY healthChanged)
+    Q_PROPERTY(bool recoveryOwnCrossSignedKnown READ recoveryOwnCrossSignedKnown NOTIFY healthChanged)
+    Q_PROPERTY(TriState keyAcknowledged READ keyAcknowledged NOTIFY healthChanged)
     Q_PROPERTY(bool secretStorageAvailable READ secretStorageAvailable NOTIFY healthChanged)
     Q_PROPERTY(int pendingVerificationCount READ pendingVerificationCount NOTIFY healthChanged)
     Q_PROPERTY(QDateTime lastRefreshed READ lastRefreshed NOTIFY healthChanged)
@@ -43,6 +51,17 @@ class CryptoHealthModel : public QObject
 public:
     enum TriState { Unknown = 0, No = 1, Yes = 2 };
     Q_ENUM(TriState)
+
+    // Codewords mirror recovery::RecoveryReconciliation on the Rust side.
+    enum RecoveryReconciliation {
+        ReconciliationUnknown = 0,
+        NoChange,
+        ReconcileRequired,
+        KeyNotAcknowledged,
+        Reconciled,
+        RecoveryPartlyApplied,
+    };
+    Q_ENUM(RecoveryReconciliation)
 
     explicit CryptoHealthModel(QObject *parent = nullptr);
 
@@ -76,6 +95,13 @@ public:
     bool recoveryAvailable() const { return m_recoveryState == QLatin1String("enabled"); }
     bool recoveryRequired() const { return m_recoveryState == QLatin1String("incomplete"); }
     QString recoveryState() const { return m_recoveryState; }
+    RecoveryReconciliation recoveryReconciliation() const { return m_recoveryReconciliation; }
+    bool recoveryFactsKnown() const { return m_recoveryFactsKnown; }
+    bool recoveryKeyKnown() const { return m_recoveryKeyKnown; }
+    bool recoveryBackupExistsKnown() const { return m_recoveryBackupExistsKnown; }
+    bool recoveryBackupEnabledKnown() const { return m_recoveryBackupEnabledKnown; }
+    bool recoveryOwnCrossSignedKnown() const { return m_recoveryOwnCrossSignedKnown; }
+    TriState keyAcknowledged() const { return m_keyAcknowledged; }
     bool secretStorageAvailable() const { return m_secretStorageAvailable; }
     int pendingVerificationCount() const { return m_pendingVerifications; }
     QDateTime lastRefreshed() const { return m_lastRefreshed; }
@@ -102,6 +128,13 @@ private:
     bool m_backupUsable = false;
     QString m_backupState = QStringLiteral("unknown");
     QString m_recoveryState = QStringLiteral("unknown");
+    RecoveryReconciliation m_recoveryReconciliation = ReconciliationUnknown;
+    bool m_recoveryFactsKnown = false;
+    bool m_recoveryKeyKnown = false;
+    bool m_recoveryBackupExistsKnown = false;
+    bool m_recoveryBackupEnabledKnown = false;
+    bool m_recoveryOwnCrossSignedKnown = false;
+    TriState m_keyAcknowledged = Unknown;
     bool m_secretStorageAvailable = false;
     int m_pendingVerifications = 0;
     QDateTime m_lastRefreshed;
