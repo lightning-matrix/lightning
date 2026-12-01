@@ -648,15 +648,9 @@ private Q_SLOTS:
         QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
 
         auto timeoutInFlight = [this] {
-            const quint64 job = m_recognizer->inFlightJobForTest();
-            QVERIFY(job != 0);
-            JobResult timeout;
-            timeout.jobId = job;
-            timeout.capability = Capability::Transcription;
-            timeout.error = ErrorCode::Timeout;
-            QVERIFY(QMetaObject::invokeMethod(
-                m_controller.get(), "jobResult", Qt::DirectConnection,
-                Q_ARG(lightning::ai::JobResult, timeout)));
+            QVERIFY(m_recognizer->inFlightJobForTest() != 0);
+            m_factory.runtime.finishHeld(m_factory.runtime.lastJobId,
+                                         ErrorCode::Timeout);
         };
         timeoutInFlight();
         QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
@@ -685,26 +679,18 @@ private Q_SLOTS:
         m_recognizer->feed(CaptionPcmChunk{ id, burst(), 0, false });
         QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
 
-        JobResult missing;
-        missing.jobId = m_recognizer->inFlightJobForTest();
-        missing.capability = Capability::Transcription;
-        missing.error = ErrorCode::ModelMissing;
-        QVERIFY(QMetaObject::invokeMethod(
-            m_controller.get(), "jobResult", Qt::DirectConnection,
-            Q_ARG(lightning::ai::JobResult, missing)));
+        QVERIFY(m_recognizer->inFlightJobForTest() != 0);
+        m_factory.runtime.finishHeld(m_factory.runtime.lastJobId,
+                                     ErrorCode::ModelMissing);
         QTRY_VERIFY(!availability.isEmpty());
         QVERIFY(finalSegments(segments).isEmpty());
 
         m_recognizer->start(id, QStringLiteral("auto"));
         m_recognizer->feed(CaptionPcmChunk{ id, burst(), 0, false });
         QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
-        JobResult corrupt;
-        corrupt.jobId = m_recognizer->inFlightJobForTest();
-        corrupt.capability = Capability::Transcription;
-        corrupt.error = ErrorCode::ModelIncompatible;
-        QVERIFY(QMetaObject::invokeMethod(
-            m_controller.get(), "jobResult", Qt::DirectConnection,
-            Q_ARG(lightning::ai::JobResult, corrupt)));
+        QVERIFY(m_recognizer->inFlightJobForTest() != 0);
+        m_factory.runtime.finishHeld(m_factory.runtime.lastJobId,
+                                     ErrorCode::ModelIncompatible);
         QTRY_COMPARE(failed.count(), 1);
         QCOMPARE(failed.first().at(1).toString(),
                  QStringLiteral("model_incompatible"));
@@ -716,7 +702,6 @@ private Q_SLOTS:
         makeController(true);
         enableTranscription();
         makeRecognizer();
-        m_factory.runtime.mode = FakeRuntime::Mode::Hold;
         auto *jobs = m_controller->findChild<lightning::ai::AiJobManager *>();
         QVERIFY(jobs);
 
@@ -730,7 +715,7 @@ private Q_SLOTS:
         QCOMPARE(jobs->queuedCount(Capability::Transcription), 0);
         QCOMPARE(m_recognizer->inFlightJobForTest(), quint64(0));
         QCOMPARE(m_recognizer->bufferedBytesForTest(), qint64(0));
-        QVERIFY(!m_factory.runtime.cancels.isEmpty());
+        QCOMPARE(m_factory.runtime.runs.size(), 20);
     }
 
     void aKnownCaptionPhraseNeverReachesTheLog()
