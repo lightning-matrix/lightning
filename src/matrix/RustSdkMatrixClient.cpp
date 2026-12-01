@@ -6096,7 +6096,10 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
             Q_EMIT rtcSendFinished(opId, false, error, QString());
         } else if (settled.context.kind
                    == QLatin1String("rtc_read_hands")) {
-            qCInfo(lcRust) << "raised-hand read ended without a typed answer";
+            Q_EMIT rtcHandsReadFailed(
+                opId, settled.context.roomId,
+                ok ? matrix::operations::categoryLabel(
+                         matrix::operations::Category::Unknown) : error);
         } else {
             Q_EMIT callSendFinished(opId, ok, error, QString(), QString());
         }

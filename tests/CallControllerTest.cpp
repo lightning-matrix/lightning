@@ -249,6 +249,15 @@ public:
     {
         Q_EMIT sfuStateChanged(state, category);
     }
+    quint64 rtcReadRaisedHands(const QString &roomId) override
+    {
+        handsReads.append(roomId);
+        lastHandsReadOp = acceptHandsRead ? ++opCounter : 0;
+        return lastHandsReadOp;
+    }
+    bool acceptHandsRead = false;
+    QStringList handsReads;
+    quint64 lastHandsReadOp = 0;
     void emitHandChanged(const QString &roomId, const QString &sender,
                          const QString &membershipEventId,
                          const QString &reactionEventId, bool raised)
@@ -8144,6 +8153,132 @@ QString(),
                  "call we are in right now owns");
         QCOMPARE(static_cast<int>(call.state()),
                  static_cast<int>(SfuCallController::State::Preparing));
+    }
+
+    void failedHandsReadReleasesPendingAndPreservesLiveHands()
+    {
+        const QString room = QStringLiteral("!room:example.org");
+        const QString identity = QStringLiteral("@bea:example.org:BDEV");
+        const QString membership = QStringLiteral("$bea-membership");
+        const QString own = QStringLiteral("@me:example.org:MEDEV");
+        RecordingCallClient client;
+        client.acceptHandsRead = true;
+        RtcController rtc;
+        rtc.setClient(&client);
+        SfuCallController call;
+        call.setClient(&client);
+        call.setRtcController(&rtc);
+        const quint64 publish = call.beginMembershipPublishForTest(
+            room, QStringLiteral("https://sfu.example.org"));
+        client.answerPublish(publish, true, QString());
+        const quint64 read = client.lastHandsReadOp;
+        QVERIFY(read != 0);
+        QCOMPARE(client.handsReads, QStringList{room});
+        QCOMPARE(call.handsReadOpForTest(), read);
+        call.setOwnIdentityForTest(own);
+
+        RtcParticipant bea;
+        bea.userId = QStringLiteral("@bea:example.org");
+        bea.deviceId = QStringLiteral("BDEV");
+        bea.rtcIdentity = identity;
+        bea.intent = QStringLiteral("audio");
+        bea.membershipEventId = membership;
+        bea.wireFormat = QStringLiteral("session");
+        RtcSessionData session;
+        session.roomId = room;
+        session.participants = {bea};
+        rtc.refresh(room);
+        QVERIFY(client.lastSessionOp != 0);
+        client.answerSession(client.lastSessionOp, session);
+        call.ingestParticipantsForTest({
+            sfuParticipant(identity, QStringLiteral("PA_BEA"), {}),
+        });
+        CallParticipantModel *model = call.participantModel();
+        const int row = participantRowFor(model, identity);
+        QVERIFY(row >= 0);
+        client.emitHandChanged(room, bea.userId, membership,
+                               QStringLiteral("$raise"), true);
+        QVERIFY(participantRole(model, row, CallParticipantModel::HandRaisedRole)
+                    .toBool());
+
+        const QVariantList lateHands{QVariantMap{
+            {QStringLiteral("rtcIdentity"), own},
+            {QStringLiteral("reactionEventId"), QStringLiteral("$late")},
+        }};
+        Q_EMIT client.rtcHandsReadFailed(
+            read, QStringLiteral("!other:example.org"), QStringLiteral("network"));
+        Q_EMIT client.rtcHandsReceived(read + 1, room, lateHands);
+        QCOMPARE(call.handsReadOpForTest(), read);
+        QVERIFY(!call.handRaised());
+
+        Q_EMIT client.rtcHandsReadFailed(read, room, QStringLiteral("network"));
+        QCOMPARE(call.handsReadOpForTest(), 0ull);
+        QCOMPARE(client.handsReads.size(), 1);
+        QVERIFY(participantRole(model, row, CallParticipantModel::HandRaisedRole)
+                    .toBool());
+        Q_EMIT client.rtcHandsReceived(read, room, lateHands);
+        QVERIFY(!call.handRaised());
+        client.emitHandChanged(room, QString(), QString(),
+                               QStringLiteral("$raise"), false);
+        QVERIFY(!participantRole(model, row, CallParticipantModel::HandRaisedRole)
+                     .toBool());
+    }
+
+    void handsReadCannotOutliveItsCall()
+    {
+        const QString room = QStringLiteral("!room:example.org");
+        const QString focus = QStringLiteral("https://sfu.example.org");
+        const QString own = QStringLiteral("@me:example.org:MEDEV");
+        RecordingCallClient client;
+        client.acceptHandsRead = true;
+        SfuCallController call;
+        call.setClient(&client);
+        quint64 publish = call.beginMembershipPublishForTest(room, focus);
+        client.answerPublish(publish, true, QString());
+        const quint64 first = client.lastHandsReadOp;
+        QVERIFY(first != 0);
+        QCOMPARE(call.handsReadOpForTest(), first);
+        call.leave();
+        QCOMPARE(call.handsReadOpForTest(), 0ull);
+
+        publish = call.beginMembershipPublishForTest(room, focus);
+        client.answerPublish(publish, true, QString());
+        const quint64 second = client.lastHandsReadOp;
+        QVERIFY(second != 0 && second != first);
+        QCOMPARE(call.handsReadOpForTest(), second);
+        call.setOwnIdentityForTest(own);
+        const QVariantList hands{QVariantMap{
+            {QStringLiteral("rtcIdentity"), own},
+            {QStringLiteral("reactionEventId"), QStringLiteral("$raise")},
+        }};
+        Q_EMIT client.rtcHandsReadFailed(first, room, QStringLiteral("panicked"));
+        Q_EMIT client.rtcHandsReceived(first, room, hands);
+        QCOMPARE(call.handsReadOpForTest(), second);
+        QVERIFY(!call.handRaised());
+        Q_EMIT client.rtcHandsReceived(second, room, hands);
+        QCOMPARE(call.handsReadOpForTest(), 0ull);
+        QVERIFY(call.handRaised());
+        client.emitHandChanged(room, QString(), QString(),
+                               QStringLiteral("$raise"), false);
+        QVERIFY(!call.handRaised());
+        Q_EMIT client.rtcHandsReceived(second, room, hands);
+        QVERIFY(!call.handRaised());
+
+        call.leave();
+        publish = call.beginMembershipPublishForTest(room, focus);
+        client.answerPublish(publish, true, QString());
+        QVERIFY(call.handsReadOpForTest() != 0);
+        client.emitLoggedOut();
+        QCOMPARE(call.handsReadOpForTest(), 0ull);
+
+        client.acceptHandsRead = false;
+        publish = call.beginMembershipPublishForTest(room, focus);
+        client.answerPublish(publish, true, QString());
+        QCOMPARE(client.lastHandsReadOp, 0ull);
+        QCOMPARE(call.handsReadOpForTest(), 0ull);
+        call.setOwnIdentityForTest(own);
+        Q_EMIT client.rtcHandsReceived(0, room, hands);
+        QVERIFY(!call.handRaised());
     }
 
     void aRaiseThatBeatsItsMembershipIsAppliedWhenItArrives()

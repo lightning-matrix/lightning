@@ -1912,6 +1912,8 @@ Q_SIGNALS:
                                  const QString &emoji);
     void rtcHandsReceived(quint64 opId, const QString &roomId,
                           const QVariantList &hands);
+    void rtcHandsReadFailed(quint64 opId, const QString &roomId,
+                            const QString &category);
     void rtcMembershipPublished(quint64 opId, bool ok, const QString &category,
                                 const QString &eventId,
                                 const QString &delayId,

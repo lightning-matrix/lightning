@@ -1165,6 +1165,7 @@ private Q_SLOTS:
         });
         QSignalSpy sendFinished(&client, &MatrixClient::rtcSendFinished);
         QSignalSpy handsReceived(&client, &MatrixClient::rtcHandsReceived);
+        QSignalSpy handsFailed(&client, &MatrixClient::rtcHandsReadFailed);
 
         quint64 before = client.m_opCounter;
         QCOMPARE(client.rtcNotify(QStringLiteral("!room:example.org"),
@@ -1182,9 +1183,13 @@ private Q_SLOTS:
         deliver(client, rtcHandsEvent(before + 1,
                                       QStringLiteral("!room:example.org")));
 
+        deliver(client, genericOutcome(before + 1, QStringLiteral("calls"),
+                                       QStringLiteral("panicked")));
         QCOMPARE(sendFinished.count(), 0);
         QCOMPARE(handsReceived.count(), 0);
-        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 2ull);
+        QCOMPARE(handsFailed.count(), 0);
+        QCOMPARE(client.m_operations.pending(), 0);
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 3ull);
     }
 
     void rtcHandsTerminalSettlesOnceAndKeepsItsPayload()
@@ -1198,6 +1203,7 @@ private Q_SLOTS:
                      QStringLiteral("!room:example.org")),
                  98ull);
         QSignalSpy handsReceived(&client, &MatrixClient::rtcHandsReceived);
+        QSignalSpy handsFailed(&client, &MatrixClient::rtcHandsReadFailed);
         deliver(client, rtcHandsEvent(98,
                                       QStringLiteral("!room:example.org")));
         QCOMPARE(handsReceived.count(), 1);
@@ -1212,8 +1218,25 @@ private Q_SLOTS:
 
         deliver(client, rtcHandsEvent(98,
                                       QStringLiteral("!room:example.org")));
+        deliver(client, genericOutcome(98, QStringLiteral("calls"),
+                                       QStringLiteral("panicked")));
         QCOMPARE(handsReceived.count(), 1);
-        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
+        QCOMPARE(handsFailed.count(), 0);
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 2ull);
+
+        const QString room = QStringLiteral("!room:example.org");
+        QCOMPARE(client.admitOperationForTest(
+                     102, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_read_hands"), room),
+                 102ull);
+        QJsonObject empty = rtcHandsEvent(102, room);
+        empty.insert(QStringLiteral("hands"), QJsonArray{});
+        deliver(client, empty);
+        QCOMPARE(handsReceived.count(), 2);
+        QCOMPARE(handsReceived.at(1).at(0).toULongLong(), 102ull);
+        QVERIFY(handsReceived.at(1).at(2).toList().isEmpty());
+        QCOMPARE(handsFailed.count(), 0);
+        QCOMPARE(client.m_operations.pending(), 0);
     }
 
     void rtcNotifyTypedTerminalSettlesOnceAfterAdmission()
@@ -1257,19 +1280,40 @@ private Q_SLOTS:
         QCOMPARE(sendFinished.count(), 1);
     }
 
+    void rtcNotifyAndReadHandsGenericFailureUsesTheirFamilySignals_data()
+    {
+        QTest::addColumn<QString>("outcome");
+        QTest::addColumn<QString>("category");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("failure") << QStringLiteral("failed")
+                                 << QStringLiteral("network")
+                                 << QStringLiteral("network");
+        QTest::newRow("panic") << QStringLiteral("panicked") << QString()
+                               << QStringLiteral("panicked");
+        QTest::newRow("cancelled") << QStringLiteral("cancelled") << QString()
+                                   << QStringLiteral("cancelled");
+        QTest::newRow("missing-typed-answer") << QStringLiteral("succeeded")
+                                              << QString()
+                                              << QStringLiteral("unknown");
+    }
+
     void rtcNotifyAndReadHandsGenericFailureUsesTheirFamilySignals()
     {
+        QFETCH(QString, outcome);
+        QFETCH(QString, category);
+        QFETCH(QString, expected);
         SettingsManager settings;
         settings.setSecretStore(nullptr);
         RustSdkMatrixClient client(&settings);
         QSignalSpy sendFinished(&client, &MatrixClient::rtcSendFinished);
         QSignalSpy handsReceived(&client, &MatrixClient::rtcHandsReceived);
+        QSignalSpy handsFailed(&client, &MatrixClient::rtcHandsReadFailed);
         QSignalSpy callSend(&client, &MatrixClient::callSendFinished);
+        const QString room = QStringLiteral("!room:example.org");
 
         QCOMPARE(client.admitOperationForTest(
                      100, matrix::operations::Family::Calls,
-                     QStringLiteral("rtc_notify"),
-                     QStringLiteral("!room:example.org")),
+                     QStringLiteral("rtc_notify"), room),
                  100ull);
         deliver(client, genericOutcome(100, QStringLiteral("calls"),
                                        QStringLiteral("panicked")));
@@ -1280,14 +1324,49 @@ private Q_SLOTS:
 
         QCOMPARE(client.admitOperationForTest(
                      101, matrix::operations::Family::Calls,
-                     QStringLiteral("rtc_read_hands"),
-                     QStringLiteral("!room:example.org")),
+                     QStringLiteral("rtc_read_hands"), room),
                  101ull);
-        deliver(client, genericOutcome(101, QStringLiteral("calls"),
-                                       QStringLiteral("failed"),
-                                       QStringLiteral("network")));
-        QCOMPARE(callSend.count(), 0);
+        QCOMPARE(client.m_operations.pending(), 1);
+        const QJsonObject terminal = genericOutcome(
+            101, QStringLiteral("calls"), outcome, category);
+        deliver(client, terminal);
+        QCOMPARE(handsFailed.count(), 1);
+        QCOMPARE(handsFailed.at(0).at(0).toULongLong(), 101ull);
+        QCOMPARE(handsFailed.at(0).at(1).toString(), room);
+        QCOMPARE(handsFailed.at(0).at(2).toString(), expected);
+        QCOMPARE(client.m_operations.pending(), 0);
+
+        deliver(client, rtcHandsEvent(101, room));
+        deliver(client, terminal);
+        QCOMPARE(handsFailed.count(), 1);
         QCOMPARE(handsReceived.count(), 0);
+        QCOMPARE(callSend.count(), 0);
+        QCOMPARE(sendFinished.count(), 1);
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 2ull);
+    }
+
+    void rtcHandsLateTerminalsAfterRetirementAreDropped()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy handsReceived(&client, &MatrixClient::rtcHandsReceived);
+        QSignalSpy handsFailed(&client, &MatrixClient::rtcHandsReadFailed);
+        const QString room = QStringLiteral("!room:example.org");
+        QCOMPARE(client.admitOperationForTest(
+                     103, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_read_hands"), room),
+                 103ull);
+        QCOMPARE(client.m_operations.pending(), 1);
+        client.retireOperationsForTest();
+        QCOMPARE(client.m_operations.pending(), 0);
+        QCOMPARE(client.operationDiagnosticsForTest().detached, 1ull);
+        deliver(client, genericOutcome(103, QStringLiteral("calls"),
+                                       QStringLiteral("panicked")));
+        deliver(client, rtcHandsEvent(103, room));
+        QCOMPARE(handsFailed.count(), 0);
+        QCOMPARE(handsReceived.count(), 0);
+        QCOMPARE(client.operationDiagnosticsForTest().stale, 2ull);
     }
 
     void rtcSendGenericFailureUsesTheFamilySignal()
