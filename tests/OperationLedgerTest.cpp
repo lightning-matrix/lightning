@@ -10,6 +10,7 @@
 
 #ifdef ENABLE_RUST_SDK_BACKEND
 #include "matrix/RustSdkMatrixClient.h"
+#include "matrix_rust.h"
 #endif
 
 namespace {
@@ -255,6 +256,128 @@ private Q_SLOTS:
                                        QStringLiteral("failed"),
                                        QStringLiteral("network")));
         QCOMPARE(changed.count(), 2);
+    }
+
+    void deviceRenameTypedTerminalSettlesOnce()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy renamed(&client, &MatrixClient::deviceRenamed);
+        QCOMPARE(client.admitOperationForTest(
+                     70, matrix::operations::Family::Identity,
+                     QStringLiteral("device_rename")),
+                 70ull);
+        QJsonObject failed = typedResult(QStringLiteral("device_renamed"), 70, false);
+        failed.insert(QStringLiteral("category"), QStringLiteral("network"));
+        deliver(client, failed);
+        QCOMPARE(renamed.count(), 1);
+        QCOMPARE(renamed.at(0).at(0).toULongLong(), 70ull);
+        QCOMPARE(renamed.at(0).at(1).toBool(), false);
+        QCOMPARE(renamed.at(0).at(2).toString(), QStringLiteral("network"));
+
+        deliver(client, typedResult(QStringLiteral("device_renamed"), 70, true));
+        QCOMPARE(renamed.count(), 1);
+    }
+
+    void backupActionTypedTerminalSettlesOnce()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy finished(&client, &MatrixClient::backupActionFinished);
+        QCOMPARE(client.admitOperationForTest(
+                     71, matrix::operations::Family::Identity,
+                     QStringLiteral("backup_action")),
+                 71ull);
+        QJsonObject succeeded =
+            typedResult(QStringLiteral("backup_action_result"), 71, true);
+        succeeded.insert(QStringLiteral("action"), QStringLiteral("enable"));
+        succeeded.insert(QStringLiteral("recovery_key"), QString());
+        deliver(client, succeeded);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(1).toString(), QStringLiteral("enable"));
+        QCOMPARE(finished.at(0).at(2).toBool(), true);
+
+        QJsonObject failed =
+            typedResult(QStringLiteral("backup_action_result"), 71, false);
+        failed.insert(QStringLiteral("action"), QStringLiteral("enable"));
+        failed.insert(QStringLiteral("category"), QStringLiteral("network"));
+        deliver(client, failed);
+        QCOMPARE(finished.count(), 1);
+    }
+
+    void crossSigningCancellationSettlesOnce()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy finished(&client, &MatrixClient::backupActionFinished);
+        QCOMPARE(client.admitOperationForTest(
+                     72, matrix::operations::Family::Identity,
+                     QStringLiteral("cross_signing")),
+                 72ull);
+        QJsonObject cancelled =
+            typedResult(QStringLiteral("backup_action_result"), 72, false);
+        cancelled.insert(QStringLiteral("action"),
+                         QStringLiteral("reset_cross_signing"));
+        cancelled.insert(QStringLiteral("category"), QStringLiteral("cancelled"));
+        deliver(client, cancelled);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(2).toBool(), false);
+        QCOMPARE(finished.at(0).at(4).toString(), QStringLiteral("cancelled"));
+
+        deliver(client, typedResult(QStringLiteral("backup_action_result"), 72, true));
+        QCOMPARE(finished.count(), 1);
+    }
+
+    void retiredLifecycleDropsADeviceRenameTerminal()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy renamed(&client, &MatrixClient::deviceRenamed);
+        QCOMPARE(client.admitOperationForTest(
+                     73, matrix::operations::Family::Identity,
+                     QStringLiteral("device_rename")),
+                 73ull);
+        client.retireOperationsForTest();
+        deliver(client, typedResult(QStringLiteral("device_renamed"), 73, true));
+        QCOMPARE(renamed.count(), 0);
+        QCOMPARE(client.operationDiagnosticsForTest().stale, 1ull);
+    }
+
+    void setupInterruptedNoticeBypassesTheLedger()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy finished(&client, &MatrixClient::backupActionFinished);
+        QJsonObject notice =
+            typedResult(QStringLiteral("backup_action_result"), 0, false);
+        notice.insert(QStringLiteral("action"), QStringLiteral("enable"));
+        notice.insert(QStringLiteral("category"),
+                      QStringLiteral("setup_interrupted"));
+        deliver(client, notice);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), 0ull);
+        QCOMPARE(finished.at(0).at(4).toString(),
+                 QStringLiteral("setup_interrupted"));
+    }
+
+    void requestBackupProgressRefusalReturnsZero()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        const QByteArray path = (dir.path() + QStringLiteral("/store")).toUtf8();
+        client.m_rustHandle = mx_rust_create(path.constData());
+        QVERIFY(client.m_rustHandle != nullptr);
+        QCOMPARE(client.requestBackupProgress(), 0ull);
+        mx_rust_destroy(client.m_rustHandle);
+        client.m_rustHandle = nullptr;
     }
 #endif
 };
