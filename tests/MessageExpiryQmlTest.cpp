@@ -109,6 +109,10 @@ void seed(AppController &controller, const QString &roomId,
         controller.setCurrentRoomId(roomId);
     mock->resetTimelineForTest(timelineId.isEmpty() ? roomId : timelineId,
                                events, 0);
+    if (timelineId.isEmpty())
+        QTRY_VERIFY_WITH_TIMEOUT(controller.timeline()->rowCount()
+                                     == events.size(),
+                                 kSignalTimeoutMs);
 }
 
 void enableExpiry(AppController &controller, MockMatrixClient *mock)
@@ -325,8 +329,10 @@ void controlsOutside(QQuickItem *item, QQuickItem *space, QStringList &out)
 
 QString statusOf(QObject *window, const QString &eventId)
 {
-    QObject *row = waitChild<QObject>(
-        window, QStringLiteral("scheduledRemoval_") + eventId);
+    QObject *row = window
+        ? window->findChild<QObject *>(QStringLiteral("scheduledRemoval_")
+                                       + eventId)
+        : nullptr;
     if (!row)
         return {};
     QObject *label = row->findChild<QObject *>(
@@ -904,7 +910,7 @@ private Q_SLOTS:
             roomId, {own.eventId}, {},
             QDateTime::currentMSecsSinceEpoch() + 3600 * 1000);
         QCOMPARE(result.value(QStringLiteral("scheduled")).toInt(), 1);
-        QTRY_VERIFY(waitChild<QObject>(
+        QVERIFY(waitChild<QObject>(
             scene.window.get(),
             QStringLiteral("scheduledRemoval_") + own.eventId));
         QCoreApplication::processEvents();

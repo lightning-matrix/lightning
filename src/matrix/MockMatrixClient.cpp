@@ -1148,6 +1148,8 @@ void MockMatrixClient::editMessage(const QString &roomId,
 quint64 MockMatrixClient::requestScheduledOwnRedaction(const QString &roomId,
                                                         const QString &eventId)
 {
+    if (!m_scheduledRedactionSupported)
+        return 0;
     ++m_scheduledRedactionCalls;
     const quint64 op = ++m_scheduledOpCounter;
     m_scheduledTargets.insert(op, qMakePair(roomId, eventId));

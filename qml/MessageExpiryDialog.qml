@@ -29,7 +29,7 @@ AppDialog {
     readonly property bool submitted: root.resultStatus.length > 0
     readonly property real dueMs: root.chosenDueMs()
     readonly property bool customInvalid:
-        root.choice === "custom" && root.dueMs < 0
+        root.choice === "custom" && root.dueMs <= Date.now()
     readonly property bool canSubmit:
         !root.submitted && root.messageCount > 0 && root.dueMs > Date.now()
     readonly property string limitation:
@@ -99,7 +99,7 @@ AppDialog {
             return qsTr("Scheduled for %1.").arg(root.formatDue(root.lastDueMs))
         case "partial":
             return qsTr("Scheduled %1 of %2 messages; %3 could not be scheduled.")
-                .arg(scheduled).arg(root.messageCount).arg(refused)
+                .arg(scheduled).arg(scheduled + refused).arg(refused)
         case "full":
             return qsTr("The remove-later schedule is full. Nothing was added.")
         case "persistFailed":
