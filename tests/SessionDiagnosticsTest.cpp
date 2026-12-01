@@ -27,6 +27,7 @@ private Q_SLOTS:
     void reportAlwaysStatesLocalStateBoundaries();
     void reportDistinguishesLockedKeyringFromAbsentCredential();
     void reportCountsHeldAndUnconfirmedStores();
+    void reportSeparatesAdoptedProfileFromPendingTrust();
 };
 
 void SessionDiagnosticsTest::hashIsStableNonReversibleAndShort()
@@ -316,6 +317,51 @@ void SessionDiagnosticsTest::reportCountsHeldAndUnconfirmedStores()
              qPrintable(out));
     QVERIFY2(!out.contains(QLatin1String("store_handles_live: 0")),
              qPrintable(out));
+}
+
+void SessionDiagnosticsTest::reportSeparatesAdoptedProfileFromPendingTrust()
+{
+    Report adopted;
+    adopted.adoptedProfile = QStringLiteral("background");
+    adopted.strictTrustEffective = QStringLiteral("off");
+    adopted.strictTrustConfigured = QStringLiteral("on");
+
+    const QString out = renderReport(adopted);
+    QVERIFY2(out.contains(QLatin1String("adopted_profile: background")),
+             qPrintable(out));
+    QVERIFY2(out.contains(QLatin1String("strict_trust_effective: off")),
+             qPrintable(out));
+    QVERIFY2(out.contains(QLatin1String("strict_trust_configured: on")),
+             qPrintable(out));
+    QVERIFY2(out.contains(QLatin1String("pending_settings: strict_trust")),
+             qPrintable(out));
+    QVERIFY2(!out.contains(QLatin1String("pending_settings: (none)")),
+             qPrintable(out));
+
+    Report settled;
+    settled.adoptedProfile = QStringLiteral("foreground");
+    settled.strictTrustEffective = QStringLiteral("on");
+    settled.strictTrustConfigured = QStringLiteral("on");
+    const QString settledOut = renderReport(settled);
+    QVERIFY2(settledOut.contains(QLatin1String("adopted_profile: foreground")),
+             qPrintable(settledOut));
+    QVERIFY2(settledOut.contains(QLatin1String("pending_settings: (none)")),
+             qPrintable(settledOut));
+
+    const QString unknownOut = renderReport(Report{});
+    QVERIFY2(unknownOut.contains(QLatin1String("adopted_profile: unknown")),
+             qPrintable(unknownOut));
+    QVERIFY2(unknownOut.contains(QLatin1String("pending_settings: unknown")),
+             qPrintable(unknownOut));
+
+    Report unsafe;
+    unsafe.adoptedProfile = QStringLiteral(
+        "background /home/alice/.local/share/Lightning @alice:example.org");
+    const QString unsafeOut = renderReport(unsafe);
+    QVERIFY2(!unsafeOut.contains(QLatin1String("alice")), qPrintable(unsafeOut));
+    QVERIFY2(!unsafeOut.contains(QLatin1String("/home/")), qPrintable(unsafeOut));
+    QVERIFY2(unsafeOut.contains(QLatin1String("adopted_profile: background")),
+             qPrintable(unsafeOut));
 }
 
 QTEST_MAIN(SessionDiagnosticsTest)

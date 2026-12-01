@@ -1412,6 +1412,7 @@ pub unsafe extern "C" fn mx_rust_restore(
         let background_restore = open_context
             .as_ref()
             .is_some_and(|context| context.require_account.is_some());
+        let handle_profile = bridge.bg.as_ref().map(|bg| bg.handle_profile());
         spawn_session_thread(bridge.op_thread_name(), move || {
             let runtime_events = Arc::clone(&events);
             run_async_on(shared_runtime, runtime_events, "restore",
@@ -1453,15 +1454,18 @@ pub unsafe extern "C" fn mx_rust_restore(
                         if let Ok(mut guard) = client_slot.lock() {
                             *guard = Some(client);
                         }
-                        enqueue(
-                            &events,
-                            switchtrace::with_restore_trace(json!({
-                                "type": "login_ok",
-                                "homeserver": homeserver,
-                                "user_id": user_id,
-                                "device_id": device_id,
-                            })),
-                        );
+                        let mut restored = switchtrace::with_restore_trace(json!({
+                            "type": "login_ok",
+                            "homeserver": homeserver,
+                            "user_id": user_id,
+                            "device_id": device_id,
+                        }));
+                        if let (Some(profile), Some(map)) =
+                            (handle_profile, restored.as_object_mut())
+                        {
+                            map.insert("handle_profile".to_owned(), profile);
+                        }
+                        enqueue(&events, restored);
                     }
                     Err(err) => enqueue(
                         &events,
@@ -10893,6 +10897,7 @@ pub unsafe extern "C" fn mx_rust_bg_promote(ptr: *mut c_void) -> *mut c_char {
             "user_id": user_id,
             "device_id": device_id,
             "adopted": true,
+            "handle_profile": bg.handle_profile(),
         }));
         Ok(String::new())
     })
@@ -11166,11 +11171,39 @@ async fn build_client_with(
     build_client_full(homeserver, store_path, store_path).await
 }
 
+#[cfg(test)]
+mod build_count {
+    use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+
+    static COUNTS: Mutex<Option<HashMap<PathBuf, usize>>> = Mutex::new(None);
+
+    pub(crate) fn note(path: &Path) {
+        let mut guard = COUNTS.lock().unwrap_or_else(|e| e.into_inner());
+        *guard
+            .get_or_insert_with(HashMap::new)
+            .entry(path.to_path_buf())
+            .or_insert(0) += 1;
+    }
+
+    pub(crate) fn count(path: &Path) -> usize {
+        COUNTS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .and_then(|counts| counts.get(path).copied())
+            .unwrap_or(0)
+    }
+}
+
 async fn build_client_full(
     homeserver: HomeserverInput<'_>,
     store_path: &Path,
     route_of: &Path,
 ) -> Result<Client, String> {
+    #[cfg(test)]
+    build_count::note(store_path);
     let encryption_settings = encryption_settings();
     // Threading support puts m.thread events into per-thread event-cache
     // chunks, without which thread timelines open empty; it also makes unread
@@ -21045,13 +21078,38 @@ mod labs_tests {
             let mut status = super::MxRustBgStatus::default();
             assert_eq!(super::mx_rust_bg_poll(background, &mut status), 0, "a refusal changed the mode");
 
+            let builds_before_restore = super::build_count::count(&store.0);
             restore(background, &homeserver);
             let mut seen = Vec::new();
-            wait_for(background, &mut seen, "background login_ok", |v| {
+            let background_ok = wait_for(background, &mut seen, "background login_ok", |v| {
                 assert_ne!(v["type"], "login_failed", "{v}");
                 v["type"] == "login_ok"
             });
             assert_eq!(storeclose::any_held_path(&store.0), 1);
+            let builds_after_restore = super::build_count::count(&store.0);
+            assert_eq!(
+                builds_after_restore,
+                builds_before_restore + 1,
+                "a background restore built the SDK client once"
+            );
+            let before = background_ok
+                .get("handle_profile")
+                .cloned()
+                .unwrap_or_else(|| panic!("no handle_profile in {background_ok}"));
+            assert_eq!(before["source"], "background");
+            assert_eq!(before["adopted"], false);
+            assert_eq!(before["strict_trust"], false);
+            assert_eq!(before["receipt_privacy"], 2);
+            assert_eq!(before["index_all_hold"], 4294967295u64);
+            assert_eq!(before["watch_cap"], 200);
+            assert_eq!(before["sqlite_low_memory"], true);
+            assert_eq!(before["max_blocking_threads"], 8);
+            assert_eq!(before["retry_limit"], 1);
+            assert_eq!(before["max_retry_time_ms"], 5000);
+            let before_text = before.to_string();
+            for secret in [USER, DEVICE, "t1", "localhost", "local_rule_rooms", "floor_ms"] {
+                assert!(!before_text.contains(secret), "{secret} leaked in {before_text}");
+            }
 
             assert_eq!(take(super::mx_rust_bg_promote(background)), "");
             let mut promoted = Vec::new();
@@ -21061,6 +21119,13 @@ mod labs_tests {
             assert_eq!(adopted["adopted"], true, "{adopted}");
             assert_eq!(adopted["user_id"], USER, "{adopted}");
             assert!(adopted.get("access_token").is_none() && adopted.get("refresh_token").is_none());
+            let after = adopted
+                .get("handle_profile")
+                .cloned()
+                .unwrap_or_else(|| panic!("no adopted handle_profile in {adopted}"));
+            let mut expected = before.clone();
+            expected["adopted"] = json!(true);
+            assert_eq!(after, expected, "promotion changed the proven build profile");
             assert_eq!(storeclose::any_held_path(&store.0), 1, "a second open of the store");
             assert_eq!(super::mx_rust_bg_poll(background, &mut status), -1, "still Background");
             assert_eq!(take(super::mx_rust_set_receipt_privacy(background, 1)), "");
@@ -21069,6 +21134,11 @@ mod labs_tests {
             wait_for(background, &mut promoted, "foreground syncing", |v| {
                 v["type"] == "status" && v["state"] == "syncing"
             });
+            assert_eq!(
+                super::build_count::count(&store.0),
+                builds_after_restore,
+                "promotion rebuilt the SDK client"
+            );
             let report = retire(background);
             assert!(report.starts_with("store_closed=true "), "{report}");
             assert_eq!(storeclose::any_held_path(&store.0), 0);

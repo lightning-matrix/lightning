@@ -320,6 +320,21 @@ pub(crate) struct BgState {
     aggregator: Mutex<Option<tokio::task::AbortHandle>>,
 }
 
+fn profile_facts(profile: &Profile, adopted: bool) -> Value {
+    json!({
+        "source": "background",
+        "adopted": adopted,
+        "strict_trust": profile.strict_trust,
+        "receipt_privacy": profile.receipt_privacy,
+        "index_all_hold": profile.index_all_hold,
+        "watch_cap": profile.watch_cap,
+        "sqlite_low_memory": profile.low_memory_sqlite,
+        "max_blocking_threads": profile.max_blocking_threads,
+        "retry_limit": profile.retry_limit,
+        "max_retry_time_ms": profile.max_retry_time_ms,
+    })
+}
+
 impl BgState {
     pub(crate) fn new(
         profile: Profile,
@@ -360,6 +375,11 @@ impl BgState {
 
     pub(crate) fn promote_to_foreground(&self) {
         self.mode.store(Mode::Foreground as u8, Ordering::SeqCst);
+    }
+
+    /// Safe build facts only: no account, device, slot, room or path identity.
+    pub(crate) fn handle_profile(&self) -> Value {
+        profile_facts(&self.profile, !self.is_background())
     }
 
     pub(crate) fn watch_cap(&self) -> usize {
@@ -1463,6 +1483,48 @@ mod tests {
         assert!(admit(&events, json!({"type": "room_list_reset"})).is_none());
         unregister(&events, &commands);
         assert!(for_queue(&events).is_none());
+    }
+
+    #[test]
+    fn a_handle_profile_carries_only_safe_build_facts_across_promotion() {
+        let profile = crate::labs::parse_profile(
+            &json!({
+                "v": 1, "slot": "z9",
+                "require_account": {"user_id": "@private:hs", "device_id": "SECRETDEV"},
+                "strict_trust": true, "receipt_privacy": 1, "index_all_hold": 7,
+                "floor_ms": 12345, "local_rule_rooms": ["!private:hs"],
+                "max_blocking_threads": 8, "sqlite": "low_memory",
+                "retry_limit": 3, "max_retry_time_ms": 30000, "watch_cap": 200
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let events: EventQueueRef = Arc::new(Mutex::new(VecDeque::new()));
+        let commands: EventQueueRef = Arc::new(Mutex::new(VecDeque::new()));
+        let st = BgState::new(profile, Arc::new(Mutex::new(None)), &events, &commands);
+
+        let before = st.handle_profile();
+        assert_eq!(before["source"], "background");
+        assert_eq!(before["adopted"], false);
+        assert_eq!(before["strict_trust"], true);
+        assert_eq!(before["receipt_privacy"], 1);
+        assert_eq!(before["index_all_hold"], 7);
+        assert_eq!(before["watch_cap"], 200);
+        assert_eq!(before["sqlite_low_memory"], true);
+        assert_eq!(before["max_blocking_threads"], 8);
+        assert_eq!(before["retry_limit"], 3);
+        assert_eq!(before["max_retry_time_ms"], 30000);
+        let text = before.to_string();
+        for secret in ["@private:hs", "SECRETDEV", "!private:hs", "z9", "12345"] {
+            assert!(!text.contains(secret), "{secret} leaked in {text}");
+        }
+
+        st.promote_to_foreground();
+        let after = st.handle_profile();
+        assert_eq!(after["adopted"], true);
+        let mut expected = before.clone();
+        expected["adopted"] = json!(true);
+        assert_eq!(after, expected, "promotion changed the build profile");
     }
 }
 

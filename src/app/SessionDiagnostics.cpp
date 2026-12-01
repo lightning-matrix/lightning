@@ -94,6 +94,21 @@ QString line(const QString &key, int value)
     return line(key, QString::number(value));
 }
 
+QString knownOrUnknown(const QString &value)
+{
+    return value.isEmpty() ? QStringLiteral("unknown") : value;
+}
+
+QString pendingSettings(const Report &report)
+{
+    if (report.strictTrustEffective.isEmpty()
+        || report.strictTrustConfigured.isEmpty())
+        return QStringLiteral("unknown");
+    if (report.strictTrustEffective != report.strictTrustConfigured)
+        return QStringLiteral("strict_trust");
+    return {};
+}
+
 }
 
 QByteArray newReportSalt()
@@ -185,6 +200,15 @@ QString renderReport(const Report &report)
                 report.localSessionFailureReason);
     out += line(QStringLiteral("local_session_failure_account"),
                 report.localSessionFailureAccountHash);
+
+    out += QLatin1String("\n[client profile]\n");
+    out += line(QStringLiteral("adopted_profile"),
+                knownOrUnknown(report.adoptedProfile));
+    out += line(QStringLiteral("strict_trust_effective"),
+                knownOrUnknown(report.strictTrustEffective));
+    out += line(QStringLiteral("strict_trust_configured"),
+                knownOrUnknown(report.strictTrustConfigured));
+    out += line(QStringLiteral("pending_settings"), pendingSettings(report));
 
     QString nextStep;
     if (report.secretStoreState == QLatin1String("locked_or_unavailable")) {

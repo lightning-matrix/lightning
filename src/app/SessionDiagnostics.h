@@ -48,6 +48,10 @@ struct Report {
     QString localSessionFailureReason;
     QString localSessionFailureAccountHash;
 
+    QString adoptedProfile;
+    QString strictTrustEffective;
+    QString strictTrustConfigured;
+
     QString sessionTrustState;
     QString verificationState;
     QString cryptoStatusSummary;
