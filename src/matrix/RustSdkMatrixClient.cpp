@@ -6089,6 +6089,17 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
         { "password_change_probe", matrix::operations::Family::Auth, false },
         { "password_change_result", matrix::operations::Family::Auth, false },
         { "room_key_export_result", matrix::operations::Family::Export, false },
+        { "call_send_result", matrix::operations::Family::Calls, false },
+        { "call_turn_servers", matrix::operations::Family::Calls, false },
+        { "rtc_session", matrix::operations::Family::Calls, false },
+        { "rtc_transports", matrix::operations::Family::Calls, false },
+        { "rtc_membership_published", matrix::operations::Family::Calls, false },
+        { "rtc_membership_retracted", matrix::operations::Family::Calls, false },
+        { "rtc_delayed_updated", matrix::operations::Family::Calls, false },
+        { "rtc_key_sent", matrix::operations::Family::Calls, false },
+        { "rtc_send_result", matrix::operations::Family::Calls, true },
+        { "rtc_hand_result", matrix::operations::Family::Calls, false },
+        { "rtc_hands", matrix::operations::Family::Calls, false },
     };
     const WiredTerminal *wired = nullptr;
     for (const WiredTerminal &row : kWired) {
@@ -6138,16 +6149,19 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
         // operation to normalize.
         return true;
     }
-    // The probe answers with facts rather than an ok flag; its answer is the
-    // successful terminal either way.
-    const bool ok = type == QLatin1String("room_invite_done")
-        ? event.value(QStringLiteral("fail_count")).toInt(0) == 0
-        : type == QLatin1String("password_change_probe")
-            || (!event.contains(QStringLiteral("ok"))
-                || event.value(QStringLiteral("ok")).toBool(false));
+    bool succeeded = !event.contains(QStringLiteral("ok"))
+        || event.value(QStringLiteral("ok")).toBool(false);
+    if (type == QLatin1String("room_invite_done"))
+        succeeded = event.value(QStringLiteral("fail_count")).toInt(0) == 0;
+    else if (type == QLatin1String("password_change_probe")
+             || type == QLatin1String("rtc_session")
+             || type == QLatin1String("rtc_hands"))
+        succeeded = true;
+    else if (type == QLatin1String("rtc_transports"))
+        succeeded = event.value(QStringLiteral("category")).toString().isEmpty();
     const matrix::operations::Outcome outcome =
-        ok ? matrix::operations::Outcome::Succeeded
-           : matrix::operations::Outcome::Failed;
+        succeeded ? matrix::operations::Outcome::Succeeded
+                  : matrix::operations::Outcome::Failed;
     const matrix::operations::Settled settled =
         m_operations.settle(opId, eventGeneration, wired->family, outcome);
     if (settled.verdict == matrix::operations::Settlement::Won)
@@ -6294,6 +6308,39 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
         }
         break;
     }
+    case matrix::operations::Family::Calls:
+        if (settled.context.kind == QLatin1String("turn_servers")) {
+            Q_EMIT callTurnServersReceived(opId, false, QString(), QString(),
+                                           {}, 0, error);
+        } else if (settled.context.kind == QLatin1String("rtc_transports")) {
+            Q_EMIT rtcTransportsReceived(opId, false, error, {}, QString());
+        } else if (settled.context.kind == QLatin1String("rtc_publish")) {
+            Q_EMIT rtcMembershipPublished(opId, false, error, QString(),
+                                          QString(), QString());
+        } else if (settled.context.kind == QLatin1String("rtc_restart")
+                   || settled.context.kind == QLatin1String("rtc_retract")) {
+            Q_EMIT rtcMembershipRetracted(opId, false, error);
+        } else if (settled.context.kind == QLatin1String("rtc_session")) {
+            qCInfo(lcRust) << "RTC session read ended without a typed answer";
+        } else if (settled.context.kind == QLatin1String("rtc_media_key")) {
+            Q_EMIT rtcMediaKeySent(opId, false, error, 0, 0, {});
+        } else if (settled.context.kind == QLatin1String("rtc_call_reaction")) {
+            Q_EMIT rtcSendFinished(opId, false, error, QString());
+        } else if (settled.context.kind == QLatin1String("rtc_hand_raise")
+                   || settled.context.kind == QLatin1String("rtc_hand_lower")) {
+            Q_EMIT rtcHandResult(opId, false,
+                                 settled.context.kind
+                                     == QLatin1String("rtc_hand_raise"),
+                                 error, QString());
+        } else if (settled.context.kind == QLatin1String("rtc_notify")) {
+            Q_EMIT rtcSendFinished(opId, false, error, QString());
+        } else if (settled.context.kind
+                   == QLatin1String("rtc_read_hands")) {
+            qCInfo(lcRust) << "raised-hand read ended without a typed answer";
+        } else {
+            Q_EMIT callSendFinished(opId, ok, error, QString(), QString());
+        }
+        break;
     default:
         qCInfo(lcRust) << "operation outcome has no family signal"
                        << "family=" << matrix::operations::familyLabel(settled.family);
@@ -10624,6 +10671,11 @@ quint64 RustSdkMatrixClient::callInvite(const QString &roomId,
         || partyId.isEmpty() || offerSdp.trimmed().isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("invite"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray call = callId.toUtf8();
     const QByteArray party = partyId.toUtf8();
@@ -10635,7 +10687,13 @@ quint64 RustSdkMatrixClient::callInvite(const QString &roomId,
         m_rustHandle, room.constData(), call.constData(), party.constData(),
         type.constData(), sdp.constData(), lifetimeMs, target.constData(),
         metadata.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "call send rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::callAnswer(const QString &roomId,
@@ -10649,6 +10707,11 @@ quint64 RustSdkMatrixClient::callAnswer(const QString &roomId,
         || partyId.isEmpty() || answerSdp.trimmed().isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("answer"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray call = callId.toUtf8();
     const QByteArray party = partyId.toUtf8();
@@ -10658,7 +10721,13 @@ quint64 RustSdkMatrixClient::callAnswer(const QString &roomId,
     const QString result = takeRustString(mx_rust_calls_answer(
         m_rustHandle, room.constData(), call.constData(), party.constData(),
         type.constData(), sdp.constData(), metadata.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "call send rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::callNegotiate(const QString &roomId,
@@ -10673,6 +10742,11 @@ quint64 RustSdkMatrixClient::callNegotiate(const QString &roomId,
         || partyId.isEmpty() || sdp.trimmed().isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("negotiate"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray call = callId.toUtf8();
     const QByteArray party = partyId.toUtf8();
@@ -10683,7 +10757,13 @@ quint64 RustSdkMatrixClient::callNegotiate(const QString &roomId,
         m_rustHandle, room.constData(), call.constData(), party.constData(),
         typeBytes.constData(), sdpBytes.constData(), lifetimeMs,
         metadata.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "call send rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::callStreamMetadata(const QString &roomId,
@@ -10695,6 +10775,11 @@ quint64 RustSdkMatrixClient::callStreamMetadata(const QString &roomId,
         || partyId.isEmpty() || streamMetadataJson.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("stream_metadata"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray call = callId.toUtf8();
     const QByteArray party = partyId.toUtf8();
@@ -10702,7 +10787,13 @@ quint64 RustSdkMatrixClient::callStreamMetadata(const QString &roomId,
     const QString result = takeRustString(mx_rust_calls_stream_metadata(
         m_rustHandle, room.constData(), call.constData(), party.constData(),
         metadata.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "call send rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::callReject(const QString &roomId,
@@ -10713,13 +10804,24 @@ quint64 RustSdkMatrixClient::callReject(const QString &roomId,
         || partyId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("reject"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray call = callId.toUtf8();
     const QByteArray party = partyId.toUtf8();
     const QString result = takeRustString(mx_rust_calls_reject(
         m_rustHandle, room.constData(), call.constData(), party.constData(),
         opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "call send rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::callHangup(const QString &roomId,
@@ -10731,6 +10833,11 @@ quint64 RustSdkMatrixClient::callHangup(const QString &roomId,
         || partyId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("hangup"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray call = callId.toUtf8();
     const QByteArray party = partyId.toUtf8();
@@ -10738,7 +10845,13 @@ quint64 RustSdkMatrixClient::callHangup(const QString &roomId,
     const QString result = takeRustString(mx_rust_calls_hangup(
         m_rustHandle, room.constData(), call.constData(), party.constData(),
         reasonBytes.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "call send rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::callSelectAnswer(const QString &roomId,
@@ -10750,6 +10863,11 @@ quint64 RustSdkMatrixClient::callSelectAnswer(const QString &roomId,
         || partyId.isEmpty() || selectedPartyId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("select_answer"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray call = callId.toUtf8();
     const QByteArray party = partyId.toUtf8();
@@ -10757,7 +10875,13 @@ quint64 RustSdkMatrixClient::callSelectAnswer(const QString &roomId,
     const QString result = takeRustString(mx_rust_calls_select_answer(
         m_rustHandle, room.constData(), call.constData(), party.constData(),
         selected.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "call send rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::callRtcDecline(const QString &roomId,
@@ -10766,11 +10890,22 @@ quint64 RustSdkMatrixClient::callRtcDecline(const QString &roomId,
     if (!m_rustHandle || roomId.isEmpty() || notificationEventId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_decline"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray event = notificationEventId.toUtf8();
     const QString result = takeRustString(mx_rust_calls_rtc_decline(
         m_rustHandle, room.constData(), event.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "call send rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::rtcSession(const QString &roomId,
@@ -10779,10 +10914,21 @@ quint64 RustSdkMatrixClient::rtcSession(const QString &roomId,
     if (!m_rustHandle || roomId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_session"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QString result = takeRustString(mx_rust_rtc_session(
         m_rustHandle, room.constData(), preferServer ? 1 : 0, opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC session read rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::rtcTransports(const QString &roomId)
@@ -10790,10 +10936,21 @@ quint64 RustSdkMatrixClient::rtcTransports(const QString &roomId)
     if (!m_rustHandle)
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_transports"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QString result = takeRustString(
         mx_rust_rtc_transports(m_rustHandle, room.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC transport discovery rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::rtcPublishMembership(const QString &roomId,
@@ -10804,13 +10961,24 @@ quint64 RustSdkMatrixClient::rtcPublishMembership(const QString &roomId,
     if (!m_rustHandle || roomId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_publish"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray focus = focusUrl.toUtf8();
     const QByteArray callIntent = intent.toUtf8();
     const QString result = takeRustString(mx_rust_rtc_publish_membership(
         m_rustHandle, room.constData(), focus.constData(),
         callIntent.constData(), multiSfu, opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC membership publish rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::rtcRestartDelayedLeave(const QString &delayId)
@@ -10818,10 +10986,21 @@ quint64 RustSdkMatrixClient::rtcRestartDelayedLeave(const QString &delayId)
     if (!m_rustHandle || delayId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_restart"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray id = delayId.toUtf8();
     const QString result = takeRustString(mx_rust_rtc_restart_delayed_leave(
         m_rustHandle, id.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC delayed-leave restart rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::rtcRetractMembership(const QString &roomId,
@@ -10830,11 +11009,22 @@ quint64 RustSdkMatrixClient::rtcRetractMembership(const QString &roomId,
     if (!m_rustHandle || roomId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_retract"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray id = delayId.toUtf8();
     const QString result = takeRustString(mx_rust_rtc_retract_membership(
         m_rustHandle, room.constData(), id.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC membership retraction rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::rtcSendMediaKey(const QString &roomId,
@@ -10845,6 +11035,11 @@ quint64 RustSdkMatrixClient::rtcSendMediaKey(const QString &roomId,
     if (!m_rustHandle || roomId.isEmpty() || keyBase64.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_media_key"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray key = keyBase64.toUtf8();
     const QByteArray targets = targetsJson.toUtf8();
@@ -10852,7 +11047,13 @@ quint64 RustSdkMatrixClient::rtcSendMediaKey(const QString &roomId,
         m_rustHandle, room.constData(), key.constData(),
         static_cast<unsigned char>(qBound(0, keyIndex, 15)),
         targets.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC media key send rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::sfuConnect(const QString &serviceUrl,
@@ -11032,6 +11233,11 @@ quint64 RustSdkMatrixClient::rtcSendCallReaction(
         return 0;
     }
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_call_reaction"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray membership = membershipEventId.toUtf8();
     const QByteArray emojiBytes = emoji.toUtf8();
@@ -11039,7 +11245,13 @@ quint64 RustSdkMatrixClient::rtcSendCallReaction(
     const QString result = takeRustString(mx_rust_rtc_send_call_reaction(
         m_rustHandle, room.constData(), membership.constData(),
         emojiBytes.constData(), nameBytes.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC call reaction rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::rtcSetHandRaised(
@@ -11051,13 +11263,26 @@ quint64 RustSdkMatrixClient::rtcSetHandRaised(
     if (raised ? membershipEventId.isEmpty() : reactionEventId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { raised ? QStringLiteral("rtc_hand_raise")
+                                    : QStringLiteral("rtc_hand_lower"),
+                             roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray membership = membershipEventId.toUtf8();
     const QByteArray reaction = reactionEventId.toUtf8();
     const QString result = takeRustString(mx_rust_rtc_set_hand(
         m_rustHandle, room.constData(), membership.constData(),
         reaction.constData(), raised, opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC hand update rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::rtcReadRaisedHands(const QString &roomId)
@@ -11065,10 +11290,21 @@ quint64 RustSdkMatrixClient::rtcReadRaisedHands(const QString &roomId)
     if (!m_rustHandle || roomId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_read_hands"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QString result = takeRustString(
         mx_rust_rtc_read_hands(m_rustHandle, room.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC raised-hand read rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::rtcNotify(const QString &roomId,
@@ -11080,6 +11316,11 @@ quint64 RustSdkMatrixClient::rtcNotify(const QString &roomId,
     if (!m_rustHandle || roomId.isEmpty() || notificationType.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_notify"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray type = notificationType.toUtf8();
     const QByteArray callIntent = intent.toUtf8();
@@ -11087,7 +11328,13 @@ quint64 RustSdkMatrixClient::rtcNotify(const QString &roomId,
     const QString result = takeRustString(mx_rust_rtc_notify(
         m_rustHandle, room.constData(), type.constData(),
         callIntent.constData(), lifetimeMs, membership.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC call notification rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::callCandidates(const QString &roomId,
@@ -11113,6 +11360,11 @@ quint64 RustSdkMatrixClient::callCandidates(const QString &roomId,
         entries.append(entry);
     }
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("candidates"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray call = callId.toUtf8();
     const QByteArray party = partyId.toUtf8();
@@ -11121,7 +11373,13 @@ quint64 RustSdkMatrixClient::callCandidates(const QString &roomId,
     const QString result = takeRustString(mx_rust_calls_candidates(
         m_rustHandle, room.constData(), call.constData(), party.constData(),
         json.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "call send rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::requestCallTurnServers()
@@ -11129,9 +11387,20 @@ quint64 RustSdkMatrixClient::requestCallTurnServers()
     if (!m_rustHandle)
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("turn_servers"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QString result =
         takeRustString(mx_rust_calls_turn_servers(m_rustHandle, opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "turn server request rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 void RustSdkMatrixClient::setCallMediaCapable(bool capable)

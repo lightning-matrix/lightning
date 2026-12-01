@@ -16878,7 +16878,7 @@ mod tests {
         });
     }
 
-    fn test_bridge() -> super::RustClient {
+    pub(crate) fn test_bridge() -> super::RustClient {
         super::RustClient::new(
             std::env::temp_dir().join("lightning-spawn-reported-action-test"),
         )
@@ -25455,6 +25455,349 @@ mod ignore_preview_wiring_tests {
         assert!(!backfill.is_eligible(&blank, backfill.now_ms()));
         tasks.abort_all();
         drop(run);
+    }
+}
+
+#[cfg(test)]
+mod rtc_send_outcome_tests {
+    use super::{reserve_terminal, RustClient, COMMAND_QUEUE_CAP};
+    use matrix_sdk::ruma::{event_id, room_id, RoomId};
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+
+    fn test_runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test runtime")
+    }
+
+    fn typed_events(bridge: &RustClient, kind: &str) -> Vec<serde_json::Value> {
+        bridge
+            .events
+            .lock()
+            .expect("events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|event| event["type"] == kind)
+            .collect()
+    }
+
+    fn generic_terminals(bridge: &RustClient) -> Vec<serde_json::Value> {
+        bridge
+            .command_events
+            .lock()
+            .expect("command events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|event| event["type"] == "op_outcome")
+            .collect()
+    }
+
+    fn fresh_bridge(name: &str) -> RustClient {
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-rtc-send-outcome-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        RustClient::new(dir).expect("bridge")
+    }
+
+    fn mock_fixture(rt: &tokio::runtime::Runtime, room: &RoomId) -> (MatrixMockServer, RustClient) {
+        let server = rt.block_on(MatrixMockServer::new());
+        let client = rt.block_on(server.client_builder().build());
+        rt.block_on(server.sync_joined_room(&client, room));
+        rt.block_on(server.mock_room_state_encryption().plain().mount());
+        let bridge = fresh_bridge(room.as_str());
+        *bridge.client.lock().expect("client slot") = Some(client);
+        (server, bridge)
+    }
+
+    fn requests_with(rt: &tokio::runtime::Runtime, server: &MatrixMockServer, needle: &str) -> usize {
+        rt.block_on(server.server().received_requests())
+            .unwrap_or_default()
+            .iter()
+            .filter(|request| request.url.path().contains(needle))
+            .count()
+    }
+
+    fn await_send(rt: &tokio::runtime::Runtime, bridge: &RustClient) {
+        let task = bridge
+            .room_action_tasks
+            .lock()
+            .expect("pool")
+            .pop()
+            .expect("admitted send");
+        rt.block_on(task).expect("send task");
+    }
+
+    #[test]
+    fn rtc_send_outcome_refuses_a_full_ledger_before_any_request() {
+        let rt = test_runtime();
+        let (server, bridge) = mock_fixture(&rt, room_id!("!rtc-busy:localhost"));
+        let room = room_id!("!rtc-busy:localhost");
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        rt.block_on(server.mock_room_redact().ok(event_id!("$redacted")).mount());
+        for op in 1..=COMMAND_QUEUE_CAP as u64 {
+            assert!(reserve_terminal(&bridge.command_events, op));
+        }
+        let room_id = room.to_string();
+        assert_eq!(
+            crate::rtc::send_call_reaction(
+                &bridge,
+                room_id.clone(),
+                "$membership".to_owned(),
+                "👍".to_owned(),
+                String::new(),
+                90_001,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert_eq!(
+            crate::rtc::set_hand_raised(
+                &bridge,
+                room_id.clone(),
+                "$membership".to_owned(),
+                String::new(),
+                true,
+                90_002,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert_eq!(
+            crate::rtc::set_hand_raised(
+                &bridge,
+                room_id.clone(),
+                String::new(),
+                "$reaction".to_owned(),
+                false,
+                90_003,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert_eq!(
+            crate::rtc::send_media_key(
+                &bridge,
+                room_id,
+                "AAAAAAAAAAAAAAAAAAAAAA==".to_owned(),
+                1,
+                "[{\"user_id\":\"@bob:localhost\",\"device_id\":\"BOB\"}]"
+                    .to_owned(),
+                90_004,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a refused send still started its mutation"
+        );
+        assert_eq!(requests_with(&rt, &server, "/send/"), 0);
+        assert_eq!(requests_with(&rt, &server, "/redact/"), 0);
+    }
+
+    #[test]
+    fn rtc_send_outcome_reaction_success_delivers_one_typed_result() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-reaction:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        let op = 91_001;
+        crate::rtc::send_call_reaction(
+            &bridge,
+            room.to_string(),
+            "$membership".to_owned(),
+            "👍".to_owned(),
+            String::new(),
+            op,
+        )
+        .expect("accepted reaction");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_send_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(op));
+        assert_eq!(events[0]["ok"], true);
+        assert_eq!(events[0]["event_id"], "$sent");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+    }
+
+    #[test]
+    fn rtc_send_outcome_reaction_failure_keeps_one_terminal() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-reaction-fail:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().error500().mount());
+        let op = 91_002;
+        crate::rtc::send_call_reaction(
+            &bridge,
+            room.to_string(),
+            "$membership".to_owned(),
+            "👍".to_owned(),
+            String::new(),
+            op,
+        )
+        .expect("admitted reaction");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_send_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["ok"], false);
+        assert_eq!(events[0]["category"], "network");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+    }
+
+    #[test]
+    fn rtc_send_outcome_hand_raise_delivers_one_typed_result() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-hand:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        let op = 92_001;
+        crate::rtc::set_hand_raised(
+            &bridge,
+            room.to_string(),
+            "$membership".to_owned(),
+            String::new(),
+            true,
+            op,
+        )
+        .expect("accepted hand raise");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_hand_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(op));
+        assert_eq!(events[0]["ok"], true);
+        assert_eq!(events[0]["raised"], true);
+        assert_eq!(events[0]["event_id"], "$sent");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+    }
+
+    #[test]
+    fn rtc_send_outcome_hand_lower_failure_keeps_one_terminal() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-hand-lower:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_redact().error500().mount());
+        let op = 92_002;
+        crate::rtc::set_hand_raised(
+            &bridge,
+            room.to_string(),
+            String::new(),
+            "$reaction".to_owned(),
+            false,
+            op,
+        )
+        .expect("admitted hand lower");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_hand_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["ok"], false);
+        assert_eq!(events[0]["raised"], false);
+        assert_eq!(events[0]["category"], "network");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/redact/"), 1);
+    }
+
+    #[test]
+    fn rtc_notify_flow_outcome_refuses_a_full_ledger_before_any_request() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-notify-busy:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        for op in 1..=COMMAND_QUEUE_CAP as u64 {
+            assert!(reserve_terminal(&bridge.command_events, op));
+        }
+        assert_eq!(
+            crate::rtc::send_notification(
+                &bridge,
+                room.to_string(),
+                "ring".to_owned(),
+                "audio".to_owned(),
+                30_000,
+                "$membership".to_owned(),
+                93_001,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a refused notification still started its mutation"
+        );
+        assert_eq!(requests_with(&rt, &server, "/send/"), 0);
+    }
+
+    #[test]
+    fn rtc_read_hands_flow_outcome_refuses_a_full_ledger_before_any_request() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-read-hands-busy:localhost");
+        let (_server, bridge) = mock_fixture(&rt, room);
+        for op in 1..=COMMAND_QUEUE_CAP as u64 {
+            assert!(reserve_terminal(&bridge.command_events, op));
+        }
+        assert_eq!(
+            crate::rtc::read_raised_hands(
+                &bridge,
+                room.to_string(),
+                93_002,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a refused read still started its task"
+        );
+    }
+
+    #[test]
+    fn rtc_notify_flow_outcome_success_delivers_one_typed_result() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-notify:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        let op = 93_003;
+        crate::rtc::send_notification(
+            &bridge,
+            room.to_string(),
+            "ring".to_owned(),
+            "audio".to_owned(),
+            30_000,
+            "$membership".to_owned(),
+            op,
+        )
+        .expect("admitted notification");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_send_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(op));
+        assert_eq!(events[0]["ok"], true);
+        assert_eq!(events[0]["event_id"], "$sent");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+    }
+
+    #[test]
+    fn rtc_read_hands_flow_outcome_success_delivers_one_typed_result() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-read-hands:localhost");
+        let (_server, bridge) = mock_fixture(&rt, room);
+        let lifecycle = bridge.timelines.lifecycle();
+        let op = 93_004;
+        crate::rtc::read_raised_hands(&bridge, room.to_string(), op)
+            .expect("admitted raised-hand read");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_hands");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(op));
+        assert_eq!(events[0]["lifecycle"].as_u64(), Some(lifecycle));
+        assert_eq!(events[0]["room_id"], room.as_str());
+        assert!(events[0]["hands"].as_array().is_some());
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
     }
 }
 
