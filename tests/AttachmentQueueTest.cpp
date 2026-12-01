@@ -505,6 +505,22 @@ QByteArray largeJpegWithGps()
     return bytes;
 }
 
+// A slowly varying photo: large in pixels but highly compressible, so it
+// sits under the compressed-byte threshold while exceeding the pixel guard.
+QByteArray smoothJpeg(int width, int height, int quality)
+{
+    QImage image(width, height, QImage::Format_RGB32);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+            image.setPixel(x, y, qRgb(x * 255 / qMax(1, width - 1),
+                                      y * 255 / qMax(1, height - 1), 96));
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "JPG", quality);
+    return bytes;
+}
+
 // largeJpegWithGps() with one padding-comment byte changed: same length and
 // decodable, but not the admitted bytes or inode.
 QByteArray largeJpegWithMarker(char marker)
@@ -3838,7 +3854,7 @@ private Q_SLOTS:
         composer.setRoomId(QStringLiteral("!room:example.org"));
         composer.setImageMetadataMode(QStringLiteral("keep"));
         QTemporaryDir dir;
-        const QByteArray bytes = gradientJpeg(1600, 1200, 95);
+        const QByteArray bytes = smoothJpeg(1600, 1200, 95);
         QVERIFY(bytes.size() < ImageSendPrep::kBackgroundBytes);
         QVERIFY(1600 * 1200 >= AttachmentQueueModel::kBackgroundEditPixels);
         const QString path = writeFile(dir, QStringLiteral("flat.jpg"), bytes);
@@ -3876,7 +3892,7 @@ private Q_SLOTS:
         composer.setImageMetadataMode(QStringLiteral("keep"));
         QTemporaryDir dir;
         const QString path = writeFile(dir, QStringLiteral("photo.jpg"),
-                                       gradientJpeg(1000, 800, 95));
+                                       smoothJpeg(1000, 800, 95));
         composer.addAttachment(QUrl::fromLocalFile(path));
         auto *queue = composer.attachments();
 
