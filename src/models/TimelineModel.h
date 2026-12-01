@@ -110,6 +110,7 @@ public:
         ItemIdRole,
         IsLocalEchoRole,
         SendErrorRole,
+        SendErrorUsersRole,
         UploadProgressRole,
         IsVirtualRole,
         MediaKeyRole,

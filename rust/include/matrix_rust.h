@@ -586,6 +586,9 @@ char *mx_rust_export_room_keys(void *client,
  * Every event is stamped with room_generation + lifecycle; the C++ side must
  * reject stale generations. Item payloads carry UI-safe metadata only —
  * never ciphertext, keys, or raw event JSON.
+ *
+ * The call also starts the room's identity-warning subscription (see the
+ * timeline_view_open event contract below); timeline_close ends it.
  */
 char *mx_rust_timeline_open(void *client, const char *room_id);
 /* 2026-08-19: re-open the live timeline after letting the SDK event cache
@@ -603,6 +606,50 @@ void mx_rust_timeline_set_show_hidden_events(int on);
  * the inline thread style shows the room with every thread reply visible. */
 char *mx_rust_set_unthreaded_receipts(void *client, int on);
 char *mx_rust_timeline_close(void *client);
+/* Multi-view timelines (up to 4 room views). view_open adds one view without
+ * disturbing the others; view_close closes that room's view, its thread views,
+ * and the context/thread list if they belong to it. Both keep the existing
+ * timeline_open/close semantics. "error: view_limit" when the cap is reached.
+ *
+ * Each visible room also owns one identity-warning subscription, keyed by the
+ * timeline registry's actual open-room set: a repeated idempotent open adds no
+ * ownership, reload_at_live retires a room it closes, and the last close or an
+ * account change cancels the stream and discards its queued events. It emits
+ * {type:"identity_warnings", room_id, view_generation, lifecycle, revision,
+ *  state:"ready"|"update"|"failed", complete,
+ *  warnings:[{user_id, kind, fingerprint}],
+ *  added:[{user_id, kind, fingerprint}], removed:[user_id]}.
+ * `fingerprint` is the reviewed identity's public master-key fingerprint and is
+ * what the pin/withdraw commands must receive back; never a private key.
+ * state:"ready" with complete:true is the initial snapshot and may be empty;
+ * no event yet means loading. kind is "pin_violation" or
+ * "verification_violation" only; Pinned/Verified/leave remove an entry and
+ * are never reported as verified or trusted. A failed start carries only a
+ * sanitized category. */
+char *mx_rust_timeline_view_open(void *client, const char *room_id);
+char *mx_rust_timeline_view_close(void *client, const char *room_id);
+/* Pin or withdraw the identity the user reviewed. Both re-fetch the user's
+ * identity immediately before acting and compare its public master-key
+ * fingerprint with `expected_fingerprint`; a mismatch refuses with category
+ * "invalid" and performs no SDK action. `expected_lifecycle` is the lifecycle
+ * from the identity_warnings event; a stale account is refused synchronously.
+ *
+ * Returns "" when accepted. Exactly one correlated event follows:
+ *   {"type":"identity_action_result","op_id","lifecycle",
+ *    "action":"pin"|"withdraw_verification","user_id","ok":true,
+ *    "facts_known", "verified"?, "verification_violation"?}
+ *   or {"type":"op_outcome","op_id","lifecycle","family":"identity",
+ *       "outcome":"failed","category"}.
+ * Facts come from the SDK after the action; pin never means verified and
+ * withdraw performs no verification. */
+char *mx_rust_identity_pin(void *client, const char *user_id,
+                           const char *expected_fingerprint,
+                           uint64_t expected_lifecycle, uint64_t op_id);
+char *mx_rust_identity_withdraw_verification(void *client,
+                                             const char *user_id,
+                                             const char *expected_fingerprint,
+                                             uint64_t expected_lifecycle,
+                                             uint64_t op_id);
 char *mx_rust_timeline_paginate_back(void *client,
                                      const char *room_id,
                                      unsigned short count);
@@ -646,6 +693,14 @@ char *mx_rust_thread_open(void *client,
                           const char *room_id,
                           const char *root_event_id);
 char *mx_rust_thread_close(void *client);
+/* Multi-view thread timelines (up to 4). view_open adds one view without
+ * disturbing the others; view_close closes it. "error: view_limit" at cap. */
+char *mx_rust_thread_view_open(void *client,
+                               const char *room_id,
+                               const char *root_event_id);
+char *mx_rust_thread_view_close(void *client,
+                                const char *room_id,
+                                const char *root_event_id);
 char *mx_rust_thread_paginate_back(void *client,
                                    const char *room_id,
                                    const char *root_event_id,

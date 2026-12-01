@@ -190,14 +190,14 @@ private:
 
     static void openRoom(RustSdkMatrixClient &client, const QJsonArray &items)
     {
-        client.m_timelineTracker.request(kRoom);
+        client.m_timelineTrackers[kRoom].request(kRoom);
         QJsonObject reset;
         reset.insert(QStringLiteral("type"), QStringLiteral("timeline_reset"));
         reset.insert(QStringLiteral("room_id"), kRoom);
         reset.insert(QStringLiteral("room_generation"), 1);
         reset.insert(QStringLiteral("items"), items);
         client.handleRustEventForTest(reset);
-        QCOMPARE(client.m_timelineTracker.activeRoom(), kRoom);
+        QCOMPARE(client.m_timelineTrackers.value(kRoom).activeRoom(), kRoom);
     }
 
     static QJsonObject diff(const QString &op, int index, const QJsonObject &item)
@@ -225,7 +225,7 @@ private slots:
         RustSdkMatrixClient client(&settings);
         watch(client, sink);
         listRoom(client, 0);
-        client.m_timelineTracker.request(kRoom);
+        client.m_timelineTrackers[kRoom].request(kRoom);
 
         QJsonObject reply = message(QStringLiteral("$reply"), QStringLiteral("@me hi"));
         reply.insert(QStringLiteral("thread_root_id"), QStringLiteral("$root"));

@@ -1,0 +1,136 @@
+#include "matrix/MockMatrixClient.h"
+#include "matrix/RustTimelineIngest.h"
+
+#include <QFile>
+#include <QHash>
+#include <QStringList>
+#include <QTest>
+
+class MultiViewClientTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void perViewTrackersAcceptOnlyTheirOwnGeneration();
+    void openRoomTimelineStillResetsEveryView();
+    void mockReportsFourAndRecordsViews();
+    void mockThreadViewsArePerRoot();
+
+private:
+    static QString sourceFile(const QString &path)
+    {
+        QFile file(QStringLiteral(LIGHTNING_SOURCE_DIR "/src/matrix/") + path);
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        return QString::fromUtf8(file.readAll());
+    }
+};
+
+void MultiViewClientTest::perViewTrackersAcceptOnlyTheirOwnGeneration()
+{
+    QHash<QString, matrix::rust_timeline::TimelineGenerationTracker> trackers;
+    trackers[QStringLiteral("!a:x")].request(QStringLiteral("!a:x"));
+    trackers[QStringLiteral("!b:x")].request(QStringLiteral("!b:x"));
+
+    QVERIFY(trackers[QStringLiteral("!a:x")]
+                .adoptReset(QStringLiteral("!a:x"), 7));
+    QVERIFY(trackers[QStringLiteral("!b:x")]
+                .adoptReset(QStringLiteral("!b:x"), 9));
+
+    QVERIFY(trackers[QStringLiteral("!a:x")]
+                .accepts(QStringLiteral("!a:x"), 7));
+    QVERIFY(!trackers[QStringLiteral("!a:x")]
+                 .accepts(QStringLiteral("!a:x"), 9));
+    QVERIFY(!trackers[QStringLiteral("!a:x")]
+                 .accepts(QStringLiteral("!b:x"), 9));
+    QVERIFY(trackers[QStringLiteral("!b:x")]
+                .accepts(QStringLiteral("!b:x"), 9));
+    QVERIFY(!trackers[QStringLiteral("!b:x")]
+                 .accepts(QStringLiteral("!b:x"), 7));
+
+    trackers[QStringLiteral("!a:x")].request(QStringLiteral("!a:x"));
+    QVERIFY(!trackers[QStringLiteral("!a:x")]
+                 .accepts(QStringLiteral("!a:x"), 7));
+}
+
+void MultiViewClientTest::openRoomTimelineStillResetsEveryView()
+{
+    const QString source = sourceFile(QStringLiteral("RustSdkMatrixClient.cpp"));
+    QVERIFY2(!source.isEmpty(), "RustSdkMatrixClient.cpp not readable");
+
+    const qsizetype start = source.indexOf(
+        QStringLiteral("void RustSdkMatrixClient::openRoomTimeline("));
+    QVERIFY(start >= 0);
+    const qsizetype end = source.indexOf(
+        QStringLiteral("bool RustSdkMatrixClient::openRoomView("), start);
+    QVERIFY(end > start);
+    const QString body = source.mid(start, end - start);
+    QVERIFY2(body.contains(QStringLiteral("m_timelineTrackers.clear()")),
+             qPrintable(body));
+    QVERIFY2(body.contains(QStringLiteral("clearThreadTimelineState()")),
+             qPrintable(body));
+    QVERIFY2(body.contains(QStringLiteral("mx_rust_timeline_open(")),
+             qPrintable(body));
+
+    const qsizetype viewStart = end;
+    const qsizetype viewEnd = source.indexOf(
+        QStringLiteral("void RustSdkMatrixClient::closeRoomView("), viewStart);
+    QVERIFY(viewEnd > viewStart);
+    const QString view = source.mid(viewStart, viewEnd - viewStart);
+    QVERIFY2(view.contains(QStringLiteral("mx_rust_timeline_view_open(")),
+             qPrintable(view));
+    QVERIFY2(!view.contains(QStringLiteral("retireRoomTimelineMirror(")),
+             "opening a view must not retire another room's mirror");
+
+    const qsizetype closeStart = viewEnd;
+    const qsizetype closeEnd = source.indexOf(
+        QStringLiteral("void RustSdkMatrixClient::openThread("), closeStart);
+    QVERIFY(closeEnd > closeStart);
+    const QString close = source.mid(closeStart, closeEnd - closeStart);
+    QVERIFY2(close.contains(QStringLiteral("mx_rust_timeline_view_close(")),
+             qPrintable(close));
+}
+
+void MultiViewClientTest::mockReportsFourAndRecordsViews()
+{
+    MockMatrixClient mock;
+    QCOMPARE(mock.maxRoomViews(), 4);
+
+    QVERIFY(mock.openRoomView(QStringLiteral("!general:mock.local")));
+    QVERIFY(mock.openRoomView(QStringLiteral("!devs:mock.local")));
+    QVERIFY(mock.openRoomView(QStringLiteral("!general:mock.local")));
+    QCOMPARE(mock.openRoomViews().size(), 2);
+    QVERIFY(mock.openRoomViews().contains(QStringLiteral("!general:mock.local")));
+    QVERIFY(mock.openRoomViews().contains(QStringLiteral("!devs:mock.local")));
+
+    mock.closeRoomView(QStringLiteral("!general:mock.local"));
+    QCOMPARE(mock.openRoomViews(),
+             QStringList{QStringLiteral("!devs:mock.local")});
+
+    QVERIFY(!mock.openRoomView(QStringLiteral("!missing:mock.local")));
+}
+
+void MultiViewClientTest::mockThreadViewsArePerRoot()
+{
+    MockMatrixClient mock;
+    const auto timeline = mock.timeline(QStringLiteral("!general:mock.local"));
+    QVERIFY(!timeline.isEmpty());
+    const QString rootA = timeline.first().eventId;
+    const QString rootB = timeline.last().eventId;
+    QVERIFY(rootA != rootB);
+
+    QVERIFY(mock.openThreadView(QStringLiteral("!general:mock.local"), rootA));
+    QVERIFY(mock.openThreadView(QStringLiteral("!general:mock.local"), rootB));
+    QCOMPARE(mock.openThreadViewsForTest().size(), 2);
+
+    mock.closeThreadView(QStringLiteral("!general:mock.local"), rootA);
+    QCOMPARE(mock.openThreadViewsForTest().size(), 1);
+
+    QVERIFY(mock.openThreadView(QStringLiteral("!general:mock.local"), rootA));
+    mock.openThread(QStringLiteral("!general:mock.local"), rootB);
+    QVERIFY2(mock.openThreadViewsForTest().size() == 1,
+             "openThread keeps closing every thread view before opening one");
+}
+
+QTEST_MAIN(MultiViewClientTest)
+#include "MultiViewClientTest.moc"

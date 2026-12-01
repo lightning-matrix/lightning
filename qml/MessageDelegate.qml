@@ -259,6 +259,35 @@ Item {
     readonly property var timelineModel:
         root.timelineView && root.timelineView.timelineModel
         ? root.timelineView.timelineModel : app.timeline
+    // Bound to the account the failed send was raised for, not the one
+    // showing when its recovery action is clicked.
+    property string rowAccountUserId: ""
+    readonly property string sendPolicyCategory: model.sendErrorCategory || ""
+    readonly property var sendPolicyUsers: model.sendErrorUsers || []
+    readonly property bool sendPolicySessionAction:
+        sendPolicyCategory === "cross_signing_missing"
+        || sendPolicyCategory === "own_session_unverified"
+        || sendPolicyCategory === "cross_verification_required"
+    readonly property bool sendPolicyIdentityAction:
+        (sendPolicyCategory === "verified_identity_changed"
+         || sendPolicyCategory === "verified_user_unsigned_device")
+        && sendPolicyUsers.length > 0
+    function openSendPolicyRecovery(anchorItem) {
+        if (!app.openSendPolicyRecovery(root.rowAccountUserId,
+                                        root.sendPolicyCategory,
+                                        root.sendPolicyUsers))
+            return
+        if (!root.sendPolicyIdentityAction || !root.timelineView
+                || !root.timelineView.openSenderProfile)
+            return
+        var tl = anchorItem.mapToItem(Overlay.overlay, 0, 0)
+        root.timelineView.openSenderProfile({
+            userId: String(root.sendPolicyUsers[0]),
+            displayName: "",
+            avatarUrl: ""
+        }, { x: tl.x, y: tl.y,
+             width: anchorItem.width, height: anchorItem.height })
+    }
     function canCancelSendAt(viewRow) {
         return root.timelineModel !== null
             && typeof root.timelineModel.canCancelSend === "function"
@@ -1311,6 +1340,8 @@ Item {
                                                    roomEncrypted)
     }
     Component.onCompleted: {
+        rowAccountUserId = app.accounts && app.accounts.activeUserId
+                           ? app.accounts.activeUserId : ""
         refreshHeightSeed()
         refreshPreview()
         refreshMediaHidden()
@@ -2744,6 +2775,21 @@ Item {
                                             if (why === "room_gone")
                                                 return qsTr("%1 • not sent: you're no longer in this room")
                                                     .arg(ts)
+                                            if (why === "cross_signing_missing")
+                                                return qsTr("%1 • not sent: this session has no cross-signing keys")
+                                                    .arg(ts)
+                                            if (why === "own_session_unverified")
+                                                return qsTr("%1 • not sent: this session is not verified")
+                                                    .arg(ts)
+                                            if (why === "cross_verification_required")
+                                                return qsTr("%1 • not sent: this session needs cross-signing verification")
+                                                    .arg(ts)
+                                            if (why === "verified_identity_changed")
+                                                return qsTr("%1 • not sent: a verified identity changed")
+                                                    .arg(ts)
+                                            if (why === "verified_user_unsigned_device")
+                                                return qsTr("%1 • not sent: a recipient's device is unsigned")
+                                                    .arg(ts)
                                             return qsTr("%1 • failed").arg(ts)
                                         }
                                         if (model.edited) return qsTr("(edited)")
@@ -2786,6 +2832,7 @@ Item {
                                 }
                             }
                             Label {
+                                objectName: "retrySendLink"
                                 visible: model.isOwn && model.status === 2
                                 text: qsTr("Retry")
                                 color: root.inlineLinkInk
@@ -2796,6 +2843,29 @@ Item {
                                     cursorShape: Qt.PointingHandCursor
                             onClicked: root.timelineModel.retrySend(
                                                    root.sourceModelRow(index))
+                                }
+                            }
+                            Label {
+                                id: sendPolicyActionLabel
+                                objectName: "sendPolicyActionLink"
+                                visible: model.isOwn === true
+                                         && model.status === 2
+                                         && (root.sendPolicySessionAction
+                                             || root.sendPolicyIdentityAction)
+                                text: root.sendPolicySessionAction
+                                      ? qsTr("Verify this session")
+                                      : qsTr("Review identity")
+                                color: root.inlineLinkInk
+                                font.pixelSize: AppTheme.textMicro
+                                font.underline: true
+                                Accessible.role: Accessible.Button
+                                Accessible.name: text
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: root.rowActionsEnabled
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.openSendPolicyRecovery(
+                                                   sendPolicyActionLabel)
                                 }
                             }
                             Label {

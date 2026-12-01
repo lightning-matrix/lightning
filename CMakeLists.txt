@@ -3531,6 +3531,21 @@ if(BUILD_TESTING)
     target_link_libraries(rust-timeline-ingest-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME rust-timeline-ingest COMMAND rust-timeline-ingest-test)
 
+    # Multi-view timelines: per-view generation trackers and the mock backend's
+    # 4-view / per-root thread-view bookkeeping. No network, both trees.
+    qt_add_executable(multi-view-client-test
+        tests/MultiViewClientTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(multi-view-client-test)
+    target_link_libraries(multi-view-client-test PRIVATE Qt6::Test)
+    target_include_directories(multi-view-client-test PRIVATE src tests)
+    target_compile_definitions(multi-view-client-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME multi-view-client COMMAND multi-view-client-test)
+    set_tests_properties(multi-view-client PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
+
     # TimelineModel diff application (insert/replace/remove/truncate/reset,
     # local-echo reconciliation, invalid-index self-heal).
     qt_add_executable(timeline-model-diff-test
@@ -5635,6 +5650,18 @@ if(BUILD_TESTING)
     target_include_directories(message-rail-collision-test PRIVATE src)
     add_test(NAME message-rail-collision COMMAND message-rail-collision-test)
     set_tests_properties(message-rail-collision PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # A locally refused send names its policy cause and routes to session
+    # verification or identity review without resending the failed echo.
+    qt_add_executable(send-policy-failure-qml-test
+        tests/SendPolicyFailureQmlTest.cpp
+    )
+    lightning_configure_qml_test(send-policy-failure-qml-test)
+    target_include_directories(send-policy-failure-qml-test PRIVATE src)
+    add_test(NAME send-policy-failure-qml
+        COMMAND send-policy-failure-qml-test)
+    set_tests_properties(send-policy-failure-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Avatars, reactions and read receipts in Show / On hover / Hide, and
