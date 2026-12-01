@@ -250,14 +250,14 @@ void AiCaptionRecognizer::fail(const QString &category)
     Q_EMIT failed(m_stream, category);
 }
 
-void AiCaptionRecognizer::setLagging(bool lagging)
+void AiCaptionRecognizer::setLagging(bool value)
 {
-    if (lagging)
+    if (value)
         m_onTimeStreak = 0;
-    if (m_lagging == lagging)
+    if (m_lagging == value)
         return;
-    m_lagging = lagging;
-    Q_EMIT lagging(m_stream, lagging);
+    m_lagging = value;
+    Q_EMIT lagging(m_stream, value);
 }
 
 qint64 AiCaptionRecognizer::bufferedBytesForTest() const
