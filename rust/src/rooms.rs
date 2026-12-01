@@ -1091,11 +1091,12 @@ pub(crate) fn create_dm(bridge: &RustClient, user_id: String, op_id: u64) -> Res
         return Err("cannot start a direct message with yourself".to_owned());
     }
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let registry = Arc::clone(&bridge.dm_creates);
     let lifecycle = timelines.lifecycle();
     let attempt = matrix_sdk::ruma::TransactionId::new().to_string();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let before: std::collections::HashSet<OwnedRoomId> =
             client.rooms().iter().map(|r| r.room_id().to_owned()).collect();
         let started_ms = now_ms();
@@ -1138,7 +1139,7 @@ pub(crate) fn create_dm(bridge: &RustClient, user_id: String, op_id: u64) -> Res
         }
         match result {
             Ok(room_id) => {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "dm_create_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -1156,7 +1157,7 @@ pub(crate) fn create_dm(bridge: &RustClient, user_id: String, op_id: u64) -> Res
             }
             Err(err) => {
                 let category = classify_room_error(&err.to_string());
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "dm_create_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -1172,7 +1173,11 @@ pub(crate) fn create_dm(bridge: &RustClient, user_id: String, op_id: u64) -> Res
                 }
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "create_dm", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -1422,9 +1427,10 @@ pub(crate) fn create_room(
     let mut request = build_create_room_request(&opts)?;
     let is_space = opts.is_space;
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         if !is_space {
             let creator_power = default_room_version_privileges_creators(&client).await;
             request = with_call_override(request, creator_power);
@@ -1446,7 +1452,7 @@ pub(crate) fn create_room(
                         warning = "space_add_failed".to_owned();
                     }
                 }
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_create_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -1464,7 +1470,7 @@ pub(crate) fn create_room(
                 }
             }
             Err(category) => {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_create_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -1473,7 +1479,11 @@ pub(crate) fn create_room(
                 }));
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "create_room", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -1760,10 +1770,10 @@ pub(crate) fn invite_users(
     if users.is_empty() {
         return Err("no users to invite".to_owned());
     }
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let mut ok_count = 0u32;
         let mut fail_count = 0u32;
         let mut seen: Vec<String> = Vec::new();
@@ -1802,7 +1812,7 @@ pub(crate) fn invite_users(
                 Ok(()) => ok_count += 1,
                 Err(_) => fail_count += 1,
             }
-            enqueue(&events, json!({
+            enqueue(&terminal, json!({
                 "type": "room_invite_result",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -1812,7 +1822,7 @@ pub(crate) fn invite_users(
                 "category": outcome.err().unwrap_or_default(),
             }));
         }
-        enqueue(&events, json!({
+        enqueue_terminal_routed(&terminal, None, None, json!({
             "type": "room_invite_done",
             "op_id": op_id,
             "lifecycle": lifecycle,
@@ -1820,7 +1830,11 @@ pub(crate) fn invite_users(
             "ok_count": ok_count,
             "fail_count": fail_count,
         }));
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "invite_users", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -5205,9 +5219,10 @@ pub(crate) fn leave_room(
     let client = require_client(bridge)?;
     let room = leavable_room(&client, &room_id)?;
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let result = crate::invites::leave_or_retire(&room, || {
             crate::invites::fetch_server_invites(&client)
         })
@@ -5215,7 +5230,7 @@ pub(crate) fn leave_room(
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
-        enqueue(&events, json!({
+        enqueue_terminal_routed(&terminal, None, None, json!({
             "type": "room_leave_result",
             "op_id": op_id,
             "lifecycle": lifecycle,
@@ -5227,7 +5242,11 @@ pub(crate) fn leave_room(
                 .unwrap_or(""),
         }));
         crate::enqueue_rooms(&events, &client).await;
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "leave_room", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -6874,7 +6893,7 @@ mod tests {
         leave_room(&bridge, room.to_string(), 41).expect("an invitation can be left");
         let started = std::time::Instant::now();
         let result = loop {
-            let found = bridge.events.lock().unwrap().iter().find_map(|raw| {
+            let found = bridge.command_events.lock().unwrap().iter().find_map(|raw| {
                 let value: serde_json::Value = serde_json::from_str(raw).ok()?;
                 (value["type"] == "room_leave_result").then_some(value)
             });
@@ -8036,7 +8055,7 @@ mod member_freshness_tests {
         loop {
             let mut rows = Vec::new();
             let mut done = false;
-            for raw in bridge.events.lock().unwrap().iter() {
+            for raw in bridge.command_events.lock().unwrap().iter() {
                 let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else { continue };
                 if value["op_id"] != json!(op_id) {
                     continue;

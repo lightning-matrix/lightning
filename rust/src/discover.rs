@@ -16,7 +16,7 @@ use matrix_sdk_ui::spaces::SpaceRoomList;
 use serde_json::json;
 
 use crate::rooms::{classify_room_error, require_client};
-use crate::{enqueue, RustClient};
+use crate::{enqueue, enqueue_terminal_routed, opoutcome, RustClient};
 
 const PUBLIC_ROOMS_PAGE_CAP: u64 = 50;
 
@@ -324,9 +324,10 @@ pub(crate) fn join_room(
         .filter_map(|s| OwnedServerName::try_from(s.trim()).ok())
         .collect();
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let result = tokio::time::timeout(
             DISCOVER_REQUEST_TIMEOUT,
             client.join_room_by_id_or_alias(&target, &servers),
@@ -345,7 +346,7 @@ pub(crate) fn join_room(
         }
         match result {
             Ok(Ok(room)) => {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_join_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -358,7 +359,7 @@ pub(crate) fn join_room(
                     Ok(Err(err)) => classify_join_error(&err.to_string()),
                     _ => "network",
                 };
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_join_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -367,7 +368,11 @@ pub(crate) fn join_room(
                 }));
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "join_room", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -403,9 +408,10 @@ pub(crate) fn knock_room(
         if trimmed.is_empty() { None } else { Some(trimmed.to_owned()) }
     };
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let result = tokio::time::timeout(
             DISCOVER_REQUEST_TIMEOUT,
             client.knock(target, reason, servers),
@@ -419,7 +425,7 @@ pub(crate) fn knock_room(
         }
         match result {
             Ok(Ok(room)) => {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_knock_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -432,7 +438,7 @@ pub(crate) fn knock_room(
                     Ok(Err(err)) => classify_join_error(&err.to_string()),
                     _ => "network",
                 };
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_knock_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -441,7 +447,11 @@ pub(crate) fn knock_room(
                 }));
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "knock_room", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -458,9 +468,10 @@ pub(crate) fn cancel_knock(
         .filter(|room| room.state() == RoomState::Knocked)
         .ok_or_else(|| "no pending knock for that room".to_owned())?;
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let result =
             tokio::time::timeout(DISCOVER_REQUEST_TIMEOUT, room.leave()).await;
         if !timelines.lifecycle_current(lifecycle) {
@@ -471,7 +482,7 @@ pub(crate) fn cancel_knock(
         }
         match result {
             Ok(Ok(())) => {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "knock_cancel_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -484,7 +495,7 @@ pub(crate) fn cancel_knock(
                     Ok(Err(err)) => classify_room_error(&err.to_string()),
                     _ => "network",
                 };
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "knock_cancel_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -493,7 +504,11 @@ pub(crate) fn cancel_knock(
                 }));
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action(
+        "cancel_knock", opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
