@@ -157,7 +157,12 @@ pkgs.translatelocally.overrideAttrs (old: {
   nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.python3 ];
 
   postInstall = (old.postInstall or "") + ''
-    python3 ${prefixScript} "$sourceRoot" "$PWD" "$out" \
+    source_dir="$sourceRoot"
+    case "$source_dir" in
+      /*) ;;
+      *) source_dir="$NIX_BUILD_TOP/$source_dir" ;;
+    esac
+    python3 ${prefixScript} "$source_dir" "$PWD" "$out" \
       "${pkgs.lib.makeLibraryPath [ pkgs.blas pkgs.pcre2 pkgs.gperftools ]}"
   '';
 
