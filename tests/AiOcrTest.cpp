@@ -768,8 +768,8 @@ private Q_SLOTS:
 
     void hugeDimensionsAreRejectedBeforeDecode()
     {
-        const QByteArray bmp = bmpHeader(20000, 20000);
-        TimelineEvent event = imageEvent(20000, 20000);
+        const QByteArray bmp = bmpHeader(10000, 10000);
+        TimelineEvent event = imageEvent(10000, 10000);
         event.mediaMimetype = QStringLiteral("image/bmp");
         event.mediaSize = bmp.size();
         setEvent(event);
