@@ -1008,6 +1008,12 @@ Rectangle {
         parent: Overlay.overlay
     }
 
+    IdentityReviewDialog {
+        id: identityReviewDialog
+        objectName: "identityReviewDialogHost"
+        parent: Overlay.overlay
+    }
+
     CallPreflightPanel {
         id: callPreflightPanel
         objectName: "callPreflightPanelHost"
@@ -1886,6 +1892,67 @@ Rectangle {
             Layout.rightMargin: AppTheme.spacing16
             Layout.topMargin: visible ? AppTheme.spacing8 : 0
             roomId: app.currentRoomId
+        }
+
+        Rectangle {
+            id: identityWarningBanner
+            objectName: "identityWarningBanner"
+            readonly property int warningCount:
+                app.currentRoomId.length > 0
+                ? app.identityChanges.warningCount(app.currentRoomId) : 0
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.spacing16
+            Layout.rightMargin: AppTheme.spacing16
+            Layout.topMargin: visible ? AppTheme.spacing8 : 0
+            visible: warningCount > 0
+            implicitHeight: identityWarningRow.implicitHeight
+                            + AppTheme.spacing8 * 2
+            radius: AppTheme.radiusLg
+            color: AppTheme.chipWarningFill
+            border.color: AppTheme.chipWarningBorder
+            border.width: 1
+
+            RowLayout {
+                id: identityWarningRow
+                anchors.fill: parent
+                anchors.margins: AppTheme.spacing8
+                spacing: AppTheme.spacingS
+
+                Icon {
+                    Layout.alignment: Qt.AlignVCenter
+                    name: "warning"
+                    size: 18
+                    color: AppTheme.chipWarningInk
+                }
+                Text {
+                    objectName: "identityWarningBannerText"
+                    Layout.fillWidth: true
+                    textFormat: Text.PlainText
+                    text: identityWarningBanner.warningCount === 1
+                          ? qsTr("One member's identity changed.")
+                          : qsTr("%1 members' identities changed.")
+                                .arg(identityWarningBanner.warningCount)
+                    color: AppTheme.textPrimary
+                    font.pixelSize: AppTheme.textBody
+                    font.weight: AppTheme.weightMedium
+                    font.family: AppTheme.uiFont
+                    wrapMode: Text.WordWrap
+                    lineHeight: AppTheme.lineHeightBody
+                    lineHeightMode: Text.ProportionalHeight
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: text
+                }
+                AppButton {
+                    objectName: "identityWarningReviewButton"
+                    text: qsTr("Review")
+                    kind: "secondary"
+                    onClicked: identityReviewDialog.openFor(
+                                   app.currentRoomId, "")
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Review identity warnings")
+                    Accessible.description: qsTr("Opens the list of members whose identity changed.")
+                }
+            }
         }
 
         Rectangle {
@@ -6134,6 +6201,7 @@ Rectangle {
     RoomInfoPanel {
         id: infoPanel
         objectName: "roomInfoPanel"
+        identityReview: identityReviewDialog
         Layout.fillHeight: true
         Layout.preferredWidth: root.infoOpen
                                ? (sideSurface.infoTakesPane ? root.width

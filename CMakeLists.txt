@@ -1404,6 +1404,7 @@ set(APP_QML_FILES
     qml/PresenceDot.qml
     qml/VerificationPanel.qml
     qml/VerificationDialog.qml
+    qml/IdentityReviewDialog.qml
     qml/UiaPromptDialog.qml
     qml/ChangePasswordSection.qml
     qml/PhotoMetadataSetting.qml
@@ -5623,6 +5624,21 @@ if(BUILD_TESTING)
     target_link_libraries(identity-change-model-test PRIVATE
         Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
     add_test(NAME identity-change-model COMMAND identity-change-model-test)
+
+    # Identity review dialog: real offscreen component, only real warning
+    # kinds, reviewed fingerprint on each action, explicit verify, withdrawal
+    # confirmation, stale-revision refusal and accessible labels.
+    qt_add_executable(identity-review-qml-test
+        tests/IdentityReviewQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(identity-review-qml-test)
+    target_compile_definitions(identity-review-qml-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(identity-review-qml-test PRIVATE Qt6::Test)
+    add_test(NAME identity-review-qml COMMAND identity-review-qml-test)
+    set_tests_properties(identity-review-qml PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
 
     # "This device can never decrypt" policy: the tri-state latch (Unknown is
     # neither fault nor clearance) and the /keys/query re-check rate limit.

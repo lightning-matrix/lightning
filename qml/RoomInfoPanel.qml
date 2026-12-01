@@ -46,6 +46,8 @@ Rectangle {
     clip: true
 
     property var roomData: ({})
+    // Hosted by TimelinePane; opens the shared identity-review dialog.
+    property var identityReview: null
     signal closeRequested()
     // Media & Files hands viewing/saving to TimelinePane. Pass the list and the
     // index, never a key alone: the picture may be absent from the loaded
@@ -2095,6 +2097,29 @@ Rectangle {
                                     visible: member.membership === "banned"
                                     tone: "danger"
                                     label: qsTr("Banned")
+                                }
+                                StatusChip {
+                                    objectName: "memberIdentityWarningChip"
+                                    readonly property string warningKind:
+                                        app.currentRoomId.length > 0
+                                        ? app.identityChanges.warningKind(
+                                              app.currentRoomId,
+                                              member.userId || "")
+                                        : ""
+                                    visible: warningKind.length > 0
+                                    tone: "warning"
+                                    label: warningKind === "pin_violation"
+                                        ? qsTr("Identity changed")
+                                        : qsTr("Verification warning")
+                                    Accessible.name: label
+                                    TapHandler {
+                                        onTapped: {
+                                            if (root.identityReview)
+                                                root.identityReview.openFor(
+                                                    app.currentRoomId,
+                                                    member.userId)
+                                        }
+                                    }
                                 }
                             }
                             PlainToolTip {

@@ -1,0 +1,332 @@
+#include <QtTest/QtTest>
+
+#include <QFile>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
+#include <QSignalSpy>
+
+#include "crypto/IdentityChangeModel.h"
+#include "matrix/MockMatrixClient.h"
+
+namespace {
+
+constexpr int kClickWaitMs = 3000;
+
+const char *kScene = R"QML(
+import QtQuick
+import QtQuick.Controls
+import MatrixClient
+
+ApplicationWindow {
+    id: win
+    width: 640
+    height: 900
+    visible: true
+
+    IdentityReviewDialog {
+        id: review
+        objectName: "identityReviewDialogTest"
+    }
+}
+)QML";
+
+class TestApp : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(IdentityChangeModel* identityChanges READ identityChanges CONSTANT)
+
+public:
+    explicit TestApp(IdentityChangeModel *model, QObject *parent = nullptr)
+        : QObject(parent), m_model(model)
+    {
+    }
+
+    IdentityChangeModel *identityChanges() const { return m_model; }
+
+    Q_INVOKABLE void beginUserVerification(const QString &userId,
+                                           const QString &displayName)
+    {
+        ++verifyCalls;
+        lastVerifyUser = userId;
+        lastVerifyName = displayName;
+    }
+
+    int verifyCalls = 0;
+    QString lastVerifyUser;
+    QString lastVerifyName;
+
+private:
+    IdentityChangeModel *m_model = nullptr;
+};
+
+QVariantMap warningEvent(const QString &roomId, quint64 lifecycle,
+                         quint64 generation, quint64 revision,
+                         const QVariantList &warnings)
+{
+    QVariantMap event;
+    event.insert(QStringLiteral("room_id"), roomId);
+    event.insert(QStringLiteral("lifecycle"), lifecycle);
+    event.insert(QStringLiteral("view_generation"), generation);
+    event.insert(QStringLiteral("revision"), revision);
+    event.insert(QStringLiteral("state"), QStringLiteral("ready"));
+    event.insert(QStringLiteral("complete"), true);
+    event.insert(QStringLiteral("warnings"), warnings);
+    event.insert(QStringLiteral("added"), QVariantList{});
+    event.insert(QStringLiteral("removed"), QStringList{});
+    return event;
+}
+
+QVariantMap warningEntry(const QString &userId, const QString &kind,
+                         const QString &fingerprint)
+{
+    QVariantMap entry;
+    entry.insert(QStringLiteral("user_id"), userId);
+    entry.insert(QStringLiteral("kind"), kind);
+    entry.insert(QStringLiteral("fingerprint"), fingerprint);
+    return entry;
+}
+
+} // namespace
+
+class IdentityReviewQmlTest : public QObject
+{
+    Q_OBJECT
+
+private:
+    QQmlEngine m_engine;
+    QObject *m_root = nullptr;
+    QQuickWindow *m_window = nullptr;
+    QStringList m_warnings;
+
+    QString m_room = QStringLiteral("!room:example.org");
+    const quint64 m_lifecycle = 7;
+    const quint64 m_generation = 11;
+
+    QQuickItem *item(QQuickWindow *window, const char *name) const
+    {
+        return window ? window->findChild<QQuickItem *>(QLatin1String(name))
+                      : nullptr;
+    }
+
+    QObject *dialog() const
+    {
+        return m_window
+            ? m_window->findChild<QObject *>(
+                  QStringLiteral("identityReviewDialogTest"))
+            : nullptr;
+    }
+
+    bool openReview(const QString &userId = QString())
+    {
+        QObject *review = dialog();
+        if (!review)
+            return false;
+        return QMetaObject::invokeMethod(
+            review, "openFor", Q_ARG(QVariant, m_room),
+            Q_ARG(QVariant, userId));
+    }
+
+    bool acknowledgePin(const QString &userId, const QString &fingerprint,
+                        quint64 lifecycle, bool &accepted)
+    {
+        QObject *model = m_app->identityChanges();
+        return QMetaObject::invokeMethod(
+            model, "acknowledgePin", Q_RETURN_ARG(bool, accepted),
+            Q_ARG(QString, m_room), Q_ARG(QString, userId),
+            Q_ARG(QString, fingerprint), Q_ARG(qulonglong, lifecycle));
+    }
+
+    int intResult(QObject *object, const char *method)
+    {
+        int value = -1;
+        QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(int, value));
+        return value;
+    }
+
+    QString stringResult(QObject *object, const char *method)
+    {
+        QString value;
+        QMetaObject::invokeMethod(object, method,
+                                  Q_RETURN_ARG(QString, value));
+        return value;
+    }
+
+    void click(QQuickItem *button)
+    {
+        QVERIFY(button);
+        QVERIFY(button->isEnabled());
+        QMetaObject::invokeMethod(button, "click");
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+        m_client = std::make_unique<MockMatrixClient>();
+        m_model = std::make_unique<IdentityChangeModel>();
+        m_model->setClient(m_client.get());
+        m_app = std::make_unique<TestApp>(m_model.get());
+        m_engine.rootContext()->setContextProperty(QStringLiteral("app"),
+                                                   m_app.get());
+        QQmlComponent component(&m_engine);
+        component.setData(QByteArray(kScene), QUrl(QStringLiteral("scene.qml")));
+        m_root = component.create();
+        QVERIFY2(m_root, qPrintable(component.errorString()));
+        m_window = qobject_cast<QQuickWindow *>(m_root);
+        QVERIFY(m_window);
+        m_window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_window));
+    }
+
+    void init()
+    {
+        m_room = QStringLiteral("!room:example.org");
+        m_app->verifyCalls = 0;
+        m_app->lastVerifyUser.clear();
+        m_model->resetForAccount();
+        m_model->roomViewOpened(m_room, m_lifecycle, m_generation);
+        QVariantList entries;
+        entries.append(warningEntry(QStringLiteral("@alice:example.org"),
+                                    QStringLiteral("pin_violation"),
+                                    QStringLiteral("FP-ALICE")));
+        entries.append(warningEntry(QStringLiteral("@bob:example.org"),
+                                    QStringLiteral("verification_violation"),
+                                    QStringLiteral("FP-BOB")));
+        entries.append(warningEntry(QStringLiteral("@spoof:example.org"),
+                                    QStringLiteral("not_a_warning"),
+                                    QStringLiteral("FP-SPOOF")));
+        QMetaObject::invokeMethod(
+            m_client.get(), "identityWarningsChanged",
+            Q_ARG(QVariantMap,
+                  warningEvent(m_room, m_lifecycle, m_generation, 1, entries)));
+        QTRY_COMPARE(m_model->warningCount(m_room), 2);
+    }
+
+    void onlyRealWarningKindsReachTheDialog()
+    {
+        QVERIFY(openReview());
+        auto *list = item(m_window, "identityReviewList");
+        QVERIFY(list);
+        QCOMPARE(list->property("count").toInt(), 2);
+        auto *pin = item(m_window, "identityPinButton");
+        QVERIFY(pin);
+        QCOMPARE(pin->property("text").toString(),
+                 QStringLiteral("Acknowledge pin"));
+    }
+
+    void pinUsesTheReviewedFingerprintOnce()
+    {
+        QVERIFY(openReview(QStringLiteral("@alice:example.org")));
+        QMetaObject::invokeMethod(m_client.get(),
+                                  "setIdentityActionsCompleteForTest",
+                                  Q_ARG(bool, false));
+        auto *pin = item(m_window, "identityPinButton");
+        click(pin);
+        QCOMPARE(intResult(m_client.get(), "identityPinCallsForTest"), 1);
+        QCOMPARE(stringResult(m_client.get(), "lastIdentityFingerprintForTest"),
+                 QStringLiteral("FP-ALICE"));
+        QVERIFY(!pin->isEnabled());
+
+        QMetaObject::invokeMethod(m_client.get(),
+                                  "completeIdentityActionForTest",
+                                  Q_ARG(bool, true), Q_ARG(QString, QString()));
+        QTRY_VERIFY(pin->isEnabled());
+        QCOMPARE(intResult(m_client.get(), "identityPinCallsForTest"), 1);
+    }
+
+    void verifyIsSeparateAndExplicit()
+    {
+        QVERIFY(openReview(QStringLiteral("@alice:example.org")));
+        auto *verify = item(m_window, "identityVerifyButton");
+        click(verify);
+        QCOMPARE(m_app->verifyCalls, 1);
+        QCOMPARE(m_app->lastVerifyUser, QStringLiteral("@alice:example.org"));
+        QCOMPARE(intResult(m_client.get(), "identityPinCallsForTest"), 0);
+        QCOMPARE(intResult(m_client.get(), "identityWithdrawCallsForTest"), 0);
+    }
+
+    void withdrawRequiresConfirmation()
+    {
+        QVERIFY(openReview(QStringLiteral("@bob:example.org")));
+        auto *withdraw = item(m_window, "identityWithdrawButton");
+        click(withdraw);
+        QCOMPARE(intResult(m_client.get(), "identityWithdrawCallsForTest"), 0);
+        auto *confirm = item(m_window, "identityWithdrawConfirmButton");
+        click(confirm);
+        QCOMPARE(intResult(m_client.get(), "identityWithdrawCallsForTest"), 1);
+        QCOMPARE(stringResult(m_client.get(), "lastIdentityFingerprintForTest"),
+                 QStringLiteral("FP-BOB"));
+    }
+
+    void changedIdentityNeedsANewReviewAndSendsNothing()
+    {
+        QVERIFY(openReview(QStringLiteral("@alice:example.org")));
+        QVariantList entries;
+        entries.append(warningEntry(QStringLiteral("@alice:example.org"),
+                                    QStringLiteral("pin_violation"),
+                                    QStringLiteral("FP-ALICE-2")));
+        QMetaObject::invokeMethod(
+            m_client.get(), "identityWarningsChanged",
+            Q_ARG(QVariantMap,
+                  warningEvent(m_room, m_lifecycle, m_generation, 2, entries)));
+        quint64 revision = 0;
+        QVERIFY(QMetaObject::invokeMethod(
+            m_model.get(), "warningRevision", Q_RETURN_ARG(qulonglong, revision),
+            Q_ARG(QString, m_room)));
+        QCOMPARE(revision, quint64(2));
+
+        auto *pin = item(m_window, "identityPinButton");
+        QVERIFY(pin);
+        QVERIFY(!pin->isEnabled());
+        bool accepted = true;
+        QVERIFY(acknowledgePin(QStringLiteral("@alice:example.org"),
+                               QStringLiteral("FP-ALICE"), m_lifecycle,
+                               accepted));
+        QVERIFY(!accepted);
+        QCOMPARE(intResult(m_client.get(), "identityPinCallsForTest"), 0);
+
+        auto *again = item(m_window, "identityReviewAgainButton");
+        click(again);
+        QTRY_VERIFY(pin->isEnabled());
+    }
+
+    void bannerAndPeopleBadgeAreWiredToTheSameModel()
+    {
+        QFile timeline(QStringLiteral(LIGHTNING_SOURCE_DIR "/qml/TimelinePane.qml"));
+        QVERIFY(timeline.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString timelineText = QString::fromUtf8(timeline.readAll());
+        QVERIFY(timelineText.contains(
+            QStringLiteral("app.identityChanges.warningCount(app.currentRoomId)")));
+
+        QFile panel(QStringLiteral(LIGHTNING_SOURCE_DIR "/qml/RoomInfoPanel.qml"));
+        QVERIFY(panel.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString panelText = QString::fromUtf8(panel.readAll());
+        QVERIFY(panelText.contains(
+            QStringLiteral("app.identityChanges.warningKind(")));
+        QFile dialogFile(QStringLiteral(LIGHTNING_SOURCE_DIR
+                                        "/qml/IdentityReviewDialog.qml"));
+        QVERIFY(dialogFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString dialogText = QString::fromUtf8(dialogFile.readAll());
+        QVERIFY(dialogText.contains(
+            QStringLiteral("Accessible.name: qsTr(\"Acknowledge the new identity and pin it\")")));
+    }
+
+    void cleanupTestCase()
+    {
+        delete m_root;
+        m_root = nullptr;
+        m_window = nullptr;
+    }
+
+private:
+    std::unique_ptr<MockMatrixClient> m_client;
+    std::unique_ptr<IdentityChangeModel> m_model;
+    std::unique_ptr<TestApp> m_app;
+};
+
+QTEST_MAIN(IdentityReviewQmlTest)
+#include "IdentityReviewQmlTest.moc"

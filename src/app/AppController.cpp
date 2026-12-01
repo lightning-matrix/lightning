@@ -467,6 +467,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_media        = std::make_unique<MediaManager>(this);
     m_crypto       = std::make_unique<CryptoManager>(this);
     m_cryptoHealth = std::make_unique<CryptoHealthModel>(this);
+    m_identityChanges = std::make_unique<IdentityChangeModel>(this);
     m_backup       = std::make_unique<BackupController>(this);
     m_accountPrefs = std::make_unique<AccountPrefsController>(this);
     m_scheduledSends = std::make_unique<ScheduledSendController>(this);
@@ -1442,6 +1443,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                 [this](const QString &) { m_trayUnreadCoalesce.start(); });
 
     m_mediaHistory->setClient(m_client.get());
+    m_identityChanges->setClient(m_client.get());
     m_qrLogin->setClient(m_client.get());
     m_policy->setClient(m_client.get());
     m_roomCards->setClient(m_client.get());

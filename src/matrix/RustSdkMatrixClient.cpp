@@ -7175,6 +7175,39 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         Q_EMIT ownDeviceIdentityKeyChecked(established, agrees);
         return;
     }
+    if (type == QLatin1String("identity_action_result")) {
+        const quint64 opId = static_cast<quint64>(
+            event.value(QStringLiteral("op_id")).toDouble());
+        if (opId == 0)
+            return;
+        Q_EMIT identityActionFinished(
+            opId, event.value(QStringLiteral("user_id")).toString(),
+            event.value(QStringLiteral("action")).toString(),
+            event.value(QStringLiteral("ok")).toBool(),
+            event.value(QStringLiteral("category")).toString(),
+            event.value(QStringLiteral("facts_known")).toBool(),
+            event.value(QStringLiteral("verified")).toBool(),
+            event.value(QStringLiteral("verification_violation")).toBool());
+        return;
+    }
+    if (type == QLatin1String("op_outcome")) {
+        if (event.value(QStringLiteral("family")).toString()
+            != QLatin1String("identity")) {
+            return;
+        }
+        const quint64 opId = static_cast<quint64>(
+            event.value(QStringLiteral("op_id")).toDouble());
+        if (opId == 0)
+            return;
+        const QString outcome =
+            event.value(QStringLiteral("outcome")).toString();
+        Q_EMIT identityActionFinished(
+            opId, QString(), QString(),
+            outcome == QLatin1String("succeeded"),
+            event.value(QStringLiteral("category")).toString(), false, false,
+            false);
+        return;
+    }
     if (type == QLatin1String("identity_warnings")) {
         const QString roomId =
             event.value(QStringLiteral("room_id")).toString();
@@ -8623,6 +8656,42 @@ void RustSdkMatrixClient::startUserVerification(const QString &userId,
         Q_EMIT verificationUserRequestStartFailed(
             userId, opId, verificationRefusalCategory(r));
     }
+}
+
+bool RustSdkMatrixClient::pinIdentity(const QString &userId,
+                                     const QString &fingerprint,
+                                     quint64 lifecycle, quint64 opId)
+{
+    if (userId.isEmpty() || fingerprint.isEmpty() || lifecycle == 0
+        || opId == 0 || !m_loggedIn || !m_rustHandle) {
+        return false;
+    }
+    const QByteArray target = userId.toUtf8();
+    const QByteArray reviewed = fingerprint.toUtf8();
+    const QString r = takeRustString(mx_rust_identity_pin(
+        m_rustHandle, target.constData(), reviewed.constData(), lifecycle,
+        opId));
+    if (!r.isEmpty())
+        qCWarning(lcRust) << "identity pin start refused";
+    return r.isEmpty();
+}
+
+bool RustSdkMatrixClient::withdrawIdentityVerification(
+    const QString &userId, const QString &fingerprint, quint64 lifecycle,
+    quint64 opId)
+{
+    if (userId.isEmpty() || fingerprint.isEmpty() || lifecycle == 0
+        || opId == 0 || !m_loggedIn || !m_rustHandle) {
+        return false;
+    }
+    const QByteArray target = userId.toUtf8();
+    const QByteArray reviewed = fingerprint.toUtf8();
+    const QString r = takeRustString(mx_rust_identity_withdraw_verification(
+        m_rustHandle, target.constData(), reviewed.constData(), lifecycle,
+        opId));
+    if (!r.isEmpty())
+        qCWarning(lcRust) << "identity withdraw start refused";
+    return r.isEmpty();
 }
 
 void RustSdkMatrixClient::requestMissingSecrets()

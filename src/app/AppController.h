@@ -33,6 +33,7 @@
 #include "auth/AuthManager.h"
 #include "crypto/CryptoBootstrapModel.h"
 #include "crypto/CryptoHealthModel.h"
+#include "crypto/IdentityChangeModel.h"
 #include "crypto/CryptoManager.h"
 #include "crypto/QrImageProvider.h"
 #include "app/AboutController.h"
@@ -347,6 +348,7 @@ class AppController : public QObject
     Q_PROPERTY(ModerationQueueController* moderationQueue READ moderationQueue CONSTANT)
     Q_PROPERTY(AboutController* about READ about CONSTANT)
     Q_PROPERTY(CryptoHealthModel* cryptoHealth READ cryptoHealth CONSTANT)
+    Q_PROPERTY(IdentityChangeModel* identityChanges READ identityChanges CONSTANT)
     Q_PROPERTY(QObject* backup READ backup CONSTANT)
     Q_PROPERTY(QObject* accountPrefs READ accountPrefs CONSTANT)
     Q_PROPERTY(QObject* scheduledSends READ scheduledSends CONSTANT)
@@ -607,6 +609,7 @@ public:
     ModerationQueueController *moderationQueue() const { return m_moderationQueue.get(); }
     AboutController *about() const { return m_about.get(); }
     CryptoHealthModel *cryptoHealth() const { return m_cryptoHealth.get(); }
+    IdentityChangeModel *identityChanges() const { return m_identityChanges.get(); }
     QObject *backup() const;
     QObject *accountPrefs() const;
     QObject *scheduledSends() const;
@@ -1380,6 +1383,7 @@ private:
     std::unique_ptr<MediaManager> m_media;
     std::unique_ptr<CryptoManager> m_crypto;
     std::unique_ptr<CryptoHealthModel> m_cryptoHealth;
+    std::unique_ptr<IdentityChangeModel> m_identityChanges;
     std::unique_ptr<class BackupController> m_backup;
     std::unique_ptr<class AccountPrefsController> m_accountPrefs;
     std::unique_ptr<class ScheduledSendController> m_scheduledSends;

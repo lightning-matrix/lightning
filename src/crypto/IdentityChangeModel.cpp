@@ -21,6 +21,11 @@ void IdentityChangeModel::setClient(MatrixClient *client)
                 this, &IdentityChangeModel::roomViewOpened);
         connect(m_client, &MatrixClient::roomViewClosed,
                 this, &IdentityChangeModel::roomViewClosed);
+        connect(m_client, &MatrixClient::identityActionFinished, this,
+                [this](quint64 opId, const QString &, const QString &, bool ok,
+                       const QString &category, bool, bool, bool) {
+                    finishAction(opId, ok, category);
+                });
         connect(m_client, &MatrixClient::loggedOut,
                 this, &IdentityChangeModel::resetForAccount);
     }
@@ -31,6 +36,7 @@ void IdentityChangeModel::resetForAccount()
 {
     const QStringList rooms = m_rooms.keys();
     m_rooms.clear();
+    m_pending.clear();
     m_lifecycle = 0;
     for (const QString &roomId : rooms)
         Q_EMIT warningsChanged(roomId);
@@ -121,6 +127,8 @@ QVariantList IdentityChangeModel::warnings(const QString &roomId) const
         entry.insert(QStringLiteral("displayName"),
                      displayName.isEmpty() ? warning.key() : displayName);
         entry.insert(QStringLiteral("avatarUrl"), avatarUrl);
+        entry.insert(QStringLiteral("fingerprint"),
+                     it->fingerprints.value(warning.key()));
         list.append(entry);
     }
     return list;
@@ -134,10 +142,107 @@ QString IdentityChangeModel::warningKind(const QString &roomId,
                                     : it->warnings.value(userId);
 }
 
+QString IdentityChangeModel::warningFingerprint(const QString &roomId,
+                                               const QString &userId) const
+{
+    const auto it = m_rooms.constFind(roomId);
+    return it == m_rooms.constEnd() ? QString()
+                                    : it->fingerprints.value(userId);
+}
+
+quint64 IdentityChangeModel::warningLifecycle(const QString &roomId) const
+{
+    const auto it = m_rooms.constFind(roomId);
+    return it == m_rooms.constEnd() ? 0 : it->lifecycle;
+}
+
+quint64 IdentityChangeModel::warningRevision(const QString &roomId) const
+{
+    const auto it = m_rooms.constFind(roomId);
+    return it == m_rooms.constEnd() ? 0 : it->revision;
+}
+
 QString IdentityChangeModel::failureCategory(const QString &roomId) const
 {
     const auto it = m_rooms.constFind(roomId);
     return it == m_rooms.constEnd() ? QString() : it->failureCategory;
+}
+
+bool IdentityChangeModel::isActionPending(const QString &roomId,
+                                          const QString &userId) const
+{
+    for (const PendingAction &pending : m_pending) {
+        if (pending.roomId == roomId && pending.userId == userId)
+            return true;
+    }
+    return false;
+}
+
+bool IdentityChangeModel::startAction(const QString &roomId,
+                                      const QString &userId,
+                                      const QString &expectedKind,
+                                      const QString &fingerprint,
+                                      quint64 lifecycle,
+                                      const QString &action)
+{
+    if (!m_client || isActionPending(roomId, userId))
+        return false;
+    const auto it = m_rooms.constFind(roomId);
+    if (it == m_rooms.constEnd() || it->lifecycle != lifecycle
+        || lifecycle == 0
+        || it->warnings.value(userId) != expectedKind
+        || fingerprint.isEmpty()
+        || it->fingerprints.value(userId) != fingerprint) {
+        Q_EMIT identityActionFinished(roomId, userId, action, false,
+                                      QStringLiteral("invalid"));
+        return false;
+    }
+    const quint64 opId = ++m_nextOpId;
+    m_pending.insert(opId, PendingAction{roomId, userId, action});
+    Q_EMIT pendingActionChanged(roomId, userId);
+    const bool accepted = action == QLatin1String("pin")
+        ? m_client->pinIdentity(userId, fingerprint, lifecycle, opId)
+        : m_client->withdrawIdentityVerification(userId, fingerprint,
+                                                 lifecycle, opId);
+    if (!accepted) {
+        m_pending.remove(opId);
+        Q_EMIT pendingActionChanged(roomId, userId);
+        Q_EMIT identityActionFinished(roomId, userId, action, false,
+                                      QStringLiteral("unavailable"));
+    }
+    return accepted;
+}
+
+bool IdentityChangeModel::acknowledgePin(const QString &roomId,
+                                         const QString &userId,
+                                         const QString &fingerprint,
+                                         quint64 lifecycle)
+{
+    return startAction(roomId, userId, QStringLiteral("pin_violation"),
+                       fingerprint, lifecycle, QStringLiteral("pin"));
+}
+
+bool IdentityChangeModel::withdrawVerification(const QString &roomId,
+                                               const QString &userId,
+                                               const QString &fingerprint,
+                                               quint64 lifecycle)
+{
+    return startAction(roomId, userId,
+                       QStringLiteral("verification_violation"), fingerprint,
+                       lifecycle, QStringLiteral("withdraw_verification"));
+}
+
+void IdentityChangeModel::finishAction(quint64 opId, bool ok,
+                                       const QString &category)
+{
+    const auto it = m_pending.find(opId);
+    if (it == m_pending.end())
+        return;
+    const PendingAction pending = *it;
+    m_pending.erase(it);
+    Q_EMIT pendingActionChanged(pending.roomId, pending.userId);
+    Q_EMIT identityActionFinished(pending.roomId, pending.userId,
+                                  pending.action, ok, category);
 }
 
 bool IdentityChangeModel::isWarningKind(const QString &kind)
@@ -193,9 +298,11 @@ void IdentityChangeModel::applyEvent(const QVariantMap &event)
         room.failureCategory =
             isFailureCategory(category) ? category : QString();
         room.warnings.clear();
+        room.fingerprints.clear();
         room.state = Failed;
     } else {
         QMap<QString, QString> warnings;
+        QMap<QString, QString> fingerprints;
         const QVariantList entries =
             event.value(QStringLiteral("warnings")).toList();
         for (const QVariant &entry : entries) {
@@ -206,8 +313,12 @@ void IdentityChangeModel::applyEvent(const QVariantMap &event)
             if (userId.isEmpty() || !isWarningKind(kind))
                 continue;
             warnings.insert(userId, kind);
+            fingerprints.insert(
+                userId,
+                map.value(QStringLiteral("fingerprint")).toString());
         }
         room.warnings = warnings;
+        room.fingerprints = fingerprints;
         room.failureCategory.clear();
         room.state = Ready;
     }

@@ -136,6 +136,20 @@ public:
             out.append(timelineId);
         return out;
     }
+    bool pinIdentity(const QString &userId, const QString &fingerprint,
+                     quint64 lifecycle, quint64 opId) override;
+    bool withdrawIdentityVerification(const QString &userId,
+                                      const QString &fingerprint,
+                                      quint64 lifecycle, quint64 opId) override;
+    void publishIdentityWarningsForTest(const QVariantMap &event)
+    { Q_EMIT identityWarningsChanged(event); }
+    Q_INVOKABLE void completeIdentityActionForTest(bool ok, const QString &category = {});
+    Q_INVOKABLE void setIdentityActionsCompleteForTest(bool complete)
+    { m_identityActionsComplete = complete; }
+    Q_INVOKABLE int identityPinCallsForTest() const { return m_identityPinCalls; }
+    Q_INVOKABLE int identityWithdrawCallsForTest() const { return m_identityWithdrawCalls; }
+    Q_INVOKABLE QString lastIdentityFingerprintForTest() const { return m_lastIdentityFingerprint; }
+    Q_INVOKABLE quint64 lastIdentityOpIdForTest() const { return m_lastIdentityOpId; }
     void setThreadRepliesInLiveTimeline(bool inLive) override
     { m_threadRepliesInLive = inLive; }
     void setUnthreadedReadReceipts(bool on) override
@@ -684,4 +698,13 @@ public:
     QString mockDisplayNameFailReason;
     bool mockDisplayNameFailSilently = false;
     int displayNameWrites = 0;
+    int m_identityPinCalls = 0;
+    int m_identityWithdrawCalls = 0;
+    bool m_identityActionsComplete = true;
+    bool m_lastIdentityActionOk = true;
+    QString m_lastIdentityCategory;
+    QString m_lastIdentityFingerprint;
+    QString m_lastIdentityAction;
+    QString m_lastIdentityUserId;
+    quint64 m_lastIdentityOpId = 0;
 };

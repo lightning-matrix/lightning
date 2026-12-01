@@ -137,6 +137,11 @@ public:
     // Starts an explicit verification of another account. The user must have
     // accepted the DM/invite disclosure first; op_id correlates the answer.
     void startUserVerification(const QString &userId, quint64 opId);
+    bool pinIdentity(const QString &userId, const QString &fingerprint,
+                     quint64 lifecycle, quint64 opId) override;
+    bool withdrawIdentityVerification(const QString &userId,
+                                      const QString &fingerprint,
+                                      quint64 lifecycle, quint64 opId) override;
 
     void requestMissingSecrets();
 

@@ -42,10 +42,29 @@ public:
     Q_INVOKABLE QVariantList warnings(const QString &roomId) const;
     Q_INVOKABLE QString warningKind(const QString &roomId,
                                     const QString &userId) const;
+    Q_INVOKABLE QString warningFingerprint(const QString &roomId,
+                                           const QString &userId) const;
+    Q_INVOKABLE quint64 warningLifecycle(const QString &roomId) const;
+    Q_INVOKABLE quint64 warningRevision(const QString &roomId) const;
     Q_INVOKABLE QString failureCategory(const QString &roomId) const;
+    Q_INVOKABLE bool isActionPending(const QString &roomId,
+                                     const QString &userId) const;
+    // Both bind to the reviewed fingerprint and lifecycle; a changed identity
+    // is refused locally before any SDK write.
+    Q_INVOKABLE bool acknowledgePin(const QString &roomId, const QString &userId,
+                                    const QString &fingerprint,
+                                    quint64 lifecycle);
+    Q_INVOKABLE bool withdrawVerification(const QString &roomId,
+                                          const QString &userId,
+                                          const QString &fingerprint,
+                                          quint64 lifecycle);
 
 Q_SIGNALS:
     void warningsChanged(const QString &roomId);
+    void pendingActionChanged(const QString &roomId, const QString &userId);
+    void identityActionFinished(const QString &roomId, const QString &userId,
+                                const QString &action, bool ok,
+                                const QString &category);
 
 private:
     struct Room {
@@ -55,13 +74,25 @@ private:
         LoadState state = Loading;
         QString failureCategory;
         QMap<QString, QString> warnings;
+        QMap<QString, QString> fingerprints;
+    };
+    struct PendingAction {
+        QString roomId;
+        QString userId;
+        QString action;
     };
 
+    bool startAction(const QString &roomId, const QString &userId,
+                     const QString &expectedKind, const QString &fingerprint,
+                     quint64 lifecycle, const QString &action);
+    void finishAction(quint64 opId, bool ok, const QString &category);
     void applyEvent(const QVariantMap &event);
     static bool isWarningKind(const QString &kind);
     static bool isFailureCategory(const QString &category);
 
     MatrixClient *m_client = nullptr;
     quint64 m_lifecycle = 0;
+    quint64 m_nextOpId = 0;
     QHash<QString, Room> m_rooms;
+    QHash<quint64, PendingAction> m_pending;
 };

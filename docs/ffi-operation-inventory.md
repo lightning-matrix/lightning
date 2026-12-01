@@ -47,7 +47,7 @@ specification.
 
 ## Totals
 
-- Exported declarations: **337** (313 string/buffer-returning `char*`/`unsigned char*`, 24 handle/status/void/number returns).
+- Exported declarations: **338** (314 string/buffer-returning `char*`/`unsigned char*`, 24 handle/status/void/number returns).
 - Kinds: accepted 153, send 67, auth 35, sub 36, sync 26, control 11, job 9.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **65**
@@ -394,6 +394,7 @@ mx_rust_store_any_held	sync	RustBridgeApi	none	n/a (synchronous)	n/a (synchronou
 mx_rust_space_community	accepted	spaceCommunityAction	op_id	checked (error string)	space_community_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_timeline_view_open	sub	openRoomView	room_id	checked (error string)	timeline_reset, timeline_diff, timeline_pagination, timeline_error, timeline_closed, identity_warnings	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_timeline_view_close	sub	closeRoomView	none	IGNORED (legacy contract: n/a (subscription drop; stale lists rejected by generation))	n/a (subscription drop; stale lists rejected by generation)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
+mx_rust_identity_warning_binding	sync	identityWarningBinding	room_id	checked (error string)	n/a (synchronous value)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Synchronous binding read; identity_warnings events are matched to it.
 mx_rust_thread_view_open	sub	openThreadView	room_id	checked (error string)	thread_reset, thread_diff, thread_pagination, thread_error	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_thread_view_close	sub	closeThreadView	none	IGNORED (legacy contract: n/a (subscription drop; stale lists rejected by generation))	n/a (subscription drop; stale lists rejected by generation)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_identity_pin	accepted	ABSENT (dependent identity UI card)	op_id	checked (error string)	identity_action_result / op_outcome	lifecycle+user	ABSENT (dependent identity UI card reads identity_action_result)	identity-actions	One-shot accepted operation answered by its correlated outcome.

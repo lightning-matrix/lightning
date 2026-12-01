@@ -1000,6 +1000,50 @@ bool MockMatrixClient::openRoomView(const QString &roomId)
     return true;
 }
 
+bool MockMatrixClient::pinIdentity(const QString &userId,
+                                   const QString &fingerprint,
+                                   quint64 lifecycle, quint64 opId)
+{
+    Q_UNUSED(lifecycle);
+    ++m_identityPinCalls;
+    m_lastIdentityAction = QStringLiteral("pin");
+    m_lastIdentityUserId = userId;
+    m_lastIdentityFingerprint = fingerprint;
+    m_lastIdentityOpId = opId;
+    if (m_identityActionsComplete) {
+        Q_EMIT identityActionFinished(opId, userId, m_lastIdentityAction, true,
+                                      QString(), true, false, false);
+    }
+    return true;
+}
+
+bool MockMatrixClient::withdrawIdentityVerification(
+    const QString &userId, const QString &fingerprint, quint64 lifecycle,
+    quint64 opId)
+{
+    Q_UNUSED(lifecycle);
+    ++m_identityWithdrawCalls;
+    m_lastIdentityAction = QStringLiteral("withdraw_verification");
+    m_lastIdentityUserId = userId;
+    m_lastIdentityFingerprint = fingerprint;
+    m_lastIdentityOpId = opId;
+    if (m_identityActionsComplete) {
+        Q_EMIT identityActionFinished(opId, userId, m_lastIdentityAction, true,
+                                      QString(), true, false, false);
+    }
+    return true;
+}
+
+void MockMatrixClient::completeIdentityActionForTest(bool ok,
+                                                    const QString &category)
+{
+    if (m_lastIdentityOpId == 0)
+        return;
+    Q_EMIT identityActionFinished(m_lastIdentityOpId, m_lastIdentityUserId,
+                                  m_lastIdentityAction, ok, category, ok,
+                                  false, false);
+}
+
 void MockMatrixClient::closeRoomView(const QString &roomId)
 {
     const auto refs = m_openRoomViewRefs.find(roomId);
