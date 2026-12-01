@@ -3715,6 +3715,50 @@ mod search_key_tests {
     }
 
     #[test]
+    fn keyed_results_match_the_plaintext_index_on_identical_data() {
+        if !enabled() {
+            return;
+        }
+        let plain_dir = scratch("parity-plain");
+        let keyed_dir = scratch("parity-keyed");
+        let plain = SearchIndex::open_in(&plain_dir).unwrap();
+        let keyed = SearchIndex::open_with(&keyed_dir, &SearchAccess::Keyed(key(0x31))).unwrap();
+        let rows = [
+            ("$1", "!a:x", "the quick brown fox", 1000),
+            ("$2", "!a:x", "这是一个测试消息", 2000),
+            ("$3", "!b:x", "Köln im Sommer", 3000),
+            ("$4", "!b:x", "regrettable wording", 4000),
+        ];
+        for (id, room, body, ts) in rows {
+            for ix in [&plain, &keyed] {
+                ix.upsert(id, room, "@a:x", "Ann", body, "m.text", ts).unwrap();
+            }
+        }
+        for ix in [&plain, &keyed] {
+            ix.remove_event("$4").unwrap();
+            ix.upsert("$5", "!b:x", "@a:x", "Ann", "quick again", "m.text", 5000).unwrap();
+        }
+        for query in ["quick", "一个测", "koln", "regrettable"] {
+            let a: Vec<String> = plain
+                .search(query, "", 10, 0)
+                .unwrap()
+                .into_iter()
+                .map(|hit| hit.event_id)
+                .collect();
+            let b: Vec<String> = keyed
+                .search(query, "", 10, 0)
+                .unwrap()
+                .into_iter()
+                .map(|hit| hit.event_id)
+                .collect();
+            assert_eq!(a, b, "keyed search differs from plaintext for {query}");
+        }
+        assert_eq!(plain.stats().unwrap().messages, keyed.stats().unwrap().messages);
+        let _ = std::fs::remove_dir_all(&plain_dir);
+        let _ = std::fs::remove_dir_all(&keyed_dir);
+    }
+
+    #[test]
     fn a_late_index_write_cannot_revive_a_redacted_message() {
         if !enabled() {
             return;
