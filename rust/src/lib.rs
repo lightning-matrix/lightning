@@ -5903,6 +5903,9 @@ fn start_own_verification_inner(
                 return;
             }
 
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
+            }
             let request = match identity
                 .request_verification_with_methods(advertised_verification_methods())
                 .await
@@ -20580,6 +20583,30 @@ mod tests {
         fn empty_slots_are_not_live() {
             let (request, sas, qr) = slots();
             assert!(!crate::flow_slots_are_live(&request, &sas, &qr));
+        }
+
+        #[test]
+        fn a_cancelled_start_cannot_claim_a_request_slot() {
+            let (request, _, _) = slots();
+            let gate = crate::VerificationStartGate::default();
+            let events: crate::EventQueueRef = Arc::new(Mutex::new(Default::default()));
+            let stale = gate.begin(&events, || false).expect("stale start");
+            let current = gate.begin(&events, || false).expect("current start");
+            assert_eq!(
+                gate.claim(stale, &request, |slot| slot.is_none(), FakeFlow::live("stale")),
+                crate::VerificationClaim::Stale,
+            );
+            assert!(request_flow(&request).is_none());
+            assert_eq!(
+                gate.claim(current, &request, |slot| slot.is_none(), FakeFlow::live("current")),
+                crate::VerificationClaim::Claimed,
+            );
+            assert_eq!(request_flow(&request).as_deref(), Some("current"));
+            assert_eq!(
+                gate.claim(stale, &request, |slot| slot.is_none(), FakeFlow::live("stale")),
+                crate::VerificationClaim::Stale,
+            );
+            assert_eq!(request_flow(&request).as_deref(), Some("current"));
         }
 
         #[test]
