@@ -5970,6 +5970,10 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
         { "backup_action_result", matrix::operations::Family::Identity },
         { "room_widgets", matrix::operations::Family::RoomWidgets },
         { "room_widget_written", matrix::operations::Family::RoomWidgets },
+        { "oauth_management_url", matrix::operations::Family::Auth },
+        { "password_change_probe", matrix::operations::Family::Auth },
+        { "password_change_result", matrix::operations::Family::Auth },
+        { "room_key_export_result", matrix::operations::Family::Export },
     };
     const WiredTerminal *wired = nullptr;
     for (const WiredTerminal &row : kWired) {
@@ -5988,10 +5992,13 @@ bool RustSdkMatrixClient::operationTerminalAccepted(const QString &type,
         // operation to normalize.
         return true;
     }
+    // The probe answers with facts rather than an ok flag; its answer is the
+    // successful terminal either way.
+    const bool ok = type == QLatin1String("password_change_probe")
+        || event.value(QStringLiteral("ok")).toBool(false);
     const matrix::operations::Outcome outcome =
-        event.value(QStringLiteral("ok")).toBool(false)
-        ? matrix::operations::Outcome::Succeeded
-        : matrix::operations::Outcome::Failed;
+        ok ? matrix::operations::Outcome::Succeeded
+           : matrix::operations::Outcome::Failed;
     const matrix::operations::Settled settled =
         m_operations.settle(opId, eventGeneration, wired->family, outcome);
     if (settled.verdict == matrix::operations::Settlement::Won)
@@ -10754,10 +10761,21 @@ quint64 RustSdkMatrixClient::requestOAuthManagementUrl(const QString &deviceId)
     if (!m_rustHandle)
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Auth,
+                           { QStringLiteral("oauth_management_url"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray device = deviceId.toUtf8();
     const QString result = takeRustString(mx_rust_oauth_management_url(
         m_rustHandle, device.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "oauth management URL request rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::changePassword(const QString &currentPassword,
@@ -10767,6 +10785,11 @@ quint64 RustSdkMatrixClient::changePassword(const QString &currentPassword,
     if (!m_rustHandle || currentPassword.isEmpty() || newPassword.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Auth,
+                           { QStringLiteral("password_change"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     QByteArray currentBytes = currentPassword.toUtf8();
     QByteArray newBytes = newPassword.toUtf8();
     const QString result = takeRustString(mx_rust_change_password(
@@ -10777,7 +10800,13 @@ quint64 RustSdkMatrixClient::changePassword(const QString &currentPassword,
         for (qsizetype i = 0; i < bytes->size(); ++i)
             raw[i] = 0;
     }
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "password change rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::exportRoomKeys(const QString &filePath,
@@ -10787,6 +10816,11 @@ quint64 RustSdkMatrixClient::exportRoomKeys(const QString &filePath,
         || passphrase.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Export,
+                           { QStringLiteral("room_key_export"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray pathBytes = filePath.toUtf8();
     QByteArray passphraseBytes = passphrase.toUtf8();
     const QString result = takeRustString(mx_rust_export_room_keys(
@@ -10796,6 +10830,9 @@ quint64 RustSdkMatrixClient::exportRoomKeys(const QString &filePath,
     for (qsizetype i = 0; i < passphraseBytes.size(); ++i)
         raw[i] = 0;
     if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        // The export controller shows the refusal category, so answer with the
+        // same typed terminal after the caller has recorded the id.
         const QString category = result.startsWith(QLatin1String("error: "))
             ? result.mid(7) : QStringLiteral("failed");
         qCWarning(lcRust) << "room key export refused category=" << category;
@@ -10804,6 +10841,7 @@ quint64 RustSdkMatrixClient::exportRoomKeys(const QString &filePath,
         }, Qt::QueuedConnection);
         return opId;
     }
+    m_operations.accept(opId);
     qCInfo(lcRust) << "room key export started";
     return opId;
 }
@@ -10813,9 +10851,20 @@ quint64 RustSdkMatrixClient::probePasswordChange()
     if (!m_rustHandle)
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Auth,
+                           { QStringLiteral("password_change_probe"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QString result = takeRustString(
         mx_rust_password_change_probe(m_rustHandle, opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "password change probe rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::searchMessages(const QString &term,
