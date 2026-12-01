@@ -8,32 +8,34 @@
 //! as `sqlite_store(path, None)` opened it, all of that sat on disk unencrypted.
 //!
 //! Here the media store is opened on its own, in `lightning-media-store/`
-//! inside the account's cache directory (cachelayout.rs), with a 32-byte
-//! key that C++ keeps in the OS keyring (src/matrix/MediaStoreKey.cpp) and
-//! hands over per handle (`mx_rust_set_media_store_key`). Only the media
-//! store: the state, event-cache and crypto stores open with no key as they
-//! always did, because one secret over the crypto store would strand every
-//! existing install's account pickle (docs/security-audit-2026-09-02.md).
+//! beside the durable stores in the account store directory (cachelayout.rs),
+//! with a 32-byte key that C++ keeps in the OS keyring
+//! (src/matrix/MediaStoreKey.cpp) and hands over per handle
+//! (`mx_rust_set_media_store_key`). Only the media store: the state,
+//! event-cache and crypto stores open with no key as they always did, because
+//! one secret over the crypto store would strand every existing install's
+//! account pickle (docs/security-audit-2026-09-02.md).
 //!
 //! Without a key this session (keyring locked or unreadable, a first sign-in,
 //! a key that could not be written) the media store is in memory: nothing is
 //! kept and nothing reaches disk. It is never opened as a plaintext file,
 //! with one exception: the old plaintext store is used again while it still
 //! holds an attachment the send queue has not uploaded, because deleting it
-//! would lose that attachment. That is bounded: a pinned attachment nobody
-//! has touched for ABANDONED_AFTER counts as abandoned, and a file that is not
-//! a readable database is deleted outright, so the exception cannot outlive
-//! a week of an upload that never finishes. Every session spent in it writes
-//! new sent attachments there in plaintext, which is why it is bounded.
+//! would lose that attachment. Nothing deletes such a store on age: a pinned
+//! row nobody has touched for ABANDONED_AFTER is still only copy. A file that
+//! is not a readable database is preserved in place.
 //!
-//! A key-mismatch wipe (below) also drops attachments still waiting to upload
-//! in the encrypted store: they were unreadable without the old key anyway.
+//! If both the account-store and cache locations hold a media store and
+//! cachelayout's marker does not prove which owns it, neither is opened: both
+//! are preserved and the session keeps media in memory.
 //!
 //! A key that no longer matches the store on disk (its record was deleted,
-//! so C++ made a new one) cannot open it. The store is only a cache, so it is
-//! deleted. Which key a store belongs to is recorded beside it as a one-way
-//! identifier (`key_id`), so "this store is not for this key" is a fact, not
-//! an inference from a failed open.
+//! so C++ made a new one) cannot open it. The store is preserved in place for
+//! the key it belongs to and this session keeps media in memory; it is never
+//! re-keyed or deleted. Which key a store belongs to is recorded beside it as
+//! a one-way identifier (`key_id`), so "this store is not for this key" is a
+//! fact, not an inference from a failed open. Account removal is the only
+//! path that deletes the account's media store.
 
 use std::collections::HashMap;
 use std::fs;
@@ -64,11 +66,15 @@ pub(crate) enum Active {
     Legacy,
     Encrypted { admits_encrypted: bool },
     Memory,
+    TemporarilyUnavailable,
+    KeyMismatchPreserved,
+    UnreadablePreserved,
+    LayoutBlocked,
 }
 
 impl Active {
     pub(crate) fn persists(self) -> bool {
-        !matches!(self, Active::Memory)
+        matches!(self, Active::Legacy | Active::Encrypted { .. })
     }
 
     pub(crate) fn admits_encrypted(self) -> bool {
@@ -79,8 +85,12 @@ impl Active {
         match self {
             Active::Encrypted { admits_encrypted: true } => "encrypted_admits",
             Active::Encrypted { admits_encrypted: false } => "encrypted",
-            Active::Legacy => "legacy",
+            Active::Legacy => "migration_pending",
             Active::Memory => "memory",
+            Active::TemporarilyUnavailable => "temporarily_unavailable",
+            Active::KeyMismatchPreserved => "key_mismatch_preserved",
+            Active::UnreadablePreserved => "unreadable_preserved",
+            Active::LayoutBlocked => "layout_blocked",
         }
     }
 }
@@ -188,24 +198,54 @@ pub(crate) enum OnDisk {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Plan {
-    KeepLegacy,
-    Memory { drop_legacy: bool },
-    Encrypted { drop_legacy: bool, wipe: bool },
+    /// The keyed store is usable; `drop_legacy` only ever removes an old
+    /// plaintext store with no pinned row.
+    Ready { drop_legacy: bool },
+    /// A pinned plaintext store, whatever its age: use it for this session.
+    MigrationPending,
+    /// No key this session; the stores are left untouched for a later start.
+    TemporarilyUnavailable { drop_legacy: bool },
+    /// The keyed store belongs to another key: preserve it, stay in memory.
+    KeyMismatchPreserved { drop_legacy: bool },
+    /// Bytes exist but cannot be read: preserve them, stay in memory.
+    UnreadablePreserved { drop_legacy: bool },
+}
+
+impl Plan {
+    /// The only removal any decision authorises: an old plaintext store whose
+    /// media table has no pinned row. A preserved store never sets this.
+    fn drop_legacy(self) -> bool {
+        match self {
+            Plan::Ready { drop_legacy }
+            | Plan::TemporarilyUnavailable { drop_legacy }
+            | Plan::KeyMismatchPreserved { drop_legacy }
+            | Plan::UnreadablePreserved { drop_legacy } => drop_legacy,
+            Plan::MigrationPending => false,
+        }
+    }
 }
 
 pub(crate) fn plan(legacy: Legacy, have_key: bool, disk: OnDisk) -> Plan {
-    let drop_legacy = match legacy {
-        Legacy::Pending | Legacy::Unknown => return Plan::KeepLegacy,
-        Legacy::Absent => false,
-        Legacy::Leftovers | Legacy::Idle | Legacy::Abandoned | Legacy::Damaged => true,
-    };
+    let drop_legacy = matches!(legacy, Legacy::Idle);
+    match legacy {
+        // Age is not evidence that the send queue abandoned a pin.
+        Legacy::Pending | Legacy::Abandoned | Legacy::Unknown => return Plan::MigrationPending,
+        Legacy::Absent | Legacy::Idle | Legacy::Damaged | Legacy::Leftovers => {}
+    }
     if !have_key {
-        return Plan::Memory { drop_legacy };
+        return match legacy {
+            // Unreadable legacy bytes may be the only copy; a readable keyed
+            // store does not make them disposable.
+            Legacy::Damaged | Legacy::Leftovers => {
+                Plan::UnreadablePreserved { drop_legacy: false }
+            }
+            _ => Plan::TemporarilyUnavailable { drop_legacy },
+        };
     }
     match disk {
-        OnDisk::Nothing | OnDisk::Matches => Plan::Encrypted { drop_legacy, wipe: false },
-        OnDisk::Differs | OnDisk::Unmarked => Plan::Encrypted { drop_legacy, wipe: true },
-        OnDisk::Unreadable => Plan::Memory { drop_legacy },
+        OnDisk::Nothing | OnDisk::Matches => Plan::Ready { drop_legacy },
+        OnDisk::Differs | OnDisk::Unmarked => Plan::KeyMismatchPreserved { drop_legacy },
+        OnDisk::Unreadable => Plan::UnreadablePreserved { drop_legacy },
     }
 }
 
@@ -382,10 +422,19 @@ enum Prepared {
     Legacy,
     Memory,
     Encrypted,
+    TemporarilyUnavailable,
+    KeyMismatchPreserved,
+    UnreadablePreserved,
+    LayoutBlocked,
 }
 
-fn prepare(store_path: &Path, media_parent: &Path, key: Option<&[u8; 32]>) -> Prepared {
-    prepare_in(store_path, media_parent, key, preserve_caches_for_audit())
+fn prepare(
+    store_path: &Path,
+    media_parent: &Path,
+    key: Option<&[u8; 32]>,
+    media_blocked: bool,
+) -> Prepared {
+    prepare_in(store_path, media_parent, key, media_blocked, preserve_caches_for_audit())
 }
 
 pub(crate) fn preserve_caches_for_audit() -> bool {
@@ -399,13 +448,14 @@ fn prepare_preserving_caches(
     key: Option<&[u8; 32]>,
     preserve_caches: bool,
 ) -> Prepared {
-    prepare_in(store_path, store_path, key, preserve_caches)
+    prepare_in(store_path, store_path, key, false, preserve_caches)
 }
 
 fn prepare_in(
     store_path: &Path,
     media_parent: &Path,
     key: Option<&[u8; 32]>,
+    media_blocked: bool,
     preserve_caches: bool,
 ) -> Prepared {
     // Serialised: a restore whose first build timed out starts a second while
@@ -413,35 +463,25 @@ fn prepare_in(
     static PREPARE: Mutex<()> = Mutex::new(());
     let _serial = PREPARE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
+    if media_blocked {
+        eprintln!(
+            "lightning: media store: both the account store and cache/ hold a \
+             media cache and the layout marker does not say which is \
+             authoritative; both are preserved and media is kept in memory only"
+        );
+        return Prepared::LayoutBlocked;
+    }
+
     let legacy = legacy_state(store_path, SystemTime::now());
     let dir = media_parent.join(DIR_NAME);
     let disk = key.map_or(OnDisk::Nothing, |key| on_disk(&dir, key));
     let decided = plan(legacy, key.is_some(), disk);
-    let drop_legacy = match decided {
-        Plan::KeepLegacy => {
-            eprintln!(
-                "lightning: media store: the old unencrypted media cache still \
-                 holds an attachment that has not been uploaded; it is used for \
-                 this session and removed at a later start"
-            );
-            return Prepared::Legacy;
-        }
-        Plan::Memory { drop_legacy } | Plan::Encrypted { drop_legacy, .. } => drop_legacy,
-    };
-    match legacy {
-        Legacy::Abandoned => eprintln!(
-            "lightning: media store: the old unencrypted media cache holds only \
-             attachments untouched for 7 days; they are taken as abandoned"
-        ),
-        Legacy::Damaged => eprintln!(
-            "lightning: media store: the old unencrypted media cache is not a \
-             readable database"
-        ),
-        _ => {}
-    }
-    if drop_legacy && !preserve_caches {
+    if decided.drop_legacy() && !preserve_caches {
         if remove_legacy(store_path) {
-            eprintln!("lightning: media store: removed the old unencrypted media cache");
+            eprintln!(
+                "lightning: media store: removed an idle old unencrypted media \
+                 cache that held no unsent attachment"
+            );
         } else {
             eprintln!(
                 "lightning: media store: the old unencrypted media cache could \
@@ -449,40 +489,50 @@ fn prepare_in(
             );
         }
     }
-    let (Plan::Encrypted { wipe, .. }, Some(key)) = (decided, key) else {
-        eprintln!(
-            "lightning: media store: no usable key this session; media is kept \
-             in memory only"
-        );
-        return Prepared::Memory;
-    };
-    if wipe {
-        if preserve_caches {
-            eprintln!("lightning: media store: audit preserves the existing cache; media is kept in memory only");
-            return Prepared::Memory;
+    match decided {
+        Plan::MigrationPending => {
+            eprintln!(
+                "lightning: media store: the old unencrypted media cache still \
+                 holds an attachment that has not been uploaded; it is preserved \
+                 and used for this session"
+            );
+            Prepared::Legacy
         }
-        match fs::remove_dir_all(&dir) {
-            Ok(()) => eprintln!(
-                "lightning: media store: removed an encrypted media cache whose key is gone"
-            ),
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-            Err(_) => {
+        Plan::KeyMismatchPreserved { .. } => {
+            eprintln!(
+                "lightning: media store: the encrypted media cache belongs to a \
+                 different key; it is preserved and media is kept in memory only"
+            );
+            Prepared::KeyMismatchPreserved
+        }
+        Plan::UnreadablePreserved { .. } => {
+            eprintln!(
+                "lightning: media store: the media cache could not be read; it \
+                 is preserved and media is kept in memory only"
+            );
+            Prepared::UnreadablePreserved
+        }
+        Plan::TemporarilyUnavailable { .. } => {
+            eprintln!(
+                "lightning: media store: no usable key this session; media is \
+                 kept in memory only"
+            );
+            Prepared::TemporarilyUnavailable
+        }
+        Plan::Ready { .. } => {
+            let Some(key) = key else {
+                return Prepared::Memory;
+            };
+            if ensure_marked(&dir, key).is_err() {
                 eprintln!(
-                    "lightning: media store: an encrypted media cache for another \
-                     key could not be removed; media is kept in memory only"
+                    "lightning: media store: its directory could not be prepared; \
+                     media is kept in memory only"
                 );
                 return Prepared::Memory;
             }
+            Prepared::Encrypted
         }
     }
-    if ensure_marked(&dir, key).is_err() {
-        eprintln!(
-            "lightning: media store: its directory could not be prepared; media \
-             is kept in memory only"
-        );
-        return Prepared::Memory;
-    }
-    Prepared::Encrypted
 }
 
 fn build_error(err: impl std::fmt::Display) -> String {
@@ -499,12 +549,13 @@ pub(crate) async fn open_media(
     store_path: &Path,
     plain: &SqliteStoreConfig,
 ) -> Result<(OpenedMedia, Active), String> {
-    open_media_in(store_path, store_path, plain).await
+    open_media_in(store_path, store_path, false, plain).await
 }
 
 pub(crate) async fn open_media_in(
     store_path: &Path,
     media_parent: &Path,
+    media_blocked: bool,
     plain: &SqliteStoreConfig,
 ) -> Result<(OpenedMedia, Active), String> {
     let (key, admits_encrypted) = key_for(store_path);
@@ -513,7 +564,7 @@ pub(crate) async fn open_media_in(
         let parent = media_parent.to_path_buf();
         let key = key.clone();
         tokio::task::spawn_blocking(move || {
-            prepare(&path, &parent, key.as_ref().map(|key| &key.0))
+            prepare(&path, &parent, key.as_ref().map(|key| &key.0), media_blocked)
         })
         .await
         .unwrap_or(Prepared::Memory)
@@ -544,6 +595,16 @@ pub(crate) async fn open_media_in(
                 }
             }
         }
+        (Prepared::TemporarilyUnavailable, _) => {
+            (OpenedMedia::Memory, Active::TemporarilyUnavailable)
+        }
+        (Prepared::KeyMismatchPreserved, _) => {
+            (OpenedMedia::Memory, Active::KeyMismatchPreserved)
+        }
+        (Prepared::UnreadablePreserved, _) => {
+            (OpenedMedia::Memory, Active::UnreadablePreserved)
+        }
+        (Prepared::LayoutBlocked, _) => (OpenedMedia::Memory, Active::LayoutBlocked),
         _ => (OpenedMedia::Memory, Active::Memory),
     };
     Ok(opened)
@@ -596,7 +657,8 @@ pub(crate) async fn open_account_stores_with(
     if let Some((user_id, device_id)) = &required {
         crypto_account_precheck(&crypto, user_id, device_id).await?;
     }
-    let (media, active) = open_media_in(store_path, &placement.media_store, &config).await?;
+    let (media, active) =
+        open_media_in(store_path, &placement.media_store, placement.media_blocked, &config).await?;
     record_active(store_path, active);
     let kept = placement.kept_files.join(crate::mediafiles::DIR_NAME);
     let _ = tokio::task::spawn_blocking(move || {
@@ -754,21 +816,33 @@ mod tests {
     fn an_unsent_attachment_keeps_the_old_store_one_more_session() {
         for have_key in [false, true] {
             for disk in [OnDisk::Nothing, OnDisk::Matches, OnDisk::Differs] {
-                assert_eq!(plan(Legacy::Pending, have_key, disk), Plan::KeepLegacy);
-                assert_eq!(plan(Legacy::Unknown, have_key, disk), Plan::KeepLegacy);
+                assert_eq!(plan(Legacy::Pending, have_key, disk), Plan::MigrationPending);
+                assert_eq!(plan(Legacy::Unknown, have_key, disk), Plan::MigrationPending);
             }
         }
     }
 
+    /// The old expectation dropped a stale or unreadable plaintext store. Age
+    /// is not evidence that the send queue abandoned a pin, and unreadable
+    /// bytes may still be the only copy, so both are preserved now.
     #[test]
-    fn an_abandoned_or_damaged_old_store_is_dropped() {
-        for legacy in [Legacy::Abandoned, Legacy::Damaged] {
-            assert_eq!(plan(legacy, false, OnDisk::Nothing), Plan::Memory { drop_legacy: true });
+    fn an_abandoned_or_damaged_old_store_is_preserved() {
+        for have_key in [false, true] {
             assert_eq!(
-                plan(legacy, true, OnDisk::Nothing),
-                Plan::Encrypted { drop_legacy: true, wipe: false }
+                plan(Legacy::Abandoned, have_key, OnDisk::Nothing),
+                Plan::MigrationPending
             );
+            assert!(!plan(Legacy::Damaged, have_key, OnDisk::Nothing).drop_legacy());
         }
+        assert_eq!(
+            plan(Legacy::Damaged, false, OnDisk::Nothing),
+            Plan::UnreadablePreserved { drop_legacy: false }
+        );
+        // A readable keyed store is used while the damaged file is kept.
+        assert_eq!(
+            plan(Legacy::Damaged, true, OnDisk::Nothing),
+            Plan::Ready { drop_legacy: false }
+        );
     }
 
     #[test]
@@ -780,39 +854,53 @@ mod tests {
             OnDisk::Unmarked,
             OnDisk::Unreadable,
         ] {
-            assert_eq!(plan(Legacy::Absent, false, disk), Plan::Memory { drop_legacy: false });
+            assert_eq!(
+                plan(Legacy::Absent, false, disk),
+                Plan::TemporarilyUnavailable { drop_legacy: false }
+            );
         }
     }
 
+    /// The old expectation wiped a store marked for another key. It is now
+    /// preserved for the key it belongs to; this session stays in memory.
     #[test]
-    fn a_store_for_this_key_is_opened_and_one_for_another_is_wiped() {
+    fn a_store_for_this_key_is_opened_and_one_for_another_is_preserved() {
         assert_eq!(
             plan(Legacy::Absent, true, OnDisk::Nothing),
-            Plan::Encrypted { drop_legacy: false, wipe: false }
+            Plan::Ready { drop_legacy: false }
         );
         assert_eq!(
             plan(Legacy::Absent, true, OnDisk::Matches),
-            Plan::Encrypted { drop_legacy: false, wipe: false }
+            Plan::Ready { drop_legacy: false }
         );
         assert_eq!(
             plan(Legacy::Absent, true, OnDisk::Differs),
-            Plan::Encrypted { drop_legacy: false, wipe: true }
+            Plan::KeyMismatchPreserved { drop_legacy: false }
         );
         assert_eq!(
             plan(Legacy::Absent, true, OnDisk::Unmarked),
-            Plan::Encrypted { drop_legacy: false, wipe: true }
+            Plan::KeyMismatchPreserved { drop_legacy: false }
         );
-        assert_eq!(plan(Legacy::Absent, true, OnDisk::Unreadable), Plan::Memory { drop_legacy: false });
+        assert_eq!(
+            plan(Legacy::Absent, true, OnDisk::Unreadable),
+            Plan::UnreadablePreserved { drop_legacy: false }
+        );
     }
 
     #[test]
     fn an_idle_old_store_is_dropped_with_or_without_a_key() {
         assert_eq!(
             plan(Legacy::Idle, true, OnDisk::Nothing),
-            Plan::Encrypted { drop_legacy: true, wipe: false }
+            Plan::Ready { drop_legacy: true }
         );
-        assert_eq!(plan(Legacy::Idle, false, OnDisk::Nothing), Plan::Memory { drop_legacy: true });
-        assert_eq!(plan(Legacy::Leftovers, false, OnDisk::Nothing), Plan::Memory { drop_legacy: true });
+        assert_eq!(
+            plan(Legacy::Idle, false, OnDisk::Nothing),
+            Plan::TemporarilyUnavailable { drop_legacy: true }
+        );
+        assert_eq!(
+            plan(Legacy::Leftovers, false, OnDisk::Nothing),
+            Plan::UnreadablePreserved { drop_legacy: false }
+        );
     }
 
     #[test]
@@ -857,14 +945,20 @@ mod tests {
         let store = Store::new("audit-preserve");
         plaintext_store_with(&store.0, false).await;
         let legacy_before = fs::read(store.0.join(MEDIA_DB)).unwrap();
-        assert_eq!(prepare_preserving_caches(&store.0, None, true), Prepared::Memory);
+        assert_eq!(
+            prepare_preserving_caches(&store.0, None, true),
+            Prepared::TemporarilyUnavailable
+        );
         assert_eq!(fs::read(store.0.join(MEDIA_DB)).unwrap(), legacy_before);
 
         let dir = store.0.join(DIR_NAME);
         ensure_marked(&dir, &KEY_A).unwrap();
         fs::write(dir.join(MEDIA_DB), MARKER).unwrap();
         let key_id_before = fs::read(dir.join(KEY_ID_FILE)).unwrap();
-        assert_eq!(prepare_preserving_caches(&store.0, Some(&KEY_B), true), Prepared::Memory);
+        assert_eq!(
+            prepare_preserving_caches(&store.0, Some(&KEY_B), true),
+            Prepared::KeyMismatchPreserved
+        );
         assert_eq!(fs::read(dir.join(MEDIA_DB)).unwrap(), MARKER);
         assert_eq!(fs::read(dir.join(KEY_ID_FILE)).unwrap(), key_id_before);
         assert_eq!(fs::read(store.0.join(MEDIA_DB)).unwrap(), legacy_before);
@@ -905,30 +999,42 @@ mod tests {
         assert!(remove_legacy(&store.0));
     }
 
+    /// The old expectation deleted a pinned store after seven idle days. That
+    /// is the only copy of an unsent attachment, so the store is used again
+    /// and kept whatever its age.
     #[tokio::test]
-    async fn an_abandoned_upload_does_not_keep_the_old_store_alive() {
-        let store = Store::new("abandoned");
+    async fn stale_pinned_legacy_item_is_preserved() {
+        let store = Store::new("stale-pin");
         plaintext_store_with(&store.0, true).await;
         age_pins(&store.0, 8);
+        assert_eq!(legacy_state(&store.0, SystemTime::now()), Legacy::Abandoned);
         set_key(15, &store.0, Some(KeyBytes(KEY_A)), true);
         let plain = SqliteStoreConfig::new(&store.0);
-        let (_media, active) = open_media(&store.0, &plain).await.unwrap();
-        assert_eq!(active, Active::Encrypted { admits_encrypted: true });
-        assert!(!store.0.join(MEDIA_DB).exists(), "the plaintext store was kept");
-        assert!(!contains(&bytes_of_every_file(&store.0), MARKER));
+        let (media, active) = open_media(&store.0, &plain).await.unwrap();
+        assert_eq!(active, Active::Legacy);
+        assert_eq!(active.state_name(), "migration_pending");
+        let OpenedMedia::Sqlite(media) = media else { panic!("the preserved store was not opened") };
+        assert_eq!(
+            media.get_media_content(&request(URI)).await.unwrap().as_deref(),
+            Some(MARKER)
+        );
+        assert!(contains(&bytes_of_every_file(&store.0), MARKER));
         forget(15, &store.0);
     }
 
+    /// The old expectation deleted a file that was not a readable database.
+    /// It may still hold an unsent payload, so it is preserved in place.
     #[tokio::test]
-    async fn an_old_store_that_is_not_a_database_is_deleted() {
+    async fn an_old_store_that_is_not_a_database_is_preserved() {
         let store = Store::new("damaged");
         fs::write(store.0.join(MEDIA_DB), vec![b'x'; 4096]).unwrap();
         set_key(16, &store.0, None, false);
         let plain = SqliteStoreConfig::new(&store.0);
         let (media, active) = open_media(&store.0, &plain).await.unwrap();
-        assert_eq!(active, Active::Memory);
+        assert_eq!(active, Active::UnreadablePreserved);
+        assert_eq!(active.state_name(), "unreadable_preserved");
         assert!(matches!(media, OpenedMedia::Memory));
-        assert!(!store.0.join(MEDIA_DB).exists());
+        assert!(store.0.join(MEDIA_DB).exists(), "the unreadable store was deleted");
         forget(16, &store.0);
     }
 
@@ -1000,8 +1106,11 @@ mod tests {
         forget(12, &store.0);
     }
 
+    /// The old expectation wiped and re-keyed a store whose key record was
+    /// gone. It still holds only-copy bytes for the old key, so a new key
+    /// preserves it and this session stays in memory; the old key can read it.
     #[tokio::test]
-    async fn a_store_whose_key_is_gone_is_replaced() {
+    async fn key_mismatch_preserves_old_store() {
         let store = Store::new("rekey");
         let plain = SqliteStoreConfig::new(&store.0);
         set_key(13, &store.0, Some(KeyBytes(KEY_A)), true);
@@ -1009,16 +1118,31 @@ mod tests {
             let (media, _) = open_media(&store.0, &plain).await.unwrap();
             let OpenedMedia::Sqlite(media) = media else { panic!("not opened") };
             media
-                .add_media_content(&request(URI), MARKER.to_vec(), IgnoreMediaRetentionPolicy::No)
+                .add_media_content(&request(URI), MARKER.to_vec(), IgnoreMediaRetentionPolicy::Yes)
                 .await
                 .unwrap();
         }
+        let dir = store.0.join(DIR_NAME);
+        let key_id_before = fs::read(dir.join(KEY_ID_FILE)).unwrap();
+        let db_before = fs::read(dir.join(MEDIA_DB)).unwrap();
+
         set_key(13, &store.0, Some(KeyBytes(KEY_B)), true);
         let (media, active) = open_media(&store.0, &plain).await.unwrap();
+        assert_eq!(active, Active::KeyMismatchPreserved);
+        assert_eq!(active.state_name(), "key_mismatch_preserved");
+        assert!(matches!(media, OpenedMedia::Memory));
+        assert_eq!(fs::read(dir.join(KEY_ID_FILE)).unwrap(), key_id_before);
+        assert_eq!(fs::read(dir.join(MEDIA_DB)).unwrap(), db_before);
+        assert_eq!(on_disk(&dir, &KEY_A), OnDisk::Matches);
+
+        set_key(13, &store.0, Some(KeyBytes(KEY_A)), true);
+        let (media, active) = open_media(&store.0, &plain).await.unwrap();
         assert_eq!(active, Active::Encrypted { admits_encrypted: true });
-        let OpenedMedia::Sqlite(media) = media else { panic!("not reopened") };
-        assert_eq!(media.get_media_content(&request(URI)).await.unwrap(), None);
-        assert_eq!(on_disk(&store.0.join(DIR_NAME), &KEY_B), OnDisk::Matches);
+        let OpenedMedia::Sqlite(media) = media else { panic!("the preserved store did not reopen") };
+        assert_eq!(
+            media.get_media_content(&request(URI)).await.unwrap().as_deref(),
+            Some(MARKER)
+        );
         forget(13, &store.0);
     }
 
@@ -1115,12 +1239,37 @@ mod tests {
         let dir = store.0.join(DIR_NAME);
         set_key(14, &store.0, None, false);
         let (media, active) = open_media(&store.0, &plain).await.unwrap();
-        assert_eq!(active, Active::Memory);
+        assert_eq!(active, Active::TemporarilyUnavailable);
+        assert_eq!(active.state_name(), "temporarily_unavailable");
         assert!(matches!(media, OpenedMedia::Memory));
         assert!(!store.0.join(MEDIA_DB).exists(), "fell back to a plaintext file");
         assert_eq!(on_disk(&dir, &KEY_A), OnDisk::Matches, "the key record was touched");
         assert!(dir.join(MEDIA_DB).exists(), "the encrypted store was deleted");
         forget(14, &store.0);
+    }
+
+    #[tokio::test]
+    async fn a_conflicting_media_layout_is_reported_as_blocked_and_preserves_both() {
+        let store = Store::new("layout-blocked");
+        set_key(19, &store.0, Some(KeyBytes(KEY_A)), true);
+        let root = store.0.join(DIR_NAME);
+        let cache = store.0.join(crate::cachelayout::CACHE_DIR).join(DIR_NAME);
+        for dir in [&root, &cache] {
+            ensure_marked(dir, &KEY_A).unwrap();
+            fs::write(dir.join(MEDIA_DB), MARKER).unwrap();
+        }
+        let root_before = fs::read(root.join(MEDIA_DB)).unwrap();
+        let cache_before = fs::read(cache.join(MEDIA_DB)).unwrap();
+
+        let (config, probe) = open_in(&store.0, None).await.expect("open");
+        assert_eq!(active(&store.0), Active::LayoutBlocked);
+        assert_eq!(active(&store.0).state_name(), "layout_blocked");
+        drop((config, probe));
+
+        assert!(root.is_dir() && cache.is_dir(), "a media store was deleted");
+        assert_eq!(fs::read(root.join(MEDIA_DB)).unwrap(), root_before);
+        assert_eq!(fs::read(cache.join(MEDIA_DB)).unwrap(), cache_before);
+        forget(19, &store.0);
     }
 
     fn context(serial: u64, require: Option<(&str, &str)>) -> Arc<crate::labs::OpenContext> {
@@ -1173,7 +1322,7 @@ mod tests {
         assert_eq!(ctx.refusal(), Some(crate::labs::REFUSAL_CRYPTO_MISSING), "{err}");
         assert!(!err.contains("crypto_account_missing"), "a marker in the text: {err}");
         assert!(entries(&store.0).is_empty(), "the refused open created {:?}", entries(&store.0));
-        assert!(!crate::cachelayout::recorded_split(&store.0));
+        assert!(!crate::cachelayout::recorded_durable(&store.0));
         fs::write(store.0.join(CRYPTO_DATABASE_NAME), b"").unwrap();
         let ctx = context(501, Some(("@u:hs", "DEV")));
         open_in(&store.0, Some(Arc::clone(&ctx))).await.err().unwrap();
@@ -1239,7 +1388,7 @@ mod tests {
         open_in(&store.0, Some(Arc::clone(&ctx))).await.err().unwrap();
         assert_eq!(ctx.refusal(), Some(crate::labs::REFUSAL_STORE_IN_USE));
         assert!(entries(&store.0).is_empty(), "{:?}", entries(&store.0));
-        assert!(!crate::cachelayout::recorded_split(&store.0), "cachelayout ran for the loser");
+        assert!(!crate::cachelayout::recorded_durable(&store.0), "cachelayout ran for the loser");
         let (config, mut probe) = open_in(&store.0, Some(context(601, None))).await.expect("holder");
         drop(held);
         let id = crate::storeclose::path_id(&store.0).unwrap();
@@ -1294,5 +1443,187 @@ mod tests {
         drop((config, probe));
         assert!(!stale.exists(), "an expired kept file survived the open");
         assert!(fresh.exists());
+    }
+
+    mod rel_s01 {
+        use super::*;
+
+        /// The same three SDK calls as `rooms::clear_kept_media`; a `Client` is
+        /// not needed to observe what they do to pinned rows.
+        #[tokio::test]
+        async fn queued_attachment_pin_survives_sdk_clean() {
+            let store = Store::new("rel-s01-pin-clean");
+            let plain = SqliteStoreConfig::new(&store.0);
+            set_key(18, &store.0, Some(KeyBytes(KEY_A)), true);
+            let queued = "mxc://example.org/NotUploadedYet";
+            let received = "mxc://example.org/DownloadedEarlier";
+            let (media, _) = open_media(&store.0, &plain).await.unwrap();
+            let OpenedMedia::Sqlite(media) = media else { panic!("not opened on disk") };
+            media
+                .set_media_retention_policy(crate::rooms::media_retention_policy())
+                .await
+                .unwrap();
+            media
+                .add_media_content(
+                    &request(queued),
+                    MARKER.to_vec(),
+                    IgnoreMediaRetentionPolicy::Yes,
+                )
+                .await
+                .unwrap();
+            media
+                .add_media_content(
+                    &request(received),
+                    b"downloaded bytes".to_vec(),
+                    IgnoreMediaRetentionPolicy::No,
+                )
+                .await
+                .unwrap();
+            let empty = matrix_sdk::media::MediaRetentionPolicy::new()
+                .with_max_cache_size(Some(0))
+                .with_max_file_size(Some(0));
+            assert!(media.set_media_retention_policy(empty).await.is_ok());
+            assert!(media.clean().await.is_ok());
+            assert!(media
+                .set_media_retention_policy(crate::rooms::media_retention_policy())
+                .await
+                .is_ok());
+            assert_eq!(
+                media.get_media_content(&request(queued)).await.unwrap().as_deref(),
+                Some(MARKER),
+                "the SDK clean dropped an attachment the send queue pinned"
+            );
+            assert_eq!(
+                media.get_media_content(&request(received)).await.unwrap(),
+                None,
+                "an unpinned item survived, so this fixture proves nothing about pins"
+            );
+            drop(media);
+
+            let (media, _) = open_media(&store.0, &plain).await.unwrap();
+            let OpenedMedia::Sqlite(media) = media else { panic!("not reopened") };
+            assert_eq!(
+                media.get_media_content(&request(queued)).await.unwrap().as_deref(),
+                Some(MARKER),
+                "the pinned attachment did not survive a restart"
+            );
+            drop(media);
+            forget(18, &store.0);
+        }
+    }
+
+    mod rel_s02 {
+        use super::*;
+
+        const LEGACY: [Legacy; 7] = [
+            Legacy::Absent,
+            Legacy::Leftovers,
+            Legacy::Idle,
+            Legacy::Abandoned,
+            Legacy::Damaged,
+            Legacy::Pending,
+            Legacy::Unknown,
+        ];
+        const DISK: [OnDisk; 5] = [
+            OnDisk::Nothing,
+            OnDisk::Matches,
+            OnDisk::Differs,
+            OnDisk::Unmarked,
+            OnDisk::Unreadable,
+        ];
+
+        fn may_hold_pinned(legacy: Legacy) -> bool {
+            matches!(
+                legacy,
+                Legacy::Leftovers
+                    | Legacy::Abandoned
+                    | Legacy::Damaged
+                    | Legacy::Pending
+                    | Legacy::Unknown
+            )
+        }
+
+        #[test]
+        fn preservation_plan_table() {
+            for legacy in LEGACY {
+                for have_key in [false, true] {
+                    for disk in DISK {
+                        let decided = plan(legacy, have_key, disk);
+                        let what = format!("{legacy:?} key={have_key} disk={disk:?}");
+                        // Account removal is the only path that deletes pinned
+                        // media; it is outside this decision.
+                        if may_hold_pinned(legacy) {
+                            assert!(!decided.drop_legacy(), "{what}");
+                        }
+                        if !have_key {
+                            assert!(
+                                !matches!(decided, Plan::KeyMismatchPreserved { .. }),
+                                "a keyless session is not a mismatch: {what}"
+                            );
+                        }
+                        if matches!(disk, OnDisk::Differs | OnDisk::Unmarked) {
+                            assert!(
+                                !matches!(decided, Plan::Ready { .. }),
+                                "another key's store was treated as ready: {what}"
+                            );
+                        }
+                        if legacy == Legacy::Idle {
+                            assert!(decided.drop_legacy(), "an idle store kept a pin: {what}");
+                        }
+                        if legacy == Legacy::Absent {
+                            assert!(!decided.drop_legacy(), "{what}");
+                        }
+                    }
+                }
+            }
+            assert_eq!(
+                plan(Legacy::Absent, true, OnDisk::Matches),
+                Plan::Ready { drop_legacy: false }
+            );
+            assert_eq!(
+                plan(Legacy::Pending, true, OnDisk::Nothing),
+                Plan::MigrationPending
+            );
+            assert_eq!(
+                plan(Legacy::Absent, false, OnDisk::Nothing),
+                Plan::TemporarilyUnavailable { drop_legacy: false }
+            );
+            assert_eq!(
+                plan(Legacy::Absent, true, OnDisk::Differs),
+                Plan::KeyMismatchPreserved { drop_legacy: false }
+            );
+            assert_eq!(
+                plan(Legacy::Absent, true, OnDisk::Unreadable),
+                Plan::UnreadablePreserved { drop_legacy: false }
+            );
+        }
+
+        #[test]
+        fn locked_keyring_is_temporary_not_mismatch() {
+            // A locked keyring and a missing access token both reach this
+            // decision as "no key this session"; C++ keeps those two apart.
+            // A confirmed key removal leaves a different key on disk, which is
+            // the only mismatch. None of them deletes bytes.
+            for disk in DISK {
+                let decided = plan(Legacy::Absent, false, disk);
+                assert_eq!(
+                    decided,
+                    Plan::TemporarilyUnavailable { drop_legacy: false },
+                    "{disk:?}"
+                );
+            }
+            for legacy in [Legacy::Abandoned, Legacy::Damaged] {
+                let decided = plan(legacy, false, OnDisk::Differs);
+                assert!(!decided.drop_legacy(), "{legacy:?}");
+                assert!(
+                    !matches!(decided, Plan::KeyMismatchPreserved { .. }),
+                    "{legacy:?}"
+                );
+            }
+            assert_eq!(
+                plan(Legacy::Absent, true, OnDisk::Differs),
+                Plan::KeyMismatchPreserved { drop_legacy: false }
+            );
+        }
     }
 }

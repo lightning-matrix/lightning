@@ -832,6 +832,8 @@ public:
                        int timeoutClass = 0) override;
     quint64 fetchMxcThumbnail(const QString &mxc, int width, int height) override;
     void cancelMediaFetch(quint64 opId) override;
+    MediaEvictionReport evictEventMedia(const QString &roomId,
+                                        const QString &eventId) override;
     qint64 maxUploadSize() const override { return m_maxUploadSize; }
 
 Q_SIGNALS:
@@ -1097,6 +1099,7 @@ private:
     friend class SyncMessageRowTest;
     friend class E2eeBridgeTest;
     friend class NotificationProducerTest;
+    friend class RedactionSignalTest;
     friend class RoomListDrainTest;
 
     void finishSignOut(const QString &serverResult, const QString &serverMessage);
@@ -1117,9 +1120,14 @@ private:
     void handleSpacesEvent(const QJsonArray &spaces);
     RoomInfo roomInfoFromJson(const QJsonObject &obj) const;
     void handleTimelineEvent(const QJsonObject &event);
-    void handleEventRedacted(const QJsonObject &event);
-    void handleEventDecrypted(const QJsonObject &event);
-    void emitDiffNotificationFacts(const QString &roomId,
+    void handleEventRedacted(const QJsonObject &event, quint64 accountGeneration);
+    bool emitRedactionSignal(quint64 accountGeneration, const QString &roomId,
+                             const QString &eventId);
+    void clearRecentRedactions();
+    void handleEventDecrypted(const QJsonObject &event,
+                              quint64 accountGeneration);
+    void emitDiffNotificationFacts(quint64 accountGeneration,
+                                   const QString &roomId,
                                    const QString &threadRootId,
                                    const matrix::rust_timeline::DiffOutcome &outcome);
     void noteNotifiedEvent(const QString &roomId, const TimelineEvent &event);
@@ -1129,13 +1137,13 @@ private:
     void handleUnreadFetchDone(const QString &roomId);
     void resetNotificationProducerState();
     void handleTimelineReset(const QJsonObject &event);
-    void handleTimelineDiff(const QJsonObject &event);
+    void handleTimelineDiff(const QJsonObject &event, quint64 accountGeneration);
     void reportStaleTimelineDiffs();
     void handleTimelinePagination(const QJsonObject &event);
     void flushTimelineInsertBatch();
     void clearTimelineInsertBatch();
     void handleThreadReset(const QJsonObject &event);
-    void handleThreadDiff(const QJsonObject &event);
+    void handleThreadDiff(const QJsonObject &event, quint64 accountGeneration);
     void handleThreadPagination(const QJsonObject &event);
     void handleThreadError(const QJsonObject &event);
     void handleThreadClosed(const QJsonObject &event);
@@ -1242,6 +1250,7 @@ private:
     QHash<QString, QList<TimelineEvent>> m_timelines;
     matrix::notification_producer::BoundedIdMap m_forwardedEditIds{512};
     matrix::notification_producer::BoundedIdMap m_undecryptableSeen{4096};
+    matrix::notification_producer::BoundedIdMap m_redactedEvents{4096};
     matrix::notification_producer::BoundedIdMap m_highlightsNotified{1024};
     matrix::notification_producer::HighlightGapTracker m_highlightGaps;
     QTimer m_highlightGapTimer;
@@ -1275,6 +1284,10 @@ private:
     matrix::rust_timeline::TimelineGenerationTracker m_timelineTracker;
     quint64 m_staleDiffGeneration = 0;
     int m_staleDiffCount = 0;
+    static constexpr int kMaxRecentRedactions = 512;
+    quint64 m_redactionGeneration = 0;
+    QSet<QString> m_recentRedactions;
+    QList<QString> m_recentRedactionsOrder;
     matrix::rust_timeline::TimelineGenerationTracker m_threadTracker;
     matrix::rust_timeline::TimelineGenerationTracker m_contextTracker;
     matrix::RecoveryReopenBudget m_recoveryReopens;

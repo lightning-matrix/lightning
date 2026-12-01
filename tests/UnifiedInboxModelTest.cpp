@@ -156,6 +156,21 @@ private Q_SLOTS:
                  (QStringList{ kBob, kBob }));
     }
 
+    void aRedactedOriginalDropsTheRowShowingItsEdit()
+    {
+        Fixture f;
+        UnifiedInboxModel::Entry original =
+            entry(kAlice, QStringLiteral("$original"), 1);
+        QVERIFY(f.inbox->add(1, original));
+        QVERIFY(f.inbox->add(1, entry(kAlice, QStringLiteral("$edit"), 2),
+                             QStringLiteral("$original")));
+        QCOMPARE(f.inbox->count(), 1);
+        QCOMPARE(column(*f.inbox, UnifiedInboxModel::PreviewRole),
+                 QStringList{ QStringLiteral("hello $edit") });
+        f.inbox->dropEvent(kAlice, QStringLiteral("$original"));
+        QCOMPARE(f.inbox->count(), 0);
+    }
+
     void onlyCaughtUpRowsGoWhenTheirRoomIsNoLongerUnread()
     {
         Fixture f;
