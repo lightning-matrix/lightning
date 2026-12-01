@@ -44,6 +44,9 @@ void SummaryController::setEngine(SummaryEngine engine)
 
 void SummaryController::setClient(MatrixClient *client)
 {
+    if (m_client == client)
+        return;
+    resetForAccountChange();
     for (const QMetaObject::Connection &connection : m_clientConnections)
         disconnect(connection);
     m_clientConnections.clear();
@@ -53,20 +56,26 @@ void SummaryController::setClient(MatrixClient *client)
     m_clientConnections.append(connect(
         m_client, &MatrixClient::eventRedacted, this,
         [this](const QString &roomId, const QString &eventId) {
-            if (roomId == m_resultRoomId)
+            const QString realRoom = MatrixClient::isThreadTimelineId(roomId)
+                ? MatrixClient::threadTimelineRoomId(roomId) : roomId;
+            if (realRoom == m_resultRoomId)
                 applyInvalidation(true, eventId);
         }));
     m_clientConnections.append(connect(
         m_client, &MatrixClient::eventEdited, this,
         [this](const QString &roomId, const QString &eventId) {
-            if (roomId == m_resultRoomId)
+            const QString realRoom = MatrixClient::isThreadTimelineId(roomId)
+                ? MatrixClient::threadTimelineRoomId(roomId) : roomId;
+            if (realRoom == m_resultRoomId)
                 applyInvalidation(false, eventId);
         }));
     m_clientConnections.append(connect(
         m_client, &MatrixClient::eventReplaced, this,
         [this](const QString &roomId, const QString &oldEventId,
                const TimelineEvent &) {
-            if (roomId == m_resultRoomId)
+            const QString realRoom = MatrixClient::isThreadTimelineId(roomId)
+                ? MatrixClient::threadTimelineRoomId(roomId) : roomId;
+            if (realRoom == m_resultRoomId)
                 applyInvalidation(false, oldEventId);
         }));
     m_clientConnections.append(connect(
@@ -77,11 +86,69 @@ void SummaryController::setClient(MatrixClient *client)
 void SummaryController::setTimelineModel(TimelineModel *model)
 {
     m_timeline = model;
+    watchSources();
 }
 
 void SummaryController::setThreadController(ThreadController *thread)
 {
     m_thread = thread;
+    watchSources();
+}
+
+void SummaryController::watchSources()
+{
+    for (const auto &connection : m_sourceConnections)
+        disconnect(connection);
+    m_sourceConnections.clear();
+    const auto watch = [this](TimelineModel *model) {
+        if (!model)
+            return;
+        m_sourceConnections.append(connect(model, &QAbstractItemModel::dataChanged,
+                                           this, &SummaryController::checkSource));
+        m_sourceConnections.append(connect(model, &QAbstractItemModel::modelReset,
+                                           this, &SummaryController::checkSource));
+    };
+    watch(m_timeline);
+    if (m_thread) {
+        watch(m_thread->model());
+        m_sourceConnections.append(connect(m_thread, &ThreadController::stateChanged,
+                                           this, &SummaryController::checkSource));
+    }
+    checkSource();
+}
+
+void SummaryController::checkSource()
+{
+    if (m_state != QLatin1String("running") && m_state != QLatin1String("done"))
+        return;
+    TimelineModel *model = nullptr;
+    if (!resolveModel(m_request, &model)) {
+        setIdle();
+        return;
+    }
+    Request selected = m_request;
+    selected.kind = ScopeKind::Selection;
+    selected.eventIds.clear();
+    QHash<QString, QByteArray> hashes;
+    for (const SourceItem &item : m_source.items) {
+        if (model->isEventRedacted(m_resultRoomId, item.eventId)) {
+            applyInvalidation(true, item.eventId);
+            return;
+        }
+        selected.eventIds.append(item.eventId);
+        hashes.insert(item.eventId, item.contentHash);
+    }
+    const SourceSet current = extract(selected, model);
+    QSet<QString> missing = m_sourceEventIds;
+    for (const SourceItem &item : current.items) {
+        missing.remove(item.eventId);
+        if (hashes.value(item.eventId) != item.contentHash) {
+            applyInvalidation(false, item.eventId);
+            return;
+        }
+    }
+    if (!missing.isEmpty())
+        applyInvalidation(false, *missing.cbegin());
 }
 
 void SummaryController::setPaginationController(PaginationController *pagination)
@@ -220,7 +287,10 @@ void SummaryController::begin(const Request &request)
     m_submitAccountId = accountId;
     m_submitGeneration = m_generation;
     m_state = QStringLiteral("running");
+    const quint64 generation = m_generation;
     publish();
+    if (generation != m_generation || m_state != QLatin1String("running"))
+        return;
 
     if (!m_engine.submit) {
         fail(tr("This conversation is not open."));
@@ -252,6 +322,11 @@ void SummaryController::begin(const Request &request)
     m_submitting = true;
     const quint64 jobId = m_engine.submit(job);
     m_submitting = false;
+    if (generation != m_generation) {
+        if (jobId != 0 && m_engine.cancel)
+            m_engine.cancel(jobId);
+        return;
+    }
     if (jobId == 0) {
         m_earlyResults.clear();
         fail(lightning::ai::errorText(
@@ -326,6 +401,7 @@ SourceSet SummaryController::extract(const Request &request,
 
 void SummaryController::cancelJob()
 {
+    ++m_generation;
     const quint64 jobId = m_jobId;
     m_jobId = 0;
     if (jobId != 0 && m_engine.cancel)
@@ -338,12 +414,17 @@ void SummaryController::onJobResult(const lightning::ai::JobResult &result)
         m_earlyResults.append(result);
         return;
     }
+    checkSource();
     if (m_state != QLatin1String("running"))
         return;
     if (m_jobId == 0 || result.jobId != m_jobId)
         return;
     if (m_submitGeneration != m_generation)
         return;
+    if (m_currentUserId && m_currentUserId() != m_submitAccountId) {
+        setIdle();
+        return;
+    }
     if (result.capability != lightning::ai::Capability::Summarization)
         return;
     if (!m_submitAccountId.isEmpty()

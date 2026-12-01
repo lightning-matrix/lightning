@@ -65,6 +65,7 @@ struct Fixture
     QList<quint64> cancels;
     quint64 nextJob = 40;
     int submits = 0;
+    std::function<void()> duringSubmit;
     int settingsOpened = 0;
     QString availability = QStringLiteral("ready");
     QString label = QStringLiteral("Fixture model");
@@ -90,7 +91,10 @@ struct Fixture
         engine.submit = [this](const JobRequest &request) {
             ++submits;
             requests.append(request);
-            return nextJob++;
+            const quint64 jobId = nextJob++;
+            if (duringSubmit)
+                duringSubmit();
+            return jobId;
         };
         engine.cancel = [this](quint64 jobId) { cancels.append(jobId); };
         engine.openModelSettings = [this] { ++settingsOpened; };
@@ -162,6 +166,13 @@ private Q_SLOTS:
     void dismissDropsLateResult();
     void noReadOrSendSideEffects();
     void openModelSettingsRequestsLabs();
+    void roomChangeRetiresRunningAndCompletedResults();
+    void threadTimelineRedactionInvalidatesCapturedSource();
+    void timelineReplacementInvalidatesCapturedSource();
+    void dismissalBeforeSubmissionPreventsDispatch();
+    void dismissalDuringSubmissionCancelsReturnedJob();
+    void disappearingSourcesInvalidateCapturedOutput();
+    void nestedSubmissionKeepsItsSynchronousResult();
 };
 
 void SummaryControllerTest::selectionBuildsOneSourceScopedJob()
@@ -445,11 +456,15 @@ void SummaryControllerTest::regenerateSubmitsCurrentSourceAgain()
     f.controller.summarizeSelection(f.room, f.eventIds);
     f.deliver(QStringLiteral("- First [m1]\n"));
     QCOMPARE(f.submits, 1);
+    Q_EMIT f.client.eventChangedAt(f.room, 0,
+        makeEvent(f.eventIds.first(), QStringLiteral("Fresh source body"), 5));
 
     f.controller.regenerate();
     QCOMPARE(f.submits, 2);
     QCOMPARE(f.controller.state(), QStringLiteral("running"));
     QCOMPARE(f.requests.last().source.eventIds, f.eventIds);
+    QVERIFY(f.requests.last().payload.contains("Fresh source body"));
+    QVERIFY(!f.requests.last().payload.contains("First body"));
     QVERIFY(!f.controller.result().value(QStringLiteral("stale")).toBool());
 }
 
@@ -489,6 +504,132 @@ void SummaryControllerTest::noReadOrSendSideEffects()
     QCOMPARE(f.client.roomReads, roomReads);
     QCOMPARE(f.client.markThreadReadCallsForTest(), threadReads);
     QCOMPARE(f.client.redactionCallsForTest(), redactions);
+}
+
+void SummaryControllerTest::roomChangeRetiresRunningAndCompletedResults()
+{
+    for (bool completed : {false, true}) {
+        Fixture f;
+        f.controller.summarizeSelection(f.room, f.eventIds);
+        const JobResult late = f.result(QStringLiteral("- Late [m1]\n"));
+        if (completed)
+            f.deliver(QStringLiteral("- First [m1]\n"));
+        f.model.setRoomId(QStringLiteral("!other:test"));
+        f.controller.onJobResult(late);
+        QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+        QVERIFY(f.controller.result().isEmpty());
+        QVERIFY(f.controller.copyText().isEmpty());
+        if (!completed)
+            QCOMPARE(f.cancels, QList<quint64>{late.jobId});
+    }
+}
+
+void SummaryControllerTest::threadTimelineRedactionInvalidatesCapturedSource()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n"));
+    Q_EMIT f.client.eventRedacted(
+        MatrixClient::threadTimelineId(f.room, f.eventIds.first()), f.eventIds.first());
+    QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+    QVERIFY(!f.controller.citationTarget(0, 0).value(QStringLiteral("valid")).toBool());
+}
+
+void SummaryControllerTest::timelineReplacementInvalidatesCapturedSource()
+{
+    for (bool completed : {false, true}) {
+        Fixture f;
+        f.controller.summarizeSelection(f.room, f.eventIds);
+        if (completed)
+            f.deliver(QStringLiteral("- First [m1]\n"));
+        Q_EMIT f.client.eventChangedAt(f.room, 0,
+            makeEvent(f.eventIds.first(), QStringLiteral("Changed source body"), 5));
+        QVERIFY(f.model.copyTextForEvent(f.eventIds.first()).contains(
+            QStringLiteral("Changed source body")));
+        if (completed) {
+            QCOMPARE(f.controller.state(), QStringLiteral("done"));
+            QVERIFY(f.controller.result().value(QStringLiteral("stale")).toBool());
+        } else {
+            QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+            QCOMPARE(f.cancels, QList<quint64>{f.lastJob()});
+        }
+    }
+}
+
+void SummaryControllerTest::dismissalBeforeSubmissionPreventsDispatch()
+{
+    Fixture f;
+    connect(&f.controller, &summaries::SummaryController::stateChanged,
+            &f.controller, [&f] {
+        if (f.controller.state() == QLatin1String("running"))
+            f.controller.dismiss();
+    });
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 0);
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+}
+
+void SummaryControllerTest::dismissalDuringSubmissionCancelsReturnedJob()
+{
+    Fixture f;
+    f.duringSubmit = [&f] { f.controller.dismiss(); };
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 1);
+    QCOMPARE(f.cancels, QList<quint64>{f.lastJob()});
+    f.deliver(QStringLiteral("- Late [m1]\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(f.controller.result().isEmpty());
+}
+
+void SummaryControllerTest::disappearingSourcesInvalidateCapturedOutput()
+{
+    for (bool completed : {false, true}) {
+        for (bool removed : {false, true}) {
+            Fixture f;
+            f.controller.summarizeSelection(f.room, f.eventIds);
+            if (completed)
+                f.deliver(QStringLiteral("- First [m1]\n"));
+            if (removed) {
+                f.client.resetTimelineForTest(f.room,
+                    {makeEvent(f.eventIds.at(1), QStringLiteral("Second body"), 7)}, 0);
+                Q_EMIT f.client.timelineReset(f.room);
+            } else {
+                Q_EMIT f.client.eventChangedAt(f.room, 0,
+                    makeEvent(f.eventIds.first(), QString(), 5));
+            }
+            QVERIFY(f.model.copyTextForEvent(f.eventIds.first()).isEmpty());
+            if (completed) {
+                QVERIFY(f.controller.result().value(QStringLiteral("stale")).toBool());
+            } else {
+                QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+                QCOMPARE(f.cancels, QList<quint64>{f.lastJob()});
+                f.deliver(QStringLiteral("- Late [m1]\n"));
+                QVERIFY(claimsOf(f.controller).isEmpty());
+            }
+        }
+    }
+}
+
+void SummaryControllerTest::nestedSubmissionKeepsItsSynchronousResult()
+{
+    Fixture f;
+    bool replacing = false;
+    f.duringSubmit = [&f, &replacing] {
+        if (!replacing) {
+            replacing = true;
+            f.controller.summarizeSelection(f.room, {f.eventIds.at(1)});
+        } else {
+            f.deliver(QStringLiteral("- Replacement [m1]\n"));
+        }
+    };
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 2);
+    QCOMPARE(f.cancels, QList<quint64>{40});
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    QCOMPARE(claimsOf(f.controller), QStringList{QStringLiteral("Replacement")});
+    QCOMPARE(f.controller.citationTarget(0, 0).value(QStringLiteral("eventId")).toString(),
+             f.eventIds.at(1));
 }
 
 void SummaryControllerTest::openModelSettingsRequestsLabs()

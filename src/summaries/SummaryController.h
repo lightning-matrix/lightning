@@ -108,6 +108,8 @@ private:
     void applyInvalidation(bool redacted, const QString &eventId);
     bool inSource(const QString &eventId) const;
     void drainEarlyResults();
+    void watchSources();
+    void checkSource();
 
     SummaryEngine m_engine;
     MatrixClient *m_client = nullptr;
@@ -117,6 +119,7 @@ private:
     RoomListModel *m_rooms = nullptr;
     std::function<QString()> m_currentUserId;
     QList<QMetaObject::Connection> m_clientConnections;
+    QList<QMetaObject::Connection> m_sourceConnections;
 
     Request m_request;
     SourceSet m_source;

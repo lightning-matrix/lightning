@@ -2442,7 +2442,11 @@ true, ringSeconds, acceptOffered,
             [this] { if (m_accountSwitching) m_autoMarkRead->setAccount({}); });
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     connect(this, &AppController::accountSwitchingChanged, this, [this] {
-        if (m_accountSwitching && m_ai)
+        if (!m_accountSwitching)
+            return;
+        if (m_summaries)
+            m_summaries->resetForAccountChange();
+        if (m_ai)
             m_ai->clearAll();
     });
 #endif
@@ -4793,6 +4797,10 @@ void AppController::setCurrentRoomId(const QString &roomId)
 {
     if (m_currentRoomId == roomId)
         return;
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_summaries)
+        m_summaries->dismiss();
+#endif
     m_currentRoomId = roomId;
     ++m_currentRoomOpenSerial;
     if (!roomId.isEmpty()) {
