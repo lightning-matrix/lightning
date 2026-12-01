@@ -106,6 +106,26 @@ ImageKind imageKind(const QByteArray &bytes, bool *animated)
     return ImageKind::Unsupported;
 }
 
+QByteArray formatFor(ImageKind kind)
+{
+    switch (kind) {
+    case ImageKind::Png:
+        return QByteArrayLiteral("png");
+    case ImageKind::Jpeg:
+        return QByteArrayLiteral("jpeg");
+    case ImageKind::Webp:
+        return QByteArrayLiteral("webp");
+    case ImageKind::Tiff:
+        return QByteArrayLiteral("tiff");
+    case ImageKind::Bmp:
+        return QByteArrayLiteral("bmp");
+    case ImageKind::Gif:
+    case ImageKind::Unsupported:
+        break;
+    }
+    return {};
+}
+
 struct DecodeResult
 {
     QByteArray gray8;
@@ -124,7 +144,7 @@ bool boundsWithin(qint64 width, qint64 height)
 }
 
 DecodeResult decodeImage(const QByteArray &bytes, int page,
-                         const QString &revision,
+                         const QString &revision, const QByteArray &format,
                          const std::shared_ptr<std::atomic_bool> &cancelled)
 {
     DecodeResult result;
@@ -138,9 +158,8 @@ DecodeResult decodeImage(const QByteArray &bytes, int page,
         return result;
 
     QImageReader::setAllocationLimit(kAllocationLimitMiB);
-    QImageReader reader(&buffer);
+    QImageReader reader(&buffer, format);
     reader.setAutoTransform(true);
-    reader.setDecideFormatFromContent(true);
 
     result.pages = qMax(1, reader.imageCount());
     if (page < 0 || page >= result.pages)
@@ -455,11 +474,12 @@ void OcrPreparer::onMediaBytes(const QString &mediaKey, bool ok,
             pending.done(std::nullopt, ErrorCode::SourceChanged);
             continue;
         }
-        beginDecode(pending, bytes);
+        beginDecode(pending, bytes, formatFor(kind));
     }
 }
 
-void OcrPreparer::beginDecode(const Pending &pending, const QByteArray &bytes)
+void OcrPreparer::beginDecode(const Pending &pending, const QByteArray &bytes,
+                              const QByteArray &format)
 {
     const auto cancelled =
         std::shared_ptr<std::atomic_bool>(m_state, &m_state->cancelled);
@@ -476,9 +496,10 @@ void OcrPreparer::beginDecode(const Pending &pending, const QByteArray &bytes)
                      result.stride, result.pages, result.contentHash,
                      result.error);
     });
-    watcher->setFuture(QtConcurrent::run([bytes, page, revision, cancelled] {
-        return decodeImage(bytes, page, revision, cancelled);
-    }));
+    watcher->setFuture(
+        QtConcurrent::run([bytes, page, revision, format, cancelled] {
+            return decodeImage(bytes, page, revision, format, cancelled);
+        }));
 }
 
 void OcrPreparer::finishDecode(const Pending &pending,

@@ -52,6 +52,8 @@
           # Inline media playback; nixpkgs builds both the FFmpeg and
           # GStreamer backends.
           qt.qtmultimedia
+          # Multi-page TIFF and WebP decoders, as the package ships.
+          qt.qtimageformats
           # Qt Multimedia dlopens libpipewire-0.3; without it Qt falls back
           # to the PulseAudio client, which crashed on FLAC playback
           # (pa_context_get_state assertion). See LD_LIBRARY_PATH below.
@@ -88,7 +90,7 @@
           unset QT_QUICK_CONTROLS_STYLE_PATH
           unset QT_QPA_PLATFORMTHEME
 
-          export QT_PLUGIN_PATH="${qt.qtbase}/lib/qt-6/plugins:${qt.qtwayland}/lib/qt-6/plugins:${qt.qtsvg}/lib/qt-6/plugins:${qt.qtdeclarative}/lib/qt-6/plugins:${qt.qtmultimedia}/lib/qt-6/plugins"
+          export QT_PLUGIN_PATH="${qt.qtbase}/lib/qt-6/plugins:${qt.qtwayland}/lib/qt-6/plugins:${qt.qtsvg}/lib/qt-6/plugins:${qt.qtdeclarative}/lib/qt-6/plugins:${qt.qtmultimedia}/lib/qt-6/plugins:${qt.qtimageformats}/lib/qt-6/plugins"
           export QT_QPA_PLATFORM_PLUGIN_PATH="${qt.qtbase}/lib/qt-6/plugins/platforms:${qt.qtwayland}/lib/qt-6/plugins/platforms"
           export QML_IMPORT_PATH="${qt.qtdeclarative}/lib/qt-6/qml:${qt.qtmultimedia}/lib/qt-6/qml"
           export QML2_IMPORT_PATH="$QML_IMPORT_PATH"

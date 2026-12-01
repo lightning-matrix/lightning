@@ -82,23 +82,25 @@ QByteArray pngChunk(const char *type, const QByteArray &data)
     return out;
 }
 
-QByteArray pngHeader(int width, int height)
+QByteArray bmpHeader(int width, int height)
 {
-    QByteArray ihdr;
-    char bytes[4];
-    qToBigEndian(quint32(width), bytes);
-    ihdr.append(bytes, 4);
-    qToBigEndian(quint32(height), bytes);
-    ihdr.append(bytes, 4);
-    ihdr.append(char(8));
-    ihdr.append(char(0));
-    ihdr.append(char(0));
-    ihdr.append(char(0));
-    ihdr.append(char(0));
-    QByteArray png("\x89PNG\r\n\x1a\n", 8);
-    png.append(pngChunk("IHDR", ihdr));
-    png.append(pngChunk("IEND", QByteArray()));
-    return png;
+    QByteArray bmp(54, '\0');
+    bmp[0] = 'B';
+    bmp[1] = 'M';
+    const auto put32 = [&bmp](int at, quint32 value) {
+        qToLittleEndian(value, bmp.data() + at);
+    };
+    const auto put16 = [&bmp](int at, quint16 value) {
+        qToLittleEndian(value, bmp.data() + at);
+    };
+    put32(2, 54);
+    put32(10, 54);
+    put32(14, 40);
+    put32(18, quint32(width));
+    put32(22, quint32(height));
+    put16(26, 1);
+    put16(28, 24);
+    return bmp;
 }
 
 QByteArray animatedPng()
@@ -766,9 +768,10 @@ private Q_SLOTS:
 
     void hugeDimensionsAreRejectedBeforeDecode()
     {
-        const QByteArray png = pngHeader(20000, 20000);
+        const QByteArray bmp = bmpHeader(20000, 20000);
         TimelineEvent event = imageEvent(20000, 20000);
-        event.mediaSize = png.size();
+        event.mediaMimetype = QStringLiteral("image/bmp");
+        event.mediaSize = bmp.size();
         setEvent(event);
 
         auto preparer = makePreparer();
@@ -781,7 +784,7 @@ private Q_SLOTS:
             error = result;
         });
         QCOMPARE(m_client->fetches.size(), 1);
-        m_client->succeed(png);
+        m_client->succeed(bmp, QStringLiteral("image/bmp"));
         QTRY_VERIFY_WITH_TIMEOUT(called, 20000);
         QCOMPARE(error, ErrorCode::InputTooLarge);
     }

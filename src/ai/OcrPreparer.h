@@ -91,7 +91,8 @@ private:
     void beginFetch(Pending pending);
     void onMediaBytes(const QString &mediaKey, bool ok, const QByteArray &bytes,
                       const QString &category);
-    void beginDecode(const Pending &pending, const QByteArray &bytes);
+    void beginDecode(const Pending &pending, const QByteArray &bytes,
+                     const QByteArray &format);
     void finishDecode(const Pending &pending, const QByteArray &gray8, int width,
                       int height, int stride, int pages,
                       const QByteArray &contentHash, ErrorCode error);
