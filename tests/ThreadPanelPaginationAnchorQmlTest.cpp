@@ -16,6 +16,10 @@
 #include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QUrl>
+#include <QImage>
+#include <QFile>
+#include <QBuffer>
 #include <QRegularExpression>
 #include <QPointingDevice>
 #include <QScopeGuard>

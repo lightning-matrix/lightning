@@ -97,6 +97,12 @@ QByteArray rotatedJpeg()
     return plain.left(2) + app1 + payload + plain.mid(2);
 }
 
+void settleEvents()
+{
+    QCoreApplication::processEvents();
+    QTest::qWait(20);
+}
+
 QByteArray gradientJpeg(int width, int height, int quality)
 {
     QImage image(width, height, QImage::Format_RGB32);
