@@ -1275,7 +1275,9 @@ private Q_SLOTS:
         QSignalSpy probe(&pair.caller,
                          &CallMediaBackend::transportHealthProbeResult);
         pair.caller.requestTransportHealthAfterResume(pair.callId, 77);
-        QTest::qWait(1500);
+        // Longer than the peer's RTCP interval, so a live report would have
+        // arrived and been dropped here.
+        QTest::qWait(8000);
         QCOMPARE(probe.count(), 0);
         QCOMPARE(health.count(), 1);
 
