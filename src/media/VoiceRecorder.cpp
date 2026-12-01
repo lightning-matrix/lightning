@@ -184,7 +184,7 @@ bool hasUsableAudioFile(const QString &path)
         return mp4AudioUsable(file);
     return false;
 }
-
+}
 
 VoiceRecorder::VoiceRecorder(QObject *parent)
     : QObject(parent)
