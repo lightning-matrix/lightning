@@ -2641,6 +2641,7 @@ Rectangle {
                     onTriggered: timeline.refreshMediaBand()
                 }
                 objectName: "timelineListView"
+                visible: !root.paneUnavailable && !root.paneLoading
                 anchors.fill: parent
                 clip: true
                 rotation: 180

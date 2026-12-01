@@ -30,6 +30,25 @@ Popup {
     // target instead of opening a new pane.
     property string replacePaneId: ""
 
+    Connections {
+        target: app
+        function onAccountSwitchingChanged() {
+            if (switcher.replacePaneId !== "" && app.accountSwitching)
+                switcher.close()
+        }
+        function onLoggedInChanged() {
+            if (switcher.replacePaneId !== "" && !app.loggedIn)
+                switcher.close()
+        }
+    }
+    Connections {
+        target: app.panes
+        function onModelReset() {
+            if (switcher.replacePaneId !== "")
+                switcher.close()
+        }
+    }
+
     function openCommandMode() {
         switcher._pendingCommandMode = true
         open()
@@ -70,6 +89,12 @@ Popup {
     }
 
     function activate(row) {
+        if (switcher.replacePaneId !== ""
+                && (app.accountSwitching || !app.loggedIn
+                    || (app.auth && app.auth.logoutPending))) {
+            switcher.close()
+            return
+        }
         if (row < 0 || row >= app.quickSwitcher.count) return
         var r = app.quickSwitcher.resultAt(row)
         if (!r.roomId) return

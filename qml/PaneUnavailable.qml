@@ -15,7 +15,9 @@ Item {
         if (!pane || pane.roomId === "")
             return false
         const room = app.roomList.findRoom(pane.roomId)
-        return (room.name || "").length > 0
+        const name = room.name || ""
+        return name.length > 0 && name !== pane.roomId
+               && name.indexOf("\u001f") < 0
     }
     readonly property string roomName: roomKnown
         ? app.roomList.findRoom(pane.roomId).name : ""

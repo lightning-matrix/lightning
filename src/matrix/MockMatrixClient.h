@@ -278,6 +278,14 @@ public:
         }
         Q_EMIT roomsChanged();
     }
+    void setRoomNameForTest(const QString &roomId, const QString &name)
+    {
+        for (auto &r : m_rooms) {
+            if (r.id == roomId)
+                r.name = name;
+        }
+        Q_EMIT roomsChanged();
+    }
     void setRoomAvatarForTest(const QString &roomId, const QString &mxc)
     {
         for (auto &r : m_rooms) {

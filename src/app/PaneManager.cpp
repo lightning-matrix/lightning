@@ -395,11 +395,12 @@ void PaneManager::rebuildBackendViews()
     }
     if (m_client) {
         for (auto it = m_roomRefs.cbegin(); it != m_roomRefs.cend(); ++it) {
-            if (!desired.contains(it.key()) && m_multiView)
+            if (!desired.contains(it.key()))
                 m_client->closeRoomView(it.key());
         }
         for (auto it = desired.cbegin(); it != desired.cend(); ++it) {
-            if (!m_roomRefs.contains(it.key()) && m_multiView)
+            if (!m_roomRefs.contains(it.key())
+                && (m_multiView || m_entries.size() > 1))
                 m_client->openRoomView(it.key());
         }
     }
@@ -528,16 +529,20 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
         const bool threadTarget = !record.threadPanel && !record.thread.isEmpty();
         entry.pane->setTarget(record.room,
                               threadTarget ? record.thread : QString());
-        if (oldThreads.value(entry.pane, QString())
-            != entry.pane->threadRootId())
+        const bool changed = oldRooms.value(entry.pane, QString()) != record.room
+            || oldThreads.value(entry.pane, QString())
+                != entry.pane->threadRootId();
+        if (changed) {
             entry.threadFailed = false;
+            entry.atLatest = false;
+        }
+        evaluateAvailability(entry);
+        if (entry.visible
+            && entry.pane->availability() != ConversationPane::Available)
+            hideEntry(entry);
         if (!entry.visible) {
             entry.pane->timeline()->setRoomId(QString());
         } else {
-            const bool changed =
-                oldRooms.value(entry.pane, QString()) != record.room
-                || oldThreads.value(entry.pane, QString())
-                    != entry.pane->threadRootId();
             if (changed) {
                 if (entry.pane->roomId().isEmpty()) {
                     hideEntry(entry);

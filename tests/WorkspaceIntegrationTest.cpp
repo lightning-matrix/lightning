@@ -31,6 +31,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <memory>
+
 using namespace labstest;
 
 namespace {
@@ -152,21 +154,6 @@ private Q_SLOTS:
                                  QStringLiteral("AppTheme.textScale = 1.0"));
             reset.evaluate();
         }
-        // The last pane-removal scene leaves QML items whose bindings read the
-        // controller during its destructor; leak it after the final test.
-        if (m_leakScene) {
-            delete m_root;
-            m_root = nullptr;
-            m_window = nullptr;
-            if (m_engine)
-                m_engine->setParent(nullptr);
-            m_engine = nullptr;
-            if (m_app)
-                m_app->setParent(nullptr);
-            m_app = nullptr;
-            m_leakScene = false;
-            return;
-        }
         if (m_window) {
             m_window->close();
             QTest::qWait(150);
@@ -174,9 +161,7 @@ private Q_SLOTS:
         delete m_root;
         m_root = nullptr;
         m_window = nullptr;
-        // The engine stays parented to the test object, after the controller
-        // it exposed has gone: deleting it mid-suite tears down QML objects
-        // while their context property is already stale.
+        delete m_engine;
         m_engine = nullptr;
         for (int i = 0; i < 4; ++i) {
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -194,21 +179,21 @@ private Q_SLOTS:
         QVERIFY(mock);
         m_window->resize(1920, 800);
         QTest::qWait(200);
-        const QString root = firstThreadRoot(mock, kGeneral);
+        const QString root = mock->timeline(kDm).first().eventId;
         QVERIFY(!root.isEmpty());
 
         m_app->setCurrentRoomId(kGeneral);
         QTRY_COMPARE(m_app->panes()->rowCount(), 1);
         m_app->workspaces()->openInNewPane(kDevs);
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
-        m_app->workspaces()->openInNewPane(kGeneral, root);
+        m_app->workspaces()->openInNewPane(kDm, root);
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 3, 3000);
 
         ConversationPane *a = m_app->panes()->paneForRoom(kGeneral);
         ConversationPane *b = m_app->panes()->paneForRoom(kDevs);
         ConversationPane *t = nullptr;
         for (ConversationPane *pane : m_app->panes()->panes()) {
-            if (pane != a && pane->roomId() == kGeneral
+            if (pane != a && pane->roomId() == kDm
                 && pane->threadRootId() == root)
                 t = pane;
         }
@@ -249,24 +234,34 @@ private Q_SLOTS:
 
     void restartRestoresOrderTargetsSizesFocusAndAnchorsWithoutReceipts()
     {
-        QByteArray anchors[2];
+        QString eventA;
+        QString eventB;
+        QString threadRoot;
         QString focusedId;
         double firstSize = 0;
         double secondSize = 0;
+        double thirdSize = 0;
         {
             QVERIFY(startMock());
             auto *mock = this->mock();
             QVERIFY(mock);
+            m_window->resize(1920, 800);
+            QTest::qWait(200);
             m_app->setCurrentRoomId(kGeneral);
             QTRY_COMPARE(m_app->panes()->rowCount(), 1);
             m_app->workspaces()->openInNewPane(kDevs);
             QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+            threadRoot = mock->timeline(kDm).first().eventId;
+            QVERIFY(!threadRoot.isEmpty());
+            m_app->workspaces()->openInNewPane(kDm, threadRoot);
+            QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 3, 3000);
             ConversationPane *a = m_app->panes()->paneForRoom(kGeneral);
             ConversationPane *b = m_app->panes()->paneForRoom(kDevs);
             QVERIFY(a && b);
 
-            const QString eventA = mock->timeline(kGeneral).first().eventId;
-            const QString eventB = mock->timeline(kDevs).first().eventId;
+            eventA = mock->timeline(kGeneral).first().eventId;
+            eventB = mock->timeline(kDevs).first().eventId;
+            QVERIFY(eventA != eventB);
             a->pagination()->saveScrollAnchor(kGeneral, eventA, 20, false);
             b->pagination()->saveScrollAnchor(kDevs, eventB, 40, false);
             a->pagination()->saveSelection(kGeneral, eventA);
@@ -274,7 +269,7 @@ private Q_SLOTS:
             for (ConversationPane *pane : m_app->panes()->panes())
                 pane->pagination()->flushAnchors();
 
-            m_app->workspaces()->setPaneSizes({ 0.7, 0.3 });
+            m_app->workspaces()->setPaneSizes({ 0.5, 0.3, 0.2 });
             QVERIFY(m_app->panes()->focusPane(a->paneId()));
             focusedId = m_app->panes()->focusedPaneId();
             m_app->workspaces()->flushNow();
@@ -282,9 +277,12 @@ private Q_SLOTS:
                             .data(PaneManager::SizeRole).toDouble();
             secondSize = m_app->panes()->index(1, 0)
                              .data(PaneManager::SizeRole).toDouble();
+            thirdSize = m_app->panes()->index(2, 0)
+                            .data(PaneManager::SizeRole).toDouble();
 
             delete m_root;
             m_root = nullptr;
+            delete m_engine;
             m_engine = nullptr;
             delete m_app;
             m_app = nullptr;
@@ -295,22 +293,41 @@ private Q_SLOTS:
         auto *mock = this->mock();
         QVERIFY(mock);
         mock->resetReceiptCountersForTest();
+        QObject restoreObserver;
+        QSignalSpy restoreA(m_app->focusedPane()->pagination(),
+                            &PaginationController::targetLocated);
+        QVERIFY(restoreA.isValid());
+        std::unique_ptr<QSignalSpy> restoreB;
+        connect(m_app->panes(), &PaneManager::countChanged, &restoreObserver,
+                [&] {
+            ConversationPane *pane = m_app->panes()->paneForRoom(kDevs);
+            if (pane && !restoreB)
+                restoreB = std::make_unique<QSignalSpy>(
+                    pane->pagination(), &PaginationController::targetLocated);
+        });
         QVERIFY(signInMock());
-        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 5000);
+        m_window->resize(1920, 800);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 3, 5000);
         QCOMPARE(mock->readReceiptsSentForTest(), 0);
         QCOMPARE(mock->fullyReadMarkersForTest(), 0);
 
         QCOMPARE(m_app->panes()->focusedPaneId(), focusedId);
         QCOMPARE(m_app->panes()->paneIdAt(0), QStringLiteral("p1"));
         QCOMPARE(m_app->panes()->paneIdAt(1), QStringLiteral("p2"));
+        QCOMPARE(m_app->panes()->paneIdAt(2), QStringLiteral("p3"));
         QCOMPARE(m_app->panes()->panes().at(0)->roomId(), kGeneral);
         QCOMPARE(m_app->panes()->panes().at(1)->roomId(), kDevs);
+        QCOMPARE(m_app->panes()->panes().at(2)->roomId(), kDm);
+        QCOMPARE(m_app->panes()->panes().at(2)->threadRootId(), threadRoot);
         QVERIFY(qAbs(m_app->panes()->index(0, 0)
                          .data(PaneManager::SizeRole).toDouble()
                      - firstSize) < 0.02);
         QVERIFY(qAbs(m_app->panes()->index(1, 0)
                          .data(PaneManager::SizeRole).toDouble()
                      - secondSize) < 0.02);
+        QVERIFY(qAbs(m_app->panes()->index(2, 0)
+                         .data(PaneManager::SizeRole).toDouble()
+                     - thirdSize) < 0.02);
 
         ConversationPane *a = m_app->panes()->paneForRoom(kGeneral);
         ConversationPane *b = m_app->panes()->paneForRoom(kDevs);
@@ -319,6 +336,24 @@ private Q_SLOTS:
             a->pagination()->hasHistoricalScrollAnchor(kGeneral), 3000);
         QTRY_VERIFY_WITH_TIMEOUT(
             b->pagination()->hasHistoricalScrollAnchor(kDevs), 3000);
+        QVERIFY(restoreB && restoreB->isValid());
+        const auto restored = [](const QSignalSpy &spy, ConversationPane *pane,
+                                 const QString &eventId, qreal offset) {
+            const int row = pane->timeline()->rowForStableId(eventId);
+            if (row < 0)
+                return false;
+            for (const QList<QVariant> &args : spy) {
+                if (args.size() >= 3 && args.at(0).toInt() == row
+                    && qAbs(args.at(1).toDouble() - offset) < 0.001
+                    && !args.at(2).toBool())
+                    return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(restored(restoreA, a, eventA, 20), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(restored(*restoreB, b, eventB, 40), 3000);
+        QCOMPARE(mock->readReceiptsSentForTest(), 0);
+        QCOMPARE(mock->fullyReadMarkersForTest(), 0);
     }
 
     void accountSwitchShowsOnlyTheIncomingAccountsPanes()
@@ -346,8 +381,16 @@ private Q_SLOTS:
         const PaneSourceRef aliceSource =
             m_app->panes()->captureSource(a->paneId());
         QVERIFY(m_app->panes()->isCurrent(aliceSource));
+        QObject *switcher = m_root->findChild<QObject *>(
+            QStringLiteral("quickSwitcher"));
+        QVERIFY(switcher);
+        QVERIFY(switcher->setProperty("replacePaneId", a->paneId()));
+        QVERIFY(QMetaObject::invokeMethod(switcher, "open"));
+        QTRY_VERIFY(switcher->property("opened").toBool());
 
         m_app->switchToAccount(kBob);
+        QTRY_VERIFY(!switcher->property("opened").toBool());
+        QTRY_VERIFY(switcher->property("replacePaneId").toString().isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(!m_app->accountSwitching(), 5000);
         QTRY_COMPARE_WITH_TIMEOUT(m_app->auth()->currentUserId(), kBob, 5000);
         QTest::qWait(100);
@@ -511,16 +554,17 @@ private Q_SLOTS:
 
     void unavailableRoomShowsAPlaceholderAndRejoinOrRetargetRecovers()
     {
-        m_leakScene = true;
         // The saved workspace names one joined room and one left room.
         QVERIFY(startMock(workspaceJson(QStringLiteral("p1"),
                                         { { kGeneral, QString() },
                                           { kDevs, QString() } }),
-                          false));
+                          false, false));
         auto *mock = this->mock();
         QVERIFY(mock);
         QVERIFY(mock->rooms().size() > 0);
         mock->setRoomMembershipForTest(kDevs, RoomInfo::Left);
+        mock->setRoomNameForTest(kDevs, kDevs);
+        QVERIFY(signInMock());
 
         ConversationPane *p1 = m_app->panes()->paneForId(QStringLiteral("p1"));
         ConversationPane *p2 = m_app->panes()->paneForId(QStringLiteral("p2"));
@@ -528,7 +572,8 @@ private Q_SLOTS:
         QCOMPARE(p2->availability(), int(ConversationPane::Loading));
         QCOMPARE(p1->availability(), int(ConversationPane::Loading));
         QCOMPARE(mock->openRoomViews().count(kDevs), 0);
-        QVERIFY(buildScene());
+        QCOMPARE(findChildren<QQmlEngine *>(QString(), Qt::FindDirectChildrenOnly)
+                     .size(), 1);
 
         mock->setInitialSyncDoneForTest(true);
         QTRY_COMPARE_WITH_TIMEOUT(p2->availability(),
@@ -548,6 +593,17 @@ private Q_SLOTS:
                  QStringLiteral("You left this room."));
         QVERIFY(visibleItem(QStringLiteral("paneUnavailableChoose")));
         QVERIFY(visibleItem(QStringLiteral("paneUnavailableRemove")));
+        QQuickItem *placeholder = visibleItem(QStringLiteral("paneUnavailable"));
+        QVERIFY(placeholder);
+        QVERIFY(placeholder->property("roomName").toString().isEmpty());
+        QQuickItem *paneItem = timelineItem(p2->paneId());
+        QVERIFY(paneItem);
+        QQuickItem *timeline = findItem(paneItem, QStringLiteral("timelineListView"));
+        QVERIFY(timeline);
+        QVERIFY(!timeline->isVisible());
+        QVERIFY(timeline->setProperty("presentationReady", true));
+        QCoreApplication::processEvents();
+        QVERIFY(!p2->readReceipts()->timelineVisible());
 
         mock->setRoomMembershipForTest(kDevs, RoomInfo::Joined);
         QTRY_COMPARE_WITH_TIMEOUT(p2->availability(),
@@ -577,6 +633,8 @@ private:
 
     bool buildScene()
     {
+        if (m_engine || m_root || m_window)
+            return false;
         m_engine = new QQmlEngine(this);
         m_engine->rootContext()->setContextProperty(QStringLiteral("app"),
                                                     m_app);
@@ -725,7 +783,6 @@ private:
     QQmlEngine *m_engine = nullptr;
     QObject *m_root = nullptr;
     QQuickWindow *m_window = nullptr;
-    bool m_leakScene = false;
 };
 
 int main(int argc, char *argv[])

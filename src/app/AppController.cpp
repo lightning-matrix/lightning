@@ -329,6 +329,17 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     });
     connect(m_panes.get(), &PaneManager::focusedPaneChanged, this,
             &AppController::onFocusedPaneChanged);
+    const auto reopenPrimaryPane = [this] {
+        if (m_panes->rowCount() == 1 && m_primaryPane->isVisible()
+            && !m_accountSwitching && !m_workspaceLoading
+            && m_currentScreen == MainScreen
+            && m_primaryPane->availability() == ConversationPane::Available)
+            onFocusedPaneChanged();
+    };
+    connect(m_primaryPane.get(), &ConversationPane::availabilityChanged,
+            this, reopenPrimaryPane);
+    connect(m_primaryPane.get(), &ConversationPane::visibleChanged,
+            this, reopenPrimaryPane);
     m_lastFocusedPane = m_primaryPane.get();
     connect(AppLocale::instance(), &AppLocale::changed,
             primaryPane()->timeline(), &TimelineModel::retranslate);
@@ -1397,8 +1408,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         if (listed != rooms.cend() && listed->membership != RoomInfo::Left) {
             m_currentRoomListed = true;
         } else if (listed != rooms.cend()) {
-            if (!m_panes || m_panes->rowCount() <= 1
-                || !m_panes->paneForRoom(m_currentRoomId))
+            if (!m_panes || !m_panes->paneForRoom(m_currentRoomId))
                 closeCurrentRoomNoLongerIn(m_currentRoomId);
         } else if (m_currentRoomListed) {
             // Keyed to this opening and this account: after a switch or a
@@ -1415,8 +1425,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                     return;
                 const RoomInfo info = m_client->roomInfo(gone);
                 if ((info.id.isEmpty() || info.membership == RoomInfo::Left)
-                    && (!m_panes || m_panes->rowCount() <= 1
-                        || !m_panes->paneForRoom(gone)))
+                    && (!m_panes || !m_panes->paneForRoom(gone)))
                     closeCurrentRoomNoLongerIn(gone);
             });
         }
