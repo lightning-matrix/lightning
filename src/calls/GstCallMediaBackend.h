@@ -293,7 +293,6 @@ private:
     // atomic because pad-added cannot marshal without the track going audible
     // first.
     std::atomic<bool> m_outputMuted{false};
-    std::atomic<quintptr> m_liveWebrtcToken{0};
     std::atomic<quint64> m_wakeProbeId{0};
     std::atomic<bool> m_wakeProbeAnswered{false};
     std::atomic<bool> m_transportLivenessSuppressed{false};

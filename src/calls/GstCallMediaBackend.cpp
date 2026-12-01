@@ -58,6 +58,16 @@ unsigned int GstCallMediaBackend::microphoneRtpMtuForTest() const
 
 namespace {
 
+struct SsrcLivenessCtx {
+    GstCallMediaBackend *backend = nullptr;
+    quintptr token = 0;
+};
+
+void freeSsrcLivenessCtx(gpointer data, GClosure *)
+{
+    delete static_cast<SsrcLivenessCtx *>(data);
+}
+
 // GStreamer calls back on its own threads; marshalled lambdas must never run
 // against a destroyed backend. The queued invocation uses the backend as
 // receiver, so anything in flight when it dies is dropped by Qt.
@@ -921,13 +931,14 @@ bool GstCallMediaBackend::startSession(const QString &callId, bool offerer,
             gst_object_unref(micpay);
     }
     m_sessionActive = true;
-    m_liveWebrtcToken.store(reinterpret_cast<quintptr>(webrtc),
-                            std::memory_order_relaxed);
     m_callAllocator.engage();
     lightning::webrtc::installGate(webrtc);
     if (GstElement *rtpbin = gst_bin_get_by_name(GST_BIN(webrtc), "rtpbin")) {
-        g_signal_connect(rtpbin, "on-ssrc-active",
-                         G_CALLBACK(onRtpSsrcActive), this);
+        auto *ctx =
+            new SsrcLivenessCtx{this, reinterpret_cast<quintptr>(webrtc)};
+        g_signal_connect_data(rtpbin, "on-ssrc-active",
+                              G_CALLBACK(onRtpSsrcActive), ctx,
+                              freeSsrcLivenessCtx, G_CONNECT_DEFAULT);
         gst_object_unref(rtpbin);
     }
 
@@ -1045,7 +1056,6 @@ void GstCallMediaBackend::destroySessionLocked()
     // webrtcbin once ICE gathering has ended. Takes both references.
     m_retirer.retire(m_session.pipeline, m_session.webrtc);
     m_session = Session();
-    m_liveWebrtcToken.store(0, std::memory_order_relaxed);
     m_wakeProbeId.store(0, std::memory_order_relaxed);
     m_wakeProbeAnswered.store(false, std::memory_order_relaxed);
     m_sessionActive = false;
@@ -2377,17 +2387,15 @@ void GstCallMediaBackend::onRtpSsrcActive(GstElement *rtpbin, guint session,
     Q_UNUSED(rtpbin);
     Q_UNUSED(session);
     Q_UNUSED(ssrc);
-    auto *backend = static_cast<GstCallMediaBackend *>(userData);
+    auto *ctx = static_cast<SsrcLivenessCtx *>(userData);
+    GstCallMediaBackend *backend = ctx->backend;
     if (backend->m_transportLivenessSuppressed.load(std::memory_order_relaxed))
         return;
     const quint64 probeId =
         backend->m_wakeProbeId.load(std::memory_order_relaxed);
     if (probeId == 0)
         return;
-    const quintptr token =
-        backend->m_liveWebrtcToken.load(std::memory_order_relaxed);
-    if (token == 0)
-        return;
+    const quintptr token = ctx->token;
     marshal(backend, [backend, token, probeId] {
         backend->handleTransportLiveness(token, probeId);
     });
