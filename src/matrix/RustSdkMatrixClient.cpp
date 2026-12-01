@@ -7557,7 +7557,9 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
                 event.value(QStringLiteral("target_user_id")).toString(),
                 static_cast<quint64>(
                     event.value(QStringLiteral("op_id")).toInteger(0)),
-                category);
+                category,
+                static_cast<quint64>(
+                    event.value(QStringLiteral("lifecycle")).toInteger(0)));
             return;
         }
         Q_EMIT verificationFailed(flowId, category);
@@ -8615,9 +8617,15 @@ void RustSdkMatrixClient::mismatchVerification(const QString &flowId)
 
 void RustSdkMatrixClient::cancelVerification(const QString &flowId)
 {
-    if (!m_rustHandle || flowId.isEmpty()) return;
-    const QByteArray b = flowId.toUtf8();
-    const QString r = takeRustString(mx_rust_cancel_verification(m_rustHandle, b.constData()));
+    if (flowId.isEmpty()) return;
+    QString r;
+    if (m_cancelVerificationForTest) {
+        r = m_cancelVerificationForTest(flowId);
+    } else {
+        if (!m_rustHandle) return;
+        const QByteArray b = flowId.toUtf8();
+        r = takeRustString(mx_rust_cancel_verification(m_rustHandle, b.constData()));
+    }
     if (!r.isEmpty())
         Q_EMIT verificationFailed(flowId, verificationRefusalCategory(r));
 }
@@ -8638,23 +8646,24 @@ void RustSdkMatrixClient::startOwnVerification()
 void RustSdkMatrixClient::startUserVerification(const QString &userId,
                                                 quint64 opId)
 {
+    const quint64 lifecycle = m_rustLifecycle;
     if (userId.isEmpty() || opId == 0) {
         Q_EMIT verificationUserRequestStartFailed(
-            userId, opId, QStringLiteral("unknown"));
+            userId, opId, QStringLiteral("unknown"), lifecycle);
         return;
     }
-    if (!m_loggedIn || !m_rustHandle) {
+    if (!m_loggedIn || !m_rustHandle || m_lifecycle.signingOut()) {
         Q_EMIT verificationUserRequestStartFailed(
-            userId, opId, QStringLiteral("own_identity_missing"));
+            userId, opId, QStringLiteral("own_identity_missing"), lifecycle);
         return;
     }
     const QByteArray target = userId.toUtf8();
     const QString r = takeRustString(mx_rust_start_user_verification(
-        m_rustHandle, target.constData(), m_rustLifecycle, opId));
+        m_rustHandle, target.constData(), lifecycle, opId));
     if (!r.isEmpty()) {
         qCWarning(lcRust) << "user verification start refused";
         Q_EMIT verificationUserRequestStartFailed(
-            userId, opId, verificationRefusalCategory(r));
+            userId, opId, verificationRefusalCategory(r), lifecycle);
     }
 }
 

@@ -1110,6 +1110,9 @@ private:
                               bool *known) const;
     QString verificationRoleAtStart(bool isSelf) const;
     bool verificationEventIsCurrent(const QString &flowId) const;
+#ifdef ENABLE_RUST_SDK_BACKEND
+    bool hasCurrentUserVerificationStart();
+#endif
     void armStatusErrorExpiry(quint64 seq);
     void clearStatusError(bool keepCallNotice);
     bool statusErrorIsRunningCallNotice() const;
@@ -1561,6 +1564,18 @@ private:
     QString m_verificationTargetUserId;
     QString m_verificationTargetDisplayName;
     quint64 m_verificationOpId = 0;
+#ifdef ENABLE_RUST_SDK_BACKEND
+    struct PendingUserVerificationStart {
+        QPointer<MatrixClient> client;
+        QString accountId;
+        QString targetUserId;
+        quint64 generation = 0;
+        quint64 lifecycle = 0;
+        quint64 opId = 0;
+        bool cancelled = false;
+    };
+    std::optional<PendingUserVerificationStart> m_pendingUserVerificationStart;
+#endif
     QString m_verificationNoticeKey;
     QString m_verificationNotifiedFlow;
     QString m_verificationOtherDevice;
