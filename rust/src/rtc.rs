@@ -2460,33 +2460,40 @@ pub(crate) fn set_hand_raised(
             target,
             HAND_RAISED_KEY.to_owned(),
         ));
-        bridge.spawn_room_action(async move {
-            let result =
-                tokio::time::timeout(HAND_TIMEOUT, room.send(content)).await;
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            let (ok, category, event_id) = match result {
-                Ok(Ok(sent)) => {
-                    (true, String::new(), sent.response.event_id.to_string())
+        if !bridge.spawn_correlated_action(
+            "rtc_hand_raise",
+            crate::opoutcome::Family::Calls,
+            op_id,
+            async move {
+                let result =
+                    tokio::time::timeout(HAND_TIMEOUT, room.send(content)).await;
+                if !timelines.lifecycle_current(lifecycle) {
+                    return;
                 }
-                Ok(Err(err)) => (
-                    false,
-                    classify_room_error(&err.to_string()).to_owned(),
-                    String::new(),
-                ),
-                Err(_) => (false, "network".to_owned(), String::new()),
-            };
-            enqueue(&events, json!({
-                "type": "rtc_hand_result",
-                "op_id": op_id,
-                "lifecycle": lifecycle,
-                "ok": ok,
-                "raised": true,
-                "category": category,
-                "event_id": event_id,
-            }));
-        });
+                let (ok, category, event_id) = match result {
+                    Ok(Ok(sent)) => {
+                        (true, String::new(), sent.response.event_id.to_string())
+                    }
+                    Ok(Err(err)) => (
+                        false,
+                        classify_room_error(&err.to_string()).to_owned(),
+                        String::new(),
+                    ),
+                    Err(_) => (false, "network".to_owned(), String::new()),
+                };
+                enqueue(&events, json!({
+                    "type": "rtc_hand_result",
+                    "op_id": op_id,
+                    "lifecycle": lifecycle,
+                    "ok": ok,
+                    "raised": true,
+                    "category": category,
+                    "event_id": event_id,
+                }));
+            },
+        ) {
+            return Err("the operation queue is busy".to_owned());
+        }
         return Ok(());
     }
 
@@ -2495,32 +2502,39 @@ pub(crate) fn set_hand_raised(
             .map_err(|_| "invalid reaction event id".to_owned())?,
         None => return Err("no raised hand to lower".to_owned()),
     };
-    bridge.spawn_room_action(async move {
-        let result = tokio::time::timeout(
-            HAND_TIMEOUT,
-            room.redact(&target, None, None),
-        )
-        .await;
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        let (ok, category) = match result {
-            Ok(Ok(_)) => (true, String::new()),
-            Ok(Err(err)) => {
-                (false, classify_room_error(&err.to_string()).to_owned())
+    if !bridge.spawn_correlated_action(
+        "rtc_hand_lower",
+        crate::opoutcome::Family::Calls,
+        op_id,
+        async move {
+            let result = tokio::time::timeout(
+                HAND_TIMEOUT,
+                room.redact(&target, None, None),
+            )
+            .await;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
             }
-            Err(_) => (false, "network".to_owned()),
-        };
-        enqueue(&events, json!({
-            "type": "rtc_hand_result",
-            "op_id": op_id,
-            "lifecycle": lifecycle,
-            "ok": ok,
-            "raised": false,
-            "category": category,
-            "event_id": String::new(),
-        }));
-    });
+            let (ok, category) = match result {
+                Ok(Ok(_)) => (true, String::new()),
+                Ok(Err(err)) => {
+                    (false, classify_room_error(&err.to_string()).to_owned())
+                }
+                Err(_) => (false, "network".to_owned()),
+            };
+            enqueue(&events, json!({
+                "type": "rtc_hand_result",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "ok": ok,
+                "raised": false,
+                "category": category,
+                "event_id": String::new(),
+            }));
+        },
+    ) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -2737,32 +2751,39 @@ pub(crate) fn send_call_reaction(
     let events = Arc::clone(&bridge.events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
-        let result =
-            tokio::time::timeout(REACTION_TIMEOUT, room.send(content)).await;
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        let (ok, category, event_id) = match result {
-            Ok(Ok(sent)) => {
-                (true, String::new(), sent.response.event_id.to_string())
+    if !bridge.spawn_correlated_action(
+        "rtc_call_reaction",
+        crate::opoutcome::Family::Calls,
+        op_id,
+        async move {
+            let result =
+                tokio::time::timeout(REACTION_TIMEOUT, room.send(content)).await;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
             }
-            Ok(Err(err)) => (
-                false,
-                classify_room_error(&err.to_string()).to_owned(),
-                String::new(),
-            ),
-            Err(_) => (false, "network".to_owned(), String::new()),
-        };
-        enqueue(&events, json!({
-            "type": "rtc_send_result",
-            "op_id": op_id,
-            "lifecycle": lifecycle,
-            "ok": ok,
-            "category": category,
-            "event_id": event_id,
-        }));
-    });
+            let (ok, category, event_id) = match result {
+                Ok(Ok(sent)) => {
+                    (true, String::new(), sent.response.event_id.to_string())
+                }
+                Ok(Err(err)) => (
+                    false,
+                    classify_room_error(&err.to_string()).to_owned(),
+                    String::new(),
+                ),
+                Err(_) => (false, "network".to_owned(), String::new()),
+            };
+            enqueue(&events, json!({
+                "type": "rtc_send_result",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "ok": ok,
+                "category": category,
+                "event_id": event_id,
+            }));
+        },
+    ) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -2912,158 +2933,165 @@ pub(crate) fn send_media_key(
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
 
-    bridge.spawn_room_action(async move {
-        let content = json!({
-            "keys": { "index": key_index, "key": key_base64 },
-            "member": {
-                "id": format!("{own_user}:{own_device}"),
-                "claimed_device_id": own_device,
-            },
-            "room_id": room.room_id().to_string(),
-            "session": {
-                "application": APPLICATION_CALL,
-                "call_id": "",
-                "scope": "m.room",
-            },
-            "sent_ts": u64::from(MilliSecondsSinceUnixEpoch::now().get()),
-        });
+    if !bridge.spawn_correlated_action(
+        "rtc_media_key",
+        crate::opoutcome::Family::Calls,
+        op_id,
+        async move {
+            let content = json!({
+                "keys": { "index": key_index, "key": key_base64 },
+                "member": {
+                    "id": format!("{own_user}:{own_device}"),
+                    "claimed_device_id": own_device,
+                },
+                "room_id": room.room_id().to_string(),
+                "session": {
+                    "application": APPLICATION_CALL,
+                    "call_id": "",
+                    "scope": "m.room",
+                },
+                "sent_ts": u64::from(MilliSecondsSinceUnixEpoch::now().get()),
+            });
 
-        // Resolve target devices. An unresolvable device is skipped, never
-        // substituted: sending a key to the wrong device is worse. It is
-        // reported as undelivered, so the caller does not count it a holder.
-        let mut resolved = Vec::new();
-        let mut unresolved: Vec<(String, String)> = dropped;
-        for (user, device) in &targets {
-            if user == &own_user && device == &own_device {
-                continue;
-            }
-            let Ok(user_id) = matrix_sdk::ruma::UserId::parse(user) else {
-                unresolved.push((user.clone(), device.clone()));
-                continue;
-            };
-            let device_id: matrix_sdk::ruma::OwnedDeviceId =
-                device.as_str().into();
-            let refresh_due = {
-                let marks = device_refresh_marks().lock().ok();
-                match marks {
-                    Some(marks) => device_refresh_due(
-                        marks.get(user).map(|at| at.elapsed().as_secs()),
-                    ),
-                    None => true,
+            // Resolve target devices. An unresolvable device is skipped, never
+            // substituted: sending a key to the wrong device is worse. It is
+            // reported as undelivered, so the caller does not count it a holder.
+            let mut resolved = Vec::new();
+            let mut unresolved: Vec<(String, String)> = dropped;
+            for (user, device) in &targets {
+                if user == &own_user && device == &own_device {
+                    continue;
                 }
-            };
-            if refresh_due {
-                let _ = client.encryption().request_user_identity(&user_id).await;
-                if let Ok(mut marks) = device_refresh_marks().lock() {
-                    marks.insert(user.clone(), std::time::Instant::now());
-                }
-            }
-            let mut found =
-                client.encryption().get_device(&user_id, &device_id).await;
-            // `get_device` only reads the store; a peer whose keys were never
-            // downloaded is absent, and the key would go to nobody.
-            // `request_user_identity` does a real `/keys/query`, so the second lookup
-            // succeeds. Only on a miss.
-            // A device the server keeps not having backs off (doubling, reset
-            // when found): see device_miss_refresh_due().
-            let miss_key = format!("{user}\u{1f}{device}");
-            let mut queried = false;
-            if !matches!(found, Ok(Some(_))) {
-                let due = match device_miss_marks().lock() {
-                    Ok(marks) => match marks.get(&miss_key) {
-                        Some((at, misses)) => device_miss_refresh_due(
-                            Some(at.elapsed().as_secs()),
-                            *misses,
+                let Ok(user_id) = matrix_sdk::ruma::UserId::parse(user) else {
+                    unresolved.push((user.clone(), device.clone()));
+                    continue;
+                };
+                let device_id: matrix_sdk::ruma::OwnedDeviceId =
+                    device.as_str().into();
+                let refresh_due = {
+                    let marks = device_refresh_marks().lock().ok();
+                    match marks {
+                        Some(marks) => device_refresh_due(
+                            marks.get(user).map(|at| at.elapsed().as_secs()),
                         ),
                         None => true,
-                    },
-                    Err(_) => true,
+                    }
                 };
-                if due {
+                if refresh_due {
                     let _ = client.encryption().request_user_identity(&user_id).await;
-                    found =
-                        client.encryption().get_device(&user_id, &device_id).await;
-                    queried = true;
-                }
-            }
-            let found_now = matches!(found, Ok(Some(_)));
-            if let Ok(mut marks) = device_miss_marks().lock() {
-                note_device_lookup(
-                    &mut marks,
-                    &miss_key,
-                    found_now,
-                    queried,
-                    std::time::Instant::now(),
-                );
-            }
-            if let Ok(Some(device)) = found {
-                resolved.push(device);
-            } else {
-                unresolved.push((user.clone(), device.clone()));
-            }
-        }
-
-        let report = if resolved.is_empty() {
-            key_send_report(0, &[], &unresolved, Some("no_devices"))
-        } else {
-            let total = resolved.len();
-            let raw = matrix_sdk::ruma::serde::Raw::new(&content)
-                .map(|raw| raw.cast_unchecked())
-                .ok();
-            match raw {
-                Some(raw) => {
-                    let result = client
-                        .encryption()
-                        .encrypt_and_send_raw_to_device(
-                            resolved.iter().collect(),
-                            EV_CALL_KEYS,
-                            raw,
-                            CollectStrategy::AllDevices,
-                        )
-                        .await;
-                    match result {
-                        Ok(failures) => {
-                            let failures: Vec<(String, String)> = failures
-                                .into_iter()
-                                .map(|(user, device)| {
-                                    (user.to_string(), device.to_string())
-                                })
-                                .collect();
-                            key_send_report(total, &failures, &unresolved, None)
-                        }
-                        Err(err) => key_send_report(
-                            0,
-                            &[],
-                            &unresolved,
-                            Some(classify_room_error(&err.to_string())),
-                        ),
+                    if let Ok(mut marks) = device_refresh_marks().lock() {
+                        marks.insert(user.clone(), std::time::Instant::now());
                     }
                 }
-                None => key_send_report(0, &[], &unresolved, Some("invalid")),
+                let mut found =
+                    client.encryption().get_device(&user_id, &device_id).await;
+                // `get_device` only reads the store; a peer whose keys were never
+                // downloaded is absent, and the key would go to nobody.
+                // `request_user_identity` does a real `/keys/query`, so the second lookup
+                // succeeds. Only on a miss.
+                // A device the server keeps not having backs off (doubling, reset
+                // when found): see device_miss_refresh_due().
+                let miss_key = format!("{user}\u{1f}{device}");
+                let mut queried = false;
+                if !matches!(found, Ok(Some(_))) {
+                    let due = match device_miss_marks().lock() {
+                        Ok(marks) => match marks.get(&miss_key) {
+                            Some((at, misses)) => device_miss_refresh_due(
+                                Some(at.elapsed().as_secs()),
+                                *misses,
+                            ),
+                            None => true,
+                        },
+                        Err(_) => true,
+                    };
+                    if due {
+                        let _ = client.encryption().request_user_identity(&user_id).await;
+                        found =
+                            client.encryption().get_device(&user_id, &device_id).await;
+                        queried = true;
+                    }
+                }
+                let found_now = matches!(found, Ok(Some(_)));
+                if let Ok(mut marks) = device_miss_marks().lock() {
+                    note_device_lookup(
+                        &mut marks,
+                        &miss_key,
+                        found_now,
+                        queried,
+                        std::time::Instant::now(),
+                    );
+                }
+                if let Ok(Some(device)) = found {
+                    resolved.push(device);
+                } else {
+                    unresolved.push((user.clone(), device.clone()));
+                }
             }
-        };
-        let KeySendReport {
-            ok,
-            category,
-            delivered,
-            undelivered,
-        } = report;
 
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        enqueue(&events, json!({
-            "type": "rtc_key_sent",
-            "op_id": op_id,
-            "lifecycle": lifecycle,
-            "room_id": room_id,
-            "ok": ok,
-            "category": category,
-            "delivered": delivered,
-            "undelivered": undelivered,
-            "key_index": key_index,
-        }));
-    });
+            let report = if resolved.is_empty() {
+                key_send_report(0, &[], &unresolved, Some("no_devices"))
+            } else {
+                let total = resolved.len();
+                let raw = matrix_sdk::ruma::serde::Raw::new(&content)
+                    .map(|raw| raw.cast_unchecked())
+                    .ok();
+                match raw {
+                    Some(raw) => {
+                        let result = client
+                            .encryption()
+                            .encrypt_and_send_raw_to_device(
+                                resolved.iter().collect(),
+                                EV_CALL_KEYS,
+                                raw,
+                                CollectStrategy::AllDevices,
+                            )
+                            .await;
+                        match result {
+                            Ok(failures) => {
+                                let failures: Vec<(String, String)> = failures
+                                    .into_iter()
+                                    .map(|(user, device)| {
+                                        (user.to_string(), device.to_string())
+                                    })
+                                    .collect();
+                                key_send_report(total, &failures, &unresolved, None)
+                            }
+                            Err(err) => key_send_report(
+                                0,
+                                &[],
+                                &unresolved,
+                                Some(classify_room_error(&err.to_string())),
+                            ),
+                        }
+                    }
+                    None => key_send_report(0, &[], &unresolved, Some("invalid")),
+                }
+            };
+            let KeySendReport {
+                ok,
+                category,
+                delivered,
+                undelivered,
+            } = report;
+
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
+            }
+            enqueue(&events, json!({
+                "type": "rtc_key_sent",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "room_id": room_id,
+                "ok": ok,
+                "category": category,
+                "delivered": delivered,
+                "undelivered": undelivered,
+                "key_index": key_index,
+            }));
+        },
+    ) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
