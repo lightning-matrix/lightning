@@ -5,7 +5,10 @@
 #include "app/AppController.h"
 #include "auth/AuthManager.h"
 #include "calls/captions/AiCaptionRecognizer.h"
+#include "calls/captions/CallCaptionController.h"
+#include "calls/captions/CallCaptionModel.h"
 #include "calls/captions/CaptionRecognizer.h"
+#include "support/FakeCaptionRecognizer.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -60,6 +63,11 @@ QByteArray toneS16(int ms, double amplitude = 0.5, double frequency = 440.0)
 QByteArray burst()
 {
     return toneS16(1000) + silenceS16(700);
+}
+
+QByteArray controllerBurst()
+{
+    return toneS16(300) + silenceS16(700);
 }
 
 class EventPreparer final : public lightning::ai::SourcePreparer
@@ -656,23 +664,83 @@ private Q_SLOTS:
     {
         makeController(true);
         enableTranscription();
-        makeRecognizer();
+        AiCaptionRecognizer recognizer(
+            m_controller.get(), [] { return QStringLiteral("!call:test"); });
+        CallCaptionController controller;
+        controller.setRecognizer(&recognizer);
+        controller.setCallContext(1, 1, true);
         m_factory.runtime.resultTexts = {
             QStringLiteral("[BLANK_AUDIO]"),
             QStringLiteral("(music)"),
+            QString(),
             QStringLiteral("hello (music)"),
         };
-        QSignalSpy segments(m_recognizer.get(), &CaptionRecognizer::segment);
 
-        const CaptionStreamId id{ 1, 1, 1 };
-        m_recognizer->start(id, QStringLiteral("auto"));
-        m_recognizer->feed(CaptionPcmChunk{
-            id, burst() + burst() + burst(), 0, false });
+        controller.setEnabledForCall(true);
+        QCOMPARE(controller.state(), QStringLiteral("running"));
+        const QByteArray audio = controllerBurst() + controllerBurst()
+            + controllerBurst() + controllerBurst();
+        controller.mixer()->push(
+            QStringLiteral("remote"), 1,
+            reinterpret_cast<const qint16 *>(audio.constData()),
+            int(audio.size() / 2), 0);
 
-        QTRY_COMPARE(m_factory.runtime.runs.size(), 3);
-        QTRY_COMPARE(finalSegments(segments).size(), 1);
-        QCOMPARE(finalSegments(segments).first().text,
-                 QStringLiteral("hello"));
+        auto *model = qobject_cast<CallCaptionModel *>(controller.segments());
+        QVERIFY(model);
+        QTRY_COMPARE_WITH_TIMEOUT(m_factory.runtime.runs.size(), 4, 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 1, 20000);
+        const CaptionSegment shown = model->segments().first();
+        QCOMPARE(shown.text, QStringLiteral("hello"));
+        QVERIFY(shown.final);
+        QVERIFY(shown.text != QStringLiteral("…"));
+        controller.setEnabledForCall(false);
+    }
+
+    void lateOldStreamEmptyCompletionIsDropped()
+    {
+        CallCaptionController controller;
+        FakeCaptionRecognizer fake;
+        controller.setRecognizer(&fake);
+        auto *model = qobject_cast<CallCaptionModel *>(controller.segments());
+        QVERIFY(model);
+
+        controller.setCallContext(1, 1, true);
+        controller.setEnabledForCall(true);
+        const CaptionStreamId first = fake.startedId();
+        QVERIFY(first.requestSerial != 0);
+
+        CaptionSegment provisional;
+        provisional.id = first;
+        provisional.sequence = 1;
+        provisional.text = QStringLiteral("…");
+        provisional.final = false;
+        fake.emitSegment(provisional);
+        QCOMPARE(model->rowCount(), 1);
+
+        controller.setCallContext(1, 2, true);
+        controller.setEnabledForCall(true);
+        const CaptionStreamId second = fake.startedId();
+        QVERIFY(second != first);
+        provisional.id = second;
+        fake.emitSegment(provisional);
+        QCOMPARE(model->rowCount(), 1);
+        QVERIFY(model->segments().first().id == second);
+
+        CaptionSegment late;
+        late.id = first;
+        late.sequence = 1;
+        late.final = true;
+        fake.emitSegment(late);
+        QCOMPARE(model->rowCount(), 1);
+        QVERIFY(model->segments().first().id == second);
+        QCOMPARE(model->segments().first().text, QStringLiteral("…"));
+
+        CaptionSegment complete;
+        complete.id = second;
+        complete.sequence = 1;
+        complete.final = true;
+        fake.emitSegment(complete);
+        QCOMPARE(model->rowCount(), 0);
     }
 
     void realMockRuntimeProducesNoFiles()

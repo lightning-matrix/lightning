@@ -204,16 +204,14 @@ void AiCaptionRecognizer::onJobResult(
             text = parts.join(QLatin1Char(' '));
         }
         text = plainText(text);
-        if (!text.isEmpty()) {
-            CaptionSegment caption;
-            caption.id = m_stream;
-            caption.sequence = finished.sequence;
-            caption.startMs = finished.startMs;
-            caption.endMs = finished.endMs;
-            caption.text = text;
-            caption.final = true;
-            Q_EMIT segment(caption);
-        }
+        CaptionSegment caption;
+        caption.id = m_stream;
+        caption.sequence = finished.sequence;
+        caption.startMs = finished.startMs;
+        caption.endMs = finished.endMs;
+        caption.text = text;
+        caption.final = true;
+        Q_EMIT segment(caption);
         if (m_hasWaiting) {
             const Utterance next = m_waiting;
             m_hasWaiting = false;

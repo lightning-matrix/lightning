@@ -105,6 +105,22 @@ void CallCaptionModel::dropProvisional()
     }
 }
 
+void CallCaptionModel::removeProvisional(const CaptionStreamId &id,
+                                         quint64 sequence)
+{
+    for (int row = m_segments.size() - 1; row >= 0; --row) {
+        const CaptionSegment &segment = m_segments.at(row);
+        if (segment.final || segment.id != id || segment.sequence != sequence)
+            continue;
+        beginRemoveRows(QModelIndex(), row, row);
+        m_segments.remove(row);
+        m_spanMs.remove(row);
+        m_insertedMs.remove(row);
+        endRemoveRows();
+        return;
+    }
+}
+
 void CallCaptionModel::clear()
 {
     m_lastSpanMs = 0;
