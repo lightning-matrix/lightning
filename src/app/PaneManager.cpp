@@ -293,6 +293,9 @@ void PaneManager::attachPane(ConversationPane *pane)
     if (ThreadController *thread = pane->thread()) {
         connect(thread, &ThreadController::stateChanged, this,
                 [this, pane, thread] {
+            // A room pane's side thread is owned by the panel, not the pane.
+            if (pane->threadRootId().isEmpty())
+                return;
             for (Entry &entry : m_entries) {
                 if (entry.pane != pane)
                     continue;

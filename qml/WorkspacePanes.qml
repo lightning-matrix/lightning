@@ -175,7 +175,7 @@ Item {
             }
             SplitHandle.onPressedChanged: {
                 if (!paneHandle.SplitHandle.pressed)
-                    root.savePaneSizes()
+                    Qt.callLater(root.savePaneSizes)
             }
         }
 

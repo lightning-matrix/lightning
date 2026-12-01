@@ -17857,9 +17857,9 @@ Signing out and signing in again is the only fix.</source>
     <message numerus="yes">
         <location line="+2"/>
         <source>A workspace can show up to %n panes.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>A workspace can show up to %n pane.</numerusform>
+            <numerusform>A workspace can show up to %n panes.</numerusform>
         </translation>
     </message>
 </context>
