@@ -1316,6 +1316,7 @@ pub unsafe extern "C" fn mx_rust_login(
         let store_path = bridge.store_path.clone();
         let session_file = Arc::clone(&bridge.session_file);
         let client_slot = Arc::clone(&bridge.client);
+        let document_events = bridge.document_events.clone();
         let token_task = Arc::clone(&bridge.token_task);
         let token_sink = bridge.token_sink();
         let events = Arc::clone(&bridge.events);
@@ -1382,6 +1383,7 @@ pub unsafe extern "C" fn mx_rust_login(
                                     }
                                 }
                                 if let Ok(mut guard) = client_slot.lock() {
+                                    document_events.clear();
                                     *guard = Some(client);
                                 }
                                 enqueue(
@@ -1452,6 +1454,7 @@ pub unsafe extern "C" fn mx_rust_restore_from_file(
 
         let store_path = bridge.store_path.clone();
         let client_slot = Arc::clone(&bridge.client);
+        let document_events = bridge.document_events.clone();
         let events = Arc::clone(&bridge.events);
         let active_request = Arc::clone(&bridge.active_request);
         let active_sas = Arc::clone(&bridge.active_sas);
@@ -1529,6 +1532,7 @@ pub unsafe extern "C" fn mx_rust_restore_from_file(
                             );
                         }
                         if let Ok(mut guard) = client_slot.lock() {
+                            document_events.clear();
                             *guard = Some(client);
                         }
                         enqueue(
@@ -1581,6 +1585,7 @@ pub unsafe extern "C" fn mx_rust_restore(
 
         let store_path = bridge.store_path.clone();
         let client_slot = Arc::clone(&bridge.client);
+        let document_events = bridge.document_events.clone();
         let events = Arc::clone(&bridge.events);
         let active_request = Arc::clone(&bridge.active_request);
         let sync_notify = Arc::clone(&bridge.sync_notify);
@@ -1633,6 +1638,7 @@ pub unsafe extern "C" fn mx_rust_restore(
                             }
                         }
                         if let Ok(mut guard) = client_slot.lock() {
+                            document_events.clear();
                             *guard = Some(client);
                         }
                         enqueue(
@@ -1674,7 +1680,10 @@ pub unsafe extern "C" fn mx_rust_logout(ptr: *mut c_void) {
         // its connections through `spawn_blocking`, which panics outside a
         // runtime (and aborts the process when it happens during cleanup).
         // The logout thread drops it inside its runtime instead.
-        let client = bridge.client.lock().ok().and_then(|mut guard| guard.take());
+        let client = bridge.client.lock().ok().and_then(|mut guard| {
+            bridge.document_events.clear();
+            guard.take()
+        });
         let events = Arc::clone(&bridge.events);
         if let Some(user) = client.as_ref().and_then(|client| client.user_id()) {
             roomaction::forget_archived_account(user);

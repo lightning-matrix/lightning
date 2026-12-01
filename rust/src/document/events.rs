@@ -542,6 +542,12 @@ impl<S> Drop for ActiveScope<S> {
 
 pub(crate) struct DocumentEvents<S>(Arc<Mutex<Option<ActiveScope<S>>>>);
 
+impl<S> Clone for DocumentEvents<S> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
 impl<S> Default for DocumentEvents<S> {
     fn default() -> Self {
         Self(Arc::new(Mutex::new(None)))
@@ -641,7 +647,7 @@ impl<S: DocumentSink> DocumentInput<S> {
                 .get_field::<matrix_sdk::ruma::OwnedRoomId>("room_id")
                 .ok()
                 .flatten()
-                .is_some_and(|id| id != room.room_id())
+                .is_some_and(|id| id.as_str() != room.room_id().as_str())
             {
                 return Delivery::Rejected(Refusal::WrongRoom);
             }
@@ -658,13 +664,7 @@ impl<S: DocumentSink> DocumentInput<S> {
                 return Delivery::Rejected(Refusal::StateEvent);
             }
             let redacted = crate::timeline::is_redacted(raw);
-            let known_type = matches!(
-                event_type.as_str(),
-                "org.lightning.document"
-                    | "org.lightning.document.change"
-                    | "org.lightning.document.version"
-            );
-            if !known_type && !(event_type == "m.room.encrypted" && redacted) {
+            if !is_document_delivery(&event_type, redacted) {
                 return Delivery::Rejected(Refusal::UnknownEventType);
             }
             if event.encryption_info().is_some_and(|info| {
@@ -716,6 +716,15 @@ impl<S: DocumentSink> DocumentInput<S> {
             watch.abort();
         }
     }
+}
+
+fn is_document_delivery(event_type: &str, redacted: bool) -> bool {
+    matches!(
+        ProductEventKind::from_event_type(event_type),
+        Ok(ProductEventKind::Document
+            | ProductEventKind::DocumentChange
+            | ProductEventKind::DocumentVersion)
+    ) || (redacted && event_type == "m.room.encrypted")
 }
 
 impl<S: DocumentSink + Send + 'static> DocumentInput<S> {
@@ -781,12 +790,7 @@ impl<S: DocumentSink + Send + 'static> DocumentInput<S> {
                             .ok()
                             .flatten()
                             .is_some_and(|ty| {
-                                matches!(
-                                    ty.as_str(),
-                                    "org.lightning.document"
-                                        | "org.lightning.document.change"
-                                        | "org.lightning.document.version"
-                                ) || (ty == "m.room.encrypted" && crate::timeline::is_redacted(raw))
+                                is_document_delivery(&ty, crate::timeline::is_redacted(raw))
                             });
                         if is_document {
                             input.admit(&room, source, &event);
@@ -820,6 +824,34 @@ impl WorkerSink {
 
     fn worker(&mut self) -> Result<&mut DocumentWorker, WorkerError> {
         self.worker.as_mut().ok_or(WorkerError::NoDocument)
+    }
+}
+
+impl DocumentInput<WorkerSink> {
+    pub(crate) fn current_text(&self) -> Option<String> {
+        self.with_scope(|scope| {
+            scope
+                .reducer
+                .require_open(self.identity.root_id.as_str())
+                .ok()?;
+            let worker = scope.reducer.sink.worker().ok()?;
+            let heads = worker.view_heads().ok()?.heads;
+            worker.restore_text(&heads).ok()
+        })
+        .flatten()
+    }
+
+    pub(crate) fn version_text(&self, version_id: &EventId) -> Option<String> {
+        self.with_scope(|scope| {
+            scope
+                .reducer
+                .require_open(self.identity.root_id.as_str())
+                .ok()?;
+            let sink = &mut scope.reducer.sink;
+            let heads = sink.versions.get(version_id.as_str())?.clone();
+            sink.worker().ok()?.restore_text(&heads).ok()
+        })
+        .flatten()
     }
 }
 
@@ -1704,11 +1736,16 @@ mod tests {
             let scopes = DocumentEvents::default();
             let root_id = EventId::parse(ROOT_ID).unwrap();
             let old = scopes.activate(&room, root_id.clone(), 7, TestSink::default());
+            let replaced = scopes.activate(&room, root_id.clone(), 8, TestSink::default());
             let current = scopes.activate(&room, root_id.clone(), 8, TestSink::default());
             let (root, creator, init) = root_payload();
             let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root, encrypted);
             assert_eq!(
                 old.admit(&room, SdkSource::LateDecrypt, &root_event),
+                Delivery::StaleGeneration
+            );
+            assert_eq!(
+                replaced.admit(&room, SdkSource::Fetched(&root_id), &root_event),
                 Delivery::StaleGeneration
             );
             assert_eq!(current.with_scope(|s| s.reducer.sink().opens), Some(0));
@@ -1758,6 +1795,71 @@ mod tests {
                 Some((1, 1))
             );
         }
+    }
+
+    #[tokio::test]
+    async fn document_events_watcher_fetches_and_receives_sdk_sync_events() {
+        use matrix_sdk::{
+            ruma::{api::client::sync::sync_events::v5, serde::Raw},
+            test_utils::mocks::MatrixMockServer,
+        };
+        use matrix_sdk_base::RequestedRequiredStates;
+        use std::time::Duration;
+
+        let server = MatrixMockServer::new().await;
+        server.mock_room_state_encryption().plain().mount().await;
+        let client = server.client_builder().build().await;
+        let room_id = RoomId::parse(ROOM).unwrap();
+        let room = server.sync_joined_room(&client, &room_id).await;
+        let root_id = EventId::parse(ROOT_ID).unwrap();
+        let (root, creator, init) = root_payload();
+        server
+            .mock_room_event()
+            .room(room_id.clone())
+            .match_event_id()
+            .ok(sdk_event(ROOT_ID, DOCUMENT, ALICE, &root, false))
+            .mock_once()
+            .mount()
+            .await;
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(&room, root_id, 7, TestSink::default());
+        input.attach(tokio::spawn(input.clone().watch_room(room)).abort_handle());
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while input.with_scope(|s| s.reducer.sink().opens) != Some(1) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the watcher must fetch the root");
+
+        let change = bob_change(&init, &creator, "from sync");
+        let content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[change]);
+        let mut response = v5::Response::new("document-pos".to_owned());
+        let mut entry = v5::response::Room::default();
+        let event = sdk_event("$sync:localhost", CHANGE, BOB, &content, false);
+        entry.timeline = vec![Raw::from_json(event.raw().json().to_owned())];
+        response.rooms.insert(room_id, entry);
+        client
+            .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if input
+                    .with_scope(|s| current_text(&s.reducer))
+                    .flatten()
+                    .as_deref()
+                    == Some("from sync")
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the watcher must admit the live SDK event");
+        assert_eq!(input.with_scope(|s| s.reducer.sink().applies), Some(1));
     }
 
     #[test]
