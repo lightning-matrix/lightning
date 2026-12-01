@@ -1997,6 +1997,26 @@ if(BUILD_TESTING)
             "-DHELPER_PATH=${LIGHTNING_DOCUMENT_WORKER_HELPER_PATH}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/DocumentWorkerLayoutTest.cmake")
 
+    if(UNIX)
+        # macOS guard: Darwin does not enforce the memory rlimits, so the
+        # parent meters and kills the helper. Also built on the Linux CI host so
+        # the limiter state machine is exercised; it selects proc_pid_rusage on
+        # Apple and /proc elsewhere.
+        qt_add_executable(document-worker-mac-limits-test
+            tests/DocumentWorkerMacLimitsTest.cpp
+            src/app/DocumentWorkerLimitsMac.cpp)
+        target_include_directories(document-worker-mac-limits-test PRIVATE src)
+        target_compile_definitions(document-worker-mac-limits-test PRIVATE
+            LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION=${LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION})
+        target_link_libraries(document-worker-mac-limits-test
+            PRIVATE Qt6::Core Qt6::Test)
+        if(APPLE)
+            target_link_libraries(document-worker-mac-limits-test PRIVATE proc)
+        endif()
+        add_test(NAME document-worker-mac-limits
+            COMMAND document-worker-mac-limits-test)
+    endif()
+
     qt_add_executable(app-data-paths-test
         tests/AppDataPathsTest.cpp
         src/storage/AppDataPaths.cpp
