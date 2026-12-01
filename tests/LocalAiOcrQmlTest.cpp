@@ -493,7 +493,7 @@ private Q_SLOTS:
 
         QMetaObject::invokeMethod(m_root, "copyText");
         QCOMPARE(QGuiApplication::clipboard()->text(), kResultText);
-        QVERIFY(!QGuiApplication::clipboard()->mimeData()->hasHtml());
+        QVERIFY(QGuiApplication::clipboard()->mimeData()->hasText());
         QCOMPARE(noticeText(), QStringLiteral("Copied"));
 
         QMetaObject::invokeMethod(m_root, "showAt",

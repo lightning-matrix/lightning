@@ -89,7 +89,8 @@ Popup {
         if (text.length === 0)
             return
         var helper = Qt.createQmlObject(
-                    "import QtQuick; TextEdit { visible: false }", viewer)
+                    "import QtQuick; TextEdit { visible: false; textFormat: TextEdit.PlainText }",
+                    viewer)
         helper.text = text
         helper.selectAll()
         helper.copy()
