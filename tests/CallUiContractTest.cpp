@@ -7337,6 +7337,12 @@ Item {
         OutboundCallClient client;
         AppController app(AppController::MockBackend);
         QVERIFY(logInMock(app));
+        client.login(QStringLiteral("https://mock.local"),
+                     QStringLiteral("alice"), QStringLiteral("unused"));
+        MemberInfo self;
+        self.userId = client.currentUserId();
+        self.displayName = QStringLiteral("Me");
+        client.setRoomMemberForTest(QStringLiteral("!dm-bob:mock.local"), self);
         app.calls()->setMediaBackend(&media);
         app.calls()->setClient(&client);
 
@@ -7350,7 +7356,7 @@ Item {
         invite.lifetimeMs = 60000;
         invite.originServerTs = QDateTime::currentMSecsSinceEpoch();
         client.emitCallSignalForTest(invite);
-        QCOMPARE(app.calls()->state(), CallController::State::Ringing);
+        QTRY_COMPARE(app.calls()->state(), CallController::State::Ringing);
         QVERIFY(app.calls()->answer(false));
         media.markConnected(client.lastCallId);
         QCOMPARE(app.calls()->state(), CallController::State::Active);

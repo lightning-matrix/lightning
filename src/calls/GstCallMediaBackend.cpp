@@ -1593,7 +1593,7 @@ void GstCallMediaBackend::providePortalCamera(const QString &callId,
         if (pending != 0)
             Q_EMIT cameraSelectionFailed(callId, pending,
                                          cameraSwitchCategory(why));
-        Q_EMIT cameraFailed(callId, finiteCameraCategory(why));
+        Q_EMIT cameraFailed(callId, QStringLiteral("camera_failed"));
         return;
     }
     closePortalFdLocked();
