@@ -1954,6 +1954,12 @@ if(BUILD_TESTING)
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/ai/bergamot-smoke/bergamot_smoke.py")
         set_tests_properties(bergamot-smoke PROPERTIES
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" TIMEOUT 600)
+        # PKG-AI-03: compile/link/run against the installed library prefix.
+        add_test(NAME bergamot-link-smoke
+            COMMAND "${_bergamot_python}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/ai/bergamot-smoke/link_smoke.py")
+        set_tests_properties(bergamot-link-smoke PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" TIMEOUT 1800 RUN_SERIAL TRUE)
         if(ENABLE_RUST_SDK_BACKEND)
             add_test(NAME bergamot-source-build
                 COMMAND "${_bergamot_python}" -B
