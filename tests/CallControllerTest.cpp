@@ -11354,9 +11354,12 @@ false);
         bool wasActive = false;
         QString callId;
 
-        const auto ringInbound = [&](qint64 lifetimeMs = 60000) {
+        const auto ringInbound = [&](qint64 lifetimeMs = 60000,
+                                    qint64 elapsedMs = 0) {
             CallSignal invite = freshInvite(QStringLiteral("call-1"));
             invite.lifetimeMs = lifetimeMs;
+            invite.originServerTs =
+                QDateTime::currentMSecsSinceEpoch() - elapsedMs;
             client.storedDescriptions.insert(invite.eventId,
                                              QStringLiteral("v=0 offer"));
             client.emitSignal(invite);
@@ -11459,9 +11462,9 @@ false);
                                              QStringLiteral("hangup")));
             expectedReason = C::EndReason::RemoteHangup;
         } else if (scenario == QLatin1String("inbound-invite-timeout")) {
-            QVERIFY(ringInbound(200));
+            QVERIFY(ringInbound(1, 4900));
             inbound = true;
-            QTest::qWait(250);
+            QTest::qWait(150);
             QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired",
                                               Qt::DirectConnection));
             expectedReason = C::EndReason::InviteTimeout;
@@ -12151,10 +12154,11 @@ false);
         QSignalSpy incoming(&calls, &CallController::incomingCallEnded);
 
         CallSignal invite = freshInvite(QStringLiteral("missed-1"));
-        invite.lifetimeMs = 200;
+        invite.lifetimeMs = 1;
+        invite.originServerTs = QDateTime::currentMSecsSinceEpoch() - 4900;
         client.emitSignal(invite);
         QCOMPARE(calls.state(), CallController::State::Ringing);
-        QTest::qWait(250);
+        QTest::qWait(150);
         QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired",
                                           Qt::DirectConnection));
         QCOMPARE(calls.endReason(), CallController::EndReason::InviteTimeout);

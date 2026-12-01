@@ -7358,8 +7358,9 @@ Item {
         client.emitCallSignalForTest(invite);
         QTRY_COMPARE(app.calls()->state(), CallController::State::Ringing);
         QVERIFY(app.calls()->answer(false));
+        QTRY_COMPARE(app.calls()->state(), CallController::State::Connecting);
         media.markConnected(client.lastCallId);
-        QCOMPARE(app.calls()->state(), CallController::State::Active);
+        QTRY_COMPARE(app.calls()->state(), CallController::State::Active);
 
         QSignalSpy reported(&app, &AppController::errorReported);
         media.fail(client.lastCallId, QStringLiteral("media_connection"));
