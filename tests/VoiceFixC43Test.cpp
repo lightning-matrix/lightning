@@ -67,6 +67,64 @@ QByteArray validOggOpus()
     return out;
 }
 
+// Enough audio pages that a page straddles the old 1 MiB probe boundary.
+QByteArray capSizedOgg()
+{
+    QByteArray out = validOggOpus();
+    quint32 sequence = 3;
+    while (out.size() < 1024 * 1024 + 200) {
+        const QByteArray payload(72, '\0');
+        out += oggPage(0x00, quint64(960) * (sequence + 1), 1234, sequence++,
+                       payload);
+    }
+    return out;
+}
+
+QByteArray mp4Box(const char *type, const QByteArray &payload)
+{
+    QByteArray out;
+    const quint32 size = 8 + quint32(payload.size());
+    for (int shift = 24; shift >= 0; shift -= 8)
+        out.append(char((size >> shift) & 0xFF));
+    out += QByteArray(type, 4);
+    out += payload;
+    return out;
+}
+
+QByteArray mp4Track(const char *handler)
+{
+    QByteArray hdlr(4, '\0');
+    hdlr += QByteArray(4, '\0');
+    hdlr += QByteArray(handler, 4);
+    hdlr += QByteArray(13, '\0');
+    QByteArray stsz(4, '\0');
+    stsz += QByteArray(4, '\0');
+    const quint32 count = 1;
+    for (int shift = 24; shift >= 0; shift -= 8)
+        stsz.append(char((count >> shift) & 0xFF));
+    stsz += QByteArray(4, '\0');
+    const QByteArray minf = mp4Box("minf", mp4Box("stbl", mp4Box("stsz", stsz)));
+    const QByteArray mdia =
+        mp4Box("mdia", mp4Box("hdlr", hdlr) + minf);
+    return mp4Box("trak", mdia);
+}
+
+QByteArray mp4WithAudio()
+{
+    const QByteArray ftyp =
+        mp4Box("ftyp", QByteArrayLiteral("M4A \0\0\0\0isomM4A "));
+    return ftyp + mp4Box("moov", mp4Track("soun"))
+           + mp4Box("mdat", QByteArrayLiteral("\x21\x10\x04\x60"));
+}
+
+QByteArray mp4WithoutAudio()
+{
+    const QByteArray ftyp =
+        mp4Box("ftyp", QByteArrayLiteral("M4A \0\0\0\0isomM4A "));
+    return ftyp + mp4Box("moov", mp4Track("vide"))
+           + mp4Box("mdat", QByteArrayLiteral("\x21\x10\x04\x60"));
+}
+
 class VoiceFixC43Test : public QObject
 {
     Q_OBJECT
@@ -215,6 +273,93 @@ private Q_SLOTS:
         QCOMPARE(failed.count(), 1);
         QVERIFY2(!QFile::exists(clip),
                  "an unusable finalized file must be deleted");
+    }
+
+    void aCapSizedOggCrossingTheProbeBoundaryIsReady()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString clip = dir.filePath(QStringLiteral("long.ogg"));
+        QFile f(clip);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(capSizedOgg());
+        f.close();
+        QVERIFY(QFileInfo(clip).size() > 1024 * 1024);
+
+        VoiceRecorder rec;
+        rec.setRecordingForTest("mic-1", clip, VoiceRecorder::kMaxDurationMs);
+        QSignalSpy ready(&rec, &VoiceRecorder::ready);
+        QSignalSpy failed(&rec, &VoiceRecorder::failed);
+        QMetaObject::invokeMethod(&rec, "maxDurationReachedForTest");
+        rec.finishForTest();
+        QCOMPARE(failed.count(), 0);
+        QCOMPARE(ready.count(), 1);
+        QCOMPARE(rec.durationMs(), VoiceRecorder::kMaxDurationMs);
+        QVERIFY(QFile::exists(clip));
+    }
+
+    void aTruncatedCapSizedOggIsRefused()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString clip = dir.filePath(QStringLiteral("long.ogg"));
+        QByteArray bytes = capSizedOgg();
+        bytes.chop(10);
+        QFile f(clip);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(bytes);
+        f.close();
+
+        VoiceRecorder rec;
+        rec.setRecordingForTest("mic-1", clip, VoiceRecorder::kMaxDurationMs);
+        QSignalSpy ready(&rec, &VoiceRecorder::ready);
+        QSignalSpy failed(&rec, &VoiceRecorder::failed);
+        QMetaObject::invokeMethod(&rec, "maxDurationReachedForTest");
+        rec.finishForTest();
+        QCOMPARE(ready.count(), 0);
+        QCOMPARE(failed.count(), 1);
+        QVERIFY2(!QFile::exists(clip),
+                 "a truncated finalized file must be deleted");
+    }
+
+    void aMp4WithAudioSamplesIsReady()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString clip = dir.filePath(QStringLiteral("voice.m4a"));
+        QFile f(clip);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(mp4WithAudio());
+        f.close();
+
+        VoiceRecorder rec;
+        rec.setRecordingForTest("mic-1", clip, 4200);
+        QSignalSpy ready(&rec, &VoiceRecorder::ready);
+        QSignalSpy failed(&rec, &VoiceRecorder::failed);
+        rec.finishForTest();
+        QCOMPARE(ready.count(), 1);
+        QCOMPARE(failed.count(), 0);
+    }
+
+    void aMp4WithoutAnAudioTrackIsRefused()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString clip = dir.filePath(QStringLiteral("video.m4a"));
+        QFile f(clip);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(mp4WithoutAudio());
+        f.close();
+
+        VoiceRecorder rec;
+        rec.setRecordingForTest("mic-1", clip, 4200);
+        QSignalSpy ready(&rec, &VoiceRecorder::ready);
+        QSignalSpy failed(&rec, &VoiceRecorder::failed);
+        rec.finishForTest();
+        QCOMPARE(ready.count(), 0);
+        QCOMPARE(failed.count(), 1);
+        QVERIFY2(!QFile::exists(clip),
+                 "a container with no audio samples must be deleted");
     }
 
     void anExplicitCancelStillDiscardsTheClip()

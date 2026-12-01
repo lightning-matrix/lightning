@@ -1312,7 +1312,7 @@ Item {
             previewSource = source || ""
             counts = ({})
             previewVariant = "original"
-            sizePreviewImage.source = previewSource
+            sizePreviewImage.source = ""
             sizePreviewLabel.text = ""
             var v = app.composer.attachments.sizeVariants(index)
             sizeVariantAttachmentId = v.attachmentId || 0
@@ -1360,9 +1360,11 @@ Item {
                 popup()
         }
         function previewChoice(variant) {
+            previewVariant = variant
+            sizePreviewImage.source = ""
+            sizePreviewLabel.text = ""
             if (!counts || counts.available !== true)
                 return
-            previewVariant = variant
             var r = app.composer.attachments.previewSizeVariant(row, variant)
             if (r.pending === true) {
                 sizeVariantPreviewRequest = r.request

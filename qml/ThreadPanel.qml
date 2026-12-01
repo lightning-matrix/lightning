@@ -3238,7 +3238,7 @@ Rectangle {
             previewSource = source || ""
             counts = ({})
             previewVariant = "original"
-            previewImage.source = previewSource
+            previewImage.source = ""
             previewLabel.text = ""
             var v = app.thread.attachments.sizeVariants(index)
             sizeVariantAttachmentId = v.attachmentId || 0
@@ -3286,9 +3286,11 @@ Rectangle {
                 popup()
         }
         function previewChoice(variant) {
+            previewVariant = variant
+            previewImage.source = ""
+            previewLabel.text = ""
             if (!counts || counts.available !== true)
                 return
-            previewVariant = variant
             var r = app.thread.attachments.previewSizeVariant(row, variant)
             if (r.pending === true) {
                 sizeVariantPreviewRequest = r.request

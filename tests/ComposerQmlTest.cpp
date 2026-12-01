@@ -1981,6 +1981,92 @@ private slots:
         m_controller->setCurrentRoomId(previousRoom);
     }
 
+    // A pending worker preview must clear the previous image, and only the
+    // result matching the open attachment/rendition/choice may fill it.
+    void aPendingPreviewClearsTheOldImageAndOnlyItsResultApplies()
+    {
+        const QString previousRoom = m_controller->currentRoomId();
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        QTest::qWait(30);
+        auto *composer = m_controller->composer();
+        composer->setImageMetadataMode(QStringLiteral("keep"));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = writeFile(dir, QStringLiteral("photo.jpg"),
+                                       noisyJpeg(1600, 1200));
+        composer->addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer->attachments();
+        QTRY_COMPARE(queue->rowCount(), 1);
+
+        QSignalSpy ready(queue, SIGNAL(sizeVariantsReady(int, QVariantMap)));
+        QVariantMap pending;
+        QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                          Q_RETURN_ARG(QVariantMap, pending),
+                                          Q_ARG(int, 0)));
+        QVERIFY(pending.value(QStringLiteral("pending")).toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 30000);
+        const QVariantMap counts = ready.at(0).at(1).toMap();
+        QVERIFY(counts.value(QStringLiteral("available")).toBool());
+
+        auto *bar = item("composerBar");
+        auto *menu = m_root->findChild<QObject *>(
+            QStringLiteral("composerSizeVariantMenu"));
+        auto *previewImage = m_root->findChild<QObject *>(
+            QStringLiteral("composerSizePreviewImage"));
+        auto *previewLabel = m_root->findChild<QObject *>(
+            QStringLiteral("composerSizePreviewLabel"));
+        QVERIFY(bar && menu && previewImage && previewLabel);
+
+        bar->setProperty("sizeVariantAttachmentId",
+                         counts.value(QStringLiteral("attachmentId")));
+        bar->setProperty("sizeVariantRendition",
+                         counts.value(QStringLiteral("rendition")));
+        bar->setProperty("sizeVariantPreviewRequest", 0);
+        menu->setProperty("row", 0);
+        menu->setProperty("counts", counts);
+        previewImage->setProperty(
+            "source", QStringLiteral("data:image/png;base64,AAAA"));
+        previewLabel->setProperty("text", QStringLiteral("old preview"));
+
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            QVERIFY(QMetaObject::invokeMethod(
+                menu, "previewChoice",
+                Q_ARG(QVariant, QStringLiteral("balanced"))));
+            QVERIFY2(previewImage->property("source").toString().isEmpty(),
+                     "the old image survived a pending preview");
+            QVERIFY2(previewLabel->property("text").toString()
+                         .contains(QStringLiteral("Preparing")),
+                     qPrintable(previewLabel->property("text").toString()));
+
+            // A result for another attachment or rendition must be ignored.
+            QVariantMap wrong;
+            wrong.insert(QStringLiteral("attachmentId"), quint64(999999));
+            wrong.insert(QStringLiteral("rendition"), QStringLiteral("other"));
+            wrong.insert(QStringLiteral("variant"), QStringLiteral("balanced"));
+            wrong.insert(QStringLiteral("image"),
+                         QStringLiteral("data:image/png;base64,BBBB"));
+            wrong.insert(QStringLiteral("width"), 1);
+            wrong.insert(QStringLiteral("height"), 1);
+            QVERIFY(QMetaObject::invokeMethod(
+                menu, "showPreview", Q_ARG(QVariant, QVariant(wrong))));
+            QVERIFY2(previewImage->property("source").toString().isEmpty(),
+                     "a mismatched preview result filled the image");
+            hold.release();
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !previewImage->property("source").toString().isEmpty(), 30000);
+        QVERIFY(previewImage->property("source").toString()
+                    .startsWith(QStringLiteral("data:image/")));
+        QVERIFY(previewLabel->property("text").toString()
+                    .contains(QStringLiteral("Preview")));
+        QMetaObject::invokeMethod(menu, "close");
+        composer->attachments()->clearAll();
+        composer->setText(QString());
+        m_controller->setCurrentRoomId(previousRoom);
+    }
+
     // A stale attachment refuses the whole schedule before any side effect;
     // re-attaching the intended file lets a retry schedule everything.
     void sendLaterRefusesAStaleAttachmentAndRetriesAfterReattach()
