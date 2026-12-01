@@ -376,8 +376,9 @@ private Q_SLOTS:
                  QString());
         QVERIFY(app.property("verificationTerminalText").toString().isEmpty());
 
+        failures.clear();
         app.startOwnVerification();
-        QCOMPARE(failures.count(), 2);
+        QCOMPARE(failures.count(), 1);
         const quint64 retry = failures.last().at(2).toULongLong();
         QVERIFY(retry != attempt);
         QCOMPARE(app.verificationState(), QStringLiteral("failed"));

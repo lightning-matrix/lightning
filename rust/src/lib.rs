@@ -17244,6 +17244,10 @@ mod tests {
                 fn pending(&self) -> PendingRequest {
                     self.state.clone()
                 }
+
+                fn we_started(&self) -> bool {
+                    true
+                }
             }
             let slot = |state| {
                 Mutex::new(Some(Pending { flow_id: "flow-a".to_owned(), state }))
@@ -17258,7 +17262,13 @@ mod tests {
             ));
             assert_eq!(
                 pending_request_step(&cancelled, "flow-a"),
-                (false, Some(crate::VerificationFailureCategory::CancelledRemote))
+                (
+                    false,
+                    Some((
+                        crate::VerificationFailureCategory::CancelledRemote,
+                        true,
+                    )),
+                )
             );
             assert!(cancelled.lock().unwrap().is_none(), "a cancelled request keeps the slot");
             assert_eq!(crate::accept_without_request_reply("flow-a"), "");
