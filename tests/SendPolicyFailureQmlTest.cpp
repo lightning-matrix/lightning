@@ -5,6 +5,8 @@
 #include "app/AppController.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/TimelineModel.h"
+#include "storage/InMemorySecretStore.h"
+#include "support/SettledClick.h"
 
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -12,15 +14,37 @@
 #include <QQmlEngine>
 #include <QQmlExpression>
 #include <QQmlProperty>
+#include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
 namespace {
 
 constexpr int kTimeoutMs = 5000;
 const QString kRoom = QStringLiteral("!room:mock.local");
+const QString kOwnAccount = QStringLiteral("@me:mock.local");
+const QString kOtherAccount = QStringLiteral("@other:mock.local");
+
+std::unique_ptr<SecretStore> memoryKeyring(QObject *parent)
+{
+    return std::make_unique<InMemorySecretStore>(parent);
+}
+
+bool seedAccounts(AppController &app)
+{
+    for (const QString &user : { kOwnAccount, kOtherAccount }) {
+        if (!app.settings()->saveSession(QStringLiteral("https://mock.local"),
+                                         user, QStringLiteral("TESTDEVICE"), {}))
+            return false;
+    }
+    app.accounts()->setActiveUser(kOwnAccount);
+    return app.accounts()->activeUserId() == kOwnAccount
+        && app.accounts()->hasAccount(kOtherAccount);
+}
 
 class CountingClient : public MockMatrixClient
 {
@@ -36,11 +60,11 @@ public:
 };
 
 struct Harness {
+    QStringList warnings;
     std::unique_ptr<QQmlApplicationEngine> engine;
     std::unique_ptr<QQuickWindow> window;
     std::unique_ptr<QObject> view;
     QQuickItem *root = nullptr;
-    QStringList warnings;
 };
 
 QQuickItem *findVisual(QQuickItem *parent, const QString &name)
@@ -72,8 +96,7 @@ QVariantMap failedEcho(AppController &app, const QString &category,
     fixture.insert(QStringLiteral("showSenderIdentity"), true);
     fixture.insert(QStringLiteral("eventId"), QString{});
     fixture.insert(QStringLiteral("itemId"), QStringLiteral("failed-item"));
-    fixture.insert(QStringLiteral("sender"),
-                   QStringLiteral("@me:mock.local"));
+    fixture.insert(QStringLiteral("sender"), kOwnAccount);
     fixture.insert(QStringLiteral("senderDisplayName"),
                    QStringLiteral("Me"));
     fixture.insert(QStringLiteral("senderInitials"), QStringLiteral("M"));
@@ -114,7 +137,7 @@ TimelineEvent failedEvent(const QString &category, const QStringList &users)
     event.roomId = kRoom;
     event.eventId = QStringLiteral("$failed");
     event.itemId = QStringLiteral("failed-item");
-    event.sender = QStringLiteral("@me:mock.local");
+    event.sender = kOwnAccount;
     event.body = QStringLiteral("hello");
     event.timestamp = QDateTime::currentDateTimeUtc();
     event.status = TimelineEvent::Failed;
@@ -127,6 +150,8 @@ TimelineEvent failedEvent(const QString &category, const QStringList &users)
 bool load(AppController &app, TimelineModel &model, const QVariantMap &fixture,
           Harness &out)
 {
+    if (!seedAccounts(app))
+        return false;
     out.engine = std::make_unique<QQmlApplicationEngine>();
     QObject::connect(out.engine.get(), &QQmlEngine::warnings,
                      [&out](const QList<QQmlError> &errors) {
@@ -182,6 +207,8 @@ QtObject {
     out.root->setParentItem(out.window->contentItem());
     out.root->setWidth(700);
     out.window->show();
+    if (!QTest::qWaitForWindowExposed(out.window.get()))
+        return false;
     for (int i = 0; i < 6; ++i)
         QCoreApplication::processEvents();
     return true;
@@ -202,16 +229,47 @@ class SendPolicyFailureQmlTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void initTestCase();
+    void init();
     void aRefusedSendNamesItsPolicyCause_data();
     void aRefusedSendNamesItsPolicyCause();
     void aSessionPolicyActionStartsVerificationWithoutResending_data();
     void aSessionPolicyActionStartsVerificationWithoutResending();
     void aChangedIdentityActionOpensReviewWithoutResending_data();
     void aChangedIdentityActionOpensReviewWithoutResending();
+    void aPolicyActionCanBeActivatedWithTheKeyboard_data();
+    void aPolicyActionCanBeActivatedWithTheKeyboard();
     void aStaleAccountCannotOpenTheRecoveryFlow();
+    void aReusedRowCapturesTheNewSendAccount();
+    void anUnownedFailureCannotOpenRecovery();
+    void multipleIdentityTargetsAndStaleSelections_data();
+    void multipleIdentityTargetsAndStaleSelections();
     void nonPolicyFailuresOfferNoPolicyAction_data();
     void nonPolicyFailuresOfferNoPolicyAction();
+
+private:
+    QTemporaryDir m_configHome;
 };
+
+void SendPolicyFailureQmlTest::initTestCase()
+{
+    QVERIFY(m_configHome.isValid());
+    qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
+    qputenv("XDG_CACHE_HOME", m_configHome.filePath(QStringLiteral("cache")).toUtf8());
+    qputenv("LIGHTNING_LABS_LIVE_ACCOUNTS", "0");
+    QCoreApplication::setOrganizationName(QStringLiteral("MatrixClientTests"));
+    QCoreApplication::setApplicationName(QStringLiteral("send-policy-failure-qml-test"));
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                       m_configHome.path());
+}
+
+void SendPolicyFailureQmlTest::init()
+{
+    QSettings settings;
+    settings.clear();
+    settings.sync();
+}
 
 void SendPolicyFailureQmlTest::aRefusedSendNamesItsPolicyCause_data()
 {
@@ -242,7 +300,7 @@ void SendPolicyFailureQmlTest::aRefusedSendNamesItsPolicyCause()
     QFETCH(QString, phrase);
     QFETCH(QString, action);
 
-    AppController app(AppController::MockBackend);
+    AppController app(AppController::MockBackend, false, memoryKeyring);
     CountingClient client;
     TimelineModel model;
     model.setClient(&client);
@@ -286,7 +344,7 @@ void SendPolicyFailureQmlTest::aSessionPolicyActionStartsVerificationWithoutRese
 #else
     QFETCH(QString, category);
 
-    AppController app(AppController::MockBackend);
+    AppController app(AppController::MockBackend, false, memoryKeyring);
     CountingClient client;
     TimelineModel model;
     model.setClient(&client);
@@ -321,7 +379,7 @@ void SendPolicyFailureQmlTest::aChangedIdentityActionOpensReviewWithoutResending
 {
     QFETCH(QString, category);
 
-    AppController app(AppController::MockBackend);
+    AppController app(AppController::MockBackend, false, memoryKeyring);
     CountingClient client;
     TimelineModel model;
     model.setClient(&client);
@@ -348,9 +406,45 @@ void SendPolicyFailureQmlTest::aChangedIdentityActionOpensReviewWithoutResending
     QCOMPARE(harness.root->property("sendPolicyIdentityAction").toBool(), true);
 }
 
+void SendPolicyFailureQmlTest::aPolicyActionCanBeActivatedWithTheKeyboard_data()
+{
+    QTest::addColumn<int>("key");
+    QTest::newRow("return") << int(Qt::Key_Return);
+    QTest::newRow("enter") << int(Qt::Key_Enter);
+    QTest::newRow("space") << int(Qt::Key_Space);
+}
+
+void SendPolicyFailureQmlTest::aPolicyActionCanBeActivatedWithTheKeyboard()
+{
+    QFETCH(int, key);
+
+    AppController app(AppController::MockBackend, false, memoryKeyring);
+    CountingClient client;
+    TimelineModel model;
+    model.setClient(&client);
+    const QString category = QStringLiteral("verified_identity_changed");
+    const QStringList users = { QStringLiteral("@alice:mock.local") };
+    client.resetTimelineForTest(kRoom, { failedEvent(category, users) }, 0);
+    model.setRoomId(kRoom);
+
+    Harness harness;
+    QVERIFY(load(app, model, failedEcho(app, category, users), harness));
+    auto *link = findVisual(harness.root, QStringLiteral("sendPolicyActionLink"));
+    QVERIFY(link && link->isVisible());
+    QVERIFY(link->activeFocusOnTab());
+    harness.window->requestActivate();
+    link->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(link->hasActiveFocus());
+
+    QTest::keyClick(harness.window.get(), static_cast<Qt::Key>(key));
+    QTRY_COMPARE(harness.view->property("profileCalls").toInt(), 1);
+    QCOMPARE(harness.view->property("profileUser").toString(), users.first());
+    QCOMPARE(client.retried, 0);
+}
+
 void SendPolicyFailureQmlTest::aStaleAccountCannotOpenTheRecoveryFlow()
 {
-    AppController app(AppController::MockBackend);
+    AppController app(AppController::MockBackend, false, memoryKeyring);
     CountingClient client;
     TimelineModel model;
     model.setClient(&client);
@@ -366,8 +460,8 @@ void SendPolicyFailureQmlTest::aStaleAccountCannotOpenTheRecoveryFlow()
                             QStringLiteral("sendPolicyActionLink"));
     QVERIFY(link && link->isVisible());
 
-    QQmlProperty::write(harness.root, QStringLiteral("rowAccountUserId"),
-                        QStringLiteral("@other:mock.local"));
+    QVERIFY(QQmlProperty::write(harness.root, QStringLiteral("rowAccountUserId"),
+                                kOtherAccount));
     QCoreApplication::processEvents();
     QSignalSpy errors(&app, &AppController::errorReported);
     click(harness.window.get(), link);
@@ -375,6 +469,131 @@ void SendPolicyFailureQmlTest::aStaleAccountCannotOpenTheRecoveryFlow()
     QCOMPARE(harness.view->property("profileCalls").toInt(), 0);
     QCOMPARE(errors.count(), 0);
     QCOMPARE(client.retried, 0);
+}
+
+void SendPolicyFailureQmlTest::aReusedRowCapturesTheNewSendAccount()
+{
+    AppController app(AppController::MockBackend, false, memoryKeyring);
+    CountingClient client;
+    TimelineModel model;
+    model.setClient(&client);
+    const QStringList users = { QStringLiteral("@alice:mock.local") };
+    client.resetTimelineForTest(
+        kRoom, { failedEvent("verified_identity_changed", users) }, 0);
+    model.setRoomId(kRoom);
+
+    Harness harness;
+    QVERIFY(load(app, model, failedEcho(app, "verified_identity_changed", users),
+                 harness));
+    auto *link = findVisual(harness.root,
+                            QStringLiteral("sendPolicyActionLink"));
+    QVERIFY(link && link->isVisible());
+
+    app.accounts()->setActiveUser(kOtherAccount);
+    QCOMPARE(app.accounts()->activeUserId(), kOtherAccount);
+    click(harness.window.get(), link);
+    QCOMPARE(harness.view->property("profileCalls").toInt(), 0);
+
+    QVariantMap next = failedEcho(
+        app, "verified_identity_changed", { QStringLiteral("@bob:mock.local") });
+    next.insert(QStringLiteral("sender"), kOtherAccount);
+    next.insert(QStringLiteral("itemId"), QStringLiteral("other-failed-item"));
+    harness.engine->rootContext()->setContextProperty("model", next);
+    QVERIFY(QMetaObject::invokeMethod(harness.root, "resetForReuse"));
+    QCoreApplication::processEvents();
+    QCOMPARE(harness.root->property("rowAccountUserId").toString(), kOtherAccount);
+    link = findVisual(harness.root, QStringLiteral("sendPolicyActionLink"));
+    QVERIFY(link && link->isVisible());
+    click(harness.window.get(), link);
+
+    QTRY_COMPARE(harness.view->property("profileCalls").toInt(), 1);
+    QCOMPARE(harness.view->property("profileUser").toString(),
+             QStringLiteral("@bob:mock.local"));
+    QCOMPARE(client.retried, 0);
+}
+
+void SendPolicyFailureQmlTest::anUnownedFailureCannotOpenRecovery()
+{
+    AppController app(AppController::MockBackend, false, memoryKeyring);
+    QVERIFY(seedAccounts(app));
+    app.accounts()->clearActiveUser();
+    QVERIFY(app.accounts()->activeUserId().isEmpty());
+    QSignalSpy errors(&app, &AppController::errorReported);
+    QVERIFY(!app.openSendPolicyRecovery(
+        {}, QStringLiteral("verified_identity_changed"),
+        { QStringLiteral("@alice:mock.local") }));
+    QVERIFY(!app.openSendPolicyRecovery(
+        {}, QStringLiteral("own_session_unverified"), {}));
+    QCOMPARE(errors.count(), 0);
+}
+
+void SendPolicyFailureQmlTest::multipleIdentityTargetsAndStaleSelections_data()
+{
+    QTest::addColumn<QString>("category");
+    QTest::addColumn<QString>("stale");
+    for (const QString &category : { QStringLiteral("verified_identity_changed"),
+                                     QStringLiteral("verified_user_unsigned_device") }) {
+        for (const QString &stale : { QString{}, QStringLiteral("account"),
+                                      QStringLiteral("row") }) {
+            QTest::newRow(qPrintable(category + ":" + stale)) << category << stale;
+        }
+    }
+}
+
+void SendPolicyFailureQmlTest::multipleIdentityTargetsAndStaleSelections()
+{
+    QFETCH(QString, category);
+    QFETCH(QString, stale);
+    AppController app(AppController::MockBackend, false, memoryKeyring);
+    CountingClient client;
+    TimelineModel model;
+    model.setClient(&client);
+    const QStringList users = { QStringLiteral("@alice:mock.local"),
+                                QStringLiteral("@bob:mock.local") };
+    client.resetTimelineForTest(kRoom, { failedEvent(category, users) }, 0);
+    model.setRoomId(kRoom);
+    QVariantMap fixture = failedEcho(app, category, users);
+    Harness harness;
+    QVERIFY(load(app, model, fixture, harness));
+    auto *link = findVisual(harness.root, QStringLiteral("sendPolicyActionLink"));
+    QVERIFY(link && link->isVisible());
+
+    for (int i = 0; i < (stale.isEmpty() ? 2 : 1); ++i) {
+        click(harness.window.get(), link);
+        QObject *dialog = nullptr;
+        QTRY_VERIFY((dialog = harness.root->property("sendPolicyTargetDialogItem")
+                                  .value<QObject *>())
+                    && dialog->property("opened").toBool());
+        QPointer<QQuickItem> choice;
+        QTRY_VERIFY((choice = findVisual(harness.window->contentItem(),
+            QStringLiteral("sendPolicyTarget_%1").arg(i))) && choice->isVisible());
+        QCOMPARE(harness.view->property("profileCalls").toInt(), i);
+        if (stale == QLatin1String("account")) {
+            app.accounts()->setActiveUser(kOtherAccount);
+            QCOMPARE(app.accounts()->activeUserId(), kOtherAccount);
+            QCoreApplication::processEvents();
+            app.accounts()->setActiveUser(kOwnAccount);
+            QCOMPARE(app.accounts()->activeUserId(), kOwnAccount);
+            QCoreApplication::processEvents();
+        } else if (stale == QLatin1String("row")) {
+            fixture.insert(QStringLiteral("itemId"), QStringLiteral("new-failed-item"));
+            harness.engine->rootContext()->setContextProperty("model", fixture);
+            QVERIFY(QMetaObject::invokeMethod(harness.root, "resetForReuse"));
+        }
+        if (!stale.isEmpty()) {
+            QTRY_VERIFY(!dialog->property("opened").toBool());
+            QVERIFY(choice);
+            QVERIFY(QMetaObject::invokeMethod(choice.data(), "clicked"));
+            QCoreApplication::processEvents();
+            QCOMPARE(harness.view->property("profileCalls").toInt(), 0);
+        } else {
+            QVERIFY(testsupport::clickWhenSettled(harness.window.get(), choice.data()));
+            QTRY_COMPARE(harness.view->property("profileCalls").toInt(), i + 1);
+            QCOMPARE(harness.view->property("profileUser").toString(), users.at(i));
+        }
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(client.retried, 0);
+    }
 }
 
 void SendPolicyFailureQmlTest::nonPolicyFailuresOfferNoPolicyAction_data()
@@ -390,7 +609,7 @@ void SendPolicyFailureQmlTest::nonPolicyFailuresOfferNoPolicyAction()
 {
     QFETCH(QString, category);
 
-    AppController app(AppController::MockBackend);
+    AppController app(AppController::MockBackend, false, memoryKeyring);
     CountingClient client;
     TimelineModel model;
     model.setClient(&client);
