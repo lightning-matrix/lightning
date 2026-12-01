@@ -4691,6 +4691,8 @@ if(BUILD_TESTING)
         src/calls/RtcController.cpp
         src/calls/SfuCallController.h
         src/calls/SfuCallController.cpp
+        src/crypto/E2eeDiagnostics.h
+        src/crypto/E2eeDiagnostics.cpp
         # SfuCallController.h calls wincap::available() inline, so every target
         # including it needs this file; off Windows it is a few stubs.
         src/calls/WindowCaptureSrc.h

@@ -331,6 +331,10 @@ public:
     /// `encoding` empty or unknown in receivableVideoCodec() means VP8.
     static QList<lightning::calls::ReceiveVideoCodec> receivableVideoCodecs(
         bool encrypted = true);
+    /// The chains the factories provide without the VP8-only policy filter.
+    /// Used only to explain an unsupported offer, never to negotiate.
+    static QList<lightning::calls::ReceiveVideoCodec>
+    receivableVideoCodecsForReason(bool encrypted = true);
     static void splitVp9SpatialLayers(GstPad *depaySink);
     static lightning::calls::ReceiveVideoCodec receivableVideoCodec(
         const QString &encoding);

@@ -70,24 +70,42 @@ class StubGroupCall : public QObject
     Q_OBJECT
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     Q_PROPERTY(QString roomId READ roomId NOTIFY roomIdChanged)
+    Q_PROPERTY(int participantsRevision READ participantsRevision
+               NOTIFY participantsRevisionChanged)
 public:
     using QObject::QObject;
 
     bool active() const { return m_active; }
     QString roomId() const { return m_roomId; }
+    int participantsRevision() const { return m_revision; }
     void setActive(bool v) { if (m_active != v) { m_active = v; Q_EMIT activeChanged(); } }
     void setRoomId(const QString &v)
     { if (m_roomId != v) { m_roomId = v; Q_EMIT roomIdChanged(); } }
+    void setUnsupportedVideo(const QString &codec, const QString &reason)
+    {
+        m_codec = codec;
+        m_reason = reason;
+        ++m_revision;
+        Q_EMIT participantsRevisionChanged();
+    }
 
     Q_INVOKABLE void join(const QString &) {}
+    Q_INVOKABLE QString unsupportedVideoCodec(const QString &) const
+    { return m_codec; }
+    Q_INVOKABLE QString unsupportedVideoReason(const QString &) const
+    { return m_reason; }
 
 Q_SIGNALS:
     void activeChanged();
     void roomIdChanged();
+    void participantsRevisionChanged();
 
 private:
     bool m_active = false;
     QString m_roomId;
+    QString m_codec;
+    QString m_reason;
+    int m_revision = 0;
 };
 
 class StubApp : public QObject
@@ -5264,6 +5282,94 @@ Item {
         QVERIFY(badge("camera")->property("tooltip").toString().contains(
             QLatin1String("AV1 isn't supported")));
         QVERIFY(badge("plainCamera") == nullptr);
+    }
+
+    void aMissingDecoderIsSaidDifferentlyFromAnUnsupportedShape()
+    {
+        StubApp stub;
+        stub.callStub()->setUnsupportedVideo(QStringLiteral("H264"),
+                                             QStringLiteral("missing_plugin"));
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &stub);
+        QQuickWindow window;
+        window.resize(500, 300);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 500
+    height: 300
+    CallShareTile {
+        objectName: "share"
+        width: 240; height: 168
+        shareId: "S1"; trackKey: "TR_h264"; ownerDisplayName: "Bob"
+    }
+    CallParticipantTile {
+        objectName: "camera"
+        x: 250; width: 140; height: 88
+        displayName: "Bob"; mediaKind: "camera"; cameraTrackKey: "TR_h264"
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/callcodecreasontest.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY(outer != nullptr);
+        outer->setParentItem(window.contentItem());
+        window.show();
+        settle();
+
+        const auto share = outer->findChild<QQuickItem *>(QStringLiteral("share"));
+        const auto camera = outer->findChild<QQuickItem *>(QStringLiteral("camera"));
+        QVERIFY(share && camera);
+        QCOMPARE(share->property("unsupportedCodec").toString(),
+                 QStringLiteral("H264"));
+        QCOMPARE(share->property("unsupportedReason").toString(),
+                 QStringLiteral("missing_plugin"));
+        QCOMPARE(camera->property("unsupportedReason").toString(),
+                 QStringLiteral("missing_plugin"));
+        const auto status = [&] {
+            return share->findChild<QQuickItem *>(
+                QStringLiteral("callShareStatus"));
+        };
+        QVERIFY(status() != nullptr);
+        QVERIFY2(status()->property("text").toString().contains(
+                     QStringLiteral("H264 can't be played: this build is "
+                                    "missing its decoder")),
+                 qPrintable(status()->property("text").toString()));
+        QVERIFY2(!status()->property("text").toString().contains(
+                     QStringLiteral("Waiting for the picture")),
+                 "the share still waits while it has a finite reason");
+        const auto badge = camera->findChild<QQuickItem *>(
+            QStringLiteral("callTileUnsupportedCodec"));
+        QVERIFY(badge != nullptr);
+        QVERIFY2(badge->property("tooltip").toString().contains(
+                     QStringLiteral("H264 can't be played: this build is "
+                                    "missing its decoder")),
+                 qPrintable(badge->property("tooltip").toString()));
+
+        stub.callStub()->setUnsupportedVideo(QStringLiteral("AV1"),
+                                             QStringLiteral("unsupported_codec"));
+        settle();
+        QCOMPARE(share->property("unsupportedReason").toString(),
+                 QStringLiteral("unsupported_codec"));
+        QVERIFY2(status()->property("text").toString().contains(
+                     QStringLiteral("AV1 isn't supported")),
+                 qPrintable(status()->property("text").toString()));
+        QVERIFY2(badge->property("tooltip").toString().contains(
+                     QStringLiteral("AV1 isn't supported")),
+                 qPrintable(badge->property("tooltip").toString()));
+
+        stub.callStub()->setUnsupportedVideo(QString(), QString());
+        settle();
+        QCOMPARE(share->property("unsupportedCodec").toString(), QString());
+        QVERIFY2(status()->property("text").toString().contains(
+                     QStringLiteral("Waiting for the picture")),
+                 qPrintable(status()->property("text").toString()));
+        QTRY_VERIFY(camera->findChild<QQuickItem *>(
+                        QStringLiteral("callTileUnsupportedCodec")) == nullptr);
     }
 
     void aLateBackupCodecClearsTheNoticeAtTheSameParticipantCount()

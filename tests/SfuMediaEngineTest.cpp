@@ -23,6 +23,8 @@
 
 #include <QDir>
 #include <QFile>
+
+#include <functional>
 #include <QUrl>
 #include <QVideoSink>
 
@@ -736,7 +738,8 @@ QString padCapsOf(GstElement *bin, const char *name, const char *pad)
 }
 
 void wireLoopback(SfuMediaEngine &sender, SfuMediaEngine &receiver,
-                  QObject *context, QString *failure)
+                  QObject *context, QString *failure,
+                  std::function<QString(const QString &)> offerMutator = {})
 {
     const auto note = [failure](const QString &why) {
         if (failure->isEmpty())
@@ -746,11 +749,13 @@ void wireLoopback(SfuMediaEngine &sender, SfuMediaEngine &receiver,
     QObject::connect(&receiver, &SfuMediaEngine::failed, context, note);
     QObject::connect(
         &sender, &SfuMediaEngine::localDescription, &receiver,
-        [&receiver](int target, const QString &kind, const QString &sdp) {
+        [&receiver, offerMutator](int target, const QString &kind,
+                                  const QString &sdp) {
             if (target == int(SfuMediaEngine::Target::Publisher)
                 && kind == QStringLiteral("offer")) {
                 receiver.applyRemoteDescription(
-                    SfuMediaEngine::Target::Subscriber, kind, sdp);
+                    SfuMediaEngine::Target::Subscriber, kind,
+                    offerMutator ? offerMutator(sdp) : sdp);
             }
         });
     QObject::connect(
@@ -1134,6 +1139,87 @@ static QString videoThenAudioOffer()
                             "a=msid:PA_c|TR_c TR_c\r\n");
     return offer;
 }
+static int sectionStartForMsid(const QString &sdp, const QString &msid)
+{
+    const int pos = sdp.indexOf(QStringLiteral("msid:") + msid);
+    if (pos < 0)
+        return -1;
+    int start = sdp.lastIndexOf(QStringLiteral("\r\nm="), pos);
+    if (start < 0)
+        return sdp.startsWith(QLatin1String("m=")) ? 0 : -1;
+    return start + 2;
+}
+
+static int sectionEnd(const QString &sdp, int start)
+{
+    const int end = sdp.indexOf(QStringLiteral("\r\nm="), start);
+    return end < 0 ? sdp.size() : end;
+}
+
+static QString withOnlyVideoCodec(const QString &sdp, const QString &msid,
+                                  int payload, const QString &encoding)
+{
+    const int start = sectionStartForMsid(sdp, msid);
+    if (start < 0)
+        return sdp;
+    const int end = sectionEnd(sdp, start);
+    QStringList lines = sdp.mid(start, end - start).split(QStringLiteral("\r\n"));
+    QStringList out;
+    out << QStringLiteral("m=video 9 UDP/TLS/RTP/SAVPF %1").arg(payload);
+    bool mapAdded = false;
+    for (const QString &line : lines) {
+        if (line.startsWith(QLatin1String("m=")))
+            continue;
+        if (line.startsWith(QLatin1String("a=rtpmap:"))
+            || line.startsWith(QLatin1String("a=rtcp-fb:"))
+            || line.startsWith(QLatin1String("a=fmtp:"))
+            || line.startsWith(QLatin1String("a=ssrc-group:")))
+            continue;
+        if (line.startsWith(QLatin1String("a=ssrc:"))
+            && !line.contains(QLatin1String("msid:")))
+            continue;
+        if (!mapAdded && line.startsWith(QLatin1String("a=mid:"))) {
+            out << QStringLiteral("a=rtpmap:%1 %2/90000").arg(payload).arg(encoding);
+            mapAdded = true;
+        }
+        out << line;
+    }
+    if (!mapAdded)
+        out << QStringLiteral("a=rtpmap:%1 %2/90000").arg(payload).arg(encoding);
+    return sdp.left(start) + out.join(QStringLiteral("\r\n")) + sdp.mid(end);
+}
+
+static QString withVp9PrimaryVp8Backup(const QString &sdp, const QString &msid)
+{
+    const int start = sectionStartForMsid(sdp, msid);
+    if (start < 0)
+        return sdp;
+    const int end = sectionEnd(sdp, start);
+    QStringList lines = sdp.mid(start, end - start).split(QStringLiteral("\r\n"));
+    if (lines.isEmpty())
+        return sdp;
+    QString first = lines.takeFirst();
+    const int payloads = first.indexOf(QLatin1String("SAVPF "));
+    if (payloads >= 0) {
+        const int after = first.indexOf(QLatin1Char(' '), payloads + 6);
+        const QString tail = after < 0 ? QString() : first.mid(after);
+        first = first.left(payloads) + QStringLiteral("SAVPF 98 96") + tail;
+    }
+    lines.prepend(first);
+    bool mapAdded = false;
+    for (int i = 1; i < lines.size(); ++i) {
+        if (lines.at(i).startsWith(QLatin1String("a=rtpmap:96 "))) {
+            lines.insert(i, QStringLiteral("a=rtpmap:98 VP9/90000"));
+            mapAdded = true;
+            break;
+        }
+    }
+    if (!mapAdded)
+        lines.insert(1, QStringLiteral("a=rtpmap:98 VP9/90000"));
+    return sdp.left(start) + lines.join(QStringLiteral("\r\n"))
+        + sdp.mid(end);
+}
+
 static QString answerTo(SfuMediaEngine &engine, const QString &offer)
 {
     QSignalSpy spy(&engine, &SfuMediaEngine::localDescription);
@@ -7859,6 +7945,71 @@ true);
         engine.stop();
     }
 
+    void anUnencryptedVp9PrimaryOfferDecodesItsVp8Backup()
+    {
+        if (!gst_init_check(nullptr, nullptr, nullptr))
+            QSKIP("no GStreamer");
+        if (!SfuMediaEngine::firstMissingElement(
+                 {QByteArrayLiteral("vp8enc"), QByteArrayLiteral("rtpvp8pay"),
+                  QByteArrayLiteral("rtpvp8depay"),
+                  QByteArrayLiteral("vp8dec")}).isEmpty())
+            QSKIP("no VP8 encode/decode chain");
+        SfuMediaEngine sender;
+        SfuMediaEngine receiver;
+        sender.setTestSourceMode(true);
+        receiver.setTestSourceMode(true);
+        receiver.setEncryptionRequired(false);
+        std::atomic<int> decoded{0};
+        const auto stop = qScopeGuard(
+            [&] { sender.stop(); receiver.stop(); });
+        QString failure;
+        bool sawCameraSection = false;
+        wireLoopback(sender, receiver, this, &failure,
+                     [&sawCameraSection](const QString &sdp) {
+                         const QString mutated =
+                             withVp9PrimaryVp8Backup(sdp,
+                                                    QStringLiteral("camera"));
+                         sawCameraSection = sawCameraSection || mutated != sdp;
+                         return mutated;
+                     });
+        QString answer;
+        connect(&receiver, &SfuMediaEngine::localDescription, this,
+                [&answer](int target, const QString &kind,
+                          const QString &sdp) {
+                    if (target == int(SfuMediaEngine::Target::Subscriber)
+                        && kind == QStringLiteral("answer"))
+                        answer = sdp;
+                });
+        QStringList arrived;
+        connect(&receiver, &SfuMediaEngine::remoteTrackAdded, this,
+                [&arrived](const QString &streamId, const QString &,
+                           const QString &) { arrived << streamId; });
+
+        sender.start();
+        receiver.start();
+        sender.publishVideo(QStringLiteral("camera"), false, -1);
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            arrived.contains(QStringLiteral("camera")),
+            qPrintable(QStringLiteral("the camera never arrived: %1")
+                           .arg(failure)),
+            45000);
+        QVERIFY2(sawCameraSection,
+                 "the camera section was not in any publisher offer");
+        QVERIFY2(answer.contains(QLatin1String("VP8")),
+                 qPrintable(answer));
+        QVERIFY2(!answer.contains(QLatin1String("VP9")),
+                 qPrintable(answer));
+
+        GstElement *bin =
+            receiver.receiveBinForTest(QStringLiteral("camera"));
+        QVERIFY2(bin != nullptr, "the negotiated camera has no receive bin");
+        GstElement *sink = firstSinkOf(bin);
+        QVERIFY(sink);
+        countBuffersAt(sink, &decoded);
+        QTRY_VERIFY_WITH_TIMEOUT(decoded.load() > 10, 15000);
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
+    }
+
     void onlyTheSfuReadsTheRewrittenOffer()
     {
         if (!gst_init_check(nullptr, nullptr, nullptr)
@@ -9669,6 +9820,93 @@ true);
         QTRY_VERIFY_WITH_TIMEOUT(keyless.n.load() > 20, 5000);
         const int keyedNow = keyed.n.load();
         QTRY_VERIFY_WITH_TIMEOUT(keyed.n.load() > keyedNow + 10, 5000);
+    }
+
+    void anUnsupportedCameraOfferLeavesTheAudioAndSupportedCameraDecoding_data()
+    {
+        QTest::addColumn<int>("payload");
+        QTest::addColumn<QString>("encoding");
+        QTest::newRow("AV1-only camera") << 45 << QStringLiteral("AV1");
+        QTest::newRow("unencrypted VP9-only camera")
+            << 98 << QStringLiteral("VP9");
+    }
+    void anUnsupportedCameraOfferLeavesTheAudioAndSupportedCameraDecoding()
+    {
+        QFETCH(int, payload);
+        QFETCH(QString, encoding);
+        if (!gst_init_check(nullptr, nullptr, nullptr))
+            QSKIP("no GStreamer");
+        if (!SfuMediaEngine::firstMissingElement(
+                 {QByteArrayLiteral("opusenc"), QByteArrayLiteral("rtpopuspay"),
+                  QByteArrayLiteral("rtpopusdepay"),
+                  QByteArrayLiteral("opusdec"), QByteArrayLiteral("vp8enc"),
+                  QByteArrayLiteral("rtpvp8pay"),
+                  QByteArrayLiteral("rtpvp8depay"),
+                  QByteArrayLiteral("vp8dec")}).isEmpty())
+            QSKIP("no Opus/VP8 encode/decode chain");
+
+        SfuMediaEngine sender;
+        SfuMediaEngine receiver;
+        sender.setTestSourceMode(true);
+        receiver.setTestSourceMode(true);
+        sender.setEncryptionRequired(false);
+        receiver.setEncryptionRequired(false);
+        std::atomic<int> audio{0};
+        std::atomic<int> video{0};
+        const auto stop = qScopeGuard(
+            [&] { sender.stop(); receiver.stop(); });
+        QString failure;
+        bool sawBadSection = false;
+        wireLoopback(
+            sender, receiver, this, &failure,
+            [&payload, &encoding, &sawBadSection](const QString &sdp) {
+                const QString mutated = withOnlyVideoCodec(
+                    sdp, QStringLiteral("bad"), payload, encoding);
+                sawBadSection = sawBadSection || mutated != sdp;
+                return mutated;
+            });
+        QStringList arrived;
+        connect(&receiver, &SfuMediaEngine::remoteTrackAdded, this,
+                [&arrived](const QString &streamId, const QString &,
+                           const QString &) { arrived << streamId; });
+
+        sender.start();
+        receiver.start();
+        sender.publishAudio(QStringLiteral("audio"));
+        sender.publishVideo(QStringLiteral("good"), false, -1);
+        sender.publishVideo(QStringLiteral("bad"), false, -1);
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            arrived.contains(QStringLiteral("audio"))
+                && arrived.contains(QStringLiteral("good")),
+            qPrintable(QStringLiteral("the supported tracks never arrived: "
+                                      "%1; %2")
+                           .arg(arrived.join(QLatin1Char(',')), failure)),
+            45000);
+        QTest::qWait(300);
+        QVERIFY2(sawBadSection,
+                 "the unsupported camera section was not in any publisher "
+                 "offer");
+        QVERIFY2(!arrived.contains(QStringLiteral("bad")),
+                 qPrintable(QStringLiteral("the unsupported camera was "
+                                           "negotiated: %1")
+                                .arg(arrived.join(QLatin1Char(',')))));
+        QVERIFY2(receiver.receiveBinForTest(QStringLiteral("bad")) == nullptr,
+                 "the unsupported camera got a receive bin");
+
+        GstElement *audioBin =
+            receiver.receiveBinForTest(QStringLiteral("audio"));
+        GstElement *videoBin =
+            receiver.receiveBinForTest(QStringLiteral("good"));
+        QVERIFY2(audioBin && videoBin,
+                 "the negotiated supported tracks have no receive bins");
+        GstElement *audioSink = firstSinkOf(audioBin);
+        GstElement *videoSink = firstSinkOf(videoBin);
+        QVERIFY(audioSink && videoSink);
+        countBuffersAt(audioSink, &audio);
+        countBuffersAt(videoSink, &video);
+        QTRY_VERIFY_WITH_TIMEOUT(audio.load() > 10, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(video.load() > 10, 15000);
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
     }
 
     void aCameraThatNeverDeliversDoesNotStallLaterPublishes()

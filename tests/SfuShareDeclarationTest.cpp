@@ -7,6 +7,7 @@
 #include "matrix/RtcSession.h"
 
 #include <QLoggingCategory>
+#include <QScopeGuard>
 #include <atomic>
 #include <utility>
 #include <QSignalSpy>
@@ -56,6 +57,34 @@ public:
     }
     quint64 ops = 1000;
     quint64 lastSessionOp = 0;
+};
+
+class WarningCapture
+{
+public:
+    WarningCapture()
+    {
+        s_self = this;
+        m_previous = qInstallMessageHandler(handle);
+    }
+    ~WarningCapture()
+    {
+        qInstallMessageHandler(m_previous);
+        s_self = nullptr;
+    }
+    QString text() const { return m_text; }
+
+private:
+    static void handle(QtMsgType, const QMessageLogContext &,
+                       const QString &message)
+    {
+        if (s_self)
+            s_self->m_text += message + QLatin1Char('\n');
+    }
+
+    static inline WarningCapture *s_self = nullptr;
+    QtMessageHandler m_previous = nullptr;
+    QString m_text;
 };
 
 QString ringOf(const QString &user, const QString &device)
@@ -655,6 +684,113 @@ private slots:
         QCOMPARE(f.call.unsupportedVideoCodec(QStringLiteral("TR_av1")),
                  QStringLiteral("AV1"));
         f.engine.stop();
+    }
+
+    void aPolicyFilteredCodecDoesNotClaimAMissingDecoder()
+    {
+        const auto restore = qScopeGuard(
+            [] { qunsetenv("LIGHTNING_RECEIVE_VIDEO_CODEC"); });
+        if (!SfuMediaEngine::firstMissingElement(
+                 {QByteArrayLiteral("rtpvp8depay"),
+                  QByteArrayLiteral("vp8dec")}).isEmpty())
+            QSKIP("no VP8 receive chain to stand in for a present decoder");
+        bool h264Factories = false;
+        for (const auto &codec :
+             SfuMediaEngine::receivableVideoCodecsForReason(true))
+            h264Factories = h264Factories
+                || codec.encoding == QLatin1String("H264");
+        if (!h264Factories)
+            QSKIP("no H.264 factories to hide behind the VP8-only override");
+        KeyedCall f;
+        qputenv("LIGHTNING_RECEIVE_VIDEO_CODEC", "vp8");
+
+        QVariantMap camera;
+        camera.insert(QStringLiteral("source"), QStringLiteral("camera"));
+        camera.insert(QStringLiteral("kind"), QStringLiteral("video"));
+        camera.insert(QStringLiteral("sid"), QStringLiteral("TR_h264"));
+        camera.insert(QStringLiteral("muted"), false);
+        camera.insert(QStringLiteral("codecs"),
+                      QStringList{QStringLiteral("video/AV1"),
+                                  QStringLiteral("video/H264")});
+        QVariantMap person;
+        person.insert(QStringLiteral("identity"), QStringLiteral("bob"));
+        person.insert(QStringLiteral("sid"), QStringLiteral("PA_bob"));
+        person.insert(QStringLiteral("tracks"), QVariantList{camera});
+        f.call.ingestParticipantsForTest({person});
+        QCOMPARE(f.call.unsupportedVideoCodec(QStringLiteral("TR_h264")),
+                 QStringLiteral("H.264"));
+        QString reason;
+        QVERIFY(QMetaObject::invokeMethod(
+            &f.call, "unsupportedVideoReason", Qt::DirectConnection,
+            Q_RETURN_ARG(QString, reason),
+            Q_ARG(QString, QStringLiteral("TR_h264"))));
+        QCOMPARE(reason, QStringLiteral("unsupported_codec"));
+
+        qunsetenv("LIGHTNING_RECEIVE_VIDEO_CODEC");
+        QVariantMap screen;
+        screen.insert(QStringLiteral("source"), QStringLiteral("screen_share"));
+        screen.insert(QStringLiteral("kind"), QStringLiteral("video"));
+        screen.insert(QStringLiteral("sid"), QStringLiteral("TR_av1"));
+        screen.insert(QStringLiteral("muted"), false);
+        screen.insert(QStringLiteral("codecs"),
+                      QStringList{QStringLiteral("video/AV1")});
+        person.insert(QStringLiteral("tracks"), QVariantList{screen});
+        f.call.ingestParticipantsForTest({person});
+        QVERIFY(QMetaObject::invokeMethod(
+            &f.call, "unsupportedVideoReason", Qt::DirectConnection,
+            Q_RETURN_ARG(QString, reason),
+            Q_ARG(QString, QStringLiteral("TR_av1"))));
+        QCOMPARE(reason, QStringLiteral("unsupported_codec"));
+    }
+
+    void theUnsupportedTrackWarningNamesTheReasonAndEncryption()
+    {
+        const auto restore = qScopeGuard(
+            [] { qunsetenv("LIGHTNING_RECEIVE_VIDEO_CODEC"); });
+        if (!SfuMediaEngine::firstMissingElement(
+                 {QByteArrayLiteral("rtpvp8depay"),
+                  QByteArrayLiteral("vp8dec")}).isEmpty())
+            QSKIP("no VP8 receive chain to stand in for a present decoder");
+        KeyedCall f;
+        qputenv("LIGHTNING_RECEIVE_VIDEO_CODEC", "vp8");
+        bool h264Factories = false;
+        for (const auto &codec :
+             SfuMediaEngine::receivableVideoCodecsForReason(true))
+            h264Factories = h264Factories
+                || codec.encoding == QLatin1String("H264");
+        WarningCapture warnings;
+
+        QVariantMap camera;
+        camera.insert(QStringLiteral("source"), QStringLiteral("camera"));
+        camera.insert(QStringLiteral("kind"), QStringLiteral("video"));
+        camera.insert(QStringLiteral("sid"), QStringLiteral("TR_h264"));
+        camera.insert(QStringLiteral("muted"), false);
+        camera.insert(QStringLiteral("codecs"),
+                      QStringList{QStringLiteral("video/H264")});
+        QVariantMap person;
+        person.insert(QStringLiteral("identity"), QStringLiteral("bob"));
+        person.insert(QStringLiteral("sid"), QStringLiteral("PA_bob"));
+        person.insert(QStringLiteral("tracks"), QVariantList{camera});
+        f.call.ingestParticipantsForTest({person});
+
+        const QString log = warnings.text();
+        const QString expected = h264Factories
+            ? QStringLiteral("unsupported_codec")
+            : QStringLiteral("missing_plugin");
+        QVERIFY2(log.contains(QStringLiteral("reason= \"%1\"").arg(expected)),
+                 qPrintable(log));
+        if (h264Factories)
+            QVERIFY2(!log.contains(QStringLiteral("missing_plugin")),
+                     qPrintable(log));
+        QVERIFY2(log.contains(QStringLiteral("encrypted= true")),
+                 qPrintable(log));
+        QVERIFY2(!log.contains(QStringLiteral("v=0")),
+                 "the warning carried SDP");
+        QVERIFY2(!log.contains(QStringLiteral("a=ice-")),
+                 "the warning carried SDP");
+        QVERIFY2(!log.contains(QStringLiteral("TR_h264")),
+                 qPrintable(QStringLiteral("the warning carried the track "
+                                           "SID: %1").arg(log)));
     }
 
     void receiveRingTraceCountsRingsAndAliases()
