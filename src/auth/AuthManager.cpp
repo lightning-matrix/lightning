@@ -74,6 +74,10 @@ AuthManager::AuthManager(MatrixClient *client, QObject *parent)
         const QVariantMap details = std::exchange(m_details, QVariantMap());
         if (std::exchange(m_dropNextDiscovery, false))
             return;
+        // Only the pending probe may describe the server the field names: a
+        // late reply to an earlier probe must not enable its browser buttons.
+        if (!m_probingHomeserver.isEmpty() && homeserver != m_probingHomeserver)
+            return;
         m_discoveredHomeserver = homeserver;
         m_browserLoginUnavailable = false;
         m_serverPassword = password;
@@ -381,11 +385,13 @@ void AuthManager::discoverAuthMethods(const QString &homeserver, bool force)
     m_discoveryState = typed.isEmpty() ? QStringLiteral("idle")
                        : hs.isEmpty()  ? QStringLiteral("failed")
                                        : QStringLiteral("probing");
+    m_probingHomeserver = m_discoveryState == QLatin1String("probing") ? hs : QString();
     // A backend that has no browser sign-in has nothing to ask either: it
     // signs in with a password (the mock and the HTTP backends).
     if (!hs.isEmpty() && !m_client->supportsOAuthLogin() && !m_client->supportsSsoLogin()) {
         m_serverPassword = true;
         m_discoveryState = QStringLiteral("done");
+        m_probingHomeserver.clear();
         Q_EMIT discoveryChanged();
         return;
     }

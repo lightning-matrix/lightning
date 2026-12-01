@@ -1059,9 +1059,14 @@ private:
     class OAuthCallbackServer *m_oauthCallback = nullptr;
     QString m_oauthHomeserver;
     bool m_oauthInFlight = false;
+    bool m_oauthFinishing = false;
+    bool m_oauthCancelAfterFinish = false;
     class OAuthCallbackServer *m_ssoCallback = nullptr;
     QString m_ssoHomeserver;
     bool m_ssoInFlight = false;
+    bool m_ssoFinishing = false;
+    bool m_ssoCancelAfterFinish = false;
+    matrix::app_data::AccountIdentity m_browserAdoption;
     QString rustStorePathForUser(const QString &userIdForStore) const;
     void pollRustEvents();
     void drainSdkEvents(const std::function<QByteArray()> &next,

@@ -169,6 +169,7 @@ private:
     QString m_loginStage = QStringLiteral("idle");
     QString m_discoveryState = QStringLiteral("idle");
     QString m_discoveredHomeserver;
+    QString m_probingHomeserver;
     bool m_serverPassword = false;
     bool m_serverOauth = false;
     bool m_serverSso = false;

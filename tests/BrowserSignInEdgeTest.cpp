@@ -8,6 +8,8 @@
 #include "storage/InMemorySecretStore.h"
 
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -33,6 +35,7 @@ public:
     bool refuseTokenLogin = false;
     int loginDelayMs = 0;
     int logouts = 0;
+    int tokenLoginDelayMs = 0;
     int tokenLogins = 0;
     QString expectedLoginToken;
     QString loginToken;
@@ -96,14 +99,16 @@ private:
                         reply(socket, 401,
                               R"({"errcode":"M_UNKNOWN_TOKEN","error":"Invalid login token"})");
                     } else {
-                        const QJsonObject session{
-                            { QStringLiteral("user_id"), loginUserId },
-                            { QStringLiteral("access_token"), QStringLiteral("sso-access") },
-                            { QStringLiteral("device_id"), loginDeviceId },
-                            { QStringLiteral("refresh_token"), QStringLiteral("sso-refresh") },
-                        };
-                        reply(socket, 200,
-                              QJsonDocument(session).toJson(QJsonDocument::Compact));
+                        QTimer::singleShot(tokenLoginDelayMs, socket, [this, socket] {
+                            const QJsonObject session{
+                                { QStringLiteral("user_id"), loginUserId },
+                                { QStringLiteral("access_token"), QStringLiteral("sso-access") },
+                                { QStringLiteral("device_id"), loginDeviceId },
+                                { QStringLiteral("refresh_token"), QStringLiteral("sso-refresh") },
+                            };
+                            reply(socket, 200,
+                                  QJsonDocument(session).toJson(QJsonDocument::Compact));
+                        });
                     }
                 } else if (offerSso) {
                     QTimer::singleShot(loginDelayMs, socket, [this, socket] {
@@ -157,6 +162,18 @@ public:
     QString markerKey;
     int writes = 0;
     bool markerSeen = false;
+};
+
+class CountingSecrets : public InMemorySecretStore
+{
+public:
+    bool storeSecret(const QString &user, const QString &key,
+                     const QString &value) override
+    {
+        ++writes;
+        return InMemorySecretStore::storeSecret(user, key, value);
+    }
+    int writes = 0;
 };
 }
 
@@ -429,6 +446,119 @@ private Q_SLOTS:
         QVERIFY(client.currentUserId().isEmpty());
         QVERIFY(!settings.hasSavedAccount(homeserver.loginUserId));
         QVERIFY(settings.activeAccountUserId() != homeserver.loginUserId);
+    }
+
+    void aCancelledBrowserSignInBeforeTheCallbackLeavesNothingBehind()
+    {
+        DiscoveryHomeserver homeserver;
+        homeserver.offerSso = true;
+        const quint16 port = homeserver.listen();
+        QVERIFY(port != 0);
+        const QString hs = QStringLiteral("http://127.0.0.1:%1").arg(port);
+        const QStringList rootsBefore =
+            QDir(matrix::app_data::primaryRoot())
+                .entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+
+        CountingSecrets secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy failed(&client, &MatrixClient::loginFailed);
+
+        client.beginSsoLogin(hs, QString());
+        QVERIFY(client.m_ssoInFlight);
+        QVERIFY(client.m_ssoCallback);
+        QVERIFY(client.m_ssoCallback->isListening());
+        const QString redirect = client.m_ssoCallback->redirectUri();
+        QVERIFY(!redirect.isEmpty());
+
+        client.cancelSsoLogin();
+
+        QCOMPARE(failed.count(), 1);
+        QVERIFY2(failed.last().at(0).toString().contains(QStringLiteral("cancelled")),
+                 qPrintable(failed.last().at(0).toString()));
+        QVERIFY(!client.m_ssoInFlight);
+        QVERIFY2(!client.m_ssoCallback,
+                 "the callback listener outlived the cancelled attempt");
+        QCOMPARE(secrets.writes, 0);
+        QVERIFY(!settings.hasSession());
+        QCOMPARE(QDir(matrix::app_data::primaryRoot())
+                     .entryList(QDir::Dirs | QDir::NoDotAndDotDot),
+                 rootsBefore);
+
+        QTcpServer probe;
+        QVERIFY2(probe.listen(QHostAddress::LocalHost, quint16(QUrl(redirect).port())),
+                 "the cancelled attempt still holds its loopback port");
+    }
+
+    void aCancelledBrowserSignInAfterTheServerIssuedItEndsThatSession()
+    {
+        DiscoveryHomeserver homeserver;
+        homeserver.offerSso = true;
+        homeserver.tokenLoginDelayMs = 2000;
+        homeserver.loginUserId = QStringLiteral("@new:example.org");
+        const quint16 port = homeserver.listen();
+        QVERIFY(port != 0);
+        const QString hs = QStringLiteral("http://127.0.0.1:%1").arg(port);
+
+        CountingSecrets secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        const QString oldUser = QStringLiteral("@old:example.org");
+        QVERIFY(settings.saveSession(hs, oldUser, QStringLiteral("OLDDEVICE"),
+                                     QStringLiteral("old-access"),
+                                     QStringLiteral("old-refresh"),
+                                     QStringLiteral("oauth"),
+                                     QStringLiteral("client-id")));
+        matrix::app_data::AccountIdentity oldIdentity;
+        QVERIFY(matrix::app_data::resolveAccountIdentity(hs, oldUser, &oldIdentity));
+        QVERIFY(QDir().mkpath(oldIdentity.rustStorePath));
+        QFile oldKeys(oldIdentity.rustStorePath
+                      + QStringLiteral("/matrix-sdk-crypto.sqlite3"));
+        QVERIFY(oldKeys.open(QIODevice::WriteOnly));
+        oldKeys.write("keys");
+        oldKeys.close();
+        const int writesBefore = secrets.writes;
+
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy failed(&client, &MatrixClient::loginFailed);
+        QSignalSpy succeeded(&client, &MatrixClient::loginSucceeded);
+        QSignalSpy urlReady(&client, &MatrixClient::ssoBrowserUrlReady);
+
+        client.beginSsoLogin(hs, QString());
+        QVERIFY(client.m_ssoInFlight);
+        QVERIFY(client.m_ssoCallback);
+        QTRY_COMPARE_WITH_TIMEOUT(urlReady.count(), 1, 30000);
+        const QUrl callback(client.m_ssoCallback->redirectUri());
+
+        QTcpSocket browser;
+        browser.connectToHost(callback.host(), quint16(callback.port()));
+        QVERIFY(browser.waitForConnected(5000));
+        browser.write("GET " + callback.path().toUtf8()
+                      + "?loginToken=not-a-real-token HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        browser.flush();
+
+        QTRY_COMPARE_WITH_TIMEOUT(homeserver.tokenLogins, 1, 30000);
+        client.cancelSsoLogin();
+        QCOMPARE(failed.count(), 1);
+        QVERIFY2(failed.last().at(0).toString().contains(QStringLiteral("cancelled")),
+                 qPrintable(failed.last().at(0).toString()));
+
+        QTRY_COMPARE_WITH_TIMEOUT(homeserver.logouts, 1, 30000);
+        QVERIFY2(succeeded.isEmpty(), "a cancelled sign-in adopted an account");
+        QVERIFY(!settings.hasSavedAccount(homeserver.loginUserId));
+        matrix::app_data::AccountIdentity newIdentity;
+        QVERIFY(matrix::app_data::resolveAccountIdentity(
+            hs, homeserver.loginUserId, &newIdentity));
+        QVERIFY2(!QFileInfo::exists(newIdentity.rustStorePath),
+                 "a cancelled sign-in left a store behind");
+        QVERIFY(settings.accessTokenFor(homeserver.loginUserId).isEmpty());
+        QCOMPARE(secrets.writes, writesBefore);
+
+        QCOMPARE(settings.accountRecord(oldUser).value(QStringLiteral("deviceId")).toString(),
+                 QStringLiteral("OLDDEVICE"));
+        QCOMPARE(settings.accessTokenFor(oldUser), QStringLiteral("old-access"));
+        QVERIFY(QFileInfo::exists(oldKeys.fileName()));
     }
 
     void leavingTheSignInScreenCancelsTheBrowserSignIn()

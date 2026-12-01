@@ -1275,6 +1275,38 @@ mod tests {
     }
 
     #[test]
+    fn a_wrong_oauth_state_is_named_at_the_sdk_boundary_without_the_callback() {
+        use matrix_sdk::authentication::oauth::error::OAuthAuthorizationCodeError;
+        let err = matrix_sdk::Error::OAuth(Box::new(OAuthError::AuthorizationCode(
+            OAuthAuthorizationCodeError::InvalidState,
+        )));
+        assert_eq!(sdk_failure_reason(&err), "state_mismatch");
+    }
+
+    #[test]
+    fn an_oauth_callback_with_no_query_is_not_reported_as_a_login() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        runtime.block_on(async {
+            let client = matrix_sdk::Client::builder()
+                .homeserver_url("http://127.0.0.1:1")
+                .build()
+                .await
+                .expect("client");
+            let callback = Url::parse("http://127.0.0.1:1/callback/0123456789abcdef")
+                .expect("callback URL");
+            let err = client
+                .oauth()
+                .finish_login(callback.into())
+                .await
+                .expect_err("a callback without a query cannot finish a login");
+            assert_eq!(sdk_failure_reason(&err), "callback_unparsable");
+        });
+    }
+
+    #[test]
     fn a_refused_code_exchange_names_the_protocol_code_and_nothing_else() {
         let err = token_refusal(
             BasicErrorResponseType::InvalidGrant,

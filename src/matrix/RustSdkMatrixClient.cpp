@@ -1539,6 +1539,7 @@ void RustSdkMatrixClient::login(const QString &homeserver,
     m_userId.clear();
     m_deviceId.clear();
     m_loggedIn = false;
+    m_browserAdoption = {};
     m_resumeDeviceId = (resumeSoftLoggedOut || resumeLostSignIn)
         ? targetSavedDeviceId : QString();
     m_restoredOffline = false;
@@ -1589,6 +1590,7 @@ bool RustSdkMatrixClient::detachSession()
                    << "slug=" << matrix::app_data::safeUserSlug(m_userId);
     m_freshLoginIdentity = {};
     m_freshBrowserRecord = {};
+    m_browserAdoption = {};
     m_resumeDeviceId.clear();
     disarmResumedDeviceCheck();
     m_callSdpStore.clear();
@@ -1626,6 +1628,7 @@ void RustSdkMatrixClient::releaseAuthHandle()
 void RustSdkMatrixClient::endOAuthAttempt()
 {
     m_oauthInFlight = false;
+    m_oauthFinishing = false;
     m_oauthHomeserver.clear();
     if (m_oauthCallback) {
         m_oauthCallback->stop();
@@ -1675,9 +1678,15 @@ void RustSdkMatrixClient::startOAuthAttempt(const QString &homeserver,
         return;
     }
     if (m_oauthInFlight) {
+        if (m_oauthFinishing && m_oauthCancelAfterFinish) {
+            Q_EMIT loginFailed(tr("The cancelled sign-in is still ending. Try "
+                                  "again in a moment."));
+        }
         return;
     }
 
+    m_oauthFinishing = false;
+    m_oauthCancelAfterFinish = false;
     if (!ensureOAuthBootstrapHandle(hs)) {
         Q_EMIT loginFailed(tr("Rust SDK backend could not be initialized."));
         return;
@@ -1699,10 +1708,12 @@ void RustSdkMatrixClient::startOAuthAttempt(const QString &homeserver,
         // straight to the SDK and is never logged or shown.
         if (!m_oauthInFlight || !m_authHandle)
             return;
+        m_oauthFinishing = true;
         const QByteArray cb = redirectUrl.toUtf8();
         const QString result =
             takeRustString(mx_rust_oauth_finish(m_authHandle, cb.constData()));
         if (!result.isEmpty()) {
+            m_oauthFinishing = false;
             endOAuthAttempt();
             releaseAuthHandle();
             Q_EMIT loginFailed(tr("The sign-in could not be completed."));
@@ -1752,6 +1763,16 @@ void RustSdkMatrixClient::cancelOAuthLogin()
 {
     if (!m_oauthInFlight)
         return;
+    // The exchange has already taken the SDK client, so aborting it would drop
+    // the session the server issued without ending it. Let it finish, then
+    // refuse it through the same revocation path as any refused sign-in.
+    if (m_oauthFinishing) {
+        if (!m_oauthCancelAfterFinish) {
+            m_oauthCancelAfterFinish = true;
+            Q_EMIT loginFailed(tr("Sign-in was cancelled."));
+        }
+        return;
+    }
     if (m_authHandle)
         takeRustString(mx_rust_oauth_abort(m_authHandle));
     endOAuthAttempt();
@@ -1827,9 +1848,16 @@ void RustSdkMatrixClient::beginSsoLogin(const QString &homeserver,
         Q_EMIT loginFailed(tr("A homeserver is required."));
         return;
     }
-    if (m_ssoInFlight || m_oauthInFlight)
+    if (m_ssoInFlight || m_oauthInFlight) {
+        if (m_ssoFinishing && m_ssoCancelAfterFinish) {
+            Q_EMIT loginFailed(tr("The cancelled sign-in is still ending. Try "
+                                  "again in a moment."));
+        }
         return;
+    }
 
+    m_ssoFinishing = false;
+    m_ssoCancelAfterFinish = false;
     if (!ensureOAuthBootstrapHandle(hs)) {
         Q_EMIT loginFailed(tr("Rust SDK backend could not be initialized."));
         return;
@@ -1853,10 +1881,12 @@ void RustSdkMatrixClient::beginSsoLogin(const QString &homeserver,
         // timed-out attempt inert.
         if (!m_ssoInFlight || !m_authHandle)
             return;
+        m_ssoFinishing = true;
         const QByteArray tokenBytes = loginToken.toUtf8();
         const QString result =
             takeRustString(mx_rust_sso_finish(m_authHandle, tokenBytes.constData()));
         if (!result.isEmpty()) {
+            m_ssoFinishing = false;
             endSsoAttempt();
             releaseAuthHandle();
             Q_EMIT loginFailed(tr("The sign-in could not be completed."));
@@ -1909,6 +1939,13 @@ void RustSdkMatrixClient::cancelSsoLogin()
 {
     if (!m_ssoInFlight)
         return;
+    if (m_ssoFinishing) {
+        if (!m_ssoCancelAfterFinish) {
+            m_ssoCancelAfterFinish = true;
+            Q_EMIT loginFailed(tr("Sign-in was cancelled."));
+        }
+        return;
+    }
     if (m_authHandle)
         takeRustString(mx_rust_sso_abort(m_authHandle));
     endSsoAttempt();
@@ -1919,6 +1956,7 @@ void RustSdkMatrixClient::cancelSsoLogin()
 void RustSdkMatrixClient::endSsoAttempt()
 {
     m_ssoInFlight = false;
+    m_ssoFinishing = false;
     m_ssoHomeserver.clear();
     if (m_ssoCallback) {
         m_ssoCallback->stop();
@@ -2009,12 +2047,15 @@ void RustSdkMatrixClient::drainAuthEvents()
             qCWarning(lcRust) << "browser sign-in failed flow=oauth stage="
                               << event.value(QStringLiteral("stage")).toString()
                               << "reason=" << event.value(QStringLiteral("reason")).toString();
+            const bool cancelled = std::exchange(m_oauthCancelAfterFinish, false);
+            m_oauthFinishing = false;
             const QString message = event.value(QStringLiteral("message")).toString();
             endOAuthAttempt();
             releaseAuthHandle();
-            Q_EMIT loginFailed(message.isEmpty()
-                                   ? tr("The sign-in could not be completed.")
-                                   : message);
+            if (!cancelled)
+                Q_EMIT loginFailed(message.isEmpty()
+                                       ? tr("The sign-in could not be completed.")
+                                       : message);
             continue;
         }
 
@@ -2051,12 +2092,15 @@ void RustSdkMatrixClient::drainAuthEvents()
             qCWarning(lcRust) << "browser sign-in failed flow=sso stage="
                               << event.value(QStringLiteral("stage")).toString()
                               << "reason=" << event.value(QStringLiteral("reason")).toString();
+            const bool cancelled = std::exchange(m_ssoCancelAfterFinish, false);
+            m_ssoFinishing = false;
             const QString message = event.value(QStringLiteral("message")).toString();
             endSsoAttempt();
             releaseAuthHandle();
-            Q_EMIT loginFailed(message.isEmpty()
-                                   ? tr("The sign-in could not be completed.")
-                                   : message);
+            if (!cancelled)
+                Q_EMIT loginFailed(message.isEmpty()
+                                       ? tr("The sign-in could not be completed.")
+                                       : message);
             continue;
         }
     }
@@ -2068,9 +2112,18 @@ void RustSdkMatrixClient::completeOAuthLogin(const QString &userId,
                                              const QString &accessToken,
                                              const QString &refreshToken)
 {
+    const bool cancelled = std::exchange(m_oauthCancelAfterFinish, false);
+    m_oauthFinishing = false;
     const QString homeserver = m_oauthHomeserver;
     endOAuthAttempt();
     void *signInHandle = takeAuthHandle();
+    if (cancelled) {
+        qCInfo(lcRust) << "browser sign-in cancelled after the server issued it; "
+                          "ending that session";
+        revokeRefusedSignIn(signInHandle, homeserver, "oauth", clientId, userId,
+                            deviceId, accessToken, refreshToken);
+        return;
+    }
 
     bool restored = false;
     adoptBrowserSession(
@@ -2106,9 +2159,18 @@ void RustSdkMatrixClient::completeSsoLogin(const QString &userId,
                                            const QString &accessToken,
                                            const QString &refreshToken)
 {
+    const bool cancelled = std::exchange(m_ssoCancelAfterFinish, false);
+    m_ssoFinishing = false;
     const QString homeserver = m_ssoHomeserver;
     endSsoAttempt();
     void *signInHandle = takeAuthHandle();
+    if (cancelled) {
+        qCInfo(lcRust) << "browser sign-in cancelled after the server issued it; "
+                          "ending that session";
+        revokeRefusedSignIn(signInHandle, homeserver, "sso", QString(), userId,
+                            deviceId, accessToken, refreshToken);
+        return;
+    }
 
     bool restored = false;
     adoptBrowserSession(
@@ -2326,6 +2388,7 @@ void RustSdkMatrixClient::adoptBrowserSession(
     const std::function<QString(const matrix::app_data::AccountIdentity &,
                                 const QString &)> &restore)
 {
+    m_browserAdoption = {};
 
     if (userId.isEmpty() || deviceId.isEmpty() || accessToken.isEmpty()) {
         Q_EMIT loginFailed(tr("The server finished the sign-in but did not say "
@@ -2497,12 +2560,14 @@ void RustSdkMatrixClient::adoptBrowserSession(
         m_persistedAccessDigest = accessTokenDigest(accessToken);
         if (!hasSavedSession)
             m_freshBrowserRecord = identity;
+        m_browserAdoption = identity;
         m_settings->setSyncToken({});
         recordStoreLocation(identity);
     }
 
     const QString result = restore(identity, deviceId);
     if (!result.isEmpty()) {
+        m_browserAdoption = {};
         const auto store = matrix::app_data::AccountIdentity(
             std::exchange(m_freshLoginIdentity, {}));
         const auto record = matrix::app_data::AccountIdentity(
@@ -2519,6 +2584,7 @@ bool RustSdkMatrixClient::rollBackFailedAttempt(
     const matrix::app_data::AccountIdentity &store,
     const matrix::app_data::AccountIdentity &record)
 {
+    m_browserAdoption = {};
     bool complete = true;
     if (store.isValid()) {
         releaseRustHandle();
@@ -6253,6 +6319,24 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         m_userId = event.value(QStringLiteral("user_id")).toString(m_userId);
         m_deviceId = event.value(QStringLiteral("device_id")).toString(m_deviceId);
         m_loggedIn = !m_userId.isEmpty();
+        if (m_loggedIn && m_browserAdoption.isValid()
+            && m_browserAdoption.userId == m_userId && m_settings
+            && !m_settings->hasSavedAccount(m_userId)) {
+            qCWarning(lcRust) << "sign-in completion ignored: the account was "
+                                 "removed while it was pending"
+                              << "slug=" << matrix::app_data::safeUserSlug(m_userId);
+            m_browserAdoption = {};
+            m_loggedIn = false;
+            m_userId.clear();
+            m_deviceId.clear();
+            m_openingIdentity = {};
+            setState(Error);
+            releaseRustHandle();
+            Q_EMIT loginFailed(tr("This account was removed while its sign-in "
+                                  "was still completing, so it was not signed "
+                                  "in again."));
+            return;
+        }
         if (m_loggedIn && m_userId == m_revokedUserId) {
             m_revokedUserId.clear();
             m_revokedDeviceId.clear();
@@ -6310,6 +6394,8 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         }
         if (m_loggedIn && m_settings && !accessToken.isEmpty())
             m_settings->clearPendingSignIn(attempt);
+        if (m_loggedIn)
+            m_browserAdoption = {};
         refreshMediaKeepState();
         setState(m_restoredOffline ? Offline : Disconnected);
         if (m_loggedIn)
@@ -6328,6 +6414,7 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         }
         m_loginSentBareUsername = false;
         m_loggedIn = false;
+        m_browserAdoption = {};
         const bool resumeAttempt = !m_resumeDeviceId.isEmpty();
         m_resumeDeviceId.clear();
     m_ownIdentityKeyMismatchLogged = false;

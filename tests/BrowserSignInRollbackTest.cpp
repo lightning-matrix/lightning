@@ -1155,6 +1155,63 @@ private slots:
 #endif
     }
 
+    void aRemovedAccountsLateBrowserCompletionRecreatesNothing()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("Browser sign-in exists on the Rust backend only.");
+#else
+        InMemorySecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        const QString kai = QStringLiteral("@kai:example.org");
+        QVERIFY(settings.saveSession(QString::fromLatin1(kServer), kai,
+                                     QStringLiteral("OLDDEVICE"),
+                                     QStringLiteral("old-access"),
+                                     QStringLiteral("old-refresh"),
+                                     QStringLiteral("oauth"),
+                                     QStringLiteral("client-id")));
+        QVERIFY(!seedStore(storeOf(kai)).isEmpty());
+
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy succeeded(&client, &MatrixClient::loginSucceeded);
+        QSignalSpy failed(&client, &MatrixClient::loginFailed);
+        Restore restore;
+        adopt(client, kai, QStringLiteral("OLDDEVICE"), restore);
+        QCOMPARE(restore.calls, 1);
+        QVERIFY(settings.hasSavedAccount(kai));
+
+        // The account is removed while its sign-in is still completing.
+        matrix::app_data::AccountIdentity identity;
+        QVERIFY(matrix::app_data::resolveAccountIdentity(
+            QString::fromLatin1(kServer), kai, &identity));
+        QVERIFY(settings.clearSessionForAccount(kai));
+        QVERIFY(secrets.clearAccountSecrets(kai));
+        QVERIFY(matrix::app_data::removeAccountRustState(identity).ok());
+        QVERIFY(!settings.hasSavedAccount(kai));
+        QVERIFY(!QFileInfo::exists(identity.rustStorePath));
+
+        QJsonObject late;
+        late.insert(QStringLiteral("type"), QStringLiteral("login_ok"));
+        late.insert(QStringLiteral("homeserver"), QString::fromLatin1(kServer));
+        late.insert(QStringLiteral("user_id"), kai);
+        late.insert(QStringLiteral("device_id"), QStringLiteral("OLDDEVICE"));
+        late.insert(QStringLiteral("access_token"), QStringLiteral("late-access"));
+        late.insert(QStringLiteral("refresh_token"), QStringLiteral("late-refresh"));
+        client.handleRustEventForTest(late);
+
+        QVERIFY2(succeeded.isEmpty(), "a removed account's late completion was adopted");
+        QVERIFY2(!settings.hasSavedAccount(kai),
+                 "the removed account's record was recreated");
+        QVERIFY2(settings.accessTokenFor(kai).isEmpty(),
+                 "the removed account's secret was recreated");
+        QVERIFY2(!QFileInfo::exists(identity.rustStorePath),
+                 "the removed account's store was recreated");
+        QCOMPARE(failed.count(), 1);
+        QVERIFY2(failed.last().at(0).toString().contains(QStringLiteral("removed")),
+                 qPrintable(failed.last().at(0).toString()));
+#endif
+    }
+
     void aSignInTheKeyringDoesNotTakeIsNotKept_data()
     {
         QTest::addColumn<bool>("locked");
