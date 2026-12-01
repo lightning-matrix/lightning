@@ -318,6 +318,43 @@ private Q_SLOTS:
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 
+    void attachmentDurabilityRequiresCompleteRetention_data()
+    {
+        QTest::addColumn<QString>("retention");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("kept") << QStringLiteral("kept")
+                             << QStringLiteral("Queued (kept across restarts)");
+        QTest::newRow("encrypted-media-excluded")
+            << QStringLiteral("keptExceptEncrypted")
+            << QStringLiteral("Queued for this session only");
+        QTest::newRow("pending-upload-excluded")
+            << QStringLiteral("keptExceptEncryptedPendingUpload")
+            << QStringLiteral("Queued for this session only");
+    }
+
+    void attachmentDurabilityRequiresCompleteRetention()
+    {
+        QFETCH(QString, retention);
+        QFETCH(QString, expected);
+        Fixture f;
+        const QVariantList rows{
+            outboxRow(QStringLiteral("file"), QStringLiteral("queued"),
+                      false, true, {},
+                      QVariantMap{ { QStringLiteral("mime"),
+                                     QStringLiteral("image/png") },
+                                   { QStringLiteral("size"), 1024 },
+                                   { QStringLiteral("filename"),
+                                     QStringLiteral("photo.png") } })
+        };
+        QVERIFY(f.create(rows, QStringLiteral("healthy"), retention));
+        QVERIFY(f.open(kListWindowQml));
+        auto *list = listOf(f);
+        QVERIFY(list);
+        QTRY_VERIFY(rowAt(list, 0));
+        QCOMPARE(stateText(rowAt(list, 0)), expected);
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
     void anUnreadableQueueIsNeverCalledDurable()
     {
         Fixture f;
@@ -414,8 +451,18 @@ private Q_SLOTS:
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 
+    void pickingUnsentShowsTheOutboxList_data()
+    {
+        QTest::addColumn<QString>("previousFilter");
+        QTest::newRow("all") << QStringLiteral("all");
+        QTest::newRow("threads") << QStringLiteral("threads");
+        QTest::newRow("todo") << QStringLiteral("todo");
+        QTest::newRow("keywords") << QStringLiteral("keywords");
+    }
+
     void pickingUnsentShowsTheOutboxList()
     {
+        QFETCH(QString, previousFilter);
         Fixture f;
         const QVariantList rows{
             outboxRow(QStringLiteral("one"), QStringLiteral("queued"))
@@ -425,6 +472,9 @@ private Q_SLOTS:
         auto *panel = f.window->property("panel").value<QObject *>();
         QVERIFY(panel);
         QVERIFY(QMetaObject::invokeMethod(panel, "openPanel"));
+        auto *activity = f.app->property("activity").value<QObject *>();
+        QVERIFY(activity);
+        QVERIFY(activity->setProperty("filter", previousFilter));
         Fixture::settle();
         QVERIFY(panel->property("unsentAvailable").toBool());
         auto *segment = findVisualItem(f.window->contentItem(),
@@ -440,7 +490,44 @@ private Q_SLOTS:
         QVERIFY(outboxList->isVisible());
         QVERIFY(activityList);
         QVERIFY(!activityList->isVisible());
+        QVERIFY(!panel->property("showingThreads").toBool());
+        QVERIFY(!panel->property("showingFollowUps").toBool());
+        auto *threadScope = findVisualItem(f.window->contentItem(),
+                                            QStringLiteral("threadActivityScope"));
+        QVERIFY(threadScope && !threadScope->isVisible());
+        auto *keywordSettings = findVisualItem(f.window->contentItem(),
+                                                QStringLiteral("activityOpenKeywordSettings"));
+        QVERIFY(keywordSettings && !keywordSettings->isVisible());
         QTRY_VERIFY(rowAt(outboxList, 0));
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
+    void unsentKeysNeverFocusTheHiddenActivitySearch()
+    {
+        Fixture f;
+        QVERIFY(f.create({ outboxRow(QStringLiteral("one"), QStringLiteral("queued")) },
+                         QStringLiteral("healthy"), QStringLiteral("kept")));
+        QVERIFY(f.open(kPanelWindowQml));
+        auto *panel = f.window->property("panel").value<QObject *>();
+        QVERIFY(panel);
+        QVERIFY(QMetaObject::invokeMethod(panel, "openPanel"));
+        auto *activity = f.app->property("activity").value<QObject *>();
+        QVERIFY(activity);
+        QVERIFY(activity->setProperty("searchQuery", QStringLiteral("existing search")));
+        Fixture::settle();
+        auto *segment = findVisualItem(f.window->contentItem(),
+                                       QStringLiteral("activityFilter_unsent"));
+        QVERIFY(segment);
+        QVERIFY(QMetaObject::invokeMethod(segment, "clicked"));
+        auto *list = findVisualItem(f.window->contentItem(), QStringLiteral("outboxList"));
+        QVERIFY(list);
+        QTRY_VERIFY(list->hasActiveFocus());
+        QTest::keyClick(f.window, Qt::Key_F, Qt::ControlModifier);
+        QTest::keyClick(f.window, Qt::Key_X);
+        QVERIFY(list->hasActiveFocus());
+        QCOMPARE(activity->property("searchQuery").toString(), QStringLiteral("existing search"));
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_VERIFY(!panel->property("visible").toBool());
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 };

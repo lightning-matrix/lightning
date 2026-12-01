@@ -20,9 +20,8 @@ ListView {
         return !!outbox && outbox.health === "healthy"
     }
     function mediaDurable() {
+        // Partial retention cannot guarantee the bytes of this attachment.
         return mediaKeepState === "kept"
-            || mediaKeepState === "keptExceptEncrypted"
-            || mediaKeepState === "keptExceptEncryptedPendingUpload"
     }
     function durable(row) {
         return queueDurable() && (!row.attachment || mediaDurable())

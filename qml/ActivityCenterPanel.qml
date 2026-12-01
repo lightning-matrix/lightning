@@ -25,8 +25,10 @@ Dialog {
     readonly property bool unsentAvailable: !!outbox
         && (outbox.count > 0 || outbox.health !== "healthy")
     readonly property bool showingUnsent: unsentFilter && unsentAvailable
-    readonly property bool showingThreads: !!activity && activity.filter === "threads"
-    readonly property bool showingFollowUps: !!activity && activity.filter === "todo"
+    readonly property bool showingThreads: !showingUnsent && !!activity
+                                          && activity.filter === "threads"
+    readonly property bool showingFollowUps: !showingUnsent && !!activity
+                                            && activity.filter === "todo"
     readonly property var followUps: typeof app !== "undefined" ? app.followUps : null
     readonly property var threadRows: {
         if (!showingThreads || !activity || !activity.threadActivity)
@@ -74,14 +76,16 @@ Dialog {
             ? app.shortcuts.dialogActionForKey(event.key, event.modifiers, false) : ""
     }
     function isFindKey(event) {
+        if (root.showingUnsent)
+            return false
         if (!app.shortcuts)
             return event.key === Qt.Key_F && event.modifiers === Qt.ControlModifier
         const seq = app.shortcuts.sequenceFromKeyEvent(event.key, event.modifiers)
         return seq.length > 0 && seq === app.shortcuts.sequenceFor("room.find")
     }
     function searchHasText() {
-        return activitySearch.text.length > 0
-            || (!!root.activity && root.activity.searchQuery.length > 0)
+        return !root.showingUnsent && (activitySearch.text.length > 0
+            || (!!root.activity && root.activity.searchQuery.length > 0))
     }
     function clearSearch() {
         activitySearch.clear()
@@ -97,7 +101,8 @@ Dialog {
             || followUpList.activeFocus || unsentList.activeFocus
     }
     function typedText(event) {
-        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+        if (root.showingUnsent
+                || (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
             return ""
         const t = event.text || ""
         return t.length > 0 && t.trim().length > 0 && t.charCodeAt(0) >= 32
@@ -444,7 +449,8 @@ Dialog {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: root.activity && root.activity.filter === "keywords"
+            visible: !root.showingUnsent && root.activity
+                     && root.activity.filter === "keywords"
             spacing: AppTheme.spacing8
             Label {
                 Layout.fillWidth: true
