@@ -843,6 +843,9 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
                                                 const QString &transactionId)
 {
     Q_UNUSED(category);
+    // The SDK owning the job and the local prepare finishing both settle the
+    // tray row; only a result that is neither keeps it for a retry.
+    const bool settled = ok || accepted;
     m_imagePrep.finished(opId);
     m_attachments->finishOp(opId);
     if (accepted && !transactionId.isEmpty()) {
@@ -863,7 +866,7 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
         const VoiceOp op = voiceIt.value();
         QFile::remove(op.localPath);
         m_voiceOps.erase(voiceIt);
-        if (!ok && op.roomId == m_roomId)
+        if (!settled && op.roomId == m_roomId)
             Q_EMIT attachmentRejected(
                 tr("The voice message could not be sent."));
         return;
@@ -871,14 +874,14 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
     if (opId == 0)
         return;
     if (!roomId.isEmpty() && roomId != m_roomId) {
-        finishParkedAttachment(opId, ok);
+        finishParkedAttachment(opId, settled);
         return;
     }
     auto &entries = m_attachments->entries();
     for (int row = 0; row < entries.size(); ++row) {
         if (entries[row].opId != opId)
             continue;
-        if (ok) {
+        if (settled) {
             entries[row].state = QStringLiteral("sent");
             m_attachments->removeAt(row);
         } else {
@@ -890,7 +893,7 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
         pumpAttachments();
         return;
     }
-    finishParkedAttachment(opId, ok);
+    finishParkedAttachment(opId, settled);
 }
 
 void MessageComposer::parkAttachments()
@@ -946,7 +949,7 @@ void MessageComposer::unparkAttachments()
     pumpAttachments();
 }
 
-bool MessageComposer::finishParkedAttachment(quint64 opId, bool ok)
+bool MessageComposer::finishParkedAttachment(quint64 opId, bool settled)
 {
     for (auto it = m_parkedAttachments.begin(); it != m_parkedAttachments.end();
          ++it) {
@@ -955,7 +958,7 @@ bool MessageComposer::finishParkedAttachment(quint64 opId, bool ok)
             auto &entry = entries[row];
             if (entry.opId != opId)
                 continue;
-            if (ok) {
+            if (settled) {
                 m_attachments->discardEntries({entry});
                 m_attachments->finishOp(opId);
                 entries.removeAt(row);
