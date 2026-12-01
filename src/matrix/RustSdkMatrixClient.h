@@ -858,8 +858,9 @@ Q_SIGNALS:
     void verificationQrConfirmed(const QString &flowId);
     void verificationQrDismissed(const QString &flowId, const QString &reason);
     void verificationDone(const QString &flowId);
-    void verificationCancelled(const QString &flowId, const QString &message);
-    void verificationFailed(const QString &flowId, const QString &message);
+    // Closed category, never SDK prose.
+    void verificationCancelled(const QString &flowId, const QString &category);
+    void verificationFailed(const QString &flowId, const QString &category);
 
     void verificationRequestStarted(const QString &flowId,
                                     const QString &otherUserId,
@@ -1098,6 +1099,7 @@ private:
     friend class E2eeBridgeTest;
     friend class NotificationProducerTest;
     friend class RoomListDrainTest;
+    friend class VerificationFlowTest;
 
     void finishSignOut(const QString &serverResult, const QString &serverMessage);
     bool clearPersistedAccount(const matrix::app_data::AccountIdentity &identity,

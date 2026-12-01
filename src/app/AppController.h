@@ -268,10 +268,12 @@ class AppController : public QObject
     Q_PROPERTY(QString verificationState READ verificationState NOTIFY verificationStateChanged)
     // Wording only, never trust: which side the flow verifies, read when it
     // started ("this_session", "other_session", "other_user", or "" when
-    // this session's state was undetermined), and why a "cancelled" flow
-    // ended ("mismatch", "user", "timeout", or "").
+    // this session's state was undetermined), and the closed category a
+    // terminal flow ended with.
     Q_PROPERTY(QString verificationRole READ verificationRole NOTIFY verificationStateChanged)
     Q_PROPERTY(QString verificationCancelReason READ verificationCancelReason NOTIFY verificationStateChanged)
+    Q_PROPERTY(QString verificationFailureCategory READ verificationFailureCategory NOTIFY verificationStateChanged)
+    Q_PROPERTY(QString verificationTerminalText READ verificationTerminalText NOTIFY verificationStateChanged)
     Q_PROPERTY(QVariantList verificationEmojis READ verificationEmojis NOTIFY verificationStateChanged)
     Q_PROPERTY(QVariantList verificationDecimals READ verificationDecimals NOTIFY verificationStateChanged)
 
@@ -951,7 +953,8 @@ public:
     QString verificationState() const { return m_verificationState; }
     QString verificationRole() const { return m_verificationRole; }
     QString verificationCancelReason() const { return m_verificationCancelReason; }
-    static QString verificationCancelReasonFor(const QString &message);
+    QString verificationFailureCategory() const { return m_verificationFailureCategory; }
+    QString verificationTerminalText() const;
     static QString sessionTrustStateFor(const QString &sdkVerificationState,
                                         bool ownIdentityAvailable,
                                         bool deviceCrossSigned);
@@ -1089,6 +1092,7 @@ private:
                               const QString &threadRootId,
                               bool *known) const;
     QString verificationRoleAtStart(bool isSelf) const;
+    bool verificationEventIsCurrent(const QString &flowId) const;
     void armStatusErrorExpiry(quint64 seq);
     void clearStatusError(bool keepCallNotice);
     bool statusErrorIsRunningCallNotice() const;
@@ -1541,7 +1545,10 @@ private:
     QString m_verificationOtherDevice;
     bool    m_verificationIsSelf = false;
     QString m_verificationRole;
+    QString m_verificationAccountId;
+    QString m_verificationDirection;
     QString m_verificationCancelReason;
+    QString m_verificationFailureCategory;
     QString m_verificationState;
     QVariantList m_verificationEmojis;
     QVariantList m_verificationDecimals;
