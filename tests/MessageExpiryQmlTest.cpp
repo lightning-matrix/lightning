@@ -573,9 +573,10 @@ private Q_SLOTS:
 
         const auto textFor = [&](const QVariantMap &result) {
             QVariant text;
-            QVERIFY(QMetaObject::invokeMethod(
-                dialog, "resultTextFor", Q_RETURN_ARG(QVariant, text),
-                Q_ARG(QVariant, result)));
+            if (!QMetaObject::invokeMethod(
+                    dialog, "resultTextFor", Q_RETURN_ARG(QVariant, text),
+                    Q_ARG(QVariant, result)))
+                return QString{};
             return text.toString();
         };
         QVERIFY(textFor({{QStringLiteral("status"), QStringLiteral("full")}})
