@@ -3004,6 +3004,22 @@ the shared encrypted media store keeps what the user opened (subject to
 root. A pack therefore cannot include content without keys or membership, and
 the strip says so instead of implying the room is complete.
 
+### Outbox and unsent sends (2026-12-01)
+
+The account-wide outbox projects the active account's SDK send queue; it adds
+no second queue and no message journal. A row is keyed by room, transaction id
+and the session it was read under, and a missing row is never inferred to be
+sent. Its states are queued, sending, uploaded (media stored, event not
+accepted), waiting to retry, needing attention, cancelling, sent and outcome
+unknown; only the SDK's `SentEvent` proves acceptance. Retry and Cancel use
+the existing handle, and a stale or missing handle is a category, never a new
+send. A room the account has left keeps its pending row as needing attention
+but cannot be retried to success. The outbox is not a promise that a send is
+never lost: work that has not reached queue acceptance dies with the process,
+a failed or unwritable media/state store fails the enqueue, and a permission
+change can make a queued request permanently retryable-only. The full queue,
+route and limit contract is `docs/outbox-and-transfers.md`.
+
 ### Handing a message to another app, and sharing a file in
 
 One message's menu offers "Export as task or event…" (`HandoffDialog.qml`,
