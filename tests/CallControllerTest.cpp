@@ -9661,6 +9661,7 @@ false);
         row("inbound-invite-timeout");
         row("inbound-media-failure");
         row("inbound-send-failure");
+        row("inbound-answer-send-failure");
         row("inbound-answered-elsewhere");
         row("inbound-declined-elsewhere");
         row("inbound-session-lost");
@@ -9684,6 +9685,7 @@ false);
         auto expectedReason = C::EndReason::None;
         bool inbound = false;
         bool wasActive = false;
+        quint64 failedAnswerOp = 0;
         QString callId;
 
         const auto ringInbound = [&] {
@@ -9808,6 +9810,15 @@ false);
             QVERIFY(calls.answer());
             media.deliverAnswer(callId, QStringLiteral("v=0 answer"));
             expectedReason = C::EndReason::SendFailed;
+        } else if (scenario == QLatin1String(
+                       "inbound-answer-send-failure")) {
+            QVERIFY(ringInbound());
+            inbound = true;
+            QVERIFY(answerInbound());
+            failedAnswerOp = client.opCounter;
+            client.emitSendFinished(failedAnswerOp, false,
+                                    QStringLiteral("network"));
+            expectedReason = C::EndReason::SendFailed;
         } else if (scenario == QLatin1String("inbound-answered-elsewhere")) {
             QVERIFY(ringInbound());
             inbound = true;
@@ -9842,6 +9853,14 @@ false);
                  inbound ? kInboundDirection : kOutboundDirection);
         QCOMPARE(result.at(5).toInt(), static_cast<int>(expectedReason));
         QCOMPARE(result.at(6).toBool(), wasActive);
+        QCOMPARE(media.closed.count(callId), 1);
+        const int beforeLate = terminal.count();
+        QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired",
+                                          Qt::DirectConnection));
+        if (failedAnswerOp != 0)
+            client.emitSendFinished(failedAnswerOp, false,
+                                    QStringLiteral("network"));
+        QCOMPARE(terminal.count(), beforeLate);
     }
 
     void aGlareReplacedOutboundCallIsReportedOnce()
@@ -10044,6 +10063,131 @@ false);
         QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired",
                                           Qt::DirectConnection));
         QCOMPARE(terminal.count(), before);
+    }
+
+    void aVideoStateObserverBackendChangeStopsLocalMediaSetup_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        const auto row = [](const char *name) {
+            QTest::newRow(name) << QString::fromLatin1(name);
+        };
+        row("outbound");
+        row("inbound");
+    }
+
+    void aVideoStateObserverBackendChangeStopsLocalMediaSetup()
+    {
+        QFETCH(QString, scenario);
+        RecordingCallClient client;
+        FakeMediaBackend media;
+        FakeMediaBackend replacement;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QSignalSpy incoming(&calls, &CallController::incomingCallEnded);
+
+        const bool outbound = scenario == QLatin1String("outbound");
+        QString callId;
+
+        if (outbound) {
+            bool acted = false;
+            const QMetaObject::Connection swap = connect(
+                &calls, &CallController::videoStateChanged, &calls, [&] {
+                    if (acted || media.prepared.isEmpty())
+                        return;
+                    acted = true;
+                    calls.setMediaBackend(&replacement);
+                });
+            QVERIFY(calls.placeCall(QStringLiteral("!r:x"),
+                                    QStringLiteral("@peer:x")));
+            disconnect(swap);
+            QVERIFY(acted);
+            callId = terminal.at(0).at(3).toString();
+        } else {
+            const CallSignal invite = freshInvite(QStringLiteral("call-1"));
+            client.storedDescriptions.insert(invite.eventId,
+                                             QStringLiteral("v=0 offer"));
+            client.emitSignal(invite);
+            callId = invite.callId;
+            QCOMPARE(calls.state(), CallController::State::Ringing);
+
+            bool acted = false;
+            const QMetaObject::Connection swap = connect(
+                &calls, &CallController::videoStateChanged, &calls, [&] {
+                    if (acted || media.prepared.isEmpty())
+                        return;
+                    acted = true;
+                    calls.setMediaBackend(&replacement);
+                });
+            QVERIFY(calls.answer());
+            disconnect(swap);
+            QVERIFY(acted);
+        }
+
+        QCOMPARE(calls.state(), CallController::State::Ended);
+        QVERIFY(calls.activeCallId().isEmpty());
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(terminal.at(0).at(3).toString(), callId);
+        QCOMPARE(terminal.at(0).at(4).toInt(), outbound ? 1 : 2);
+        QCOMPARE(terminal.at(0).at(5).toInt(),
+                 static_cast<int>(CallController::EndReason::SessionLost));
+        QCOMPARE(incoming.count(), outbound ? 0 : 1);
+        QVERIFY(media.offerRequests.isEmpty());
+        QVERIFY(media.answerRequests.isEmpty());
+        QVERIFY(replacement.offerRequests.isEmpty());
+        QVERIFY(replacement.answerRequests.isEmpty());
+        QCOMPARE(media.closed.count(callId), 1);
+        QVERIFY(replacement.closed.isEmpty());
+    }
+
+    void aSendFailureObserverCannotEndTheReplacementCall()
+    {
+        RecordingCallClient client;
+        FakeMediaBackend media;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        QSignalSpy terminal(&calls, callEndedMethod());
+
+        QVERIFY(calls.placeCallWithOffer(QStringLiteral("!r:x"),
+                                         QStringLiteral("v=0 sdp")));
+        const QString firstCall = calls.activeCallId();
+        const quint64 firstOp = client.opCounter;
+
+        bool startedReplacement = false;
+        int failures = 0;
+        const QMetaObject::Connection observer = connect(
+            &calls, &CallController::sendFailed, &calls,
+            [&](const QString &) {
+                if (++failures != 1)
+                    return;
+                QVERIFY(calls.hangup());
+                startedReplacement = calls.placeCallWithOffer(
+                    QStringLiteral("!r:x"), QStringLiteral("v=0 sdp2"));
+            });
+
+        client.emitSendFinished(firstOp, false, QStringLiteral("network"));
+        disconnect(observer);
+
+        QCOMPARE(failures, 1);
+        QVERIFY(startedReplacement);
+        QCOMPARE(calls.state(), CallController::State::Inviting);
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(terminal.at(0).at(3).toString(), firstCall);
+        QCOMPARE(terminal.at(0).at(5).toInt(),
+                 static_cast<int>(CallController::EndReason::LocalHangup));
+        const QString replacement = calls.activeCallId();
+        QVERIFY(!replacement.isEmpty());
+        QVERIFY(replacement != firstCall);
+
+        const quint64 replacementOp = client.opCounter;
+        client.emitSendFinished(replacementOp, false,
+                                QStringLiteral("network"));
+        QCOMPARE(terminal.count(), 2);
+        QCOMPARE(terminal.at(1).at(3).toString(), replacement);
+        QCOMPARE(terminal.at(1).at(5).toInt(),
+                 static_cast<int>(CallController::EndReason::SendFailed));
     }
 
     void aReentrantHangupFromTheEndReasonDoesNotEndAgain()

@@ -230,6 +230,7 @@ private:
         bool selectAnswerSent = false;
         bool offerPending = false;
         bool answerPending = false;
+        quint64 answerSendOpId = 0;
         // TURN must reach the backend before it creates its webrtcbin.
         bool mediaWaitingForTurn = false;
         QString pendingRemoteOffer;

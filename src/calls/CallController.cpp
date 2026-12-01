@@ -489,28 +489,40 @@ void CallController::startPendingMedia()
     m_turnWaitTimer.stop();
     if (!sessionLive() || !m_session.mediaWaitingForTurn || !m_mediaBackend)
         return;
+    const QPointer<CallMediaBackend> backend = m_mediaBackend;
+    const quint64 accountGeneration = m_accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
+    const auto current = [this, backend, accountGeneration, callGeneration] {
+        return !backend.isNull() && m_mediaBackend == backend
+            && sessionLive() && m_accountGeneration == accountGeneration
+            && m_session.callGeneration == callGeneration;
+    };
     m_session.mediaWaitingForTurn = false;
     if (m_turnOp != 0)
-        m_mediaBackend->setIceServers({}, {}, {});
+        backend->setIceServers({}, {}, {});
     const QString callId = m_session.callId;
     armLifetimeTimer(kMediaProductionTimeoutMs);
-    m_mediaBackend->prepareCall(callId, m_session.video,
-                                m_session.video && m_session.cameraOnAnswer);
+    backend->prepareCall(callId, m_session.video,
+                         m_session.video && m_session.cameraOnAnswer);
+    if (!current())
+        return;
     m_cameraOn = m_session.video && m_session.cameraOnAnswer;
     Q_EMIT videoStateChanged();
+    if (!current())
+        return;
     if (m_session.direction == Direction::Outbound) {
-        m_mediaBackend->createOffer(callId);
+        backend->createOffer(callId);
     } else {
         const QString offer = std::exchange(m_session.pendingRemoteOffer, {});
-        m_mediaBackend->createAnswer(callId, offer);
+        backend->createAnswer(callId, offer);
     }
-    if (!sessionLive() || callId != m_session.callId)
+    if (!current())
         return;
     applyAudioStateToBackend();
     const QVariantList early = std::exchange(m_session.earlyRemoteCandidates, {});
     for (const QVariant &value : early) {
         const QVariantMap entry = value.toMap();
-        m_mediaBackend->addRemoteCandidate(
+        backend->addRemoteCandidate(
             callId, entry.value(QStringLiteral("candidate")).toString(),
             entry.value(QStringLiteral("sdpMid")).toString(),
             entry.value(QStringLiteral("sdpMLineIndex"), 0).toInt());
@@ -1050,6 +1062,10 @@ void CallController::onCallSendFinished(quint64 opId, bool ok,
     m_pendingOpOrder.removeOne(opId);
     const bool forLiveSession =
         sessionLive() && opCallId == m_session.callId;
+    const bool answerOp =
+        forLiveSession && m_session.answerSendOpId == opId;
+    if (answerOp)
+        m_session.answerSendOpId = 0;
     if (ok) {
         if (forLiveSession && m_state == State::Inviting
             && m_session.inviteEventId.isEmpty())
@@ -1059,8 +1075,17 @@ void CallController::onCallSendFinished(quint64 opId, bool ok,
     qCWarning(lcCalls) << "call signaling send failed category=" << category;
     if (!forLiveSession)
         return;
+    const quint64 accountGeneration = m_accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
+    const QString endedCallId = m_session.callId;
+    const bool inviting = m_state == State::Inviting;
     Q_EMIT sendFailed(category);
-    if (m_state == State::Inviting)
+    // An observer may have ended this call or started a replacement.
+    if (!sessionLive() || m_accountGeneration != accountGeneration
+        || m_session.callGeneration != callGeneration
+        || m_session.callId != endedCallId)
+        return;
+    if (answerOp || inviting)
         endSession(EndReason::SendFailed);
 }
 
@@ -1463,6 +1488,7 @@ void CallController::onMediaAnswerReady(const QString &callId,
         endSession(EndReason::SendFailed);
         return;
     }
+    m_session.answerSendOpId = opId;
     trackOp(opId, m_session.callId);
     armLifetimeTimer(m_mediaConnectionTimeoutMs);
     setState(State::Connecting);
