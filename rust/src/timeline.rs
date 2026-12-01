@@ -11108,10 +11108,10 @@ mod attachment_handoff_tests {
         let mut echo_txn = None;
         loop {
             if echo_txn.is_none() {
-                if let Ok(Ok(update)) = runtime.block_on(tokio::time::timeout(
-                    Duration::from_millis(20),
-                    updates.recv(),
-                )) {
+                let received = runtime.block_on(async {
+                    tokio::time::timeout(Duration::from_millis(20), updates.recv()).await
+                });
+                if let Ok(Ok(update)) = received {
                     if let matrix_sdk::send_queue::RoomSendQueueUpdate::NewLocalEvent(echo) = update {
                         echo_txn = Some(echo.transaction_id.to_string());
                     }
