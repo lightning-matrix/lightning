@@ -561,7 +561,7 @@ private Q_SLOTS:
         Fixture f;
         QVariantMap snapshot = readySnapshot();
         snapshot.insert(QStringLiteral("recovery_state"),
-                        QStringLiteral("unknown"));
+                        QStringLiteral("disabled"));
         f.apply(snapshot);
 
         Q_EMIT f.client.backupActionFinished(
@@ -576,6 +576,29 @@ private Q_SLOTS:
                  QStringLiteral("openBackupSetup"));
         QVERIFY(row.value(QString::fromLatin1(kExplanation)).toString()
                     .contains(QStringLiteral("interrupted")));
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+    }
+
+    void interruptedSetupWithUnknownRecoveryStateStaysUnknown()
+    {
+        Fixture f;
+        QVariantMap snapshot = readySnapshot();
+        snapshot.insert(QStringLiteral("recovery_state"),
+                        QStringLiteral("unknown"));
+        f.apply(snapshot);
+
+        Q_EMIT f.client.backupActionFinished(
+            0, QStringLiteral("enable"), false, QString(),
+            QStringLiteral("setup_interrupted"));
+
+        const QVariantMap row =
+            rowFor(f.model, QStringLiteral("setupStateUnknown"));
+        QCOMPARE(row.value(QString::fromLatin1(kKnowledge)).toString(),
+                 QStringLiteral("unknown"));
+        QCOMPARE(row.value(QString::fromLatin1(kActionId)).toString(),
+                 QStringLiteral("refresh"));
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
         QVERIFY(!issueIds(f.model).contains(
             QStringLiteral("keyNotAcknowledged")));
     }

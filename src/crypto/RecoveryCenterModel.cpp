@@ -222,15 +222,18 @@ void RecoveryCenterModel::appendSetupRows(QVector<Row> &rows,
 {
     const bool interrupted = m_backup && m_backup->setupInterrupted();
     const bool ready = m_health && m_health->cryptoReady();
+    const bool reported = ready
+        && m_health->recoveryState() != QLatin1String("unknown");
     const bool required = ready && m_health->recoveryRequired();
     if (!interrupted && !required)
         return;
 
-    if (interrupted && !ready) {
+    if (interrupted && !reported) {
+        const bool checking =
+            !ready && m_health && !m_health->cryptoError();
         rows.append(row(
             QStringLiteral("setupStateUnknown"), Severity::Warning,
-            (m_health && m_health->cryptoError()) ? Knowledge::Unknown
-                                                  : Knowledge::Checking,
+            checking ? Knowledge::Checking : Knowledge::Unknown,
             tr("Recovery setup state is not known yet"),
             tr("An earlier recovery setup did not finish, and Lightning has "
                "not yet read what it left on your account. Check again before "
