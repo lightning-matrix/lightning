@@ -19988,10 +19988,14 @@ mod event_lookup_outcome_tests {
 #[cfg(test)]
 mod room_mutation_outcome_tests {
     use std::ffi::{c_void, CStr, CString};
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    use matrix_sdk::ruma::room_id;
+    use matrix_sdk::ruma::{room_id, RoomId};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::{json, Value};
 
@@ -20104,6 +20108,72 @@ mod room_mutation_outcome_tests {
         });
         *bridge.client.lock().expect("client slot") = Some(client);
         server
+    }
+
+    /// One HTTP 200 join answer over a raw socket; `mx_rust_join_room` uses the
+    /// /join/{roomOrAlias} endpoint that MatrixMockServer has no helper for.
+    fn attach_raw_join_server(
+        bridge: &super::RustClient,
+        room: &RoomId,
+    ) -> (Arc<AtomicUsize>, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+        let url = format!("http://{}", listener.local_addr().expect("addr"));
+        let client = bridge.runtime.block_on(async {
+            let client = matrix_sdk::Client::builder()
+                .homeserver_url(url)
+                .build()
+                .await
+                .expect("test client");
+            let session = matrix_sdk::authentication::matrix::MatrixSession {
+                meta: matrix_sdk::SessionMeta {
+                    user_id: "@alice:example.org".parse().expect("user id"),
+                    device_id: "TESTDEVICE".to_owned().into(),
+                },
+                tokens: matrix_sdk::SessionTokens {
+                    access_token: "test-access-token".to_owned(),
+                    refresh_token: None,
+                },
+            };
+            client
+                .matrix_auth()
+                .restore_session(session, matrix_sdk::store::RoomLoadSettings::default())
+                .await
+                .expect("restore test session");
+            client
+        });
+        *bridge.client.lock().expect("client slot") = Some(client);
+        let requests = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&requests);
+        let room = room.to_owned();
+        listener.set_nonblocking(true).expect("nonblocking");
+        let handle = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            loop {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let mut buf = [0u8; 4096];
+                        let _ = stream.read(&mut buf);
+                        count.fetch_add(1, Ordering::SeqCst);
+                        let body = json!({ "room_id": room.as_str() }).to_string();
+                        let response = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body,
+                        );
+                        let _ = stream.write_all(response.as_bytes());
+                        return;
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        if Instant::now() > deadline {
+                            return;
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => return,
+                }
+            }
+        });
+        (requests, handle)
     }
 
     #[test]
@@ -20309,26 +20379,25 @@ mod room_mutation_outcome_tests {
         let bridge = state(handle);
         let lifecycle = bridge.timelines.lifecycle();
         let target = room_id!("!join-success:localhost");
-        let server = attach_mock_joined(bridge, room_id!("!existing:localhost"));
-        bridge.runtime.block_on(async {
-            server.mock_room_join(target).ok().expect(1).mount().await;
-        });
+        let (requests, server) = attach_raw_join_server(bridge, target);
         let target_c = CString::new(target.as_str()).unwrap();
+        let empty_via = CString::new("").unwrap();
         unsafe {
             let err = take(super::mx_rust_join_room(
-                handle, target_c.as_ptr(), target_c.as_ptr(), 9701));
+                handle, target_c.as_ptr(), empty_via.as_ptr(), 9701));
             assert!(err.is_empty(), "join refused: {err}");
             let (command, found) = wait_any(handle, "join result", |value| {
                 value["type"] == "room_join_result" && value["op_id"] == 9701
             });
             assert!(command, "the typed result did not use the reserved terminal lane");
             assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
-            assert_eq!(found["room_id"], target.as_str());
-            assert_eq!(found["ok"], true);
+            assert_eq!(found["room_id"], target.as_str(), "{found}");
+            assert_eq!(found["ok"], true, "{found}");
+            assert_eq!(requests.load(Ordering::SeqCst), 1, "join request count");
             assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
             wait_settled(bridge, 9701, lifecycle);
         }
-        drop(server);
+        server.join().expect("join server");
         unsafe { finish(handle, dir) };
     }
 }
