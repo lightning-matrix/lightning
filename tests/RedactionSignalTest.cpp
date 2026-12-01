@@ -7,6 +7,46 @@
 #include <QSignalSpy>
 #include <QtTest>
 
+namespace {
+
+QJsonObject syncEnvelope(const QString &type, const QJsonObject &event,
+                         const QString &room = redaction_fixture::kRoom)
+{
+    return QJsonObject{
+        { QStringLiteral("type"), type },
+        { QStringLiteral("room_id"), room },
+        { QStringLiteral("event"), event },
+    };
+}
+
+QJsonObject syncEvent(const QString &eventId, const QString &body)
+{
+    return QJsonObject{
+        { QStringLiteral("event_id"), eventId },
+        { QStringLiteral("sender"), redaction_fixture::kSender },
+        { QStringLiteral("body"), body },
+        { QStringLiteral("msgtype"), QStringLiteral("text") },
+        { QStringLiteral("timestamp_ms"), double(redaction_fixture::kTimestampMs) },
+        { QStringLiteral("is_encrypted"), true },
+        { QStringLiteral("is_decrypted"), true },
+    };
+}
+
+QJsonObject undecryptableEvent(const QString &eventId)
+{
+    return QJsonObject{
+        { QStringLiteral("event_id"), eventId },
+        { QStringLiteral("sender"), redaction_fixture::kSender },
+        { QStringLiteral("body"), QString() },
+        { QStringLiteral("msgtype"), QStringLiteral("encrypted") },
+        { QStringLiteral("timestamp_ms"), double(redaction_fixture::kTimestampMs) },
+        { QStringLiteral("is_encrypted"), true },
+        { QStringLiteral("undecryptable"), true },
+    };
+}
+
+}
+
 class RedactionSignalTest : public QObject
 {
     Q_OBJECT
@@ -70,6 +110,52 @@ private Q_SLOTS:
                                client.m_lifecycle.beginSession());
 
         QCOMPARE(redactions.count(), 2);
+    }
+
+    void aLateDecryptionOfAnAlreadyRedactedEventIsNotAnnounced()
+    {
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy redactions(&client, &MatrixClient::eventRedacted);
+        QSignalSpy appended(&client, &MatrixClient::eventAppended);
+        QSignalSpy decrypted(&client, &MatrixClient::eventDecrypted);
+
+        client.handleRustEventForTest(redaction_fixture::redaction());
+        QCOMPARE(redactions.count(), 1);
+
+        // The original arrives only after its redaction (cache replay or a gap
+        // fill), then decrypts. Neither may announce it again.
+        client.handleRustEventForTest(syncEnvelope(
+            QStringLiteral("timeline_event"),
+            undecryptableEvent(redaction_fixture::kEvent)));
+        QCOMPARE(appended.count(), 0);
+
+        client.handleRustEventForTest(syncEnvelope(
+            QStringLiteral("event_decrypted"),
+            syncEvent(redaction_fixture::kEvent,
+                      QStringLiteral("late plaintext"))));
+        QCOMPARE(decrypted.count(), 0);
+    }
+
+    void aLateDecryptionFromThePreviousSessionIsNotAnnounced()
+    {
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        const quint64 oldGeneration = client.m_lifecycle.beginSession();
+        client.handleRustEvent(
+            syncEnvelope(QStringLiteral("timeline_event"),
+                         undecryptableEvent(redaction_fixture::kEvent)),
+            oldGeneration);
+        client.m_lifecycle.beginSignOut(oldGeneration);
+
+        QSignalSpy decrypted(&client, &MatrixClient::eventDecrypted);
+        client.handleRustEvent(
+            syncEnvelope(QStringLiteral("event_decrypted"),
+                         syncEvent(redaction_fixture::kEvent,
+                                   QStringLiteral("stale plaintext"))),
+            oldGeneration);
+
+        QCOMPARE(decrypted.count(), 0);
     }
 
     void aRejectedRedactionRequestEmitsNoSignal()
