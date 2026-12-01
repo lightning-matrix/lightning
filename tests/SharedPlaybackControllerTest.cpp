@@ -960,6 +960,62 @@ private Q_SLOTS:
         QCOMPARE(h.controls.count(), 0);
     }
 
+    void threeClientsExchangeControlsWithoutAnEchoStorm()
+    {
+        Harness a;
+        Harness b;
+        Harness c;
+        b.controller.setAccount(BOB, 2);
+        c.controller.setAccount(CAROL, 3);
+        a.joinReady();
+        b.joinReady();
+        c.joinReady();
+
+        QVERIFY(a.controller.publishPlay());
+        QVERIFY(b.controller.publishPlay());
+        const QList<QVariant> aControl = a.controls.takeFirst();
+        const QList<QVariant> bControl = b.controls.takeFirst();
+        const quint64 aClock = aControl.at(3).toULongLong();
+        const quint64 bClock = bControl.at(3).toULongLong();
+        const QString aId = aControl.at(4).toString();
+        const QString bId = bControl.at(4).toString();
+        QCOMPARE(aClock, bClock);
+
+        a.deliverControl(bClock, bId, BOB, 0, true,
+                         QStringLiteral("$bob-control:example.org"));
+        b.deliverControl(aClock, aId, ALICE, 0, true,
+                         QStringLiteral("$alice-control:example.org"));
+        c.deliverControl(bClock, bId, BOB, 0, true,
+                         QStringLiteral("$bob-control:example.org"));
+        c.deliverControl(aClock, aId, ALICE, 0, true,
+                         QStringLiteral("$alice-control:example.org"));
+        c.deliverControl(bClock, bId, BOB, 0, true,
+                         QStringLiteral("$bob-control:example.org"));
+        QCOMPARE(a.controls.count(), 0);
+        QCOMPARE(b.controls.count(), 0);
+        QCOMPARE(c.controls.count(), 0);
+        QCOMPARE(c.samples.count(), 0);
+
+        a.now += SharedPlaybackController::kHeartbeatIntervalMs;
+        b.now += SharedPlaybackController::kHeartbeatIntervalMs;
+        c.now += SharedPlaybackController::kHeartbeatIntervalMs;
+        a.controller.tick(a.now);
+        b.controller.tick(b.now);
+        c.controller.tick(c.now);
+        QCOMPARE(a.samples.count(), 0);
+        QCOMPARE(b.samples.count(), 1);
+        QCOMPARE(c.samples.count(), 0);
+
+        a.deliverControl(bClock, bId, BOB, 0, true,
+                         QStringLiteral("$bob-control:example.org"));
+        b.deliverControl(aClock, aId, ALICE, 0, true,
+                         QStringLiteral("$alice-control:example.org"));
+        QCOMPARE(a.controls.count(), 0);
+        QCOMPARE(b.controls.count(), 0);
+        QCOMPARE(a.samples.count(), 0);
+        QCOMPARE(b.samples.count(), 1);
+    }
+
     void onlyTheWinningLocalControllerPublishesFiveSecondSamples()
     {
         Harness h;
