@@ -13,6 +13,8 @@ class MultiViewClientTest : public QObject
 private slots:
     void perViewTrackersAcceptOnlyTheirOwnGeneration();
     void openRoomTimelineStillResetsEveryView();
+    void reloadRetiresOnlyTheOtherViews();
+    void reloadAndReuseReachTheIdentityRegistry();
     void mockReportsFourAndRecordsViews();
     void mockThreadViewsArePerRoot();
 
@@ -79,6 +81,18 @@ void MultiViewClientTest::openRoomTimelineStillResetsEveryView()
     const QString view = source.mid(viewStart, viewEnd - viewStart);
     QVERIFY2(view.contains(QStringLiteral("mx_rust_timeline_view_open(")),
              qPrintable(view));
+    const qsizetype dupStart = view.indexOf(
+        QStringLiteral("if (m_timelineTrackers.contains(roomId))"));
+    const qsizetype dupEnd = view.indexOf(
+        QStringLiteral("if (m_timelineTrackers.size() >= maxRoomViews())"),
+        dupStart);
+    QVERIFY(dupStart >= 0);
+    QVERIFY(dupEnd > dupStart);
+    const QString duplicate = view.mid(dupStart, dupEnd - dupStart);
+    QVERIFY2(duplicate.contains(QStringLiteral("++m_roomViewRefs[roomId]")),
+             "a duplicate view only adds a C++ owner");
+    QVERIFY2(!duplicate.contains(QStringLiteral("mx_rust_timeline_view_open(")),
+             "one Rust view_open per room lifetime, not one per pane");
     QVERIFY2(!view.contains(QStringLiteral("retireRoomTimelineMirror(")),
              "opening a view must not retire another room's mirror");
 
@@ -87,8 +101,63 @@ void MultiViewClientTest::openRoomTimelineStillResetsEveryView()
         QStringLiteral("void RustSdkMatrixClient::openThread("), closeStart);
     QVERIFY(closeEnd > closeStart);
     const QString close = source.mid(closeStart, closeEnd - closeStart);
+    QVERIFY2(close.contains(QStringLiteral("m_roomViewRefs")),
+             "closing one of several views must not close the subscription");
     QVERIFY2(close.contains(QStringLiteral("mx_rust_timeline_view_close(")),
              qPrintable(close));
+}
+
+void MultiViewClientTest::reloadRetiresOnlyTheOtherViews()
+{
+    const QString source = sourceFile(QStringLiteral("RustSdkMatrixClient.cpp"));
+    QVERIFY2(!source.isEmpty(), "RustSdkMatrixClient.cpp not readable");
+
+    const qsizetype start = source.indexOf(
+        QStringLiteral("bool RustSdkMatrixClient::reloadRoomTimelineAtLive("));
+    QVERIFY(start >= 0);
+    const qsizetype end = source.indexOf(
+        QStringLiteral("void RustSdkMatrixClient::refuseSend("), start);
+    QVERIFY(end > start);
+    const QString reload = source.mid(start, end - start);
+    QVERIFY2(reload.contains(QStringLiteral("if (oldRoom != roomId)")),
+             "the reloaded room stays owned; the other views retire");
+    QVERIFY2(reload.contains(QStringLiteral("Q_EMIT roomViewClosed(oldRoom)")),
+             "every retired view must clear its warning state");
+    QVERIFY2(reload.contains(
+                 QStringLiteral("m_roomViewRefs.insert(roomId, qMax(1, openRefs))")),
+             "the retained view keeps its owner count");
+    QVERIFY2(reload.contains(
+                 QStringLiteral("m_identityWarningsBindings.insert(roomId, binding)")),
+             "the retained view keeps its subscription binding");
+    QVERIFY2(reload.contains(QStringLiteral("Q_EMIT roomViewClosed(roomId)")),
+             "a failed reload also retires the reloaded view");
+}
+
+void MultiViewClientTest::reloadAndReuseReachTheIdentityRegistry()
+{
+    QFile lib(QStringLiteral(LIGHTNING_SOURCE_DIR "/rust/src/lib.rs"));
+    QVERIFY2(lib.open(QIODevice::ReadOnly), "rust/src/lib.rs not readable");
+    const QString libSource = QString::fromUtf8(lib.readAll());
+    const qsizetype reloadStart = libSource.indexOf(
+        QStringLiteral("mx_rust_timeline_reload_at_live"));
+    QVERIFY(reloadStart >= 0);
+    const qsizetype reloadEnd = libSource.indexOf(
+        QStringLiteral("#[no_mangle]"), reloadStart + 1);
+    QVERIFY(reloadEnd > reloadStart);
+    const QString reload = libSource.mid(reloadStart, reloadEnd - reloadStart);
+    QVERIFY2(reload.contains(QStringLiteral("retain_only(&room_id)")),
+             "reload must retire the identity subscriptions of other views");
+
+    QFile identities(
+        QStringLiteral(LIGHTNING_SOURCE_DIR "/rust/src/identities.rs"));
+    QVERIFY2(identities.open(QIODevice::ReadOnly),
+             "rust/src/identities.rs not readable");
+    const QString identitiesSource =
+        QString::fromUtf8(identities.readAll());
+    QVERIFY2(identitiesSource.contains(QStringLiteral("pub fn retain_only")),
+             "reload needs a registry operation that retires other rooms");
+    QVERIFY2(identitiesSource.contains(QStringLiteral("pub fn replay_snapshot")),
+             "a reused subscription must still deliver a ready snapshot");
 }
 
 void MultiViewClientTest::mockReportsFourAndRecordsViews()
@@ -102,6 +171,11 @@ void MultiViewClientTest::mockReportsFourAndRecordsViews()
     QCOMPARE(mock.openRoomViews().size(), 2);
     QVERIFY(mock.openRoomViews().contains(QStringLiteral("!general:mock.local")));
     QVERIFY(mock.openRoomViews().contains(QStringLiteral("!devs:mock.local")));
+
+    mock.closeRoomView(QStringLiteral("!general:mock.local"));
+    QCOMPARE(mock.openRoomViews(),
+             (QStringList{QStringLiteral("!general:mock.local"),
+                          QStringLiteral("!devs:mock.local")}));
 
     mock.closeRoomView(QStringLiteral("!general:mock.local"));
     QCOMPARE(mock.openRoomViews(),
