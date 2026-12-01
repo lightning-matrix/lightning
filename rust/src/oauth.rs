@@ -746,6 +746,7 @@ pub unsafe extern "C" fn mx_rust_oauth_restore(
         let token_task = Arc::clone(&bridge.token_task);
         let token_sink = bridge.token_sink();
         let events = Arc::clone(&bridge.events);
+        let timelines = Arc::clone(&bridge.timelines);
         let active_request = Arc::clone(&bridge.active_request);
         let active_sas = Arc::clone(&bridge.active_sas);
         let active_qr = Arc::clone(&bridge.active_qr);
@@ -781,6 +782,7 @@ pub unsafe extern "C" fn mx_rust_oauth_restore(
                         install_event_handlers(
                             &client,
                             Arc::clone(&events),
+                            Arc::clone(&timelines),
                             Arc::clone(&active_request),
                             Arc::clone(&active_sas),
                             Arc::clone(&active_qr),

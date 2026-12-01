@@ -569,6 +569,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("oauth_ok", UiOnly),
         ("oauth_registration_retry", UiOnly),
         ("oauth_url", UiOnly),
+        ("op_outcome", UiOnly),
         ("own_avatar_result", UiOnly),
         ("own_display_name_result", UiOnly),
         ("password_change_probe", UiOnly),

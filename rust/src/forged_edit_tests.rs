@@ -59,9 +59,12 @@ async fn cached(client: &Client, id: &str) -> matrix_sdk::deserialized_responses
 
 fn install(client: &Client) -> Queue {
     let events: Queue = Arc::new(Mutex::new(VecDeque::new()));
+    let timelines = Arc::new(crate::timeline::TimelineRegistry::new(
+        Arc::clone(&events)));
     install_event_handlers(
         client,
         Arc::clone(&events),
+        timelines,
         Arc::new(Mutex::new(None)),
         Arc::new(Mutex::new(None)),
         Arc::new(Mutex::new(None)),
