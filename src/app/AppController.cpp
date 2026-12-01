@@ -3743,6 +3743,15 @@ void AppController::routeMatrixLink(const QString &link, bool external)
         Q_EMIT matrixLinkRequested(link);
         return;
     }
+    // Clicked inside an account's own UI: that signed-in session is the
+    // choice, even before Settings records it (first interactive sign-in).
+    if (!external && m_client && m_client->isLoggedIn()
+        && !m_client->currentUserId().isEmpty()) {
+        clearPendingMatrixLink();
+        armMatrixLinkNavigation(m_client->currentUserId());
+        Q_EMIT matrixLinkRequested(link);
+        return;
+    }
     const QStringList eligible = matrixLinkAccounts();
     if (eligible.isEmpty()) {
         clearPendingMatrixLink();
@@ -3811,20 +3820,23 @@ void AppController::dispatchMatrixLink()
     }
     m_pendingMatrixLink.reset();
     Q_EMIT matrixLinkAccountChoiceChanged();
-    if (MessageHtml::userIdFromLink(pending.link).isEmpty()) {
-        m_matrixLinkRoomAccount = pending.userId;
-        if (!m_matrixLinkRoomTimer) {
-            m_matrixLinkRoomTimer = std::make_unique<QTimer>();
-            m_matrixLinkRoomTimer->setSingleShot(true);
-            connect(m_matrixLinkRoomTimer.get(), &QTimer::timeout, this, [this] {
-                m_matrixLinkRoomAccount.clear();
-            });
-        }
-        m_matrixLinkRoomTimer->start(kMatrixLinkResolveBudgetMs);
-    }
+    armMatrixLinkNavigation(pending.userId);
     qCInfo(lcApp) << "matrix link dispatched acct="
                   << matrix::app_data::safeUserSlug(pending.userId);
     Q_EMIT matrixLinkRequested(pending.link);
+}
+
+void AppController::armMatrixLinkNavigation(const QString &accountUserId)
+{
+    m_matrixLinkRoomAccount = accountUserId;
+    if (!m_matrixLinkRoomTimer) {
+        m_matrixLinkRoomTimer = std::make_unique<QTimer>();
+        m_matrixLinkRoomTimer->setSingleShot(true);
+        connect(m_matrixLinkRoomTimer.get(), &QTimer::timeout, this, [this] {
+            m_matrixLinkRoomAccount.clear();
+        });
+    }
+    m_matrixLinkRoomTimer->start(kMatrixLinkResolveBudgetMs);
 }
 
 bool AppController::chooseMatrixLinkAccount(const QString &accountUserId)
@@ -9072,10 +9084,8 @@ bool AppController::openUnifiedInboxEntry(const QString &accountUserId,
     if (accountUserId.isEmpty() || roomId.isEmpty()
         || accountUserId == m_settings->activeAccountUserId())
         return false;
-    if (m_accountActivity
-        && (m_accountActivity->isRemoved(accountUserId)
-            || m_accountActivity->liveStateOf(accountUserId)
-                   != AccountActivityModel::Running))
+    if (m_liveRemovals.contains(accountUserId)
+        || (m_accountActivity && m_accountActivity->isRemoved(accountUserId)))
         return false;
     qCInfo(lcApp) << "unified inbox open for another account acct="
                   << matrix::app_data::safeUserSlug(accountUserId);

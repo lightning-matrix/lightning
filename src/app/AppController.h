@@ -1178,6 +1178,7 @@ private:
     void routeMatrixLink(const QString &link, bool external);
     void dispatchMatrixLink();
     void clearPendingMatrixLink();
+    void armMatrixLinkNavigation(const QString &accountUserId);
     QStringList matrixLinkAccounts() const;
     struct ParkedOpen;
     void dispatchAccountAction(const ParkedOpen &action);
