@@ -372,6 +372,26 @@ private Q_SLOTS:
 #endif
     }
 
+    void ownStartFailureStaysVisibleAfterAnOtherUserFlow()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("SAS verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+        reachOutgoingOther(app, rust, QStringLiteral("flow-prior-other"),
+                           QStringLiteral("@bob:example.org"));
+        app.cancelVerification();
+        QCOMPARE(app.verificationState(), QString());
+
+        app.startOwnVerification();
+        QCOMPARE(app.verificationState(), QStringLiteral("failed"));
+        QCOMPARE(app.property("verificationFailureCategory").toString(),
+                 QStringLiteral("own_identity_missing"));
+#endif
+    }
+
     void mismatchNeedsAFlowAndNeverPromotesStateItself()
     {
 #ifndef ENABLE_RUST_SDK_BACKEND

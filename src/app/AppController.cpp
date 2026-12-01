@@ -4588,8 +4588,7 @@ bool AppController::verificationEventIsCurrent(const QString &flowId) const
     if (flowId.isEmpty()) {
         // An outgoing other-user start failure has its own operation-scoped
         // signal; a bare failure must not close the consent dialog.
-        if (!m_verificationIsSelf
-            && m_verificationDirection == QLatin1String("outgoing"))
+        if (!m_verificationTargetUserId.isEmpty() || m_verificationOpId != 0)
             return false;
         return m_verificationFlowId.isEmpty();
     }
