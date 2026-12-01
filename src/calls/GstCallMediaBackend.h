@@ -53,10 +53,13 @@ public:
     void reportStatsForTest(quintptr token, quint64 inboundAudio,
                             quint64 inboundAudioBytes, qint64 inboundLost,
                             quint64 outboundAudio, quint64 inboundOther,
-                            int iceState, bool sampleValid = true)
+                            int iceState, bool sampleValid = true,
+                            bool inboundAudioObserved = true,
+                            bool outboundAudioObserved = true)
     {
         handleStats(token, inboundAudio, inboundAudioBytes, inboundLost,
-                    outboundAudio, inboundOther, iceState, sampleValid);
+                    outboundAudio, inboundOther, iceState, sampleValid,
+                    inboundAudioObserved, outboundAudioObserved);
     }
     unsigned int microphoneRtpMtuForTest() const;
     int receivedAudioPacketsForTest() const
@@ -183,6 +186,8 @@ private:
         bool packetStallWarning = false;
         quint64 lastInboundAudioPackets = 0;
         quint64 lastOutboundAudioPackets = 0;
+        bool haveInboundAudioBaseline = false;
+        bool haveOutboundAudioBaseline = false;
     };
 
     bool startSession(const QString &callId, bool offerer,
@@ -234,7 +239,9 @@ private:
     void handleStats(quintptr token, quint64 inboundAudio,
                             quint64 inboundAudioBytes, qint64 inboundLost,
                             quint64 outboundAudio, quint64 inboundOther,
-                            int iceState, bool sampleValid);
+                            int iceState, bool sampleValid,
+                            bool inboundAudioObserved,
+                            bool outboundAudioObserved);
     void destroySessionLocked();
     void applyIceConfigLocked();
     void flushPendingCandidatesLocked();

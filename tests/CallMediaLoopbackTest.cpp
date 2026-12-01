@@ -1349,19 +1349,31 @@ private Q_SLOTS:
         QVERIFY(token != 0);
         const int connected =
             static_cast<int>(GST_WEBRTC_ICE_CONNECTION_STATE_CONNECTED);
-        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        // Replied stats without usable audio counters are not a baseline.
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, true,
+                                  false, false);
+        QCOMPARE(stall.count(), 0);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, true,
+                                  false, false);
         QCOMPARE(stall.count(), 0);
         engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, false);
         QCOMPARE(stall.count(), 0);
+        // A real zero baseline needs two valid unchanged intervals to warn.
         engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
         QCOMPARE(stall.count(), 0);
-        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, false);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 0);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, true,
+                                  false, false);
         QCOMPARE(stall.count(), 0);
         engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
         QCOMPARE(stall.count(), 1);
         QCOMPARE(stall.at(0).at(0).toString(), callId);
         QCOMPARE(stall.at(0).at(1).toBool(), true);
         engine.reportStatsForTest(token, 9, 900, 0, 9, 0, connected, false);
+        QCOMPARE(stall.count(), 1);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, true,
+                                  false, false);
         QCOMPARE(stall.count(), 1);
         engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
         QCOMPARE(stall.count(), 1);
