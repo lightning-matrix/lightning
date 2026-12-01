@@ -677,6 +677,9 @@ public:
     { m_liveAccountsQuitBudgetMs = ms; }
     void setParkedOpenTimeoutMsForTest(int ms) { m_parkedOpenTimeoutMs = ms; }
     bool hasParkedOpenForTest() const { return m_parkedOpen.has_value(); }
+    void setParkedOpenForTest(const QString &userId, const QString &roomId,
+                              const QString &eventId,
+                              const QString &threadRootId, quint64 epoch);
     PinnedMessagesController *pinned() const { return m_pinned.get(); }
     SavedMessagesController *savedMessages() const { return m_savedMessages.get(); }
     RemindersController *reminders() const { return m_reminders.get(); }

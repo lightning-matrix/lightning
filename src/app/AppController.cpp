@@ -8815,12 +8815,20 @@ bool AppController::claimCrossAccountOpen(const QString &accountUserId,
 {
     if (!m_sessionPool || !m_settings->hasSavedAccount(accountUserId))
         return false;
-    m_claimedOpen = ClaimedOpen{ roomId, eventId, threadRootId };
+    // A thread reply is parked by its real room, never the composite id.
+    QString targetRoom = roomId;
+    QString targetRoot = threadRootId;
+    if (MatrixClient::isThreadTimelineId(roomId)) {
+        targetRoom = MatrixClient::threadTimelineRoomId(roomId);
+        if (targetRoot.isEmpty())
+            targetRoot = MatrixClient::threadTimelineRootId(roomId);
+    }
+    m_claimedOpen = ClaimedOpen{ targetRoom, eventId, targetRoot };
     if (m_parkedOpen)
         cancelParkedOpenFor(m_parkedOpen->userId);
-    if (!roomId.isEmpty()) {
-        m_parkedOpen = ParkedOpen{ accountUserId, roomId, eventId,
-                                   threadRootId,
+    if (!targetRoom.isEmpty()) {
+        m_parkedOpen = ParkedOpen{ accountUserId, targetRoom, eventId,
+                                   targetRoot,
                                    m_sessionPool->epochFor(accountUserId) };
         if (!m_parkedOpenTimer) {
             m_parkedOpenTimer = std::make_unique<QTimer>();
@@ -8828,13 +8836,24 @@ bool AppController::claimCrossAccountOpen(const QString &accountUserId,
             connect(m_parkedOpenTimer.get(), &QTimer::timeout, this, [this] {
                 if (!m_parkedOpen)
                     return;
+                const ParkedOpen open = *m_parkedOpen;
                 qCInfo(lcApp) << "notification open for another account "
                                  "expired before its rooms arrived acct="
-                              << matrix::app_data::safeUserSlug(
-                                     m_parkedOpen->userId);
+                              << matrix::app_data::safeUserSlug(open.userId);
                 noteLiveAccountsStep(QStringLiteral("open:expired"),
-                                     m_parkedOpen->userId);
+                                     open.userId);
                 m_parkedOpen.reset();
+                // Only the account still in front hears about its own failure;
+                // a stale or superseded request leaves the foreground alone.
+                if (m_sessionPool && m_client && m_client->isLoggedIn()
+                    && !m_accountSwitching
+                    && m_client->currentUserId() == open.userId
+                    && m_settings->activeAccountUserId() == open.userId
+                    && m_sessionPool->epochFor(open.userId) == open.epoch) {
+                    Q_EMIT errorReported(
+                        tr("That room could not be opened. It may no longer "
+                           "be available to that account."));
+                }
             });
         }
         m_parkedOpenTimer->start(m_parkedOpenTimeoutMs);
@@ -8869,6 +8888,15 @@ bool AppController::openUnifiedInboxEntry(const QString &accountUserId,
     // No notification click follows this one for the claim to swallow.
     m_claimedOpen.reset();
     return claimed;
+}
+
+void AppController::setParkedOpenForTest(const QString &userId,
+                                         const QString &roomId,
+                                         const QString &eventId,
+                                         const QString &threadRootId,
+                                         quint64 epoch)
+{
+    m_parkedOpen = ParkedOpen{ userId, roomId, eventId, threadRootId, epoch };
 }
 
 void AppController::tryFireParkedOpen()

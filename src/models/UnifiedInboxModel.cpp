@@ -74,10 +74,17 @@ bool UnifiedInboxModel::accepts(const QString &uid, quint64 epoch) const
     return !m_epochOf || m_epochOf(uid) == epoch;
 }
 
-bool UnifiedInboxModel::add(quint64 epoch, const Entry &entry, const QString &replaces)
+bool UnifiedInboxModel::add(quint64 epoch, const Entry &entry, const QString &replaces,
+                            bool isDecryption)
 {
     if (entry.roomId.isEmpty() || entry.eventId.isEmpty()
         || !accepts(entry.accountUserId, epoch))
+        return false;
+    // A redacted or already-dropped event cannot come back as a decryption,
+    // even after the host's bounded UTD cache has forgotten it.
+    if (isDecryption
+        && (wasInvalidated(entry.accountUserId, entry.eventId)
+            || (!replaces.isEmpty() && wasInvalidated(entry.accountUserId, replaces))))
         return false;
     for (int i = 0; !replaces.isEmpty() && i < m_entries.size(); ++i) {
         Entry &old = m_entries[i];
@@ -115,6 +122,9 @@ bool UnifiedInboxModel::add(quint64 epoch, const Entry &entry, const QString &re
     endInsertRows();
     if (m_entries.size() > kMaxEntries) {
         const int last = int(m_entries.size()) - 1;
+        const Entry evicted = m_entries.at(last);
+        rememberInvalidated(evicted.accountUserId, evicted.eventId);
+        rememberInvalidated(evicted.accountUserId, evicted.editId);
         beginRemoveRows(QModelIndex(), last, last);
         m_entries.removeLast();
         endRemoveRows();
@@ -123,29 +133,59 @@ bool UnifiedInboxModel::add(quint64 epoch, const Entry &entry, const QString &re
     return true;
 }
 
-void UnifiedInboxModel::dropWhere(const std::function<bool(const Entry &)> &drop)
+void UnifiedInboxModel::dropWhere(const std::function<bool(const Entry &)> &drop,
+                                  const std::function<void(const Entry &)> &removed)
 {
-    bool removed = false;
+    bool didRemove = false;
     for (int i = int(m_entries.size()) - 1; i >= 0; --i) {
         if (!drop(m_entries.at(i)))
             continue;
+        if (removed)
+            removed(m_entries.at(i));
         beginRemoveRows(QModelIndex(), i, i);
         m_entries.removeAt(i);
         endRemoveRows();
-        removed = true;
+        didRemove = true;
     }
-    if (removed)
+    if (didRemove)
         Q_EMIT countChanged();
+}
+
+void UnifiedInboxModel::rememberInvalidated(const QString &uid, const QString &eventId)
+{
+    if (uid.isEmpty() || eventId.isEmpty())
+        return;
+    QStringList &ids = m_invalidated[uid];
+    if (ids.contains(eventId))
+        return;
+    ids.append(eventId);
+    while (ids.size() > kMaxInvalidatedPerAccount)
+        ids.removeFirst();
+}
+
+bool UnifiedInboxModel::wasInvalidated(const QString &uid, const QString &eventId) const
+{
+    if (eventId.isEmpty())
+        return false;
+    const auto it = m_invalidated.constFind(uid);
+    return it != m_invalidated.cend() && it.value().contains(eventId);
 }
 
 void UnifiedInboxModel::dropAccount(const QString &uid)
 {
     dropWhere([&uid](const Entry &e) { return e.accountUserId == uid; });
+    // A re-admitted account starts a new host epoch with no invalidation memory.
+    m_invalidated.remove(uid);
 }
 
 void UnifiedInboxModel::dropRoom(const QString &uid, const QString &roomId)
 {
-    dropWhere([&](const Entry &e) { return e.accountUserId == uid && e.roomId == roomId; });
+    dropWhere(
+        [&](const Entry &e) { return e.accountUserId == uid && e.roomId == roomId; },
+        [this, &uid](const Entry &e) {
+            rememberInvalidated(uid, e.eventId);
+            rememberInvalidated(uid, e.editId);
+        });
 }
 
 void UnifiedInboxModel::dropRoomPlaceholder(const QString &uid, const QString &roomId,
@@ -156,18 +196,33 @@ void UnifiedInboxModel::dropRoomPlaceholder(const QString &uid, const QString &r
     });
 }
 
-void UnifiedInboxModel::dropEvent(const QString &uid, const QString &eventId)
+void UnifiedInboxModel::dropEvent(const QString &uid, const QString &eventId,
+                                  bool invalidateEvenIfAbsent)
 {
-    dropWhere([&](const Entry &e) {
-        return e.accountUserId == uid && (e.eventId == eventId || e.editId == eventId);
-    });
+    if (invalidateEvenIfAbsent)
+        rememberInvalidated(uid, eventId);
+    dropWhere(
+        [&](const Entry &e) {
+            return e.accountUserId == uid && (e.eventId == eventId || e.editId == eventId);
+        },
+        [this, &uid, invalidateEvenIfAbsent](const Entry &e) {
+            if (invalidateEvenIfAbsent)
+                return;
+            rememberInvalidated(uid, e.eventId);
+            rememberInvalidated(uid, e.editId);
+        });
 }
 
 void UnifiedInboxModel::dropBacklogOutside(const QString &uid, const QSet<QString> &unreadRooms)
 {
-    dropWhere([&](const Entry &e) {
-        return e.backlog && e.accountUserId == uid && !unreadRooms.contains(e.roomId);
-    });
+    dropWhere(
+        [&](const Entry &e) {
+            return e.backlog && e.accountUserId == uid && !unreadRooms.contains(e.roomId);
+        },
+        [this, &uid](const Entry &e) {
+            rememberInvalidated(uid, e.eventId);
+            rememberInvalidated(uid, e.editId);
+        });
 }
 
 QVariantMap UnifiedInboxModel::entryAt(int row) const

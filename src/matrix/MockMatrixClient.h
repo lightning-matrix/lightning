@@ -251,6 +251,16 @@ public:
         }
         Q_EMIT roomsChanged();
     }
+    void addRoomForTest(const QString &roomId,
+                        RoomInfo::Membership membership = RoomInfo::Joined)
+    {
+        RoomInfo room;
+        room.id = roomId;
+        room.name = roomId;
+        room.membership = membership;
+        m_rooms.append(room);
+        Q_EMIT roomsChanged();
+    }
     void setRoomAvatarForTest(const QString &roomId, const QString &mxc)
     {
         for (auto &r : m_rooms) {

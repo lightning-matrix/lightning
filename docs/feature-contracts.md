@@ -194,8 +194,13 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   background account received that its notification rule would show
   (`NotificationManager::decide` without the notifications-on, synced and
   backlog gates), each row labelled with its account (`UnifiedInboxModel`,
-  fed by `BackgroundSessionHost::feedInbox`). In memory only, never
-  persisted; at most 100 rows. A row goes when it is redacted, when its room
+  fed by `BackgroundSessionHost::feedInbox`). "All accounts" means the other
+  accounts signed in and Running in the background right now: paused, stopped,
+  signed-out, waiting for sign-in, keyring-locked and not enabled to keep
+  running in Settings > Labs contribute no rows, and an account's rows go when
+  it leaves Running. The feed is bounded (100 rows), in memory and
+  notification-derived; it persists no message content and is not an archive
+  or an offline history of any account. A row goes when it is redacted, when its room
   stops being unread for that account, when a decrypted copy does not notify,
   and all of an account's rows go when it leaves Running (switched to,
   paused, stopped, removed, Labs off). Caught-up history (older than the

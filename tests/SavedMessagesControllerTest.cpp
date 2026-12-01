@@ -603,6 +603,36 @@ private Q_SLOTS:
         QVERIFY(ref.value(QStringLiteral("preview")).toString().isEmpty());
     }
 
+    void aRedactedRowIsNotRestoredByAReferenceReread()
+    {
+        SavedFakeClient client;
+        SavedMessagesController saved;
+        saved.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        const QString event = QStringLiteral("$event");
+        Q_EMIT client.accountPrefRead(
+            client.lastType, true, savedList({ savedRef(room, event, 1000) }));
+        QCOMPARE(saved.count(), 1);
+        saved.resolveVisible();
+        client.answer(event, client.opFor.value(event),
+                      QStringLiteral("secret body"));
+        QCOMPARE(entryFor(saved, event).value(QStringLiteral("preview")).toString(),
+                 QStringLiteral("secret body"));
+
+        Q_EMIT client.eventRedacted(room, event);
+        QVERIFY(!entryFor(saved, event).value(QStringLiteral("available")).toBool());
+        QVERIFY(entryFor(saved, event).value(QStringLiteral("preview"))
+                    .toString().isEmpty());
+
+        Q_EMIT client.accountPrefRead(
+            client.lastType, true, savedList({ savedRef(room, event, 1000) }));
+        QCOMPARE(saved.count(), 1);
+        const QVariantMap after = entryFor(saved, event);
+        QVERIFY(after.value(QStringLiteral("resolved")).toBool());
+        QVERIFY(!after.value(QStringLiteral("available")).toBool());
+        QVERIFY(after.value(QStringLiteral("preview")).toString().isEmpty());
+    }
+
     void aReplacementRequestGetsItsOwnTimeoutBudget()
     {
         SavedFakeClient client;
