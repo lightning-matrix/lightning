@@ -5285,16 +5285,26 @@ Item {
         QVERIFY(call);
         call->setMembershipForTest(QStringLiteral("!trust:example.org"),
                                    QString());
+        const auto audioTrack = [](const QString &sid) {
+            QVariantMap track;
+            track.insert(QStringLiteral("source"), QStringLiteral("microphone"));
+            track.insert(QStringLiteral("kind"), QStringLiteral("audio"));
+            track.insert(QStringLiteral("sid"), sid);
+            track.insert(QStringLiteral("muted"), false);
+            return track;
+        };
         QVariantMap alice;
         alice.insert(QStringLiteral("identity"),
                      QStringLiteral("@alice:example.org:ALICEDEV"));
         alice.insert(QStringLiteral("sid"), QStringLiteral("PA_ALICE"));
-        alice.insert(QStringLiteral("tracks"), QVariantList{});
+        alice.insert(QStringLiteral("tracks"),
+                     QVariantList{audioTrack(QStringLiteral("TR_alice"))});
         QVariantMap bob;
         bob.insert(QStringLiteral("identity"),
                    QStringLiteral("@bob:example.org:BOBDEV"));
         bob.insert(QStringLiteral("sid"), QStringLiteral("PA_BOB"));
-        bob.insert(QStringLiteral("tracks"), QVariantList{});
+        bob.insert(QStringLiteral("tracks"),
+                   QVariantList{audioTrack(QStringLiteral("TR_bob"))});
         call->ingestParticipantsForTest({alice, bob});
         call->setCallStateForTest(SfuCallController::State::Connected);
         QVERIFY(QMetaObject::invokeMethod(
