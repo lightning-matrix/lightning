@@ -242,7 +242,7 @@ void AiJobManagerTest::dictationJumpsTheQueue()
 
     QCOMPARE(factory.runtime.runs.size(), 1);
     factory.runtime.finish(transcription);
-    QCOMPARE(factory.runtime.runs.size(), 2);
+    QTRY_COMPARE(factory.runtime.runs.size(), 2);
     QCOMPARE(factory.runtime.runs.at(1).first, dictation);
     QVERIFY(factory.runtime.runs.at(1).second.capability == Capability::Dictation);
     QCOMPARE(manager.queuedCount(Capability::Transcription), 1);
@@ -273,7 +273,7 @@ void AiJobManagerTest::invalidateEventCancelsRunningAndDropsQueued()
 
     QCOMPARE(factory.runtime.cancels, QList<quint64>{running});
     QCOMPARE(finished.count(), 2);
-    QVERIFY(manager.isRunning(other));
+    QTRY_VERIFY(manager.isRunning(other));
     QCOMPARE(manager.queuedCount(Capability::Transcription), 0);
 }
 

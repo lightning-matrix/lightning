@@ -219,32 +219,49 @@ void AiJobManager::startJob(quint64 jobId)
     auto it = m_jobs.find(jobId);
     if (it == m_jobs.end())
         return;
-    Job &job = it.value();
-    const QStringList paths = job.modelPaths.isEmpty()
-        ? QStringList{ job.modelPath } : job.modelPaths;
-    m_running.insert(job.runtime, jobId);
-    job.started = true;
+    AiRuntime *runtime = it->runtime;
+    const Capability capability = it->request.capability;
+    const QStringList paths = it->modelPaths.isEmpty()
+        ? QStringList{ it->modelPath } : it->modelPaths;
+    m_running.insert(runtime, jobId);
+    it->started = true;
 
-    const auto loaded = m_loaded.value(job.runtime);
-    if (loaded.first == job.request.capability && loaded.second == paths) {
-        emit jobStarted(jobId);
-        job.runtime->run(jobId, job.request);
+    const auto loaded = m_loaded.value(runtime);
+    if (loaded.first == capability && loaded.second == paths) {
+        runJob(runtime, jobId);
         return;
     }
 
+    m_loaded.remove(runtime);
     LoadState load;
     load.jobId = jobId;
-    load.generation = m_processGeneration.value(job.runtime);
-    load.capability = job.request.capability;
+    load.generation = m_processGeneration.value(runtime);
+    load.capability = capability;
     load.paths = paths;
-    m_loads.insert(job.runtime, load);
-    const quint64 requestId =
-        job.runtime->loadModels(paths, job.request.capability, 0);
-    auto pending = m_loads.find(job.runtime);
-    if (pending != m_loads.end() && pending->jobId == jobId
-        && pending->requestId == 0) {
-        pending->requestId = requestId;
-    }
+    m_loads.insert(runtime, load);
+    const quint64 requestId = runtime->loadModels(paths, capability, 0);
+    auto pending = m_loads.find(runtime);
+    if (pending == m_loads.end() || pending->jobId != jobId
+        || pending->generation != load.generation)
+        return;
+    pending->requestId = requestId;
+    const auto early = pending->earlyReplies;
+    pending->earlyReplies.clear();
+    const auto reply = early.constFind(requestId);
+    if (reply != early.constEnd())
+        onLoadFinished(runtime, requestId, reply->first, reply->second);
+}
+
+void AiJobManager::runJob(AiRuntime *runtime, quint64 jobId)
+{
+    emit jobStarted(jobId);
+    auto it = m_jobs.find(jobId);
+    if (it == m_jobs.end() || it->runtime != runtime
+        || m_running.value(runtime) != jobId || it->cancelRequested)
+        return;
+    it->dispatched = true;
+    const JobRequest request = it->request;
+    runtime->run(jobId, request);
 }
 
 void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
@@ -256,10 +273,12 @@ void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
     LoadState load = loadIt.value();
     if (load.generation != m_processGeneration.value(runtime))
         return;
-    if (load.requestId != 0 && requestId != load.requestId)
+    if (load.requestId == 0) {
+        loadIt->earlyReplies.insert(requestId, qMakePair(ok, errorId));
         return;
-    if (load.requestId == 0)
-        load.requestId = requestId;
+    }
+    if (requestId != load.requestId)
+        return;
     m_loads.erase(loadIt);
 
     auto it = m_jobs.find(load.jobId);
@@ -273,6 +292,7 @@ void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
         return;
     }
     if (job.cancelRequested) {
+        deferScheduling();
         release(job);
         JobResult result;
         result.jobId = job.id;
@@ -286,6 +306,7 @@ void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
         return;
     }
     if (!ok) {
+        deferScheduling();
         release(job);
         JobResult result;
         result.jobId = job.id;
@@ -300,8 +321,7 @@ void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
         return;
     }
     m_loaded.insert(runtime, qMakePair(load.capability, load.paths));
-    emit jobStarted(load.jobId);
-    job.runtime->run(load.jobId, job.request);
+    runJob(runtime, load.jobId);
 }
 
 void AiJobManager::onRuntimeExited(AiRuntime *runtime)
@@ -390,6 +410,14 @@ void AiJobManager::cancelRunning(AiRuntime *runtime, quint64 jobId)
         runtime->shutdown();
         return;
     }
+    const auto job = m_jobs.constFind(jobId);
+    if (job != m_jobs.constEnd() && !job->dispatched) {
+        JobResult result;
+        result.jobId = jobId;
+        result.error = ErrorCode::Cancelled;
+        onRuntimeFinished(runtime, result);
+        return;
+    }
     m_running.remove(runtime);
     runtime->cancel(jobId);
 }
@@ -401,6 +429,9 @@ void AiJobManager::onRuntimeFinished(AiRuntime *runtime, const JobResult &result
         return;
 
     Job &job = it.value();
+    if (job.runtime != runtime)
+        return;
+    deferScheduling();
     release(job);
     JobResult finished = result;
     finished.jobId = job.id;
@@ -418,9 +449,21 @@ void AiJobManager::onRuntimeFinished(AiRuntime *runtime, const JobResult &result
     schedule();
 }
 
+void AiJobManager::deferScheduling()
+{
+    if (m_scheduleDeferred)
+        return;
+    // A runtime can emit its terminal result before the process-exit signal.
+    m_scheduleDeferred = true;
+    QTimer::singleShot(0, this, [this] {
+        m_scheduleDeferred = false;
+        schedule();
+    });
+}
+
 void AiJobManager::schedule()
 {
-    if (m_scheduling)
+    if (m_scheduling || m_scheduleDeferred)
         return;
     m_scheduling = true;
     scheduleOnce();
@@ -444,7 +487,7 @@ void AiJobManager::scheduleOnce()
                              < originRank(ib->request.origin);
                      });
 
-    while (!m_queue.isEmpty()) {
+    while (!m_queue.isEmpty() && !m_scheduleDeferred) {
         const quint64 id = m_queue.first();
         auto it = m_jobs.find(id);
         if (it == m_jobs.end()) {
@@ -587,7 +630,7 @@ bool AiJobManager::isRunning(quint64 jobId) const
 bool AiJobManager::isAdmitted(quint64 jobId) const
 {
     const auto it = m_jobs.constFind(jobId);
-    return it != m_jobs.constEnd() && it->started;
+    return it != m_jobs.constEnd() && it->dispatched;
 }
 
 AiAdmission AiJobManager::admissionForJob(quint64 jobId) const

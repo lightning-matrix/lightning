@@ -65,6 +65,8 @@ public:
     {
         const quint64 id = ++m_nextLoad;
         loads.append(id);
+        if (staleReplyDuringLoad)
+            emit loadFinished(id + 1000, false, QStringLiteral("stale_load"));
         if (autoFinishLoad)
             emit loadFinished(id, loadOk, loadError);
         else
@@ -108,6 +110,7 @@ public:
         shutdowns = 0;
         finishOnCancel = false;
         autoFinishLoad = true;
+        staleReplyDuringLoad = false;
         loadOk = true;
         loadError.clear();
     }
@@ -119,6 +122,7 @@ public:
     int shutdowns = 0;
     bool finishOnCancel = false;
     bool autoFinishLoad = true;
+    bool staleReplyDuringLoad = false;
     bool loadOk = true;
     QString loadError;
 
@@ -409,7 +413,7 @@ private Q_SLOTS:
         QCOMPARE(started.count(), 1);
 
         m_factory.runtime.finish(summary, ErrorCode::Cancelled);
-        QCOMPARE(m_factory.runtime.runs.size(), 2);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
         QCOMPARE(m_factory.runtime.runs.at(1).first, caption);
         QVERIFY(manager.isRunning(caption));
         QCOMPARE(started.count(), 2);
@@ -786,6 +790,7 @@ private Q_SLOTS:
             QStringLiteral("!r:example.org"), QStringLiteral("$load"), 1));
         QCOMPARE(m_factory.runtime.loads.size(), 1);
         QCOMPARE(m_factory.runtime.runs.size(), 0);
+        QVERIFY(!manager.isAdmitted(job));
         QVERIFY(m_policy->aiHeavySlotBusy());
 
         manager.cancel(job);
@@ -799,6 +804,92 @@ private Q_SLOTS:
         QCOMPARE(finished.count(), 1);
         QCOMPARE(int(finished.takeFirst().at(0).value<JobResult>().error),
                  int(ErrorCode::Cancelled));
+    }
+
+    void synchronousLoadRepliesMatchTheReturnedRequest()
+    {
+        AiJobManager manager(&m_factory, resolved, m_policy.get());
+        manager.setCapabilityEnabled(Capability::Transcription, true);
+        m_factory.runtime.staleReplyDuringLoad = true;
+        QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+        const quint64 job = manager.submit(request(
+            Capability::Transcription, WorkOrigin::UserMessage,
+            QStringLiteral("!r:example.org"), QStringLiteral("$sync"), 1));
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+        QCOMPARE(m_factory.runtime.runs.first().first, job);
+        QCOMPARE(finished.count(), 0);
+        QVERIFY(manager.isAdmitted(job));
+    }
+
+    void cancellationFromJobStartedNeverDispatchesTheRun()
+    {
+        AiJobManager manager(&m_factory, resolved, m_policy.get());
+        manager.setCapabilityEnabled(Capability::Transcription, true);
+        connect(&manager, &AiJobManager::jobStarted, &manager,
+                [&manager](quint64 jobId) { manager.cancel(jobId); });
+        QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+        const quint64 job = manager.submit(request(
+            Capability::Transcription, WorkOrigin::UserMessage,
+            QStringLiteral("!r:example.org"), QStringLiteral("$cancel-start"), 1));
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+        QCOMPARE(m_factory.runtime.cancels.size(), 0);
+        QCOMPARE(finished.count(), 1);
+        const JobResult result = finished.first().first().value<JobResult>();
+        QCOMPARE(result.jobId, job);
+        QCOMPARE(result.error, ErrorCode::Cancelled);
+        QVERIFY(!m_policy->aiHeavySlotBusy());
+    }
+
+    void queuedSuccessorReloadsAfterTerminalThenExit()
+    {
+        AiJobManager manager(&m_factory, resolved, m_policy.get());
+        manager.setCapabilityEnabled(Capability::Transcription, true);
+        const quint64 first = manager.submit(request(
+            Capability::Transcription, WorkOrigin::UserMessage,
+            QStringLiteral("!r:example.org"), QStringLiteral("$first"), 1));
+        const quint64 second = manager.submit(request(
+            Capability::Transcription, WorkOrigin::UserMessage,
+            QStringLiteral("!r:example.org"), QStringLiteral("$second"), 1));
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+        m_factory.runtime.finish(first, ErrorCode::RuntimeCrashed);
+        m_factory.runtime.emitExited();
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        QCOMPARE(m_factory.runtime.loads.size(), 2);
+        QCOMPARE(m_factory.runtime.runs.last().first, second);
+        QCOMPARE(m_policy->aiHeavyJobId(), second);
+    }
+
+    void cancelledReplacementLoadInvalidatesThePreviousModel()
+    {
+        QString path = QStringLiteral("/models/a");
+        const auto resolve = [&path](Capability capability) {
+            auto selection = resolved(capability);
+            selection->second = path;
+            return selection;
+        };
+        AiJobManager manager(&m_factory, resolve, m_policy.get());
+        manager.setCapabilityEnabled(Capability::Transcription, true);
+        const auto submit = [&manager] {
+            return manager.submit(request(Capability::Transcription,
+                WorkOrigin::UserMessage, QStringLiteral("!r:example.org"),
+                QStringLiteral("$model"), 1));
+        };
+        const quint64 first = submit();
+        QCOMPARE(m_factory.runtime.loads.size(), 1);
+        m_factory.runtime.finish(first);
+        path = QStringLiteral("/models/b");
+        m_factory.runtime.autoFinishLoad = false;
+        const quint64 replacement = submit();
+        QTRY_COMPARE(m_factory.runtime.loads.size(), 2);
+        manager.cancel(replacement);
+        m_factory.runtime.ackLoad();
+        path = QStringLiteral("/models/a");
+        const quint64 last = submit();
+        QTRY_COMPARE(m_factory.runtime.loads.size(), 3);
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+        m_factory.runtime.ackLoad();
+        QCOMPARE(m_factory.runtime.runs.size(), 2);
+        QCOMPARE(m_factory.runtime.runs.last().first, last);
     }
 
     void processExitForcesTheSameModelToLoadAgain()
@@ -875,7 +966,7 @@ private Q_SLOTS:
         const quint64 second = manager.submit(request(
             Capability::Transcription, WorkOrigin::UserMessage,
             QStringLiteral("!r:example.org"), QStringLiteral("$b"), 1));
-        QCOMPARE(secondRuntime.runs.size(), 1);
+        QTRY_COMPARE(secondRuntime.runs.size(), 1);
         secondRuntime.finish(second);
 
         engineId = QStringLiteral("mock-a");

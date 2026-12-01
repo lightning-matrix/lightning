@@ -64,6 +64,7 @@ private:
         lightning::AiAdmission admission;
         bool granted = false;
         bool started = false;
+        bool dispatched = false;
         bool cancelRequested = false;
         bool cancelSent = false;
         bool terminateSent = false;
@@ -76,6 +77,7 @@ private:
         quint64 generation = 0;
         Capability capability = Capability::Transcription;
         QStringList paths;
+        QHash<quint64, QPair<bool, QString>> earlyReplies;
     };
 
     static constexpr int kMaxQueuedPerCapability = 4;
@@ -83,6 +85,7 @@ private:
     void refuse(quint64 jobId, const JobRequest &request, ErrorCode error,
                 const QString &admissionReason = QString());
     void startJob(quint64 jobId);
+    void runJob(AiRuntime *runtime, quint64 jobId);
     void schedule();
     void scheduleOnce();
     void connectRuntime(AiRuntime *runtime);
@@ -97,6 +100,7 @@ private:
     void terminateTarget(quint64 jobId);
     void release(Job &job);
     void armAdmissionTimer();
+    void deferScheduling();
     quint64 nowMs() const;
     static bool matchesEvent(const Job &job, const QString &roomId,
                              const QString &eventId);
@@ -116,6 +120,7 @@ private:
     std::function<quint64()> m_clock;
     QTimer *m_admissionTimer = nullptr;
     bool m_scheduling = false;
+    bool m_scheduleDeferred = false;
 };
 
 } // namespace lightning::ai
