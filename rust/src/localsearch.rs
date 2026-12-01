@@ -3862,13 +3862,6 @@ mod sqlcipher_spike {
         fs::read(path).unwrap_or_default()
     }
 
-    fn core_files(dir: &Path) -> Vec<Vec<u8>> {
-        ["", "-wal"]
-            .into_iter()
-            .filter_map(|suffix| std::fs::read(dir.join(format!("{INDEX_FILE}{suffix}"))).ok())
-            .collect()
-    }
-
     fn contains(haystack: &[u8], needle: &[u8]) -> bool {
         haystack.windows(needle.len()).any(|window| window == needle)
     }
@@ -4046,6 +4039,14 @@ mod search_key_tests {
             .filter_map(|suffix| std::fs::read(dir.join(format!("{INDEX_FILE}{suffix}"))).ok())
             .collect()
     }
+
+    fn core_files(dir: &Path) -> Vec<Vec<u8>> {
+        ["", "-wal"]
+            .into_iter()
+            .filter_map(|suffix| std::fs::read(dir.join(format!("{INDEX_FILE}{suffix}"))).ok())
+            .collect()
+    }
+
 
     fn contains(haystack: &[u8], needle: &[u8]) -> bool {
         haystack.windows(needle.len()).any(|window| window == needle)
