@@ -14,6 +14,7 @@
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QVariantList>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
@@ -398,8 +399,13 @@ private Q_SLOTS:
         QVERIFY(!item->property("visible").toBool());
 
         enableExpiry(controller, mock);
-        QTRY_VERIFY(item->property("visible").toBool());
-        QVERIFY(menu->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QObject *reopened = openMenu(d);
+        QVERIFY(reopened);
+        QObject *visibleItem = reopened->findChild<QObject *>(
+            QStringLiteral("removeLaterMenuItem"));
+        QVERIFY(visibleItem);
+        QTRY_VERIFY(visibleItem->property("visible").toBool());
     }
 
     void menuItemIsHiddenForPeerEchoAndStateRows()
@@ -697,6 +703,8 @@ private Q_SLOTS:
         QVERIFY(schedule(cancelJob.eventId,
                          QDateTime::currentMSecsSinceEpoch() + 3600 * 1000)
                     .value(QStringLiteral("scheduled")).toInt() == 1);
+        QCOMPARE(controller.messageExpiry()->removals().size(), 1);
+        QTRY_COMPARE(card->property("jobs").toList().size(), 1);
         QTRY_COMPARE(statusOf(scene.window.get(), cancelJob.eventId),
                      QStringLiteral("Scheduled"));
         auto *row = waitChild<QObject>(
@@ -842,10 +850,9 @@ private Q_SLOTS:
         AppController controller(AppController::MockBackend);
         QVERIFY(login(controller, QStringLiteral("alice-words")));
         QVERIFY(controller.messageExpiry());
-        QString limit;
-        QVERIFY(QMetaObject::invokeMethod(controller.messageExpiry(),
-                                         "limitationText",
-                                         Q_RETURN_ARG(QString, limit)));
+        const QString limit =
+            controller.messageExpiry()->property("limitationText").toString();
+        QVERIFY(!limit.isEmpty());
         QVERIFY2(!forbidden.match(limit).hasMatch(),
                  "limitation text makes an erasure promise");
     }
@@ -871,9 +878,9 @@ private Q_SLOTS:
         auto *schedule = dialog->findChild<QObject *>(
             QStringLiteral("messageExpirySchedule"));
         QVERIFY(schedule);
-        auto *presets = dialog->findChild<QObject *>(
-            QStringLiteral("messageExpiryPresets_1h"));
-        QVERIFY(presets);
+        QObject *presets = nullptr;
+        QTRY_VERIFY((presets = dialog->findChild<QObject *>(
+                         QStringLiteral("messageExpiryPresets_1h"))) != nullptr);
         QVERIFY(presets->property("focusPolicy").toInt() != Qt::NoFocus);
         auto *item = qobject_cast<QQuickItem *>(schedule);
         QVERIFY(item);

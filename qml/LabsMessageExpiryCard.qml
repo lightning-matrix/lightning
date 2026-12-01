@@ -14,17 +14,12 @@ ColumnLayout {
     readonly property bool enabledSetting:
         typeof app !== "undefined" && !!app && !!app.settings
         && app.settings.labsMessageExpiry === true
-    readonly property var jobs: {
-        if (typeof app === "undefined" || !app || !app.messageExpiry)
-            return []
-        app.messageExpiry.revision
-        return app.messageExpiry.removals || []
-    }
-    readonly property var pendingJobs: {
-        if (typeof app === "undefined" || !app || !app.messageExpiry)
-            return []
-        return app.messageExpiry.pending || []
-    }
+    readonly property var jobs:
+        (typeof app !== "undefined" && app && app.messageExpiry)
+        ? app.messageExpiry.removals : []
+    readonly property var pendingJobs:
+        (typeof app !== "undefined" && app && app.messageExpiry)
+        ? app.messageExpiry.pending : []
     readonly property bool hasPending: root.pendingJobs.length > 0
 
     component SettingsCard: Pane {
