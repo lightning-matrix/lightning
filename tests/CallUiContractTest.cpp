@@ -141,6 +141,151 @@ private:
     VolumeGroupCall *m_call = nullptr;
 };
 
+class OtherRoomCall : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(int state READ stateInt NOTIFY changed)
+    Q_PROPERTY(QString activeRoomId READ activeRoomId NOTIFY changed)
+    Q_PROPERTY(bool microphoneMuted READ microphoneMuted NOTIFY changed)
+    Q_PROPERTY(bool deafened READ deafened NOTIFY changed)
+    Q_PROPERTY(bool muteControlAvailable READ muteControlAvailable CONSTANT)
+    Q_PROPERTY(bool videoSupported READ videoSupported CONSTANT)
+    Q_PROPERTY(bool videoCall READ videoCall NOTIFY changed)
+    Q_PROPERTY(bool cameraOn READ cameraOn NOTIFY changed)
+public:
+    using QObject::QObject;
+
+    int stateInt() const { return static_cast<int>(m_state); }
+    void setState(CallController::State state)
+    {
+        if (m_state == state)
+            return;
+        m_state = state;
+        Q_EMIT changed();
+    }
+    QString activeRoomId() const { return m_roomId; }
+    void setActiveRoomId(const QString &roomId)
+    {
+        if (m_roomId == roomId)
+            return;
+        m_roomId = roomId;
+        Q_EMIT changed();
+    }
+    bool microphoneMuted() const { return false; }
+    bool deafened() const { return false; }
+    bool muteControlAvailable() const { return true; }
+    bool videoSupported() const { return false; }
+    bool videoCall() const { return false; }
+    bool cameraOn() const { return false; }
+
+    Q_INVOKABLE void toggleMicrophoneMuted() { ++micToggles; }
+    Q_INVOKABLE void toggleDeafened() { ++deafenToggles; }
+    Q_INVOKABLE void toggleCamera() { ++cameraToggles; }
+    Q_INVOKABLE void hangup() { ++hangups; }
+
+    int hangups = 0;
+    int micToggles = 0;
+    int deafenToggles = 0;
+    int cameraToggles = 0;
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    CallController::State m_state = CallController::State::Idle;
+    QString m_roomId;
+};
+
+class OtherRoomGroupCall : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool active READ active CONSTANT)
+    Q_PROPERTY(QString roomId READ roomId CONSTANT)
+public:
+    using QObject::QObject;
+    bool active() const { return false; }
+    QString roomId() const { return {}; }
+};
+
+class OtherRoomDevices : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool preferredMicrophoneMissing READ missing CONSTANT)
+    Q_PROPERTY(bool preferredMicrophoneUnusable READ unusable CONSTANT)
+public:
+    using QObject::QObject;
+    bool missing() const { return false; }
+    bool unusable() const { return false; }
+};
+
+class OtherRoomList : public QObject
+{
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    Q_INVOKABLE QVariantMap findRoom(const QString &roomId) const
+    {
+        if (!m_names.contains(roomId))
+            return {};
+        return { { QStringLiteral("name"), m_names.value(roomId) } };
+    }
+    void setName(const QString &roomId, const QString &name)
+    {
+        m_names.insert(roomId, name);
+    }
+private:
+    QHash<QString, QString> m_names;
+};
+
+class OtherRoomApp : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QObject *calls READ calls CONSTANT)
+    Q_PROPERTY(QObject *groupCall READ groupCall CONSTANT)
+    Q_PROPERTY(QObject *callDevices READ callDevices CONSTANT)
+    Q_PROPERTY(QObject *roomList READ roomList CONSTANT)
+    Q_PROPERTY(QString currentRoomId READ currentRoomId NOTIFY changed)
+public:
+    explicit OtherRoomApp(QObject *parent = nullptr)
+        : QObject(parent), m_calls(new OtherRoomCall(this)),
+          m_groupCall(new OtherRoomGroupCall(this)),
+          m_devices(new OtherRoomDevices(this)),
+          m_roomList(new OtherRoomList(this))
+    {
+    }
+
+    QObject *calls() const { return m_calls; }
+    QObject *groupCall() const { return m_groupCall; }
+    QObject *callDevices() const { return m_devices; }
+    QObject *roomList() const { return m_roomList; }
+    OtherRoomCall *call() const { return m_calls; }
+    OtherRoomList *rooms() const { return m_roomList; }
+    QString currentRoomId() const { return m_currentRoomId; }
+    void setCurrentRoomId(const QString &roomId)
+    {
+        if (m_currentRoomId == roomId)
+            return;
+        m_currentRoomId = roomId;
+        Q_EMIT changed();
+    }
+    Q_INVOKABLE void openRoom(const QString &roomId)
+    {
+        openedRooms.append(roomId);
+    }
+
+    QStringList openedRooms;
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    OtherRoomCall *m_calls = nullptr;
+    OtherRoomGroupCall *m_groupCall = nullptr;
+    OtherRoomDevices *m_devices = nullptr;
+    OtherRoomList *m_roomList = nullptr;
+    QString m_currentRoomId;
+};
+
 class StubMediaBackend : public CallMediaBackend
 {
 public:
@@ -1904,6 +2049,274 @@ Item {
 
         QCOMPARE(root->property("callRoomId").toString(),
                  QStringLiteral("!general:mock.local"));
+    }
+
+    void otherRoomCallBarReturnsToTheLiveCallOnly()
+    {
+        const QString roomName =
+            QStringLiteral("<b>Devices</b> &amp; <img src=x>");
+        OtherRoomApp fake;
+        fake.setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        fake.rooms()->setName(QStringLiteral("!devices:mock.local"), roomName);
+        fake.call()->setActiveRoomId(QStringLiteral("!devices:mock.local"));
+        fake.call()->setState(CallController::State::Active);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &fake);
+        QQmlComponent component(&engine);
+        component.loadFromModule(QStringLiteral("MatrixClient"),
+                                 QStringLiteral("CallHeaderBar"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> holder(component.create());
+        auto *bar = qobject_cast<QQuickItem *>(holder.get());
+        QVERIFY(bar != nullptr);
+
+        QQuickWindow window;
+        window.resize(700, 120);
+        bar->setParentItem(window.contentItem());
+        bar->setWidth(700);
+        bar->setProperty("placement", "otherRoom");
+        bar->setProperty("compact", true);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        settle(6);
+
+        QCOMPARE(bar->property("visible").toBool(), true);
+        QVERIFY(bar->implicitHeight() > 0);
+        QCOMPARE(bar->property("otherRoomLabel").toString(), roomName);
+
+        auto *label = bar->findChild<QQuickItem *>(
+            QStringLiteral("callBarFormatLabel"));
+        auto *back = bar->findChild<QQuickItem *>(
+            QStringLiteral("callBarReturnButton"));
+        auto *hangUp = bar->findChild<QQuickItem *>(
+            QStringLiteral("callBarHangUpButton"));
+        QVERIFY(label != nullptr && back != nullptr && hangUp != nullptr);
+        QVERIFY(label->isVisible());
+        QCOMPARE(label->property("text").toString(), roomName);
+        QCOMPARE(label->property("textFormat").toInt(), int(Qt::PlainText));
+        QVERIFY(label->width() <=
+                bar->property("otherRoomLabelWidth").toDouble() + 0.5);
+        QVERIFY(back->isVisible());
+        QVERIFY(hangUp->isVisible());
+        QVERIFY(back->mapToItem(bar, back->width(), 0).x()
+                <= bar->width() + 0.5);
+        QVERIFY(hangUp->mapToItem(bar, hangUp->width(), 0).x()
+                <= bar->width() + 0.5);
+
+        const QString barCode = normalized(
+            code(read(QStringLiteral(QML_DIR "/CallHeaderBar.qml"))));
+        QVERIFY(barCode.contains(
+            QStringLiteral("textFormat: Text.PlainText")));
+        QVERIFY(barCode.contains(QStringLiteral("PlainToolTip {")));
+        auto *tooltip = bar->findChild<QObject *>(
+            QStringLiteral("callBarFormatTooltip"));
+        QVERIFY(tooltip != nullptr);
+        auto *tooltipText = tooltip->property("contentItem").value<QObject *>();
+        QVERIFY(tooltipText != nullptr);
+        QCOMPARE(tooltipText->property("textFormat").toInt(),
+                 int(Qt::PlainText));
+        QCOMPARE(tooltipText->property("text").toString(), roomName);
+
+        clickCentre(&window, back);
+        QCOMPARE(fake.openedRooms.size(), 1);
+        QCOMPARE(fake.openedRooms.first(),
+                 fake.call()->activeRoomId());
+        clickCentre(&window, back);
+        QCOMPARE(fake.openedRooms.size(), 2);
+
+        back->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(back->hasActiveFocus());
+        QTest::keyClick(&window, Qt::Key_Space);
+        settle(3);
+        QCOMPARE(fake.openedRooms.size(), 3);
+        QCOMPARE(fake.openedRooms.last(), fake.call()->activeRoomId());
+
+        clickCentre(&window, hangUp);
+        QCOMPARE(fake.call()->hangups, 1);
+        clickCentre(&window, hangUp);
+        QCOMPARE(fake.call()->hangups, 2);
+
+        hangUp->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(hangUp->hasActiveFocus());
+        QTest::keyClick(&window, Qt::Key_Space);
+        settle(3);
+        QCOMPARE(fake.call()->hangups, 3);
+
+        fake.setCurrentRoomId(QStringLiteral("!devices:mock.local"));
+        settle(6);
+        QCOMPARE(bar->property("visible").toBool(), false);
+        QCOMPARE(bar->property("height").toDouble(), 0.0);
+
+        fake.setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        fake.call()->setState(CallController::State::Idle);
+        fake.call()->setActiveRoomId(QString());
+        settle(6);
+        QCOMPARE(bar->property("visible").toBool(), false);
+        QCOMPARE(bar->property("height").toDouble(), 0.0);
+
+        fake.call()->setState(CallController::State::Connecting);
+        fake.call()->setActiveRoomId(QStringLiteral("!devices:mock.local"));
+        settle(6);
+        QCOMPARE(bar->property("visible").toBool(), true);
+        fake.call()->setActiveRoomId(QStringLiteral("!other:mock.local"));
+        settle(6);
+        clickCentre(&window, back);
+        QCOMPARE(fake.openedRooms.size(), 4);
+        QCOMPARE(fake.openedRooms.last(), QStringLiteral("!other:mock.local"));
+    }
+
+    void otherRoomCallBarStaysReachableOverAFullWidthSidePane()
+    {
+        AppController controller(AppController::MockBackend);
+        QSignalSpy loginSpy(controller.auth(),
+                            &AuthManager::loginSucceeded);
+        controller.auth()->login(QStringLiteral("https://mock.local"),
+                                 QStringLiteral("alice"),
+                                 QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+        controller.openRoom(QStringLiteral("!general:mock.local"));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent component(&engine);
+        component.loadFromModule(QStringLiteral("MatrixClient"),
+                                 QStringLiteral("TimelinePane"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> holder(component.create());
+        auto *pane = qobject_cast<QQuickItem *>(holder.get());
+        QVERIFY(pane != nullptr);
+
+        QQuickWindow window;
+        window.resize(640, 600);
+        pane->setParentItem(window.contentItem());
+        pane->setWidth(640);
+        pane->setHeight(600);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        settle(10);
+
+        pane->setProperty("infoOpen", true);
+        settle(10);
+        auto *roomColumn = pane->findChild<QQuickItem *>(
+            QStringLiteral("roomColumn"));
+        auto *infoPanel = pane->findChild<QQuickItem *>(
+            QStringLiteral("roomInfoPanel"));
+        auto *bar = pane->findChild<QQuickItem *>(
+            QStringLiteral("otherRoomCallHeaderBar"));
+        QVERIFY(roomColumn != nullptr && infoPanel != nullptr
+                && bar != nullptr);
+        QCOMPARE(roomColumn->property("visible").toBool(), false);
+        QVERIFY(infoPanel->isVisible());
+
+        // The mock backend cannot place a legacy call; previewMode is the
+        // component's existing visibility override.
+        bar->setProperty("previewMode", true);
+        QTest::qWait(250);
+        settle(10);
+        QCOMPARE(bar->property("visible").toBool(), true);
+        QVERIFY(bar->implicitHeight() > 0);
+        for (QQuickItem *parent = bar->parentItem(); parent != nullptr;
+             parent = parent->parentItem()) {
+            QVERIFY(parent != roomColumn);
+        }
+        auto *back = bar->findChild<QQuickItem *>(
+            QStringLiteral("callBarReturnButton"));
+        auto *hangUp = bar->findChild<QQuickItem *>(
+            QStringLiteral("callBarHangUpButton"));
+        QVERIFY(back != nullptr && hangUp != nullptr);
+        QVERIFY(back->isVisible());
+        QVERIFY(hangUp->isVisible());
+        const QPointF barBottom =
+            bar->mapToItem(pane, QPointF(0, bar->height()));
+        const QPointF infoTop = infoPanel->mapToItem(pane, QPointF(0, 0));
+        QVERIFY2(infoTop.y() + 0.5 >= barBottom.y(),
+                 qPrintable(QStringLiteral("bar y=%1 h=%2 bottom=%3 "
+                                           "infoTop=%4")
+                            .arg(bar->y()).arg(bar->height())
+                            .arg(barBottom.y()).arg(infoTop.y())));
+        back->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(back->hasActiveFocus());
+
+        bar->setProperty("previewMode", false);
+        settle(10);
+        QCOMPARE(bar->property("visible").toBool(), false);
+        QCOMPARE(bar->property("height").toDouble(), 0.0);
+        QCOMPARE(pane->property("infoOpen").toBool(), true);
+    }
+
+    void otherRoomCallBarKeepsTheChatSafeAreaAligned()
+    {
+        AppController controller(AppController::MockBackend);
+        QSignalSpy loginSpy(controller.auth(),
+                            &AuthManager::loginSucceeded);
+        controller.auth()->login(QStringLiteral("https://mock.local"),
+                                 QStringLiteral("alice"),
+                                 QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+        controller.openRoom(QStringLiteral("!general:mock.local"));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent component(&engine);
+        component.loadFromModule(QStringLiteral("MatrixClient"),
+                                 QStringLiteral("TimelinePane"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> holder(component.create());
+        auto *pane = qobject_cast<QQuickItem *>(holder.get());
+        QVERIFY(pane != nullptr);
+
+        QQuickWindow window;
+        window.resize(900, 700);
+        pane->setParentItem(window.contentItem());
+        pane->setWidth(900);
+        pane->setHeight(700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        settle(10);
+
+        auto *bar = pane->findChild<QQuickItem *>(
+            QStringLiteral("otherRoomCallHeaderBar"));
+        auto *row = pane->findChild<QQuickItem *>(
+            QStringLiteral("timelineRow"));
+        auto *header = pane->findChild<QQuickItem *>(
+            QStringLiteral("roomHeaderBand"));
+        QVERIFY(bar != nullptr && row != nullptr && header != nullptr);
+        QCOMPARE(bar->property("visible").toBool(), false);
+        const auto safeArea = [pane] {
+            return pane->property("chatSafeArea").toRectF();
+        };
+        const auto expectedTop = [pane, header] {
+            return header->mapToItem(
+                pane, QPointF(0, header->height())).y() + 1.0;
+        };
+        const QRectF before = safeArea();
+        QVERIFY(qAbs(row->y()) < 0.5);
+        QVERIFY2(qAbs(before.top() - expectedTop()) < 0.5,
+                 qPrintable(QStringLiteral("before: safe %1 expected %2")
+                            .arg(before.top()).arg(expectedTop())));
+
+        bar->setProperty("previewMode", true);
+        QTest::qWait(250);
+        settle(10);
+        QCOMPARE(bar->property("visible").toBool(), true);
+        QVERIFY(row->y() > 0.5);
+        const QRectF shown = safeArea();
+        QVERIFY(shown.top() > before.top() + 0.5);
+        QVERIFY2(qAbs(shown.top() - expectedTop()) < 0.5,
+                 qPrintable(QStringLiteral("shown: safe %1 expected %2")
+                            .arg(shown.top()).arg(expectedTop())));
+
+        bar->setProperty("previewMode", false);
+        QTest::qWait(250);
+        settle(10);
+        QCOMPARE(bar->property("visible").toBool(), false);
+        QVERIFY(qAbs(row->y()) < 0.5);
+        const QRectF after = safeArea();
+        QVERIFY(qAbs(after.top() - before.top()) < 0.5);
+        QVERIFY2(qAbs(after.top() - expectedTop()) < 0.5,
+                 qPrintable(QStringLiteral("after: safe %1 expected %2")
+                            .arg(after.top()).arg(expectedTop())));
     }
 
     void promptInstantiatesAndReactsToARealRing()

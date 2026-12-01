@@ -402,7 +402,10 @@ Rectangle {
                        Math.max(64, root.height * 0.6))
             : Math.min(220, Math.max(64, root.height * 0.45))
         var ceiling = Math.max(floor, root.height * 0.75)
-        var reserve = roomHeaderBand.height + timelineCallHeaderBar.height + 9
+        var reserve = roomHeaderBand.height + timelineCallHeaderBar.height
+                      + (otherRoomCallHeaderBar.visible
+                         ? otherRoomCallHeaderBar.height : 0)
+                      + 9
                       + (messageComposer.visible ? messageComposer.height : 0)
                       + 64
         var room = Math.max(64, root.height - reserve)
@@ -1134,9 +1137,25 @@ Rectangle {
         }
     }
 
-    RowLayout {
+    ColumnLayout {
         anchors.fill: parent
         spacing: 0
+
+        CallHeaderBar {
+            id: otherRoomCallHeaderBar
+            objectName: "otherRoomCallHeaderBar"
+            placement: "otherRoom"
+            compact: true
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
+        }
+
+        RowLayout {
+            id: timelineRow
+            objectName: "timelineRow"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
 
     ColumnLayout {
         id: roomColumn
@@ -7451,6 +7470,7 @@ Rectangle {
             }
         }
     }
+    }
 
     readonly property bool voiceDockShown: app.voicePlayback.active
         && app.settings.voicePlayerDocked && roomColumn.visible
@@ -7518,17 +7538,20 @@ Rectangle {
         avoid: voiceCardProxy
     }
     readonly property rect chatSafeArea: {
-        if (!roomColumn.visible)
-            return Qt.rect(0, AppTheme.headerBandHeight, root.width,
-                           Math.max(0, root.height
-                                       - AppTheme.headerBandHeight - 96))
-        var top = roomColumn.y + roomHeaderBand.height + 1
+        if (!roomColumn.visible) {
+            var top = timelineRow.y + AppTheme.headerBandHeight
+            return Qt.rect(0, top, root.width,
+                           Math.max(0, root.height - top - 96))
+        }
+        var rowTop = timelineRow.y
+        var top = rowTop + roomColumn.y + roomHeaderBand.height + 1
             + (timelineCallHeaderBar.visible
                ? timelineCallHeaderBar.height : 0)
             + (legacyCallVideoHost.visible ? legacyCallVideoHost.height : 0)
             + (callStageHost.visible ? callStageHost.height : 0)
             + (voiceDock.visible ? voiceDock.height : 0)
-        var bottom = roomColumn.y + timelineArea.y + timelineArea.height
+        var bottom = rowTop + roomColumn.y + timelineArea.y
+                     + timelineArea.height
         if (saveResult.text.length > 0)
             bottom -= saveResult.implicitHeight + AppTheme.spacing8
         if (jumpToLatestButton.visible)
