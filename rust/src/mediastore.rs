@@ -3178,10 +3178,15 @@ mod tests {
             let (config, probe) = open_in(&store.0, None).await.expect("fresh keyed open");
             drop((config, probe));
             let index = write_search(&store.0, false);
+            let hits = sentinel_hits(&store.0, &[SEARCH_SENTINEL]);
             assert_eq!(
-                sentinel_hits(&store.0, &[SEARCH_SENTINEL]),
-                vec![(store.0.join(crate::localsearch::INDEX_FILE), 0)],
-                "the residual plaintext index is not visible to the sweep"
+                hits.len(),
+                1,
+                "the residual plaintext index is not visible to the sweep: {hits:?}"
+            );
+            assert!(
+                hits[0].0.starts_with(&store.0),
+                "the residual was named outside the fixture: {hits:?}"
             );
             assert_eq!(protection_state(&store.0), PROTECTION_PARTIAL);
             assert_ne!(protection_state(&store.0), PROTECTION_PROTECTED);

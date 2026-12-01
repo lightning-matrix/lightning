@@ -3856,6 +3856,24 @@ mod search_key_tests {
     }
 
     #[test]
+    fn store_at_rest_cleanup_removes_every_plaintext_sidecar() {
+        let dir = scratch("cleanup-sidecars");
+        let path = dir.join(INDEX_FILE);
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            std::fs::write(dir.join(format!("{INDEX_FILE}{suffix}")), b"plaintext sidecar")
+                .unwrap();
+        }
+        remove_index_files(&path).expect("the disposable index cleanup runs");
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            assert!(
+                !dir.join(format!("{INDEX_FILE}{suffix}")).exists(),
+                "the plaintext sidecar {suffix:?} survived the cleanup"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn store_at_rest_removes_a_stray_plaintext_journal() {
         if !enabled() {
             return;

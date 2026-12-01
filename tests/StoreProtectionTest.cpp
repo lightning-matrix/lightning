@@ -186,7 +186,8 @@ void StoreProtectionTest::theAccountInventoryCoversTheStoreAndItsSiblings()
     QVERIFY(QDir().mkpath(root + QStringLiteral("/lightning-media-store")));
     QVERIFY(QDir().mkpath(root + QStringLiteral("/scratch")));
 
-    const QStringList found = matrix::app_data::findRustStoresIn(data.path());
+    const QStringList found =
+        matrix::app_data::findRustStoresIn(matrix::app_data::primaryRoot());
     QVERIFY2(found.contains(store),
              "the inventory does not find the account's SDK store");
     QVERIFY(matrix::app_data::allRoots().contains(matrix::app_data::primaryRoot()));
