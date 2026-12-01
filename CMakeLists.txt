@@ -2210,7 +2210,8 @@ if(BUILD_TESTING)
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(call-caption-ai-test
-            tests/CallCaptionAiTest.cpp)
+            tests/CallCaptionAiTest.cpp
+            tests/support/FakeCaptionRecognizer.h)
         target_include_directories(call-caption-ai-test PRIVATE src)
         target_compile_definitions(call-caption-ai-test PRIVATE
             AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
