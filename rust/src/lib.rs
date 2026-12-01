@@ -15613,6 +15613,9 @@ pub(crate) fn release_consumed_terminal(queue: &EventQueueRef, event: &str) {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(event) else {
         return;
     };
+    if value.get("type").and_then(|kind| kind.as_str()) == Some("room_invite_result") {
+        return;
+    }
     let Some(op) = event_op_id(&value) else { return };
     if let Ok(mut lane) = lane.lock() {
         lane.consumed(op);
@@ -20052,28 +20055,77 @@ mod room_mutation_outcome_tests {
         }
     }
 
-    /// Returns whether the match came from the reserved terminal lane.
+    fn assert_single_terminal(events: &[(bool, Value)], op_id: u64) {
+        let count = events.iter().filter(|(_, value)| {
+            value["op_id"].as_u64() == Some(op_id)
+                && value["type"] != "room_invite_result"
+        }).count();
+        assert_eq!(count, 1, "duplicate or missing operation terminal");
+    }
+
+    #[test]
+    fn duplicate_terminals_in_one_poll_are_rejected() {
+        for duplicate_lane in [false, true] {
+            let events = vec![
+                (true, json!({"type": "room_invite_result", "op_id": 1})),
+                (true, json!({"type": "room_invite_done", "op_id": 1})),
+                (duplicate_lane, json!({"type": "op_outcome", "op_id": 1})),
+            ];
+            assert!(std::panic::catch_unwind(|| assert_single_terminal(&events, 1)).is_err());
+        }
+    }
+
     unsafe fn wait_any(
         handle: *mut c_void,
         what: &str,
         mut pred: impl FnMut(&Value) -> bool,
-    ) -> (bool, Value) {
-        let deadline = Instant::now() + Duration::from_secs(20);
+    ) -> (bool, Value, Vec<(bool, Value)>) {
+        let deadline = Instant::now() + Duration::from_secs(90);
+        let mut observed = Vec::new();
         loop {
-            if let Some(found) = unsafe { drain(handle, true) }
-                .into_iter()
-                .find(|value| pred(value))
-            {
-                return (true, found);
-            }
-            if let Some(found) = unsafe { drain(handle, false) }
-                .into_iter()
-                .find(|value| pred(value))
-            {
-                return (false, found);
+            observed.extend(unsafe { drain(handle, true) }.into_iter().map(|v| (true, v)));
+            observed.extend(unsafe { drain(handle, false) }.into_iter().map(|v| (false, v)));
+            let finished = state(handle).room_action_tasks.lock().expect("action owners")
+                .iter().all(|task| task.is_finished());
+            if finished {
+                observed.extend(unsafe { drain(handle, true) }.into_iter().map(|v| (true, v)));
+                observed.extend(unsafe { drain(handle, false) }.into_iter().map(|v| (false, v)));
+                let (command, found) = observed.iter()
+                    .find(|(_, value)| pred(value))
+                    .cloned()
+                    .unwrap_or_else(|| panic!("missing terminal for {what}"));
+                let op_id = found["op_id"].as_u64().expect("terminal operation id");
+                assert_single_terminal(&observed, op_id);
+                return (command, found, observed);
             }
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn invite_progress_does_not_consume_the_batch_reservation() {
+        let (handle, dir) = bridge("ffi-invite-progress-reservation");
+        let bridge = state(handle);
+        let queue = &bridge.command_events;
+        assert!(super::reserve_terminal(queue, 9801));
+        super::enqueue(queue, json!({"type": "room_invite_result", "op_id": 9801}));
+        super::enqueue_terminal_routed(queue, None, None,
+            json!({"type": "room_invite_done", "op_id": 9801}));
+        let super::LaneLookup::Lane(lane) = super::terminal_delivery(queue) else {
+            panic!("missing terminal lane");
+        };
+        assert!(lane.lock().unwrap().is_undelivered(9801));
+        unsafe {
+            let progress: Value = serde_json::from_str(
+                &take(super::mx_rust_poll_command_event(handle))).unwrap();
+            assert_eq!(progress["type"], "room_invite_result");
+            assert!(lane.lock().unwrap().is_undelivered(9801));
+            let done: Value = serde_json::from_str(
+                &take(super::mx_rust_poll_command_event(handle))).unwrap();
+            assert_eq!(done["type"], "room_invite_done");
+            assert!(!lane.lock().unwrap().is_undelivered(9801));
+            finish(handle, dir);
         }
     }
 
@@ -20201,14 +20253,13 @@ mod room_mutation_outcome_tests {
             let err = take(super::mx_rust_create_room(
                 handle, options.as_ptr(), 9301));
             assert!(err.is_empty(), "create room refused: {err}");
-            let (command, found) = wait_any(handle, "room create failure", |value| {
+            let (command, found, _) = wait_any(handle, "room create failure", |value| {
                 value["type"] == "room_create_result" && value["op_id"] == 9301
             });
             assert!(command, "the typed failure did not use the reserved terminal lane");
             assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
             assert_eq!(found["ok"], false);
             assert!(!found["category"].as_str().unwrap_or_default().is_empty());
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
             wait_settled(bridge, 9301, lifecycle);
         }
         drop(server);
@@ -20229,14 +20280,13 @@ mod room_mutation_outcome_tests {
             let err = take(super::mx_rust_create_dm(
                 handle, user.as_ptr(), 9401));
             assert!(err.is_empty(), "create DM refused: {err}");
-            let (command, found) = wait_any(handle, "DM create failure", |value| {
+            let (command, found, _) = wait_any(handle, "DM create failure", |value| {
                 value["type"] == "dm_create_result" && value["op_id"] == 9401
             });
             assert!(command, "the typed failure did not use the reserved terminal lane");
             assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
             assert_eq!(found["ok"], false);
             assert!(!found["category"].as_str().unwrap_or_default().is_empty());
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
             wait_settled(bridge, 9401, lifecycle);
         }
         drop(server);
@@ -20259,7 +20309,7 @@ mod room_mutation_outcome_tests {
             let err = take(super::mx_rust_invite_users(
                 handle, room_c.as_ptr(), users.as_ptr(), 9501));
             assert!(err.is_empty(), "invite refused: {err}");
-            let (command, done) = wait_any(handle, "invite batch", |value| {
+            let (command, done, observed) = wait_any(handle, "invite batch", |value| {
                 value["type"] == "room_invite_done" && value["op_id"] == 9501
             });
             assert!(command, "the typed terminal did not use the reserved terminal lane");
@@ -20267,7 +20317,13 @@ mod room_mutation_outcome_tests {
             assert_eq!(done["room_id"], room.as_str());
             assert_eq!(done["ok_count"], json!(1));
             assert_eq!(done["fail_count"], json!(0));
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
+            let progress: Vec<_> = observed.iter().filter(|(_, value)| {
+                value["op_id"] == 9501 && value["type"] == "room_invite_result"
+            }).collect();
+            assert_eq!(progress.len(), 1);
+            assert!(progress[0].0);
+            assert_eq!(progress[0].1["user_id"], "@bob:example.org");
+            assert_eq!(progress[0].1["ok"], true);
             wait_settled(bridge, 9501, lifecycle);
         }
         drop(server);
@@ -20289,14 +20345,13 @@ mod room_mutation_outcome_tests {
             let err = take(super::mx_rust_leave_room(
                 handle, room_c.as_ptr(), 9601));
             assert!(err.is_empty(), "leave refused: {err}");
-            let (command, found) = wait_any(handle, "leave result", |value| {
+            let (command, found, _) = wait_any(handle, "leave result", |value| {
                 value["type"] == "room_leave_result" && value["op_id"] == 9601
             });
             assert!(command, "the typed result did not use the reserved terminal lane");
             assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
             assert_eq!(found["room_id"], room.as_str());
             assert_eq!(found["ok"], true);
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
             wait_settled(bridge, 9601, lifecycle);
         }
         drop(server);
@@ -20316,7 +20371,7 @@ mod room_mutation_outcome_tests {
             let err = take(super::mx_rust_join_room(
                 handle, target_c.as_ptr(), empty_via.as_ptr(), 9701));
             assert!(err.is_empty(), "join refused: {err}");
-            let (command, found) = wait_any(handle, "join failure", |value| {
+            let (command, found, _) = wait_any(handle, "join failure", |value| {
                 value["type"] == "room_join_result" && value["op_id"] == 9701
             });
             assert!(command, "the typed failure did not use the reserved terminal lane");
@@ -20332,7 +20387,6 @@ mod room_mutation_outcome_tests {
                 .filter(|request| request.url.path().contains("/join/"))
                 .count();
             assert_eq!(joins, 1, "join request count");
-            assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
             wait_settled(bridge, 9701, lifecycle);
         }
         drop(server);
