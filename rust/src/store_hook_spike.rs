@@ -450,7 +450,7 @@ async fn capture_preserved_state(
             export.self_signing_key.clone(),
             export.user_signing_key.clone(),
         );
-        let tracked_users = machine
+        let tracked_users: Vec<String> = machine
             .store()
             .load_tracked_users()
             .await
@@ -466,7 +466,7 @@ async fn capture_preserved_state(
             .values()
             .find_map(|device| device.curve25519_key())
             .map(|key| key.to_base64());
-        let megolm_sessions = machine
+        let megolm_sessions: Vec<String> = machine
             .store()
             .export_room_keys(|_| true)
             .await
