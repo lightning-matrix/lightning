@@ -652,7 +652,7 @@ private Q_SLOTS:
                 kOtherRoom,
                 { QStringLiteral("$privacy-summary-0141") });
             QCOMPARE(summary.submits, 1);
-            QVERIFY(summary.requests.last().payload.contains(kPromptMarker));
+            QVERIFY(summary.requests.last().payload.contains(kPromptMarker.toUtf8()));
             summary.controller.onJobResult(
                 summary.result(QStringLiteral("- %1 [m1]\n").arg(kClaim)));
             QCOMPARE(summary.controller.state(), QStringLiteral("done"));
@@ -1001,17 +1001,17 @@ Item {
     void summariesHiddenWithoutModel()
     {
         loginApp();
-        auto *summaries = qobject_cast<summaries::SummaryController *>(
+        auto *summaryController = qobject_cast<summaries::SummaryController *>(
             m_controller->summaries());
-        QVERIFY(summaries);
+        QVERIFY(summaryController);
         summaries::SummaryEngine engine;
         engine.availability = [] { return QStringLiteral("model_missing"); };
         engine.modelLabel = [] { return QStringLiteral("No model"); };
         engine.submit = [](const JobRequest &) -> quint64 { return 0; };
         engine.cancel = [](quint64) {};
         engine.openModelSettings = [] {};
-        summaries->setEngine(engine);
-        QVERIFY(!summaries->available());
+        summaryController->setEngine(engine);
+        QVERIFY(!summaryController->available());
 
         const QString room = roomIdAt(0);
         QVERIFY(!room.isEmpty());
