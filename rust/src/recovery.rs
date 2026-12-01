@@ -216,6 +216,39 @@ impl TryFrom<String> for SsssKeyId {
     }
 }
 
+pub(crate) async fn verified_ssss_key_id(
+    client: &matrix_sdk::Client,
+    recovery_key: &str,
+) -> Option<SsssKeyId> {
+    use matrix_sdk::ruma::events::{
+        secret_storage::key::SecretStorageKeyEventContent, EventContentFromType,
+        GlobalAccountDataEventType,
+    };
+    use matrix_sdk_base::crypto::secret_storage::SecretStorageKey;
+
+    tokio::time::timeout(crate::RECOVERY_FACTS_TIMEOUT, async {
+        let id = crate::current_ssss_key_id(client).await?;
+        let event_type = GlobalAccountDataEventType::SecretStorageKey(id.0.clone());
+        let raw = client.account().fetch_account_data(event_type.clone()).await.ok()??;
+        let metadata: serde_json::Value = serde_json::from_str(raw.json().get()).ok()?;
+        // Opening a key without verification metadata cannot prove its identity.
+        if metadata["algorithm"].as_str() != Some("m.secret_storage.v1.aes-hmac-sha2")
+            || !metadata["iv"].as_str().is_some_and(|iv| !iv.is_empty())
+            || !metadata["mac"].as_str().is_some_and(|mac| !mac.is_empty())
+        {
+            return None;
+        }
+        let content = SecretStorageKeyEventContent::from_parts(
+            &event_type.to_string(), raw.json(),
+        ).ok()?;
+        let verified = SecretStorageKey::from_account_data(recovery_key, content).ok()?;
+        (verified.key_id() == id.0.as_str()).then_some(id)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 /// Fresh pre-state facts. `None` means the read failed or was not attempted,
 /// and it is never turned into `false`; `facts_known` is set only when every
 /// fact is present.
@@ -2012,6 +2045,227 @@ mod tests {
 
         unsafe { crate::mx_rust_destroy(handle) };
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    mod key_result_tests {
+        use super::*;
+        use matrix_sdk::{
+            ruma::{
+                device_id, user_id,
+                events::{secret_storage::key::SecretStorageKeyEventContent, EventContentFromType},
+            },
+            test_utils::mocks::MatrixMockServer,
+        };
+        use serde_json::{json, Value};
+        use std::{
+            collections::BTreeMap,
+            ffi::{c_char, c_void, CStr, CString},
+            sync::{Arc, Mutex},
+            time::{Duration, Instant},
+        };
+
+        const DEFAULT_KEY: &str = "m.secret_storage.default_key";
+
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Publication {
+            Unchanged,
+            Rotated,
+            MissingMac,
+            MissingIv,
+        }
+
+        struct TestBridge {
+            handle: *mut c_void,
+            store: PathBuf,
+        }
+
+        impl Drop for TestBridge {
+            fn drop(&mut self) {
+                unsafe { crate::mx_rust_destroy(self.handle) };
+                let _ = fs::remove_dir_all(&self.store);
+            }
+        }
+
+        fn take(raw: *mut c_char) -> String {
+            if raw.is_null() {
+                return String::new();
+            }
+            let text = unsafe { CStr::from_ptr(raw) }.to_string_lossy().into_owned();
+            unsafe { crate::mx_rust_free_cstring(raw) };
+            text
+        }
+
+        fn wait_for_result(handle: *mut c_void, op_id: u64) -> Value {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while Instant::now() < deadline {
+                let text = take(unsafe { crate::mx_rust_poll_event(handle) });
+                if text.is_empty() {
+                    std::thread::sleep(Duration::from_millis(20));
+                    continue;
+                }
+                let event: Value = serde_json::from_str(&text).expect("polled JSON");
+                if event["type"] == "backup_action_result" && event["op_id"] == op_id {
+                    return event;
+                }
+            }
+            panic!("backup action {op_id} did not finish");
+        }
+
+        fn key_event(id: &str) -> String {
+            format!("m.secret_storage.key.{id}")
+        }
+
+        fn run_key_result(action: &str, publication: Publication, store_name: &str) {
+            let user = user_id!("@alice:example.org");
+            let cross_signing = crate::uia::cross_signing_kind_for_action(action).is_some();
+            let replaces_key = matches!(action, "reset_key" | "reset_cross_signing");
+            let mut initial_data = BTreeMap::new();
+            if replaces_key {
+                let previous = SecretStorageKey::new();
+                initial_data.insert(DEFAULT_KEY.to_owned(), json!({"key": previous.key_id()}));
+                initial_data.insert(key_event(previous.key_id()), json!(previous.event_content()));
+            }
+            let data = Arc::new(Mutex::new(initial_data));
+            let created = Arc::new(Mutex::new(None::<(String, Value)>));
+            let replacement = SecretStorageKey::new();
+            let replacement_id = replacement.key_id().to_owned();
+            let replacement_content = json!(replacement.event_content());
+
+            let store = test_store(store_name);
+            let store_arg = CString::new(store.to_string_lossy().as_bytes()).unwrap();
+            let handle = crate::mx_rust_create(store_arg.as_ptr());
+            assert!(!handle.is_null());
+            let test = TestBridge { handle, store };
+            let bridge = unsafe { crate::bridge(handle) }.expect("bridge");
+            let server = bridge.runtime.block_on(MatrixMockServer::new());
+            let client = bridge.runtime.block_on(async {
+                server.mock_crypto_endpoints_preset().await;
+                server.mock_room_keys_version().expect_any_access_token().none().mount().await;
+                server.mock_add_room_keys_version().ok().mount().await;
+                let created = Arc::clone(&created);
+                let replacement_id = replacement_id.clone();
+                server.mock_global_account_data(user, Arc::clone(&data), move |event_type, data| {
+                    if event_type != DEFAULT_KEY {
+                        return;
+                    }
+                    let id = data[DEFAULT_KEY]["key"].as_str().unwrap().to_owned();
+                    let metadata = data[&key_event(&id)].clone();
+                    *created.lock().unwrap() = Some((id.clone(), metadata));
+                    match publication {
+                        Publication::Unchanged => {}
+                        Publication::Rotated => {
+                            data.insert(key_event(&replacement_id), replacement_content.clone());
+                            data.insert(DEFAULT_KEY.to_owned(), json!({"key": replacement_id}));
+                        }
+                        Publication::MissingMac | Publication::MissingIv => {
+                            let field = if publication == Publication::MissingMac { "mac" } else { "iv" };
+                            data.get_mut(&key_event(&id)).unwrap().as_object_mut().unwrap().remove(field);
+                        }
+                    }
+                }).await;
+                let client = server
+                    .client_builder_for_crypto_end_to_end(user, device_id!("OWNER"))
+                    .on_builder(|builder| builder.with_encryption_settings(crate::encryption_settings()))
+                    .build()
+                    .await;
+                client.encryption().wait_for_e2ee_initialization_tasks().await;
+                server.mock_sync().ok_and_run(&client, |_| {}).await;
+                if action == "reset_cross_signing" {
+                    client.encryption().bootstrap_cross_signing(None).await.expect("initial identity");
+                }
+                client
+            });
+            *bridge.client.lock().unwrap() = Some(client);
+
+            let action_arg = CString::new(action).unwrap();
+            let empty = CString::new("").unwrap();
+            let started = take(unsafe {
+                if cross_signing {
+                    crate::mx_rust_cross_signing_action(
+                        handle, action_arg.as_ptr(), empty.as_ptr(), u8::from(replaces_key), 41,
+                    )
+                } else {
+                    crate::mx_rust_backup_action(handle, action_arg.as_ptr(), 41)
+                }
+            });
+            assert!(started.is_empty(), "key-producing operation must start");
+            let result = wait_for_result(handle, 41);
+            assert_eq!(result["action"], action);
+            assert!(result["ok"] == true, "key production failed: {}", result["category"]);
+            let displayed = result["recovery_key"].as_str().expect("displayed recovery key");
+            let (minted_id, minted_metadata) = created.lock().unwrap().take().expect("SDK created a key");
+            let metadata = SecretStorageKeyEventContent::from_parts(
+                &key_event(&minted_id), &serde_json::value::to_raw_value(&minted_metadata).unwrap(),
+            ).unwrap();
+            assert!(SecretStorageKey::from_account_data(displayed, metadata).is_ok(),
+                    "the displayed secret must be the one the SDK created");
+            assert_ne!(minted_id, replacement_id);
+            let current = if publication == Publication::Rotated { &replacement_id } else { &minted_id };
+            assert_eq!(data.lock().unwrap()[DEFAULT_KEY]["key"].as_str(), Some(current.as_str()));
+
+            if publication == Publication::Unchanged && !cross_signing {
+                let MarkerState::Recorded(record) = read_marker(&test.store) else {
+                    panic!("a key-producing setup must retain its marker until acknowledgement");
+                };
+                assert_eq!(record.phase, SetupPhase::ResultKnown);
+                assert_eq!(record.post_key_id, SsssKeyId::public(&minted_id));
+            }
+
+            let submitted = CString::new(result["key_id"].as_str().unwrap_or_default()).unwrap();
+            let refusal = take(unsafe { crate::mx_rust_ack_recovery_key(handle, submitted.as_ptr(), 42) });
+            let ack = refusal.is_empty().then(|| wait_for_result(handle, 42));
+            if publication == Publication::Unchanged {
+                assert_eq!(result["key_id"].as_str(), Some(minted_id.as_str()));
+                assert!(ack.is_some_and(|event| event["ok"] == true));
+                assert_eq!(acknowledged_key(&test.store), SsssKeyId::public(&minted_id));
+                if !cross_signing {
+                    assert!(matches!(read_marker(&test.store), MarkerState::Absent));
+                }
+            } else {
+                assert_eq!(acknowledged_key(&test.store), None, "an unbound key must never be saved");
+                assert!(result["key_id"].is_null());
+                assert!(ack.is_none(), "an unavailable identity must be refused before dispatch");
+                if !cross_signing {
+                    let MarkerState::Recorded(record) = read_marker(&test.store) else {
+                        panic!("an unacknowledged setup must retain its marker");
+                    };
+                    assert_eq!(record.phase, SetupPhase::ResultKnown);
+                    assert_eq!(record.post_key_id, None);
+                }
+            }
+        }
+
+        #[test]
+        fn enable_result_cannot_acknowledge_a_replacement_default() {
+            run_key_result("enable", Publication::Rotated, "enable-result-rotation");
+        }
+
+        #[test]
+        fn reset_key_result_cannot_acknowledge_a_replacement_default() {
+            run_key_result("reset_key", Publication::Rotated, "reset-result-rotation");
+        }
+
+        #[test]
+        fn cross_signing_setup_result_cannot_acknowledge_a_replacement_default() {
+            run_key_result("setup_cross_signing", Publication::Rotated, "cross-signing-setup-rotation");
+        }
+
+        #[test]
+        fn cross_signing_reset_result_cannot_acknowledge_a_replacement_default() {
+            run_key_result("reset_cross_signing", Publication::Rotated, "cross-signing-reset-rotation");
+        }
+
+        #[test]
+        fn a_key_result_without_verification_metadata_cannot_be_acknowledged() {
+            run_key_result("reset_key", Publication::MissingMac, "result-no-mac");
+            run_key_result("reset_key", Publication::MissingIv, "result-no-iv");
+        }
+
+        #[test]
+        fn the_verified_key_result_can_be_acknowledged() {
+            run_key_result("enable", Publication::Unchanged, "enable-result-verified");
+            run_key_result("setup_cross_signing", Publication::Unchanged, "cross-signing-result-verified");
+        }
     }
 
     #[tokio::test]

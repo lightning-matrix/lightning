@@ -2467,12 +2467,17 @@ Orientasi EXIF: %4</translation>
 <context>
     <name>BackupController</name>
     <message>
-        <location filename="../src/crypto/BackupController.cpp" line="+115"/>
+        <location filename="../src/crypto/BackupController.cpp" line="+136"/>
+        <source>Lightning could not confirm the identity of this recovery key, so it cannot be marked as saved. Keep a safe copy of the key shown here, and check the recovery state before starting another setup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>The approval had already gone through before Cancel took effect, so the change was completed.</source>
         <translation>Persetujuan sudah dikirim sebelum Batal berlaku, sehingga perubahan telah selesai.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>The approval page the server sent is not a secure (https) address, so Lightning did not open it and stopped.</source>
         <translation>Halaman persetujuan yang dikirim server bukan alamat aman (https), sehingga Lightning tidak membukanya dan berhenti.</translation>
     </message>
@@ -2482,7 +2487,7 @@ Orientasi EXIF: %4</translation>
         <translation>Server meminta langkah autentikasi yang tidak dapat dilakukan Lightning di sini. Gunakan halaman pengelolaan akun Anda untuk perubahan ini.</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+49"/>
         <source>This account already has a cross-signing identity, but this session does not hold its keys and they could not be created again without replacing that identity. Lightning will not replace it automatically. Verify this session with another session, or enter your recovery key; resetting is the last resort.</source>
         <translation>Akun ini sudah memiliki identitas penandatanganan silang, tetapi sesi ini tidak memegang kuncinya dan kunci tersebut tidak dapat dibuat ulang tanpa mengganti identitas itu. Lightning tidak akan menggantinya secara otomatis. Verifikasi sesi ini dengan sesi lain, atau masukkan kunci pemulihan Anda; mengatur ulang adalah jalan terakhir.</translation>
     </message>
@@ -2563,6 +2568,26 @@ Orientasi EXIF: %4</translation>
     </message>
     <message>
         <location line="+8"/>
+        <source>The recovery key on your account has changed since this one was shown, so it was not marked as saved. Show the current recovery key again before confirming.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Lightning could not check which recovery key is current, so this one was not marked as saved. Check your connection and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>A newer recovery setup has started, so this key was not marked as saved. Check the current recovery state before confirming again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Lightning could not save that you kept this recovery key on this device, so it was not marked as saved. Check your storage and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>The server refused this backup change.</source>
         <translation>Server menolak perubahan cadangan ini.</translation>
     </message>
@@ -2669,7 +2694,12 @@ Orientasi EXIF: %4</translation>
         <translation>Gunakan kunci pemulihan Anda saat ini atau yang baru, bukan keduanya.</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+70"/>
+        <source>Lightning could not confirm which recovery key you saved, so it was not marked as saved. Keep a safe copy of the key shown here, and check the recovery state before starting another setup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
         <source>The password could not be sent. Try again.</source>
         <translation>Kata sandi tidak dapat dikirim. Coba lagi.</translation>
     </message>

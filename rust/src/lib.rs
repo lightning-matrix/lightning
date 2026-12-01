@@ -5984,7 +5984,7 @@ pub unsafe extern "C" fn mx_rust_backup_action(
             _ => None,
         };
         bridge.spawn_reported_action("backup_action", async move {
-            let mut marker = match marker_action {
+            let marker = match marker_action {
                 Some(kind) => {
                     match prepare_recovery_marker(
                         &store_path,
@@ -6051,24 +6051,19 @@ pub unsafe extern "C" fn mx_rust_backup_action(
             if !timelines.lifecycle_current(lifecycle) {
                 return;
             }
-            let mut post_key_id = None;
-            if let Some(marker) = marker.as_mut() {
-                let post = tokio::time::timeout(
-                    RECOVERY_FACTS_TIMEOUT,
-                    current_ssss_key_id(&client),
-                )
-                .await
-                .ok()
-                .flatten();
-                if !timelines.lifecycle_current(lifecycle) {
-                    return;
-                }
-                if let Some(post) = post {
-                    let _ = marker.result_known(Some(post.clone()));
-                    post_key_id = Some(post);
-                }
+            let mut post_key_id = match &result {
+                Ok(Some(key)) => recovery::verified_ssss_key_id(&client, key).await,
+                _ => None,
+            };
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
             }
-            if let Some(marker) = marker {
+            if let Some(mut marker) = marker {
+                if matches!(&result, Ok(Some(_)))
+                    && marker.result_known(post_key_id.clone()).is_err()
+                {
+                    post_key_id = None;
+                }
                 marker.finish_on(before_change);
             }
             match result {
