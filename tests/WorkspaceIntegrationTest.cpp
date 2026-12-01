@@ -16,9 +16,6 @@
 #include "threads/ThreadController.h"
 
 #include <QAccessible>
-#include <csignal>
-#include <execinfo.h>
-#include <unistd.h>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -155,6 +152,8 @@ private Q_SLOTS:
                                  QStringLiteral("AppTheme.textScale = 1.0"));
             reset.evaluate();
         }
+        // The last pane-removal scene leaves QML items whose bindings read the
+        // controller during its destructor; leak it after the final test.
         if (m_leakScene) {
             delete m_root;
             m_root = nullptr;
@@ -168,12 +167,10 @@ private Q_SLOTS:
             m_leakScene = false;
             return;
         }
-        qInfo("cleanup closing root");
         if (m_window) {
             m_window->close();
             QTest::qWait(150);
         }
-        qInfo("cleanup deleting root");
         delete m_root;
         m_root = nullptr;
         m_window = nullptr;
@@ -186,10 +183,8 @@ private Q_SLOTS:
             QCoreApplication::processEvents();
             QTest::qWait(50);
         }
-        qInfo("cleanup deleting app");
         delete m_app;
         m_app = nullptr;
-        qInfo("cleanup done");
     }
 
     void independentSendingAndDraftsAcrossThreePanes()
@@ -496,7 +491,6 @@ private Q_SLOTS:
                                   int(ConversationPane::Unavailable), 3000);
         QQuickItem *choose = visibleItem(QStringLiteral("paneUnavailableChoose"));
         QVERIFY(choose);
-        qInfo("retarget stage 1 clicking choose");
         QMetaObject::invokeMethod(choose, "click");
         QObject *switcher = m_root->findChild<QObject *>(
             QStringLiteral("quickSwitcher"));
@@ -508,10 +502,8 @@ private Q_SLOTS:
         const int row = m_app->quickSwitcher()->indexOfRoom(kDm);
         QVERIFY(QMetaObject::invokeMethod(switcher, "selectRow",
                                           Q_ARG(QVariant, row)));
-        qInfo("retarget stage 2 pressing Enter");
         QTest::keyClick(m_window, Qt::Key_Return);
         QTRY_COMPARE_WITH_TIMEOUT(left->roomId(), kDm, 3000);
-        qInfo("retarget stage 3 retargeted");
         QTRY_COMPARE_WITH_TIMEOUT(left->availability(),
                                   int(ConversationPane::Available), 3000);
         QTRY_VERIFY_WITH_TIMEOUT(mock->openRoomViews().contains(kDm), 3000);
@@ -537,7 +529,6 @@ private Q_SLOTS:
         QCOMPARE(p1->availability(), int(ConversationPane::Loading));
         QCOMPARE(mock->openRoomViews().count(kDevs), 0);
         QVERIFY(buildScene());
-        qInfo("unavailable stage 1 built");
 
         mock->setInitialSyncDoneForTest(true);
         QTRY_COMPARE_WITH_TIMEOUT(p2->availability(),
@@ -557,7 +548,6 @@ private Q_SLOTS:
                  QStringLiteral("You left this room."));
         QVERIFY(visibleItem(QStringLiteral("paneUnavailableChoose")));
         QVERIFY(visibleItem(QStringLiteral("paneUnavailableRemove")));
-        qInfo("unavailable stage 2 placeholder");
 
         mock->setRoomMembershipForTest(kDevs, RoomInfo::Joined);
         QTRY_COMPARE_WITH_TIMEOUT(p2->availability(),
@@ -565,21 +555,18 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(mock->openRoomViews().contains(kDevs), 3000);
         QTRY_VERIFY_WITH_TIMEOUT(!visibleItem(QStringLiteral("paneUnavailable")),
                                  3000);
-        qInfo("unavailable stage 3 rejoined");
 
         mock->setRoomMembershipForTest(kDevs, RoomInfo::Left);
         QTRY_COMPARE_WITH_TIMEOUT(p2->availability(),
                                   int(ConversationPane::Unavailable), 3000);
         QQuickItem *remove = visibleItem(QStringLiteral("paneUnavailableRemove"));
         QVERIFY(remove);
-        qInfo("unavailable stage 4 removing");
         QMetaObject::invokeMethod(remove, "click");
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
         QVERIFY(!m_app->panes()->paneForRoom(kDevs));
         QTRY_COMPARE_WITH_TIMEOUT(mock->openRoomViews().count(kDevs), 0, 3000);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QCoreApplication::processEvents();
-        qInfo("unavailable stage 5 removed");
     }
 
 private:
@@ -741,18 +728,8 @@ private:
     bool m_leakScene = false;
 };
 
-static void crashHandler(int sig)
-{
-    void *frames[40];
-    const int n = backtrace(frames, 40);
-    backtrace_symbols_fd(frames, n, 2);
-    _exit(128 + sig);
-}
-
 int main(int argc, char *argv[])
 {
-    std::signal(SIGSEGV, crashHandler);
-    std::signal(SIGABRT, crashHandler);
     QGuiApplication app(argc, argv);
     WorkspaceIntegrationTest test;
     return QTest::qExec(&test, argc, argv);
