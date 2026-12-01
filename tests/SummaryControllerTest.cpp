@@ -1,0 +1,502 @@
+#include "ai/AiTypes.h"
+#include "matrix/MockMatrixClient.h"
+#include "models/TimelineModel.h"
+#include "summaries/SummaryController.h"
+
+#include <QDateTime>
+#include <QtTest>
+
+using lightning::ai::Capability;
+using lightning::ai::ErrorCode;
+using lightning::ai::JobRequest;
+using lightning::ai::JobResult;
+
+namespace {
+
+QDateTime at(int minute)
+{
+    return QDateTime(QDate(2026, 11, 29), QTime(9, minute));
+}
+
+TimelineEvent makeEvent(const QString &eventId, const QString &body, int minute)
+{
+    TimelineEvent event;
+    event.eventId = eventId;
+    event.sender = QStringLiteral("@peer:test");
+    event.senderDisplayName = QStringLiteral("Peer");
+    event.body = body;
+    event.type = TimelineEvent::TextMessage;
+    event.status = TimelineEvent::Sent;
+    event.timestamp = at(minute);
+    return event;
+}
+
+class CountingClient final : public MockMatrixClient
+{
+    Q_OBJECT
+
+public:
+    using MockMatrixClient::MockMatrixClient;
+
+    void sendReadReceipt(const QString &roomId, const QString &eventId) override
+    {
+        ++receipts;
+        MockMatrixClient::sendReadReceipt(roomId, eventId);
+    }
+    void markRoomRead(const QString &roomId) override
+    {
+        ++roomReads;
+        Q_UNUSED(roomId);
+    }
+
+    int receipts = 0;
+    int roomReads = 0;
+};
+
+struct Fixture
+{
+    CountingClient client;
+    TimelineModel model;
+    summaries::SummaryController controller;
+
+    QString room = QStringLiteral("!room:test");
+    QStringList eventIds { QStringLiteral("$e1"), QStringLiteral("$e2") };
+    QList<JobRequest> requests;
+    QList<quint64> cancels;
+    quint64 nextJob = 40;
+    int submits = 0;
+    int settingsOpened = 0;
+    QString availability = QStringLiteral("ready");
+    QString label = QStringLiteral("Fixture model");
+
+    Fixture()
+    {
+        QList<TimelineEvent> events;
+        events.append(makeEvent(eventIds.at(0), QStringLiteral("First body"), 5));
+        events.append(makeEvent(eventIds.at(1), QStringLiteral("Second body"), 7));
+        client.resetTimelineForTest(room, events, 0);
+        model.setClient(&client);
+        model.setRoomId(room);
+
+        controller.setClient(&client);
+        controller.setTimelineModel(&model);
+        controller.setCurrentUserId([] {
+            return QStringLiteral("@me:test");
+        });
+
+        summaries::SummaryEngine engine;
+        engine.availability = [this] { return availability; };
+        engine.modelLabel = [this] { return label; };
+        engine.submit = [this](const JobRequest &request) {
+            ++submits;
+            requests.append(request);
+            return nextJob++;
+        };
+        engine.cancel = [this](quint64 jobId) { cancels.append(jobId); };
+        engine.openModelSettings = [this] { ++settingsOpened; };
+        controller.setEngine(engine);
+    }
+
+    quint64 lastJob() const { return nextJob - 1; }
+
+    JobResult result(const QString &text) const
+    {
+        JobResult job;
+        job.jobId = lastJob();
+        job.capability = Capability::Summarization;
+        job.text = text;
+        job.source = requests.last().source;
+        return job;
+    }
+
+    JobResult resultFor(quint64 jobId, const QString &text) const
+    {
+        JobResult job = result(text);
+        job.jobId = jobId;
+        return job;
+    }
+
+    void deliver(const QString &text)
+    {
+        controller.onJobResult(result(text));
+    }
+};
+
+QStringList claimsOf(const summaries::SummaryController &controller)
+{
+    QStringList out;
+    const QVariantList claims =
+        controller.result().value(QStringLiteral("claims")).toList();
+    for (const QVariant &claim : claims)
+        out << claim.toMap().value(QStringLiteral("text")).toString();
+    return out;
+}
+
+} // namespace
+
+class SummaryControllerTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void selectionBuildsOneSourceScopedJob();
+    void unavailableSubmitsNothing();
+    void closedScopeSubmitsNothing();
+    void emptyScopeSubmitsNothing();
+    void resultClaimsOnlyUseSelectedSources();
+    void redactionClearsClaims();
+    void editMarksCompletedOutputStale();
+    void redactionWhileRunningCancels();
+    void editWhileRunningCancels();
+    void lateResultForOldJobDropped();
+    void lateResultForAnotherAccountDropped();
+    void lateResultAfterAccountChangeDropped();
+    void lateResultAfterLockDropped();
+    void lateResultAfterRoomLeftDropped();
+    void citationTargetRejectsOutOfRangeAndRedacted();
+    void copyTextUsesOnlyCapturedPermalinks();
+    void cancelledEndsIdleWithoutError();
+    void inputTooLargeExplains();
+    void zeroClaimsFails();
+    void regenerateSubmitsCurrentSourceAgain();
+    void dismissDropsLateResult();
+    void noReadOrSendSideEffects();
+    void openModelSettingsRequestsLabs();
+};
+
+void SummaryControllerTest::selectionBuildsOneSourceScopedJob()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 1);
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+    const JobRequest request = f.requests.last();
+    QVERIFY(request.capability == Capability::Summarization);
+    QCOMPARE(request.source.accountId, QStringLiteral("@me:test"));
+    QCOMPARE(request.source.roomId, f.room);
+    QCOMPARE(request.source.eventIds, f.eventIds);
+    QVERIFY(request.payload.contains("<<<MESSAGES"));
+    QCOMPARE(request.payloadInfo.value(QStringLiteral("kind")).toString(),
+             QStringLiteral("text"));
+    QCOMPARE(request.params.value(QStringLiteral("maxTokens")).toInt(), 512);
+    QVERIFY(!request.source.contentHash.isEmpty());
+}
+
+void SummaryControllerTest::unavailableSubmitsNothing()
+{
+    Fixture f;
+    f.availability = QStringLiteral("model_missing");
+    QVERIFY(!f.controller.available());
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 0);
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+}
+
+void SummaryControllerTest::closedScopeSubmitsNothing()
+{
+    Fixture f;
+    f.controller.summarizeSelection(QStringLiteral("!other:test"), f.eventIds);
+    QCOMPARE(f.submits, 0);
+    QCOMPARE(f.controller.state(), QStringLiteral("failed"));
+    QCOMPARE(f.controller.result().value(QStringLiteral("error")).toString(),
+             QStringLiteral("This conversation is not open."));
+}
+
+void SummaryControllerTest::emptyScopeSubmitsNothing()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, {});
+    QCOMPARE(f.submits, 0);
+    QCOMPARE(f.controller.state(), QStringLiteral("failed"));
+    QCOMPARE(f.controller.result().value(QStringLiteral("error")).toString(),
+             QStringLiteral("Nothing to summarize here."));
+}
+
+void SummaryControllerTest::resultClaimsOnlyUseSelectedSources()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- Kept [m1]\n- Invented [m99]\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    QCOMPARE(claimsOf(f.controller), QStringList{QStringLiteral("Kept")});
+    QCOMPARE(f.controller.result().value(QStringLiteral("hiddenUncited")).toInt(),
+             1);
+}
+
+void SummaryControllerTest::redactionClearsClaims()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n- Second [m2]\n"));
+    QCOMPARE(int(claimsOf(f.controller).size()), 2);
+
+    Q_EMIT f.client.eventRedacted(f.room, f.eventIds.at(0));
+
+    QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+    QCOMPARE(
+        f.controller.result().value(QStringLiteral("notice")).toString(),
+        QStringLiteral("A source message was removed, so this summary was "
+                       "discarded."));
+}
+
+void SummaryControllerTest::editMarksCompletedOutputStale()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n- Second [m2]\n"));
+
+    Q_EMIT f.client.eventEdited(f.room, f.eventIds.at(1));
+
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    QCOMPARE(int(claimsOf(f.controller).size()), 2);
+    QCOMPARE(f.controller.result().value(QStringLiteral("stale")).toBool(), true);
+    QCOMPARE(
+        f.controller.result().value(QStringLiteral("notice")).toString(),
+        QStringLiteral("A source message changed after this summary was made."));
+}
+
+void SummaryControllerTest::redactionWhileRunningCancels()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+    QVERIFY(f.cancels.isEmpty());
+
+    Q_EMIT f.client.eventRedacted(f.room, f.eventIds.at(1));
+
+    QVERIFY(f.cancels == QList<quint64>{jobId});
+    QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+    f.controller.onJobResult(f.resultFor(jobId, QStringLiteral("- Late [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+}
+
+void SummaryControllerTest::editWhileRunningCancels()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+
+    Q_EMIT f.client.eventEdited(f.room, f.eventIds.at(0));
+
+    QVERIFY(f.cancels == QList<quint64>{jobId});
+    QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+    QCOMPARE(
+        f.controller.result().value(QStringLiteral("notice")).toString(),
+        QStringLiteral("A source message changed after this summary was made."));
+}
+
+void SummaryControllerTest::lateResultForOldJobDropped()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 first = f.lastJob();
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 second = f.lastJob();
+    QVERIFY(f.cancels == QList<quint64>{first});
+
+    f.controller.onJobResult(f.resultFor(first, QStringLiteral("- First [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+
+    f.controller.onJobResult(f.resultFor(second, QStringLiteral("- Second [m2]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    QCOMPARE(claimsOf(f.controller), QStringList{QStringLiteral("Second")});
+}
+
+void SummaryControllerTest::lateResultForAnotherAccountDropped()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    JobResult wrong = f.result(QStringLiteral("- First [m1]\n"));
+    wrong.source.accountId = QStringLiteral("@other:test");
+    f.controller.onJobResult(wrong);
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+
+    f.deliver(QStringLiteral("- First [m1]\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+}
+
+void SummaryControllerTest::lateResultAfterAccountChangeDropped()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+    f.controller.resetForAccountChange();
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+
+    f.controller.onJobResult(f.resultFor(jobId, QStringLiteral("- Late [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(f.controller.result().isEmpty());
+}
+
+void SummaryControllerTest::lateResultAfterLockDropped()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+    f.controller.onLocked();
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+
+    f.controller.onJobResult(f.resultFor(jobId, QStringLiteral("- Late [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+}
+
+void SummaryControllerTest::lateResultAfterRoomLeftDropped()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+    f.controller.onRoomLeft(f.room);
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+
+    f.controller.onJobResult(f.resultFor(jobId, QStringLiteral("- Late [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+}
+
+void SummaryControllerTest::citationTargetRejectsOutOfRangeAndRedacted()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n- Second [m2][m1]\n"));
+
+    const QVariantMap first =
+        f.controller.citationTarget(0, 0);
+    QCOMPARE(first.value(QStringLiteral("valid")).toBool(), true);
+    QCOMPARE(first.value(QStringLiteral("eventId")).toString(), f.eventIds.at(0));
+    QCOMPARE(first.value(QStringLiteral("roomId")).toString(), f.room);
+    QCOMPARE(first.value(QStringLiteral("threadRootId")).toString(), QString());
+
+    QCOMPARE(f.controller.citationTarget(0, 1)
+                 .value(QStringLiteral("valid")).toBool(),
+             false);
+    QCOMPARE(f.controller.citationTarget(9, 0)
+                 .value(QStringLiteral("valid")).toBool(),
+             false);
+    QCOMPARE(f.controller.citationTarget(-1, 0)
+                 .value(QStringLiteral("valid")).toBool(),
+             false);
+
+    Q_EMIT f.client.eventRedacted(f.room, f.eventIds.at(0));
+    QCOMPARE(f.controller.citationTarget(0, 0)
+                 .value(QStringLiteral("valid")).toBool(),
+             false);
+}
+
+void SummaryControllerTest::copyTextUsesOnlyCapturedPermalinks()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n- Invented [m99]\n"));
+
+    const QString text = f.controller.copyText();
+    QVERIFY(text.startsWith(
+        QStringLiteral("Experimental summary (generated on this device, may be "
+                       "wrong)")));
+    QVERIFY(text.contains(QStringLiteral("First")));
+    QVERIFY(!text.contains(QStringLiteral("Invented")));
+    QVERIFY(text.contains(QStringLiteral("Sources:")));
+    QVERIFY(text.contains(QStringLiteral("https://matrix.to/#/")));
+    QVERIFY(!text.contains(QStringLiteral("[m99]")));
+}
+
+void SummaryControllerTest::cancelledEndsIdleWithoutError()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    JobResult job = f.result(QString());
+    job.error = ErrorCode::Cancelled;
+    f.controller.onJobResult(job);
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(f.controller.result().isEmpty());
+}
+
+void SummaryControllerTest::inputTooLargeExplains()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    JobResult job = f.result(QString());
+    job.error = ErrorCode::InputTooLarge;
+    f.controller.onJobResult(job);
+    QCOMPARE(f.controller.state(), QStringLiteral("failed"));
+    QCOMPARE(f.controller.result().value(QStringLiteral("error")).toString(),
+             QStringLiteral("Too much text for this model. Select fewer "
+                            "messages."));
+}
+
+void SummaryControllerTest::zeroClaimsFails()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("No references here.\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("failed"));
+    QCOMPARE(f.controller.result().value(QStringLiteral("error")).toString(),
+             QStringLiteral("The model gave no statements that point to a "
+                            "message."));
+}
+
+void SummaryControllerTest::regenerateSubmitsCurrentSourceAgain()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n"));
+    QCOMPARE(f.submits, 1);
+
+    f.controller.regenerate();
+    QCOMPARE(f.submits, 2);
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+    QCOMPARE(f.requests.last().source.eventIds, f.eventIds);
+    QVERIFY(!f.controller.result().value(QStringLiteral("stale")).toBool());
+}
+
+void SummaryControllerTest::dismissDropsLateResult()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+    f.deliver(QStringLiteral("- First [m1]\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+
+    f.controller.dismiss();
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    f.controller.onJobResult(f.resultFor(jobId, QStringLiteral("- Late [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+}
+
+void SummaryControllerTest::noReadOrSendSideEffects()
+{
+    Fixture f;
+    const int sends = f.client.property("roomTextSends").toInt();
+    const int receipts = f.client.receipts;
+    const int roomReads = f.client.roomReads;
+    const int threadReads = f.client.markThreadReadCallsForTest();
+    const int redactions = f.client.redactionCallsForTest();
+
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n- Second [m2]\n"));
+    f.controller.citationTarget(0, 0);
+    f.controller.copyText();
+    f.controller.regenerate();
+    f.deliver(QStringLiteral("- Again [m1]\n"));
+
+    QCOMPARE(f.client.property("roomTextSends").toInt(), sends);
+    QCOMPARE(f.client.receipts, receipts);
+    QCOMPARE(f.client.roomReads, roomReads);
+    QCOMPARE(f.client.markThreadReadCallsForTest(), threadReads);
+    QCOMPARE(f.client.redactionCallsForTest(), redactions);
+}
+
+void SummaryControllerTest::openModelSettingsRequestsLabs()
+{
+    Fixture f;
+    f.controller.openModelSettings();
+    QCOMPARE(f.settingsOpened, 1);
+}
+
+QTEST_MAIN(SummaryControllerTest)
+#include "SummaryControllerTest.moc"

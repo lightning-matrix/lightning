@@ -1,0 +1,834 @@
+#include <QtTest/QtTest>
+
+#include <QClipboard>
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSet>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+
+#include <memory>
+
+#include "ai/AiTypes.h"
+#include "app/AppController.h"
+#include "auth/AuthManager.h"
+#include "matrix/MockMatrixClient.h"
+#include "models/MessageComposer.h"
+#include "models/PaginationController.h"
+#include "models/RoomListModel.h"
+#include "models/TimelineModel.h"
+#include "summaries/SummaryController.h"
+#include "threads/ThreadController.h"
+
+using lightning::ai::Capability;
+using lightning::ai::JobRequest;
+using lightning::ai::JobResult;
+
+namespace {
+
+constexpr int kTimeoutMs = 5000;
+
+QObject *objectByName(QObject *root, const QString &name)
+{
+    if (!root)
+        return nullptr;
+    if (root->objectName() == name)
+        return root;
+    for (QObject *child : root->children()) {
+        if (QObject *hit = objectByName(child, name))
+            return hit;
+    }
+    return nullptr;
+}
+
+QQuickItem *itemByName(QQuickItem *root, const QString &name)
+{
+    if (!root)
+        return nullptr;
+    if (root->objectName() == name)
+        return root;
+    for (QQuickItem *child : root->childItems()) {
+        if (QQuickItem *hit = itemByName(child, name))
+            return hit;
+    }
+    return nullptr;
+}
+
+QQuickItem *itemByName(QObject *root, const QString &name)
+{
+    if (auto *item = qobject_cast<QQuickItem *>(root)) {
+        if (QQuickItem *hit = itemByName(item, name))
+            return hit;
+    }
+    return qobject_cast<QQuickItem *>(objectByName(root, name));
+}
+
+QList<QQuickItem *> buttonsUnder(QQuickItem *root)
+{
+    QList<QQuickItem *> out;
+    if (!root)
+        return out;
+    for (QQuickItem *child : root->childItems()) {
+        if (child->inherits("QQuickAbstractButton"))
+            out.append(child);
+        out.append(buttonsUnder(child));
+    }
+    return out;
+}
+
+TimelineEvent makeEvent(const QString &eventId, const QString &body, int minute,
+                        const QString &threadRootId = {})
+{
+    TimelineEvent event;
+    event.eventId = eventId;
+    event.itemId = QStringLiteral("uid-") + eventId;
+    event.sender = QStringLiteral("@peer:mock.local");
+    event.senderDisplayName = QStringLiteral("Peer");
+    event.body = body;
+    event.type = TimelineEvent::TextMessage;
+    event.status = TimelineEvent::Sent;
+    event.timestamp = QDateTime(QDate(2026, 11, 30), QTime(9, minute));
+    event.threadRootId = threadRootId;
+    return event;
+}
+
+struct FakeEngine
+{
+    QString availability = QStringLiteral("ready");
+    QString label = QStringLiteral("Fixture model");
+    QList<JobRequest> requests;
+    QList<quint64> cancels;
+    quint64 nextJob = 40;
+    int submits = 0;
+    int settingsOpened = 0;
+
+    void install(summaries::SummaryController *controller)
+    {
+        summaries::SummaryEngine engine;
+        engine.availability = [this] {
+            return availability;
+        };
+        engine.modelLabel = [this] {
+            return label;
+        };
+        engine.submit = [this](const JobRequest &request) {
+            ++submits;
+            requests.append(request);
+            return nextJob++;
+        };
+        engine.cancel = [this](quint64 jobId) {
+            cancels.append(jobId);
+        };
+        engine.openModelSettings = [this] {
+            ++settingsOpened;
+        };
+        controller->setEngine(engine);
+    }
+
+    quint64 lastJob() const { return nextJob - 1; }
+
+    JobResult result(const QString &text) const
+    {
+        JobResult job;
+        job.jobId = lastJob();
+        job.capability = Capability::Summarization;
+        job.text = text;
+        job.source = requests.last().source;
+        return job;
+    }
+};
+
+} // namespace
+
+class SummaryCardQmlTest : public QObject
+{
+    Q_OBJECT
+
+private:
+    QTemporaryDir m_configHome;
+    QTemporaryDir m_dataHome;
+    std::unique_ptr<AppController> m_controller;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    std::unique_ptr<QQuickWindow> m_window;
+    QQuickItem *m_root = nullptr;
+    QStringList m_warnings;
+    FakeEngine m_fake;
+
+    summaries::SummaryController *summaries() const
+    {
+        return qobject_cast<summaries::SummaryController *>(
+            m_controller ? m_controller->summaries() : nullptr);
+    }
+
+    MockMatrixClient *mock() const
+    {
+        return m_controller
+            ? m_controller->findChild<MockMatrixClient *>() : nullptr;
+    }
+
+    void login()
+    {
+        m_controller = std::make_unique<AppController>(
+            AppController::MockBackend);
+        QSignalSpy loginSpy(m_controller->auth(), &AuthManager::loginSucceeded);
+        m_controller->auth()->login(QStringLiteral("https://mock.local"),
+                                    QStringLiteral("alice"),
+                                    QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(kTimeoutMs));
+    }
+
+    QString roomIdAt(int row)
+    {
+        if (!m_controller || m_controller->roomList()->rowCount() <= row)
+            return {};
+        const QModelIndex index = m_controller->roomList()->index(row, 0);
+        return m_controller->roomList()
+            ->data(index, RoomListModel::RoomIdRole).toString();
+    }
+
+    QList<TimelineEvent> roomEvents() const
+    {
+        return {
+            makeEvent(QStringLiteral("$s1"), QStringLiteral("First body"), 1),
+            makeEvent(QStringLiteral("$s2"), QStringLiteral("Second body"), 2,
+                      QStringLiteral("$s1")),
+            makeEvent(QStringLiteral("$s3"), QStringLiteral("Third body"), 3),
+        };
+    }
+
+    void openRoom(const QString &roomId, const QList<TimelineEvent> &events)
+    {
+        m_controller->setCurrentRoomId(roomId);
+        mock()->resetTimelineForTest(roomId, events, 0);
+        QVERIFY(QTest::qWaitFor([&] {
+            return m_controller->timeline()->roomId() == roomId
+                && m_controller->timeline()->rowForStableId(
+                       QStringLiteral("$s1")) >= 0;
+        }, kTimeoutMs));
+    }
+
+    void deliverResult(const QString &text)
+    {
+        QVERIFY(!m_fake.requests.isEmpty());
+        summaries()->onJobResult(m_fake.result(text));
+        QTRY_COMPARE(summaries()->state(), QStringLiteral("done"));
+    }
+
+    bool loadComponent(const char *name, int width, int height,
+                       const QVariantMap &model = {})
+    {
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        connect(m_engine.get(), &QQmlEngine::warnings, this,
+                [this](const QList<QQmlError> &errors) {
+                    for (const QQmlError &error : errors)
+                        m_warnings << error.toString();
+                });
+        m_engine->rootContext()->setContextProperty(QStringLiteral("app"),
+                                                    m_controller.get());
+        if (!model.isEmpty())
+            m_engine->rootContext()->setContextProperty(QStringLiteral("model"),
+                                                        model);
+        QSignalSpy createdSpy(m_engine.get(),
+                              &QQmlApplicationEngine::objectCreated);
+        m_engine->loadFromModule(QStringLiteral("MatrixClient"),
+                                 QString::fromLatin1(name));
+        if (createdSpy.isEmpty() && !createdSpy.wait(kTimeoutMs))
+            return false;
+        m_root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        if (!m_root)
+            return false;
+        m_window = std::make_unique<QQuickWindow>();
+        m_window->resize(width, height);
+        m_root->setParentItem(m_window->contentItem());
+        m_root->setSize(QSizeF(width, height));
+        m_window->show();
+        QTest::qWaitForWindowExposed(m_window.get());
+        m_window->requestActivate();
+        QCoreApplication::processEvents();
+        return true;
+    }
+
+    bool loadTimelinePane(const QString &roomId,
+                          const QList<TimelineEvent> &events,
+                          int height = 900)
+    {
+        m_controller->setCurrentRoomId(roomId);
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_engine->rootContext()->setContextProperty(QStringLiteral("app"),
+                                                    m_controller.get());
+        QSignalSpy createdSpy(m_engine.get(),
+                              &QQmlApplicationEngine::objectCreated);
+        m_engine->loadFromModule(QStringLiteral("MatrixClient"),
+                                 QStringLiteral("TimelinePane"));
+        if (createdSpy.isEmpty() && !createdSpy.wait(kTimeoutMs))
+            return false;
+        m_root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        if (!m_root)
+            return false;
+        m_window = std::make_unique<QQuickWindow>();
+        m_window->resize(800, height);
+        m_root->setParentItem(m_window->contentItem());
+        m_root->setSize(QSizeF(800, height));
+        m_window->show();
+        QTest::qWaitForWindowExposed(m_window.get());
+        m_window->requestActivate();
+        QCoreApplication::processEvents();
+        mock()->resetTimelineForTest(roomId, events, 0);
+        QQuickItem *timeline = nullptr;
+        if (!QTest::qWaitFor([&] {
+                timeline = m_root->findChild<QQuickItem *>(
+                    QStringLiteral("timelineListView"));
+                return timeline
+                    && timeline->property("presentationReady").toBool();
+            }, kTimeoutMs))
+            return false;
+        return true;
+    }
+
+    QVariantMap delegateModel() const
+    {
+        QVariantMap f;
+        const auto roles = m_controller->timeline()->roleNames();
+        for (auto it = roles.cbegin(); it != roles.cend(); ++it)
+            f.insert(QString::fromUtf8(it.value()), QVariant{});
+        f.insert(QStringLiteral("isVirtual"), false);
+        f.insert(QStringLiteral("isStateActivity"), false);
+        f.insert(QStringLiteral("stateGroupEntries"), QVariantList{});
+        f.insert(QStringLiteral("showSenderIdentity"), true);
+        f.insert(QStringLiteral("eventId"), QStringLiteral("$s1"));
+        f.insert(QStringLiteral("itemId"), QStringLiteral("uid-$s1"));
+        f.insert(QStringLiteral("sender"), QStringLiteral("@peer:mock.local"));
+        f.insert(QStringLiteral("senderDisplayName"), QStringLiteral("Peer"));
+        f.insert(QStringLiteral("senderInitials"), QStringLiteral("P"));
+        f.insert(QStringLiteral("body"), QStringLiteral("First body"));
+        f.insert(QStringLiteral("eventType"), 0);
+        f.insert(QStringLiteral("status"), 0);
+        f.insert(QStringLiteral("isOwn"), false);
+        f.insert(QStringLiteral("timestamp"), QDateTime::currentDateTimeUtc());
+        f.insert(QStringLiteral("redacted"), false);
+        f.insert(QStringLiteral("edited"), false);
+        f.insert(QStringLiteral("isEncrypted"), false);
+        f.insert(QStringLiteral("isDecrypted"), false);
+        f.insert(QStringLiteral("undecryptable"), false);
+        f.insert(QStringLiteral("errorKind"), QString{});
+        f.insert(QStringLiteral("isImage"), false);
+        f.insert(QStringLiteral("isFile"), false);
+        f.insert(QStringLiteral("isVideo"), false);
+        f.insert(QStringLiteral("isAudio"), false);
+        f.insert(QStringLiteral("isSticker"), false);
+        f.insert(QStringLiteral("mediaIsVoice"), false);
+        f.insert(QStringLiteral("mediaDurationMs"), 0);
+        f.insert(QStringLiteral("mediaWidth"), 0);
+        f.insert(QStringLiteral("mediaHeight"), 0);
+        f.insert(QStringLiteral("mediaSize"), 0);
+        f.insert(QStringLiteral("mediaSourceAvailable"), false);
+        f.insert(QStringLiteral("mediaThumbAvailable"), false);
+        f.insert(QStringLiteral("mediaKey"), QString{});
+        f.insert(QStringLiteral("mediaFilename"), QString{});
+        f.insert(QStringLiteral("mediaUrl"), QUrl{});
+        f.insert(QStringLiteral("mediaThumbUrl"), QUrl{});
+        f.insert(QStringLiteral("mediaMimetype"), QString{});
+        f.insert(QStringLiteral("reactions"), QVariantList{});
+        f.insert(QStringLiteral("replyToEventId"), QString{});
+        f.insert(QStringLiteral("isThreadRoot"), false);
+        f.insert(QStringLiteral("mentionsMe"), false);
+        f.insert(QStringLiteral("mentionsRoom"), false);
+        f.insert(QStringLiteral("isLocalEcho"), false);
+        return f;
+    }
+
+    QObject *fakeTimelineView(const QVariantList &rangeIds,
+                              bool threadContext = false)
+    {
+        QQmlComponent component(m_engine.get());
+        component.setData(R"QML(
+import QtQuick
+Item {
+    property var messageRangeIds: []
+    property var dragSelection: null
+    property bool threadContext: false
+    property string keyboardSelectedEventId: ""
+}
+)QML", QUrl(QStringLiteral("qrc:/summary-card-test-view.qml")));
+        QObject *view = component.create();
+        if (!view)
+            return nullptr;
+        view->setProperty("messageRangeIds", rangeIds);
+        view->setProperty("threadContext", threadContext);
+        return view;
+    }
+
+    QObject *openMessageMenu()
+    {
+        QQuickItem *body = itemByName(m_root, QStringLiteral("messageBody"));
+        if (!body)
+            return nullptr;
+        QTest::mouseClick(m_window.get(), Qt::RightButton, Qt::NoModifier,
+                          body->mapToScene(
+                              QPointF(body->width() / 2, body->height() / 2))
+                              .toPoint());
+        QObject *menu = nullptr;
+        QTest::qWaitFor([&] {
+            menu = objectByName(m_root, QStringLiteral("messageContextMenu"));
+            return menu && menu->property("opened").toBool();
+        }, kTimeoutMs);
+        return menu;
+    }
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        QVERIFY(m_configHome.isValid());
+        QVERIFY(m_dataHome.isValid());
+        qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
+        qputenv("XDG_DATA_HOME", m_dataHome.path().toUtf8());
+        QCoreApplication::setOrganizationName(QStringLiteral("MatrixClient"));
+        QCoreApplication::setApplicationName(QStringLiteral("summary-card-qml-test"));
+    }
+
+    void cleanup()
+    {
+        m_window.reset();
+        m_engine.reset();
+        m_controller.reset();
+        m_root = nullptr;
+        m_warnings.clear();
+        m_fake = FakeEngine{};
+    }
+
+    void entriesHiddenWhenUnavailable()
+    {
+        login();
+        m_fake.availability = QStringLiteral("disabled");
+        m_fake.install(summaries());
+
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        openRoom(room, roomEvents());
+
+        QVERIFY(loadComponent("MessageDelegate", 700, 480, delegateModel()));
+        QObject *view = fakeTimelineView(QVariantList{
+            QStringLiteral("$s1"), QStringLiteral("$s2") });
+        QVERIFY(view);
+        view->setParent(m_root);
+        m_root->setProperty("timelineView", QVariant::fromValue(view));
+        QObject *menu = openMessageMenu();
+        QVERIFY(menu);
+        for (const char *name : { "summarizeSelectionMenuItem",
+                                  "summarizeFromHereMenuItem" }) {
+            QObject *item = objectByName(menu, QString::fromLatin1(name));
+            QVERIFY2(item, name);
+            QVERIFY2(!item->property("visible").toBool(), name);
+        }
+
+        m_window.reset();
+        m_engine.reset();
+        QVERIFY(loadTimelinePane(room, roomEvents()));
+        QObject *roomMenu =
+            objectByName(m_root, QStringLiteral("roomHeaderOverflowMenu"));
+        QVERIFY(roomMenu);
+        QVERIFY(QMetaObject::invokeMethod(roomMenu, "open"));
+        QTRY_VERIFY(roomMenu->property("opened").toBool());
+        QObject *unread = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (unread = objectByName(m_root,
+                                   QStringLiteral("summarizeUnreadMenuItem"))),
+            kTimeoutMs);
+        QVERIFY(!unread->property("visible").toBool());
+
+        m_window.reset();
+        m_engine.reset();
+        QVERIFY(loadComponent("ThreadPanel", 460, 720));
+        QObject *threadMenu =
+            objectByName(m_root, QStringLiteral("threadHeaderOverflowMenu"));
+        QVERIFY(threadMenu);
+        QVERIFY(QMetaObject::invokeMethod(threadMenu, "open"));
+        QTRY_VERIFY(threadMenu->property("opened").toBool());
+        QObject *threadItem = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (threadItem = objectByName(m_root,
+                                       QStringLiteral("summarizeThreadMenuItem"))),
+            kTimeoutMs);
+        QVERIFY(!threadItem->property("visible").toBool());
+    }
+
+    void selectionEntryOnlyWithRange()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        openRoom(room, roomEvents());
+
+        QVERIFY(loadComponent("MessageDelegate", 700, 480, delegateModel()));
+        QObject *view = fakeTimelineView({});
+        QVERIFY(view);
+        view->setParent(m_root);
+        m_root->setProperty("timelineView", QVariant::fromValue(view));
+        QObject *menu = openMessageMenu();
+        QVERIFY(menu);
+        QObject *selection =
+            objectByName(menu, QStringLiteral("summarizeSelectionMenuItem"));
+        QObject *fromHere =
+            objectByName(menu, QStringLiteral("summarizeFromHereMenuItem"));
+        QVERIFY(selection);
+        QVERIFY(fromHere);
+        QVERIFY(!selection->property("visible").toBool());
+        QVERIFY(fromHere->property("visible").toBool());
+
+        view->setProperty("messageRangeIds",
+                          QVariantList{ QStringLiteral("$s1"),
+                                        QStringLiteral("$s2") });
+        QTRY_VERIFY(selection->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(selection, "triggered"));
+        QTRY_COMPARE(m_fake.submits, 1);
+        QCOMPARE(m_fake.requests.last().source.roomId, room);
+        QCOMPARE(m_fake.requests.last().source.eventIds,
+                 (QStringList{ QStringLiteral("$s1"),
+                               QStringLiteral("$s2") }));
+        QCOMPARE(m_fake.requests.last().source.threadRootId, QString());
+    }
+
+    void runningShowsCancelAndCancelWorks()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        openRoom(room, roomEvents());
+        QVERIFY(loadComponent("SummaryCard", 600, 700));
+
+        summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
+                                                QStringLiteral("$s2") });
+        QTRY_COMPARE(summaries()->state(), QStringLiteral("running"));
+        QQuickItem *cancel =
+            itemByName(m_root, QStringLiteral("summaryCancelButton"));
+        QVERIFY(cancel);
+        QTRY_VERIFY(cancel->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+        QTRY_COMPARE(m_fake.cancels,
+                     (QList<quint64>{ m_fake.lastJob() }));
+        QTRY_COMPARE(summaries()->state(), QStringLiteral("idle"));
+    }
+
+    void doneShowsClaimsAndChips()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        openRoom(room, roomEvents());
+        summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
+                                                QStringLiteral("$s2"),
+                                                QStringLiteral("$s3") });
+        QTRY_COMPARE(summaries()->state(), QStringLiteral("running"));
+        deliverResult(QStringLiteral("- Plain < b > c [m1]\n- Second [m2][m3]\n"));
+        QVERIFY(loadComponent("SummaryCard", 600, 700));
+        const bool claimsLoaded = QTest::qWaitFor([&] {
+            return itemByName(m_root, QStringLiteral("summaryClaimText_0"));
+        }, kTimeoutMs);
+        QQuickItem *first =
+            itemByName(m_root, QStringLiteral("summaryClaimText_0"));
+        QQuickItem *second =
+            itemByName(m_root, QStringLiteral("summaryClaimText_1"));
+        const QVariant cardClaims = m_root->property("claims");
+        QVERIFY2(claimsLoaded,
+                 qPrintable(QStringLiteral("claims=%1 cardState=%2 warnings=%3")
+                     .arg(cardClaims.toList().size())
+                     .arg(m_root->property("state").toString())
+                     .arg(m_warnings.join(QLatin1Char('\n')))));
+        QVERIFY(second);
+        const QVariantList claims = summaries()->result()
+            .value(QStringLiteral("claims")).toList();
+        QCOMPARE(claims.size(), 2);
+        QCOMPARE(first->property("text").toString(),
+                 claims.at(0).toMap().value(QStringLiteral("text")).toString());
+        QCOMPARE(second->property("text").toString(),
+                 claims.at(1).toMap().value(QStringLiteral("text")).toString());
+        QVERIFY(first->property("text").toString().contains(
+            QStringLiteral("< b > c")));
+        QVERIFY(itemByName(m_root, QStringLiteral("summaryCitation_1_1")));
+        QVERIFY(itemByName(m_root, QStringLiteral("summaryCitation_1_0")));
+    }
+
+    void chipJumpsToCitedEvent()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        openRoom(room, roomEvents());
+        summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
+                                                QStringLiteral("$s2"),
+                                                QStringLiteral("$s3") });
+        deliverResult(QStringLiteral("- First [m1]\n- Second [m2][m3]\n"));
+        QVERIFY(loadComponent("SummaryCard", 600, 700));
+
+        QQuickItem *chip =
+            itemByName(m_root, QStringLiteral("summaryCitation_1_1"));
+        QVERIFY(chip);
+        QTest::mouseClick(m_window.get(), Qt::LeftButton, Qt::NoModifier,
+                          chip->mapToScene(
+                              QPointF(chip->width() / 2, chip->height() / 2))
+                              .toPoint());
+        QTRY_COMPARE(m_controller->pagination()->highlightedEventId(),
+                     QStringLiteral("$s3"));
+    }
+
+    void invalidChipDoesNotNavigate()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        openRoom(room, roomEvents());
+        summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
+                                                QStringLiteral("$s2"),
+                                                QStringLiteral("$s3") });
+        deliverResult(QStringLiteral("- First [m1]\n- Second [m2][m3]\n"));
+        QVERIFY(loadComponent("SummaryCard", 600, 700));
+        QVERIFY(itemByName(m_root, QStringLiteral("summaryCitation_1_1")));
+
+        Q_EMIT mock()->eventRedacted(room, QStringLiteral("$s3"));
+        QTRY_COMPARE(summaries()->state(), QStringLiteral("invalidated"));
+        QTRY_VERIFY(!itemByName(m_root, QStringLiteral("summaryCitation_1_1")));
+        QQuickItem *notice =
+            itemByName(m_root, QStringLiteral("summaryNotice"));
+        QVERIFY(notice);
+        QVERIFY(notice->isVisible());
+        QVERIFY(notice->property("text").toString().contains(
+            QStringLiteral("discarded")));
+        QCOMPARE(m_controller->pagination()->highlightedEventId(), QString());
+    }
+
+    void copyPutsLabelledTextOnClipboard()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        openRoom(room, roomEvents());
+        summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
+                                                QStringLiteral("$s2") });
+        deliverResult(QStringLiteral("- First [m1]\n"));
+        QVERIFY(loadComponent("SummaryCard", 600, 700));
+
+        QGuiApplication::clipboard()->clear();
+        QQuickItem *copy =
+            itemByName(m_root, QStringLiteral("summaryCopyButton"));
+        QVERIFY(copy);
+        QVERIFY(QMetaObject::invokeMethod(copy, "clicked"));
+        QTRY_VERIFY(QGuiApplication::clipboard()->text().contains(
+            QStringLiteral("Experimental summary")));
+    }
+
+    void dismissUnloadsCard()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        QVERIFY(loadTimelinePane(room, roomEvents()));
+        QQuickItem *loader =
+            itemByName(m_root, QStringLiteral("roomSummaryCardLoader"));
+        QVERIFY(loader);
+        summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
+                                                QStringLiteral("$s2") });
+        deliverResult(QStringLiteral("- First [m1]\n"));
+        QTRY_VERIFY(loader->property("active").toBool());
+        QQuickItem *card = loader->property("item").value<QQuickItem *>();
+        QVERIFY(card);
+        QQuickItem *dismiss =
+            itemByName(card, QStringLiteral("summaryDismissButton"));
+        QVERIFY(dismiss);
+        QVERIFY(QMetaObject::invokeMethod(dismiss, "clicked"));
+        QTRY_VERIFY(!loader->property("active").toBool());
+        QCOMPARE(summaries()->state(), QStringLiteral("idle"));
+    }
+
+    void cardBelongsToItsView()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        const QString other = roomIdAt(1);
+        QVERIFY(!room.isEmpty());
+        QVERIFY(!other.isEmpty());
+        QVERIFY(loadTimelinePane(room, roomEvents()));
+        QQuickItem *loader =
+            itemByName(m_root, QStringLiteral("roomSummaryCardLoader"));
+        QVERIFY(loader);
+        summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
+                                                QStringLiteral("$s2") });
+        deliverResult(QStringLiteral("- First [m1]\n"));
+        QTRY_VERIFY(loader->property("active").toBool());
+
+        m_controller->setCurrentRoomId(other);
+        QTRY_VERIFY(!loader->property("active").toBool());
+        m_controller->setCurrentRoomId(room);
+        QTRY_VERIFY(loader->property("active").toBool());
+
+        m_controller->thread()->openThread(room, QStringLiteral("$s1"));
+        QTRY_COMPARE(m_controller->thread()->state(),
+                     ThreadController::Ready);
+        summaries()->summarizeThread(room, QStringLiteral("$s1"));
+        QTRY_COMPARE(summaries()->state(), QStringLiteral("running"));
+        deliverResult(QStringLiteral("- Thread claim [m1]\n"));
+        QTRY_VERIFY(!loader->property("active").toBool());
+    }
+
+    void noComposerOrSendEffect()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        openRoom(room, roomEvents());
+        summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
+                                                QStringLiteral("$s2"),
+                                                QStringLiteral("$s3") });
+        deliverResult(QStringLiteral("- First [m1]\n- Second [m2][m3]\n"));
+        QVERIFY(loadComponent("SummaryCard", 600, 700));
+
+        m_controller->composer()->setText(QStringLiteral("draft stays here"));
+        QQuickItem *chip =
+            itemByName(m_root, QStringLiteral("summaryCitation_0_0"));
+        QVERIFY(chip);
+        QVERIFY(QMetaObject::invokeMethod(chip, "clicked"));
+        QQuickItem *copy =
+            itemByName(m_root, QStringLiteral("summaryCopyButton"));
+        QVERIFY(copy);
+        QVERIFY(QMetaObject::invokeMethod(copy, "clicked"));
+        QQuickItem *regenerate =
+            itemByName(m_root, QStringLiteral("summaryRegenerateButton"));
+        QVERIFY(regenerate);
+        QVERIFY(QMetaObject::invokeMethod(regenerate, "clicked"));
+
+        QCOMPARE(m_controller->composer()->text(),
+                 QStringLiteral("draft stays here"));
+        QCOMPARE(mock()->property("roomTextSends").toInt(), 0);
+        QCOMPARE(mock()->threadTextSendsForTest(), 0);
+    }
+
+    void narrowWidthKeepsButtonsInside()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        openRoom(room, roomEvents());
+        summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
+                                                QStringLiteral("$s2"),
+                                                QStringLiteral("$s3") });
+        deliverResult(QStringLiteral("- First [m1]\n- Second [m2][m3]\n"));
+        QVERIFY(loadComponent("SummaryCard", 340, 700));
+        QTRY_VERIFY(m_root->height() > 0);
+        const auto buttons = buttonsUnder(m_root);
+        QVERIFY(!buttons.isEmpty());
+        for (QQuickItem *button : buttons) {
+            if (!button->isVisible())
+                continue;
+            const QPointF at = button->mapToItem(m_root, QPointF(0, 0));
+            QVERIFY2(at.x() >= -1,
+                     qPrintable(button->objectName()));
+            QVERIFY2(at.x() + button->width() <= m_root->width() + 1,
+                     qPrintable(button->objectName()));
+        }
+    }
+
+    void keyboardReachesChipsAndButtons()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        openRoom(room, roomEvents());
+        summaries()->summarizeSelection(room, { QStringLiteral("$s1"),
+                                                QStringLiteral("$s2"),
+                                                QStringLiteral("$s3") });
+        deliverResult(QStringLiteral("- First [m1]\n- Second [m2][m3]\n"));
+        QVERIFY(loadComponent("SummaryCard", 600, 700));
+        m_root->forceActiveFocus();
+
+        QSet<QString> reached;
+        for (int i = 0; i < 40; ++i) {
+            QTest::keyClick(m_window.get(), Qt::Key_Tab);
+            if (QQuickItem *focus = m_window->activeFocusItem())
+                reached.insert(focus->objectName());
+        }
+        for (const char *name : { "summaryCitation_0_0", "summaryCitation_1_0",
+                                  "summaryCitation_1_1",
+                                  "summaryRegenerateButton",
+                                  "summaryCopyButton",
+                                  "summaryChangeModelButton",
+                                  "summaryDismissButton" }) {
+            QVERIFY2(reached.contains(QString::fromLatin1(name)), name);
+        }
+
+        QQuickItem *chip =
+            itemByName(m_root, QStringLiteral("summaryCitation_1_1"));
+        QVERIFY(chip);
+        chip->forceActiveFocus();
+        QTest::keyClick(m_window.get(), Qt::Key_Return);
+        QTRY_COMPARE(m_controller->pagination()->highlightedEventId(),
+                     QStringLiteral("$s3"));
+    }
+
+    void threadEntryAndCard()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        mock()->resetTimelineForTest(room, roomEvents(), 0);
+        m_controller->setCurrentRoomId(room);
+        m_controller->thread()->openThread(room, QStringLiteral("$s1"));
+        QTRY_COMPARE(m_controller->thread()->state(),
+                     ThreadController::Ready);
+        QVERIFY(loadComponent("ThreadPanel", 460, 720));
+        QObject *threadMenu =
+            objectByName(m_root, QStringLiteral("threadHeaderOverflowMenu"));
+        QVERIFY(threadMenu);
+        QVERIFY(QMetaObject::invokeMethod(threadMenu, "open"));
+        QTRY_VERIFY(threadMenu->property("opened").toBool());
+        QObject *item = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (item = objectByName(m_root,
+                                 QStringLiteral("summarizeThreadMenuItem"))),
+            kTimeoutMs);
+        const bool shown = QTest::qWaitFor(
+            [&] { return item->property("visible").toBool(); }, kTimeoutMs);
+        QVERIFY2(shown,
+                 qPrintable(QStringLiteral("active=%1 available=%2 state=%3")
+                     .arg(m_controller->thread()->active())
+                     .arg(summaries()->available())
+                     .arg(summaries()->state())));
+        QVERIFY(QMetaObject::invokeMethod(item, "triggered"));
+        QTRY_COMPARE(m_fake.submits, 1);
+        QCOMPARE(m_fake.requests.last().source.roomId, room);
+        QCOMPARE(m_fake.requests.last().source.threadRootId,
+                 QStringLiteral("$s1"));
+
+        deliverResult(QStringLiteral("- Thread claim [m1]\n"));
+        QQuickItem *loader =
+            itemByName(m_root, QStringLiteral("threadSummaryCardLoader"));
+        QVERIFY(loader);
+        QTRY_VERIFY(loader->property("active").toBool());
+        QQuickItem *card = loader->property("item").value<QQuickItem *>();
+        QVERIFY(card);
+        QCOMPARE(card->property("viewThreadRootId").toString(),
+                 QStringLiteral("$s1"));
+    }
+};
+
+QTEST_MAIN(SummaryCardQmlTest)
+#include "SummaryCardQmlTest.moc"
