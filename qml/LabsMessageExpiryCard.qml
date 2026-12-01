@@ -164,7 +164,9 @@ ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     spacing: AppTheme.spacing4
-                    objectName: "scheduledRemoval_" + modelData.eventId
+                    objectName: "scheduledRemovalRow"
+                    readonly property string scheduledEventId:
+                        modelData.eventId || ""
 
                     Label {
                         objectName: "scheduledRemovalDue"
