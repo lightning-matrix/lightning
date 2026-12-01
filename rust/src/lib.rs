@@ -20323,7 +20323,10 @@ mod room_mutation_outcome_tests {
             assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
             assert_eq!(found["ok"], false, "{found}");
             assert!(!found["category"].as_str().unwrap_or_default().is_empty());
-            let requests = server.received_requests().await.unwrap_or_default();
+            let requests = bridge
+                .runtime
+                .block_on(server.received_requests())
+                .unwrap_or_default();
             let joins = requests
                 .iter()
                 .filter(|request| request.url.path().contains("/join/"))
