@@ -262,6 +262,21 @@ Item {
     // Bound to the account the failed send was raised for, not the one
     // showing when its recovery action is clicked.
     property string rowAccountUserId: ""
+    property int sendPolicyContextGeneration: 0
+    property var sendPolicyTargetDialogItem: null
+    readonly property string activeSendPolicyAccount:
+        app.accounts ? app.accounts.activeUserId : ""
+    onActiveSendPolicyAccountChanged: invalidateSendPolicyRecovery()
+    function invalidateSendPolicyRecovery() {
+        sendPolicyContextGeneration += 1
+        if (sendPolicyTargetDialogItem)
+            sendPolicyTargetDialogItem.close()
+    }
+    function captureSendPolicyAccount() {
+        invalidateSendPolicyRecovery()
+        rowAccountUserId = model.isOwn === true
+                           ? String(model.sender || "") : ""
+    }
     readonly property string sendPolicyCategory: model.sendErrorCategory || ""
     readonly property var sendPolicyUsers: model.sendErrorUsers || []
     readonly property bool sendPolicySessionAction:
@@ -273,6 +288,8 @@ Item {
          || sendPolicyCategory === "verified_user_unsigned_device")
         && sendPolicyUsers.length > 0
     function openSendPolicyRecovery(anchorItem) {
+        if (!root.rowActionsEnabled || model.isOwn !== true || model.status !== 2)
+            return
         if (!app.openSendPolicyRecovery(root.rowAccountUserId,
                                         root.sendPolicyCategory,
                                         root.sendPolicyUsers))
@@ -281,12 +298,98 @@ Item {
                 || !root.timelineView.openSenderProfile)
             return
         var tl = anchorItem.mapToItem(Overlay.overlay, 0, 0)
+        var users = []
+        for (var i = 0; i < root.sendPolicyUsers.length; ++i)
+            users.push(String(root.sendPolicyUsers[i]))
+        var context = {
+            account: root.rowAccountUserId,
+            generation: root.sendPolicyContextGeneration,
+            itemKey: root.actionKey,
+            roomId: root.previewRoomId,
+            view: root.timelineView,
+            category: root.sendPolicyCategory,
+            users: users,
+            anchor: { x: tl.x, y: tl.y,
+                      width: anchorItem.width, height: anchorItem.height }
+        }
+        if (users.length === 1) {
+            openSendPolicyIdentity(context, users[0])
+            return
+        }
+        if (!sendPolicyTargetDialogItem)
+            sendPolicyTargetDialogItem = sendPolicyTargetDialogComponent.createObject(root)
+        sendPolicyTargetDialogItem.failureContext = context
+        sendPolicyTargetDialogItem.open()
+    }
+    function openSendPolicyIdentity(context, userId) {
+        if (!context || !root.rowActionsEnabled
+                || model.isOwn !== true || model.status !== 2
+                || context.generation !== root.sendPolicyContextGeneration
+                || context.account !== root.rowAccountUserId
+                || context.itemKey !== root.actionKey
+                || context.roomId !== root.previewRoomId
+                || context.view !== root.timelineView
+                || context.category !== root.sendPolicyCategory
+                || context.users.indexOf(userId) < 0
+                || root.sendPolicyUsers.indexOf(userId) < 0
+                || !root.timelineView || !root.timelineView.openSenderProfile)
+            return
+        if (!app.openSendPolicyRecovery(context.account, context.category, context.users))
+            return
         root.timelineView.openSenderProfile({
-            userId: String(root.sendPolicyUsers[0]),
+            userId: userId,
             displayName: "",
             avatarUrl: ""
-        }, { x: tl.x, y: tl.y,
-             width: anchorItem.width, height: anchorItem.height })
+        }, context.anchor)
+    }
+    Component {
+        id: sendPolicyTargetDialogComponent
+        AppDialog {
+            id: targetDialog
+            objectName: "sendPolicyTargetDialog"
+            parent: Overlay.overlay
+            anchors.centerIn: parent
+            modal: true
+            storm: false
+            title: qsTr("Review identity")
+            standardButtons: Dialog.Cancel
+            width: Math.min(520, parent ? parent.width - 32 : 520)
+            property var failureContext: null
+            contentItem: ScrollView {
+                id: targetScroll
+                clip: true
+                contentWidth: availableWidth
+                contentHeight: targetRows.implicitHeight
+                implicitHeight: Math.min(contentHeight, Math.max(80,
+                    (targetDialog.parent ? targetDialog.parent.height : 480) - 160))
+                ColumnLayout {
+                    id: targetRows
+                    width: targetScroll.availableWidth
+                    Repeater {
+                        model: targetDialog.failureContext
+                               ? targetDialog.failureContext.users : []
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: String(modelData)
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WrapAnywhere
+                            }
+                            AppButton {
+                                objectName: "sendPolicyTarget_" + index
+                                text: qsTr("Review identity")
+                                onClicked: {
+                                    var context = targetDialog.failureContext
+                                    targetDialog.close()
+                                    root.openSendPolicyIdentity(context, String(modelData))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     function canCancelSendAt(viewRow) {
         return root.timelineModel !== null
@@ -822,6 +925,7 @@ Item {
 
     objectName: "messageDelegateRoot"
     function resetForReuse() {
+        captureSendPolicyAccount()
         menuEventId = ""
         if (detailsDialogItem) {
             detailsDialogItem.details = ({})
@@ -1338,14 +1442,14 @@ Item {
                                                    roomEncrypted)
     }
     Component.onCompleted: {
-        rowAccountUserId = app.accounts && app.accounts.activeUserId
-                           ? app.accounts.activeUserId : ""
+        captureSendPolicyAccount()
         refreshHeightSeed()
         refreshPreview()
         refreshMediaHidden()
         refreshReactions()
     }
     onActionKeyChanged: {
+        invalidateSendPolicyRecovery()
         refreshHeightSeed()
         refreshPreview()
         embedExpanded = false
