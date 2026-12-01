@@ -4829,11 +4829,206 @@ QObject *AppController::ai()
                     });
         }
     }
+    if (m_summaries) {
+        connect(m_ai.get(), &lightning::ai::AiController::jobResult,
+                m_summaries.get(), &summaries::SummaryController::onJobResult);
+        connect(m_ai.get(), &lightning::ai::AiController::settingsChanged,
+                m_summaries.get(),
+                &summaries::SummaryController::refreshAvailability);
+        connect(m_ai.get(), &lightning::ai::AiController::revisionChanged,
+                m_summaries.get(),
+                &summaries::SummaryController::refreshAvailability);
+    }
     return m_ai.get();
 #else
     return nullptr;
 #endif
 }
+
+QObject *AppController::summaries()
+{
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_summaries)
+        return m_summaries.get();
+
+    m_summaries = std::make_unique<summaries::SummaryController>(this);
+    summaries::SummaryEngine engine;
+    engine.availability = [this] {
+        auto *controller = qobject_cast<lightning::ai::AiController *>(ai());
+        return controller
+            ? controller->availability(QStringLiteral("summarization"))
+            : QStringLiteral("disabled");
+    };
+    engine.modelLabel = [this] {
+        auto *controller = qobject_cast<lightning::ai::AiController *>(ai());
+        if (!controller)
+            return QString();
+        const QString selected =
+            controller->selectedModel(QStringLiteral("summarization"));
+        const QVariantList models =
+            controller->models(QStringLiteral("summarization"));
+        for (const QVariant &value : models) {
+            const QVariantMap model = value.toMap();
+            if (model.value(QStringLiteral("id")).toString() == selected) {
+                return model.value(QStringLiteral("displayName")).toString();
+            }
+        }
+        return selected;
+    };
+    engine.submit = [this](const lightning::ai::JobRequest &request) {
+        auto *controller = qobject_cast<lightning::ai::AiController *>(ai());
+        return controller ? controller->submit(request) : quint64(0);
+    };
+    engine.cancel = [this](quint64 jobId) {
+        if (m_ai)
+            m_ai->cancel(jobId);
+    };
+    engine.openModelSettings = [this] {
+        showSettingsSection(QStringLiteral("labs"));
+    };
+    m_summaries->setEngine(engine);
+    m_summaries->setSourceProvider(
+        [this](const summaries::SummaryQuery &query) {
+            return resolveSummarySource(query);
+        });
+
+    if (m_ai) {
+        connect(m_ai.get(), &lightning::ai::AiController::jobResult,
+                m_summaries.get(), &summaries::SummaryController::onJobResult);
+        connect(m_ai.get(), &lightning::ai::AiController::settingsChanged,
+                m_summaries.get(),
+                &summaries::SummaryController::refreshAvailability);
+        connect(m_ai.get(), &lightning::ai::AiController::revisionChanged,
+                m_summaries.get(),
+                &summaries::SummaryController::refreshAvailability);
+    }
+    if (m_client) {
+        connect(m_client.get(), &MatrixClient::loggedOut, m_summaries.get(),
+                [this] {
+                    if (m_summaries)
+                        m_summaries->resetForAccountChange();
+                });
+        connect(m_client.get(), &MatrixClient::eventRedacted, m_summaries.get(),
+                [this](const QString &roomId, const QString &eventId) {
+                    if (m_summaries)
+                        m_summaries->invalidateSource(roomId, eventId, true);
+                });
+        connect(m_client.get(), &MatrixClient::eventEdited, m_summaries.get(),
+                [this](const QString &roomId, const QString &eventId) {
+                    if (m_summaries)
+                        m_summaries->invalidateSource(roomId, eventId, false);
+                });
+        connect(m_client.get(), &MatrixClient::eventReplaced, m_summaries.get(),
+                [this](const QString &roomId, const QString &oldEventId,
+                       const TimelineEvent &) {
+                    if (m_summaries)
+                        m_summaries->invalidateSource(roomId, oldEventId, false);
+                });
+    }
+    if (m_roomInfo) {
+        connect(m_roomInfo.get(), &RoomInfoController::roomLeft,
+                m_summaries.get(), [this](const QString &roomId) {
+                    if (m_summaries)
+                        m_summaries->clearForRoom(roomId);
+                });
+    }
+    return m_summaries.get();
+#else
+    return nullptr;
+#endif
+}
+
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+std::optional<summaries::SummarySource> AppController::resolveSummarySource(
+    const summaries::SummaryQuery &query) const
+{
+    if (!m_panes || query.roomId.isEmpty())
+        return std::nullopt;
+
+    ConversationPane *pane = nullptr;
+    for (ConversationPane *candidate : m_panes->panes()) {
+        if (!candidate || !candidate->isVisible()
+            || candidate->roomId() != query.roomId) {
+            continue;
+        }
+        if (!query.threadRootId.isEmpty()) {
+            ThreadController *thread = candidate->thread();
+            if (!thread || !thread->active()
+                || thread->rootEventId() != query.threadRootId) {
+                continue;
+            }
+        }
+        pane = candidate;
+        break;
+    }
+    if (!pane)
+        return std::nullopt;
+
+    TimelineModel *model = nullptr;
+    summaries::ExtractOptions options;
+    if (!query.threadRootId.isEmpty()) {
+        ThreadController *thread = pane->thread();
+        model = thread ? thread->model() : nullptr;
+        if (model) {
+            for (const TimelineEvent &event : model->events()) {
+                if (event.eventId == query.threadRootId) {
+                    options.atTimelineStart = true;
+                    break;
+                }
+            }
+        }
+    } else {
+        model = pane->timeline();
+        options.atTimelineStart =
+            pane->pagination() && pane->pagination()->reachedStart();
+    }
+    if (!model)
+        return std::nullopt;
+
+    const auto textFor = [model](const TimelineEvent &event) {
+        return event.eventId.isEmpty()
+            ? QString() : model->copyTextForEvent(event.eventId);
+    };
+
+    summaries::SummarySource source;
+    source.paneId = pane->paneId();
+    source.accountId = m_client ? m_client->currentUserId() : QString();
+    source.sessionGeneration =
+        m_ai ? m_ai->sessionGeneration() : m_paneLifecycleGeneration;
+    switch (query.kind) {
+    case summaries::ScopeKind::Selection:
+        source.set = summaries::selectionSource(
+            model->events(), query.eventIds, query.roomId, query.threadRootId,
+            options, textFor);
+        break;
+    case summaries::ScopeKind::FromHere:
+        source.set = summaries::fromHereSource(
+            model->events(), query.eventId, query.roomId, query.threadRootId,
+            options, textFor);
+        break;
+    case summaries::ScopeKind::Unread: {
+        bool unread = false;
+        if (m_roomList) {
+            unread = m_roomList->findRoom(query.roomId)
+                .value(QStringLiteral("unreadCount")).toInt() > 0;
+        }
+        source.set = summaries::unreadSource(
+            model->events(), model->readMarkerRow(), unread, query.roomId,
+            options, textFor);
+        break;
+    }
+    case summaries::ScopeKind::Thread:
+        source.set = summaries::threadSource(
+            model->events(), query.roomId, query.threadRootId, options, textFor);
+        break;
+    }
+    for (const summaries::SourceItem &item : source.set.items)
+        source.permalinks.insert(item.eventId,
+                                 model->messagePermalink(item.eventId));
+    return source;
+}
+#endif
+
 QObject *AppController::backup() const { return m_backup.get(); }
 QObject *AppController::accountPrefs() const { return m_accountPrefs.get(); }
 QObject *AppController::scheduledSends() const { return m_scheduledSends.get(); }
@@ -7787,6 +7982,8 @@ void AppController::onLoginSucceeded()
         if (m_moderation)
             m_moderation->resetForAccountChange();
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
+        if (m_summaries)
+            m_summaries->resetForAccountChange();
         m_aiSourceContent.clear();
         if (m_ai)
             m_ai->clearAll();

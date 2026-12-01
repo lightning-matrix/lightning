@@ -745,6 +745,9 @@ void AiController::onJobFinished(const JobResult &result)
         m_jobSlots.remove(result.jobId);
         return;
     }
+    QMetaObject::invokeMethod(
+        this, [this, result] { Q_EMIT jobResult(result); },
+        Qt::QueuedConnection);
     const auto slot = m_jobSlots.find(result.jobId);
     if (slot == m_jobSlots.end())
         return;
