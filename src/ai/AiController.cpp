@@ -938,16 +938,54 @@ void AiController::releaseDescriptorReservation(
                             descriptor.generation, nowMs());
 }
 
+quint64 AiController::retainPreparedCharge(qint64 bytes, quint64 generation)
+{
+    const quint64 id = ++m_nextPreparedChargeId;
+    PreparedCharge charge;
+    charge.bytes = qMax<qint64>(0, bytes);
+    charge.generation = generation;
+    m_preparedCharges.insert(id, charge);
+    return id;
+}
+
+void AiController::releasePreparedCharge(quint64 chargeId)
+{
+    m_preparedCharges.remove(chargeId);
+}
+
+qint64 AiController::preparedHeldBytes() const
+{
+    qint64 bytes = 0;
+    for (const PreparedCharge &charge : m_preparedCharges)
+        bytes += charge.bytes;
+    return bytes;
+}
+
+bool AiController::preparedBudgetBlocked() const
+{
+    if (!m_policy)
+        return false;
+    static constexpr qint64 kPreparationReserveBytes = 8 * 1024 * 1024;
+    const qint64 outstanding =
+        m_policy->aiPreparedBytesUsed() + preparedHeldBytes()
+        + (m_jobs ? m_jobs->queuedPreparedBytes() : 0);
+    return outstanding + kPreparationReserveBytes
+        > lightning::ResourcePolicy::kAiPreparedByteBudget;
+}
+
 void AiController::drainDescriptors()
 {
-    if (m_preparingAdmissionId != 0)
-        return;
-
     for (int i = m_descriptors.size() - 1; i >= 0; --i) {
         PrepareDescriptor &descriptor = m_descriptors[i];
         const bool current = attemptCurrent(descriptor.key, descriptor.attempt,
                                             descriptor.generation);
-        if (!current || descriptor.canceled) {
+        const bool preparing = descriptor.admissionId != 0
+            && descriptor.admissionId == m_preparingAdmissionId;
+        if (!current) {
+            if (!preparing)
+                releaseDescriptorReservation(descriptor);
+            m_descriptors.removeAt(i);
+        } else if (descriptor.canceled && !preparing) {
             releaseDescriptorReservation(descriptor);
             m_descriptors.removeAt(i);
         }
@@ -955,29 +993,38 @@ void AiController::drainDescriptors()
     if (m_descriptors.isEmpty())
         return;
 
-    int chosen = 0;
-    for (int i = 1; i < m_descriptors.size(); ++i) {
-        if (descriptorRank(m_descriptors.at(i).origin)
-            < descriptorRank(m_descriptors.at(chosen).origin)) {
+    int chosen = -1;
+    for (int i = 0; i < m_descriptors.size(); ++i) {
+        const PrepareDescriptor &candidate = m_descriptors.at(i);
+        if (candidate.canceled
+            || (candidate.admissionId != 0
+                && candidate.admissionId == m_preparingAdmissionId)) {
+            continue;
+        }
+        if (chosen < 0
+            || descriptorRank(candidate.origin)
+                < descriptorRank(m_descriptors.at(chosen).origin)) {
             chosen = i;
         }
     }
+    if (chosen < 0)
+        return;
     PrepareDescriptor descriptor = m_descriptors.at(chosen);
 
     if (!m_policy || m_accountId.isEmpty()) {
+        if (m_preparingAdmissionId != 0)
+            return;
         m_descriptors.removeAt(chosen);
         startPreparation(descriptor);
         return;
     }
 
-    static constexpr qint64 kPreparationReserveBytes = 8 * 1024 * 1024;
-    const qint64 outstanding =
-        m_policy->aiPreparedBytesUsed() + m_preparedHeldBytes
-        + (m_jobs ? m_jobs->queuedPreparedBytes() : 0);
-    if (outstanding + kPreparationReserveBytes
-        > lightning::ResourcePolicy::kAiPreparedByteBudget) {
+    const bool preparing = m_preparingAdmissionId != 0;
+    const bool interactive = ai::workOriginIsInteractive(descriptor.origin);
+    if (preparing && !interactive)
         return;
-    }
+    if (!preparing && !interactive && preparedBudgetBlocked())
+        return;
 
     AiWorkRequest request;
     request.origin = descriptor.origin;
@@ -986,7 +1033,18 @@ void AiController::drainDescriptors()
     request.jobId = descriptor.admissionId;
     request.preparedBytes = 0;
     const AiAdmission decision = m_policy->requestAiWork(request, nowMs());
+
     if (decision.state == AiAdmissionState::Admit) {
+        if (preparing) {
+            m_policy->releaseAiWork(descriptor.admissionId, m_accountId,
+                                    descriptor.generation, nowMs());
+            return;
+        }
+        if (preparedBudgetBlocked()) {
+            m_policy->releaseAiWork(descriptor.admissionId, m_accountId,
+                                    descriptor.generation, nowMs());
+            return;
+        }
         for (PrepareDescriptor &candidate : m_descriptors) {
             if (candidate.admissionId == descriptor.admissionId)
                 candidate.granted = true;
@@ -996,20 +1054,29 @@ void AiController::drainDescriptors()
         startPreparation(descriptor);
         return;
     }
+
     if (decision.cancelJobId != 0) {
-        if (m_preparingAdmissionId == decision.cancelJobId) {
-            for (PrepareDescriptor &candidate : m_descriptors) {
-                if (candidate.admissionId == decision.cancelJobId) {
-                    candidate.canceled = true;
-                    releaseDescriptorReservation(candidate);
-                }
+        bool descriptorTarget = false;
+        for (PrepareDescriptor &candidate : m_descriptors) {
+            if (candidate.admissionId != decision.cancelJobId)
+                continue;
+            descriptorTarget = true;
+            if (candidate.admissionId == m_preparingAdmissionId) {
+                // The preparation still owns its lease; hold it until the
+                // preparer settles.
+                candidate.canceled = true;
+            } else {
+                candidate.canceled = true;
+                releaseDescriptorReservation(candidate);
             }
-        } else if (m_jobs) {
-            m_jobs->cancel(decision.cancelJobId);
         }
+        if (!descriptorTarget && m_jobs)
+            m_jobs->cancel(decision.cancelJobId);
     }
-    if (decision.terminateJobId != 0 && m_jobs)
+    if (decision.terminateJobId != 0
+        && decision.terminateJobId != m_preparingAdmissionId && m_jobs) {
         m_jobs->terminate(decision.terminateJobId);
+    }
     if (decision.state == AiAdmissionState::Hold
         && (decision.cancelJobId != 0 || decision.terminateJobId != 0
             || decision.reason == AiAdmissionReason::CancellingLowerPriority)
@@ -1055,17 +1122,25 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
                 if (m_preparingAdmissionId == admissionId)
                     m_preparingAdmissionId = 0;
             };
-            if (!attemptCurrent(key, attempt, generation)) {
-                if (generation == m_generation)
-                    releaseDescriptorReservation(reserved);
+            int descriptorIndex = -1;
+            for (int i = 0; i < m_descriptors.size(); ++i) {
+                if (m_descriptors.at(i).admissionId == admissionId) {
+                    descriptorIndex = i;
+                    break;
+                }
+            }
+            const bool stillWanted = descriptorIndex >= 0
+                && !m_descriptors.at(descriptorIndex).canceled
+                && attemptCurrent(key, attempt, generation);
+            if (!stillWanted) {
+                releaseDescriptorReservation(reserved);
+                if (descriptorIndex >= 0)
+                    m_descriptors.removeAt(descriptorIndex);
                 clearPreparing();
                 drainDescriptors();
                 return;
             }
-            for (int i = m_descriptors.size() - 1; i >= 0; --i) {
-                if (m_descriptors.at(i).admissionId == admissionId)
-                    m_descriptors.removeAt(i);
-            }
+            m_descriptors.removeAt(descriptorIndex);
             releaseDescriptorReservation(reserved);
             clearPreparing();
             if (!request || error != ErrorCode::None) {
@@ -1080,16 +1155,16 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
                 ? room : request->source.roomId;
             if (request->source.eventIds.isEmpty())
                 request->source.eventIds = {event};
-            m_preparedHeldBytes += qMax<qint64>(0, request->payload.size());
+            const quint64 chargeId = retainPreparedCharge(
+                request->payload.size(), generation);
             QTimer::singleShot(0, this, [this, key, request = *request,
-                                          attempt, generation] {
+                                          attempt, generation, chargeId] {
                 if (!attemptCurrent(key, attempt, generation)) {
-                    m_preparedHeldBytes -= qMax<qint64>(0, request.payload.size());
-                    m_preparedHeldBytes = qMax<qint64>(0, m_preparedHeldBytes);
+                    releasePreparedCharge(chargeId);
                     drainDescriptors();
                     return;
                 }
-                submitRequest(key, request, attempt, generation);
+                submitRequest(key, request, attempt, generation, chargeId);
                 drainDescriptors();
             });
         });
@@ -1238,15 +1313,22 @@ bool AiController::resolveModels(const JobRequest &request, EngineInfo *engine,
 }
 
 void AiController::submitRequest(const QString &key, JobRequest request,
-                                 quint64 attempt, quint64 generation)
+                                 quint64 attempt, quint64 generation,
+                                 quint64 chargeId)
 {
-    m_preparedHeldBytes -= qMax<qint64>(0, request.payload.size());
-    m_preparedHeldBytes = qMax<qint64>(0, m_preparedHeldBytes);
-    if (!attemptCurrent(key, attempt, generation))
+    const auto fail = [this, key, chargeId](ErrorCode error) {
+        releasePreparedCharge(chargeId);
+        finishWithError(key, error);
+    };
+    if (!attemptCurrent(key, attempt, generation)) {
+        releasePreparedCharge(chargeId);
         return;
+    }
     auto pendingIt = m_pending.find(key);
-    if (pendingIt == m_pending.end())
+    if (pendingIt == m_pending.end()) {
+        releasePreparedCharge(chargeId);
         return;
+    }
 
     if (request.source.accountId.isEmpty())
         request.source.accountId = m_accountId;
@@ -1254,7 +1336,7 @@ void AiController::submitRequest(const QString &key, JobRequest request,
         || (request.source.sessionGeneration != 0
             && request.source.sessionGeneration != generation)
         || request.origin == WorkOrigin::ModelDownload) {
-        finishWithError(key, ErrorCode::SourceUnavailable);
+        fail(ErrorCode::SourceUnavailable);
         return;
     }
 
@@ -1263,7 +1345,7 @@ void AiController::submitRequest(const QString &key, JobRequest request,
     QStringList ids;
     ErrorCode error = ErrorCode::None;
     if (!resolveModels(request, &engine, &paths, &ids, &error)) {
-        finishWithError(key, error);
+        fail(error);
         return;
     }
     pendingIt = m_pending.find(key);
@@ -1271,27 +1353,29 @@ void AiController::submitRequest(const QString &key, JobRequest request,
         pendingIt->modelIds = ids;
     ensureEngineVerified(
         engine.id, request.capability,
-        [this, key, request, attempt, generation, paths, ids](
+        [this, key, request, attempt, generation, paths, ids, chargeId, fail](
             std::optional<EngineInfo> verified) mutable {
-            if (!attemptCurrent(key, attempt, generation))
+            if (!attemptCurrent(key, attempt, generation)) {
+                releasePreparedCharge(chargeId);
                 return;
+            }
             if (!m_settings->enabled()
                 || !m_settings->capabilityEnabled(request.capability)) {
-                finishWithError(key, ErrorCode::FeatureDisabled);
+                fail(ErrorCode::FeatureDisabled);
                 return;
             }
             if (!verified) {
-                finishWithError(key, ErrorCode::RuntimeMissing);
+                fail(ErrorCode::RuntimeMissing);
                 return;
             }
             ErrorCode modelError = ErrorCode::None;
             if (!modelsCompatible(ids, request.capability, verified->id,
                                   &modelError)) {
-                finishWithError(key, modelError);
+                fail(modelError);
                 return;
             }
             if (m_jobs->queuedCount(request.capability) >= 4) {
-                finishWithError(key, ErrorCode::Busy);
+                fail(ErrorCode::Busy);
                 return;
             }
 
@@ -1315,6 +1399,7 @@ void AiController::submitRequest(const QString &key, JobRequest request,
             const quint64 jobId = m_jobs->submit(request);
             disconnect(early);
             m_resolveOverride.remove(request.capability);
+            releasePreparedCharge(chargeId);
 
             JobIdentity identity;
             identity.key = key;
@@ -1853,7 +1938,6 @@ void AiController::clearAll()
         releaseDescriptorReservation(descriptor);
     m_descriptors.clear();
     m_preparingAdmissionId = 0;
-    m_preparedHeldBytes = 0;
     const QStringList models = m_modelAdmissions.keys();
     for (const QString &id : models)
         m_models->cancelDownload(id);

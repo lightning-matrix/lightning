@@ -165,6 +165,12 @@ private:
         bool granted = false;
     };
 
+    struct PreparedCharge
+    {
+        qint64 bytes = 0;
+        quint64 generation = 0;
+    };
+
     struct PrepareDescriptor
     {
         QString key;
@@ -217,11 +223,15 @@ private:
     bool modelsCompatible(const QStringList &ids, Capability capability,
                           const QString &engineId, ErrorCode *error) const;
     void submitRequest(const QString &key, JobRequest request, quint64 attempt,
-                       quint64 generation);
+                       quint64 generation, quint64 chargeId);
     void startPreparation(const PrepareDescriptor &descriptor);
     void drainDescriptors();
     void releaseDescriptorReservation(const PrepareDescriptor &descriptor);
     bool descriptorCurrent(const PrepareDescriptor &descriptor) const;
+    quint64 retainPreparedCharge(qint64 bytes, quint64 generation);
+    void releasePreparedCharge(quint64 chargeId);
+    qint64 preparedHeldBytes() const;
+    bool preparedBudgetBlocked() const;
     void drainModelAdmissions();
     void pauseModelDownload(const QString &modelId);
     void releaseModelAdmission(const QString &modelId);
@@ -265,7 +275,8 @@ private:
     quint64 m_nextDescriptorId = 1ULL << 62;
     quint64 m_nextModelJobId = 1ULL << 61;
     quint64 m_preparingAdmissionId = 0;
-    qint64 m_preparedHeldBytes = 0;
+    QHash<quint64, PreparedCharge> m_preparedCharges;
+    quint64 m_nextPreparedChargeId = 0;
     QTimer *m_descriptorTimer = nullptr;
     int m_revision = 0;
     bool m_labsVisible = false;

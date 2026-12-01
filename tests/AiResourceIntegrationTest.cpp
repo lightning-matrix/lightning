@@ -42,23 +42,34 @@ class ResourceRuntime final : public AiRuntime
     Q_OBJECT
 
 public:
-    quint64 hello() override
+    QJsonObject helloValue() const
     {
-        const quint64 id = ++m_nextRequest;
         QJsonArray capabilities;
         for (const char *name : { "transcription", "ocr", "translation",
                                   "dictation", "summarization" }) {
             capabilities.append(QString::fromLatin1(name));
         }
-        emit helloFinished(id, true, QJsonObject{
+        return QJsonObject{
             { QStringLiteral("protocol"), 1 },
             { QStringLiteral("engine"), QStringLiteral("mock") },
             { QStringLiteral("engineVersion"), QStringLiteral("1.0.0") },
             { QStringLiteral("capabilities"), capabilities },
             { QStringLiteral("modelFormats"),
               QJsonArray{ QStringLiteral("mock") } },
-        });
+        };
+    }
+    quint64 hello() override
+    {
+        const quint64 id = ++m_nextRequest;
+        lastHelloId = id;
+        if (!holdHello)
+            emit helloFinished(id, true, helloValue());
         return id;
+    }
+    void completeHello()
+    {
+        if (lastHelloId != 0)
+            emit helloFinished(lastHelloId, true, helloValue());
     }
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &, Capability, int) override
@@ -111,6 +122,8 @@ public:
         finishOnCancel = false;
         autoFinishLoad = true;
         staleReplyDuringLoad = false;
+        holdHello = false;
+        lastHelloId = 0;
         loadOk = true;
         loadError.clear();
     }
@@ -247,6 +260,7 @@ public:
     void prepare(const QString &roomId, const QString &eventId,
                  const QVariantMap &, Done done) override
     {
+        ++prepares;
         m_roomId = roomId;
         m_eventId = eventId;
         m_done = std::move(done);
@@ -268,12 +282,49 @@ public:
         done(request, ErrorCode::None);
     }
 
+    int prepares = 0;
     Done m_done;
 
 private:
     Capability m_capability;
     QString m_roomId;
     QString m_eventId;
+};
+
+class LargePreparer final : public lightning::ai::SourcePreparer
+{
+public:
+    LargePreparer(Capability capability, int payloadMiB)
+        : m_capability(capability), m_payloadMiB(payloadMiB) {}
+
+    bool accepts(const QString &roomId, const QString &eventId) const override
+    {
+        return !roomId.isEmpty() && !eventId.isEmpty();
+    }
+
+    void prepare(const QString &roomId, const QString &eventId,
+                 const QVariantMap &,
+                 std::function<void(std::optional<JobRequest>, ErrorCode)> done) override
+    {
+        ++prepares;
+        JobRequest request;
+        request.capability = m_capability;
+        request.source.accountId = account;
+        request.source.roomId = roomId;
+        request.source.eventIds = { eventId };
+        request.payload = QByteArray(m_payloadMiB * 1024 * 1024, 'x');
+        request.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("pcm16"));
+        done(request, ErrorCode::None);
+    }
+
+    void setAccount(const QString &value) { account = value; }
+
+    int prepares = 0;
+    QString account = QStringLiteral("@a:example.org");
+
+private:
+    Capability m_capability;
+    int m_payloadMiB = 0;
 };
 
 class MultiRuntimeFactory final : public AiRuntimeFactory
@@ -685,16 +736,114 @@ private Q_SLOTS:
         QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
         const quint64 longInternal = m_factory.runtime.runs.first().first;
 
-        m_controller->runForEvent(QStringLiteral("transcription"),
-                                  QStringLiteral("!r:example.org"),
-                                  QStringLiteral("$waiting"));
+        m_controller->runForCallCaptions(QStringLiteral("!r:example.org"),
+                                         QStringLiteral("$waiting"));
         QTest::qWait(60);
         QCOMPARE(preparerPtr->prepares, 0);
-        QCOMPARE(m_factory.runtime.cancels.size(), 0);
+        // The handoff is processed even though the prepared-byte budget is
+        // over: the lower-priority holder is cancelled, not ignored.
+        QCOMPARE(m_factory.runtime.cancels, QList<quint64>{ longInternal });
 
         m_factory.runtime.finish(longInternal, ErrorCode::Cancelled);
         QTRY_COMPARE(preparerPtr->prepares, 1);
         QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        QCOMPARE(m_factory.runtime.runs.at(1).second.origin,
+                 WorkOrigin::CallCaptions);
+    }
+
+    void preparedChargesSurviveVerificationAndRetirePerSession()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        auto preparer = std::make_unique<LargePreparer>(
+            Capability::Transcription, 64);
+        LargePreparer *preparerPtr = preparer.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(preparer));
+        m_factory.runtime.holdHello = true;
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$a"));
+        QTRY_COMPARE(preparerPtr->prepares, 1);
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$b"));
+        QTRY_COMPARE(preparerPtr->prepares, 2);
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$c"));
+        QTest::qWait(150);
+        QCOMPARE(preparerPtr->prepares, 2);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+
+        m_controller->cancelEvent(QStringLiteral("$b"),
+                                  QStringLiteral("transcription"));
+        m_controller->setAccount(QStringLiteral("@new:example.org"));
+        preparerPtr->setAccount(QStringLiteral("@new:example.org"));
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$d"));
+        QTest::qWait(150);
+        QCOMPARE(preparerPtr->prepares, 2);
+
+        m_factory.runtime.completeHello();
+        QTRY_COMPARE(preparerPtr->prepares, 3);
+        m_factory.runtime.completeHello();
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        QCOMPARE(m_factory.runtime.runs.first().second.source.accountId,
+                 QStringLiteral("@new:example.org"));
+    }
+
+    void captionHandoffWaitsForHeldPreparerToSettle()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        auto preparer = std::make_unique<DelayedPreparer>(
+            Capability::Transcription);
+        DelayedPreparer *preparerPtr = preparer.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(preparer));
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$held"));
+        QTRY_COMPARE(preparerPtr->prepares, 1);
+        m_controller->runForCallCaptions(QStringLiteral("!r:example.org"),
+                                         QStringLiteral("$captions"));
+        QTest::qWait(100);
+        QCOMPARE(preparerPtr->prepares, 1);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+
+        QTRY_VERIFY_WITH_TIMEOUT(
+            m_controller->result(QStringLiteral("$captions"),
+                                 QStringLiteral("transcription"))
+                    .value(QStringLiteral("state")).toString()
+                == QStringLiteral("failed"),
+            5000);
+        const QVariantMap captionState = m_controller->result(
+            QStringLiteral("$captions"), QStringLiteral("transcription"));
+        QCOMPARE(captionState.value(QStringLiteral("errorId")).toString(),
+                 QStringLiteral("busy"));
+        QCOMPARE(preparerPtr->prepares, 1);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+        QVERIFY(m_policy->aiHeavySlotBusy());
+
+        preparerPtr->resolve(QStringLiteral("@a:example.org"));
+        QTRY_VERIFY(!m_policy->aiHeavySlotBusy());
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
     }
 
     void typedCaptionPathOnlyComesFromCpp()
