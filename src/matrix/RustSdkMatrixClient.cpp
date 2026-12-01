@@ -6076,7 +6076,7 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
                    || settled.context.kind == QLatin1String("rtc_retract")) {
             Q_EMIT rtcMembershipRetracted(opId, false, error);
         } else if (settled.context.kind == QLatin1String("rtc_session")) {
-            qCInfo(lcRust) << "RTC session read ended without a typed answer";
+            Q_EMIT rtcSessionReadFinished(opId, ok, error);
         } else {
             Q_EMIT callSendFinished(opId, ok, error, QString(), QString());
         }

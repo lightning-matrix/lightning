@@ -702,11 +702,13 @@ private Q_SLOTS:
                      QStringLiteral("!room:example.org")),
                  80ull);
         QSignalSpy session(&client, &MatrixClient::rtcSessionReceived);
+        QSignalSpy failed(&client, &MatrixClient::rtcSessionReadFinished);
         QSignalSpy send(&client, &MatrixClient::callSendFinished);
         deliver(client, rtcSessionResult(80,
                                          QStringLiteral("!room:example.org")));
         QCOMPARE(session.count(), 1);
         QCOMPARE(session.at(0).at(0).toULongLong(), 80ull);
+        QCOMPARE(failed.count(), 0);
         QCOMPARE(send.count(), 0);
 
         deliver(client, rtcSessionResult(80,
@@ -836,6 +838,46 @@ private Q_SLOTS:
         QCOMPARE(transports.at(0).at(2).toString(),
                  QStringLiteral("panicked"));
         QCOMPARE(send.count(), 0);
+    }
+
+    void rtcSessionGenericTerminalIsTruthful_data()
+    {
+        QTest::addColumn<QString>("outcome");
+        QTest::addColumn<QString>("category");
+        QTest::newRow("panicked") << QStringLiteral("panicked") << QString();
+        QTest::newRow("failed") << QStringLiteral("failed")
+                                << QStringLiteral("network");
+        QTest::newRow("cancelled") << QStringLiteral("cancelled") << QString();
+    }
+
+    void rtcSessionGenericTerminalIsTruthful()
+    {
+        QFETCH(QString, outcome);
+        QFETCH(QString, category);
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitOperationForTest(
+                     88, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_session"),
+                     QStringLiteral("!room:example.org")),
+                 88ull);
+        QSignalSpy session(&client, &MatrixClient::rtcSessionReceived);
+        QSignalSpy failed(&client, &MatrixClient::rtcSessionReadFinished);
+        deliver(client, genericOutcome(88, QStringLiteral("calls"), outcome,
+                                       category));
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.at(0).at(0).toULongLong(), 88ull);
+        QCOMPARE(failed.at(0).at(1).toBool(), false);
+        QCOMPARE(failed.at(0).at(2).toString(),
+                 category.isEmpty() ? outcome : category);
+        QCOMPARE(session.count(), 0);
+
+        deliver(client, rtcSessionResult(88,
+                                         QStringLiteral("!room:example.org")));
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(session.count(), 0);
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
     }
 #endif
 };

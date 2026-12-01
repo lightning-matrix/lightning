@@ -1895,6 +1895,8 @@ Q_SIGNALS:
                                  const QString &category);
 
     void rtcSessionReceived(quint64 opId, const RtcSessionData &session);
+    // The accepted read ended without a session payload; release its interest.
+    void rtcSessionReadFinished(quint64 opId, bool ok, const QString &category);
     void rtcSessionChanged(const QString &roomId);
     void rtcTransportsReceived(quint64 opId, bool serverAnswered,
                                const QString &category,
