@@ -744,7 +744,7 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
         let machine = client.olm_machine_for_testing().await;
         let machine = machine.as_ref().expect("olm machine");
         machine
-            .get_device(peer_user, peer_device)
+            .get_device(peer_user, peer_device, None)
             .await
             .unwrap()
             .expect("peer device was not downloaded")
@@ -784,18 +784,18 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
         {
             let response = client.send(request).await.unwrap();
             machine
-                .mark_request_as_sent(&transaction_id, response)
+                .mark_request_as_sent(&transaction_id, &response)
                 .await
                 .unwrap();
         }
         let peer_data = machine
-            .get_device(peer_user, peer_device)
+            .get_device(peer_user, peer_device, None)
             .await
             .unwrap()
             .expect("peer device was not persisted");
         let (requests, withheld) = machine
             .encrypt_content_for_devices(
-                vec![peer_data],
+                vec![(*peer_data).clone()],
                 "m.test",
                 &json!({ "body": "hook spike" }),
                 CollectStrategy::AllDevices,
@@ -902,13 +902,13 @@ async fn a_plain_sdk_fixture_survives_the_whole_database_copy() {
         let machine = machine.as_ref().expect("restored olm machine");
         assert!(machine.cross_signing_status().await.is_complete());
         let peer_data = machine
-            .get_device(peer_user, peer_device)
+            .get_device(peer_user, peer_device, None)
             .await
             .unwrap()
             .expect("the copied crypto store lost the peer device");
         let (requests, withheld) = machine
             .encrypt_content_for_devices(
-                vec![peer_data],
+                vec![(*peer_data).clone()],
                 "m.test",
                 &json!({ "body": "after copy" }),
                 CollectStrategy::AllDevices,
