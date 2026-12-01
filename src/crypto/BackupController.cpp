@@ -335,8 +335,9 @@ QString BackupController::failureText(const QString &category) const
     }
     if (category == QLatin1String("key_changed")) {
         return tr("The recovery key on your account has changed since this one "
-                  "was shown, so it was not marked as saved. Show the current "
-                  "recovery key again before confirming.");
+                  "was shown, so it was not marked as saved. Lightning cannot show "
+                  "the current key; check the recovery state before starting "
+                  "another setup.");
     }
     if (category == QLatin1String("facts_unavailable")) {
         return tr("Lightning could not check which recovery key is current, so "

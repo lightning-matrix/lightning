@@ -659,6 +659,12 @@ private Q_SLOTS:
                                            QStringLiteral("key_changed"));
         QCOMPARE(c.errorCategory(), QStringLiteral("key_changed"));
         QVERIFY(c.error().contains(QStringLiteral("changed")));
+        QVERIFY2(!c.error().contains(QStringLiteral("Show the current recovery key"),
+                                     Qt::CaseInsensitive),
+                 qPrintable(c.error()));
+        QVERIFY2(c.error().contains(QStringLiteral("cannot show"),
+                                    Qt::CaseInsensitive),
+                 qPrintable(c.error()));
         QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx saved key"));
 
         c.acknowledgeSavedRecoveryKey();
