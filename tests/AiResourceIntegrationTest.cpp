@@ -999,7 +999,7 @@ private Q_SLOTS:
             Capability::Transcription, WorkOrigin::UserMessage,
             QStringLiteral("!r:example.org"), QStringLiteral("$first"), 1));
         const quint64 second = manager.submit(request(
-            Capability::Transcription, WorkOrigin::UserMessage,
+            Capability::Transcription, WorkOrigin::DeferrableWork,
             QStringLiteral("!r:example.org"), QStringLiteral("$second"), 1));
         QCOMPARE(m_factory.runtime.runs.size(), 1);
         m_factory.runtime.finish(first, ErrorCode::RuntimeCrashed);
