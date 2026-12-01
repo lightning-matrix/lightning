@@ -1302,6 +1302,23 @@ Popup {
                             }
                         }
                         AppMenuItem {
+                            objectName: "profileReportUserButton"
+                            visible: !root.isOwn
+                                     && app.moderation.userReportSupported
+                            enabled: !app.moderation.busy
+                            danger: true
+                            iconName: "flag"
+                            text: qsTr("Report user…")
+                            Accessible.description:
+                                qsTr("Report %1 to the administrators of your server")
+                                    .arg(root.visibleName)
+                            onTriggered: {
+                                const room = root.roomScoped ? app.currentRoomId : ""
+                                root.close()
+                                app.moderation.beginUserReport(root.userId, room)
+                            }
+                        }
+                        AppMenuItem {
                             objectName: "profileRemoveRecentButton"
                             visible: root.roomScoped && !root.isOwn
                                      && root.canRemoveRecentFor(root.userId)

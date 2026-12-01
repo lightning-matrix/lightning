@@ -7664,6 +7664,14 @@ pub unsafe extern "C" fn mx_rust_probe_delayed_events(ptr: *mut c_void) -> *mut 
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mx_rust_probe_report_support(ptr: *mut c_void) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        ignore::probe_report_support(bridge).map(|_| String::new())
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mx_rust_schedule_message(
     ptr: *mut c_void,
     room_id: *const c_char,
@@ -9947,6 +9955,38 @@ pub unsafe extern "C" fn mx_rust_report_message(
         let event_id = unsafe { cstr_arg(event_id) }?;
         let reason = unsafe { thread_root_arg(reason) }?;
         ignore::report_message(bridge, room_id, event_id, reason, op_id)
+            .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_report_room(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    reason: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let reason = unsafe { thread_root_arg(reason) }?;
+        ignore::report_room(bridge, room_id, reason, op_id)
+            .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_report_user(
+    ptr: *mut c_void,
+    user_id: *const c_char,
+    reason: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let user_id = unsafe { cstr_arg(user_id) }?;
+        let reason = unsafe { thread_root_arg(reason) }?;
+        ignore::report_user(bridge, user_id, reason, op_id)
             .map(|_| String::new())
     })
 }

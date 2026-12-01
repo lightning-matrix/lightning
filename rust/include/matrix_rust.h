@@ -1623,6 +1623,7 @@ char *mx_rust_upgrade_room(void *client,
  * answers on scheduled_update_result {op_id, delay_id, action, ok,
  * category}. */
 char *mx_rust_probe_delayed_events(void *client);
+char *mx_rust_probe_report_support(void *client);
 char *mx_rust_schedule_message(void *client,
                                const char *room_id,
                                const char *body,
@@ -1925,7 +1926,8 @@ char *mx_rust_cancel_knock(void *client,
                            const char *room_id,
                            unsigned long long op_id);
 /* v0.7.x ignored users + reporting (SDK account-data / reporting APIs).
- * Results: ignore_user_result / ignored_users_list / report_message_result;
+ * Results: ignore_user_result / ignored_users_list / report_message_result /
+ * report_room_result / report_user_result;
  * remote (and local) list changes push ignored_users_changed from sync. */
 char *mx_rust_set_user_ignored(void *client,
                                const char *user_id,
@@ -1956,6 +1958,14 @@ char *mx_rust_report_message(void *client,
                              const char *event_id,
                              const char *reason,
                              unsigned long long op_id);
+char *mx_rust_report_room(void *client,
+                          const char *room_id,
+                          const char *reason,
+                          unsigned long long op_id);
+char *mx_rust_report_user(void *client,
+                          const char *user_id,
+                          const char *reason,
+                          unsigned long long op_id);
 /* 2026-08-18 voice-call signaling pipes (MSC2746 m.call.* v1 + the
  * m.rtc.notification/decline lane). Signaling only — no media stack exists;
  * SDP parameters are opaque required inputs and NEVER appear in poll

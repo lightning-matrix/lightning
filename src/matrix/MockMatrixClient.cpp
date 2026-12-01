@@ -3682,6 +3682,7 @@ quint64 MockMatrixClient::setUserIgnored(const QString &userId, bool ignored)
 {
     if (userId.trimmed().isEmpty())
         return 0;
+    ++mockIgnoreCallCount;
     if (userId == m_userId)
         return 0;
     const quint64 op = ++m_opCounter;
@@ -3789,15 +3790,47 @@ quint64 MockMatrixClient::writePushRule(const QString &kind,
 
 quint64 MockMatrixClient::reportMessage(const QString &roomId,
                                         const QString &eventId,
-                                        const QString &)
+                                        const QString &reason)
 {
     if (roomId.isEmpty() || eventId.isEmpty())
         return 0;
+    ++mockReportCallCount;
+    mockReportReasons.append(reason);
     const quint64 op = ++m_opCounter;
     const QString category = mockReportFailCategory;
     QTimer::singleShot(0, this, [this, op, roomId, eventId, category] {
         Q_EMIT reportMessageFinished(op, roomId, eventId, category.isEmpty(),
                                      category);
+    });
+    return op;
+}
+
+quint64 MockMatrixClient::reportRoom(const QString &roomId,
+                                     const QString &reason)
+{
+    if (roomId.isEmpty())
+        return 0;
+    ++mockReportCallCount;
+    mockReportReasons.append(reason);
+    const quint64 op = ++m_opCounter;
+    const QString category = mockReportFailCategory;
+    QTimer::singleShot(0, this, [this, op, roomId, category] {
+        Q_EMIT reportRoomFinished(op, roomId, category.isEmpty(), category);
+    });
+    return op;
+}
+
+quint64 MockMatrixClient::reportUser(const QString &userId,
+                                     const QString &reason)
+{
+    if (userId.isEmpty())
+        return 0;
+    ++mockReportCallCount;
+    mockReportReasons.append(reason);
+    const quint64 op = ++m_opCounter;
+    const QString category = mockReportFailCategory;
+    QTimer::singleShot(0, this, [this, op, userId, category] {
+        Q_EMIT reportUserFinished(op, userId, category.isEmpty(), category);
     });
     return op;
 }

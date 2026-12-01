@@ -1223,6 +1223,8 @@ void RustSdkMatrixClient::releaseRustHandle()
 {
     m_pollTimer.stop();
     clearTimelineInsertBatch();
+    m_roomReportSupported = false;
+    m_userReportSupported = false;
     if (!m_rustHandle)
         return;
     Q_EMIT sendsAbandoned();
@@ -9185,6 +9187,13 @@ void RustSdkMatrixClient::probeDelayedEvents()
     takeRustString(mx_rust_probe_delayed_events(m_rustHandle));
 }
 
+void RustSdkMatrixClient::probeReportSupport()
+{
+    if (!m_rustHandle)
+        return;
+    takeRustString(mx_rust_probe_report_support(m_rustHandle));
+}
+
 quint64 RustSdkMatrixClient::scheduleMessage(const QString &roomId,
                                              const QString &body,
                                              const QVariantMap &bodySpec,
@@ -10486,6 +10495,32 @@ quint64 RustSdkMatrixClient::reportMessage(const QString &roomId,
     const QString result = takeRustString(mx_rust_report_message(
         m_rustHandle, room.constData(), event.constData(),
         reasonBytes.constData(), opId));
+    return result.isEmpty() ? opId : 0;
+}
+
+quint64 RustSdkMatrixClient::reportRoom(const QString &roomId,
+                                       const QString &reason)
+{
+    if (!m_rustHandle || roomId.isEmpty())
+        return 0;
+    const quint64 opId = nextOpId();
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray reasonBytes = reason.toUtf8();
+    const QString result = takeRustString(mx_rust_report_room(
+        m_rustHandle, room.constData(), reasonBytes.constData(), opId));
+    return result.isEmpty() ? opId : 0;
+}
+
+quint64 RustSdkMatrixClient::reportUser(const QString &userId,
+                                       const QString &reason)
+{
+    if (!m_rustHandle || userId.isEmpty())
+        return 0;
+    const quint64 opId = nextOpId();
+    const QByteArray user = userId.toUtf8();
+    const QByteArray reasonBytes = reason.toUtf8();
+    const QString result = takeRustString(mx_rust_report_user(
+        m_rustHandle, user.constData(), reasonBytes.constData(), opId));
     return result.isEmpty() ? opId : 0;
 }
 
@@ -12901,6 +12936,13 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         return true;
     }
 
+    if (type == QLatin1String("report_support")) {
+        m_roomReportSupported = event.value(QStringLiteral("room")).toBool();
+        m_userReportSupported = event.value(QStringLiteral("user")).toBool();
+        Q_EMIT reportSupportChanged();
+        return true;
+    }
+
     if (type == QLatin1String("scheduled_send_result")) {
         Q_EMIT scheduledSendFinished(
             opId(), event.value(QStringLiteral("room_id")).toString(),
@@ -14098,6 +14140,22 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         Q_EMIT reportMessageFinished(
             opId(), event.value(QStringLiteral("room_id")).toString(),
             event.value(QStringLiteral("event_id")).toString(),
+            event.value(QStringLiteral("ok")).toBool(),
+            event.value(QStringLiteral("category")).toString());
+        return true;
+    }
+
+    if (type == QLatin1String("report_room_result")) {
+        Q_EMIT reportRoomFinished(
+            opId(), event.value(QStringLiteral("room_id")).toString(),
+            event.value(QStringLiteral("ok")).toBool(),
+            event.value(QStringLiteral("category")).toString());
+        return true;
+    }
+
+    if (type == QLatin1String("report_user_result")) {
+        Q_EMIT reportUserFinished(
+            opId(), event.value(QStringLiteral("user_id")).toString(),
             event.value(QStringLiteral("ok")).toBool(),
             event.value(QStringLiteral("category")).toString());
         return true;

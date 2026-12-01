@@ -926,6 +926,7 @@ public:
     { Q_UNUSED(roomId); Q_UNUSED(mxc); return 0; }
     virtual bool supportsRoomProfiles() const { return false; }
     virtual void probeDelayedEvents() {}
+    virtual void probeReportSupport() {}
     virtual quint64 scheduleMessage(const QString &roomId, const QString &body,
                                     const QVariantMap &bodySpec,
                                     const QStringList &mentionUserIds,
@@ -1046,6 +1047,12 @@ public:
                                   const QString &eventId,
                                   const QString &reason)
     { Q_UNUSED(roomId); Q_UNUSED(eventId); Q_UNUSED(reason); return 0; }
+    virtual bool supportsRoomReporting() const { return false; }
+    virtual quint64 reportRoom(const QString &roomId, const QString &reason)
+    { Q_UNUSED(roomId); Q_UNUSED(reason); return 0; }
+    virtual bool supportsUserReporting() const { return false; }
+    virtual quint64 reportUser(const QString &userId, const QString &reason)
+    { Q_UNUSED(userId); Q_UNUSED(reason); return 0; }
     // Voice-call signaling (MSC2746 m.call.* v1 plus
     // m.rtc.notification/decline). SDP strings are opaque inputs from the media
     // backend, never logged or echoed. Non-capable backends return 0.
@@ -1880,6 +1887,11 @@ Q_SIGNALS:
     void reportMessageFinished(quint64 opId, const QString &roomId,
                                const QString &eventId, bool ok,
                                const QString &category);
+    void reportRoomFinished(quint64 opId, const QString &roomId, bool ok,
+                            const QString &category);
+    void reportUserFinished(quint64 opId, const QString &userId, bool ok,
+                            const QString &category);
+    void reportSupportChanged();
     void callSignalReceived(const CallSignal &signal);
     void callSendFinished(quint64 opId, bool ok, const QString &category,
                           const QString &callId, const QString &eventId);

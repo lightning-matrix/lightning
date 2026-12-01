@@ -561,6 +561,30 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_roomExport = std::make_unique<RoomExportController>(this);
     m_offlinePacks = std::make_unique<OfflinePackController>(this);
     m_moderation = std::make_unique<ModerationController>(this);
+    m_moderation->setEvidenceSource(
+        [this](const QString &roomId, const QString &eventId)
+            -> QList<ReportEvidenceItem> {
+            if (!m_timeline || roomId.isEmpty() || eventId.isEmpty())
+                return {};
+            const auto holds = [&eventId](TimelineModel *model) {
+                if (!model)
+                    return false;
+                for (int row = 0; row < model->rowCount(); ++row) {
+                    if (model->eventIdAt(row) == eventId)
+                        return true;
+                }
+                return false;
+            };
+            if (holds(m_timeline.get()))
+                return reportEvidenceFrom(*m_timeline, eventId);
+            TimelineModel *threadModel = m_thread ? m_thread->model() : nullptr;
+            if (holds(threadModel))
+                return reportEvidenceFrom(*threadModel, eventId);
+            return {};
+        });
+    m_moderation->setRoomEncryptedLookup([this](const QString &roomId) {
+        return m_crypto && m_crypto->isRoomEncrypted(roomId);
+    });
     m_pushRules = std::make_unique<PushRulesController>(this);
     connect(m_pushRules.get(), &PushRulesController::stateChanged,
             this, [this] {
