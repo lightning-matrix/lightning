@@ -1760,6 +1760,7 @@ mod tests {
 
             let db = crate::cachelayout::placement_of(&store.0)
                 .media_store
+                .join(crate::mediastore::DIR_NAME)
                 .join(crate::mediastore::MEDIA_DB);
             let sealed = std::fs::read(&db).expect("the sealed media database");
 
