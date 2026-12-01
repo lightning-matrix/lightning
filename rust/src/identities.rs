@@ -50,10 +50,17 @@ struct WarningEntry {
     fingerprint: String,
 }
 
+enum SubscriptionState {
+    Loading,
+    Ready,
+    Failed(String),
+}
+
 struct Subscription {
     generation: u64,
     epoch: u64,
     revision: u64,
+    state: SubscriptionState,
     warnings: BTreeMap<String, WarningEntry>,
     abort: Option<tokio::task::AbortHandle>,
 }
@@ -118,6 +125,7 @@ impl Registry {
                     generation,
                     epoch,
                     revision: 0,
+                    state: SubscriptionState::Loading,
                     warnings: BTreeMap::new(),
                     abort: None,
                 },
@@ -125,6 +133,7 @@ impl Registry {
             starts.push((room.clone(), generation));
         }
         starts
+
     }
 
     pub fn attach(
@@ -204,13 +213,33 @@ impl Registry {
         if !retired_ids.is_empty() {
             purge_identity_events(events, Some(&retired_ids));
         }
+
     }
 
-    /// Re-delivers the stored warnings as a fresh ready snapshot. A reused
-    /// subscription still needs a completed initial state for its new view.
+    /// Replays only an observed initial state; reuse cannot complete a pending load.
     pub fn replay_snapshot(&self, room_id: &str) -> Option<Value> {
         let mut inner = self.inner.lock().ok()?;
         let sub = inner.rooms.get_mut(room_id)?;
+        if sub.epoch != self.epoch.load(Ordering::SeqCst) {
+            return None;
+        }
+        match &sub.state {
+            SubscriptionState::Loading => return None,
+            SubscriptionState::Failed(category) => {
+                sub.revision = sub.revision.saturating_add(1);
+                return Some(json!({
+                    "type": "identity_warnings",
+                    "room_id": room_id,
+                    "view_generation": sub.generation,
+                    "lifecycle": sub.epoch,
+                    "revision": sub.revision,
+                    "state": "failed",
+                    "complete": false,
+                    "category": category,
+                }));
+            }
+            SubscriptionState::Ready => {}
+        }
         sub.revision = sub.revision.saturating_add(1);
         let warnings: Vec<Value> = sub
             .warnings
@@ -297,6 +326,7 @@ impl Registry {
         if sub.generation != generation || sub.epoch != self.epoch.load(Ordering::SeqCst) {
             return false;
         }
+        sub.state = SubscriptionState::Failed(category.to_owned());
         sub.revision = sub.revision.saturating_add(1);
         let event = json!({
             "type": "identity_warnings",
@@ -362,6 +392,9 @@ impl Registry {
         }
         if !snapshot && added.is_empty() && removed.is_empty() {
             return true;
+        }
+        if snapshot {
+            sub.state = SubscriptionState::Ready;
         }
         sub.revision = sub.revision.saturating_add(1);
         let warnings: Vec<Value> = sub
@@ -1673,6 +1706,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reused_pending_subscription_waits_for_the_initial_snapshot() {
+        let registry = Registry::new();
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        assert!(registry.replay_snapshot("!room:example.org").is_none());
+
+        assert!(registry.publish_snapshot(&events, "!room:example.org", generation, &[]));
+        let replay = registry.replay_snapshot("!room:example.org").unwrap();
+        assert_eq!(replay["state"], "ready");
+        assert_eq!(replay["warnings"], serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn reused_failed_subscription_preserves_the_failure() {
+        let registry = Registry::new();
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        assert!(registry.publish_failed(
+            &events,
+            "!room:example.org",
+            generation,
+            "subscribe_failed",
+        ));
+        let failed = take(&events).pop().unwrap();
+
+        let replay = registry.replay_snapshot("!room:example.org").unwrap();
+        assert_eq!(replay["state"], "failed");
+        assert_eq!(replay["complete"], false);
+        assert_eq!(replay["category"], "subscribe_failed");
+        assert_eq!(replay["view_generation"], generation);
+        assert_eq!(replay["revision"], failed["revision"].as_u64().unwrap() + 1);
+        assert!(replay.get("warnings").is_none());
+    }
+
+    #[tokio::test]
     async fn reload_retains_only_the_reloaded_room() {
         let registry = Registry::new();
         let events = queue();
@@ -1697,6 +1765,8 @@ mod tests {
         let registry = Registry::new();
         let events = queue();
         let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        assert!(registry.publish_snapshot(&events, "!room:example.org", generation, &[]));
+        let _ = take(&events);
         let mut fingerprints = BTreeMap::new();
         fingerprints.insert("@bob:example.org".to_owned(), "REVIEWED".to_owned());
         assert!(registry.publish_update_with_fingerprints(
