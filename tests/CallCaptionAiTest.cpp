@@ -794,6 +794,20 @@ private Q_SLOTS:
         QTRY_VERIFY(engine->captionTapEnabled());
         QVERIFY(engine->captionStreamIdForTest() == captions->streamId());
 
+        // Ending the call detaches the tap; rejoining is a new generation and
+        // does not resume the earlier opt-in.
+        app->groupCall()->setCallStateForTest(SfuCallController::State::Ended);
+        Q_EMIT app->groupCall()->stateChanged();
+        QTRY_VERIFY(!engine->captionTapEnabled());
+        QVERIFY(!captions->wantsAudio());
+        app->groupCall()->setCallStateForTest(
+            SfuCallController::State::Connected);
+        Q_EMIT app->groupCall()->stateChanged();
+        QVERIFY(!captions->wantsAudio());
+        QVERIFY(!engine->captionTapEnabled());
+        captions->setEnabledForCall(true);
+        QTRY_VERIFY(engine->captionTapEnabled());
+
         // Turning transcription off mid-call detaches the tap at once.
         ai->setCapabilityEnabled(QStringLiteral("transcription"), false);
         QTRY_COMPARE(captions->state(), QStringLiteral("unavailable"));
