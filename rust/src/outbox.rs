@@ -1353,6 +1353,18 @@ mod tests {
                 .collect()
         }
 
+        fn send_path_has_transaction(path: &str, transaction: &str) -> bool {
+            path.rsplit('/').next() == Some(transaction)
+        }
+
+        #[test]
+        fn outbox_crash_transaction_matching_rejects_suffixes() {
+            let path = "/_matrix/client/v3/rooms/room/send/m.room.message/txn";
+            assert!(send_path_has_transaction(path, "txn"));
+            assert!(!send_path_has_transaction(&format!("{path}-new"), "txn"));
+            assert!(!send_path_has_transaction(&format!("{path}/other"), "txn"));
+        }
+
         async fn await_send_request(server: &MatrixMockServer) -> Vec<String> {
             let deadline = Instant::now() + StdDuration::from_secs(30);
             loop {
@@ -1549,7 +1561,7 @@ mod tests {
             let txn = await_marker(&marker, &store.0).await;
             let paths = await_send_request(&server).await;
             assert!(
-                paths.iter().all(|path| path.contains(txn.as_str())),
+                paths.iter().all(|path| send_path_has_transaction(path, &txn)),
                 "the in-flight request used another transaction id: {paths:?}"
             );
             child.kill();
@@ -1649,7 +1661,7 @@ mod tests {
                 "the lost response was not retried: {paths:?}"
             );
             assert!(
-                paths.iter().all(|path| path.contains(txn.as_str())),
+                paths.iter().all(|path| send_path_has_transaction(path, &txn)),
                 "the retry was sent as a new transaction: {paths:?}"
             );
         }
@@ -1688,6 +1700,39 @@ mod tests {
             );
         }
 
+        async fn assert_attachment_preserved(client: &Client, rid: &RoomId, txn: &str) {
+            let echoes = client.send_queue().local_echoes().await.expect("local echoes");
+            let echo = echoes
+                .get(rid)
+                .and_then(|list| list.iter().find(|echo| echo.transaction_id.as_str() == txn))
+                .expect("the attachment echo");
+            let LocalEchoContent::Event { serialized_event, .. } = &echo.content else {
+                panic!("the attachment echo is not an event");
+            };
+            let AnyMessageLikeEventContent::RoomMessage(message) =
+                serialized_event.deserialize().expect("the queued content deserializes")
+            else {
+                panic!("the queued attachment is not a room message");
+            };
+            let MessageType::File(file) = &message.msgtype else {
+                panic!("the queued attachment is not a file");
+            };
+            let request = MediaRequestParameters {
+                source: file.source.clone(),
+                format: MediaFormat::File,
+            };
+            let bytes = client
+                .media_store()
+                .lock()
+                .await
+                .expect("the media store opens with its key")
+                .get_media_content(&request)
+                .await
+                .expect("the pinned bytes read")
+                .expect("the queued attachment's bytes are preserved");
+            assert_eq!(bytes, ATTACHMENT_BYTES);
+        }
+
         #[tokio::test(flavor = "multi_thread")]
         async fn outbox_crash_keeps_a_queued_attachment_while_the_key_is_locked() {
             if let Some(mode) = child_mode() {
@@ -1724,36 +1769,7 @@ mod tests {
                 row.attachment.as_ref().expect("attachment metadata").filename,
                 "crash-note.txt"
             );
-            let echoes = client.send_queue().local_echoes().await.expect("local echoes");
-            let echo = echoes
-                .get(rid)
-                .and_then(|list| list.iter().find(|echo| echo.transaction_id.as_str() == txn))
-                .expect("the attachment echo");
-            let LocalEchoContent::Event { serialized_event, .. } = &echo.content else {
-                panic!("the attachment echo is not an event");
-            };
-            let AnyMessageLikeEventContent::RoomMessage(message) =
-                serialized_event.deserialize().expect("the queued content deserializes")
-            else {
-                panic!("the queued attachment is not a room message");
-            };
-            let MessageType::File(file) = &message.msgtype else {
-                panic!("the queued attachment is not a file");
-            };
-            let request = MediaRequestParameters {
-                source: file.source.clone(),
-                format: MediaFormat::File,
-            };
-            let bytes = client
-                .media_store()
-                .lock()
-                .await
-                .expect("the media store opens with its key")
-                .get_media_content(&request)
-                .await
-                .expect("the pinned bytes read")
-                .expect("the queued attachment's bytes are preserved");
-            assert_eq!(bytes, ATTACHMENT_BYTES);
+            assert_attachment_preserved(&client, rid, &txn).await;
             drop(room);
             drop(client);
             tokio::time::sleep(StdDuration::from_millis(100)).await;
@@ -1820,6 +1836,28 @@ mod tests {
                 send_paths(&server).await.is_empty(),
                 "a payload without its key reached the server"
             );
+            let requests = server.server().received_requests().await.expect("mock requests");
+            assert!(
+                requests.iter().all(|request| {
+                    !request.url.path().split('/').any(|segment| segment == "upload")
+                }),
+                "a payload without its key reached a media upload endpoint"
+            );
+            assert_eq!(
+                std::fs::read(&db).expect("the sealed media database"),
+                sealed,
+                "the blocked send changed the sealed payload store"
+            );
+            locked.send_queue().set_enabled(false).await;
+            drop(updates);
+            drop(locked);
+            tokio::time::sleep(StdDuration::from_millis(100)).await;
+
+            let unlocked = restarted(&server, &store.0).await;
+            let preserved = Outbox::new().refresh(&unlocked).await;
+            assert_eq!(preserved.rows.len(), 1, "the blocked attachment disappeared");
+            assert_eq!(preserved.rows[0].transaction_id.as_str(), txn);
+            assert_attachment_preserved(&unlocked, rid, &txn).await;
         }
     }
 }
