@@ -496,6 +496,16 @@ private Q_SLOTS:
                  (QStringList{ QStringLiteral("$s1"),
                                QStringLiteral("$s2") }));
         QCOMPARE(m_fake.requests.last().source.threadRootId, QString());
+
+        view->setProperty("dragSelection", QVariantMap{
+            {QStringLiteral("ids"), QVariantList{
+                QStringLiteral("$s1"), QStringLiteral("$s3")}}});
+        QTRY_VERIFY(m_root->property("inDragSelection").toBool());
+        QVERIFY(m_root->property("inMessageRange").toBool());
+        QVERIFY(QMetaObject::invokeMethod(selection, "triggered"));
+        QTRY_COMPARE(m_fake.submits, 2);
+        QCOMPARE(m_fake.requests.last().source.eventIds,
+                 (QStringList{QStringLiteral("$s1"), QStringLiteral("$s3")}));
     }
 
     void runningShowsCancelAndCancelWorks()
@@ -607,6 +617,13 @@ private Q_SLOTS:
         QVERIFY(notice->isVisible());
         QVERIFY(notice->property("text").toString().contains(
             QStringLiteral("discarded")));
+        QVERIFY(QMetaObject::invokeMethod(m_root, "activateCitation",
+            Q_ARG(QVariant, QVariant(1)), Q_ARG(QVariant, QVariant(1))));
+        QQuickItem *missing = itemByName(m_root, QStringLiteral("summaryCitationMissing"));
+        QVERIFY(missing);
+        QTRY_VERIFY(missing->isVisible());
+        QCOMPARE(missing->property("text").toString(),
+                 QStringLiteral("That message is no longer available."));
         QCOMPARE(m_controller->pagination()->highlightedEventId(), QString());
     }
 
@@ -674,7 +691,11 @@ private Q_SLOTS:
 
         m_controller->setCurrentRoomId(other);
         QTRY_VERIFY(!loader->property("active").toBool());
-        m_controller->setCurrentRoomId(room);
+        openRoom(room, roomEvents());
+        summaries()->dismiss();
+        summaries()->summarizeSelection(room, {QStringLiteral("$s1"),
+                                               QStringLiteral("$s2")});
+        deliverResult(QStringLiteral("- Fresh [m1]\n"));
         QTRY_VERIFY(loader->property("active").toBool());
 
         m_controller->thread()->openThread(room, QStringLiteral("$s1"));
@@ -731,7 +752,11 @@ private Q_SLOTS:
                                                 QStringLiteral("$s3") });
         deliverResult(QStringLiteral("- First [m1]\n- Second [m2][m3]\n"));
         QVERIFY(loadComponent("SummaryCard", 340, 700));
-        QTRY_VERIFY(m_root->height() > 0);
+        m_root->setProperty("maximumHeight", 700 * 0.45);
+        QTRY_VERIFY(m_root->implicitHeight() > 0);
+        m_root->setHeight(m_root->implicitHeight());
+        QTRY_VERIFY(m_root->height() <= 700 * 0.45);
+        QCoreApplication::processEvents();
         const auto buttons = buttonsUnder(m_root);
         QVERIFY(!buttons.isEmpty());
         for (QQuickItem *button : buttons) {
@@ -742,6 +767,11 @@ private Q_SLOTS:
                      qPrintable(button->objectName()));
             QVERIFY2(at.x() + button->width() <= m_root->width() + 1,
                      qPrintable(button->objectName()));
+            if (!button->objectName().startsWith(QStringLiteral("summaryCitation_"))) {
+                QVERIFY2(at.y() >= -1, qPrintable(button->objectName()));
+                QVERIFY2(at.y() + button->height() <= m_root->height() + 1,
+                         qPrintable(button->objectName()));
+            }
         }
     }
 
@@ -783,8 +813,16 @@ private Q_SLOTS:
                      QStringLiteral("$s3"));
     }
 
+    void threadEntryAndCard_data()
+    {
+        QTest::addColumn<int>("width");
+        QTest::newRow("narrow") << 340;
+        QTest::newRow("wide") << 1100;
+    }
+
     void threadEntryAndCard()
     {
+        QFETCH(int, width);
         login();
         m_fake.install(summaries());
         const QString room = roomIdAt(0);
@@ -794,11 +832,17 @@ private Q_SLOTS:
         m_controller->thread()->openThread(room, QStringLiteral("$s1"));
         QTRY_COMPARE(m_controller->thread()->state(),
                      ThreadController::Ready);
-        QVERIFY(loadComponent("ThreadPanel", 460, 720));
+        QVERIFY(loadComponent("ThreadPanel", width, 720));
+        QQuickItem *overflow = itemByName(m_root,
+            QStringLiteral("threadHeaderOverflowButton"));
+        QVERIFY(overflow);
+        QTRY_VERIFY(overflow->isVisible());
         QObject *threadMenu =
             objectByName(m_root, QStringLiteral("threadHeaderOverflowMenu"));
         QVERIFY(threadMenu);
-        QVERIFY(QMetaObject::invokeMethod(threadMenu, "open"));
+        QTest::mouseClick(m_window.get(), Qt::LeftButton, Qt::NoModifier,
+            overflow->mapToScene(QPointF(overflow->width() / 2,
+                                        overflow->height() / 2)).toPoint());
         QTRY_VERIFY(threadMenu->property("opened").toBool());
         QObject *item = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(

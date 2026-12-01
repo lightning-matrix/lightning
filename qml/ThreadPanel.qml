@@ -397,6 +397,8 @@ Rectangle {
                 + 3 * AppTheme.headerActionSpacing
                 + (app.thread.followSupported ? followButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + 2 * (AppTheme.headerActionSize + AppTheme.headerActionSpacing)
+                + (app.summaries && app.summaries.available
+                   ? AppTheme.headerActionSize + AppTheme.headerActionSpacing : 0)
             readonly property bool foldActions: app.thread.active
                                                 && width < inlineWidth
             IconButton {
@@ -495,6 +497,8 @@ Rectangle {
                 id: overflowButton
                 objectName: "threadHeaderOverflowButton"
                 visible: threadHeader.foldActions
+                         || (app.thread.active && !!app.summaries
+                             && app.summaries.available)
                 iconName: "more_vert"
                 active: overflowMenu.opened
                 Accessible.name: qsTr("More actions")
@@ -509,13 +513,14 @@ Rectangle {
                     objectName: "threadHeaderOverflowMenu"
                     AppMenuItem {
                         objectName: "threadFollowButtonItem"
-                        visible: app.thread.followSupported
+                        visible: threadHeader.foldActions && app.thread.followSupported
                         enabled: !app.thread.followBusy
                         text: followButton.text
                         onTriggered: app.thread.setFollowed(!app.thread.followed)
                     }
                     AppMenuItem {
                         objectName: "threadMarkReadButtonItem"
+                        visible: threadHeader.foldActions
                         iconName: "done_all"
                         text: qsTr("Mark this thread read")
                         onTriggered: app.thread.markReadNow()
@@ -532,6 +537,7 @@ Rectangle {
                     }
                     AppMenuItem {
                         objectName: "threadPlacementButtonItem"
+                        visible: threadHeader.foldActions
                         iconName: placementButton.iconName
                         text: placementButton.Accessible.name
                         onTriggered: app.settings.threadPlacement =

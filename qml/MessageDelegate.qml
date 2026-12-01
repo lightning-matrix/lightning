@@ -4014,9 +4014,8 @@ Item {
             ids, app.settings.clockTimeFormat))
     }
     function summarizeSelection() {
-        var ids = root.inMessageRange ? root.messageRangeIds
-                : root.inDragSelection
-                  ? (root.timelineView.dragSelection.ids || []) : []
+        var ids = root.inDragSelection ? root.timelineView.dragSelection.ids
+                : root.inMessageRange ? root.messageRangeIds : []
         if (ids.length === 0)
             return
         var roomId = root.timelineModel.realRoomIdForEvent(root.menuEventId || "")
