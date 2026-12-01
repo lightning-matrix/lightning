@@ -187,6 +187,8 @@ struct RustClient {
     index_all: Arc<indexall::Control>,
     hierarchy_requests: Mutex<HashMap<u64, tokio::sync::oneshot::Sender<()>>>,
     media_history: Arc<Mutex<HashMap<String, mediahistory::Cursor>>>,
+    // The cursor each room's latest page request started from, for retries.
+    media_history_starts: Arc<Mutex<HashMap<String, (u64, mediahistory::Cursor)>>>,
     session_file: Arc<Mutex<Option<PathBuf>>>,
     client: Arc<Mutex<Option<Client>>>,
     events: Arc<Mutex<VecDeque<String>>>,
@@ -297,6 +299,7 @@ impl RustClient {
             index_all,
             hierarchy_requests: Mutex::new(HashMap::new()),
             media_history: Arc::new(Mutex::new(HashMap::new())),
+            media_history_starts: Arc::new(Mutex::new(HashMap::new())),
             session_file: Arc::new(Mutex::new(None)),
             client: Arc::new(Mutex::new(None)),
             events: Arc::clone(&events),
@@ -8292,6 +8295,7 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
     room_id: *const c_char,
     limit: c_uint,
     restart: c_int,
+    replay_op: u64,
     op_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
@@ -8315,12 +8319,26 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
                 map.remove(&room_id);
             }
         }
+        let current = cursors
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&room_id).cloned())
+            .unwrap_or_default();
+        let previous = bridge
+            .media_history_starts
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&room_id).cloned());
+        let start = if restart != 0 {
+            current
+        } else {
+            mediahistory::start_cursor(current, previous, replay_op)
+        };
+        if let Ok(mut map) = bridge.media_history_starts.lock() {
+            map.insert(room_id.clone(), (op_id, start.clone()));
+        }
         let action = async move {
-            let cursor = cursors
-                .lock()
-                .ok()
-                .and_then(|m| m.get(&room_id).cloned())
-                .unwrap_or_default();
+            let cursor = start;
             if cursor.exhausted {
                 if !timelines.lifecycle_current(lifecycle) {
                     return;
@@ -19668,7 +19686,7 @@ mod event_lookup_outcome_tests {
         let lang = CString::new("en").unwrap();
         unsafe {
             let err = take(super::mx_rust_media_history_page(
-                handle, room.as_ptr(), 10, 0, 8101));
+                handle, room.as_ptr(), 10, 0, 0, 8101));
             assert!(err.contains("no active Matrix session"), "{err}");
             let err = take(super::mx_rust_room_widgets(
                 handle, room.as_ptr(), theme.as_ptr(), lang.as_ptr(), 8102));
@@ -19703,7 +19721,7 @@ mod event_lookup_outcome_tests {
         unsafe {
             assert_eq!(
                 take(super::mx_rust_media_history_page(
-                    handle, bad.as_ptr(), 10, 0, 8201)),
+                    handle, bad.as_ptr(), 10, 0, 0, 8201)),
                 "error: invalid room id",
             );
             assert_eq!(
@@ -19749,7 +19767,7 @@ mod event_lookup_outcome_tests {
         let room = CString::new("!media:localhost").unwrap();
         unsafe {
             let err = take(super::mx_rust_media_history_page(
-                handle, room.as_ptr(), 10, 1, 8301));
+                handle, room.as_ptr(), 10, 1, 0, 8301));
             assert!(err.is_empty(), "media page refused: {err}");
             let (command, found) = wait_any(handle, "media page", |value| {
                 value["type"] == "media_history_page" && value["op_id"] == 8301
@@ -19776,7 +19794,7 @@ mod event_lookup_outcome_tests {
         let room = CString::new("!media-failed:localhost").unwrap();
         unsafe {
             let err = take(super::mx_rust_media_history_page(
-                handle, room.as_ptr(), 10, 1, 8401));
+                handle, room.as_ptr(), 10, 1, 0, 8401));
             assert!(err.is_empty(), "media page refused: {err}");
             let (command, found) = wait_any(handle, "media failure", |value| {
                 value["type"] == "media_history_failed" && value["op_id"] == 8401

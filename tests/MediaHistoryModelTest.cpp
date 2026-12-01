@@ -4,6 +4,7 @@
 
 #include <QDateTime>
 #include <QEvent>
+#include <QHash>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -59,24 +60,45 @@ class WalkingClient : public MockMatrixClient
 {
 public:
     bool supportsMediaHistory() const override { return true; }
-    quint64 requestMediaHistoryPage(const QString &, int, bool restart) override
+    quint64 requestMediaHistoryPage(const QString &, int, bool restart,
+                                    quint64 replayOp = 0) override
     {
         restarts.append(restart);
+        replayOps.append(replayOp);
         ++pagesRequested;
         lastOp = ++nextOp;
+        if (restart) {
+            cursorPage = 1;
+            starts.clear();
+        }
+        // A retry replays the page its source started from.
+        const int page = replayOp != 0 && starts.contains(replayOp)
+            ? starts.value(replayOp)
+            : cursorPage;
+        opPage.insert(lastOp, page);
+        starts.insert(lastOp, page);
+        cursorPage = qMax(cursorPage, page + 1);
         return lastOp;
     }
+    int pageOf(quint64 op) const { return opPage.value(op); }
     QList<bool> restarts;
+    QList<quint64> replayOps;
     int pagesRequested = 0;
     quint64 lastOp = 0;
     quint64 nextOp = 100;
+    int cursorPage = 1;
+
+private:
+    QHash<quint64, int> opPage;
+    QHash<quint64, int> starts;
 };
 
 class RefusingHistoryClient : public MockMatrixClient
 {
 public:
     bool supportsMediaHistory() const override { return true; }
-    quint64 requestMediaHistoryPage(const QString &, int, bool) override
+    quint64 requestMediaHistoryPage(const QString &, int, bool,
+                                    quint64) override
     {
         ++calls;
         return 0;
@@ -917,6 +939,10 @@ Item {
         const quint64 second = client.lastOp;
         QVERIFY(second != first);
 
+        // The retried read replays the page the timed-out read never showed.
+        QCOMPARE(client.pageOf(second), client.pageOf(first));
+        QCOMPARE(client.replayOps.last(), first);
+
         Q_EMIT client.mediaHistoryPage(
             first, room,
             { keyedEntry(QStringLiteral("$a"), QStringLiteral("image")) },
@@ -935,6 +961,90 @@ Item {
               keyedEntry(QStringLiteral("$b"), QStringLiteral("image")) },
             2, 2, 0, true, false);
         QCOMPARE(model.rowCount(), 1);
+    }
+
+    void aTimeoutRetryReplaysTheUnobservedPageInEitherOrder_data()
+    {
+        QTest::addColumn<bool>("timedOutFirst");
+        QTest::newRow("timed-out answer first") << false;
+        QTest::newRow("retry answer first") << true;
+    }
+
+    void aTimeoutRetryReplaysTheUnobservedPageInEitherOrder()
+    {
+        QFETCH(bool, timedOutFirst);
+        WalkingClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+        model.setProperty("readDeadlineMs", 1);
+
+        const auto timed = [](const QString &id, qint64 ts) {
+            QVariantMap row = keyedEntry(id, QStringLiteral("image"));
+            row.insert(QStringLiteral("timestampMs"), ts);
+            return row;
+        };
+        model.loadMore();
+        const quint64 initialOp = client.lastOp;
+        QCOMPARE(client.pageOf(initialOp), 1);
+        Q_EMIT client.mediaHistoryPage(
+            initialOp, room,
+            { timed(QStringLiteral("$p1"), 1'700'000'002'000) },
+            60, 60, 0, false, false);
+        QCOMPARE(model.rowCount(), 1);
+
+        // Page 2 is requested and its cursor consumed, but the view gives up
+        // waiting before the answer is delivered.
+        model.loadMore();
+        const quint64 timedOutOp = client.lastOp;
+        QCOMPARE(client.pageOf(timedOutOp), 2);
+        QTRY_VERIFY_WITH_TIMEOUT(model.property("noAnswer").toBool(), 2000);
+
+        model.loadMore();
+        const quint64 retryOp = client.lastOp;
+        QVERIFY(retryOp != timedOutOp);
+        QCOMPARE(client.pageOf(retryOp), 2);
+        QCOMPARE(client.replayOps.last(), timedOutOp);
+        QVERIFY(model.loading());
+        QVERIFY(!model.property("noAnswer").toBool());
+
+        const QVariantList page{ timed(QStringLiteral("$p2"),
+                                       1'700'000'001'000) };
+        if (timedOutFirst) {
+            Q_EMIT client.mediaHistoryPage(timedOutOp, room, page, 60, 120, 0,
+                                           false, false);
+            QCOMPARE(model.rowCount(), 1);
+            QVERIFY(model.loading());
+            QVERIFY(!model.complete());
+            Q_EMIT client.mediaHistoryPage(retryOp, room, page, 60, 120, 0,
+                                           false, false);
+        } else {
+            Q_EMIT client.mediaHistoryPage(retryOp, room, page, 60, 120, 0,
+                                           false, false);
+            QCOMPARE(model.rowCount(), 2);
+            QVERIFY(!model.loading());
+            QVERIFY(!model.complete());
+            Q_EMIT client.mediaHistoryPage(timedOutOp, room, page, 60, 120, 0,
+                                           false, false);
+        }
+        QCOMPARE(model.rowCount(), 2);
+        QVERIFY(!model.loading());
+        QVERIFY(!model.property("noAnswer").toBool());
+        QVERIFY(!model.complete());
+        QCOMPARE(model.entryAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$p1"));
+        QCOMPARE(model.entryAt(1).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$p2"));
+
+        // The walk continues after the replayed page, not over it.
+        model.loadMore();
+        QCOMPARE(client.pageOf(client.lastOp), 3);
+        Q_EMIT client.mediaHistoryPage(client.lastOp, room, {}, 60, 180, 0,
+                                       true, false);
+        QCOMPARE(model.rowCount(), 2);
+        QVERIFY(model.complete());
     }
 
     void aLatePageAfterTheDeadlineStillLandsWhenNotRetried()

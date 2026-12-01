@@ -1737,7 +1737,9 @@ char *mx_rust_room_bridges(void *client,
    See rust/src/mediahistory.rs.
 
    One page per call, backwards from where this room's walk left off;
-   `restart` non-zero begins again at the live edge. Answers asynchronously
+   `restart` non-zero begins again at the live edge. `replay_op` non-zero
+   replays the page that operation started from, so a retry cannot skip a page
+   whose first answer the caller stopped waiting for. Answers asynchronously
    with `media_history_page` — entries, how many events were SCANNED, how many
    could not be decrypted, and whether the start of accessible history was
    reached — or `media_history_failed` with a reason.
@@ -1751,6 +1753,7 @@ char *mx_rust_media_history_page(void *client,
                                  const char *room_id,
                                  unsigned int limit,
                                  int restart,
+                                 unsigned long long replay_op,
                                  unsigned long long op_id);
 
 /* ---------------------------------------------------------------------------

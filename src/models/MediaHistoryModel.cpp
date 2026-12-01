@@ -286,21 +286,24 @@ void MediaHistoryModel::loadMore()
             || tracked == matrix::pending::State::Pending
             || tracked == matrix::pending::State::CancelRequested)
             return;
-        // A retry takes a new page identity; the old one is tombstoned so its
-        // late page is dropped.
+        // A retry replays the page the timed-out request consumed.
+        const quint64 replay = m_pendingOp;
         m_readDeadline.stop();
         m_reads.supersedeRead(m_pendingOp);
         m_pendingOp = 0;
         m_noAnswer = false;
+        m_lastError.clear();
+        startPage(m_restartNext, replay);
+        return;
     }
     m_lastError.clear();
     startPage(m_restartNext);
 }
 
-void MediaHistoryModel::startPage(bool restart)
+void MediaHistoryModel::startPage(bool restart, quint64 replayOp)
 {
-    const quint64 op =
-        m_client->requestMediaHistoryPage(m_roomId, kPageSize, restart);
+    const quint64 op = m_client->requestMediaHistoryPage(
+        m_roomId, kPageSize, restart, replayOp);
     if (op == 0)
         return;
     const matrix::pending::Timing timing{ matrix::pending::Timing::Mode::Read,

@@ -949,3 +949,42 @@ pub(crate) struct Cursor {
     pub pending_edits: PendingEdits,
     pub pager: crate::roomexport::Pager,
 }
+
+/// A retry walks the page its predecessor started from, not the cursor it advanced.
+pub(crate) fn start_cursor(
+    current: Cursor,
+    previous: Option<(u64, Cursor)>,
+    replay_op: u64,
+) -> Cursor {
+    match previous {
+        Some((op, cursor)) if replay_op != 0 && op == replay_op => cursor,
+        _ => current,
+    }
+}
+
+#[cfg(test)]
+mod replay_tests {
+    use super::*;
+
+    fn cursor(token: &str) -> Cursor {
+        Cursor { token: Some(token.to_owned()), ..Cursor::default() }
+    }
+
+    #[test]
+    fn a_retry_walks_the_page_its_predecessor_started_from() {
+        let current = cursor("page-3");
+        let previous = Some((41, cursor("page-2")));
+        assert_eq!(
+            start_cursor(current.clone(), previous.clone(), 41).token.as_deref(),
+            Some("page-2"),
+        );
+        assert_eq!(
+            start_cursor(current.clone(), previous.clone(), 0).token.as_deref(),
+            Some("page-3"),
+        );
+        assert_eq!(
+            start_cursor(current, previous, 42).token.as_deref(),
+            Some("page-3"),
+        );
+    }
+}
