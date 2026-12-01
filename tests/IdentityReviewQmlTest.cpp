@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QFile>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -107,21 +108,29 @@ private:
     const quint64 m_lifecycle = 7;
     const quint64 m_generation = 11;
 
-    int itemCount(QQuickWindow *window, const char *name) const
+    int itemCount(QQuickWindow *, const char *name) const
     {
-        if (!window)
-            return 0;
-        return window->findChildren<QQuickItem *>(QLatin1String(name)).size();
+        int count = 0;
+        const QString objectName = QLatin1String(name);
+        const auto windows = QGuiApplication::topLevelWindows();
+        for (QWindow *window : windows) {
+            if (auto *quick = qobject_cast<QQuickWindow *>(window))
+                count += quick->findChildren<QQuickItem *>(objectName).size();
+        }
+        return count;
     }
 
-    QQuickItem *item(QQuickWindow *window, const char *name) const
+    QQuickItem *item(QQuickWindow *, const char *name) const
     {
-        if (!window)
-            return nullptr;
         const QString objectName = QLatin1String(name);
         for (int attempt = 0; attempt < 200; ++attempt) {
-            if (auto *hit = window->findChild<QQuickItem *>(objectName))
-                return hit;
+            const auto windows = QGuiApplication::topLevelWindows();
+            for (QWindow *window : windows) {
+                if (auto *quick = qobject_cast<QQuickWindow *>(window)) {
+                    if (auto *hit = quick->findChild<QQuickItem *>(objectName))
+                        return hit;
+                }
+            }
             QTest::qWait(10);
         }
         return nullptr;
@@ -140,9 +149,17 @@ private:
         QObject *review = dialog();
         if (!review)
             return false;
-        return QMetaObject::invokeMethod(
-            review, "openFor", Q_ARG(QVariant, m_room),
-            Q_ARG(QVariant, userId));
+        if (!QMetaObject::invokeMethod(
+                review, "openFor", Q_ARG(QVariant, m_room),
+                Q_ARG(QVariant, userId))) {
+            return false;
+        }
+        for (int attempt = 0; attempt < 200; ++attempt) {
+            if (review->property("opened").toBool())
+                return true;
+            QTest::qWait(10);
+        }
+        return false;
     }
 
     bool acknowledgePin(const QString &userId, const QString &fingerprint,
