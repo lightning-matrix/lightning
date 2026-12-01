@@ -10816,7 +10816,8 @@ quint64 RustSdkMatrixClient::exportRoomKeys(const QString &filePath,
         || passphrase.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
-    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+    const quint64 generation = m_lifecycle.activeGeneration();
+    if (m_operations.begin(opId, generation,
                            matrix::operations::Family::Export,
                            { QStringLiteral("room_key_export"), QString() })
         != matrix::operations::Admission::Accepted)
@@ -10836,7 +10837,9 @@ quint64 RustSdkMatrixClient::exportRoomKeys(const QString &filePath,
         const QString category = result.startsWith(QLatin1String("error: "))
             ? result.mid(7) : QStringLiteral("failed");
         qCWarning(lcRust) << "room key export refused category=" << category;
-        QMetaObject::invokeMethod(this, [this, opId, category] {
+        QMetaObject::invokeMethod(this, [this, opId, category, generation] {
+            if (!m_lifecycle.acceptsActive(generation))
+                return;
             Q_EMIT roomKeyExportFinished(opId, false, 0, category);
         }, Qt::QueuedConnection);
         return opId;

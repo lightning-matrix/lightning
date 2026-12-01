@@ -1,6 +1,7 @@
 #include "app/SettingsManager.h"
 #include "matrix/OperationLedger.h"
 
+#include <QEvent>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSettings>
@@ -624,6 +625,7 @@ private Q_SLOTS:
         SettingsManager settings;
         settings.setSecretStore(nullptr);
         RustSdkMatrixClient client(&settings);
+        client.m_handleGeneration = client.m_lifecycle.beginSession();
         const QByteArray path = (dir.path() + QStringLiteral("/store")).toUtf8();
         client.m_rustHandle = mx_rust_create(path.constData());
         QVERIFY(client.m_rustHandle != nullptr);
@@ -640,6 +642,47 @@ private Q_SLOTS:
                  QStringLiteral("not_signed_in"));
         QCOMPARE(client.m_operations.pending(), 0);
         QCOMPARE(client.m_operations.tombstones(), 1);
+        mx_rust_destroy(client.m_rustHandle);
+        client.m_rustHandle = nullptr;
+        client.m_loggedIn = false;
+    }
+
+    void queuedExportRefusalIsDroppedAfterRetirement_data()
+    {
+        QTest::addColumn<int>("retirement");
+        QTest::newRow("invalidated") << 0;
+        QTest::newRow("new-session") << 1;
+        QTest::newRow("sign-out") << 2;
+    }
+
+    void queuedExportRefusalIsDroppedAfterRetirement()
+    {
+        QFETCH(int, retirement);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        client.m_handleGeneration = client.m_lifecycle.beginSession();
+        const QByteArray path = (dir.path() + QStringLiteral("/store")).toUtf8();
+        client.m_rustHandle = mx_rust_create(path.constData());
+        QVERIFY(client.m_rustHandle != nullptr);
+        client.m_loggedIn = true;
+        QSignalSpy exported(&client, &MatrixClient::roomKeyExportFinished);
+        const quint64 opId = client.exportRoomKeys(
+            dir.filePath(QStringLiteral("keys.txt")),
+            QStringLiteral("a passphrase long enough"));
+        QVERIFY(opId != 0);
+        QCOMPARE(exported.count(), 0);
+        client.retireOperationsForTest();
+        if (retirement == 0)
+            client.m_lifecycle.invalidate();
+        else if (retirement == 1)
+            client.m_lifecycle.beginSession();
+        else
+            client.m_lifecycle.beginSignOut(client.m_handleGeneration);
+        QCoreApplication::sendPostedEvents(&client, QEvent::MetaCall);
+        QCOMPARE(exported.count(), 0);
         mx_rust_destroy(client.m_rustHandle);
         client.m_rustHandle = nullptr;
         client.m_loggedIn = false;
