@@ -438,19 +438,15 @@ system SQLite.
   finds no plaintext marker in the main file or WAL, reopens with the correct
   key, and rejects a wrong key without modifying the file.
 
-The exact package byte delta is **not measured** by this card. The method is to
-compare the release artifact of the plain-provider build with the SQLCipher
-build on the same runner and profile (both pipelines build one); the focused
-runner does not export that artifact to the worker, and this worker may not read
-the API credential. Until that comparison is recorded, the section 5.2 "no more
-than 15 MiB" package gate is unproven. The focused runner does not execute the
-Windows or macOS package lanes.
+The package byte delta and the packaged build smoke are measured by PJ-EHM-18
+(section 6.2). The focused runner does not execute the Windows or macOS package
+lanes.
 
 **Platform status.** Linux x86-64 is proved by the runner above. Windows and
 macOS remain **blocked** for a package claim: the vendored OpenSSL path is
-expected to compile with MSVC and Apple clang, but neither lane was built by
-this card, so neither may be reported as supported. An untested lane stays
-blocked for migration availability.
+expected to compile with MSVC and Apple clang, but neither lane was built, so
+neither may be reported as supported. An untested lane stays blocked for
+migration availability.
 
 **Feature off.** Without `sqlcipher`, the crate builds the unchanged plain
 bundled SQLite amalgamation. The two unkeyed cases in
@@ -458,6 +454,66 @@ bundled SQLite amalgamation. The two unkeyed cases in
 set enables `sqlcipher`; disabling it is the escape hatch if a lane cannot build
 the vendored crypto. The plain configuration is not a second provider: it is
 the same single `libsqlite3-sys` crate with the SQLCipher feature set removed.
+
+### 6.2 Measured resource and package gate (PJ-EHM-18)
+
+Source SHA `1956c79df07624497cad61c7fe75702946a1aee3` (branch `oc/pj-ehm-18`),
+NixOS `saas-linux-2xlarge-amd64` runner, `cargo test -j32`. Fixture:
+100,000 messages, 100 rooms, six scripts, 100 trigram queries, room deletion,
+redaction, `prune()` under the cap, reopen and a concurrent reader/writer.
+Cold is the first build after the directory is created; warm is the rebuild in
+the same process. Raw values: `tests/fixtures/store-encryption/search-resource-gate-1956c79d.json`.
+
+| Metric | Plain | SQLCipher | Ratio or delta |
+|---|---:|---:|---:|
+| Index creation, cold (wall) | 21,953 ms | 23,001 ms | 1.05× |
+| Index creation, warm (wall) | 8,165 ms | 8,177 ms | 1.00× |
+| Indexing CPU, cold | 21,280 ms | 22,360 ms | 1.05× |
+| Peak RSS, cold | 78,741,504 B | 82,964,480 B | +4.03 MiB (+5.4%) |
+| Query p50 / p95, 100 samples | 57.8 / 93.8 ms | 102.0 / 138.6 ms | p95 1.48× |
+| Reopen p95, 7 samples | 1.02 ms | 1.23 ms | 1.21× |
+| First search after reopen p95 | 91.5 ms | 137.0 ms | 1.50× |
+| Database bytes | 57,106,432 | 61,251,584 | +4.15 MB (+7.3%) |
+| WAL bytes during bulk load | 57,511,112 | 61,680,552 | +4.17 MB |
+
+Gates from section 6, applied to those samples:
+
+| Gate | Limit | Measured | Result |
+|---|---|---|---|
+| Query p95 | 1.5× plain + 20 ms (160.8 ms) | 138.6 ms | pass |
+| Reopen p95 | 1.5× plain + 20 ms (21.5 ms) | 1.23 ms | pass |
+| Indexing CPU | 1.5× plain (31.9 s) | 22.4 s | pass |
+| Peak RSS increase | max(32 MiB, 20%) (112.3 MB total) | +4.03 MiB (82.96 MB total) | pass |
+| Idle RSS, 30 s in-process | no growth over 4 MiB | below the assertion bound | pass |
+| Idle RSS, packaged flatpak, 30 min | no growing allocation | 504,544 → 506,632 KiB (+2.04 MiB, 0.41%) | pass |
+| Native package delta | 15 MiB | +23,672 B (0.023 MiB) | pass |
+
+The flatpak gate compared two artifacts from the same lane: the default build
+at `1956c79d` (57,648,440 B) and a plain-provider build at `e66a4040`
+(`default = ["deepfilternet"]`, 57,624,768 B). The installed binary delta is
+41,344 B. The default binary contains `PRAGMA cipher_version`; the baseline does
+not. Qt 6.11.2, GStreamer 1.26.11, runtime `org.kde.Platform/x86_64/6.11`.
+
+Packaged checks on the `1956c79d` flatpak with a private Secret Service:
+
+- Correct key: a seeded `searchStoreKey` made the existing plaintext index
+  rebuild as SQLCipher; the main file has no `SQLite format 3` header and the
+  search dialog uses the Indexed tab.
+- Wrong key: search reported "The search could not be completed", the log
+  showed SQLCipher HMAC failures and `the search index could not be opened with
+  its key`, and the database sha256 stayed
+  `9c7d850e7df73e15377feffdf491537a1ea02b08f8044d985c906c486bcfc451` with no
+  new WAL.
+- Existing unencrypted SDK account: the first launch created the plaintext
+  state/crypto/event-cache/media stores; a restart restored the account and its
+  rooms without a login form.
+- GUI: search while scrolling the room list and a room produced no GUI stall
+  above the 250 ms tracer threshold after startup. Startup itself recorded
+  stalls of 452 ms, 894 ms (`rust-poll-drain`) and 326 ms.
+
+Windows, macOS, and the Debian/Ubuntu/RPM/AppImage/snap lanes are **NOT
+TESTED** for this measurement and stay blocked for protected-storage
+availability. These numbers apply only to the SHA and runner above.
 
 ## 7. Existing-store migration is an unresolved feasibility gate
 
@@ -659,9 +715,9 @@ capability is supported on a platform only after that lane has evidence.
 
 | Platform lane | Present at baseline | Protected storage status |
 |---|---|---|
-| Linux: Flathub Flatpak, Debian 13 `.deb`, Ubuntu 26.04 `.deb`, Fedora/openSUSE `.rpm`, AppImage, snap | yes | keyring via libsecret/Secret Service; SQLCipher linkage/packaging and migration must be proved per format by PJ-EHM-08/PJ-EHM-09. AppImage/flatpak/snap confinement changes which keyring answers. |
-| Windows x86-64, Windows 10 or later (MSI, Setup EXE, portable ZIP) | yes | keyring via Windows Credential Manager; a portable ZIP install uses the portable secret file, so protected storage needs the passphrase vault; SQLCipher packaging and ACLs must be proved. |
-| macOS 26 or newer, Apple Silicon | yes, download-only | keyring via macOS Keychain; SQLCipher packaging must be proved. macOS remains NOT LIVE-TESTED for stored-data behaviour (`CLAUDE.md` §16). |
+| Linux: Flathub Flatpak, Debian 13 `.deb`, Ubuntu 26.04 `.deb`, Fedora/openSUSE `.rpm`, AppImage, snap | yes | keyring via libsecret/Secret Service. Flatpak amd64 is proved for keyed search, wrong-key refusal, existing-account restoration and the byte gate (section 6.2); Debian/Ubuntu/RPM/AppImage/snap remain **NOT TESTED** for these claims. Migration is still gated by section 7. |
+| Windows x86-64, Windows 10 or later (MSI, Setup EXE, portable ZIP) | yes | keyring via Windows Credential Manager; a portable ZIP install uses the portable secret file, so protected storage needs the passphrase vault. No Windows package was built for section 6.2, so SQLCipher packaging and ACLs remain **NOT TESTED** and the lane stays blocked. |
+| macOS 26 or newer, Apple Silicon | yes, download-only | keyring via macOS Keychain; no macOS package was built for section 6.2, so SQLCipher packaging remains **NOT TESTED** and the lane stays blocked. macOS remains NOT LIVE-TESTED for stored-data behaviour (`CLAUDE.md` §16). |
 | Ubuntu Touch | no | Deferred by D21; no preparation. |
 
 An untested platform stays blocked for migration availability; it is never
@@ -671,8 +727,8 @@ assumed from another platform's result.
 
 | Gate | Owner | Status at this SHA | Blocks |
 |---|---|---|---|
-| SQLCipher-capable provider selection, single SQLite provider, FTS5 parity, package linkage and byte delta per platform | PJ-EHM-08 | Provider, FTS5 parity and Linux linkage proved (section 6.1); Windows/macOS package lanes and exact package byte gates remain blocked; Opus review pending | search encryption, migration, any package claim |
-| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | NOT STARTED | enabling SQLCipher search |
+| SQLCipher-capable provider selection, single SQLite provider, FTS5 parity, package linkage and byte delta per platform | PJ-EHM-08 | Provider, FTS5 parity and Linux linkage proved (section 6.1); flatpak amd64 package delta and smoke proved (section 6.2); Windows/macOS and the other Linux formats remain blocked; Opus review pending | search encryption, migration, any package claim |
+| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | Measured pass at `1956c79d` for the Linux test build and flatpak amd64 (section 6.2); other lanes NOT TESTED | enabling SQLCipher search on Linux flatpak |
 | Preservation prerequisite: rel-2/rel-3 (or an equivalent account-scoped mode) must stop destructive legacy/key-mismatch/layout cleanup before preflight | rel-2, rel-3, migration cards | BASELINE BEHAVIOUR IS DESTRUCTIVE; not in force at `83f82652` | every existing-store migration card |
 | Upstream-compatible connection hook in the pinned SDK SQLite crate, with Opus-approved patch/licence/provenance and negative tests | PJ-EHM-09 | NOT STARTED / UNRESOLVED | every existing-store migration card |
 | `age` release pin, source/lock hashes, licence and KDF bounds for the passphrase vault | PJ-EHM-12 | NOT PINNED; no `age` in `rust/Cargo.lock` | keyringless protected path |
