@@ -3373,7 +3373,7 @@ impl TimelineRegistry {
             );
         }
 
-        let threads: Vec<(String, Arc<Timeline>)> = {
+        let active_thread_views: Vec<(String, Arc<Timeline>)> = {
             let Ok(guard) = self.thread_views.lock() else { return };
             guard
                 .values()
@@ -3382,10 +3382,10 @@ impl TimelineRegistry {
                 })
                 .collect()
         };
-        for (room_id, timeline) in threads {
+        for (room_id, thread) in active_thread_views {
             let session_ids = sessions_for_room(sessions_by_room, &room_id);
             if !session_ids.is_empty() {
-                timeline.retry_decryption(session_ids.iter().cloned()).await;
+                thread.retry_decryption(session_ids.iter().cloned()).await;
             }
         }
     }

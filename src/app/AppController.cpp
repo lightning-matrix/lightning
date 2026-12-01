@@ -2407,7 +2407,7 @@ true, ringSeconds, acceptOffered,
         const QString eventId = m_voicePlayback->eventId();
         const QString roomId = m_voicePlayback->roomId();
         if (primaryPane()->timeline()->isEventRedacted(roomId, eventId)
-            || primaryPane()->thread()->model()->isEventRedacted(roomId, eventId))
+            || primaryPane()->thread()->model()->isEventRedacted(roomId, eventId)) {
             m_voicePlayback->handleRedaction(roomId, eventId);
             m_playback->forgetMediaBookmarks(roomId, eventId);
         }
