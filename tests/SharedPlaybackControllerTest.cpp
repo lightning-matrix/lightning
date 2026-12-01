@@ -106,6 +106,10 @@ struct Harness {
     QSignalSpy requests{ &controller,
                          &SharedPlaybackController::sampleRequested };
     QSignalSpy seeks{ &controller, &SharedPlaybackController::seekRequested };
+    QSignalSpy controls{ &controller,
+                         &SharedPlaybackController::controlPublished };
+    QSignalSpy samples{ &controller,
+                        &SharedPlaybackController::samplePublished };
 
     Harness()
     {
