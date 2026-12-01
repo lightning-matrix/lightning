@@ -220,6 +220,16 @@ void RecoveryCenterModel::appendSetupRows(QVector<Row> &rows,
                                           const QDateTime &healthObserved,
                                           const QDateTime &progressObserved) const
 {
+    if (m_backup && !m_backup->recoveryKey().isEmpty()) {
+        rows.append(row(
+            QStringLiteral("keyNotAcknowledged"), Severity::Warning,
+            Knowledge::Known, tr("Confirm that your recovery key is saved"),
+            tr("Save the recovery key shown in the recovery controls, then "
+               "confirm that you have saved it."),
+            QStringLiteral("openBackupSetup"), healthObserved));
+        return;
+    }
+
     const bool interrupted = m_backup && m_backup->setupInterrupted();
     const bool ready = m_health && m_health->cryptoReady();
     const bool reported = ready
@@ -246,10 +256,10 @@ void RecoveryCenterModel::appendSetupRows(QVector<Row> &rows,
         rows.append(row(
             QStringLiteral("keyNotAcknowledged"), Severity::Warning,
             Knowledge::Known, tr("A recovery key may not have been saved"),
-            tr("Recovery is set up on this account, but a previous setup was "
-               "interrupted before its new recovery key was shown. Lightning "
-               "cannot display that key now. Show the setup again to create a "
-               "recovery key you hold."),
+            tr("Recovery is set up on this account, but an earlier setup did "
+               "not finish. Lightning cannot confirm whether you saved its "
+               "recovery key. Check the recovery controls before changing "
+               "the setup."),
             QStringLiteral("openBackupSetup"), healthObserved));
         return;
     }

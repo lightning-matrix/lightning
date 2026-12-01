@@ -554,6 +554,8 @@ private Q_SLOTS:
         QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
         QVERIFY(row.value(QString::fromLatin1(kLabel)).toString()
                     .contains(QStringLiteral("saved")));
+        QVERIFY(row.value(QString::fromLatin1(kExplanation)).toString()
+                    .contains(QStringLiteral("cannot confirm")));
     }
 
     void interruptedSetupWithRecoveryNotSetUpIsIncomplete()
@@ -626,7 +628,7 @@ private Q_SLOTS:
             QStringLiteral("keyNotAcknowledged")));
     }
 
-    void reconciledSetupDropsTheWarningAfterASuccessfulAction()
+    void successfulSetupKeepsTheWarningUntilTheKeyIsSaved()
     {
         Fixture f;
         f.apply(readySnapshot());
@@ -643,6 +645,15 @@ private Q_SLOTS:
         f.model.refresh();
         f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
                           10, 10);
+        QCOMPARE(f.backup.recoveryKey(), QStringLiteral("NEW-RECOVERY-KEY"));
+        QVERIFY(issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+
+        f.backup.acknowledgeSavedRecoveryKey();
+        QVERIFY(f.backup.recoveryKey().isEmpty());
+        f.model.refresh();
+        f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
+                          10, 10);
 
         QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
         QVERIFY(!issueIds(f.model).contains(
@@ -650,6 +661,64 @@ private Q_SLOTS:
         QVERIFY(!issueIds(f.model).contains(
             QStringLiteral("setupStateUnknown")));
         QVERIFY(issueIds(f.model).contains(QStringLiteral("backupUsable")));
+    }
+
+    void aFreshlyDisplayedKeyAppearsWhenRefreshed()
+    {
+        Fixture f;
+        f.apply(readySnapshot());
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+
+        f.backup.runAction(QStringLiteral("enable"));
+        Q_EMIT f.client.backupActionFinished(
+            f.client.lastOp, QStringLiteral("enable"), true,
+            QStringLiteral("NEW-RECOVERY-KEY"), QString());
+        f.model.refresh();
+
+        const QVariantMap row =
+            rowFor(f.model, QStringLiteral("keyNotAcknowledged"));
+        QCOMPARE(row.value(QString::fromLatin1(kKnowledge)).toString(),
+                 QStringLiteral("known"));
+        QCOMPARE(row.value(QString::fromLatin1(kActionId)).toString(),
+                 QStringLiteral("openBackupSetup"));
+        QVERIFY(row.value(QString::fromLatin1(kExplanation)).toString()
+                    .contains(QStringLiteral("confirm")));
+        QVERIFY(!row.value(QString::fromLatin1(kExplanation)).toString()
+                     .contains(QStringLiteral("NEW-RECOVERY-KEY")));
+        QCOMPARE(f.client.acknowledged, 0);
+    }
+
+    void oldBackupStateCannotRestoreRowsAfterAnAccountSwitch()
+    {
+        Fixture f;
+        f.model.setAccountUserId(QStringLiteral("alice:example.org"));
+        f.apply(readySnapshot());
+        f.backup.runAction(QStringLiteral("enable"));
+        Q_EMIT f.client.backupActionFinished(
+            f.client.lastOp, QStringLiteral("enable"), true,
+            QStringLiteral("ALICE-RECOVERY-KEY"), QString());
+        f.model.refresh();
+        f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
+                          10, 10);
+        QVERIFY(issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+
+        f.model.setAccountUserId(QStringLiteral("bob:example.org"));
+        QCOMPARE(f.model.rowCount(), 0);
+        Q_EMIT f.backup.stateChanged();
+        QCOMPARE(f.model.rowCount(), 0);
+
+        f.backup.dismissRecoveryKey();
+        f.health.resetForNewGeneration();
+        f.apply(readySnapshot());
+        f.model.refresh();
+        f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
+                          10, 10);
+        QCOMPARE(f.model.accountUserId(), QStringLiteral("bob:example.org"));
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("backupUsable")));
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
     }
 
     void switchingAccountsDropsTheSetupFact()
