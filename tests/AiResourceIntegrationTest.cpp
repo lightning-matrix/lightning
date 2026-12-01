@@ -529,6 +529,7 @@ private Q_SLOTS:
                                  QStringLiteral("!r:example.org"),
                                  QStringLiteral("$old"), 0,
                                  QStringLiteral("@old:example.org"));
+        old.source.sessionGeneration = 0;
         old.payload = QByteArrayLiteral("old");
         old.params.insert(QStringLiteral("modelIds"),
                           QJsonArray{ QStringLiteral("mock-model") });
@@ -545,6 +546,7 @@ private Q_SLOTS:
                                      QStringLiteral("!r:example.org"),
                                      QStringLiteral("$new"), 0,
                                      QStringLiteral("@new:example.org"));
+        caption.source.sessionGeneration = 0;
         caption.payload = QByteArrayLiteral("new");
         caption.params.insert(QStringLiteral("modelIds"),
                               QJsonArray{ QStringLiteral("mock-model") });
@@ -595,6 +597,7 @@ private Q_SLOTS:
                                      WorkOrigin::DeferrableWork,
                                      QStringLiteral("!r:example.org"),
                                      QStringLiteral("$long"), 40);
+        longJob.source.sessionGeneration = 0;
         longJob.params.insert(QStringLiteral("modelIds"),
                               QJsonArray{ QStringLiteral("mock-model") });
         m_controller->submit(longJob);
@@ -635,6 +638,7 @@ private Q_SLOTS:
                                      WorkOrigin::DeferrableWork,
                                      QStringLiteral("!r:example.org"),
                                      QStringLiteral("$long"), 124);
+        longJob.source.sessionGeneration = 0;
         longJob.params.insert(QStringLiteral("modelIds"),
                               QJsonArray{ QStringLiteral("mock-model") });
         m_controller->submit(longJob);
