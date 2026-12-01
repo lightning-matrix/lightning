@@ -31,6 +31,11 @@ public:
     virtual quint64 hello() = 0;
     virtual quint64 probe(const QString &modelPath, Capability capability) = 0;
     virtual quint64 load(const QString &modelPath, Capability capability, int threads) = 0;
+    virtual quint64 loadModels(const QStringList &modelPaths, Capability capability,
+                               int threads)
+    {
+        return load(modelPaths.value(0), capability, threads);
+    }
     virtual void run(quint64 jobId, const JobRequest &request) = 0;
     virtual void cancel(quint64 jobId) = 0;
     virtual void shutdown() = 0;

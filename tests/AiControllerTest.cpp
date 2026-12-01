@@ -71,10 +71,14 @@ public:
                            ok ? helloValue(capabilities) : QJsonObject{});
     }
     quint64 probe(const QString &, Capability) override { return 0; }
-    quint64 load(const QString &modelPath, Capability, int) override
+    quint64 load(const QString &modelPath, Capability capability, int threads) override
+    {
+        return loadModels({ modelPath }, capability, threads);
+    }
+    quint64 loadModels(const QStringList &paths, Capability, int) override
     {
         ++loads;
-        loadedSets.append({ modelPath });
+        loadedSets.append(paths);
         const quint64 id = ++m_nextLoad;
         emit loadFinished(id, loadOk, loadError);
         return id;
