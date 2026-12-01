@@ -16546,7 +16546,15 @@ mod cross_signing_outcome_tests {
         let op_id = 2104;
         let _env = PhaseEnv::set(op_id, "done");
         assert!(start(&fixture.bridge, op_id).is_ok());
-        let typed = wait_until(|| typed_results(&fixture.bridge, op_id));
+        let typed = wait_until(|| {
+            if fixture.bridge.completions.reserved() == 0
+                && delivery_reserved(&fixture.bridge) == 0
+            {
+                typed_results(&fixture.bridge, op_id)
+            } else {
+                Vec::new()
+            }
+        });
         assert_eq!(typed.len(), 1, "exactly one typed result: {typed:?}");
         assert_eq!(typed[0]["ok"], true);
         assert!(terminals(&fixture.bridge, op_id).is_empty());
@@ -16563,7 +16571,15 @@ mod cross_signing_outcome_tests {
         let op_id = 2105;
         let _env = PhaseEnv::set(op_id, "cancelled");
         assert!(start(&fixture.bridge, op_id).is_ok());
-        let typed = wait_until(|| typed_results(&fixture.bridge, op_id));
+        let typed = wait_until(|| {
+            if fixture.bridge.completions.reserved() == 0
+                && delivery_reserved(&fixture.bridge) == 0
+            {
+                typed_results(&fixture.bridge, op_id)
+            } else {
+                Vec::new()
+            }
+        });
         assert_eq!(typed.len(), 1, "exactly one typed result: {typed:?}");
         assert_eq!(typed[0]["ok"], false);
         assert_eq!(typed[0]["category"], "cancelled");
