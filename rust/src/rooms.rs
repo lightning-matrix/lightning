@@ -32,7 +32,10 @@ use matrix_sdk_ui::timeline::AttachmentSource;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::{enqueue, enqueue_terminal_routed, opoutcome, RustClient};
+use crate::{
+    enqueue, enqueue_terminal_routed, lock_invite_outcomes, opoutcome,
+    InviteOutcomeLease, RustClient,
+};
 
 const MEMBER_SNAPSHOT_CAP: usize = 500;
 
@@ -1749,6 +1752,10 @@ pub(crate) fn set_space_child_suggested(
 
 const INVITE_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(40);
 
+#[cfg(test)]
+pub(crate) static INVITE_PANIC_ON_OP: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
 pub(crate) fn invite_users(
     bridge: &RustClient,
     room_id: String,
@@ -1759,21 +1766,29 @@ pub(crate) fn invite_users(
     let room = joined_room(&client, &room_id)?;
     let users: Vec<String> =
         serde_json::from_str(&users_json).map_err(|_| "invalid invite list".to_owned())?;
-    if users.is_empty() {
+    let mut unique = Vec::with_capacity(users.len());
+    for user in users {
+        if !unique.contains(&user) {
+            unique.push(user);
+        }
+    }
+    if unique.is_empty() {
         return Err("no users to invite".to_owned());
     }
+    // Every per-user result is reserved before the first invite can reach the
+    // server; a batch that cannot be delivered is refused instead.
+    if !lock_invite_outcomes(&bridge.invite_outcomes).reserve(op_id, unique.len()) {
+        return Err("the operation queue is busy".to_owned());
+    }
+    let lease = InviteOutcomeLease::new(Arc::clone(&bridge.invite_outcomes), op_id);
     let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let action = async move {
+        let mut lease = lease;
         let mut ok_count = 0u32;
         let mut fail_count = 0u32;
-        let mut seen: Vec<String> = Vec::new();
-        for user in users {
-            if seen.contains(&user) {
-                continue;
-            }
-            seen.push(user.clone());
+        for user in unique {
             let outcome = match UserId::parse(&user) {
                 Err(_) => Err("invalid_user".to_owned()),
                 Ok(uid) => match tokio::time::timeout(
@@ -1804,7 +1819,7 @@ pub(crate) fn invite_users(
                 Ok(()) => ok_count += 1,
                 Err(_) => fail_count += 1,
             }
-            enqueue(&terminal, json!({
+            if !lease.push(json!({
                 "type": "room_invite_result",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -1812,16 +1827,24 @@ pub(crate) fn invite_users(
                 "user_id": user,
                 "ok": outcome.is_ok(),
                 "category": outcome.err().unwrap_or_default(),
-            }));
+            })) {
+                panic!("invite outcome reservation lost");
+            }
+            #[cfg(test)]
+            if op_id == INVITE_PANIC_ON_OP.load(Ordering::Relaxed) {
+                panic!("deliberate invite panic");
+            }
         }
-        enqueue_terminal_routed(&terminal, None, None, json!({
+        if enqueue_terminal_routed(&terminal, None, None, json!({
             "type": "room_invite_done",
             "op_id": op_id,
             "lifecycle": lifecycle,
             "room_id": room_id,
             "ok_count": ok_count,
             "fail_count": fail_count,
-        }));
+        })) {
+            lease.finish();
+        }
     };
     if !bridge.spawn_correlated_action(
         "invite_users", opoutcome::Family::Rooms, op_id, action) {

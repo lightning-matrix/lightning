@@ -338,7 +338,101 @@ private Q_SLOTS:
         QCOMPARE(batch.at(0).at(0).toULongLong(), 63ull);
         QCOMPARE(batch.at(0).at(2).toInt(), 1);
         QCOMPARE(batch.at(0).at(3).toInt(), 0);
+
+        deliver(client, typedRoomResult(QStringLiteral("room_invite_result"),
+                                        63, true, room,
+                                        QStringLiteral("@late:example.org")));
+        QCOMPARE(one.count(), 1);
         deliver(client, done);
+        QCOMPARE(batch.count(), 1);
+    }
+
+    void inviteGenericFailureBeforeAnyUserResultIsOneBatch()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        const QString room = QStringLiteral("!invite:example.org");
+        QCOMPARE(client.admitOperationForTest(
+                     66, matrix::operations::Family::Rooms,
+                     QStringLiteral("invite"), room),
+                 66ull);
+        QSignalSpy one(&client, &MatrixClient::inviteUserFinished);
+        QSignalSpy batch(&client, &MatrixClient::inviteBatchFinished);
+
+        deliver(client, genericOutcome(66, QStringLiteral("rooms"),
+                                       QStringLiteral("failed"),
+                                       QStringLiteral("network")));
+        QCOMPARE(batch.count(), 1);
+        QCOMPARE(batch.at(0).at(0).toULongLong(), 66ull);
+        QCOMPARE(batch.at(0).at(1).toString(), room);
+        QCOMPARE(batch.at(0).at(2).toInt(), -1);
+        QCOMPARE(batch.at(0).at(3).toInt(), -1);
+        QCOMPARE(one.count(), 0);
+
+        deliver(client, typedRoomResult(QStringLiteral("room_invite_result"),
+                                        66, true, room,
+                                        QStringLiteral("@late:example.org")));
+        QJsonObject done = typedRoomResult(QStringLiteral("room_invite_done"),
+                                           66, true, room);
+        done.insert(QStringLiteral("ok_count"), 1);
+        done.insert(QStringLiteral("fail_count"), 0);
+        deliver(client, done);
+        QCOMPARE(one.count(), 0);
+        QCOMPARE(batch.count(), 1);
+    }
+
+    void inviteGenericFailureAfterOneSuccessKeepsThatResult()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        const QString room = QStringLiteral("!invite:example.org");
+        QCOMPARE(client.admitOperationForTest(
+                     67, matrix::operations::Family::Rooms,
+                     QStringLiteral("invite"), room),
+                 67ull);
+        QSignalSpy one(&client, &MatrixClient::inviteUserFinished);
+        QSignalSpy batch(&client, &MatrixClient::inviteBatchFinished);
+
+        deliver(client, typedRoomResult(QStringLiteral("room_invite_result"),
+                                        67, true, room,
+                                        QStringLiteral("@ok:example.org")));
+        QCOMPARE(one.count(), 1);
+        QCOMPARE(batch.count(), 0);
+
+        deliver(client, genericOutcome(67, QStringLiteral("rooms"),
+                                       QStringLiteral("panicked")));
+        QCOMPARE(one.count(), 1);
+        QCOMPARE(batch.count(), 1);
+        QCOMPARE(batch.at(0).at(2).toInt(), -1);
+        QCOMPARE(batch.at(0).at(3).toInt(), -1);
+    }
+
+    void lateInviteTypedResultsAfterFinalAreDropped()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        const QString room = QStringLiteral("!invite:example.org");
+        QCOMPARE(client.admitOperationForTest(
+                     68, matrix::operations::Family::Rooms,
+                     QStringLiteral("invite"), room),
+                 68ull);
+        QSignalSpy one(&client, &MatrixClient::inviteUserFinished);
+        QSignalSpy batch(&client, &MatrixClient::inviteBatchFinished);
+        QJsonObject done = typedRoomResult(QStringLiteral("room_invite_done"),
+                                           68, true, room);
+        done.insert(QStringLiteral("ok_count"), 1);
+        done.insert(QStringLiteral("fail_count"), 0);
+        deliver(client, done);
+        QCOMPARE(batch.count(), 1);
+
+        deliver(client, typedRoomResult(QStringLiteral("room_invite_result"),
+                                        68, true, room,
+                                        QStringLiteral("@late:example.org")));
+        deliver(client, done);
+        QCOMPARE(one.count(), 0);
         QCOMPARE(batch.count(), 1);
     }
 

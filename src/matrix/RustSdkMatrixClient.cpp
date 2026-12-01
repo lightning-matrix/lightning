@@ -6065,7 +6065,7 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
         else if (settled.context.kind == QLatin1String("room_create"))
             Q_EMIT roomCreateFinished(opId, ok, QString(), error, QString());
         else if (settled.context.kind == QLatin1String("invite"))
-            Q_EMIT inviteBatchFinished(opId, settled.context.roomId, 0, 0);
+            Q_EMIT inviteBatchFinished(opId, settled.context.roomId, -1, -1);
         else if (settled.context.kind == QLatin1String("room_leave"))
             Q_EMIT roomLeaveFinished(opId, settled.context.roomId, ok, error);
         else if (settled.context.kind == QLatin1String("room_join"))
@@ -6095,6 +6095,14 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     if (type == QLatin1String("op_outcome")) {
         handleGenericOperationOutcome(event, eventGeneration);
         return;
+    }
+    if (type == QLatin1String("room_invite_result")) {
+        const quint64 opId = static_cast<quint64>(
+            event.value(QStringLiteral("op_id")).toDouble(0));
+        if (!m_operations.isTracked(opId)) {
+            qCInfo(lcRust) << "dropped late invite progress";
+            return;
+        }
     }
     if (!operationTerminalAccepted(type, event, eventGeneration))
         return;

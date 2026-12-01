@@ -250,6 +250,9 @@ struct RustClient {
     personal_switch_cache: bgsync::SwitchCache,
     pub(crate) media_fetch_aborts: Arc<Mutex<HashMap<u64, tokio::task::AbortHandle>>>,
     command_events: EventQueueRef,
+    // Per-user invite results have their own bounded lane; they never compete
+    // with terminal reservations or the command queue.
+    invite_outcomes: Arc<Mutex<InviteOutcomes>>,
     // One terminal per correlated operation; a dropped guard settles a panic.
     completions: opoutcome::Ledger,
     bootstrap_task: Mutex<Option<SyncTask>>,
@@ -338,6 +341,7 @@ impl RustClient {
             personal_switch_cache: Arc::new(tokio::sync::Mutex::new(None)),
             media_fetch_aborts: Arc::new(Mutex::new(HashMap::new())),
             command_events,
+            invite_outcomes: Arc::new(Mutex::new(InviteOutcomes::new(INVITE_OUTCOME_CAP))),
             completions: opoutcome::Ledger::new(COMMAND_QUEUE_CAP),
             bootstrap_task: Mutex::new(None),
             recovery_nudges: Arc::new(Mutex::new(None)),
@@ -586,6 +590,7 @@ impl RustClient {
                 lane.retire();
             }
         }
+        lock_invite_outcomes(&self.invite_outcomes).clear();
         if let Ok(mut guard) = self.personal_background_results.lock() {
             guard.clear();
         }
@@ -3493,6 +3498,11 @@ pub unsafe extern "C" fn mx_rust_poll_command_event(ptr: *mut c_void) -> *mut c_
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         bridge.token_ledger.note_drain();
+        // Per-user invite results precede their batch final, and keep their own
+        // bounded lane so they never share the final's reservation.
+        if let Some(event) = lock_invite_outcomes(&bridge.invite_outcomes).pop_front() {
+            return Ok(event);
+        }
         let event = bridge
             .command_events
             .lock()
@@ -15420,6 +15430,140 @@ const EVENT_QUEUE_CAP: usize = 4096;
 
 pub(crate) const COMMAND_QUEUE_CAP: usize = 512;
 
+/// Per-user invite results get their own bounded lane. The command queue only
+/// carries the batch final, so sharing its op id cannot extend the final's
+/// protection to progress records or let them crowd out unrelated finals.
+pub(crate) const INVITE_OUTCOME_CAP: usize = 4096;
+
+pub(crate) struct InviteOutcomes {
+    capacity: usize,
+    used: usize,
+    queued: VecDeque<(u64, String)>,
+    pending: HashMap<u64, usize>,
+    reserved: HashMap<u64, usize>,
+}
+
+impl InviteOutcomes {
+    pub(crate) fn new(capacity: usize) -> Self {
+        Self {
+            capacity,
+            used: 0,
+            queued: VecDeque::new(),
+            pending: HashMap::new(),
+            reserved: HashMap::new(),
+        }
+    }
+
+    /// Reserves every per-user slot before the first invite has a side effect.
+    pub(crate) fn reserve(&mut self, op_id: u64, count: usize) -> bool {
+        if count == 0
+            || self.pending.contains_key(&op_id)
+            || self.reserved.contains_key(&op_id)
+            || self.used.saturating_add(count) > self.capacity
+        {
+            return false;
+        }
+        self.used += count;
+        self.reserved.insert(op_id, count);
+        true
+    }
+
+    pub(crate) fn push(&mut self, op_id: u64, value: String) -> bool {
+        let Some(slots) = self.reserved.get_mut(&op_id) else {
+            return false;
+        };
+        if *slots == 0 {
+            return false;
+        }
+        *slots -= 1;
+        self.queued.push_back((op_id, value));
+        *self.pending.entry(op_id).or_insert(0) += 1;
+        true
+    }
+
+    pub(crate) fn pop_front(&mut self) -> Option<String> {
+        let (op_id, value) = self.queued.pop_front()?;
+        self.used = self.used.saturating_sub(1);
+        if let Some(count) = self.pending.get_mut(&op_id) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.pending.remove(&op_id);
+            }
+        }
+        Some(value)
+    }
+
+    /// Early abort/panic: drop both queued and unused slots.
+    pub(crate) fn abandon(&mut self, op_id: u64) {
+        let pending = self.pending.remove(&op_id).unwrap_or(0);
+        let reserved = self.reserved.remove(&op_id).unwrap_or(0);
+        self.used = self.used.saturating_sub(pending + reserved);
+        self.queued.retain(|(queued, _)| *queued != op_id);
+    }
+
+    /// The batch final is queued; any slots the worker never filled end here.
+    pub(crate) fn finish(&mut self, op_id: u64) {
+        if let Some(reserved) = self.reserved.remove(&op_id) {
+            self.used = self.used.saturating_sub(reserved);
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.used = 0;
+        self.queued.clear();
+        self.pending.clear();
+        self.reserved.clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn used(&self) -> usize {
+        self.used
+    }
+}
+
+pub(crate) fn lock_invite_outcomes(
+    store: &Arc<Mutex<InviteOutcomes>>,
+) -> std::sync::MutexGuard<'_, InviteOutcomes> {
+    match store.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+/// Owns one invite's reserved slots for the lifetime of its worker. Dropping
+/// without `finish` releases both unused and not-yet-polled records.
+pub(crate) struct InviteOutcomeLease {
+    store: Arc<Mutex<InviteOutcomes>>,
+    op_id: u64,
+    finished: bool,
+}
+
+impl InviteOutcomeLease {
+    pub(crate) fn new(store: Arc<Mutex<InviteOutcomes>>, op_id: u64) -> Self {
+        Self { store, op_id, finished: false }
+    }
+
+    pub(crate) fn push(&mut self, value: serde_json::Value) -> bool {
+        let Ok(serialized) = serde_json::to_string(&value) else {
+            return false;
+        };
+        lock_invite_outcomes(&self.store).push(self.op_id, serialized)
+    }
+
+    pub(crate) fn finish(mut self) {
+        lock_invite_outcomes(&self.store).finish(self.op_id);
+        self.finished = true;
+    }
+}
+
+impl Drop for InviteOutcomeLease {
+    fn drop(&mut self) {
+        if !self.finished {
+            lock_invite_outcomes(&self.store).abandon(self.op_id);
+        }
+    }
+}
+
 type CommandLane = Arc<Mutex<opoutcome::Delivery>>;
 type LaneRegistry =
     HashMap<usize, (std::sync::Weak<Mutex<VecDeque<String>>>, CommandLane)>;
@@ -15540,11 +15684,11 @@ pub(crate) fn enqueue_terminal_routed(
     media: Option<&Arc<Mutex<HashMap<u64, Vec<u8>>>>>,
     personal: Option<&Arc<Mutex<HashMap<u64, Vec<u8>>>>>,
     value: serde_json::Value,
-) {
+) -> bool {
     let lane = match terminal_delivery(queue) {
         LaneLookup::Lane(lane) => Some(lane),
         LaneLookup::Missing => None,
-        LaneLookup::Poisoned => return,
+        LaneLookup::Poisoned => return false,
     };
     let op = event_op_id(&value);
     if labs::active() && bgsession::refuses_command(queue) {
@@ -15560,15 +15704,15 @@ pub(crate) fn enqueue_terminal_routed(
                 }
             }
         }
-        return;
+        return false;
     }
     let mut holds_reservation = false;
     if let (Some(lane), Some(op)) = (&lane, op) {
         match lane.lock().map(|mut lane| lane.route_final(op)) {
-            Ok(opoutcome::Route::Duplicate | opoutcome::Route::Settled) => return,
+            Ok(opoutcome::Route::Duplicate | opoutcome::Route::Settled) => return false,
             Ok(opoutcome::Route::Final) => holds_reservation = true,
             Ok(opoutcome::Route::Legacy) => {}
-            Err(_) => return,
+            Err(_) => return false,
         }
     }
     let Ok(mut guard) = queue.lock() else {
@@ -15579,7 +15723,7 @@ pub(crate) fn enqueue_terminal_routed(
                 }
             }
         }
-        return;
+        return false;
     };
     while guard.len() >= COMMAND_QUEUE_CAP {
         match evict_unreserved(&mut guard, lane.as_deref()) {
@@ -15595,11 +15739,12 @@ pub(crate) fn enqueue_terminal_routed(
                         }
                     }
                 }
-                return;
+                return false;
             }
         }
     }
     guard.push_back(value.to_string());
+    true
 }
 
 /// Releases the reserved slot once its final record leaves the command lane.
@@ -19601,6 +19746,22 @@ mod event_lookup_outcome_tests {
         }
     }
 
+    fn wait_command_event(bridge: &super::RustClient, op_id: u64, kind: &str) {
+        let deadline = Instant::now() + Duration::from_secs(90);
+        loop {
+            let found = bridge.command_events.lock().expect("command events")
+                .iter()
+                .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+                .any(|value| value["op_id"].as_u64() == Some(op_id)
+                    && value["type"] == kind);
+            if found {
+                return;
+            }
+            assert!(Instant::now() < deadline, "timed out waiting for {kind}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     fn attach_session(bridge: &super::RustClient) -> matrix_sdk::Client {
         let client = bridge.runtime.block_on(async {
             let client = matrix_sdk::Client::builder()
@@ -19992,6 +20153,7 @@ mod event_lookup_outcome_tests {
 mod room_mutation_outcome_tests {
     use std::ffi::{c_void, CStr, CString};
     use std::path::PathBuf;
+    use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant};
 
     use matrix_sdk::ruma::room_id;
@@ -20388,6 +20550,141 @@ mod room_mutation_outcome_tests {
                 .count();
             assert_eq!(joins, 1, "join request count");
             wait_settled(bridge, 9701, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn invite_outcomes_survive_a_stalled_consumer_and_queue_flood() {
+        const USERS: usize = 512;
+        let (handle, dir) = bridge("ffi-invite-512");
+        let bridge = state(handle);
+        let room = room_id!("!invite-512:localhost");
+        let server = attach_mock_joined(bridge, room);
+        bridge.runtime.block_on(async {
+            server.mock_invite_user_by_id().ok().expect(USERS).mount().await;
+        });
+        let users: Vec<String> = (0..USERS)
+            .map(|index| format!("@user{index}:example.org"))
+            .collect();
+        let users_json = CString::new(serde_json::to_string(&users).unwrap()).unwrap();
+        let room_c = CString::new(room.as_str()).unwrap();
+        unsafe {
+            let err = take(super::mx_rust_invite_users(
+                handle, room_c.as_ptr(), users_json.as_ptr(), 9901));
+            assert!(err.is_empty(), "invite refused: {err}");
+            wait_command_event(bridge, 9901, "room_invite_done");
+
+            // Stall the consumer, protect an unrelated final, then overflow
+            // the ordinary command queue.
+            assert!(super::reserve_terminal(&bridge.command_events, 9902));
+            super::enqueue_terminal_routed(
+                &bridge.command_events, None, None,
+                json!({"type": "unrelated_result", "op_id": 9902}));
+            for index in 0..700u64 {
+                super::enqueue_terminal_routed(
+                    &bridge.command_events, None, None,
+                    json!({"type": "flood", "op_id": 100000 + index}));
+            }
+
+            let events = drain(handle, true);
+            let results: Vec<&Value> = events.iter().filter(|value| {
+                value["type"] == "room_invite_result" && value["op_id"] == 9901
+            }).collect();
+            assert_eq!(results.len(), USERS, "per-user results were lost");
+            let seen: std::collections::HashSet<&str> = results.iter()
+                .filter_map(|value| value["user_id"].as_str())
+                .collect();
+            assert_eq!(seen.len(), USERS, "per-user results were not distinct");
+            assert!(results.iter().all(|value| value["ok"] == true));
+
+            let finals: Vec<&Value> = events.iter().filter(|value| {
+                value["type"] == "room_invite_done" && value["op_id"] == 9901
+            }).collect();
+            assert_eq!(finals.len(), 1, "the batch final was duplicated or lost");
+            assert_eq!(finals[0]["ok_count"], json!(USERS));
+            assert_eq!(finals[0]["fail_count"], json!(0));
+            let final_pos = events.iter().position(|value| {
+                value["type"] == "room_invite_done" && value["op_id"] == 9901
+            }).unwrap();
+            let last_result_pos = events.iter().rposition(|value| {
+                value["type"] == "room_invite_result" && value["op_id"] == 9901
+            }).unwrap();
+            assert!(final_pos > last_result_pos,
+                "the batch final moved ahead of unreconciled user results");
+            assert!(events.iter().any(|value| {
+                value["type"] == "unrelated_result" && value["op_id"] == 9902
+            }), "invite progress evicted an unrelated reserved final");
+
+            let requests = bridge
+                .runtime
+                .block_on(server.received_requests())
+                .unwrap_or_default();
+            let invites = requests
+                .iter()
+                .filter(|request| request.url.path().contains("/invite"))
+                .count();
+            assert_eq!(invites, USERS, "invite backend call count");
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn invite_outcome_store_is_bounded_and_released() {
+        let mut store = super::InviteOutcomes::new(4);
+        assert!(store.reserve(1, 3));
+        assert!(!store.reserve(1, 1), "the same operation cannot reserve twice");
+        assert!(!store.reserve(2, 2), "capacity was not enforced");
+        assert!(store.push(1, "first".to_owned()));
+        assert!(store.push(1, "second".to_owned()));
+        assert_eq!(store.used(), 3);
+        store.finish(1);
+        assert_eq!(store.used(), 2, "unused slots were not released");
+        assert_eq!(store.pop_front().as_deref(), Some("first"));
+        assert_eq!(store.pop_front().as_deref(), Some("second"));
+        assert_eq!(store.pop_front(), None);
+        assert_eq!(store.used(), 0);
+        assert!(store.reserve(3, 4));
+        store.abandon(3);
+        assert_eq!(store.used(), 0, "abandoned slots were not released");
+    }
+
+    struct ResetInvitePanic;
+    impl Drop for ResetInvitePanic {
+        fn drop(&mut self) {
+            super::rooms::INVITE_PANIC_ON_OP.store(0, Ordering::Relaxed);
+        }
+    }
+
+    #[test]
+    fn a_panicking_invite_clears_progress_and_reports_one_terminal() {
+        let (handle, dir) = bridge("ffi-invite-panic");
+        let bridge = state(handle);
+        let room = room_id!("!invite-panic:localhost");
+        let server = attach_mock_joined(bridge, room);
+        bridge.runtime.block_on(async {
+            server.mock_invite_user_by_id().ok().expect(1).mount().await;
+        });
+        super::rooms::INVITE_PANIC_ON_OP.store(9801, Ordering::Relaxed);
+        let _reset = ResetInvitePanic;
+        let users = CString::new(
+            r#"["@first:example.org","@second:example.org"]"#).unwrap();
+        let room_c = CString::new(room.as_str()).unwrap();
+        unsafe {
+            let err = take(super::mx_rust_invite_users(
+                handle, room_c.as_ptr(), users.as_ptr(), 9801));
+            assert!(err.is_empty(), "invite refused: {err}");
+            let (_, found, _) = wait_any(handle, "invite panic", |value| {
+                value["type"] == "op_outcome" && value["op_id"] == 9801
+            });
+            assert_eq!(found["family"], "rooms");
+            assert_eq!(found["outcome"], "panicked");
+            assert_eq!(
+                super::lock_invite_outcomes(&bridge.invite_outcomes).used(),
+                0,
+                "panic left unreconciled invite progress");
         }
         drop(server);
         unsafe { finish(handle, dir) };
