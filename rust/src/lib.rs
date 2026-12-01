@@ -16456,15 +16456,23 @@ mod cross_signing_outcome_tests {
         }
     }
 
-    fn assert_panicked_once(fixture: &Fixture, op_id: u64) {
-        let seen = terminals(&fixture.bridge, op_id);
+    fn wait_until<T>(read: impl Fn() -> Vec<T>) -> Vec<T> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let seen = read();
+            if !seen.is_empty() || std::time::Instant::now() >= deadline {
+                return seen;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    fn assert_panicked_once(fixture: &Fixture, op_id: u64, lifecycle: u64) {
+        let seen = wait_until(|| terminals(&fixture.bridge, op_id));
         assert_eq!(seen.len(), 1, "exactly one correlated failure: {seen:?}");
         assert_eq!(seen[0]["family"], "identity");
         assert_eq!(seen[0]["outcome"], "panicked");
-        assert_eq!(
-            seen[0]["lifecycle"].as_u64(),
-            Some(fixture.bridge.timelines.lifecycle())
-        );
+        assert_eq!(seen[0]["lifecycle"].as_u64(), Some(lifecycle));
         assert!(
             !seen[0].to_string().contains("LIGHTNING_TEST_CROSS_SIGNING_PANIC"),
             "the panic payload reached the terminal"
@@ -16500,9 +16508,10 @@ mod cross_signing_outcome_tests {
             panic!("poison the room-action pool for the test");
         }));
         assert!(fixture.bridge.room_action_tasks.lock().is_err());
+        let lifecycle = fixture.bridge.timelines.lifecycle();
         let result = start(&fixture.bridge, op_id);
         assert!(result.is_ok(), "the start was accepted: {result:?}");
-        assert_panicked_once(&fixture, op_id);
+        assert_panicked_once(&fixture, op_id, lifecycle);
         assert!(fixture.bridge.uia_pending.lock().expect("slot").is_none());
     }
 
@@ -16511,10 +16520,11 @@ mod cross_signing_outcome_tests {
         let _serial = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let fixture = fixture();
         let op_id = 2102;
+        let lifecycle = fixture.bridge.timelines.lifecycle();
         let _env = PhaseEnv::set(op_id, "before");
         assert!(start(&fixture.bridge, op_id).is_ok());
+        assert_panicked_once(&fixture, op_id, lifecycle);
         fixture.bridge.shutdown_managed_tasks();
-        assert_panicked_once(&fixture, op_id);
     }
 
     #[test]
@@ -16522,10 +16532,11 @@ mod cross_signing_outcome_tests {
         let _serial = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let fixture = fixture();
         let op_id = 2103;
+        let lifecycle = fixture.bridge.timelines.lifecycle();
         let _env = PhaseEnv::set(op_id, "after");
         assert!(start(&fixture.bridge, op_id).is_ok());
+        assert_panicked_once(&fixture, op_id, lifecycle);
         fixture.bridge.shutdown_managed_tasks();
-        assert_panicked_once(&fixture, op_id);
     }
 
     #[test]
@@ -16535,14 +16546,14 @@ mod cross_signing_outcome_tests {
         let op_id = 2104;
         let _env = PhaseEnv::set(op_id, "done");
         assert!(start(&fixture.bridge, op_id).is_ok());
-        fixture.bridge.shutdown_managed_tasks();
-        let typed = typed_results(&fixture.bridge, op_id);
+        let typed = wait_until(|| typed_results(&fixture.bridge, op_id));
         assert_eq!(typed.len(), 1, "exactly one typed result: {typed:?}");
         assert_eq!(typed[0]["ok"], true);
         assert!(terminals(&fixture.bridge, op_id).is_empty());
         assert_eq!(fixture.bridge.completions.reserved(), 0);
         assert_eq!(delivery_reserved(&fixture.bridge), 0);
         assert!(fixture.bridge.uia_pending.lock().expect("slot").is_none());
+        fixture.bridge.shutdown_managed_tasks();
     }
 
     #[test]
@@ -16552,14 +16563,14 @@ mod cross_signing_outcome_tests {
         let op_id = 2105;
         let _env = PhaseEnv::set(op_id, "cancelled");
         assert!(start(&fixture.bridge, op_id).is_ok());
-        fixture.bridge.shutdown_managed_tasks();
-        let typed = typed_results(&fixture.bridge, op_id);
+        let typed = wait_until(|| typed_results(&fixture.bridge, op_id));
         assert_eq!(typed.len(), 1, "exactly one typed result: {typed:?}");
         assert_eq!(typed[0]["ok"], false);
         assert_eq!(typed[0]["category"], "cancelled");
         assert!(terminals(&fixture.bridge, op_id).is_empty());
         assert_eq!(fixture.bridge.completions.reserved(), 0);
         assert_eq!(delivery_reserved(&fixture.bridge), 0);
+        fixture.bridge.shutdown_managed_tasks();
     }
 
     #[test]
