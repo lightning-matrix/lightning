@@ -17,6 +17,7 @@
 #include "models/RoomListModel.h"
 #include "models/TimelineModel.h"
 #include "threads/ThreadController.h"
+#include "support/SettledClick.h"
 
 // The Thread style setting (Settings > Appearance) in the real mock shell:
 //  * Inline (Nheko-like): thread replies interleave in the room timeline with
@@ -704,15 +705,24 @@ ApplicationWindow {
         QTRY_VERIFY(chip->isVisible());
         QCOMPARE(chip->property("text").toString(), QStringLiteral("Room"));
 
-        click(chip);
+        QVERIFY(testsupport::clickWhenSettled(m_window, chip));
+        QTRY_VERIFY(objectNamed(QStringLiteral("composerThreadTargetMenu")));
+        auto *menu = objectNamed(QStringLiteral("composerThreadTargetMenu"));
+        QTRY_VERIFY(menu->property("opened").toBool());
         QTRY_VERIFY(item("composerThreadTargetRoom"));
         QTRY_VERIFY(item("composerThreadTargetEntry"));
         auto *entry = item("composerThreadTargetEntry");
         QCOMPARE(entry->property("targetRootId").toString(), root);
         QVERIFY(!m_controller->thread()->listOpen());
-        click(entry);
+        QTRY_VERIFY(entry->isVisible() && entry->isEnabled()
+                    && entry->width() > 0 && entry->height() > 0);
+        QSignalSpy firstTriggered(entry, SIGNAL(triggered()));
+        QVERIFY(firstTriggered.isValid());
+        QVERIFY(testsupport::clickWhenSettled(m_window, entry));
+        QTRY_COMPARE(firstTriggered.count(), 1);
         auto *composer = m_controller->composer();
         QTRY_COMPARE(composer->property("threadTargetRootId").toString(), root);
+        QTRY_VERIFY(!menu->property("visible").toBool());
         QCOMPARE(composer->property("sendThreadRootId").toString(), root);
         QVERIFY(chip->property("text").toString().contains(QStringLiteral("Should we backport")));
         QVERIFY(!m_controller->thread()->active());
@@ -727,16 +737,20 @@ ApplicationWindow {
         QVERIFY(m_controller->settings()->setProperty("hideThreadReplies", false));
         QTRY_COMPARE(mock()->property("unthreadedReadReceipts"), QVariant(true));
 
-        click(chip);
+        QVERIFY(testsupport::clickWhenSettled(m_window, chip));
+        QTRY_VERIFY(menu->property("opened").toBool());
         QTRY_VERIFY(item("composerThreadTargetRoom"));
-        click(item("composerThreadTargetRoom"));
+        QVERIFY(testsupport::clickWhenSettled(m_window, item("composerThreadTargetRoom")));
         QTRY_COMPARE(composer->property("threadTargetRootId").toString(), QString());
+        QTRY_VERIFY(!menu->property("visible").toBool());
         QCOMPARE(chip->property("text").toString(), QStringLiteral("Room"));
         QTRY_VERIFY(item("composerInput")->hasActiveFocus());
-        click(chip);
+        QVERIFY(testsupport::clickWhenSettled(m_window, chip));
+        QTRY_VERIFY(menu->property("opened").toBool());
         QTRY_VERIFY(item("composerThreadTargetEntry"));
-        click(item("composerThreadTargetEntry"));
+        QVERIFY(testsupport::clickWhenSettled(m_window, item("composerThreadTargetEntry")));
         QTRY_COMPARE(composer->property("threadTargetRootId").toString(), root);
+        QTRY_VERIFY(!menu->property("visible").toBool());
         QTRY_VERIFY(item("composerInput")->hasActiveFocus());
 
         chip->forceActiveFocus();
@@ -805,6 +819,12 @@ ApplicationWindow {
 
     void inlineComposerTargetPreservesDraftsAndInlineReplyRouting()
     {
+        auto *settings = m_controller->settings();
+        const QString userId = m_controller->auth()->currentUserId();
+        QVERIFY(settings->saveSession(QStringLiteral("https://lightning.example"),
+                                      userId, QStringLiteral("MOCKDEV"),
+                                      QStringLiteral("mock-token-fixture")));
+        QCOMPARE(settings->activeAccountUserId(), userId);
         setThreadStyle(1);
         openDevRoom();
         const QString root = threadRoot();
@@ -822,11 +842,19 @@ ApplicationWindow {
                        Q_ARG(QVariant, QVariant(fromMessage))) && result.toBool();
         };
 
+        const QString roomId = QString::fromLatin1(kDevRoom);
+        const QString threadId = MatrixClient::threadTimelineId(roomId, root);
+        const RoomInfo room = mock()->roomInfo(roomId);
+        QVERIFY(room.encryptionKnown && !room.encrypted);
         composer->setText(QStringLiteral("room draft"));
         QVERIFY(choose(root, true));
         QCOMPARE(composer->text(), QString());
+        QCOMPARE(settings->roomDraft(roomId).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("room draft"));
         composer->setText(QStringLiteral("thread draft"));
         QVERIFY(choose(QString(), false));
+        QCOMPARE(settings->roomDraft(threadId).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("thread draft"));
         QCOMPARE(composer->text(), QStringLiteral("room draft"));
         QVERIFY(choose(root, true));
         QCOMPARE(composer->text(), QStringLiteral("thread draft"));

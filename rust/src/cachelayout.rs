@@ -769,8 +769,16 @@ mod tests {
     }
 
     async fn media_store_dir_with(dir: &Path, unpinned: &[u8], pinned: &[u8]) {
-        let media =
-            SqliteMediaStore::open_with_config(&SqliteStoreConfig::new(dir)).await.unwrap();
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        static NEXT_SOURCE: AtomicUsize = AtomicUsize::new(0);
+        let scratch = Store::new(&format!(
+            "media-src-{}",
+            NEXT_SOURCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let media = SqliteMediaStore::open_with_config(&SqliteStoreConfig::new(&scratch.0))
+            .await
+            .unwrap();
         media
             .add_media_content(
                 &request(URI),
@@ -787,6 +795,17 @@ mod tests {
             )
             .await
             .unwrap();
+        fs::create_dir_all(dir).unwrap();
+        let target = dir.join(crate::mediastore::MEDIA_DB);
+        // Snapshot committed rows into a file no SDK pool connection has opened.
+        let conn = rusqlite::Connection::open_with_flags(
+            scratch.0.join(crate::mediastore::MEDIA_DB),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        conn.execute("VACUUM INTO ?1", [target.to_str().unwrap()])
+            .unwrap();
+        drop(conn);
         media.close().await.unwrap();
         fs::write(dir.join("lightning-key-id"), b"0011").unwrap();
     }
@@ -801,25 +820,7 @@ mod tests {
             dir.file_name().unwrap().to_string_lossy()
         ));
         let source = scratch.0.join(crate::mediastore::DIR_NAME);
-        let media =
-            SqliteMediaStore::open_with_config(&SqliteStoreConfig::new(&source)).await.unwrap();
-        media
-            .add_media_content(
-                &request(URI),
-                b"media bytes".to_vec(),
-                IgnoreMediaRetentionPolicy::No,
-            )
-            .await
-            .unwrap();
-        media
-            .add_media_content(
-                &request(PIN_URI),
-                PIN_BYTES.to_vec(),
-                IgnoreMediaRetentionPolicy::Yes,
-            )
-            .await
-            .unwrap();
-        media.close().await.unwrap();
+        media_store_dir(&source).await;
         let db = source.join(crate::mediastore::MEDIA_DB);
         let conn = rusqlite::Connection::open(&db).unwrap();
         conn.execute_batch("PRAGMA journal_mode = wal; PRAGMA wal_autocheckpoint = 0;")
@@ -1181,15 +1182,10 @@ mod tests {
 
         fn dir_bytes(dir: &Path) -> BTreeMap<String, Vec<u8>> {
             let mut all = BTreeMap::new();
-            for entry in fs::read_dir(dir).unwrap().flatten() {
+            for entry in fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
                 if entry.file_type().unwrap().is_file() {
-                    let bytes = match fs::read(entry.path()) {
-                        Ok(bytes) => bytes,
-                        Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
-                        Err(err) => {
-                            panic!("cannot read {}: {err}", entry.path().display())
-                        }
-                    };
+                    let bytes = fs::read(entry.path()).unwrap();
                     all.insert(entry.file_name().to_string_lossy().into_owned(), bytes);
                 }
             }
@@ -1201,6 +1197,29 @@ mod tests {
                 store.join(crate::mediastore::DIR_NAME),
                 store.join(CACHE_DIR).join(crate::mediastore::DIR_NAME),
             )
+        }
+
+        #[tokio::test]
+        async fn media_fixture_is_a_closed_snapshot_with_both_media_items() {
+            let store = Store::new("rel-s03-closed-media-fixture");
+            let (root, _) = media_locations(&store.0);
+            media_store_dir(&root).await;
+            let db = root.join(crate::mediastore::MEDIA_DB);
+            assert!(SQLITE_SIDECARS.iter().all(|suffix| !sidecar(&db, suffix).exists()));
+            let before = dir_bytes(&root);
+            let conn = rusqlite::Connection::open_with_flags(
+                &db,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .unwrap();
+            let mode: String = conn
+                .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(mode, "delete", "fixture must not depend on WAL cleanup");
+            drop(conn);
+            assert_eq!(dir_bytes(&root), before);
+            assert_eq!(fs::read(root.join("lightning-key-id")).unwrap(), b"0011");
+            assert_media_bytes(&root).await;
         }
 
         #[test]
