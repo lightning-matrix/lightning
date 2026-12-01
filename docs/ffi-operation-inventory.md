@@ -47,11 +47,11 @@ specification.
 
 ## Totals
 
-- Exported declarations: **332** (308 string/buffer-returning `char*`/`unsigned char*`, 24 handle/status/void/number returns).
-- Kinds: accepted 152, send 67, auth 35, sub 32, sync 26, control 11, job 9.
+- Exported declarations: **337** (313 string/buffer-returning `char*`/`unsigned char*`, 24 handle/status/void/number returns).
+- Kinds: accepted 152, send 67, auth 35, sub 36, sync 27, control 11, job 9.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
-- Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **65**
-  (44 legacy-contract, 21 fire-and-forget).
+- Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **67**
+  (44 legacy-contract, 23 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
   the dependent cards.
 
@@ -129,6 +129,9 @@ mx_rust_import_room_keys	job	importRoomKeys	none (bridge-global; additive entry 
 mx_rust_room_key_import_active	sync	logout/roomKeyImportActive	none	IGNORED (synchronous query; no terminal)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_export_room_keys	job	exportRoomKeys	op_id	checked (error string)	room_key_export_progress, room_key_export_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_timeline_open	sub	openRoomTimeline	room_id	checked (error string)	timeline_reset, timeline_diff, timeline_pagination, timeline_error, timeline_closed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
+mx_rust_timeline_view_open	sub	openRoomView	room_id	checked (error string)	timeline_reset, timeline_diff, timeline_pagination, timeline_error, timeline_closed, identity_warnings	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Per-view subscription layered over the room timeline; the C++ view owner rejects stale generations.
+mx_rust_timeline_view_close	sub	closeRoomView	none	IGNORED (fire-and-forget: no poll event)	n/a (no poll event)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Per-view close; ref-counted by the C++ view owner.
+mx_rust_identity_warning_binding	sync	identityWarningBinding	room_id	checked (error string)	n/a (synchronous value)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Synchronous binding lookup; no operation identity.
 mx_rust_timeline_reload_at_live	sub	reloadRoomTimelineAtLive	room_id	checked (error string)	timeline_reset (trimmed_from)	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_timeline_set_threads_in_live	sub	applyPerHandleSettings/setThreadRepliesInLiveTimeline	none	IGNORED (legacy contract: n/a (synchronous config; applies to next timeline))	n/a (synchronous config; applies to next timeline)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_timeline_set_show_hidden_events	sub	setShowHiddenEvents	none	checked (error string)	n/a (process-wide synchronous config)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
@@ -141,6 +144,8 @@ mx_rust_context_open	sub	openEventContext	room_id	checked (error string)	context
 mx_rust_context_close	sub	closeEventContext	none	IGNORED (legacy contract: context_closed)	context_closed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_context_paginate	sub	paginateEventContext	room_id	checked (error string)	context_pagination	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_thread_open	sub	openThread	room_id	checked (error string)	thread_reset, thread_diff, thread_pagination, thread_error	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
+mx_rust_thread_view_open	sub	openThreadView	room_id	checked (error string)	thread_reset, thread_diff, thread_pagination, thread_error	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Per-view thread subscription; the C++ view owner rejects stale generations.
+mx_rust_thread_view_close	sub	closeThreadView	none	IGNORED (fire-and-forget: no poll event)	n/a (no poll event)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Per-view close; ref-counted by the C++ view owner.
 mx_rust_thread_close	sub	closeThread	none	IGNORED (legacy contract: thread_closed)	thread_closed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_thread_paginate_back	sub	loadOlderMessages	room_id	checked (error string)	thread_pagination	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_thread_send_text	send	sendThreadReplyTo	room_id only (no op id; additive entry point required)	checked (error string)	SDK thread_diff (local echo); thread_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
@@ -472,6 +477,8 @@ src/matrix/RustSdkMatrixClient.cpp	mx_rust_calls_set_media_capable	setCallMediaC
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_uia_cancel	uiaCancel	fire-and-forget	none (no poll event; synchronous path)
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_cancel_space_children	cancelSpaceChildren	fire-and-forget	none (no poll event; synchronous path)
 ```
+src/matrix/RustSdkMatrixClient.cpp	mx_rust_timeline_view_close	closeRoomView	fire-and-forget	none (no poll event; synchronous path)
+src/matrix/RustSdkMatrixClient.cpp	mx_rust_thread_view_close	closeThreadView	fire-and-forget	none (no poll event; synchronous path)
 <!-- ffi-ignored-returns:end -->
 
 ## Exclusions
