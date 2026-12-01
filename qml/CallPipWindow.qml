@@ -20,6 +20,7 @@ Window {
 
     readonly property bool wanted:
         root.callLive && root.stageState && root.stageState.pictureInPicture
+        && !app.appLock.locked
 
     readonly property int shareRow: {
         if (!root.shareModel || !root.stageState)
@@ -68,7 +69,7 @@ Window {
     onFillShareShownChanged: if (root.fillShareShown.length === 0) root.shareFills = false
     Shortcut {
         sequence: "Escape"
-        enabled: root.shareFillActive
+        enabled: (!app.appLock.locked) && (root.shareFillActive)
         onActivated: root.shareFills = false
     }
 

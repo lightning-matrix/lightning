@@ -130,6 +130,10 @@ private Q_SLOTS:
     void aMissedCallSurvivesTheReadWalk();
     void twoRoomsOfBalloonsOpenNeitherByGuess();
     void aDeliveredMessageAsksForAttention();
+    void aLockedAppRaisesPrivateCards();
+    void aLockedMessageIsPrivateAndActionless();
+    void aCardHeldBeforeLockIsPrivateWhenReleasedWhileLocked();
+    void replyAndMarkReadAreDroppedWhileLocked();
     void anEmptyAccountKeepsTodaysPayloadsEvictionAndTombstones();
     void clearPendingIsExactlyTheForegroundAccountsClear();
     void everyOpenNamesItsAccountFirst();
@@ -2594,6 +2598,87 @@ void NotificationManagerTest::twoRoomsOfBalloonsOpenNeitherByGuess()
     QVERIFY(QMetaObject::invokeMethod(&manager, "onFallbackMessageClicked"));
     QCOMPARE(opened.count(), 2);
     QCOMPARE(opened.at(1).at(0).toString(), QStringLiteral("!a:x"));
+}
+
+void NotificationManagerTest::aLockedMessageIsPrivateAndActionless()
+{
+    NotificationManager manager;
+    manager.setAppLocked(true);
+    auto context = baseContext();
+    context.previewMode = NotificationManager::SenderAndMessage;
+    context.avatarMxc = QStringLiteral("mxc://example.org/avatar");
+    manager.processEvent(incomingText(QStringLiteral("private body")), context);
+
+    QCOMPARE(manager.lastDeliveredTitleForTest(), QStringLiteral("Lightning"));
+    QCOMPARE(manager.lastDeliveredBodyForTest(),
+             QStringLiteral("New Matrix notification"));
+    QVERIFY(!manager.lastDeliveredHadAvatarForTest());
+    QVERIFY(!manager.lastDeliveredInlineReplyForTest());
+    const QStringList actions = manager.lastDeliveredActionsForTest();
+    QVERIFY(!actions.contains(QStringLiteral("mark-read")));
+    QVERIFY(!actions.contains(QStringLiteral("inline-reply")));
+    QVERIFY(actions.contains(QStringLiteral("default")));
+}
+
+void NotificationManagerTest::aCardHeldBeforeLockIsPrivateWhenReleasedWhileLocked()
+{
+    NotificationManager manager;
+    manager.setHoldCheck([](const QString &, bool, bool, const QString &) {
+        return QStringLiteral("quiet:test");
+    });
+    auto context = baseContext();
+    context.previewMode = NotificationManager::SenderAndMessage;
+    manager.processEvent(incomingText(QStringLiteral("held body")), context);
+    QCOMPARE(manager.heldCount(QStringLiteral("quiet:test")), 1);
+
+    manager.setAppLocked(true);
+    manager.releaseHeld(QStringLiteral("quiet"));
+    QCOMPARE(manager.lastDeliveredTitleForTest(), QStringLiteral("Lightning"));
+    QCOMPARE(manager.lastDeliveredBodyForTest(),
+             QStringLiteral("New Matrix notification"));
+    QVERIFY(!manager.lastDeliveredHadAvatarForTest());
+    QVERIFY(!manager.lastDeliveredActionsForTest().contains(
+        QStringLiteral("mark-read")));
+}
+
+void NotificationManagerTest::replyAndMarkReadAreDroppedWhileLocked()
+{
+    NotificationManager manager;
+    manager.setAppLocked(true);
+    manager.recordPayloadForTest(
+        7, messagePayload(QStringLiteral("!room:example.org"),
+                          QStringLiteral("$event:example.org")));
+    QSignalSpy replies(&manager, &NotificationManager::replyRequested);
+    QSignalSpy marks(&manager, &NotificationManager::markReadRequested);
+    QVERIFY(QMetaObject::invokeMethod(
+        &manager, "onNotificationReplied", Q_ARG(quint32, 7),
+        Q_ARG(QString, QStringLiteral("reply text"))));
+    QVERIFY(QMetaObject::invokeMethod(
+        &manager, "onActionInvoked", Q_ARG(quint32, 7),
+        Q_ARG(QString, QStringLiteral("mark-read"))));
+    QCOMPARE(replies.count(), 0);
+    QCOMPARE(marks.count(), 0);
+}
+
+void NotificationManagerTest::aLockedAppRaisesPrivateCards()
+{
+    NotificationManager manager;
+    QSignalSpy delivered(&manager, &NotificationManager::messageDelivered);
+    const int genericBefore = manager.genericNoticeCountForTest();
+
+    manager.setAppLocked(true);
+    manager.processEvent(incomingText(), baseContext());
+    manager.showGeneric(QStringLiteral("Room invitation"),
+                        QStringLiteral("You were invited"));
+    QCOMPARE(delivered.count(), 1);
+    QCOMPARE(manager.genericNoticeCountForTest(), genericBefore + 1);
+    QCOMPARE(manager.lastDeliveredTitleForTest(), QStringLiteral("Lightning"));
+    QCOMPARE(manager.lastDeliveredBodyForTest(),
+             QStringLiteral("New Matrix notification"));
+
+    manager.setAppLocked(false);
+    manager.processEvent(incomingText(QStringLiteral("again")), baseContext());
+    QCOMPARE(delivered.count(), 2);
 }
 
 void NotificationManagerTest::aDeliveredMessageAsksForAttention()

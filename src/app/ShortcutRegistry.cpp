@@ -501,6 +501,8 @@ void ShortcutRegistry::buildTables()
     m_actions = {
         { QStringLiteral("app.quit"), appCat,
           tr("Quit Lightning"), QStringLiteral("Ctrl+Q"), GlobalContext, true },
+        { QStringLiteral("app.lock"), appCat,
+          tr("Lock Lightning"), QStringLiteral("Ctrl+Alt+L"), GlobalContext },
         { QStringLiteral("app.openSettings"), appCat,
           tr("Open Settings, or focus its search field"),
           QStringLiteral("Ctrl+,"), GlobalContext },
@@ -941,6 +943,18 @@ QString ShortcutRegistry::sequenceFor(const QString &actionId) const
     for (int i = 0; i < m_actions.size(); ++i) {
         if (m_actions.at(i).id == actionId)
             return m_resolved.at(i);
+    }
+    return {};
+}
+
+QString ShortcutRegistry::actionForSequence(const QString &sequence) const
+{
+    const QString portable = normalize(sequence);
+    if (portable.isEmpty())
+        return {};
+    for (int i = 0; i < m_actions.size(); ++i) {
+        if (m_resolved.at(i) == portable)
+            return m_actions.at(i).id;
     }
     return {};
 }

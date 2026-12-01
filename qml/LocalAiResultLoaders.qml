@@ -9,6 +9,8 @@ ColumnLayout {
     property string roomId: ""
     property string eventId: ""
     property string mediaKey: ""
+    property string paneId: ""
+    property string viewRootId: ""
 
     Layout.fillWidth: true
     spacing: AppTheme.spacing4
@@ -26,6 +28,9 @@ ColumnLayout {
         if (!root.ai)
             return "none"
         root.revisionTick
+        if (root.paneId.length > 0)
+            return root.ai.resultForPane(root.paneId, root.eventId,
+                                         capability, root.viewRootId).state
         return root.ai.result(root.eventId, capability).state
     }
 
@@ -39,6 +44,8 @@ ColumnLayout {
             eventId: root.eventId
             capability: "transcription"
             mediaKey: root.mediaKey
+            paneId: root.paneId
+            viewRootId: root.viewRootId
         }
     }
     Loader {
@@ -51,6 +58,8 @@ ColumnLayout {
             eventId: root.eventId
             capability: "ocr"
             mediaKey: root.mediaKey
+            paneId: root.paneId
+            viewRootId: root.viewRootId
         }
     }
     Loader {
@@ -63,6 +72,8 @@ ColumnLayout {
             eventId: root.eventId
             capability: "translation"
             mediaKey: root.mediaKey
+            paneId: root.paneId
+            viewRootId: root.viewRootId
         }
     }
 }

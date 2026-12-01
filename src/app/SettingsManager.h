@@ -2,6 +2,7 @@
 
 #include "storage/AppDataPaths.h"
 
+#include <QByteArray>
 #include <QHash>
 #include <QMutex>
 #include <QObject>
@@ -762,6 +763,19 @@ public:
     static constexpr int sidePanelMaxWidth() { return kSidePanelMaxWidth; }
     bool verificationWarningDismissed() const;
     void setVerificationWarningDismissed(bool v);
+    // Local app-lock material. The passcode itself is never stored.
+    QString appLockVerifier() const;
+    void setAppLockVerifier(const QString &verifier);
+    int appLockFailures() const;
+    void setAppLockFailures(int failures);
+    qint64 appLockRetryAfterMs() const;
+    void setAppLockRetryAfterMs(qint64 epochMs);
+    int appLockTimeoutMinutes() const;
+    void setAppLockTimeoutMinutes(int minutes);
+    bool appLockWhenHidden() const;
+    void setAppLockWhenHidden(bool on);
+    bool appLockClearClipboard() const;
+    void setAppLockClearClipboard(bool on);
     QStringList dismissedSpaceBanners() const;
     Q_INVOKABLE void dismissSpaceBanner(const QString &spaceId);
     void setSharePresence(bool v);
@@ -991,6 +1005,8 @@ public:
     void setIndexAllOfferAnswer(const QString &userId, const QString &answer);
     QString lastOpenedRoom(const QString &userId) const;
     void setLastOpenedRoom(const QString &userId, const QString &roomId);
+    QByteArray workspacesJson(const QString &userId) const;
+    bool setWorkspacesJson(const QString &userId, const QByteArray &json);
     QString accessTokenFor(const QString &userId) const;
     // Presence only, remembered once a read found a token: UI refreshes call
     // this on every accountsChanged and each keyring read can be a hardware

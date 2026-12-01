@@ -89,6 +89,7 @@ public:
 
 Q_SIGNALS:
     void versionSummaryChanged();
+    void clipboardCopied();
     void homeserverChanged();
     void resetChanged();
     /// The SDK's event cache was emptied (the clear step succeeded). Every

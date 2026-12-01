@@ -1944,6 +1944,7 @@ AppDialog {
                                         devCopyHelper.text = devRow.modelData.v
                                         devCopyHelper.selectAll()
                                         devCopyHelper.copy()
+                                        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
                                         justCopied = true
                                         copiedTimer.restart()
                                     }

@@ -516,6 +516,19 @@ QString NotificationManager::routableThreadRootId(const QString &roomId,
     return MatrixClient::threadTimelineRootId(roomId);
 }
 
+void NotificationManager::setAppLocked(bool locked)
+{
+    if (m_appLocked == locked)
+        return;
+    m_appLocked = locked;
+    if (!locked)
+        return;
+    withdrawEverywhere([](const QVariantMap &payload) {
+        return !payload.value(QStringLiteral("eventId")).toString().isEmpty()
+            || !payload.value(QStringLiteral("group")).toString().isEmpty();
+    });
+}
+
 void NotificationManager::processEvent(const TimelineEvent &event,
                                        const Context &context)
 {
@@ -827,17 +840,23 @@ void NotificationManager::refreshCard(const TimelineEvent &event,
         return;
     group->title = decision.title;
     group->body = decision.body;
-    const QString shownTitle = m_liveAccountsMode
-        ? labelledTitleForRefresh(event, context, decision.title)
-        : decision.title;
-    const bool privateMode = context.previewMode == Private;
+    const QString shownTitle = m_appLocked
+        ? QStringLiteral("Lightning")
+        : (m_liveAccountsMode
+               ? labelledTitleForRefresh(event, context, decision.title)
+               : decision.title);
+    const QString shownBody = m_appLocked
+        ? QCoreApplication::translate("Notifications",
+                                      "New Matrix notification")
+        : decision.body;
+    const bool privateMode = m_appLocked || context.previewMode == Private;
     const auto matches = [&](const Card &card) {
         return card.accountKey == accountKey
             && card.payload.value(QStringLiteral("eventId")).toString() == event.eventId;
     };
     const auto refresh = [&](Card &card, bool avatarResolved) {
         card.title = shownTitle;
-        card.body = decision.body;
+        card.body = shownBody;
         if (privateMode) {
             card.avatarMxc.clear();
             card.fallback = QImage();
@@ -879,7 +898,7 @@ void NotificationManager::refreshCard(const TimelineEvent &event,
         if (balloon.accountKey == accountKey
             && balloon.payload.value(QStringLiteral("eventId")).toString() == event.eventId) {
             balloon.title = shownTitle;
-            balloon.body = decision.body;
+            balloon.body = shownBody;
             if (privateMode)
                 balloon.avatar = QImage();
             waiting = true;
@@ -890,7 +909,7 @@ void NotificationManager::refreshCard(const TimelineEvent &event,
         if (entry.accountKey == accountKey
             && entry.payload.value(QStringLiteral("eventId")).toString() == event.eventId) {
             entry.title = shownTitle;
-            entry.body = decision.body;
+            entry.body = shownBody;
             if (privateMode)
                 entry.avatar = QImage();
             balloonShowsIt = m_shownEntries.size() == 1;
@@ -2023,6 +2042,14 @@ void NotificationManager::closeNotification(quint32 id)
 
 void NotificationManager::deliver(Card card)
 {
+    if (m_appLocked) {
+        card.title = QStringLiteral("Lightning");
+        card.body = QCoreApplication::translate("Notifications",
+                                                "New Matrix notification");
+        card.avatarMxc.clear();
+        card.avatar = QImage();
+        card.fallback = QImage();
+    }
     noteCardFor(card.accountKey);
     if (!card.avatarMxc.startsWith(QLatin1String("mxc://")) || !m_avatarImage) {
         card.avatar = card.fallback;
@@ -2306,6 +2333,17 @@ bool NotificationManager::replacementStillOwned(const Card &card) const
 
 void NotificationManager::deliverNow(Card card)
 {
+    if (m_appLocked) {
+        card.title = QStringLiteral("Lightning");
+        card.body = QCoreApplication::translate("Notifications",
+                                                "New Matrix notification");
+        card.avatarMxc.clear();
+        card.avatar = QImage();
+        card.fallback = QImage();
+    }
+    m_lastDeliveredTitle = card.title;
+    m_lastDeliveredBody = card.body;
+    m_lastDeliveredHadAvatar = !card.avatar.isNull();
     noteCardFor(card.accountKey);
     if (card.replacement && !replacementStillOwned(card)) {
         // The group's first card may still be waiting for its avatar or for
@@ -2333,6 +2371,11 @@ void NotificationManager::deliverNow(Card card)
         card.payload.value(QStringLiteral("roomId")).toString();
     const bool isMessage =
         !card.payload.value(QStringLiteral("eventId")).toString().isEmpty();
+    const CardShape shape = messageCardShape(
+        !m_appLocked && !roomId.isEmpty() && isMessage,
+        !m_appLocked && m_inlineReply);
+    m_lastDeliveredActions = shape.actions;
+    m_lastDeliveredInlineReply = shape.inlineReply;
     const auto throughTray = [this, mention, roomId, isMessage](const Card &c) {
         if (c.replacement)
             return;
@@ -2395,8 +2438,6 @@ mention || roomId.isEmpty()))
         group->payload = card.payload;
     }
     const NotificationManager::DesktopIdentity identity = notificationIdentity();
-    const CardShape shape =
-        messageCardShape(!roomId.isEmpty() && isMessage, m_inlineReply);
     // `resident` (R13), Plasma before 6.4 only (residentHintWanted()): a card
     // must still open its room when clicked in the history after its popup
     // timed out. That Plasma expires a non-resident popup (NotificationClosed
@@ -2925,6 +2966,12 @@ void NotificationManager::onActionInvoked(quint32 id, const QString &action)
         }
         return;
     }
+    if (m_appLocked
+        && (action == QLatin1String("mark-read")
+            || action == QLatin1String("inline-reply"))) {
+        qCInfo(lcNotify) << "app lock: dropped notification action while locked";
+        return;
+    }
     if (action == QLatin1String("mark-read")) {
         const QVariantMap payload = payloadFor(id);
         if (payload.isEmpty()) {
@@ -2957,6 +3004,10 @@ void NotificationManager::onActionInvoked(quint32 id, const QString &action)
 
 void NotificationManager::onNotificationReplied(quint32 id, const QString &text)
 {
+    if (m_appLocked) {
+        qCInfo(lcNotify) << "app lock: dropped notification action while locked";
+        return;
+    }
     const QVariantMap payload = payloadFor(id);
     if (payload.isEmpty()) {
         handleStaleAction(id, QStringLiteral("inline-reply-text"), text);

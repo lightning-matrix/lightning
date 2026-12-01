@@ -413,6 +413,7 @@ Popup {
         idClipboard.text = text
         idClipboard.selectAll()
         idClipboard.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         idClipboard.text = ""
         copiedNotice.text = notice
         copiedNotice.visible = true

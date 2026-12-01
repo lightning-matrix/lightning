@@ -113,6 +113,7 @@ void AboutController::copyVersion()
 {
     if (QClipboard *clipboard = QGuiApplication::clipboard())
         clipboard->setText(versionSummary());
+    Q_EMIT clipboardCopied();
 }
 
 void AboutController::refreshHomeserver()

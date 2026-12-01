@@ -79,6 +79,7 @@ Rectangle {
         clipboardRelay.text = root.code
         clipboardRelay.selectAll()
         clipboardRelay.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         clipboardRelay.text = ""
         root.copied = true
         copiedTimer.restart()

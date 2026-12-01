@@ -79,7 +79,11 @@ TextField {
                 objectName: "textFieldCopy"
                 text: qsTr("Copy")
                 enabled: !textFieldEditMenu._secret && root.selectedText.length > 0
-                onTriggered: root.copy()
+                onTriggered: {
+                    root.copy()
+                    if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                        app.noteClipboardCopy()
+                }
             }
             AppMenuItem {
                 objectName: "textFieldPaste"

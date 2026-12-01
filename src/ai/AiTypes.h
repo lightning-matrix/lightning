@@ -47,6 +47,19 @@ QString errorId(ErrorCode error);
 std::optional<ErrorCode> errorFromId(const QString &id);
 QString errorText(ErrorCode error, Capability capability);
 
+// The account, pane and view a request was started from, captured once at
+// request time and rechecked before a job starts and when it finishes.
+struct SourceScope {
+    QString accountId;
+    quint64 accountGeneration = 0;
+    QString paneId;
+    QString roomId;
+    QString threadRootId;
+    quint64 composerGeneration = 0;
+
+    bool isValid() const { return !roomId.isEmpty() && !paneId.isEmpty(); }
+};
+
 struct JobSource {
     QString accountId;
     quint64 sessionGeneration = 0;
@@ -54,6 +67,7 @@ struct JobSource {
     QString threadRootId;
     QStringList eventIds;
     QByteArray contentHash;
+    QString paneId;
 };
 
 struct JobRequest {

@@ -327,7 +327,7 @@ TimelineEvent *MockMatrixClient::findEvent(const QString &roomId,
                                            const QString &eventId)
 {
     // Do not reduce a composite id to its room here. While a thread panel is
-    // open, m_timelines is keyed by the composite (rebuildOpenThreadTimeline
+    // open, m_timelines is keyed by the composite (rebuildOpenThreadTimelines
     // stores copies there), and TimelineModel re-reads timeline(composite)
     // after an edit; mutating the room list instead would write the pre-edit
     // body back. A composite whose panel is closed genuinely misses, and the
@@ -443,7 +443,7 @@ void MockMatrixClient::sendThreadReply(const QString &roomId,
     // Keep the open mock thread timeline in sync, as the SDK's thread-focused
     // timeline would be.
     const QString timelineId = threadTimelineId(roomId, threadRootEventId);
-    if (m_openThreadTimelineId == timelineId) {
+    if (m_openThreadTimelineIds.contains(timelineId)) {
         TimelineEvent threadCopy = ev;
         threadCopy.roomId = timelineId;
         m_timelines[timelineId].append(threadCopy);
@@ -493,7 +493,7 @@ void MockMatrixClient::sendThreadReplyTo(const QString &roomId,
     ackAfter(150, roomId, ev.eventId);
 
     const QString timelineId = threadTimelineId(roomId, threadRootEventId);
-    if (m_openThreadTimelineId == timelineId) {
+    if (m_openThreadTimelineIds.contains(timelineId)) {
         TimelineEvent threadCopy = ev;
         threadCopy.roomId = timelineId;
         m_timelines[timelineId].append(threadCopy);
@@ -546,6 +546,7 @@ void MockMatrixClient::sendThreadReplyTo(const QString &roomId,
 
 quint64 MockMatrixClient::requestRoomMembers(const QString &roomId)
 {
+    recordClientRequest("requestRoomMembers");
     const quint64 op = ++m_opCounter;
     QVariantList members;
     for (const auto &room : m_rooms) {
@@ -578,6 +579,7 @@ quint64 MockMatrixClient::requestRoomOwnPermissions(const QString &roomId)
 {
     if (roomId.isEmpty())
         return 0;
+    recordClientRequest("requestRoomOwnPermissions");
     const quint64 op = ++m_opCounter;
     ++m_ownPermissionRequests;
     const QVariantMap facts = m_ownPermissionsForTest.value(roomId);
@@ -639,6 +641,7 @@ quint64 MockMatrixClient::requestPinnedMessages(const QString &roomId,
         }
     if (!known)
         return 0;
+    recordClientRequest("requestPinnedMessages");
     const quint64 op = ++m_opCounter;
     const QVariantMap snapshot = pinnedSnapshotFor(roomId);
     QTimer::singleShot(0, this, [this, op, roomId, snapshot] {
@@ -725,7 +728,7 @@ quint64 MockMatrixClient::appendThreadAttachment(const QString &roomId,
     ackAfter(150, roomId, ev.eventId);
 
     const QString timelineId = threadTimelineId(roomId, rootEventId);
-    if (m_openThreadTimelineId == timelineId) {
+    if (m_openThreadTimelineIds.contains(timelineId)) {
         TimelineEvent threadCopy = ev;
         threadCopy.roomId = timelineId;
         m_timelines[timelineId].append(threadCopy);
@@ -906,24 +909,27 @@ quint64 MockMatrixClient::sendAttachmentBytes(const QString &roomId,
     return appendRoomAttachment(roomId, filename, mime, replyToEventId);
 }
 
-void MockMatrixClient::rebuildOpenThreadTimeline()
+void MockMatrixClient::rebuildOpenThreadTimelines()
 {
-    if (m_openThreadTimelineId.isEmpty())
-        return;
-    const QString roomId = threadTimelineRoomId(m_openThreadTimelineId);
-    const QString rootId = threadTimelineRootId(m_openThreadTimelineId);
-    QList<TimelineEvent> thread;
-    for (const auto &event : m_timelines.value(roomId)) {
-        if (event.eventId != rootId && event.threadRootId != rootId)
-            continue;
-        TimelineEvent copy = event;
-        copy.roomId = m_openThreadTimelineId;
-        if (event.eventId == rootId)
-            thread.prepend(copy);
-        else
-            thread.append(copy);
+    QStringList ids;
+    for (const QString &timelineId : std::as_const(m_openThreadTimelineIds))
+        ids.append(timelineId);
+    for (const QString &timelineId : ids) {
+        const QString roomId = threadTimelineRoomId(timelineId);
+        const QString rootId = threadTimelineRootId(timelineId);
+        QList<TimelineEvent> thread;
+        for (const auto &event : m_timelines.value(roomId)) {
+            if (event.eventId != rootId && event.threadRootId != rootId)
+                continue;
+            TimelineEvent copy = event;
+            copy.roomId = timelineId;
+            if (event.eventId == rootId)
+                thread.prepend(copy);
+            else
+                thread.append(copy);
+        }
+        m_timelines[timelineId] = thread;
     }
-    m_timelines[m_openThreadTimelineId] = thread;
 }
 
 void MockMatrixClient::openThread(const QString &roomId,
@@ -944,17 +950,81 @@ void MockMatrixClient::openThread(const QString &roomId,
         return;
     }
     closeThread();
-    m_openThreadTimelineId = threadTimelineId(roomId, rootEventId);
-    rebuildOpenThreadTimeline();
-    Q_EMIT timelineReset(m_openThreadTimelineId);
+    const QString timelineId = threadTimelineId(roomId, rootEventId);
+    m_openThreadTimelineIds.insert(timelineId);
+    rebuildOpenThreadTimelines();
+    Q_EMIT timelineReset(timelineId);
 }
 
 void MockMatrixClient::closeThread()
 {
-    if (m_openThreadTimelineId.isEmpty())
+    if (m_openThreadTimelineIds.isEmpty())
         return;
-    m_timelines.remove(m_openThreadTimelineId);
-    m_openThreadTimelineId.clear();
+    for (const QString &timelineId : std::as_const(m_openThreadTimelineIds))
+        m_timelines.remove(timelineId);
+    m_openThreadTimelineIds.clear();
+}
+
+bool MockMatrixClient::openRoomView(const QString &roomId)
+{
+    if (roomId.isEmpty() || !m_timelines.contains(roomId))
+        return false;
+    if (m_openRoomViews.contains(roomId))
+        return true;
+    if (m_openRoomViews.size() >= maxRoomViews())
+        return false;
+    m_openRoomViews.append(roomId);
+    return true;
+}
+
+void MockMatrixClient::closeRoomView(const QString &roomId)
+{
+    m_openRoomViews.removeAll(roomId);
+    const QStringList threadIds = openThreadViewsForTest();
+    for (const QString &timelineId : threadIds) {
+        if (threadTimelineRoomId(timelineId) != roomId)
+            continue;
+        m_openThreadTimelineIds.remove(timelineId);
+        m_timelines.remove(timelineId);
+    }
+}
+
+bool MockMatrixClient::openThreadView(const QString &roomId,
+                                      const QString &rootEventId)
+{
+    if (!m_timelines.contains(roomId)) {
+        Q_EMIT threadTimelineFailed(roomId, rootEventId,
+                                    QStringLiteral("unknown_room"));
+        return false;
+    }
+    const auto &roomTimeline = m_timelines.value(roomId);
+    const bool rootExists = std::any_of(
+        roomTimeline.cbegin(), roomTimeline.cend(),
+        [&](const TimelineEvent &e) { return e.eventId == rootEventId; });
+    if (!rootExists) {
+        Q_EMIT threadTimelineFailed(roomId, rootEventId,
+                                    QStringLiteral("unknown_root"));
+        return false;
+    }
+    const QString timelineId = threadTimelineId(roomId, rootEventId);
+    if (m_openThreadTimelineIds.contains(timelineId))
+        return true;
+    if (m_openThreadTimelineIds.size() >= 4)
+        return false;
+    m_openThreadTimelineIds.insert(timelineId);
+    rebuildOpenThreadTimelines();
+    Q_EMIT timelineReset(timelineId);
+    return true;
+}
+
+void MockMatrixClient::closeThreadView(const QString &roomId,
+                                       const QString &rootEventId)
+{
+    const QString timelineId = threadTimelineId(roomId, rootEventId);
+    if (!m_openThreadTimelineIds.contains(timelineId))
+        return;
+    m_openThreadTimelineIds.remove(timelineId);
+    m_timelines.remove(timelineId);
 }
 
 void MockMatrixClient::openEventContext(const QString &roomId,
@@ -2782,7 +2852,8 @@ void MockMatrixClient::loadDemoAccountIntoWorkingSet(const DemoAccount &acct)
     m_rooms = acct.rooms;
     m_timelines = acct.timelines;
     m_paginationRemaining = acct.paginationRemaining;
-    m_openThreadTimelineId.clear();
+    m_openThreadTimelineIds.clear();
+    m_openRoomViews.clear();
     m_openThreadListRoom.clear();
     m_paginating.clear();
     m_paginationFailed.clear();
@@ -2900,7 +2971,7 @@ quint64 MockMatrixClient::createPoll(const QString &roomId,
             || m_threadRepliesInLive)
             Q_EMIT eventAppended(roomId, ev);
         const QString timelineId = threadTimelineId(roomId, threadRootId);
-        if (!threadRootId.isEmpty() && m_openThreadTimelineId == timelineId) {
+        if (!threadRootId.isEmpty() && m_openThreadTimelineIds.contains(timelineId)) {
             TimelineEvent threadCopy = ev;
             threadCopy.roomId = timelineId;
             m_timelines[timelineId].append(threadCopy);
@@ -3294,6 +3365,7 @@ quint64 MockMatrixClient::roomBridges(const QString &roomId,
 {
     if (roomId.isEmpty())
         return 0;
+    recordClientRequest("roomBridges");
     bridgeReads.append({ roomId, allowNetwork });
     const quint64 op = ++m_opCounter;
     const QVariantList rows = mockRoomBridges.value(roomId);

@@ -110,6 +110,7 @@ Item {
     }
 
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("shell.toggleRoomList")]
@@ -121,10 +122,11 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("shell.toggleRoomListCompact")]
         }
-        enabled: roomsPanel.visible
+        enabled: (!app.appLock.locked) && (roomsPanel.visible)
         onActivated: roomsPanel.compact ? roomsPanel.expand() : roomsPanel.collapse()
     }
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("shell.toggleSpacesRail")]
@@ -138,10 +140,11 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("app.openSettings")]
         }
-        enabled: app.currentScreen !== 2
+        enabled: (!app.appLock.locked) && (app.currentScreen !== 2)
         onActivated: app.requestSettingsSearchFocus()
     }
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("app.shortcutsHelp")]
@@ -180,6 +183,7 @@ Item {
     }
 
     Shortcut {
+        objectName: "callMuteShortcut"
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.toggleMute")]
@@ -187,6 +191,7 @@ Item {
         onActivated: shellRoot.toggleMuteAction()
     }
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.toggleDeafen")]
@@ -194,6 +199,7 @@ Item {
         onActivated: shellRoot.toggleDeafenAction()
     }
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.toggleCamera")]
@@ -204,6 +210,7 @@ Item {
         }
     }
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.returnToCall")]
@@ -226,15 +233,16 @@ Item {
         }
         // canStartCall() has no NOTIFY; the revision stands in for it and is
         // read first, since nothing after a false clause is ever bound.
-        enabled: app.callGateRevision >= 0
+        enabled: (!app.appLock.locked) && (app.callGateRevision >= 0
                  && app.loggedIn && app.currentRoomId !== ""
                  && app.canStartCall(app.currentRoomId)
                  && !app.groupCall.active
                  && (app.calls.state === CallController.Idle
-                     || app.calls.state === CallController.Ended)
+                     || app.calls.state === CallController.Ended))
         onActivated: app.startCall(app.currentRoomId, false)
     }
     Shortcut {
+        objectName: "callLeaveShortcut"
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.leave")]
@@ -242,6 +250,7 @@ Item {
         onActivated: shellRoot.leaveCallAction()
     }
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.toggleScreenShare")]
@@ -257,6 +266,7 @@ Item {
     }
 
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.quickSwitcher")]
@@ -264,6 +274,7 @@ Item {
         onActivated: quickSwitcher.open()
     }
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.commandMode")]
@@ -295,7 +306,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.savedMessages")]
         }
-        enabled: app.loggedIn && !!app.savedMessages
+        enabled: (!app.appLock.locked) && (app.loggedIn && !!app.savedMessages)
         onActivated: savedMessagesPanel.openPanel()
     }
     Shortcut {
@@ -303,7 +314,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.threadsActivity")]
         }
-        enabled: app.loggedIn && !!app.activity && !quickSwitcher.visible
+        enabled: (!app.appLock.locked) && (app.loggedIn && !!app.activity && !quickSwitcher.visible)
         onActivated: roomsPanel.openThreadsActivity()
     }
     Shortcut {
@@ -311,7 +322,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("view.toggleLayoutPreset")]
         }
-        enabled: app.loggedIn && !quickSwitcher.visible
+        enabled: (!app.appLock.locked) && (app.loggedIn && !quickSwitcher.visible)
         onActivated: app.settings.layoutPreset = app.settings.layoutPreset === 1 ? 0 : 1
     }
     Shortcut {
@@ -319,7 +330,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("thread.togglePlacement")]
         }
-        enabled: app.loggedIn && app.thread.active && !quickSwitcher.visible
+        enabled: (!app.appLock.locked) && (app.loggedIn && app.thread.active && !quickSwitcher.visible)
         onActivated: app.settings.threadPlacement = app.settings.threadPlacement === 1 ? 0 : 1
     }
     Shortcut {
@@ -327,8 +338,8 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("thread.openRootInRoom")]
         }
-        enabled: app.loggedIn && app.thread.active
-                 && app.thread.rootEventId !== "" && !quickSwitcher.visible
+        enabled: (!app.appLock.locked) && (app.loggedIn && app.thread.active
+                 && app.thread.rootEventId !== "" && !quickSwitcher.visible)
         onActivated: timelinePane.openThreadRootInRoom(app.thread.rootEventId)
     }
 
@@ -337,7 +348,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.focus")]
         }
-        enabled: timelinePane.composerShortcutAvailable && !quickSwitcher.visible
+        enabled: (!app.appLock.locked) && (timelinePane.composerShortcutAvailable && !quickSwitcher.visible)
         onActivated: timelinePane.focusComposerShortcut()
     }
 
@@ -346,7 +357,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("timeline.selectLatestMessage")]
         }
-        enabled: timelinePane.selectionShortcutAvailable && !quickSwitcher.visible
+        enabled: (!app.appLock.locked) && (timelinePane.selectionShortcutAvailable && !quickSwitcher.visible)
         onActivated: timelinePane.focusTimelineShortcut()
     }
 
@@ -355,7 +366,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("timeline.resumeMessageSelection")]
         }
-        enabled: timelinePane.selectionShortcutAvailable && !quickSwitcher.visible
+        enabled: (!app.appLock.locked) && (timelinePane.selectionShortcutAvailable && !quickSwitcher.visible)
         onActivated: timelinePane.resumeTimelineShortcut()
     }
 
@@ -364,7 +375,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.messageSearch")]
         }
-        enabled: app.loggedIn && app.messageSearch.supported
+        enabled: (!app.appLock.locked) && (app.loggedIn && app.messageSearch.supported)
         onActivated: messageSearchDialog.openDialog()
     }
     Shortcut {
@@ -372,7 +383,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.newConversation")]
         }
-        enabled: app.loggedIn
+        enabled: (!app.appLock.locked) && (app.loggedIn)
         onActivated: roomsPanel.startConversation("room")
     }
     Shortcut {
@@ -380,7 +391,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.markRead")]
         }
-        enabled: app.loggedIn && app.currentRoomId !== ""
+        enabled: (!app.appLock.locked) && (app.loggedIn && app.currentRoomId !== "")
         onActivated: app.roomList.markRoomRead(app.currentRoomId)
     }
 
@@ -389,7 +400,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.newDirectMessage")]
         }
-        enabled: app.loggedIn
+        enabled: (!app.appLock.locked) && (app.loggedIn)
         onActivated: roomsPanel.startConversation("dm")
     }
     Shortcut {
@@ -397,7 +408,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.activityCenter")]
         }
-        enabled: app.loggedIn && !!app.activity
+        enabled: (!app.appLock.locked) && (app.loggedIn && !!app.activity)
         onActivated: roomsPanel.openActivityCenter()
     }
     Shortcut {
@@ -405,7 +416,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.historyBack")]
         }
-        enabled: app.loggedIn && app.currentScreen !== 2
+        enabled: (!app.appLock.locked) && (app.loggedIn && app.currentScreen !== 2)
         onActivated: app.navigateRoomHistoryFromKeyboard(shellRoot, false)
     }
     Shortcut {
@@ -413,7 +424,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.historyForward")]
         }
-        enabled: app.loggedIn && app.currentScreen !== 2
+        enabled: (!app.appLock.locked) && (app.loggedIn && app.currentScreen !== 2)
         onActivated: app.navigateRoomHistoryFromKeyboard(shellRoot, true)
     }
     Shortcut {
@@ -421,7 +432,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.nextRoom")]
         }
-        enabled: app.loggedIn && app.currentScreen !== 2
+        enabled: (!app.appLock.locked) && (app.loggedIn && app.currentScreen !== 2)
         onActivated: app.openAdjacentRoom(false)
     }
     Shortcut {
@@ -429,7 +440,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.previousRoom")]
         }
-        enabled: app.loggedIn && app.currentScreen !== 2
+        enabled: (!app.appLock.locked) && (app.loggedIn && app.currentScreen !== 2)
         onActivated: app.openAdjacentRoom(true)
     }
     Shortcut {
@@ -437,7 +448,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.nextUnreadRoom")]
         }
-        enabled: app.loggedIn && app.currentScreen !== 2
+        enabled: (!app.appLock.locked) && (app.loggedIn && app.currentScreen !== 2)
         onActivated: app.openAdjacentRoom(false, true)
     }
     Shortcut {
@@ -445,7 +456,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.previousUnreadRoom")]
         }
-        enabled: app.loggedIn && app.currentScreen !== 2
+        enabled: (!app.appLock.locked) && (app.loggedIn && app.currentScreen !== 2)
         onActivated: app.openAdjacentRoom(true, true)
     }
     Shortcut {
@@ -453,7 +464,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.nextAccount")]
         }
-        enabled: app.loggedIn && !app.accountSwitching
+        enabled: (!app.appLock.locked) && (app.loggedIn && !app.accountSwitching)
         onActivated: app.switchToAdjacentAccount(false)
     }
     Shortcut {
@@ -461,7 +472,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("nav.previousAccount")]
         }
-        enabled: app.loggedIn && !app.accountSwitching
+        enabled: (!app.appLock.locked) && (app.loggedIn && !app.accountSwitching)
         onActivated: app.switchToAdjacentAccount(true)
     }
     Shortcut {
@@ -469,7 +480,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.markAllRead")]
         }
-        enabled: app.loggedIn
+        enabled: (!app.appLock.locked) && (app.loggedIn)
         onActivated: app.roomList.markAllRoomsRead()
     }
     Shortcut {
@@ -477,7 +488,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.markUnread")]
         }
-        enabled: app.loggedIn && app.currentRoomId !== ""
+        enabled: (!app.appLock.locked) && (app.loggedIn && app.currentRoomId !== "")
         onActivated: app.roomList.markRoomUnread(app.currentRoomId)
     }
     MessageSearchDialog {

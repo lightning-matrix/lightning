@@ -43,6 +43,13 @@ impl SubscriptionSet {
         self.active = None;
     }
 
+    pub fn close(&mut self, room: &OwnedRoomId) {
+        self.recent.retain(|recent| recent != room);
+        if self.active.as_ref() == Some(room) {
+            self.active = None;
+        }
+    }
+
     pub fn clear(&mut self) {
         self.recent.clear();
         self.active = None;

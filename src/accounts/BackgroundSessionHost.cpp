@@ -604,7 +604,7 @@ NotificationManager::Context BackgroundSessionHost::contextFor(const QString &ro
     in.eventThreadRootId = event.threadRootId;
     in.fromThread = false;
     in.currentRoomId = QString();
-    in.activeRoomAtLatest = false;
+    in.roomsVisibleAtLatest = {};
     in.activeRoomHydrating = false;
     in.threadPanelPresent = false;
     in.initialSyncComplete = m_initialSyncDone;
