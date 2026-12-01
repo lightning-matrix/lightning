@@ -3796,6 +3796,15 @@ void RustSdkMatrixClient::setStrictDeviceTrust(bool enabled)
         qCWarning(lcRust) << "strict device trust command rejected";
 }
 
+bool RustSdkMatrixClient::strictDeviceTrustEffective() const
+{
+    if (!m_rustHandle)
+        return false;
+    const QJsonObject report = QJsonDocument::fromJson(
+        takeRustString(mx_rust_trust_policy(m_rustHandle)).toUtf8()).object();
+    return report.value(QStringLiteral("strict")).toBool();
+}
+
 void RustSdkMatrixClient::setKeepMediaOnDevice(bool enabled)
 {
     const QString result = takeRustString(

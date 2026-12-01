@@ -386,6 +386,121 @@ private slots:
         m_window->setHeight(944);
         QCoreApplication::processEvents();
     }
+
+    void theStrictTrustToggleSeparatesConfiguredFromEffectivePolicy()
+    {
+        m_controller->settings()->setStrictDeviceTrust(false);
+        m_controller->showSettings();
+        m_controller->showSettingsSection(QStringLiteral("privacy"));
+        QCoreApplication::processEvents();
+
+        auto *check = item("strictDeviceTrustCheck");
+        auto *configured = item("strictDeviceTrustConfiguredValue");
+        auto *effective = item("strictDeviceTrustEffectiveValue");
+        auto *pending = item("strictDeviceTrustPendingNotice");
+        QVERIFY2(check, "the Device trust toggle is missing");
+        QVERIFY2(configured, "the configured policy is not shown");
+        QVERIFY2(effective, "the effective policy is not shown");
+        QVERIFY2(pending, "the restart notice is not shown");
+        QCOMPARE(check->property("checked").toBool(), false);
+        QCOMPARE(configured->property("text").toString(),
+                 QStringLiteral("Configured: Off"));
+        QCOMPARE(effective->property("text").toString(),
+                 QStringLiteral("In effect in this session: Off"));
+        QVERIFY(!pending->isVisible());
+
+        const QString trustBefore = m_controller->sessionTrustState();
+        const QString deviceBefore = m_controller->sessionDeviceId();
+        QMetaObject::invokeMethod(check, "toggle");
+        QTRY_VERIFY_WITH_TIMEOUT(
+            m_controller->settings()->strictDeviceTrust(), 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(configured->property("text").toString(),
+                                  QStringLiteral("Configured: On"), 3000);
+        QCOMPARE(effective->property("text").toString(),
+                 QStringLiteral("In effect in this session: Off"));
+        QVERIFY2(pending->isVisible(),
+                 "a changed policy must not read as already in effect");
+        const QString notice = pending->property("text").toString();
+        QVERIFY2(notice.contains(QStringLiteral("Restart Lightning")),
+                 qPrintable(notice));
+        QVERIFY2(notice.contains(QStringLiteral("reconnect")),
+                 qPrintable(notice));
+
+        QVERIFY(m_controller->loggedIn());
+        QCOMPARE(m_controller->verificationState(), QString());
+        QCOMPARE(m_controller->sessionTrustState(), trustBefore);
+        QCOMPARE(m_controller->sessionDeviceId(), deviceBefore);
+
+        QSignalSpy loginSpy(m_controller->auth(),
+                            &AuthManager::loginSucceeded);
+        m_controller->auth()->logout();
+        QTRY_VERIFY_WITH_TIMEOUT(!m_controller->loggedIn(), 3000);
+        m_controller->auth()->login(QStringLiteral("https://mock.local"),
+                                    QStringLiteral("alice"),
+                                    QStringLiteral("mock-password-fixture"));
+        QVERIFY(loginSpy.wait(kSignalTimeoutMs));
+        QTRY_VERIFY_WITH_TIMEOUT(m_controller->loggedIn(), 3000);
+        m_controller->showSettings();
+        m_controller->showSettingsSection(QStringLiteral("privacy"));
+        QCoreApplication::processEvents();
+
+        auto *effectiveAfter = item("strictDeviceTrustEffectiveValue");
+        auto *pendingAfter = item("strictDeviceTrustPendingNotice");
+        QVERIFY2(effectiveAfter, "the effective policy is not shown");
+        QVERIFY2(pendingAfter, "the restart notice is not shown");
+        QTRY_COMPARE_WITH_TIMEOUT(
+            effectiveAfter->property("text").toString(),
+            QStringLiteral("In effect in this session: On"), 3000);
+        QVERIFY2(!pendingAfter->isVisible(),
+                 "the notice must clear once the fresh session applies it");
+
+        m_controller->settings()->setStrictDeviceTrust(false);
+    }
+
+    void theStrictTrustVerificationOfferIsExplicitAndCancelable()
+    {
+        m_controller->showSettings();
+        m_controller->showSettingsSection(QStringLiteral("privacy"));
+        QCoreApplication::processEvents();
+
+        auto *check = item("strictDeviceTrustCheck");
+        QVERIFY(check);
+        if (!m_controller->settings()->strictDeviceTrust()) {
+            QMetaObject::invokeMethod(check, "toggle");
+            QTRY_VERIFY_WITH_TIMEOUT(
+                m_controller->settings()->strictDeviceTrust(), 3000);
+        }
+
+        auto *notice = item("strictDeviceTrustVerificationNotice");
+        auto *verify = item("strictDeviceTrustVerifyButton");
+        auto *cancel = item("strictDeviceTrustCancelVerificationButton");
+        QVERIFY2(notice, "the own-session verification offer is missing");
+        QVERIFY2(verify, "the own-session verification action is missing");
+        QVERIFY2(cancel, "the verification cancel action is missing");
+        QVERIFY(notice->isVisible());
+        QVERIFY(verify->isVisible());
+        QVERIFY(!cancel->isVisible());
+        QCOMPARE(cancel->property("text").toString(),
+                 QStringLiteral("Cancel verification"));
+
+        const QString trustBefore = m_controller->sessionTrustState();
+        const QString deviceBefore = m_controller->sessionDeviceId();
+        QMetaObject::invokeMethod(verify, "clicked");
+        QCoreApplication::processEvents();
+        QCOMPARE(m_controller->settings()->strictDeviceTrust(), true);
+        QCOMPARE(m_controller->verificationState(), QString());
+        QCOMPARE(m_controller->sessionTrustState(), trustBefore);
+        QCOMPARE(m_controller->sessionDeviceId(), deviceBefore);
+        QVERIFY(m_controller->loggedIn());
+
+        m_controller->cancelVerification();
+        QCOMPARE(m_controller->settings()->strictDeviceTrust(), true);
+        QCOMPARE(m_controller->verificationState(), QString());
+        QCOMPARE(m_controller->sessionTrustState(), trustBefore);
+        QVERIFY(m_controller->loggedIn());
+
+        m_controller->settings()->setStrictDeviceTrust(false);
+    }
 };
 
 int main(int argc, char *argv[])

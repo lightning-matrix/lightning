@@ -5937,8 +5937,13 @@ Item {
                         }
                         SettingsCard {
                             ColumnLayout {
+                                id: strictTrustCard
                                 width: parent.width
                                 spacing: AppTheme.spacing8
+                                readonly property bool strictTrustVerificationOffer:
+                                    app.settings.strictDeviceTrust
+                                    && app.sessionTrustState !== "Verified"
+                                    && app.sessionTrustState !== "Cross-signing unavailable"
 
                                 SettingsCheckBox {
                                     objectName: "strictDeviceTrustCheck"
@@ -5978,17 +5983,16 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Room keys are not shared with "
-                                               + "devices their owner has not "
-                                               + "cross-signed, and messages "
-                                               + "from such devices are not "
-                                               + "decrypted. This is stricter "
-                                               + "and it has a cost: anyone "
-                                               + "who has not verified their "
-                                               + "own devices becomes "
-                                               + "unreadable to you, and you "
-                                               + "to them. Messages you can "
-                                               + "already read stay readable.")
+                                    text: qsTr("When this is on, Lightning "
+                                               + "shares room keys only with "
+                                               + "devices their owner has "
+                                               + "cross-signed, and accepts "
+                                               + "messages only from those "
+                                               + "devices or from older "
+                                               + "unverified ones. Calls with "
+                                               + "people whose devices are not "
+                                               + "verified can lose audio or "
+                                               + "video.")
                                 }
                                 Label {
                                     Layout.fillWidth: true
@@ -5997,9 +6001,100 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("Devices in past conversations "
+                                               + "that are not verified may stop "
+                                               + "being readable. This setting "
+                                               + "does not guarantee that "
+                                               + "existing history stays "
+                                               + "readable.")
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: AppTheme.spacing12
+                                    Label {
+                                        objectName: "strictDeviceTrustConfiguredValue"
+                                        color: AppTheme.stormText
+                                        font.pixelSize: AppTheme.settingsHintSize
+                                        text: app.settings.strictDeviceTrust
+                                              ? qsTr("Configured: On")
+                                              : qsTr("Configured: Off")
+                                    }
+                                    Label {
+                                        objectName: "strictDeviceTrustEffectiveValue"
+                                        Layout.fillWidth: true
+                                        color: AppTheme.stormTextMuted
+                                        font.pixelSize: AppTheme.settingsHintSize
+                                        text: app.strictDeviceTrustEffective
+                                              ? qsTr("In effect in this session: On")
+                                              : qsTr("In effect in this session: Off")
+                                    }
+                                }
+                                Label {
+                                    objectName: "strictDeviceTrustPendingNotice"
+                                    Layout.fillWidth: true
+                                    visible: app.strictDeviceTrustPendingRestart
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     font.weight: AppTheme.weightStrong
-                                    text: qsTr("Takes effect the next time "
-                                               + "Lightning starts.")
+                                    text: qsTr("Saved. Restart Lightning or "
+                                               + "reconnect this account to "
+                                               + "apply it. Until then, this "
+                                               + "session keeps the policy it "
+                                               + "started with.")
+                                }
+                                Label {
+                                    objectName: "strictDeviceTrustVerificationNotice"
+                                    Layout.fillWidth: true
+                                    visible: strictTrustCard.strictTrustVerificationOffer
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("Strict trust works best when "
+                                               + "this session is verified, so "
+                                               + "your other sessions can "
+                                               + "share keys with it. "
+                                               + "Verification is a separate "
+                                               + "step and never starts by "
+                                               + "itself.")
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: AppTheme.spacing8
+                                    visible: strictTrustCard.strictTrustVerificationOffer
+                                             || app.verificationActive
+                                    AppButton {
+                                        objectName: "strictDeviceTrustVerifyButton"
+                                        storm: true
+                                        size: "sm"
+                                        visible: strictTrustCard.strictTrustVerificationOffer
+                                                 && !app.verificationActive
+                                        text: qsTr("Verify this session")
+                                        onClicked: app.startOwnVerification()
+                                    }
+                                    Label {
+                                        objectName: "strictDeviceTrustVerificationInProgress"
+                                        Layout.fillWidth: true
+                                        visible: app.verificationActive
+                                        wrapMode: Text.WordWrap
+                                        color: AppTheme.stormTextMuted
+                                        font.pixelSize: AppTheme.settingsHintSize
+                                        text: qsTr("Verification is in progress. "
+                                                   + "It does not change this setting.")
+                                    }
+                                    AppButton {
+                                        objectName: "strictDeviceTrustCancelVerificationButton"
+                                        storm: true
+                                        kind: "ghost"
+                                        size: "sm"
+                                        visible: app.verificationActive
+                                        text: qsTr("Cancel verification")
+                                        onClicked: app.cancelVerification()
+                                    }
                                 }
                             }
                         }
