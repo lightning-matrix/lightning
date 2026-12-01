@@ -126,6 +126,48 @@ QJsonObject rtcRetractedResult(quint64 opId, bool ok, const QString &category,
     };
 }
 
+QJsonObject rtcKeySentResult(quint64 opId, bool ok, const QString &category,
+                             int delivered, int keyIndex)
+{
+    return QJsonObject{
+        { QStringLiteral("type"), QStringLiteral("rtc_key_sent") },
+        { QStringLiteral("op_id"), static_cast<double>(opId) },
+        { QStringLiteral("lifecycle"), 1.0 },
+        { QStringLiteral("room_id"), QStringLiteral("!room:example.org") },
+        { QStringLiteral("ok"), ok },
+        { QStringLiteral("category"), category },
+        { QStringLiteral("delivered"), delivered },
+        { QStringLiteral("key_index"), keyIndex },
+        { QStringLiteral("undelivered"), QJsonArray{} },
+    };
+}
+
+QJsonObject rtcSendResultEvent(quint64 opId, bool ok, const QString &category,
+                               const QString &eventId)
+{
+    return QJsonObject{
+        { QStringLiteral("type"), QStringLiteral("rtc_send_result") },
+        { QStringLiteral("op_id"), static_cast<double>(opId) },
+        { QStringLiteral("ok"), ok },
+        { QStringLiteral("category"), category },
+        { QStringLiteral("event_id"), eventId },
+    };
+}
+
+QJsonObject rtcHandResultEvent(quint64 opId, bool ok, bool raised,
+                               const QString &category,
+                               const QString &eventId)
+{
+    return QJsonObject{
+        { QStringLiteral("type"), QStringLiteral("rtc_hand_result") },
+        { QStringLiteral("op_id"), static_cast<double>(opId) },
+        { QStringLiteral("ok"), ok },
+        { QStringLiteral("raised"), raised },
+        { QStringLiteral("category"), category },
+        { QStringLiteral("event_id"), eventId },
+    };
+}
+
 } // namespace
 
 class OperationLedgerTest : public QObject
@@ -836,6 +878,256 @@ private Q_SLOTS:
         QCOMPARE(transports.at(0).at(2).toString(),
                  QStringLiteral("panicked"));
         QCOMPARE(send.count(), 0);
+    }
+
+    void refusedRtcSendWrappersDropTheirLateTypedTerminal()
+    {
+        QTemporaryDir store;
+        QVERIFY(store.isValid());
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        client.m_rustHandle =
+            mx_rust_create(store.path().toUtf8().constData());
+        QVERIFY(client.m_rustHandle);
+        const auto cleanup = qScopeGuard([&] {
+            mx_rust_destroy(client.m_rustHandle);
+            client.m_rustHandle = nullptr;
+        });
+        QSignalSpy keySent(&client, &MatrixClient::rtcMediaKeySent);
+        QSignalSpy sendFinished(&client, &MatrixClient::rtcSendFinished);
+        QSignalSpy hand(&client, &MatrixClient::rtcHandResult);
+
+        quint64 before = client.m_opCounter;
+        QCOMPARE(client.rtcSendMediaKey(QStringLiteral("!room:example.org"),
+                                        QStringLiteral("AAAAAAAAAAAAAAAAAAAAAA=="),
+                                        1, QStringLiteral("[]")),
+                 0ull);
+        QCOMPARE(client.m_opCounter, before + 1);
+        deliver(client, rtcKeySentResult(before + 1, true, QString(), 1, 1));
+
+        before = client.m_opCounter;
+        QCOMPARE(client.rtcSendCallReaction(
+                     QStringLiteral("!room:example.org"),
+                     QStringLiteral("$membership"),
+                     QString::fromUtf8("👍"), QString()),
+                 0ull);
+        QCOMPARE(client.m_opCounter, before + 1);
+        deliver(client, rtcSendResultEvent(before + 1, true, QString(),
+                                           QStringLiteral("$event")));
+
+        before = client.m_opCounter;
+        QCOMPARE(client.rtcSetHandRaised(QStringLiteral("!room:example.org"),
+                                         QStringLiteral("$membership"),
+                                         QString(), true),
+                 0ull);
+        QCOMPARE(client.m_opCounter, before + 1);
+        deliver(client, rtcHandResultEvent(before + 1, true, true, QString(),
+                                           QStringLiteral("$hand")));
+
+        QCOMPARE(keySent.count(), 0);
+        QCOMPARE(sendFinished.count(), 0);
+        QCOMPARE(hand.count(), 0);
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 3ull);
+    }
+
+    void rtcSendAdmissionRefusesWhenTheLedgerIsFull()
+    {
+        QTemporaryDir store;
+        QVERIFY(store.isValid());
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        client.m_rustHandle =
+            mx_rust_create(store.path().toUtf8().constData());
+        QVERIFY(client.m_rustHandle);
+        const auto cleanup = qScopeGuard([&] {
+            mx_rust_destroy(client.m_rustHandle);
+            client.m_rustHandle = nullptr;
+        });
+        for (quint64 op = 10000; op < 10000 + 512; ++op) {
+            QCOMPARE(client.admitOperationForTest(
+                         op, matrix::operations::Family::Calls,
+                         QStringLiteral("fill")),
+                     op);
+        }
+        const quint64 refused =
+            client.operationDiagnosticsForTest().refusedBusy;
+        QCOMPARE(client.rtcSendMediaKey(QStringLiteral("!room:example.org"),
+                                        QStringLiteral("AAAAAAAAAAAAAAAAAAAAAA=="),
+                                        1,
+                                        QStringLiteral(
+                                            "[{\"user_id\":\"@b:example.org\","
+                                            "\"device_id\":\"B\"}]")),
+                 0ull);
+        QCOMPARE(client.rtcSendCallReaction(
+                     QStringLiteral("!room:example.org"),
+                     QStringLiteral("$membership"),
+                     QString::fromUtf8("👍"), QString()),
+                 0ull);
+        QCOMPARE(client.rtcSetHandRaised(QStringLiteral("!room:example.org"),
+                                         QStringLiteral("$membership"),
+                                         QString(), true),
+                 0ull);
+        QCOMPARE(client.operationDiagnosticsForTest().refusedBusy,
+                 refused + 3);
+    }
+
+    void rtcMediaKeyTerminalSettlesOnceAndKeepsItsPayload()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitOperationForTest(
+                     90, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_media_key"),
+                     QStringLiteral("!room:example.org")),
+                 90ull);
+        QSignalSpy keySent(&client, &MatrixClient::rtcMediaKeySent);
+        deliver(client, rtcKeySentResult(90, true, QString(), 2, 3));
+        QCOMPARE(keySent.count(), 1);
+        QCOMPARE(keySent.at(0).at(0).toULongLong(), 90ull);
+        QCOMPARE(keySent.at(0).at(1).toBool(), true);
+        QCOMPARE(keySent.at(0).at(3).toInt(), 2);
+        QCOMPARE(keySent.at(0).at(4).toInt(), 3);
+
+        deliver(client, rtcKeySentResult(90, true, QString(), 2, 3));
+        QCOMPARE(keySent.count(), 1);
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
+    }
+
+    void rtcMediaKeyFailureKeepsItsTypedCategory()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitOperationForTest(
+                     91, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_media_key"),
+                     QStringLiteral("!room:example.org")),
+                 91ull);
+        QSignalSpy keySent(&client, &MatrixClient::rtcMediaKeySent);
+        deliver(client, rtcKeySentResult(91, false,
+                                         QStringLiteral("network"), 0, 4));
+        QCOMPARE(keySent.count(), 1);
+        QCOMPARE(keySent.at(0).at(1).toBool(), false);
+        QCOMPARE(keySent.at(0).at(2).toString(), QStringLiteral("network"));
+
+        deliver(client, genericOutcome(91, QStringLiteral("calls"),
+                                       QStringLiteral("failed"),
+                                       QStringLiteral("network")));
+        QCOMPARE(keySent.count(), 1);
+    }
+
+    void rtcCallReactionTerminalSettlesOnce()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitOperationForTest(
+                     92, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_call_reaction"),
+                     QStringLiteral("!room:example.org")),
+                 92ull);
+        QSignalSpy sendFinished(&client, &MatrixClient::rtcSendFinished);
+        deliver(client, rtcSendResultEvent(92, true, QString(),
+                                           QStringLiteral("$event")));
+        QCOMPARE(sendFinished.count(), 1);
+        QCOMPARE(sendFinished.at(0).at(0).toULongLong(), 92ull);
+        QCOMPARE(sendFinished.at(0).at(1).toBool(), true);
+        QCOMPARE(sendFinished.at(0).at(3).toString(),
+                 QStringLiteral("$event"));
+
+        deliver(client, rtcSendResultEvent(92, true, QString(),
+                                           QStringLiteral("$event")));
+        QCOMPARE(sendFinished.count(), 1);
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
+    }
+
+    void rtcNotifyTypedResultStaysUncorrelatedButDelivered()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy sendFinished(&client, &MatrixClient::rtcSendFinished);
+        deliver(client, rtcSendResultEvent(93, true, QString(),
+                                           QStringLiteral("$event")));
+        QCOMPARE(sendFinished.count(), 1);
+        QCOMPARE(sendFinished.at(0).at(0).toULongLong(), 93ull);
+        QCOMPARE(sendFinished.at(0).at(1).toBool(), true);
+    }
+
+    void rtcHandTerminalsSettleOnceAndKeepTheirKind()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy hand(&client, &MatrixClient::rtcHandResult);
+
+        QCOMPARE(client.admitOperationForTest(
+                     94, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_hand_raise"),
+                     QStringLiteral("!room:example.org")),
+                 94ull);
+        deliver(client, rtcHandResultEvent(94, true, true, QString(),
+                                           QStringLiteral("$hand")));
+        QCOMPARE(hand.count(), 1);
+        QCOMPARE(hand.at(0).at(0).toULongLong(), 94ull);
+        QCOMPARE(hand.at(0).at(1).toBool(), true);
+        QCOMPARE(hand.at(0).at(2).toBool(), true);
+        QCOMPARE(hand.at(0).at(4).toString(), QStringLiteral("$hand"));
+        deliver(client, rtcHandResultEvent(94, true, true, QString(),
+                                           QStringLiteral("$hand")));
+        QCOMPARE(hand.count(), 1);
+
+        QCOMPARE(client.admitOperationForTest(
+                     95, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_hand_lower"),
+                     QStringLiteral("!room:example.org")),
+                 95ull);
+        deliver(client, rtcHandResultEvent(95, false, false,
+                                           QStringLiteral("forbidden"),
+                                           QString()));
+        QCOMPARE(hand.count(), 2);
+        QCOMPARE(hand.at(1).at(1).toBool(), false);
+        QCOMPARE(hand.at(1).at(2).toBool(), false);
+        QCOMPARE(hand.at(1).at(3).toString(), QStringLiteral("forbidden"));
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
+    }
+
+    void rtcSendGenericFailureUsesTheFamilySignal()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy keySent(&client, &MatrixClient::rtcMediaKeySent);
+        QSignalSpy sendFinished(&client, &MatrixClient::rtcSendFinished);
+        QSignalSpy hand(&client, &MatrixClient::rtcHandResult);
+
+        QCOMPARE(client.admitOperationForTest(
+                     96, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_hand_lower"),
+                     QStringLiteral("!room:example.org")),
+                 96ull);
+        deliver(client, genericOutcome(96, QStringLiteral("calls"),
+                                       QStringLiteral("panicked")));
+        QCOMPARE(hand.count(), 1);
+        QCOMPARE(hand.at(0).at(1).toBool(), false);
+        QCOMPARE(hand.at(0).at(2).toBool(), false);
+        QCOMPARE(hand.at(0).at(3).toString(), QStringLiteral("panicked"));
+
+        QCOMPARE(client.admitOperationForTest(
+                     97, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_media_key"),
+                     QStringLiteral("!room:example.org")),
+                 97ull);
+        deliver(client, genericOutcome(97, QStringLiteral("calls"),
+                                       QStringLiteral("failed"),
+                                       QStringLiteral("timeout")));
+        QCOMPARE(keySent.count(), 1);
+        QCOMPARE(keySent.at(0).at(1).toBool(), false);
+        QCOMPARE(keySent.at(0).at(2).toString(), QStringLiteral("timeout"));
+        QCOMPARE(sendFinished.count(), 0);
     }
 #endif
 };

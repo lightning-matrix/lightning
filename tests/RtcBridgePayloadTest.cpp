@@ -484,6 +484,71 @@ private slots:
         QVERIFY(args.at(5).toString().isEmpty());
 #endif
     }
+
+    void sfuConnectKeepsItsSessionIdentityAndRejectsStaleReports()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("needs the Rust backend");
+#else
+        QTemporaryDir store;
+        QVERIFY(store.isValid());
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        client.m_rustHandle =
+            mx_rust_create(store.path().toUtf8().constData());
+        QVERIFY(client.m_rustHandle);
+        const auto cleanup = qScopeGuard([&] {
+            mx_rust_destroy(client.m_rustHandle);
+            client.m_rustHandle = nullptr;
+        });
+        QSignalSpy states(&client, &MatrixClient::sfuStateChanged);
+        QSignalSpy joined(&client, &MatrixClient::sfuJoined);
+        QSignalSpy participants(&client,
+                                &MatrixClient::sfuParticipantsChanged);
+
+        QCOMPARE(client.sfuConnect(QStringLiteral("https://focus.example.org"),
+                                   QStringLiteral("!room:example.org")),
+                 0ull);
+        QCOMPARE(client.m_sfuConnectOp, 0ull);
+
+        client.m_sfuConnectOp = 31;
+        QJsonObject signal;
+        signal.insert(QStringLiteral("type"), QStringLiteral("sfu_state"));
+        signal.insert(QStringLiteral("op_id"), 31);
+        signal.insert(QStringLiteral("generation"), 7);
+        signal.insert(QStringLiteral("state"), QStringLiteral("signalling"));
+        client.handleRustEventForTest(signal);
+        QCOMPARE(states.count(), 1);
+        QCOMPARE(client.m_sfuSessionGeneration, 7ull);
+
+        QJsonObject abandoned = signal;
+        abandoned.insert(QStringLiteral("op_id"), 30);
+        client.handleRustEventForTest(abandoned);
+        QCOMPARE(states.count(), 1);
+
+        QJsonObject join;
+        join.insert(QStringLiteral("type"), QStringLiteral("sfu_joined"));
+        join.insert(QStringLiteral("generation"), 6);
+        join.insert(QStringLiteral("identity"), QStringLiteral("local"));
+        client.handleRustEventForTest(join);
+        QCOMPARE(joined.count(), 0);
+        join.insert(QStringLiteral("generation"), 7);
+        client.handleRustEventForTest(join);
+        QCOMPARE(joined.count(), 1);
+
+        QJsonObject roster;
+        roster.insert(QStringLiteral("type"),
+                      QStringLiteral("sfu_participants"));
+        roster.insert(QStringLiteral("generation"), 6);
+        roster.insert(QStringLiteral("participants"), QJsonArray{});
+        client.handleRustEventForTest(roster);
+        QCOMPARE(participants.count(), 0);
+        roster.insert(QStringLiteral("generation"), 7);
+        client.handleRustEventForTest(roster);
+        QCOMPARE(participants.count(), 1);
+#endif
+    }
 };
 
 QTEST_MAIN(RtcBridgePayloadTest)
