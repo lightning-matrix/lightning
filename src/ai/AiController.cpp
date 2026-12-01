@@ -1129,9 +1129,10 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
                     break;
                 }
             }
-            const bool stillWanted = descriptorIndex >= 0
-                && !m_descriptors.at(descriptorIndex).canceled
-                && attemptCurrent(key, attempt, generation);
+            const bool tracked = descriptorIndex >= 0;
+            const bool stillWanted = attemptCurrent(key, attempt, generation)
+                && (tracked ? !m_descriptors.at(descriptorIndex).canceled
+                            : admissionId == 0);
             if (!stillWanted) {
                 releaseDescriptorReservation(reserved);
                 if (descriptorIndex >= 0)
