@@ -18,7 +18,7 @@ cleanup path or report a message gone before the server accepts the redaction.
 
 | Projection | Source of truth | Key | Owner | Storage | Invalidation signal today | Stale-response risk | Tests |
 |---|---|---|---|---|---|---|---|
-| Main room timeline | SDK room timeline, mirrored by `RustSdkMatrixClient::m_timelines`; `TimelineModel` rows | room id + event id (`item_id` for non-event rows) | `TimelineModel`, `RustSdkMatrixClient` | memory | `eventRedacted` for a closed room; open room receives the redacted row through `eventChangedAt` with `becameRedacted` | a pagination/reset answer or reordered diff prepared before the redaction can re-show the old row | `tests/TimelineModelDiffTest.cpp`, `tests/NotificationProducerTest.cpp`, `tests/RedactionSignalTest.cpp` |
+| Main room timeline | SDK room timeline, mirrored by `RustSdkMatrixClient::m_timelines`; `TimelineModel` rows | room id + event id (`item_id` for non-event rows) | `TimelineModel`, `RustSdkMatrixClient` | memory | `eventRedacted` for open and closed rooms; open room rows also receive the SDK timeline diff | a pagination/reset answer or reordered diff prepared before the redaction can re-show the old row | `tests/TimelineModelDiffTest.cpp`, `tests/NotificationProducerTest.cpp`, `tests/RedactionSignalTest.cpp` |
 | Thread timeline | SDK thread timeline, mirrored per thread; `TimelineModel` | composite thread timeline id + event id | `TimelineModel`, `RustSdkMatrixClient` | memory | `eventRedacted` (real room id) and the thread diff `becameRedacted` | same as main; a thread page answer can repopulate the row | `tests/TimelineModelDiffTest.cpp`, `tests/NotificationProducerTest.cpp` |
 | Event context view | SDK event context; `TimelineModel` context rows | real room id + event id | `TimelineModel`, `RustSdkMatrixClient` | memory | `eventRedacted` updates a loaded row; context diffs do not emit the semantic signal | a context page or event-source answer can keep the old body in view | `tests/ContextHandlersTest.cpp` covers reset/generation only |
 | Reply and thread previews | `TimelineEvent::replyToPreview`, `threadLatestPreview`, and the loaded target row | (room id, target event id) | `TimelineModel` (`replyPreviewForEvent`) | memory | none of its own; a loaded redacted target is hidden, an unloaded target keeps the copied preview until a row update | a reply preview copied from the original payload survives when the target is outside the loaded window | `tests/TimelineModelDiffTest.cpp` reply-preview cases |
@@ -30,9 +30,9 @@ cleanup path or report a message gone before the server accepts the redaction.
 | Unified inbox | `UnifiedInboxModel::Entry` per account | account user id + event id (and `editId` for an edit) | `UnifiedInboxModel`; background accounts via `BackgroundSessionHost` | memory | `dropEvent(accountUserId, eventId)` is called for a background account; the model refuses the active account, so it has no row to drop | a later sync/backfill or a stale catch-up answer can re-add a background row, not an active-account one | `tests/UnifiedInboxModelTest.cpp` covers `dropEvent` and the active-account refusal |
 | Desktop notifications | `NotificationManager` held and shown payloads | event id | `NotificationManager` | memory | `withdrawEvent(eventId)` from `AppController` and background hosts | a held undecryptable or queued notification must be withdrawn too; `withdrawEvent` covers both lists | `tests/NotificationProducerTest.cpp` |
 | Voice playback and queue | `VoicePlaybackController` state; local index for findability | room id + event id | `VoicePlaybackController`, `AppController` | memory; index in Rust store | `eventRedacted` stops the active clip and removes it from the queue; the index forgets the event | a clip started from an older timeline row is re-checked on timeline changes and room switches | `tests/VoicePlaybackTest.cpp` |
-| Image/video viewers | QML overlay properties (source, media key) copied when opened | media key/source, not the event | QML `ImageViewerOverlay`, `VideoViewerOverlay` | memory and the already-decoded media | none: an open viewer is not closed or blanked by a redaction | media already delivered to the viewer stays visible until the user closes it; the app cannot revoke it | none |
-| In-memory media | `MediaBridge` decoded and playable caches | cache key (media key + kind/edge) | `MediaBridge` | memory and staged cache files | none: no event-keyed invalidation API | a cached decrypt or an in-flight fetch can publish the bytes again after the redaction | `tests/MediaBridgeTest.cpp` does not cover redaction |
-| Disposable caches | mock/HTTP `CacheStore` (`events` table); SDK media cache | event id / media key | `CacheStore` (`markEventRedacted`), SDK media store | app-owned SQLite for the mock backend; SDK cache for the Rust backend | mock backend sets `redacted=1` and clears `body` only; the Rust SDK owns its cache | reply preview, media filename/mxc and reactions columns of the mock row survive; SDK cache eviction is not event-keyed | `tests/CacheStoreSecurityTest.cpp` does not cover redaction |
+| Image/video viewers | QML overlay entries or the active player | event id and media key for images | QML `ImageViewerOverlay`, `VideoViewerOverlay` | memory and already-decoded media | `eventMediaInvalidated` removes the image entry and closes the image viewer when no entries remain | active video playback has no direct listener for this signal | `tests/MediaViewerNavigationQmlTest.cpp` covers the image viewer |
+| In-memory media | `MediaBridge` decoded and playable caches | event-owned cache and media keys | `MediaBridge` | memory and staged cache files | `invalidateEvent` removes matching cache entries and cancels pending work | in-flight completions for invalidated keys are dropped | `tests/MediaBridgeTest.cpp` covers targeted invalidation and stale completion |
+| Disposable caches | mock/HTTP `CacheStore` (`events` table) and Rust media store | event id and media keys | `CacheStore`, Rust media store | app-owned SQLite and account media cache | `markEventRedacted` scrubs body, reply, media and reaction fields; `MediaBridge` requests event-scoped media eviction through the client | the cache tombstone blocks stale row updates; failed media evictions can be retried | `tests/CacheStoreSecurityTest.cpp`, `tests/MediaBridgeTest.cpp` |
 | Local-AI derived results | not present in this tree; `AiController::invalidateEvent` is owned by lai-2 | event id | lai-2 | not present | none until lai-2 lands: its event invalidation must be called from the same redaction signal | a summary/OCR/transcript derived from a redacted event must be purged by its source reference | none in this tree |
 | Private exports | user-written room export / saved media file | not tracked | user file | outside app storage | none by design | an exported copy is not recalled; document it as out of scope | `tests/RoomExportTest.cpp` covers export only |
 
@@ -59,7 +59,7 @@ headless Chromium. Synthetic content only; evidence in
 | Unified inbox | NOT TESTED | No background-account row existed. |
 | Desktop notifications | PASS | A private dunst server showed the notification; redaction logged "withdrew a notification for a removed message". |
 | Voice playback and queue | PASS | A playing voice message and its docked mini player disappeared when the event was redacted. |
-| Image/video viewers | NOT TESTED | No viewer was open; the documented limitation (an already-open viewer keeps its copy) is unchanged. |
+| Image/video viewers | NOT TESTED | Neither viewer was open during the live redactions. |
 | In-memory media | PASS | Redaction logged `media invalidated keys=1 blobs=0 cached=1`; the media-browser tile did not reappear. |
 | Disposable caches | NOT TESTED | The live run used the Rust backend; the mock/HTTP `CacheStore` and SDK media-cache eviction were not exercised. |
 | Local-AI derived results | NOT TESTED | The feature is not present in this tree. |
@@ -67,13 +67,12 @@ headless Chromium. Synthetic content only; evidence in
 
 No live FAIL. Remaining gaps, each already covered by the table above:
 
-- Open image/video viewers and already-decoded bytes are not event-keyed: owner
-  REL-D04/c13-6; keep the documented limitation until a viewer lifecycle hook
-  exists.
+- Image viewer removal and active video playback still need live checks with
+  the viewers open. Owner REL-D04/c13-6.
 - Activity and unified-inbox live coverage needs a background account: owner
   APP-02/c13-6.
 - Thread and event-context live cases need those views open: owner REL-D03/D05.
-- Mock `CacheStore` and SDK media-cache eviction need a mock-backend run: owner
-  REL-D04.
+- A mock-backend run should check `CacheStore` row scrubbing. A Rust-backend
+  run should verify disk media eviction. Owner REL-D04.
 - Local-AI invalidation remains owned by lai-2 and must call the same signal.
 - Private exports stay out of scope by design.
