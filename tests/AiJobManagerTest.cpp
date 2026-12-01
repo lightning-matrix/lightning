@@ -68,6 +68,7 @@ public:
     bool emitOnCancel = false;
 
 private:
+    quint64 m_nextRequest = 0;
     quint64 m_nextLoad = 0;
 };
 

@@ -1085,7 +1085,7 @@ private Q_SLOTS:
         m_factory.runtime.autoFinish = true;
         m_controller->setDirectResultLimitsForTest(200, 20);
 
-        auto submitOne = [&](const QString &event) {
+        auto submitOne = [&](const QString &event) -> quint64 {
             JobRequest request;
             request.capability = Capability::Transcription;
             request.source.accountId = QStringLiteral("@tester:example.org");
@@ -1138,7 +1138,7 @@ private Q_SLOTS:
         m_factory.runtime.autoFinish = true;
         m_controller->setDirectResultLimitsForTest(1, 4 * 1024 * 1024);
 
-        auto submitOne = [&](const QString &event) {
+        auto submitOne = [&](const QString &event) -> quint64 {
             JobRequest request;
             request.capability = Capability::Transcription;
             request.source.accountId = QStringLiteral("@tester:example.org");
