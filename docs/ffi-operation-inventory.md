@@ -476,9 +476,9 @@ src/matrix/RustSdkMatrixClient.cpp	mx_rust_sfu_disconnect	sfuDisconnect	legacy-c
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_calls_set_media_capable	setCallMediaCapable	fire-and-forget	none (no poll event; synchronous path)
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_uia_cancel	uiaCancel	fire-and-forget	none (no poll event; synchronous path)
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_cancel_space_children	cancelSpaceChildren	fire-and-forget	none (no poll event; synchronous path)
-```
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_timeline_view_close	closeRoomView	fire-and-forget	none (no poll event; synchronous path)
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_thread_view_close	closeThreadView	fire-and-forget	none (no poll event; synchronous path)
+```
 <!-- ffi-ignored-returns:end -->
 
 ## Exclusions
