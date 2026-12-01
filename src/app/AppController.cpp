@@ -160,8 +160,9 @@ QString normalizedVerificationCategory(const QString &category)
 quint64 newVerificationOperationId()
 {
     quint64 id = 0;
+    // The reply carries this ID through QJsonValue::toInteger() as qint64.
     while (id == 0)
-        id = QRandomGenerator::global()->generate64();
+        id = QRandomGenerator::global()->generate64() >> 1;
     return id;
 }
 }
@@ -3088,7 +3089,7 @@ true, ringSeconds, acceptOffered,
                 this, [this](const QString &flowId,
                              const QVariantList &emojis,
                              const QVariantList &decimals) {
-            if (flowId != m_verificationFlowId) return;
+            if (flowId.isEmpty() || !verificationEventIsCurrent(flowId)) return;
             m_verificationEmojis = emojis;
             m_verificationDecimals = decimals;
             m_verificationState = QStringLiteral("sas_ready");
@@ -3142,7 +3143,7 @@ true, ringSeconds, acceptOffered,
         });
         connect(rust, &RustSdkMatrixClient::verificationDone,
                 this, [this, rust](const QString &flowId) {
-            if (flowId != m_verificationFlowId) return;
+            if (flowId.isEmpty() || !verificationEventIsCurrent(flowId)) return;
             const QString completedPeer = m_verificationDirection
                     == QLatin1String("outgoing")
                 ? m_verificationTargetUserId : QString();
@@ -3224,8 +3225,7 @@ true, ringSeconds, acceptOffered,
             if (m_client
                 && m_client->currentUserId() != m_verificationAccountId)
                 return;
-            if (m_verificationState != QLatin1String("starting")
-                && m_verificationState != QLatin1String("confirm_target"))
+            if (m_verificationState != QLatin1String("starting"))
                 return;
             m_verificationFlowId = flowId;
             m_verificationOtherUser = otherUser;
@@ -6343,7 +6343,8 @@ void AppController::startOwnVerification()
             "Verification is only available on the Rust backend."));
         return;
     }
-    if (!m_verificationFlowId.isEmpty()
+    if ((!m_verificationFlowId.isEmpty()
+         || m_verificationState == QLatin1String("starting"))
         && m_verificationState != QLatin1String("done")
         && m_verificationState != QLatin1String("cancelled")
         && !m_verificationState.startsWith(QLatin1String("failed"))) {
@@ -6377,7 +6378,8 @@ void AppController::beginUserVerification(const QString &userId,
             "Verification is only available on the Rust backend."));
         return;
     }
-    if (!m_verificationFlowId.isEmpty()
+    if ((!m_verificationFlowId.isEmpty()
+         || m_verificationState == QLatin1String("starting"))
         && m_verificationState != QLatin1String("done")
         && m_verificationState != QLatin1String("cancelled")
         && !m_verificationState.startsWith(QLatin1String("failed"))) {
