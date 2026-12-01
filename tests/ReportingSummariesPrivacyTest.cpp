@@ -950,8 +950,16 @@ private Q_SLOTS:
         QCOMPARE(summary.client.userReports, 0);
     }
 
+    void accountChangeClearsBoth_data()
+    {
+        QTest::addColumn<bool>("completed");
+        QTest::newRow("running") << false;
+        QTest::newRow("completed") << true;
+    }
+
     void accountChangeClearsBoth()
     {
+        QFETCH(bool, completed);
         const QString eventId = QStringLiteral("$privacy-switch-0145");
         ReportRig report;
         SummaryRig summary(kRoom, { textEvent(QStringLiteral("$privacy-switch-0146"),
@@ -978,6 +986,12 @@ private Q_SLOTS:
             kRoom, { QStringLiteral("$privacy-switch-0146") });
         const quint64 jobId = summary.lastJob();
         QCOMPARE(summary.controller.state(), QStringLiteral("running"));
+        if (completed) {
+            summary.controller.onJobResult(
+                summary.result(QStringLiteral("- %1 [m1]\n").arg(kClaim)));
+            QCOMPARE(summary.controller.state(), QStringLiteral("done"));
+            QVERIFY(claimsOf(summary.controller).contains(kClaim));
+        }
 
         QSignalSpy lateReport(&report.controller,
                               &ModerationController::reportFinished);
