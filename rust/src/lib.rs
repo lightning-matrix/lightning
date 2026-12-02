@@ -20633,6 +20633,40 @@ mod room_mutation_outcome_tests {
     }
 
     #[test]
+    fn invite_beyond_outcome_capacity_is_refused_before_any_invite() {
+        let (handle, dir) = bridge("ffi-invite-capacity");
+        let bridge = state(handle);
+        let room = room_id!("!invite-capacity:localhost");
+        let server = attach_mock_joined(bridge, room);
+        bridge.runtime.block_on(async {
+            server.mock_invite_user_by_id().ok().expect(0).mount().await;
+        });
+        let users: Vec<String> = (0..=super::INVITE_OUTCOME_CAP)
+            .map(|index| format!("@over{index}:example.org"))
+            .collect();
+        let users_json = CString::new(serde_json::to_string(&users).unwrap()).unwrap();
+        let room_c = CString::new(room.as_str()).unwrap();
+        unsafe {
+            let err = take(super::mx_rust_invite_users(
+                handle, room_c.as_ptr(), users_json.as_ptr(), 9903));
+            assert!(err.contains("busy"), "over-capacity invite was accepted: {err}");
+            let requests = bridge
+                .runtime
+                .block_on(server.received_requests())
+                .unwrap_or_default();
+            assert!(
+                !requests.iter().any(|request| request.url.path().contains("/invite")),
+                "refused invite reached the backend");
+            assert!(drain(handle, true).is_empty(), "refusal queued a terminal");
+            assert!(drain(handle, false).is_empty(), "refusal queued an event");
+            assert_eq!(super::lock_invite_outcomes(&bridge.invite_outcomes).used(), 0);
+            assert_eq!(bridge.completions.reserved(), 0);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
     fn invite_outcome_store_is_bounded_and_released() {
         let mut store = super::InviteOutcomes::new(4);
         assert!(store.reserve(1, 3));
