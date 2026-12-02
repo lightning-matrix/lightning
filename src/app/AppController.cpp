@@ -4477,15 +4477,19 @@ ConversationPane *AppController::aiPaneForSource(const lightning::ai::SourceScop
         return nullptr;
     ConversationPane *pane = m_panes->paneForId(source.paneId);
     PaneSourceRef ref = m_panes->captureSource(source.paneId);
-    if (!pane && m_primaryPane && source.paneId == m_primaryPane->paneId()) {
+    if (!pane && m_primaryPane && source.paneId == m_primaryPane->paneId())
         pane = m_primaryPane.get();
+    if (!pane)
+        return nullptr;
+    if (ref.paneId.isEmpty()) {
         ref.accountUserId = m_client ? m_client->currentUserId() : QString();
         ref.generation = m_paneLifecycleGeneration;
         ref.paneId = pane->paneId();
         ref.roomId = pane->roomId();
+        ref.threadRootId = pane->threadRootId();
         ref.composerGeneration = pane->composerGeneration();
     }
-    if (!pane || ref.accountUserId != source.accountId
+    if (ref.accountUserId != source.accountId
         || ref.generation != source.accountGeneration || ref.roomId != source.roomId
         || ref.composerGeneration != source.composerGeneration)
         return nullptr;
