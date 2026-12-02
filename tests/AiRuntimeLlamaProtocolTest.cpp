@@ -194,8 +194,13 @@ public:
                 if (predicate(frame->header))
                     return frame;
             }
-            if (m_process.state() == QProcess::NotRunning)
+            if (m_process.state() == QProcess::NotRunning) {
+                qWarning() << "runtime stopped" << m_process.exitCode()
+                           << m_process.exitStatus() << m_process.errorString()
+                           << "stderr" << m_process.readAllStandardError()
+                           << "stdout" << m_process.readAllStandardOutput();
                 return std::nullopt;
+            }
         }
         return std::nullopt;
     }
