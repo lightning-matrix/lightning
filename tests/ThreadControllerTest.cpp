@@ -22,6 +22,7 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
@@ -140,10 +141,12 @@ public:
     quint64 lastOp = 0;
     int calls = 0;
     QString path;
+    QString room;
+    QString root;
 
     quint64 sessionGeneration() const override { return generation; }
 
-    quint64 sendThreadAttachment(const QString &, const QString &,
+    quint64 sendThreadAttachment(const QString &roomId, const QString &rootId,
                                  const QString &localPath,
                                  const QString &, const QString &, const QString &,
                                  int, int, bool, qint64,
@@ -151,8 +154,22 @@ public:
     {
         ++calls;
         path = localPath;
+        room = roomId;
+        root = rootId;
         lastOp = ++next;
         return lastOp;
+    }
+
+    quint64 sendThreadVideo(const QString &roomId, const QString &rootId,
+                            const QString &localPath, const QString &filename,
+                            const QString &mime, const QString &caption,
+                            int width, int height, qint64 durationMs,
+                            const QByteArray &, int, int,
+                            const QString &replyTo) override
+    {
+        return sendThreadAttachment(roomId, rootId, localPath, filename, mime,
+                                    caption, width, height, false, durationMs,
+                                    replyTo);
     }
 
     bool readCaptured(QByteArray *bytes)
@@ -1540,6 +1557,93 @@ private Q_SLOTS:
 
         const QVariantMap details = model->messageDetails(replyId);
         QCOMPARE(details.value(QStringLiteral("roomId")).toString(), kGeneral);
+    }
+
+    void aThreadSendWaitsForItsArtifact_data()
+    {
+        QTest::addColumn<bool>("parked");
+        QTest::addColumn<bool>("video");
+        QTest::newRow("active-file") << false << false;
+        QTest::newRow("parked-file") << true << false;
+        QTest::newRow("active-video") << false << true;
+        QTest::newRow("parked-video") << true << true;
+    }
+
+    void aThreadSendWaitsForItsArtifact()
+    {
+        QFETCH(bool, parked);
+        QFETCH(bool, video);
+        QSemaphore entered;
+        QSemaphore release;
+        bool held = false;
+        DeferredArtifactClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        QString posterTag;
+        QString posterPath;
+        controller.attachments()->setPosterRequestHook(
+            [&](const QString &tag, const QString &path) {
+                posterTag = tag;
+                posterPath = path;
+            });
+        const QString rootId = firstThreadRootId(client, kGeneral);
+        controller.openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        QTemporaryFile source(QDir::tempPath()
+            + (video ? QStringLiteral("/lightning-XXXXXX.mp4")
+                     : QStringLiteral("/lightning-XXXXXX.bin")));
+        QVERIFY(source.open());
+        const QByteArray reviewed = (video ? QByteArray::fromHex(
+            "000000206674797069736f6d0000020069736f6d69736f32617663316d703431")
+            : QByteArray()) + QByteArray(17 * 1024 * 1024, 'a');
+        QCOMPARE(source.write(reviewed), qint64(reviewed.size()));
+        QVERIFY(source.flush());
+        const QString sourcePath = source.fileName();
+        source.close();
+        auto *queue = controller.attachments();
+        auto *store = queue->artifactStoreForTest();
+        store->setChunkHookForTest([&](qint64) {
+            if (held)
+                return;
+            held = true;
+            entered.release();
+            release.acquire();
+        });
+        const auto unblock = qScopeGuard([&] {
+            release.release();
+            store->setChunkHookForTest({});
+        });
+        controller.addAttachment(QUrl::fromLocalFile(sourcePath));
+        QVERIFY(entered.tryAcquire(1, 10000));
+        QCOMPARE(queue->rowCount(), 1);
+        QVERIFY(queue->entries().at(0).artifactPending);
+        controller.sendText(QString{});
+        QCOMPARE(client.calls, 0);
+        if (parked) {
+            controller.close();
+            QCOMPARE(queue->rowCount(), 0);
+            QCOMPARE(client.calls, 0);
+        }
+        release.release();
+        if (video) {
+            QTRY_VERIFY_WITH_TIMEOUT(!posterTag.isEmpty(), 20000);
+            QCOMPARE(client.calls, 0);
+            QVERIFY(posterPath != sourcePath);
+            queue->applyPoster(posterTag, {}, {}, {}, 1000);
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(client.calls, 1, 20000);
+        QCOMPARE(client.room, kGeneral);
+        QCOMPARE(client.root, rootId);
+        QVERIFY(client.path != sourcePath);
+        QVERIFY(QFile::remove(sourcePath));
+        QByteArray sent;
+        QVERIFY(client.readCaptured(&sent));
+        QCOMPARE(sent, reviewed);
+        Q_EMIT client.attachmentQueueFinished(client.lastOp, kGeneral, true, {},
+                                               true, QStringLiteral("txn-copy-ready"));
+        QVERIFY(!QFileInfo::exists(client.path));
     }
 
     void aThreadSendKeepsItsArtifactUntilBackendRetirement()

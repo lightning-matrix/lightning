@@ -242,6 +242,7 @@ Q_SIGNALS:
 
 private:
     void startPosterJob(int row);
+    void startPosterJob(Entry &entry);
     void startArtifactCapture(int row);
     void classifyFromArtifact(Entry &entry);
     void onArtifactReady(const QString &id, quint64 revision, qint64 byteLength,
@@ -259,6 +260,7 @@ private:
                                 const QString &path, const QSize &size,
                                 bool animated);
     void startSvgConversion(int row);
+    void startSvgConversion(const Entry &entry);
     void finishSvgConversion(const QString &tag,
                              const lightning::svgraster::Result &result);
     QString convertedDirectory();
