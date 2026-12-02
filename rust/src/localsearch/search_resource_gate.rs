@@ -225,7 +225,7 @@ fn search_samples(dir: &Path, mode: Mode, queries: &[String]) -> (Duration, Dura
     (cold_query, p95, warm)
 }
 
-fn reopen_samples(dir: &Path, mode: Mode, query: &str) -> (Duration, Duration) {
+fn reopen_samples(dir: &Path, mode: Mode, query: &str) -> (Duration, Duration, Duration) {
     let mut opens = Vec::with_capacity(REOPEN_SAMPLES);
     let mut firsts = Vec::with_capacity(REOPEN_SAMPLES);
     for _ in 0..REOPEN_SAMPLES {
@@ -237,7 +237,11 @@ fn reopen_samples(dir: &Path, mode: Mode, query: &str) -> (Duration, Duration) {
         firsts.push(first.elapsed());
         drop(ix);
     }
-    (percentile(&mut opens, 0.95), percentile(&mut firsts, 0.95))
+    (
+        percentile(&mut opens, 0.50),
+        percentile(&mut opens, 0.95),
+        percentile(&mut firsts, 0.95),
+    )
 }
 
 fn deletion(dir: &Path, mode: Mode) {
@@ -329,6 +333,35 @@ fn within_gate(keyed: Duration, plain: Duration) -> bool {
     keyed.as_secs_f64() <= plain.as_secs_f64() * 1.5 + 0.020
 }
 
+fn paired_within_gate(
+    keyed: [Duration; 2],
+    plain: [Duration; 2],
+    allowance: Duration,
+) -> bool {
+    keyed[0].as_secs_f64() <= plain[0].as_secs_f64() * 1.5 + allowance.as_secs_f64()
+        && keyed[1].as_secs_f64()
+            <= plain[1].as_secs_f64() * 1.5 + allowance.as_secs_f64()
+}
+
+#[test]
+fn a_slow_cold_baseline_cannot_hide_a_warm_regression() {
+    let plain = [Duration::from_millis(100), Duration::from_millis(10)];
+    let keyed = [Duration::from_millis(100), Duration::from_millis(40)];
+    assert!(within_gate(keyed[0].max(keyed[1]), plain[0].max(plain[1])));
+    assert!(!paired_within_gate(keyed, plain, Duration::from_millis(20)));
+    assert!(!paired_within_gate(
+        [keyed[1], keyed[0]],
+        [plain[1], plain[0]],
+        Duration::from_millis(20),
+    ));
+    assert!(paired_within_gate(plain, plain, Duration::from_millis(20)));
+    assert!(!paired_within_gate(
+        [Duration::from_millis(100), Duration::from_millis(20)],
+        plain,
+        Duration::ZERO,
+    ));
+}
+
 #[test]
 #[ignore = "resource gate: run with --ignored search_resource_gate --nocapture"]
 fn paired_plain_and_keyed_workload_meets_resource_budgets() {
@@ -338,21 +371,23 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
     let plain_dir = scratch("plain");
     let keyed_dir = scratch("keyed");
 
-    // Cold distribution: first build after the directories are created.
     let plain_cold = build(&plain_dir, Mode::Plain, &rows, false);
     let keyed_cold = build(&keyed_dir, Mode::Keyed, &rows, false);
     let (plain_cold_query, plain_query_p95, plain_queries) =
         search_samples(&plain_dir, Mode::Plain, &queries);
     let (keyed_cold_query, keyed_query_p95, keyed_queries) =
         search_samples(&keyed_dir, Mode::Keyed, &queries);
-    let (plain_reopen_p95, plain_first_p95) = reopen_samples(&plain_dir, Mode::Plain, "quick");
-    let (keyed_reopen_p95, keyed_first_p95) = reopen_samples(&keyed_dir, Mode::Keyed, "quick");
+    let (plain_reopen_p50, plain_reopen_p95, plain_first_p95) =
+        reopen_samples(&plain_dir, Mode::Plain, "quick");
+    let (keyed_reopen_p50, keyed_reopen_p95, keyed_first_p95) =
+        reopen_samples(&keyed_dir, Mode::Keyed, "quick");
 
-    // Warm distribution: rebuild the same dataset in the same process.
     let plain_warm = build(&plain_dir, Mode::Plain, &rows, true);
     let keyed_warm = build(&keyed_dir, Mode::Keyed, &rows, true);
-    let (_, plain_warm_p95, _) = search_samples(&plain_dir, Mode::Plain, &queries);
-    let (_, keyed_warm_p95, _) = search_samples(&keyed_dir, Mode::Keyed, &queries);
+    let (_, plain_warm_p95, plain_warm_queries) =
+        search_samples(&plain_dir, Mode::Plain, &queries);
+    let (_, keyed_warm_p95, keyed_warm_queries) =
+        search_samples(&keyed_dir, Mode::Keyed, &queries);
 
     for (mode, dir) in [(Mode::Plain, &plain_dir), (Mode::Keyed, &keyed_dir)] {
         let (db, wal, _) = files(dir);
@@ -393,20 +428,26 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
         "a wrong-key open rewrote the keyed index"
     );
 
-    deletion(&keyed_dir, Mode::Keyed);
-    concurrent_read_write(&keyed_dir, Mode::Keyed);
+    for (mode, dir) in [(Mode::Plain, &plain_dir), (Mode::Keyed, &keyed_dir)] {
+        deletion(dir, mode);
+        concurrent_read_write(dir, mode);
+        assert_eq!(
+            open(dir, mode).unwrap().stats().unwrap().messages,
+            (MESSAGES - MESSAGES / ROOMS + 2_000) as i64,
+        );
+    }
     let (plain_idle_low, plain_idle_high) = idle(&plain_dir, Mode::Plain);
     let (keyed_idle_low, keyed_idle_high) = idle(&keyed_dir, Mode::Keyed);
 
-    let plain_query_p95 = plain_query_p95.max(plain_warm_p95);
-    let keyed_query_p95 = keyed_query_p95.max(keyed_warm_p95);
-    let plain_cpu = plain_cold.cpu.max(plain_warm.cpu);
-    let keyed_cpu = keyed_cold.cpu.max(keyed_warm.cpu);
     let rss_allowance = (plain_cold.peak_rss / 5).max(32 * 1024 * 1024);
     let keyed_rss_growth = keyed_cold.peak_rss.saturating_sub(plain_cold.peak_rss);
+    let warm_rss_allowance = (plain_warm.peak_rss / 5).max(32 * 1024 * 1024);
+    let keyed_warm_rss_growth = keyed_warm.peak_rss.saturating_sub(plain_warm.peak_rss);
 
     let mut sorted_plain = plain_queries.clone();
     let mut sorted_keyed = keyed_queries.clone();
+    let mut sorted_plain_warm = plain_warm_queries.clone();
+    let mut sorted_keyed_warm = keyed_warm_queries.clone();
     println!(
         "SEARCH_RESOURCE_GATE metrics {}",
         serde_json::json!({
@@ -425,6 +466,11 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
                 "query_cold_ms": p95_ms(plain_cold_query),
                 "query_p50_ms": p95_ms(percentile(&mut sorted_plain, 0.50)),
                 "query_p95_ms": p95_ms(plain_query_p95),
+                "query_samples_ms": plain_queries.iter().map(|value| p95_ms(*value)).collect::<Vec<_>>(),
+                "query_warm_p50_ms": p95_ms(percentile(&mut sorted_plain_warm, 0.50)),
+                "query_warm_p95_ms": p95_ms(plain_warm_p95),
+                "query_warm_samples_ms": plain_warm_queries.iter().map(|value| p95_ms(*value)).collect::<Vec<_>>(),
+                "reopen_p50_ms": p95_ms(plain_reopen_p50),
                 "reopen_p95_ms": p95_ms(plain_reopen_p95),
                 "first_search_p95_ms": p95_ms(plain_first_p95),
                 "idle_rss_low": plain_idle_low,
@@ -442,6 +488,11 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
                 "query_cold_ms": p95_ms(keyed_cold_query),
                 "query_p50_ms": p95_ms(percentile(&mut sorted_keyed, 0.50)),
                 "query_p95_ms": p95_ms(keyed_query_p95),
+                "query_samples_ms": keyed_queries.iter().map(|value| p95_ms(*value)).collect::<Vec<_>>(),
+                "query_warm_p50_ms": p95_ms(percentile(&mut sorted_keyed_warm, 0.50)),
+                "query_warm_p95_ms": p95_ms(keyed_warm_p95),
+                "query_warm_samples_ms": keyed_warm_queries.iter().map(|value| p95_ms(*value)).collect::<Vec<_>>(),
+                "reopen_p50_ms": p95_ms(keyed_reopen_p50),
                 "reopen_p95_ms": p95_ms(keyed_reopen_p95),
                 "first_search_p95_ms": p95_ms(keyed_first_p95),
                 "idle_rss_low": keyed_idle_low,
@@ -450,30 +501,46 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
             },
             "budgets": {
                 "query_p95_limit_ms": p95_ms(plain_query_p95) * 1.5 + 20.0,
+                "query_warm_p95_limit_ms": p95_ms(plain_warm_p95) * 1.5 + 20.0,
                 "reopen_p95_limit_ms": p95_ms(plain_reopen_p95) * 1.5 + 20.0,
-                "cpu_limit_ms": p95_ms(plain_cpu) * 1.5,
+                "cpu_cold_limit_ms": p95_ms(plain_cold.cpu) * 1.5,
+                "cpu_warm_limit_ms": p95_ms(plain_warm.cpu) * 1.5,
                 "rss_limit_bytes": plain_cold.peak_rss + rss_allowance,
                 "rss_growth_bytes": keyed_rss_growth,
+                "rss_warm_limit_bytes": plain_warm.peak_rss + warm_rss_allowance,
+                "rss_warm_growth_bytes": keyed_warm_rss_growth,
                 "idle_limit_bytes": 4 * 1024 * 1024,
             },
         })
     );
 
     assert!(
-        within_gate(keyed_query_p95, plain_query_p95),
-        "keyed query p95 {keyed_query_p95:?} exceeds 1.5x plain {plain_query_p95:?} + 20 ms"
+        paired_within_gate(
+            [keyed_query_p95, keyed_warm_p95],
+            [plain_query_p95, plain_warm_p95],
+            Duration::from_millis(20),
+        ),
+        "a keyed query p95 exceeds its phase's 1.5x plain baseline + 20 ms"
     );
     assert!(
         within_gate(keyed_reopen_p95, plain_reopen_p95),
         "keyed reopen p95 {keyed_reopen_p95:?} exceeds 1.5x plain {plain_reopen_p95:?} + 20 ms"
     );
     assert!(
-        keyed_cpu.as_secs_f64() <= plain_cpu.as_secs_f64() * 1.5 + 0.200,
-        "keyed indexing CPU {keyed_cpu:?} exceeds 1.5x plain {plain_cpu:?}"
+        paired_within_gate(
+            [keyed_cold.cpu, keyed_warm.cpu],
+            [plain_cold.cpu, plain_warm.cpu],
+            Duration::ZERO,
+        ),
+        "keyed indexing CPU exceeds its phase's 1.5x plain baseline"
     );
     assert!(
         keyed_rss_growth <= rss_allowance,
         "keyed peak RSS grew {keyed_rss_growth} bytes over plain, allowance {rss_allowance}"
+    );
+    assert!(
+        keyed_warm_rss_growth <= warm_rss_allowance,
+        "keyed warm peak RSS grew {keyed_warm_rss_growth} bytes over plain, allowance {warm_rss_allowance}"
     );
 
     let _ = fs::remove_dir_all(&plain_dir);

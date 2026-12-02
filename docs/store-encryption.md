@@ -457,6 +457,17 @@ the same single `libsqlite3-sys` crate with the SQLCipher feature set removed.
 
 ### 6.2 Measured resource and package gate (PJ-EHM-18)
 
+**Resource evidence is incomplete.** The numbers below are historical
+observations. The recorded query p95 takes the maximum of the cold-build and
+warm-rebuild phases separately for each mode, so it cannot establish that
+each keyed phase meets its matching plain baseline. Reopen p50 was not
+recorded, and the 30-second idle comparison mutated only the keyed dataset.
+The fixture now preserves both query distributions, records reopen p50 and
+runs the same deletion/write workload for both modes. The resource gate stays
+blocked until those missing paired measurements are recorded. The package
+byte comparison and the individual packaged smoke results remain evidence
+for their stated artifact.
+
 Source SHA `5dc8c404` (branch `oc/pj-ehm-18`),
 NixOS `saas-linux-2xlarge-amd64` runner, `cargo test -j32`. Fixture:
 100,000 messages, 100 rooms, six scripts, 100 trigram queries, room deletion,
@@ -471,7 +482,7 @@ the same process. Raw values: `tests/fixtures/store-encryption/search-resource-g
 | Indexing CPU, cold | 25,810 ms | 27,390 ms | 1.06× |
 | Indexing CPU, warm | 25,850 ms | 27,480 ms | 1.06× |
 | Peak RSS, cold | 79,233,024 B | 83,230,720 B | +3.81 MiB (+5.0%) |
-| Query p50 / p95, 100 samples | 61.4 / 103.9 ms | 114.9 / 156.7 ms | p95 1.51× |
+| Historical query p50 / maximum phase p95 | 61.4 / 103.9 ms | 114.9 / 156.7 ms | p95 1.51×; phases not retained |
 | Reopen p95, 7 samples | 1.08 ms | 1.29 ms | 1.20× |
 | First search after reopen p95 | 104.6 ms | 157.8 ms | 1.51× |
 | Database bytes | 57,106,432 | 61,251,584 | +4.15 MB (+7.3%) |
@@ -481,11 +492,11 @@ Gates from section 6, applied to those samples:
 
 | Gate | Limit | Measured | Result |
 |---|---|---|---|
-| Query p95 | 1.5× plain + 20 ms (175.8 ms) | 156.7 ms | pass |
+| Query p95 | 1.5× matching plain phase + 20 ms | historical maximum 156.7 ms | not established per phase |
 | Reopen p95 | 1.5× plain + 20 ms (21.6 ms) | 1.29 ms | pass |
 | Indexing CPU | 1.5× plain (38.8 s) | 27.5 s | pass |
 | Peak RSS increase | max(32 MiB, 20%) (112.8 MB total) | +3.81 MiB (83.23 MB total) | pass |
-| Idle RSS, 30 s in-process | no growth over 4 MiB | +64 KiB plain, 0 keyed | pass |
+| Idle RSS, 30 s in-process | no growth over 4 MiB | +64 KiB plain, 0 keyed | historical unequal workloads |
 | Idle RSS, packaged flatpak, 30 min | no growing allocation | 504,544 → 506,632 KiB (+2.04 MiB, 0.41%) | pass |
 | Native package delta | 15 MiB | +23,672 B (0.023 MiB) | pass |
 
@@ -729,7 +740,7 @@ assumed from another platform's result.
 | Gate | Owner | Status at this SHA | Blocks |
 |---|---|---|---|
 | SQLCipher-capable provider selection, single SQLite provider, FTS5 parity, package linkage and byte delta per platform | PJ-EHM-08 | Provider, FTS5 parity and Linux linkage proved (section 6.1); flatpak amd64 package delta and smoke proved (section 6.2); Windows/macOS and the other Linux formats remain blocked; Opus review pending | search encryption, migration, any package claim |
-| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | Measured pass at `1956c79d` for the Linux test build and flatpak amd64 (section 6.2); other lanes NOT TESTED | enabling SQLCipher search on Linux flatpak |
+| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | Historical measurements at `5dc8c404`; paired query phases, reopen p50 and equal idle workloads remain unproved (section 6.2); other lanes NOT TESTED | enabling SQLCipher search on Linux flatpak |
 | Preservation prerequisite: rel-2/rel-3 (or an equivalent account-scoped mode) must stop destructive legacy/key-mismatch/layout cleanup before preflight | rel-2, rel-3, migration cards | BASELINE BEHAVIOUR IS DESTRUCTIVE; not in force at `83f82652` | every existing-store migration card |
 | Upstream-compatible connection hook in the pinned SDK SQLite crate, with Opus-approved patch/licence/provenance and negative tests | PJ-EHM-09 | NOT STARTED / UNRESOLVED | every existing-store migration card |
 | `age` release pin, source/lock hashes, licence and KDF bounds for the passphrase vault | PJ-EHM-12 | NOT PINNED; no `age` in `rust/Cargo.lock` | keyringless protected path |
