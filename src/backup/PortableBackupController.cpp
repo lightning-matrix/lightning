@@ -668,8 +668,12 @@ bool PortableBackupController::confirm(const QString &passphrase, bool importKey
             m_keySettled = true;
             m_keyState = QStringLiteral("failed");
             m_keyMessage = tr("A room-key import is already in progress.");
-            if (m_settingsState == QLatin1String("none"))
+            if (m_settingsState == QLatin1String("none")) {
                 m_settingsState = QStringLiteral("skipped");
+                m_settingsMessage =
+                    tr("The key import failed, so portable settings were not "
+                       "changed.");
+            }
             m_state = QStringLiteral("failed");
             m_message = m_keyMessage;
             Q_EMIT changed();
@@ -931,8 +935,13 @@ void PortableBackupController::onImportFailed(quint64 opId,
         return;
     }
 
-    if (m_settingsState == QLatin1String("none"))
+    if (m_settingsState == QLatin1String("none")) {
         m_settingsState = QStringLiteral("skipped");
+        m_settingsMessage = category == QLatin1String("bad_passphrase")
+            ? tr("The passphrase is incorrect, so portable settings were not "
+                 "changed.")
+            : tr("The key import failed, so portable settings were not changed.");
+    }
     m_state = QStringLiteral("failed");
     m_message = m_keyMessage;
     Q_EMIT changed();

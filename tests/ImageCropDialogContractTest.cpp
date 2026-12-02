@@ -285,7 +285,7 @@ private Q_SLOTS:
             { "MessageComposerBar.qml", "pickFileDialog" },
             { "ThreadPanel.qml", "threadAttachDialog" },
             { "SettingsScreen.qml", "appIconDialog" },
-            { "SettingsScreen.qml", "importFileDialog" },
+            { "RoomKeyImportPanel.qml", "importFileDialog" },
         };
         int checked = 0;
         for (const Untouched &site : kUntouched) {

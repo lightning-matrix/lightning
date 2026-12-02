@@ -340,6 +340,26 @@ QtObject {
 }
 )";
 
+const char *kLegacyImportAppFake = R"(
+import QtQml
+QtObject {
+    property bool loggedIn: true
+    property string roomKeyImportState: ""
+    property int roomKeyImportImportedCount: 0
+    property int roomKeyImportTotalCount: 0
+    property int roomKeyImportAffectedRoomCount: 0
+    property string roomKeyImportLastMessage: ""
+    property url lastImportUrl: ""
+    property string lastImportPassphrase: ""
+    signal roomKeyImportStateChanged()
+    function defaultFileDialogFolder() { return "" }
+    function importRoomKeys(url, passphrase) {
+        lastImportUrl = url
+        lastImportPassphrase = passphrase
+    }
+}
+)";
+
 const char *kDialogWindow = R"(
 import QtQuick
 import QtQuick.Window
@@ -568,6 +588,68 @@ private Q_SLOTS:
                  settingsResult->property("text").toString());
         QCOMPARE(accessibleName(overall),
                  overall->property("text").toString());
+
+        restore->setProperty("keyState", QStringLiteral("failed"));
+        restore->setProperty(
+            "keyMessage",
+            QStringLiteral("The passphrase is incorrect or the key export is corrupted."));
+        restore->setProperty("settingsState", QStringLiteral("skipped"));
+        restore->setProperty(
+            "settingsMessage",
+            QStringLiteral("The passphrase is incorrect, so portable settings "
+                           "were not changed."));
+        restore->setProperty("state", QStringLiteral("failed"));
+        restore->setProperty(
+            "message",
+            QStringLiteral("The passphrase is incorrect or the key export is corrupted."));
+        QTRY_VERIFY(effectiveVisible(settingsResult));
+        QVERIFY(settingsResult->property("text").toString().contains(
+            QStringLiteral("portable settings were not changed")));
+    }
+
+    void legacyImportPanelDropsThePreviousAccountsResultOnAccountChange()
+    {
+        QQmlApplicationEngine engine;
+        QObject *fakeApp = createFake(&engine, QByteArray(kLegacyImportAppFake));
+        QVERIFY(fakeApp);
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), fakeApp);
+
+        QSignalSpy created(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("RoomKeyImportPanel"));
+        if (created.isEmpty())
+            QVERIFY(created.wait(8000));
+        QObject *panel = engine.rootObjects().value(0);
+        QVERIFY(panel);
+        QObject *status = panel->findChild<QObject *>(
+            QStringLiteral("roomKeyImportStatus"));
+        QObject *fileName = panel->findChild<QObject *>(
+            QStringLiteral("roomKeyImportFileName"));
+        QVERIFY(status);
+        QVERIFY(fileName);
+
+        fakeApp->setProperty("roomKeyImportImportedCount", 5);
+        fakeApp->setProperty("roomKeyImportAffectedRoomCount", 2);
+        fakeApp->setProperty("roomKeyImportState", QStringLiteral("done"));
+        QVERIFY(QMetaObject::invokeMethod(fakeApp, "roomKeyImportStateChanged"));
+        QTRY_VERIFY(status->property("text").toString().contains(
+            QStringLiteral("Room-key import complete")));
+
+        panel->setProperty("selectedFileUrl",
+                           QUrl::fromLocalFile(QStringLiteral(
+                               "/tmp/account-a-keys.txt")));
+        panel->setProperty("selectedFileName",
+                           QStringLiteral("account-a-keys.txt"));
+        QCOMPARE(fileName->property("text").toString(),
+                 QStringLiteral("account-a-keys.txt"));
+
+        fakeApp->setProperty("roomKeyImportState", QString());
+        QVERIFY(QMetaObject::invokeMethod(fakeApp, "roomKeyImportStateChanged"));
+        QTRY_COMPARE(status->property("text").toString(), QString());
+        QCOMPARE(panel->property("selectedFileName").toString(), QString());
+        QVERIFY(panel->property("selectedFileUrl").toUrl().isEmpty());
+        QCOMPARE(fileName->property("text").toString(),
+                 QStringLiteral("(no file selected)"));
     }
 
     void restoreConfirmsTheChosenOperationsAndClearsThePassphrase()
