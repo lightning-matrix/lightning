@@ -2062,7 +2062,14 @@ mod cross_signing_server_tests {
         let first_attempt = first.attempt();
         let task = tokio::spawn(async move { settle_attempt(&mut first, lookup, || true).await });
         started_rx.await.expect("the lookup must start");
-        let blocked = SetupMarker::begin(&store, SetupAction::ResetKey, RecoveryFacts::unknown());
+        let expected = crate::recovery::read_marker(&store);
+        let blocked = SetupMarker::begin_claimed(
+            &store,
+            SetupAction::ResetKey,
+            RecoveryFacts::unknown(),
+            &expected,
+            || true,
+        );
         assert!(
             matches!(blocked, Err(crate::recovery::ClaimError::Busy)),
             "a second claim while this attempt is in flight is Busy"
