@@ -112,6 +112,8 @@ public:
     bool validateSource(const JobSource &source, Capability capability) const;
     void setDirectResultLimitsForTest(int maxEntries, qint64 maxTextBytes);
     qint64 preparedBytesHeldForTest() const { return preparedHeldBytes(); }
+    int pendingPreparationCountForTest() const { return int(m_descriptors.size()); }
+    quint64 preparingPreparationForTest() const { return m_preparingAdmissionId; }
     std::optional<JobResult> submitResult(quint64 jobId) const;
     Q_INVOKABLE QVariantMap submittedResult(quint64 jobId) const;
     void registerPreparer(Capability capability,

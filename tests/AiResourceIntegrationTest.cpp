@@ -892,6 +892,8 @@ private Q_SLOTS:
         m_factory.runtime.finish(m_factory.runtime.runs.first().first);
         QCOMPARE(m_policy->aiPreparedBytesUsed(), qint64(0));
         QCOMPARE(m_policy->aiHeavyJobId(), quint64(0));
+        QCOMPARE(m_controller->pendingPreparationCountForTest(), 1);
+        QCOMPARE(m_controller->preparingPreparationForTest(), quint64(0));
         QTRY_COMPARE(overBudgetPtr->prepares, 1);
         QCOMPARE(m_controller->preparedBytesHeldForTest(), 64 * kMiB);
 
