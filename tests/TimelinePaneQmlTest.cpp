@@ -8530,6 +8530,7 @@ kFilteredPages + 6);
             QTRY_VERIFY2_WITH_TIMEOUT(
                 [&] {
                     QTest::mouseMove(&window, QPoint(x, 5));
+                    QTest::qWait(10);
                     QTest::mouseMove(&window, QPoint(x, y));
                     return !timeline->property("rowHoverSuspended").toBool()
                         && timeline->property("hoveredActionsKey").toString()
