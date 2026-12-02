@@ -5237,8 +5237,35 @@ private slots:
                 wrong.append(QStringLiteral("%1 comes before the entry ahead of it")
                                  .arg(anchors.first()));
             lastTop = top;
-            QTRY_COMPARE_WITH_TIMEOUT(screen->property("outlineActive").toInt(),
-                                      i, 2000);
+            if (!QTest::qWaitFor([&] {
+                    return screen->property("outlineActive").toInt() == i;
+                }, 2000)) {
+                QStringList tops;
+                for (int e = 0; e < entries.size(); ++e) {
+                    const QStringList anchors = entries.at(e).toMap()
+                        .value(QStringLiteral("anchors")).toStringList();
+                    QQuickItem *t = nullptr;
+                    for (const QString &a : anchors) {
+                        QQuickItem *c = findItem(content, a);
+                        if (c && c->isVisible()) {
+                            t = c;
+                            break;
+                        }
+                    }
+                    tops << QStringLiteral("%1:%2").arg(e).arg(
+                        t ? t->mapToItem(content, QPointF(0, 0)).y : -1.0);
+                }
+                qWarning().nospace()
+                    << "outline " << section << " entry " << i
+                    << " active=" << screen->property("outlineActive").toInt()
+                    << " y=" << flick->property("contentY").toReal()
+                    << " maxY=" << qMax(0.0, flick->property("contentHeight").toReal()
+                                              - flick->height())
+                    << " pinned=" << screen->property("outlinePinned").toInt()
+                    << " pinnedY=" << screen->property("outlinePinnedY").toReal()
+                    << " tops=[" << tops.join(',') << "]";
+            }
+            QCOMPARE(screen->property("outlineActive").toInt(), i);
             ++reached;
         }
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join(QStringLiteral("\n  "))));
