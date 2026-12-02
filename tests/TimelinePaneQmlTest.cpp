@@ -194,6 +194,20 @@ private:
         return result;
     }
 
+    static QQuickItem *deepestItemAt(QQuickItem *item, const QPointF &scenePoint)
+    {
+        if (!item || !item->isVisible())
+            return nullptr;
+        if (!item->contains(item->mapFromScene(scenePoint)))
+            return nullptr;
+        QQuickItem *hit = nullptr;
+        for (QQuickItem *child : item->childItems()) {
+            if (QQuickItem *found = deepestItemAt(child, scenePoint))
+                hit = found;
+        }
+        return hit ? hit : item;
+    }
+
     static int viewRowForSourceRow(QQuickItem *timeline, int sourceRow)
     {
         QVariant out;
@@ -8504,6 +8518,16 @@ kFilteredPages + 6);
                 QPointF(0, upper->height()));
             const bool upperHasPoint =
                 upper->contains(upper->mapFromScene(QPointF(x, y)));
+            QQuickItem *hit = deepestItemAt(window.contentItem(),
+                                            QPointF(x, y));
+            const QString hitName = hit
+                ? (hit->objectName().isEmpty()
+                       ? QString::fromLatin1(hit->metaObject()->className())
+                       : QStringLiteral("%1(%2)").arg(
+                             hit->objectName(),
+                             QString::fromLatin1(
+                                 hit->metaObject()->className())))
+                : QStringLiteral("none");
             QTRY_VERIFY2_WITH_TIMEOUT(
                 !timeline->property("rowHoverSuspended").toBool()
                     && timeline->property("hoveredActionsKey").toString() == want
@@ -8512,7 +8536,7 @@ kFilteredPages + 6);
                     "y=%1 (row top %2, gap %3): hovered key '%4', want '%5' "
                     "(lower '%6' hovered=%7, suspended=%8, rows enabled %9/%10, "
                     "window active=%11, upper visible=%12 contains=%13 "
-                    "hovered=%14 span=%15..%16 owner='%17')")
+                    "hovered=%14 span=%15..%16 owner='%17' hit=%18)")
                     .arg(y).arg(top).arg(gap)
                     .arg(timeline->property("hoveredActionsKey").toString(),
                          want, lowerKey)
@@ -8525,7 +8549,8 @@ kFilteredPages + 6);
                     .arg(qMin(upperA.y(), upperB.y()))
                     .arg(qMax(upperA.y(), upperB.y()))
                     .arg(timeline->property(
-                             "transientInteractionOwner").toString())),
+                             "transientInteractionOwner").toString())
+                    .arg(hitName)),
                 2000);
         }
 
