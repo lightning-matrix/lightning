@@ -122,6 +122,19 @@ private:
         return nullptr;
     }
 
+    static void collectVisual(QQuickItem *parent, const QString &name,
+                              QList<QQuickItem *> &out)
+    {
+        if (!parent)
+            return;
+        if (parent->objectName() == name)
+            out.append(parent);
+        const auto children = parent->childItems();
+        for (QQuickItem *child : children)
+            collectVisual(child, name, out);
+    }
+
+
     int itemCount(QQuickWindow *, const char *name) const
     {
         int count = 0;
@@ -155,6 +168,26 @@ private:
                     if (QQuickItem *hit =
                             findVisual(quick->contentItem(), objectName)) {
                         return hit;
+                    }
+                }
+            }
+            QTest::qWait(10);
+        }
+        return nullptr;
+    }
+
+    QQuickItem *visibleItem(const char *name) const
+    {
+        const QString objectName = QLatin1String(name);
+        for (int attempt = 0; attempt < 200; ++attempt) {
+            const auto windows = QGuiApplication::topLevelWindows();
+            for (QWindow *window : windows) {
+                if (auto *quick = qobject_cast<QQuickWindow *>(window)) {
+                    QList<QQuickItem *> hits;
+                    collectVisual(quick->contentItem(), objectName, hits);
+                    for (QQuickItem *hit : hits) {
+                        if (hit->isVisible() && hit->isEnabled())
+                            return hit;
                     }
                 }
             }
@@ -219,9 +252,11 @@ private:
         QVERIFY(button);
         QTRY_VERIFY(button->isVisible());
         QVERIFY(button->isEnabled());
+        auto *targetWindow = button->window();
+        QVERIFY(targetWindow);
         const QPoint point = button->mapToScene(
             QPointF(button->width() / 2, button->height() / 2)).toPoint();
-        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, point);
+        QTest::mouseClick(targetWindow, Qt::LeftButton, Qt::NoModifier, point);
         QCoreApplication::processEvents();
     }
 
@@ -273,7 +308,7 @@ private slots:
     {
         QVERIFY(openReview());
         QTRY_COMPARE(itemCount(m_window, "identityReviewName"), 2);
-        auto *pin = item(m_window, "identityPinButton");
+        auto *pin = visibleItem("identityPinButton");
         QVERIFY(pin);
         QCOMPARE(pin->property("text").toString(),
                  QStringLiteral("Acknowledge pin"));
@@ -285,7 +320,7 @@ private slots:
         QMetaObject::invokeMethod(m_client.get(),
                                   "setIdentityActionsCompleteForTest",
                                   Q_ARG(bool, false));
-        auto *pin = item(m_window, "identityPinButton");
+        auto *pin = visibleItem("identityPinButton");
         click(pin);
         QCOMPARE(intResult(m_client.get(), "identityPinCallsForTest"), 1);
         QCOMPARE(stringResult(m_client.get(), "lastIdentityFingerprintForTest"),
@@ -302,7 +337,7 @@ private slots:
     void verifyIsSeparateAndExplicit()
     {
         QVERIFY(openReview(QStringLiteral("@alice:example.org")));
-        auto *verify = item(m_window, "identityVerifyButton");
+        auto *verify = visibleItem("identityVerifyButton");
         click(verify);
         QCOMPARE(m_app->verifyCalls, 1);
         QCOMPARE(m_app->lastVerifyUser, QStringLiteral("@alice:example.org"));
@@ -313,10 +348,10 @@ private slots:
     void withdrawRequiresConfirmation()
     {
         QVERIFY(openReview(QStringLiteral("@bob:example.org")));
-        auto *withdraw = item(m_window, "identityWithdrawButton");
+        auto *withdraw = visibleItem("identityWithdrawButton");
         click(withdraw);
         QCOMPARE(intResult(m_client.get(), "identityWithdrawCallsForTest"), 0);
-        auto *confirm = item(m_window, "identityWithdrawConfirmButton");
+        auto *confirm = visibleItem("identityWithdrawConfirmButton");
         click(confirm);
         QCOMPARE(intResult(m_client.get(), "identityWithdrawCallsForTest"), 1);
         QCOMPARE(stringResult(m_client.get(), "lastIdentityFingerprintForTest"),
@@ -340,7 +375,7 @@ private slots:
             Q_ARG(QString, m_room)));
         QCOMPARE(revision, quint64(2));
 
-        auto *pin = item(m_window, "identityPinButton");
+        auto *pin = visibleItem("identityPinButton");
         QVERIFY(pin);
         QVERIFY(!pin->isEnabled());
         bool accepted = true;
@@ -350,7 +385,7 @@ private slots:
         QVERIFY(!accepted);
         QCOMPARE(intResult(m_client.get(), "identityPinCallsForTest"), 0);
 
-        auto *again = item(m_window, "identityReviewAgainButton");
+        auto *again = visibleItem("identityReviewAgainButton");
         click(again);
         QTRY_VERIFY(pin->isEnabled());
     }
