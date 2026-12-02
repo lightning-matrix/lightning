@@ -296,12 +296,23 @@ private:
 class LargePreparer final : public lightning::ai::SourcePreparer
 {
 public:
-    LargePreparer(Capability capability, int payloadMiB)
-        : m_capability(capability), m_payloadMiB(payloadMiB) {}
+    LargePreparer(Capability capability, qint64 payloadBytes,
+                  qint64 reservationBytes = -1)
+        : m_capability(capability)
+        , m_payloadBytes(payloadBytes)
+        , m_reservationBytes(reservationBytes < 0 ? payloadBytes
+                                                  : reservationBytes)
+    {
+    }
 
     bool accepts(const QString &roomId, const QString &eventId) const override
     {
         return !roomId.isEmpty() && !eventId.isEmpty();
+    }
+
+    qint64 preparedReservationBytes(const QVariantMap &) const override
+    {
+        return m_reservationBytes;
     }
 
     void prepare(const QString &roomId, const QString &eventId,
@@ -314,7 +325,7 @@ public:
         request.source.accountId = account;
         request.source.roomId = roomId;
         request.source.eventIds = { eventId };
-        request.payload = QByteArray(m_payloadMiB * 1024 * 1024, 'x');
+        request.payload = QByteArray(qsizetype(m_payloadBytes), 'x');
         request.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("pcm16"));
         done(request, ErrorCode::None);
     }
@@ -326,7 +337,8 @@ public:
 
 private:
     Capability m_capability;
-    int m_payloadMiB = 0;
+    qint64 m_payloadBytes = 0;
+    qint64 m_reservationBytes = 0;
 };
 
 class MultiRuntimeFactory final : public AiRuntimeFactory
@@ -403,6 +415,21 @@ private:
                                                       m_policy.get());
         m_controller->engineRegistry()->setSearchDirectoriesForTest(
             { m_runtimeDir.path() });
+    }
+
+    void resetHarness()
+    {
+        m_controller.reset();
+        m_policy = std::make_unique<ResourcePolicy>();
+        m_policy->setCoalesceDelayMs(0);
+        m_policy->setAiEnabled(true);
+        m_policy->setWindowActive(true);
+        m_policy->setWindowHidden(false);
+        m_policy->setCallActive(false);
+        m_policy->setInteracting(false);
+        m_policy->setLowResourceMode(false);
+        m_factory.runtime.resetState();
+        makeController();
     }
 
 private Q_SLOTS:
@@ -763,7 +790,7 @@ private Q_SLOTS:
         m_controller->selectModel(QStringLiteral("transcription"),
                                   QStringLiteral("mock-model"));
         auto preparer = std::make_unique<LargePreparer>(
-            Capability::Transcription, 64);
+            Capability::Transcription, 64 * kMiB);
         LargePreparer *preparerPtr = preparer.get();
         m_controller->registerPreparer(Capability::Transcription,
                                        std::move(preparer));
@@ -777,12 +804,14 @@ private Q_SLOTS:
                                   QStringLiteral("!r:example.org"),
                                   QStringLiteral("$b"));
         QTRY_COMPARE(preparerPtr->prepares, 2);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), 128 * kMiB);
 
         m_controller->runForEvent(QStringLiteral("transcription"),
                                   QStringLiteral("!r:example.org"),
                                   QStringLiteral("$c"));
         QTest::qWait(150);
         QCOMPARE(preparerPtr->prepares, 2);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), 128 * kMiB);
         QCOMPARE(m_factory.runtime.runs.size(), 0);
 
         m_controller->cancelEvent(QStringLiteral("$b"),
@@ -802,6 +831,129 @@ private Q_SLOTS:
         QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
         QCOMPARE(m_factory.runtime.runs.first().second.source.accountId,
                  QStringLiteral("@new:example.org"));
+
+        const qint64 budget = ResourcePolicy::kAiPreparedByteBudget;
+
+        resetHarness();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        m_factory.runtime.holdHello = true;
+
+        auto nearBudget = std::make_unique<LargePreparer>(
+            Capability::Transcription, budget - 8 * kMiB);
+        LargePreparer *nearBudgetPtr = nearBudget.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(nearBudget));
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$near"));
+        QTRY_COMPARE(nearBudgetPtr->prepares, 1);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), budget - 8 * kMiB);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+
+        auto overBudget = std::make_unique<LargePreparer>(
+            Capability::Transcription, 64 * kMiB);
+        LargePreparer *overBudgetPtr = overBudget.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(overBudget));
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$over"));
+        QTest::qWait(100);
+        QCOMPARE(overBudgetPtr->prepares, 0);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), budget - 8 * kMiB);
+
+        m_factory.runtime.completeHello();
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), qint64(0));
+        QCOMPARE(m_policy->aiPreparedBytesUsed(), budget - 8 * kMiB);
+        QCOMPARE(overBudgetPtr->prepares, 0);
+
+        m_factory.runtime.finish(m_factory.runtime.runs.first().first);
+        QTRY_COMPARE(overBudgetPtr->prepares, 1);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), 64 * kMiB);
+        QTRY_VERIFY(m_factory.runtime.lastHelloId != 0);
+
+        const int settledRuns = int(m_factory.runtime.runs.size());
+        m_controller->cancelEvent(QStringLiteral("$over"),
+                                  QStringLiteral("transcription"));
+        m_controller->setAccount(QStringLiteral("@new:example.org"));
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), 64 * kMiB);
+        m_factory.runtime.completeHello();
+        QTRY_COMPARE(m_controller->preparedBytesHeldForTest(), qint64(0));
+        QCOMPARE(m_factory.runtime.runs.size(), settledRuns);
+
+        resetHarness();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        m_factory.runtime.holdHello = true;
+
+        auto p43 = std::make_unique<LargePreparer>(
+            Capability::Transcription, 43 * kMiB);
+        LargePreparer *p43Ptr = p43.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(p43));
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$n43"));
+        QTRY_COMPARE(p43Ptr->prepares, 1);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), 43 * kMiB);
+
+        auto p47 = std::make_unique<LargePreparer>(
+            Capability::Transcription, 47 * kMiB);
+        LargePreparer *p47Ptr = p47.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(p47));
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$n47"));
+        QTRY_COMPARE(p47Ptr->prepares, 1);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), 90 * kMiB);
+
+        auto p40 = std::make_unique<LargePreparer>(
+            Capability::Transcription, 40 * kMiB);
+        LargePreparer *p40Ptr = p40.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(p40));
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$n40"));
+        QTest::qWait(100);
+        QCOMPARE(p40Ptr->prepares, 0);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), 90 * kMiB);
+
+        resetHarness();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+
+        auto underdeclared = std::make_unique<LargePreparer>(
+            Capability::Transcription, 64 * kMiB, 8 * kMiB);
+        LargePreparer *underdeclaredPtr = underdeclared.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(underdeclared));
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$lie"));
+        QTRY_COMPARE(underdeclaredPtr->prepares, 1);
+        QTRY_COMPARE(m_controller->result(QStringLiteral("$lie"),
+                                          QStringLiteral("transcription"))
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("failed"));
+        QCOMPARE(m_controller->result(QStringLiteral("$lie"),
+                                      QStringLiteral("transcription"))
+                     .value(QStringLiteral("errorId")).toString(),
+                 errorId(ErrorCode::InputTooLarge));
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), qint64(0));
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
     }
 
     void captionHandoffWaitsForHeldPreparerToSettle()

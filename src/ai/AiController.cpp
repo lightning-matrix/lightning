@@ -73,6 +73,14 @@ qint64 resultTextBytes(const JobResult &result)
 
 } // namespace
 
+qint64 SourcePreparer::preparedReservationBytes(const QVariantMap &params) const
+{
+    Q_UNUSED(params);
+    // A producer that does not declare a bound may fill the whole budget, so it
+    // can only run when nothing else retains prepared bytes.
+    return lightning::ResourcePolicy::kAiPreparedByteBudget;
+}
+
 AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
                            lightning::ResourcePolicy *policy)
     : QObject(parent)
@@ -884,6 +892,9 @@ quint64 AiController::runForEventInternal(const QString &capability,
     descriptor.attempt = pending.attempt;
     descriptor.generation = m_generation;
     descriptor.origin = origin;
+    descriptor.reservedBytes = std::clamp<qint64>(
+        preparer.value()->preparedReservationBytes(params), 0,
+        lightning::ResourcePolicy::kAiPreparedByteBudget);
 
     if (!m_policy || m_accountId.isEmpty()) {
         startPreparation(descriptor);
@@ -949,6 +960,13 @@ quint64 AiController::retainPreparedCharge(qint64 bytes, quint64 generation)
     return id;
 }
 
+void AiController::resizePreparedCharge(quint64 chargeId, qint64 bytes)
+{
+    const auto it = m_preparedCharges.find(chargeId);
+    if (it != m_preparedCharges.end())
+        it->bytes = qMax<qint64>(0, bytes);
+}
+
 void AiController::releasePreparedCharge(quint64 chargeId)
 {
     m_preparedCharges.remove(chargeId);
@@ -962,15 +980,14 @@ qint64 AiController::preparedHeldBytes() const
     return bytes;
 }
 
-bool AiController::preparedBudgetBlocked() const
+bool AiController::preparedBudgetBlocked(qint64 reservationBytes) const
 {
     if (!m_policy)
         return false;
-    static constexpr qint64 kPreparationReserveBytes = 8 * 1024 * 1024;
     const qint64 outstanding =
         m_policy->aiPreparedBytesUsed() + preparedHeldBytes()
         + (m_jobs ? m_jobs->queuedPreparedBytes() : 0);
-    return outstanding + kPreparationReserveBytes
+    return outstanding + qMax<qint64>(0, reservationBytes)
         > lightning::ResourcePolicy::kAiPreparedByteBudget;
 }
 
@@ -1024,8 +1041,10 @@ void AiController::drainDescriptors()
     const bool interactive = ai::workOriginIsInteractive(descriptor.origin);
     if (preparing && !interactive)
         return;
-    if (!preparing && !interactive && preparedBudgetBlocked())
+    if (!preparing && !interactive
+        && preparedBudgetBlocked(descriptor.reservedBytes)) {
         return;
+    }
 
     AiWorkRequest request;
     request.origin = descriptor.origin;
@@ -1041,7 +1060,7 @@ void AiController::drainDescriptors()
                                     descriptor.generation, nowMs());
             return;
         }
-        if (preparedBudgetBlocked()) {
+        if (preparedBudgetBlocked(descriptor.reservedBytes)) {
             m_policy->releaseAiWork(descriptor.admissionId, m_accountId,
                                     descriptor.generation, nowMs());
             return;
@@ -1112,10 +1131,13 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
     const quint64 admissionId = descriptor.admissionId;
     const WorkOrigin origin = descriptor.origin;
     const bool granted = descriptor.granted;
+    const qint64 reservedBytes = descriptor.reservedBytes;
+    const quint64 chargeId = retainPreparedCharge(reservedBytes, generation);
     preparer.value()->prepare(
         room, event, descriptor.params,
         [this, key, accountId, room, event, generation, attempt, admissionId, origin,
-         granted](std::optional<JobRequest> request, ErrorCode error) {
+         granted, reservedBytes, chargeId](std::optional<JobRequest> request,
+                                           ErrorCode error) {
             PrepareDescriptor reserved;
             reserved.accountId = accountId;
             reserved.admissionId = admissionId;
@@ -1138,6 +1160,7 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
             const bool stillWanted = attemptCurrent(key, attempt, generation)
                 && (tracked ? !canceled : admissionId == 0);
             if (!stillWanted) {
+                releasePreparedCharge(chargeId);
                 releaseDescriptorReservation(reserved);
                 if (descriptorIndex >= 0)
                     m_descriptors.removeAt(descriptorIndex);
@@ -1152,19 +1175,39 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
             releaseDescriptorReservation(reserved);
             clearPreparing();
             if (!request || error != ErrorCode::None) {
+                releasePreparedCharge(chargeId);
                 finishWithError(key, error == ErrorCode::None
                                         ? ErrorCode::SourceUnavailable
                                         : error);
                 drainDescriptors();
                 return;
             }
+            const qint64 actualBytes =
+                qMax<qint64>(0, request->payload.size());
+            if (actualBytes > reservedBytes) {
+                releasePreparedCharge(chargeId);
+                finishWithError(key, ErrorCode::InputTooLarge);
+                drainDescriptors();
+                return;
+            }
+            if (m_policy) {
+                const qint64 others = m_policy->aiPreparedBytesUsed()
+                    + qMax<qint64>(0, preparedHeldBytes() - reservedBytes)
+                    + (m_jobs ? m_jobs->queuedPreparedBytes() : 0);
+                if (others + actualBytes
+                    > lightning::ResourcePolicy::kAiPreparedByteBudget) {
+                    releasePreparedCharge(chargeId);
+                    finishWithError(key, ErrorCode::Busy);
+                    drainDescriptors();
+                    return;
+                }
+            }
+            resizePreparedCharge(chargeId, actualBytes);
             request->origin = origin;
             request->source.roomId = request->source.roomId.isEmpty()
                 ? room : request->source.roomId;
             if (request->source.eventIds.isEmpty())
                 request->source.eventIds = {event};
-            const quint64 chargeId = retainPreparedCharge(
-                request->payload.size(), generation);
             QTimer::singleShot(0, this, [this, key, request = *request,
                                           attempt, generation, chargeId] {
                 if (!attemptCurrent(key, attempt, generation)) {

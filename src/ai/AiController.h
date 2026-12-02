@@ -41,6 +41,9 @@ public:
     virtual void prepare(const QString &roomId, const QString &eventId,
                          const QVariantMap &params,
                          std::function<void(std::optional<JobRequest>, ErrorCode)> done) = 0;
+    // Upper bound on the payload prepare() can produce; the controller reserves
+    // it before dispatch and rejects a larger result.
+    virtual qint64 preparedReservationBytes(const QVariantMap &params) const;
     // Re-reads the source before a successful result is retained.
     virtual bool sourceCurrent(const JobSource &source) const
     {
@@ -108,6 +111,7 @@ public:
     void setSourceValidator(SourceValidator validator);
     bool validateSource(const JobSource &source, Capability capability) const;
     void setDirectResultLimitsForTest(int maxEntries, qint64 maxTextBytes);
+    qint64 preparedBytesHeldForTest() const { return preparedHeldBytes(); }
     std::optional<JobResult> submitResult(quint64 jobId) const;
     Q_INVOKABLE QVariantMap submittedResult(quint64 jobId) const;
     void registerPreparer(Capability capability,
@@ -183,6 +187,7 @@ private:
         quint64 generation = 0;
         WorkOrigin origin = WorkOrigin::UserMessage;
         quint64 admissionId = 0;
+        qint64 reservedBytes = 0;
         bool granted = false;
         bool canceled = false;
     };
@@ -230,9 +235,10 @@ private:
     void releaseDescriptorReservation(const PrepareDescriptor &descriptor);
     bool descriptorCurrent(const PrepareDescriptor &descriptor) const;
     quint64 retainPreparedCharge(qint64 bytes, quint64 generation);
+    void resizePreparedCharge(quint64 chargeId, qint64 bytes);
     void releasePreparedCharge(quint64 chargeId);
     qint64 preparedHeldBytes() const;
-    bool preparedBudgetBlocked() const;
+    bool preparedBudgetBlocked(qint64 reservationBytes) const;
     void drainModelAdmissions();
     void pauseModelDownload(const QString &modelId);
     void releaseModelAdmission(const QString &modelId);
