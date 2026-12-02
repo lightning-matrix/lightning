@@ -606,8 +606,10 @@ Rectangle {
             }
         }
         function onCurrentRoomIdChanged() {
-            if (timeline.cacheTrace)
+            if (timeline.cacheTrace) {
                 timeline.cacheTraceOpenedAt = Date.now()
+                timeline.cacheTracePresented = false
+            }
             refreshCurrentRoom()
             snapshotOpenedUnread()
             if (root.findOpen) {
@@ -2568,15 +2570,7 @@ Rectangle {
                 onFirstUnreadOnScreenChanged: noteFirstUnreadSeen()
                 onPresentationReadyChanged: {
                     noteFirstUnreadSeen()
-                    if (!presentationReady || !cacheTrace)
-                        return
-                    var elapsed = cacheTraceOpenedAt > 0
-                            ? Date.now() - cacheTraceOpenedAt : -1
-                    console.info("timeline-cache first-presented"
-                        + " ms=" + elapsed
-                        + " rows=" + count
-                        + " contentH=" + Math.round(contentHeight)
-                        + " height=" + Math.round(height))
+                    noteCacheTracePresented()
                 }
                 onFirstUnreadLoadedChanged: {
                     if (!firstUnreadLoaded) {
@@ -3798,6 +3792,20 @@ Rectangle {
                 readonly property bool scrollTrace: app.timelineScroll.scrollTraceEnabled
                 readonly property bool cacheTrace: app.timelineScroll.cacheTraceEnabled
                 property double cacheTraceOpenedAt: 0
+                property bool cacheTracePresented: false
+                function noteCacheTracePresented() {
+                    if (!cacheTrace || cacheTracePresented || !presentationReady
+                            || count <= 0 || contentHeight <= 0)
+                        return
+                    cacheTracePresented = true
+                    var elapsed = cacheTraceOpenedAt > 0
+                            ? Date.now() - cacheTraceOpenedAt : -1
+                    console.info("timeline-cache first-presented"
+                        + " ms=" + elapsed
+                        + " rows=" + count
+                        + " contentH=" + Math.round(contentHeight)
+                        + " height=" + Math.round(height))
+                }
                 property int perfMediaCached: 0
                 property int perfPreviewRefreshes: 0
                 function notePreviewRefresh() {
@@ -4862,6 +4870,7 @@ Rectangle {
                 onContentHeightChanged: {
                     contentHeightSeen = contentHeight
                     presentationGeometryStale = false
+                    noteCacheTracePresented()
                     if (mediaBandOpen && !userScrollActive)
                         mediaBandGrowth.start()
                     scheduleVisibleRowRange()
@@ -5040,6 +5049,7 @@ Rectangle {
                 onCountChanged: {
                     scheduleVisibleRowRange()
                     recomputePresentationReady()
+                    noteCacheTracePresented()
                     if (stickToBottom) scrollToEndTimer.restart()
                 }
                 onMovementEnded: {
@@ -5049,8 +5059,10 @@ Rectangle {
                     captureViewAnchor()
                 }
                 Component.onCompleted: {
-                    if (cacheTrace)
+                    if (cacheTrace) {
                         cacheTraceOpenedAt = Date.now()
+                        cacheTracePresented = false
+                    }
                     refreshMediaBand()
                     scrollToEndTimer.restart()
                     maybeFillViewport()
@@ -5064,6 +5076,7 @@ Rectangle {
                         timeline.presentationResetHadRows = timeline.count > 0
                     }
                     function onModelReset() {
+                        timeline.cacheTracePresented = false
                         timeline.cancelWheelMotion()
                         timeline.refreshMediaBand()
                         timeline.mediaBandOpen = true
