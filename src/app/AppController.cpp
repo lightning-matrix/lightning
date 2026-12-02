@@ -4460,8 +4460,13 @@ TimelineModel *AppController::aiModelForSource(
     ConversationPane *pane = aiPaneForSource(source);
     if (!pane)
         return nullptr;
-    TimelineModel *model = source.threadRootId.isEmpty() ? pane->timeline()
-                                                        : pane->thread()->model();
+    if (source.threadRootId.isEmpty())
+        return modelContainsEvent(pane->timeline(), eventId) ? pane->timeline()
+                                                             : nullptr;
+    if (eventId == source.threadRootId
+        && modelContainsEvent(pane->timeline(), eventId))
+        return pane->timeline();
+    TimelineModel *model = pane->thread()->model();
     return modelContainsEvent(model, eventId) ? model : nullptr;
 }
 
@@ -4700,7 +4705,8 @@ QObject *AppController::ai()
                 } else {
                     if (!thread || !thread->active()
                         || thread->rootEventId() != viewRootId
-                        || !modelContainsEvent(thread->model(), eventId))
+                        || (eventId != viewRootId
+                            && !modelContainsEvent(thread->model(), eventId)))
                         return scope;
                     scope.threadRootId = viewRootId;
                 }
