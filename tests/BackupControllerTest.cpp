@@ -920,6 +920,8 @@ private Q_SLOTS:
                  qPrintable(text));
         QVERIFY2(!text.contains(QStringLiteral("nothing"), Qt::CaseInsensitive),
                  qPrintable(text));
+        QVERIFY(!text.contains(QStringLiteral("Restoring your keys")));
+        QVERIFY(!text.contains(QStringLiteral("messages may now be readable")));
         QCOMPARE(client.acknowledged, 0);
     }
 
@@ -1079,6 +1081,159 @@ private Q_SLOTS:
         QCOMPARE(c.errorCategory(), QStringLiteral("local_storage"));
         QVERIFY(!c.error().contains(QStringLiteral("EsTx saved key")));
         QCOMPARE(client.acknowledged, 0);
+    }
+
+    void unresolvedNoticeSurvivesActionsUntilReconciled()
+    {
+        const QStringList actions = {QStringLiteral("create_backup"),
+                                     QStringLiteral("setup_cross_signing")};
+        for (const QString &action : actions) {
+            for (const bool ok : {false, true}) {
+                FakeBackupClient client;
+                BackupController c;
+                c.setClient(&client);
+                Q_EMIT client.backupActionFinished(0, QStringLiteral("enable"), false,
+                                                   QString(),
+                                                   QStringLiteral("setup_interrupted"));
+                const QString unresolved = c.error();
+                c.runAction(action);
+                QVERIFY(c.busy());
+                QCOMPARE(c.notice(), unresolved);
+                Q_EMIT client.backupActionFinished(client.lastOp, action, ok,
+                                                   QString(), QStringLiteral("forbidden"));
+                QVERIFY(!c.busy());
+                QCOMPARE(c.notice(), unresolved);
+                const QString actionError = c.error();
+                Q_EMIT client.backupActionFinished(0, QStringLiteral("enable"), true,
+                                                   QString(), QStringLiteral("reconciled"));
+                QVERIFY(c.notice().isEmpty());
+                QCOMPARE(c.error(), actionError);
+                QCOMPARE(client.acknowledged, 0);
+                QCOMPARE(client.ackCalls, 0);
+            }
+        }
+    }
+
+    void aReconciliationDuringAnActionCannotEraseThePendingNotice()
+    {
+        FakeBackupClient client;
+        BackupController c;
+        c.setClient(&client);
+        Q_EMIT client.backupActionFinished(0, QStringLiteral("enable"), false,
+                                           QString(), QStringLiteral("setup_interrupted"));
+        const QString unresolved = c.error();
+        c.runAction(QStringLiteral("create_backup"));
+        Q_EMIT client.backupActionFinished(0, QStringLiteral("enable"), true,
+                                           QString(), QStringLiteral("reconciled"));
+        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("create_backup"),
+                                           false, QString(), QStringLiteral("forbidden"));
+        QCOMPARE(c.errorCategory(), QStringLiteral("forbidden"));
+        QCOMPARE(c.notice(), unresolved);
+    }
+
+    void successfulSavedAckDiscardsQueuedUnresolvedNotice()
+    {
+        FakeBackupClient client;
+        BackupController c;
+        c.setClient(&client);
+        c.runAction(QStringLiteral("enable"));
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp, QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
+        c.acknowledgeSavedRecoveryKey();
+        Q_EMIT client.backupActionFinished(0, QStringLiteral("enable"), false,
+                                           QString(), QStringLiteral("setup_interrupted"));
+        QVERIFY(c.busy());
+        Q_EMIT client.backupActionFinished(client.lastOp,
+                                           QStringLiteral("ack_recovery_key"),
+                                           true, QString(), QString());
+        QVERIFY(c.error().isEmpty());
+        QVERIFY(c.notice().isEmpty());
+        QVERIFY(c.recoveryKey().isEmpty());
+        QCOMPARE(client.ackCalls, 1);
+        QCOMPARE(client.acknowledged, 0);
+    }
+
+    void clientSwitchClearsTheProgressUsedByReconciliation()
+    {
+        FakeBackupClient first;
+        FakeBackupClient second;
+        BackupController c;
+        c.setClient(&first);
+        Q_EMIT first.backupProgress(QStringLiteral("enabled"),
+                                    QStringLiteral("done"), 12, 20, 0);
+        QVERIFY(c.progressAnswered());
+        c.setClient(&second);
+        QVERIFY(!c.progressAnswered());
+        QCOMPARE(c.backedUp(), qint64(0));
+        QCOMPARE(c.total(), qint64(0));
+        QVERIFY(c.backupState().isEmpty());
+        Q_EMIT first.backupProgress(QStringLiteral("enabled"),
+                                    QStringLiteral("done"), 12, 20, 0);
+        QVERIFY(!c.progressAnswered());
+        Q_EMIT second.backupActionFinished(0, QStringLiteral("enable"), false,
+                                           QString(),
+                                           QStringLiteral("recovery_partly_applied"));
+        QVERIFY(c.error().contains(QStringLiteral("could not read")));
+        QVERIFY(!c.error().contains(QStringLiteral("12 of 20")));
+    }
+
+    void unacknowledgedVisibleKeyKeepsTheSaveGuidance()
+    {
+        FakeBackupClient client;
+        BackupController c;
+        c.setClient(&client);
+        c.runAction(QStringLiteral("enable"));
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp, QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
+        Q_EMIT client.backupActionFinished(0, QStringLiteral("enable"), false,
+                                           QString(), QStringLiteral("key_not_acknowledged"));
+        QVERIFY(c.error().contains(QStringLiteral("Save this recovery key now")));
+        QVERIFY(!c.error().contains(QStringLiteral("set up recovery again")));
+        QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx saved key"));
+        QCOMPARE(client.acknowledged, 0);
+        c.dismissRecoveryKey();
+        QVERIFY(c.recoveryKey().isEmpty());
+        QCOMPARE(c.errorCategory(), QStringLiteral("key_not_acknowledged"));
+        QVERIFY(!c.error().contains(QStringLiteral("Save this recovery key now")));
+        QVERIFY(c.error().contains(QStringLiteral("has not been confirmed saved")));
+        QVERIFY(c.error().contains(QStringLiteral("cannot show")));
+        QCOMPARE(client.ackCalls, 0);
+
+        c.runAction(QStringLiteral("enable"));
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp, QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
+        c.acknowledgeSavedRecoveryKey();
+        Q_EMIT client.backupActionFinished(client.lastOp,
+                                           QStringLiteral("ack_recovery_key"),
+                                           false, QString(), QStringLiteral("local_storage"));
+        QCOMPARE(c.errorCategory(), QStringLiteral("local_storage"));
+        const QString unrelatedError = c.error();
+        c.dismissRecoveryKey();
+        QVERIFY(c.recoveryKey().isEmpty());
+        QCOMPARE(c.errorCategory(), QStringLiteral("local_storage"));
+        QCOMPARE(c.error(), unrelatedError);
+        QCOMPARE(client.ackCalls, 1);
+        QCOMPARE(client.acknowledged, 0);
+    }
+
+    void partlyAppliedNoticeUpdatesWhenProgressArrives()
+    {
+        FakeBackupClient client;
+        BackupController c;
+        c.setClient(&client);
+        Q_EMIT client.backupActionFinished(0, QStringLiteral("enable"), false,
+                                           QString(),
+                                           QStringLiteral("recovery_partly_applied"));
+        QVERIFY(c.error().contains(QStringLiteral("could not read")));
+        QSignalSpy changed(&c, &BackupController::stateChanged);
+        Q_EMIT client.backupProgress(QStringLiteral("enabled"),
+                                     QStringLiteral("done"), 12, 20, 0);
+        QVERIFY(changed.count() > 0);
+        QVERIFY(c.error().contains(QStringLiteral("12 of 20")));
+        QVERIFY(!c.error().contains(QStringLiteral("could not read")));
     }
 };
 

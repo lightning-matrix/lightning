@@ -40,7 +40,7 @@ public:
     bool wrongPassword() const { return m_wrongPassword; }
     QString approvalUrl() const { return m_approvalUrl; }
     bool cancelling() const { return m_cancelling; }
-    QString notice() const { return m_notice; }
+    QString notice() const;
     QString recoveryKey() const { return m_recoveryKey; }
     QString backupState() const { return m_backupState; }
     QString uploadState() const { return m_uploadState; }
