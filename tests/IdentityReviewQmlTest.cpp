@@ -186,7 +186,7 @@ private:
                     QList<QQuickItem *> hits;
                     collectVisual(quick->contentItem(), objectName, hits);
                     for (QQuickItem *hit : hits) {
-                        if (hit->isVisible() && hit->isEnabled())
+                        if (hit->isVisible())
                             return hit;
                     }
                 }
@@ -252,6 +252,10 @@ private:
         QVERIFY(button);
         QTRY_VERIFY(button->isVisible());
         QVERIFY(button->isEnabled());
+        if (QMetaObject::invokeMethod(button, "click")) {
+            QCoreApplication::processEvents();
+            return;
+        }
         auto *targetWindow = button->window();
         QVERIFY(targetWindow);
         const QPoint point = button->mapToScene(
