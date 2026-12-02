@@ -37,6 +37,8 @@ void IdentityChangeModel::resetForAccount()
     const QStringList rooms = m_rooms.keys();
     m_rooms.clear();
     m_pending.clear();
+    ++m_pendingRevision;
+    Q_EMIT pendingActionsChanged();
     m_lifecycle = 0;
     for (const QString &roomId : rooms)
         Q_EMIT warningsChanged(roomId);
@@ -199,14 +201,18 @@ bool IdentityChangeModel::startAction(const QString &roomId,
     }
     const quint64 opId = ++m_nextOpId;
     m_pending.insert(opId, PendingAction{roomId, userId, action});
+    ++m_pendingRevision;
     Q_EMIT pendingActionChanged(roomId, userId);
+    Q_EMIT pendingActionsChanged();
     const bool accepted = action == QLatin1String("pin")
         ? m_client->pinIdentity(userId, fingerprint, lifecycle, opId)
         : m_client->withdrawIdentityVerification(userId, fingerprint,
                                                  lifecycle, opId);
     if (!accepted) {
         m_pending.remove(opId);
+        ++m_pendingRevision;
         Q_EMIT pendingActionChanged(roomId, userId);
+        Q_EMIT pendingActionsChanged();
         Q_EMIT identityActionFinished(roomId, userId, action, false,
                                       QStringLiteral("unavailable"));
     }
@@ -240,7 +246,9 @@ void IdentityChangeModel::finishAction(quint64 opId, bool ok,
         return;
     const PendingAction pending = *it;
     m_pending.erase(it);
+    ++m_pendingRevision;
     Q_EMIT pendingActionChanged(pending.roomId, pending.userId);
+    Q_EMIT pendingActionsChanged();
     Q_EMIT identityActionFinished(pending.roomId, pending.userId,
                                   pending.action, ok, category);
 }

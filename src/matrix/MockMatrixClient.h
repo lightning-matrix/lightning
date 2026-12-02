@@ -146,6 +146,18 @@ public:
     Q_INVOKABLE void completeIdentityActionForTest(bool ok, const QString &category = {});
     Q_INVOKABLE void setIdentityActionsCompleteForTest(bool complete)
     { m_identityActionsComplete = complete; }
+    Q_INVOKABLE void resetIdentityActionsForTest()
+    {
+        m_identityPinCalls = 0;
+        m_identityWithdrawCalls = 0;
+        m_lastIdentityActionOk = true;
+        m_lastIdentityCategory.clear();
+        m_lastIdentityFingerprint.clear();
+        m_lastIdentityAction.clear();
+        m_lastIdentityUserId.clear();
+        m_lastIdentityOpId = 0;
+        m_identityActionsComplete = true;
+    }
     Q_INVOKABLE int identityPinCallsForTest() const { return m_identityPinCalls; }
     Q_INVOKABLE int identityWithdrawCallsForTest() const { return m_identityWithdrawCalls; }
     Q_INVOKABLE QString lastIdentityFingerprintForTest() const { return m_lastIdentityFingerprint; }

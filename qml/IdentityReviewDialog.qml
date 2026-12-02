@@ -163,8 +163,11 @@ AppDialog {
                     readonly property string userId: modelData.userId || ""
                     readonly property string kind: modelData.kind || ""
                     readonly property string fingerprint: modelData.fingerprint || ""
-                    readonly property bool pending:
-                        app.identityChanges.isActionPending(root.roomId, userId)
+                    readonly property bool pending: {
+                        var _ = app.identityChanges.pendingRevision
+                        return app.identityChanges.isActionPending(
+                                    root.roomId, userId)
+                    }
                     readonly property bool isPin: kind === "pin_violation"
 
                     ColumnLayout {

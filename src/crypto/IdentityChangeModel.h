@@ -15,6 +15,7 @@ class MatrixClient;
 class IdentityChangeModel : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(int pendingRevision READ pendingRevision NOTIFY pendingActionsChanged)
 
 public:
     enum LoadState {
@@ -59,9 +60,12 @@ public:
                                           const QString &fingerprint,
                                           quint64 lifecycle);
 
+    int pendingRevision() const { return m_pendingRevision; }
+
 Q_SIGNALS:
     void warningsChanged(const QString &roomId);
     void pendingActionChanged(const QString &roomId, const QString &userId);
+    void pendingActionsChanged();
     void identityActionFinished(const QString &roomId, const QString &userId,
                                 const QString &action, bool ok,
                                 const QString &category);
@@ -93,6 +97,7 @@ private:
     MatrixClient *m_client = nullptr;
     quint64 m_lifecycle = 0;
     quint64 m_nextOpId = 0;
+    int m_pendingRevision = 0;
     QHash<QString, Room> m_rooms;
     QHash<quint64, PendingAction> m_pending;
 };

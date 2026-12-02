@@ -289,6 +289,7 @@ private slots:
         m_room = QStringLiteral("!room:example.org");
         m_app->verifyCalls = 0;
         m_app->lastVerifyUser.clear();
+        QMetaObject::invokeMethod(m_client.get(), "resetIdentityActionsForTest");
         m_model->resetForAccount();
         m_model->roomViewOpened(m_room, m_lifecycle, m_generation);
         QVariantList entries;
@@ -329,7 +330,7 @@ private slots:
         QCOMPARE(intResult(m_client.get(), "identityPinCallsForTest"), 1);
         QCOMPARE(stringResult(m_client.get(), "lastIdentityFingerprintForTest"),
                  QStringLiteral("FP-ALICE"));
-        QVERIFY(!pin->isEnabled());
+        QTRY_VERIFY(!pin->isEnabled());
 
         QMetaObject::invokeMethod(m_client.get(),
                                   "completeIdentityActionForTest",
