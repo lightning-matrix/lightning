@@ -352,7 +352,6 @@ QtObject {
     property string roomKeyImportLastMessage: ""
     property url lastImportUrl: ""
     property string lastImportPassphrase: ""
-    signal roomKeyImportStateChanged()
     function defaultFileDialogFolder() { return "" }
     function importRoomKeys(url, passphrase) {
         lastImportUrl = url
@@ -603,9 +602,10 @@ private Q_SLOTS:
         restore->setProperty(
             "message",
             QStringLiteral("The passphrase is incorrect or the key export is corrupted."));
-        QTRY_VERIFY(effectiveVisible(settingsResult));
         QVERIFY(settingsResult->property("text").toString().contains(
             QStringLiteral("portable settings were not changed")));
+        QCOMPARE(accessibleName(settingsResult),
+                 settingsResult->property("text").toString());
     }
 
     void legacyImportPanelDropsThePreviousAccountsResultOnAccountChange()
@@ -770,6 +770,19 @@ private Q_SLOTS:
         QVERIFY(settingsResult);
         QTRY_VERIFY(effectiveVisible(keyResult));
         QTRY_VERIFY(effectiveVisible(settingsResult));
+
+        restore->setProperty("keyState", QStringLiteral("failed"));
+        restore->setProperty(
+            "keyMessage",
+            QStringLiteral("The passphrase is incorrect or the key export is corrupted."));
+        restore->setProperty("settingsState", QStringLiteral("skipped"));
+        restore->setProperty(
+            "settingsMessage",
+            QStringLiteral("The passphrase is incorrect, so portable settings "
+                           "were not changed."));
+        QTRY_VERIFY(effectiveVisible(settingsResult));
+        QVERIFY(settingsResult->property("text").toString().contains(
+            QStringLiteral("portable settings were not changed")));
     }
 
     void replacementConsentIsExplicitAfterTheFailedAttempt()
