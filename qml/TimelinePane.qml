@@ -2566,7 +2566,18 @@ Rectangle {
                                 app.timeline.firstUnreadRow)
                 }
                 onFirstUnreadOnScreenChanged: noteFirstUnreadSeen()
-                onPresentationReadyChanged: noteFirstUnreadSeen()
+                onPresentationReadyChanged: {
+                    noteFirstUnreadSeen()
+                    if (!presentationReady || !cacheTrace)
+                        return
+                    var elapsed = cacheTraceOpenedAt > 0
+                            ? Date.now() - cacheTraceOpenedAt : -1
+                    console.info("timeline-cache first-presented"
+                        + " ms=" + elapsed
+                        + " rows=" + count
+                        + " contentH=" + Math.round(contentHeight)
+                        + " height=" + Math.round(height))
+                }
                 onFirstUnreadLoadedChanged: {
                     if (!firstUnreadLoaded) {
                         firstUnreadSeen = false
@@ -2689,17 +2700,6 @@ Rectangle {
                     ? app.timelineView.windowSkip : 0
 
                 property bool presentationReady: app.currentRoomId === ""
-                onPresentationReadyChanged: {
-                    if (!presentationReady || !cacheTrace)
-                        return
-                    var elapsed = cacheTraceOpenedAt > 0
-                            ? Date.now() - cacheTraceOpenedAt : -1
-                    console.info("timeline-cache first-presented"
-                        + " ms=" + elapsed
-                        + " rows=" + count
-                        + " contentH=" + Math.round(contentHeight)
-                        + " height=" + Math.round(height))
-                }
                 property bool presentationResetPending: false
                 property bool presentationGeometryStale: false
                 property bool presentationResetHadRows: false
