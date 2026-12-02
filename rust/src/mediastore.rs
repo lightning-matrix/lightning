@@ -2876,7 +2876,6 @@ mod tests {
         const MESSAGE_SENTINEL: &[u8] = b"AT-REST-MESSAGE-SENTINEL-7f3a";
         const SEARCH_SENTINEL: &[u8] = b"atrestsearchsentinel9c2b";
         const MEDIA_SENTINEL: &[u8] = b"AT-REST-MEDIA-SENTINEL-2d81";
-        const SCRATCH_SENTINEL: &[u8] = b"AT-REST-SCRATCH-SENTINEL-1e64";
         const MEDIA_URI: &str = "mxc://example.org/AtRestProtectedMedia";
         const ROOM: &str = "!atrest:example.org";
 
@@ -2899,14 +2898,20 @@ mod tests {
         }
 
         fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-            let Ok(entries) = fs::read_dir(dir) else { return };
-            for entry in entries.flatten() {
-                let Ok(kind) = entry.file_type() else { continue };
+            let entries = fs::read_dir(dir)
+                .unwrap_or_else(|_| panic!("cannot list fixture directory: {}", dir.display()));
+            for entry in entries {
+                let entry = entry.expect("cannot list fixture entry");
+                let kind = entry.file_type().unwrap_or_else(|_| {
+                    panic!("cannot inspect fixture entry: {}", entry.path().display())
+                });
                 let path = entry.path();
                 if kind.is_dir() {
                     walk(&path, out);
                 } else if kind.is_file() {
                     out.push(path);
+                } else {
+                    panic!("unsupported fixture entry: {}", path.display());
                 }
             }
         }
@@ -2916,7 +2921,12 @@ mod tests {
             walk(root, &mut files);
             let mut hits = Vec::new();
             for file in files {
-                let Ok(bytes) = fs::read(&file) else { continue };
+                let bytes = match fs::read(&file) {
+                    Ok(bytes) => bytes,
+                    // Closing a pool can remove a listed WAL before it is read.
+                    Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
+                    Err(_) => panic!("cannot read fixture file: {}", file.display()),
+                };
                 for (index, needle) in sentinels.iter().enumerate() {
                     if contains(&bytes, needle) {
                         hits.push((file.clone(), index));
@@ -2934,6 +2944,44 @@ mod tests {
             assert!(hits.is_empty(), "{context}: plaintext survived in {hits:?}");
         }
 
+        #[test]
+        #[should_panic(expected = "cannot list fixture directory")]
+        fn store_at_rest_sweep_refuses_a_missing_root() {
+            let store = Store::new("at-rest-missing-root");
+            sentinel_hits(&store.0.join("missing"), &[MESSAGE_SENTINEL]);
+        }
+
+        #[cfg(unix)]
+        #[test]
+        #[should_panic(expected = "unsupported fixture entry")]
+        fn store_at_rest_sweep_refuses_an_unscanned_link() {
+            let store = Store::new("at-rest-link");
+            std::os::unix::fs::symlink("missing", store.0.join("scratch")).unwrap();
+            sentinel_hits(&store.0, &[MESSAGE_SENTINEL]);
+        }
+
+        fn assert_live_wals(store: &Path, event_cache: &Path) {
+            for wal in [
+                store.join(format!("{STATE_DATABASE_NAME}-wal")),
+                event_cache.join(format!("{}-wal", crate::cachelayout::EVENT_CACHE_DB)),
+                store.join(DIR_NAME).join(format!("{MEDIA_DB}-wal")),
+                store.join(format!("{}-wal", crate::localsearch::INDEX_FILE)),
+            ] {
+                let size = fs::metadata(&wal)
+                    .unwrap_or_else(|_| panic!("missing fixture WAL: {}", wal.display()))
+                    .len();
+                assert!(size > 32, "fixture WAL contains no frame: {}", wal.display());
+            }
+        }
+
+        fn checkpoint_native(path: &Path) {
+            let conn = rusqlite::Connection::open(path).expect("native fixture opens");
+            let busy: i64 = conn
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+                .expect("native fixture checkpoint");
+            assert_eq!(busy, 0, "native fixture checkpoint must finish");
+        }
+
         fn keyed_state(store: &Path) -> SqliteStoreConfig {
             crate::labs::sqlite_config(store, false).key(Some(&KEY_STATE))
         }
@@ -2942,7 +2990,7 @@ mod tests {
             crate::labs::sqlite_config(path, false).key(Some(&KEY_EVENT))
         }
 
-        async fn write_state(store: &Path, sentinel: &[u8], keyed: bool) {
+        async fn write_state(store: &Path, sentinel: &[u8], keyed: bool) -> SqliteStateStore {
             let config = if keyed {
                 keyed_state(store)
             } else {
@@ -2958,9 +3006,10 @@ mod tests {
                 )
                 .await
                 .expect("state sentinel written");
+            state
         }
 
-        async fn write_event_cache(path: &Path, keyed: bool) {
+        async fn write_event_cache(path: &Path, keyed: bool) -> SqliteEventCacheStore {
             let config = if keyed {
                 keyed_event_cache(path)
             } else {
@@ -2974,6 +3023,7 @@ mod tests {
                 .save_event(&room, synthetic_event(text(MESSAGE_SENTINEL)))
                 .await
                 .expect("event cache sentinel written");
+            cache
         }
 
         async fn write_media(store: &Path) -> OpenedMedia {
@@ -3023,8 +3073,8 @@ mod tests {
         #[tokio::test]
         async fn the_plain_control_exposes_every_synthetic_sentinel() {
             let store = Store::new("at-rest-plain");
-            write_state(&store.0, MESSAGE_SENTINEL, false).await;
-            write_event_cache(&store.0, false).await;
+            let _state = write_state(&store.0, MESSAGE_SENTINEL, false).await;
+            let _cache = write_event_cache(&store.0, false).await;
             fs::create_dir_all(store.0.join(DIR_NAME)).unwrap();
             let plain_media = SqliteMediaStore::open_with_config(&crate::labs::sqlite_config(
                 &store.0.join(DIR_NAME),
@@ -3077,7 +3127,9 @@ mod tests {
 
         #[tokio::test]
         async fn a_fresh_protected_store_keeps_every_sentinel_out_of_every_file() {
-            let store = Store::new("at-rest-protected");
+            let account = Store::new("at-rest-protected");
+            let store = Store(account.0.join("sdk-store"));
+            fs::create_dir_all(&store.0).unwrap();
             protect_store(801, &store.0);
             let (config, probe) = open_in(&store.0, None).await.expect("fresh keyed open");
             drop((config, probe));
@@ -3088,14 +3140,20 @@ mod tests {
                 "keyed SDK stores and a plaintext search index are not Protected"
             );
 
-            write_state(&store.0, MESSAGE_SENTINEL, true).await;
+            let state = write_state(&store.0, MESSAGE_SENTINEL, true).await;
             let placement = crate::cachelayout::placement_of(&store.0);
-            write_event_cache(&placement.event_cache, true).await;
+            let cache = write_event_cache(&placement.event_cache, true).await;
             let media = write_media(&store.0).await;
             let index = write_search(&store.0, true);
-            assert_no_sentinels(&store.0, "while the keyed stores are open");
-            drop((media, index));
-            assert_no_sentinels(&store.0, "after the keyed stores close");
+            assert_live_wals(&store.0, &placement.event_cache);
+            assert_no_sentinels(&account.0, "while the keyed stores are open");
+            checkpoint_native(&store.0.join(STATE_DATABASE_NAME));
+            checkpoint_native(&placement.event_cache.join(crate::cachelayout::EVENT_CACHE_DB));
+            checkpoint_native(&store.0.join(DIR_NAME).join(MEDIA_DB));
+            index.checkpoint_for_test();
+            assert_no_sentinels(&account.0, "after explicit checkpoints");
+            drop((state, cache, media, index));
+            assert_no_sentinels(&account.0, "after the keyed stores close");
 
             let (config, probe) = open_in(&store.0, None).await.expect("keyed reopen");
             drop((config, probe));
@@ -3157,11 +3215,14 @@ mod tests {
                 1
             );
 
-            let scratch = store.0.join("scratch").join("privacy-report.txt");
+            let scratch = account.0.join("scratch").join("privacy-report.txt");
             fs::create_dir_all(scratch.parent().expect("scratch parent")).unwrap();
-            fs::write(&scratch, SCRATCH_SENTINEL).unwrap();
+            fs::write(&scratch, MESSAGE_SENTINEL).unwrap();
             assert_eq!(
-                sentinel_hits(&store.0, &[SCRATCH_SENTINEL]),
+                sentinel_hits(
+                    &account.0,
+                    &[MESSAGE_SENTINEL, SEARCH_SENTINEL, MEDIA_SENTINEL],
+                ),
                 vec![(scratch.clone(), 0)],
                 "the negative control must fail and name only its synthetic path"
             );
@@ -3204,11 +3265,12 @@ mod tests {
             protect_store(821, &root);
             let (config, probe) = open_in(&root, None).await.expect("helper fresh keyed open");
             drop((config, probe));
-            write_state(&root, MESSAGE_SENTINEL, true).await;
+            let _state = write_state(&root, MESSAGE_SENTINEL, true).await;
             let placement = crate::cachelayout::placement_of(&root);
-            write_event_cache(&placement.event_cache, true).await;
+            let _cache = write_event_cache(&placement.event_cache, true).await;
             let _media = write_media(&root).await;
             let _index = write_search(&root, true);
+            assert_live_wals(&root, &placement.event_cache);
             // No destructors and no SQLite checkpoint: an abrupt stop with live WALs.
             std::process::exit(0);
         }
@@ -3228,6 +3290,8 @@ mod tests {
                 .status()
                 .expect("abrupt helper runs");
             assert!(status.success(), "the abrupt helper failed");
+            let placement = crate::cachelayout::placement_of(&store.0);
+            assert_live_wals(&store.0, &placement.event_cache);
             assert_no_sentinels(&store.0, "after the abrupt stop");
 
             protect_store(822, &store.0);
@@ -3246,6 +3310,36 @@ mod tests {
                 }
                 other => panic!("the abrupt stop lost its state value: {other:?}"),
             }
+            let cache = SqliteEventCacheStore::open_with_config(&keyed_event_cache(
+                &placement.event_cache,
+            ))
+            .await
+            .expect("keyed event cache reopens after stop");
+            let room: OwnedRoomId = ROOM.try_into().expect("test room id");
+            let events = cache
+                .get_room_events(&room, None, None)
+                .await
+                .expect("events after stop");
+            assert!(
+                events.iter().any(|event| serde_json::to_string(event.raw())
+                    .expect("event JSON")
+                    .contains(text(MESSAGE_SENTINEL))),
+                "the abrupt stop lost its event cache value"
+            );
+            let (media, _) = open_media(&store.0, &crate::labs::sqlite_config(&store.0, false))
+                .await
+                .expect("keyed media reopens after stop");
+            let OpenedMedia::Sqlite(media) = media else {
+                panic!("the keyed media store was not reopened on disk");
+            };
+            assert_eq!(
+                media
+                    .get_media_content(&request(MEDIA_URI))
+                    .await
+                    .expect("media after stop")
+                    .as_deref(),
+                Some(MEDIA_SENTINEL)
+            );
             let index = crate::localsearch::SearchIndex::open_with(
                 &store.0,
                 &crate::localsearch::SearchAccess::Keyed(crate::localsearch::SearchKey(
@@ -3260,7 +3354,7 @@ mod tests {
                     .len(),
                 1
             );
-            drop((state, index));
+            drop((state, cache, media, index));
             forget_store(822, &store.0);
         }
     }

@@ -255,6 +255,15 @@ impl SearchIndex {
         Self::from_connection(conn)
     }
 
+    #[cfg(test)]
+    pub(crate) fn checkpoint_for_test(&self) {
+        let busy: i64 = self
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+            .expect("search fixture checkpoint");
+        assert_eq!(busy, 0, "search fixture checkpoint must finish");
+    }
+
     fn from_connection(conn: Connection) -> Result<Self, String> {
         let index = Self {
             conn,
