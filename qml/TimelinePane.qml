@@ -4466,7 +4466,8 @@ Rectangle {
                     positionViewAtLatest()
                     Qt.callLater(function() {
                         if (!timeline) return
-                        positionViewAtLatest()
+                        if (timeline.stickToBottom)
+                            positionViewAtLatest()
                         pane.readReceipts.reevaluate()
                         diagNavigationShape("latest-settled")
                     })
