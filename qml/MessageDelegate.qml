@@ -1729,7 +1729,9 @@ Item {
                  && !root.isThreadKeyWait
         y: root.messageTopSpacing
         x: root.selectionMode && root.rowSelectable ? root.selectionGutterWidth : 0
-        width: parent.width - x
+        // The tag rail reserves width rather than height, mirrored in RTL.
+        width: Math.max(0, parent.width - x - root.threadTagRailWidth)
+        transform: Translate { x: root.rtl ? root.threadTagRailWidth : 0 }
         spacing: 2
         z: 1
 
@@ -1737,9 +1739,6 @@ Item {
             id: bubbleRow
             objectName: "messagePresentationRow"
             Layout.fillWidth: true
-            // The tag rail reserves width rather than height, mirrored in RTL.
-            Layout.leftMargin: root.rtl ? root.threadTagRailWidth : 0
-            Layout.rightMargin: root.rtl ? 0 : root.threadTagRailWidth
             implicitHeight: Math.max(avatarSlot.implicitHeight,
                                      bubble.implicitHeight)
                             + (root.ownBubbleReceiptFooter
@@ -3677,7 +3676,7 @@ Item {
         opacity: root.revealOpacity(root.receiptsMode)
         enabled: opacity > 0
         x: layout.x + (root.rtl ? root.threadTagRailWidth : 0)
-        width: Math.max(0, layout.width - root.threadTagRailWidth)
+        width: layout.width
         y: root.ownBubbleReceiptFooter
            ? layout.y + bubbleRow.y
              + Math.max(avatarSlot.implicitHeight, bubble.implicitHeight)
