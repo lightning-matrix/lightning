@@ -626,6 +626,7 @@ private slots:
                         QStringLiteral("Kept media removed")));
         QTRY_COMPARE(button->property("enabled").toBool(), true);
         m_controller->settings()->clearSessionForAccount(otherAccount);
+        m_controller->settings()->clearSessionForAccount(originalAccount);
 
         mock->deferMediaClear = false;
         if (auto *loader = m_window->findChild<QQuickItem *>(

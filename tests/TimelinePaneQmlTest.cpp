@@ -8484,6 +8484,15 @@ kFilteredPages + 6);
             // A late scroll-to-latest may move the rows between pixels.
             QVERIFY(rowTop(&top, &x));
             const int y = qFloor(top) + offset;
+            // Enter each pixel from above the rows: a stale row hover would
+            // leave its action bar owning the band.
+            QTest::mouseMove(&window, QPoint(x, 5));
+            QTRY_VERIFY2_WITH_TIMEOUT(
+                timeline->property("hoveredActionsKey").toString().isEmpty(),
+                qPrintable(QStringLiteral("neutral pixel still hovers '%1'")
+                               .arg(timeline->property(
+                                        "hoveredActionsKey").toString())),
+                1000);
             QTest::mouseMove(&window, QPoint(x, y));
             const bool inLower = y >= top;
             const QString want = inLower ? lowerKey : upperKey;
