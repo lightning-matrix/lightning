@@ -8558,7 +8558,12 @@ kFilteredPages + 6);
                     .arg(upperHover->property("hovered").toBool())
                     .arg(timeline->property(
                              "transientInteractionOwner").toString())
-                    .arg(hitName)),
+                    .arg(hitName)
+                    + QStringLiteral(" handlerEnabled=%1 rowSuspended=%2 "
+                                     "actionKey='%3'")
+                          .arg(upperHover->property("enabled").toBool())
+                          .arg(upper->property("rowHoverSuspended").toBool())
+                          .arg(upper->property("actionKey").toString())),
                 2000);
         }
 
