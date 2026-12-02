@@ -601,6 +601,10 @@ private slots:
         m_controller->settings()->saveSession(
             QStringLiteral("https://mock.local"), otherAccount,
             QStringLiteral("BOBDEVICE"), QStringLiteral("bob-fixture-token"));
+        // saveSession activates the saved account; the request under test
+        // belongs to the account that was active before it was saved.
+        m_controller->accounts()->setActiveUser(originalAccount);
+        QCOMPARE(m_controller->accounts()->activeUserId(), originalAccount);
         mock->mediaClearOp = 0;
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         const quint64 stale = mock->mediaClearOp;
