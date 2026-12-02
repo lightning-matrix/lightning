@@ -1876,7 +1876,13 @@ private Q_SLOTS:
         QVERIFY(bar && pile && body);
         QTRY_VERIFY(bar->width() > 0 && pile->width() > 0 && body->width() > 0);
         const QRectF tagRect = rectOf(tag);
-        QVERIFY(tagRect.adjusted(-0.5, -0.5, 0.5, 0.5).contains(rectOf(icon)));
+        const QRectF iconRect = rectOf(icon);
+        QVERIFY2(tagRect.adjusted(-0.5, -0.5, 0.5, 0.5).contains(iconRect),
+                 qPrintable(QStringLiteral("tag %1,%2 %3x%4 does not hold icon %5,%6 %7x%8")
+                                .arg(tagRect.x()).arg(tagRect.y())
+                                .arg(tagRect.width()).arg(tagRect.height())
+                                .arg(iconRect.x()).arg(iconRect.y())
+                                .arg(iconRect.width()).arg(iconRect.height())));
         for (QQuickItem *other : {bar, pile, body})
             QVERIFY(!tagRect.intersects(rectOf(other)));
         d.root->setWidth(kRowWidth);

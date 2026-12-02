@@ -1728,10 +1728,8 @@ Item {
         visible: !root.isVirtualRow && !root.isStateActivity && !root.isCallEvent
                  && !root.isThreadKeyWait
         y: root.messageTopSpacing
-        // The entire presentation (including the action bar and receipts) ends
-        // before the tag rail; nothing in the rail contributes to row height.
-        x: root.selectionInset + (root.rtl ? root.threadTagRailWidth : 0)
-        width: Math.max(0, parent.width - root.selectionInset - root.threadTagRailWidth)
+        x: root.selectionMode && root.rowSelectable ? root.selectionGutterWidth : 0
+        width: parent.width - x
         spacing: 2
         z: 1
 
@@ -1739,6 +1737,9 @@ Item {
             id: bubbleRow
             objectName: "messagePresentationRow"
             Layout.fillWidth: true
+            // The tag rail reserves width rather than height, mirrored in RTL.
+            Layout.leftMargin: root.rtl ? root.threadTagRailWidth : 0
+            Layout.rightMargin: root.rtl ? 0 : root.threadTagRailWidth
             implicitHeight: Math.max(avatarSlot.implicitHeight,
                                      bubble.implicitHeight)
                             + (root.ownBubbleReceiptFooter
@@ -3624,6 +3625,7 @@ Item {
             contentItem: Item {
                 Row {
                     anchors.centerIn: parent
+                    width: Math.min(implicitWidth, parent.width)
                     spacing: AppTheme.spacingXS
                     Icon {
                         objectName: "threadTagIcon"
@@ -3674,8 +3676,8 @@ Item {
         visible: active
         opacity: root.revealOpacity(root.receiptsMode)
         enabled: opacity > 0
-        x: layout.x
-        width: layout.width
+        x: layout.x + (root.rtl ? root.threadTagRailWidth : 0)
+        width: Math.max(0, layout.width - root.threadTagRailWidth)
         y: root.ownBubbleReceiptFooter
            ? layout.y + bubbleRow.y
              + Math.max(avatarSlot.implicitHeight, bubble.implicitHeight)
