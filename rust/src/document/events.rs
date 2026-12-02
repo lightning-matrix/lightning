@@ -1855,6 +1855,7 @@ mod tests {
         let client = server.client_builder().build().await;
         let room_id = RoomId::parse(ROOM).unwrap();
         let room = server.sync_joined_room(&client, &room_id).await;
+        assert!(!room.latest_encryption_state().await.unwrap().is_encrypted());
         let root_id = EventId::parse(ROOT_ID).unwrap();
         let (root, _creator, _init) = root_payload();
         let scopes = DocumentEvents::default();
@@ -1910,6 +1911,7 @@ mod tests {
         let client = server.client_builder().build().await;
         let room_id = RoomId::parse(ROOM).unwrap();
         let room = server.sync_joined_room(&client, &room_id).await;
+        assert!(!room.latest_encryption_state().await.unwrap().is_encrypted());
         let root_id = EventId::parse(ROOT_ID).unwrap();
         let (root, _creator, _init) = root_payload();
         let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root, false);
