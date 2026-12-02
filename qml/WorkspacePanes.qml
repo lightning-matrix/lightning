@@ -22,6 +22,7 @@ Item {
     // Initial QML focus lands on the last delegate; do not let that replace
     // the focus restored with the workspace.
     property bool paneFocusArmed: false
+    property string initialFocusId: ""
     readonly property Item focusedPaneItem: {
         const focusedId = app.panes.focusedPaneId
         if (slotGeneration < 0)
@@ -104,6 +105,7 @@ Item {
     }
     Component.onCompleted: {
         applyDirection()
+        initialFocusId = app.panes.focusedPaneId
         updateRenderedPanes()
         // Initial QML focus lands on the last delegate; put it back on the
         // pane whose focus the workspace saved.
@@ -126,9 +128,11 @@ Item {
     onNarrowPanesChanged: updateRenderedPanes()
 
     function focusSavedPane() {
+        const wanted = initialFocusId !== ""
+            ? initialFocusId : app.panes.focusedPaneId
         for (var i = 0; i < paneRepeater.count; ++i) {
             var slot = paneRepeater.itemAt(i)
-            if (slot && slot.focused && slot.timeline) {
+            if (slot && slot.paneId === wanted && slot.timeline) {
                 slot.timeline.forceActiveFocus()
                 return
             }

@@ -306,10 +306,11 @@ private Q_SLOTS:
                 restoreB = std::make_unique<QSignalSpy>(
                     pane->pagination(), &PaginationController::targetLocated);
         });
-        QVERIFY(signInMock(1920));
+        QVERIFY(signInMock(1920, false));
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 3, 5000);
         QCOMPARE(mock->readReceiptsSentForTest(), 0);
         QCOMPARE(mock->fullyReadMarkersForTest(), 0);
+        QVERIFY(buildScene(1920));
 
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->focusedPaneId(), focusedId,
                                   3000);
@@ -681,7 +682,7 @@ private:
         return autoSignIn ? signInMock() : true;
     }
 
-    bool signInMock(int width = 1280)
+    bool signInMock(int width = 1280, bool buildAfter = true)
     {
         QSignalSpy spy(m_app->auth(), &AuthManager::loginSucceeded);
         m_app->auth()->login(QStringLiteral("https://mock.local"),
@@ -689,7 +690,7 @@ private:
                              QStringLiteral("unused"));
         if (!spy.wait(5000))
             return false;
-        if (!m_engine && !buildScene(width))
+        if (buildAfter && !m_engine && !buildScene(width))
             return false;
         return true;
     }
