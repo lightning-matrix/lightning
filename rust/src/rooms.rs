@@ -1813,6 +1813,7 @@ pub(crate) fn invite_users(
                 },
             };
             if !timelines.lifecycle_current(lifecycle) {
+                lease.abandon();
                 return;
             }
             match outcome {
@@ -1844,6 +1845,8 @@ pub(crate) fn invite_users(
             "fail_count": fail_count,
         })) {
             lease.finish();
+        } else {
+            lease.abandon();
         }
     };
     if !bridge.spawn_correlated_action(
@@ -7956,6 +7959,7 @@ mod member_freshness_tests {
         let mut rows = Vec::new();
         loop {
             let mut done = false;
+            let commands = bridge.command_events.lock().unwrap();
             {
                 let mut progress = crate::lock_invite_outcomes(&bridge.invite_outcomes);
                 while let Some(raw) = progress.pop_front() {
@@ -7967,7 +7971,7 @@ mod member_freshness_tests {
                     }
                 }
             }
-            for raw in bridge.command_events.lock().unwrap().iter() {
+            for raw in commands.iter() {
                 let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else { continue };
                 if value["op_id"] == json!(op_id)
                     && value["type"] == "room_invite_done"
@@ -7975,6 +7979,7 @@ mod member_freshness_tests {
                     done = true;
                 }
             }
+            drop(commands);
             if done {
                 return rows;
             }

@@ -265,6 +265,7 @@ Dialog {
                     Repeater {
                         model: app.conversations.inviteResults
                         RowLayout {
+                            required property var modelData
                             Layout.fillWidth: true
                             spacing: AppTheme.spacing8
                             Label {

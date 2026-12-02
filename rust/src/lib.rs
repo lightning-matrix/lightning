@@ -253,6 +253,8 @@ struct RustClient {
     // Per-user invite results have their own bounded lane; they never compete
     // with terminal reservations or the command queue.
     invite_outcomes: Arc<Mutex<InviteOutcomes>>,
+    #[cfg(test)]
+    before_command_lock: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     // One terminal per correlated operation; a dropped guard settles a panic.
     completions: opoutcome::Ledger,
     bootstrap_task: Mutex<Option<SyncTask>>,
@@ -342,6 +344,8 @@ impl RustClient {
             media_fetch_aborts: Arc::new(Mutex::new(HashMap::new())),
             command_events,
             invite_outcomes: Arc::new(Mutex::new(InviteOutcomes::new(INVITE_OUTCOME_CAP))),
+            #[cfg(test)]
+            before_command_lock: Mutex::new(None),
             completions: opoutcome::Ledger::new(COMMAND_QUEUE_CAP),
             bootstrap_task: Mutex::new(None),
             recovery_nudges: Arc::new(Mutex::new(None)),
@@ -3498,17 +3502,21 @@ pub unsafe extern "C" fn mx_rust_poll_command_event(ptr: *mut c_void) -> *mut c_
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         bridge.token_ledger.note_drain();
-        // Per-user invite results precede their batch final, and keep their own
-        // bounded lane so they never share the final's reservation.
-        if let Some(event) = lock_invite_outcomes(&bridge.invite_outcomes).pop_front() {
-            return Ok(event);
-        }
-        let event = bridge
-            .command_events
-            .lock()
-            .map_err(|_| "Rust SDK command queue lock poisoned.".to_owned())?
-            .pop_front()
-            .unwrap_or_default();
+        let event = {
+            #[cfg(test)]
+            if let Some(before) = bridge.before_command_lock.lock().unwrap().take() {
+                before();
+            }
+            // Block final publication while choosing between progress and finals.
+            let mut commands = bridge
+                .command_events
+                .lock()
+                .map_err(|_| "Rust SDK command queue lock poisoned.".to_owned())?;
+            if let Some(event) = lock_invite_outcomes(&bridge.invite_outcomes).pop_front() {
+                return Ok(event);
+            }
+            commands.pop_front().unwrap_or_default()
+        };
         release_consumed_terminal(&bridge.command_events, &event);
         bridge.retire_consumed_outcome(&event);
         Ok(event)
@@ -15493,7 +15501,7 @@ impl InviteOutcomes {
         Some(value)
     }
 
-    /// Early abort/panic: drop both queued and unused slots.
+    /// Retired delivery: drop both queued and unused slots.
     pub(crate) fn abandon(&mut self, op_id: u64) {
         let pending = self.pending.remove(&op_id).unwrap_or(0);
         let reserved = self.reserved.remove(&op_id).unwrap_or(0);
@@ -15501,7 +15509,7 @@ impl InviteOutcomes {
         self.queued.retain(|(queued, _)| *queued != op_id);
     }
 
-    /// The batch final is queued; any slots the worker never filled end here.
+    /// Release unused slots without discarding known per-user outcomes.
     pub(crate) fn finish(&mut self, op_id: u64) {
         if let Some(reserved) = self.reserved.remove(&op_id) {
             self.used = self.used.saturating_sub(reserved);
@@ -15530,8 +15538,7 @@ pub(crate) fn lock_invite_outcomes(
     }
 }
 
-/// Owns one invite's reserved slots for the lifetime of its worker. Dropping
-/// without `finish` releases both unused and not-yet-polled records.
+/// A panic must preserve known results before the generic batch terminal.
 pub(crate) struct InviteOutcomeLease {
     store: Arc<Mutex<InviteOutcomes>>,
     op_id: u64,
@@ -15554,12 +15561,17 @@ impl InviteOutcomeLease {
         lock_invite_outcomes(&self.store).finish(self.op_id);
         self.finished = true;
     }
+
+    pub(crate) fn abandon(mut self) {
+        lock_invite_outcomes(&self.store).abandon(self.op_id);
+        self.finished = true;
+    }
 }
 
 impl Drop for InviteOutcomeLease {
     fn drop(&mut self) {
         if !self.finished {
-            lock_invite_outcomes(&self.store).abandon(self.op_id);
+            lock_invite_outcomes(&self.store).finish(self.op_id);
         }
     }
 }
@@ -20139,6 +20151,7 @@ mod room_mutation_outcome_tests {
     use std::ffi::{c_void, CStr, CString};
     use std::path::PathBuf;
     use std::sync::atomic::Ordering;
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use matrix_sdk::ruma::room_id;
@@ -20272,6 +20285,39 @@ mod room_mutation_outcome_tests {
                 &take(super::mx_rust_poll_command_event(handle))).unwrap();
             assert_eq!(done["type"], "room_invite_done");
             assert!(!lane.lock().unwrap().is_undelivered(9801));
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn invite_progress_published_during_poll_precedes_its_final() {
+        let (handle, dir) = bridge("ffi-invite-poll-order");
+        let bridge = state(handle);
+        let queue = Arc::clone(&bridge.command_events);
+        assert!(super::reserve_terminal(&queue, 9802));
+        assert!(super::lock_invite_outcomes(&bridge.invite_outcomes).reserve(9802, 1));
+        let mut lease = super::InviteOutcomeLease::new(
+            Arc::clone(&bridge.invite_outcomes), 9802);
+        *bridge.before_command_lock.lock().unwrap() = Some(Box::new(move || {
+            assert!(lease.push(json!({
+                "type": "room_invite_result", "op_id": 9802,
+                "user_id": "@bob:example.org", "ok": true,
+            })));
+            assert!(super::enqueue_terminal_routed(&queue, None, None,
+                json!({"type": "room_invite_done", "op_id": 9802})));
+            lease.finish();
+        }));
+        unsafe {
+            let progress: Value = serde_json::from_str(
+                &take(super::mx_rust_poll_command_event(handle))).unwrap();
+            assert_eq!(progress["type"], "room_invite_result");
+            assert_eq!(progress["user_id"], "@bob:example.org");
+            assert_eq!(delivery_reserved(bridge), 1);
+            let done: Value = serde_json::from_str(
+                &take(super::mx_rust_poll_command_event(handle))).unwrap();
+            assert_eq!(done["type"], "room_invite_done");
+            assert_eq!(delivery_reserved(bridge), 0);
+            assert!(drain(handle, true).is_empty());
             finish(handle, dir);
         }
     }
@@ -20583,11 +20629,13 @@ mod room_mutation_outcome_tests {
             super::enqueue_terminal_routed(
                 &bridge.command_events, None, None,
                 json!({"type": "room_leave_result", "op_id": 9902}));
-            for index in 0..700u64 {
+            for index in 0..(super::EVENT_QUEUE_CAP as u64 + 700) {
                 super::enqueue_terminal_routed(
                     &bridge.command_events, None, None,
                     json!({"type": "room_leave_result", "op_id": 100000 + index}));
             }
+            assert!(bridge.command_events.lock().unwrap().len() <= super::COMMAND_QUEUE_CAP);
+            assert_eq!(super::lock_invite_outcomes(&bridge.invite_outcomes).used(), USERS);
 
             let events = drain(handle, true);
             let results: Vec<&Value> = events.iter().filter(|value| {
@@ -20694,7 +20742,7 @@ mod room_mutation_outcome_tests {
     }
 
     #[test]
-    fn a_panicking_invite_clears_progress_and_reports_one_terminal() {
+    fn a_panicking_invite_preserves_known_progress_and_reports_one_terminal() {
         let (handle, dir) = bridge("ffi-invite-panic");
         let bridge = state(handle);
         let room = room_id!("!invite-panic:localhost");
@@ -20711,11 +20759,26 @@ mod room_mutation_outcome_tests {
             let err = take(super::mx_rust_invite_users(
                 handle, room_c.as_ptr(), users.as_ptr(), 9801));
             assert!(err.is_empty(), "invite refused: {err}");
-            let (_, found, _) = wait_any(handle, "invite panic", |value| {
+            wait_command_event(bridge, 9801, "op_outcome");
+            assert_eq!(super::lock_invite_outcomes(&bridge.invite_outcomes).used(), 1);
+            let (_, found, observed) = wait_any(handle, "invite panic", |value| {
                 value["type"] == "op_outcome" && value["op_id"] == 9801
             });
             assert_eq!(found["family"], "rooms");
             assert_eq!(found["outcome"], "panicked");
+            let progress: Vec<_> = observed.iter().filter(|(_, value)| {
+                value["type"] == "room_invite_result" && value["op_id"] == 9801
+            }).collect();
+            assert_eq!(progress.len(), 1);
+            assert_eq!(progress[0].1["user_id"], "@first:example.org");
+            assert_eq!(progress[0].1["ok"], true);
+            let final_pos = observed.iter().position(|(_, value)| {
+                value["type"] == "op_outcome" && value["op_id"] == 9801
+            }).unwrap();
+            let progress_pos = observed.iter().position(|(_, value)| {
+                value["type"] == "room_invite_result" && value["op_id"] == 9801
+            }).unwrap();
+            assert!(progress_pos < final_pos);
             assert_eq!(
                 super::lock_invite_outcomes(&bridge.invite_outcomes).used(),
                 0,
