@@ -868,7 +868,15 @@ private Q_SLOTS:
         QCOMPARE(m_controller->preparedBytesHeldForTest(), budget - 8 * kMiB);
 
         QTRY_VERIFY(m_factory.runtime.lastHelloId != 0);
+        QCOMPARE(m_policy->aiHeavyJobId(), quint64(0));
         m_factory.runtime.completeHello();
+        const QVariantMap nearState = m_controller->result(
+            QStringLiteral("$near"), QStringLiteral("transcription"));
+        QVERIFY2(nearState.value(QStringLiteral("state")).toString()
+                     != QStringLiteral("failed"),
+                 qPrintable(QStringLiteral("state=%1 error=%2")
+                                .arg(nearState.value(QStringLiteral("state")).toString(),
+                                     nearState.value(QStringLiteral("errorId")).toString())));
         QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
         QCOMPARE(m_controller->preparedBytesHeldForTest(), qint64(0));
         QCOMPARE(m_policy->aiPreparedBytesUsed(), budget - 8 * kMiB);
