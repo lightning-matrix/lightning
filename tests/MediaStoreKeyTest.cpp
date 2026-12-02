@@ -759,6 +759,15 @@ void MediaStoreKeyTest::protectionMarkerClassificationIsAccountScoped()
             == stk::AccountProtection::Unknown);
     QVERIFY(stk::classifyProtectionMarker(QByteArray(), account)
             == stk::AccountProtection::Unknown);
+    const QByteArray emptyStores =
+        R"({"layout_version":1,"account_record_id":"record-one","stores":{}})";
+    const auto emptyProtection = stk::classifyProtectionMarker(emptyStores, account);
+    QVERIFY(emptyProtection == stk::AccountProtection::Unknown);
+    stk::Resolution absent;
+    absent.state = stk::ResolutionState::AbsentConfirmed;
+    QCOMPARE(stk::searchKeyFfiState(stk::decideSearchKey(
+                 stk::AccountBinding{ account, kUser }, absent, true,
+                 emptyProtection)), 2);
 }
 
 void MediaStoreKeyTest::searchDecisionLeavesStoreFilesUntouched()

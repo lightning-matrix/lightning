@@ -78,6 +78,8 @@ AccountProtection classifyProtectionMarker(const QByteArray &markerJson,
         return AccountProtection::Unknown;
     bool anyProtected = false;
     const QJsonObject stores = storesValue.toObject();
+    if (stores.begin() == stores.end())
+        return AccountProtection::Unknown;
     for (auto it = stores.begin(); it != stores.end(); ++it) {
         if (!it.value().isObject())
             return AccountProtection::Unknown;
