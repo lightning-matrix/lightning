@@ -102,6 +102,17 @@ Item {
     Component.onCompleted: {
         applyDirection()
         updateRenderedPanes()
+        // Initial QML focus lands on the last delegate; put it back on the
+        // pane whose focus the workspace saved.
+        Qt.callLater(function() {
+            for (var i = 0; i < paneRepeater.count; ++i) {
+                var slot = paneRepeater.itemAt(i)
+                if (slot && slot.focused && slot.timeline) {
+                    slot.timeline.forceActiveFocus()
+                    break
+                }
+            }
+        })
     }
     Connections {
         target: app.localization
