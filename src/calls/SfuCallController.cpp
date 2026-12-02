@@ -3774,14 +3774,29 @@ bool SfuCallController::mediaBlockGenerationIsCurrent(
 void SfuCallController::noteParticipantStreamOwners()
 {
     QHash<QString, QString> current;
+    QSet<QString> identities;
     for (const QVariant &row : std::as_const(m_participants)) {
         const QVariantMap participant = row.toMap();
         const QString sid = participant.value(QStringLiteral("sid")).toString();
         const QString identity =
             participant.value(QStringLiteral("identity")).toString();
+        if (!identity.isEmpty())
+            identities.insert(identity);
         if (!sid.isEmpty() && !identity.isEmpty())
             current.insert(sid, identity);
     }
+    bool trustChanged = false;
+    for (auto it = m_trustRefusedPeers.begin();
+         it != m_trustRefusedPeers.end();) {
+        if (!identities.contains(it.key())) {
+            it = m_trustRefusedPeers.erase(it);
+            trustChanged = true;
+        } else {
+            ++it;
+        }
+    }
+    if (trustChanged)
+        Q_EMIT remoteMediaBlockedChanged();
     for (auto it = m_streamOwners.cbegin(); it != m_streamOwners.cend();
          ++it) {
         if (current.value(it.key()) != it.value())
