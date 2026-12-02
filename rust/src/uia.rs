@@ -1025,6 +1025,9 @@ pub(crate) async fn run_cross_signing_pass(
     pending_slot: Arc<std::sync::Mutex<Option<UiaPending>>>,
 ) {
     let _slot = SlotGuard { slot: Arc::clone(&pending_slot), uia_id: op_id };
+    if !timelines.lifecycle_current(lifecycle) {
+        return;
+    }
     let approval_events = Arc::clone(&events);
     let on_approval = move |url: String| {
         enqueue(&approval_events, json!({
@@ -2146,5 +2149,38 @@ mod cross_signing_server_tests {
         assert!(crate::recovery::interrupted_setup_to_report(&store, bridge, 1));
         crate::recovery::acknowledge_interrupted_setup(&store);
         let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_retired_lifecycle_cannot_start_a_cross_signing_pass() {
+        let (bridge, dir, server) = start_with_mock("retired-cross-signing-pass");
+        let client = bridge.client.lock().unwrap().clone().expect("client");
+        let mut job = job_with(CrossSigningKind::Setup);
+        job.store_path = dir.clone();
+        let lifecycle = bridge.timelines.lifecycle();
+        bridge.timelines.advance_lifecycle();
+        bridge.runtime.block_on(run_cross_signing_pass(
+            client,
+            job,
+            None,
+            96,
+            lifecycle,
+            Arc::clone(&bridge.events),
+            Arc::clone(&bridge.timelines),
+            Arc::clone(&bridge.uia_pending),
+        ));
+        let results: Vec<serde_json::Value> = bridge
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|event| serde_json::from_str::<serde_json::Value>(event).ok())
+            .filter(|value| value["type"] == "backup_action_result" && value["op_id"] == 96)
+            .collect();
+        assert!(results.is_empty());
+        assert!(!dir.join(ATTEMPT_FILE).exists());
+        assert_eq!(bridge.runtime.block_on(signing_uploads(&server)), 0);
+        bridge.runtime.block_on(async move { drop(server) });
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

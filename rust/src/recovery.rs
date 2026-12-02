@@ -1037,6 +1037,7 @@ pub(crate) fn record_key_acknowledgement(
     if current != expected {
         return AckOutcome::KeyChanged;
     }
+    let _guard = marker_io();
     let marker = read_marker(store);
     let own = match &marker {
         MarkerState::Recorded(record) => {
@@ -1060,8 +1061,7 @@ pub(crate) fn record_key_acknowledgement(
         return AckOutcome::Storage;
     }
     if let Some(marker) = own {
-        let same_key = marker.post_key_id.as_ref().is_none_or(|id| id == expected);
-        if same_key {
+        if marker.post_key_id.as_ref() == Some(expected) {
             if let Some(path) = marker_path(store) {
                 let _ = fs::remove_file(path);
             }
@@ -2393,6 +2393,46 @@ mod tests {
         marker.mutation_started().unwrap();
         marker.result_known(Some(key.clone())).unwrap();
         marker
+    }
+
+    #[test]
+    fn acknowledgement_without_a_known_result_keeps_interruption_reportable() {
+        for action in [SetupAction::Enable, SetupAction::ResetKey] {
+            for phase in [SetupPhase::MutationStarted, SetupPhase::ResultKnown] {
+                let store = test_store("ack-unknown-result");
+                let key = key_id("public-key-a");
+                let mut marker =
+                    SetupMarker::begin(&store, action, RecoveryFacts::unknown()).unwrap();
+                let attempt = marker.attempt();
+                marker.mutation_started().unwrap();
+                if phase == SetupPhase::ResultKnown {
+                    marker.result_known(None).unwrap();
+                }
+                drop(marker);
+                let before = marker_bytes(&store);
+
+                fail_next_replace();
+                assert_eq!(
+                    record_key_acknowledgement(&store, &key, Some(&key), Some(attempt)),
+                    AckOutcome::Storage
+                );
+                assert_eq!(acknowledged_key(&store), None);
+                assert_eq!(marker_bytes(&store), before);
+
+                assert_eq!(
+                    record_key_acknowledgement(&store, &key, Some(&key), Some(attempt)),
+                    AckOutcome::Recorded
+                );
+                assert_eq!(acknowledged_key(&store), Some(key));
+                assert_eq!(marker_bytes(&store), before);
+                assert_eq!(phase_on_disk(&store), Some(phase));
+                let bridge = next_bridge_id();
+                assert!(interrupted_setup_to_report(&store, bridge, 1));
+                acknowledge_interrupted_setup(&store);
+                assert!(interrupted_setup_to_report(&store, bridge, 2));
+                let _ = std::fs::remove_dir_all(&store);
+            }
+        }
     }
 
     #[test]
