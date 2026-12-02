@@ -430,6 +430,9 @@ private:
         m_policy->setLowResourceMode(false);
         m_factory.runtime.resetState();
         makeController();
+        // A fresh manager learns its capability switches from a settings change.
+        m_controller->setEnabled(false);
+        m_controller->setEnabled(true);
     }
 
 private Q_SLOTS:
