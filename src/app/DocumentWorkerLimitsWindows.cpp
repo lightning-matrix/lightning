@@ -2,6 +2,9 @@
 
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QProcessEnvironment>
 
 #include <utility>
@@ -40,6 +43,27 @@ void appendU32(QByteArray &out, quint32 value)
 }
 
 } // namespace
+
+bool admitsStartReply(const QByteArray &header, const QByteArray &payload,
+                      quint64 expectedId, quint64 expectedGeneration)
+{
+    if (!payload.isEmpty() || kProtocolVersion == 0)
+        return false;
+    QJsonParseError parseError {};
+    const QJsonDocument document = QJsonDocument::fromJson(header, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject())
+        return false;
+    const QJsonObject reply = document.object();
+    return reply.value(QStringLiteral("v")).toInteger(-1)
+            == qint64(kProtocolVersion)
+        && reply.value(QStringLiteral("id")).toInteger(-1) == qint64(expectedId)
+        && reply.value(QStringLiteral("generation")).toInteger(-1)
+            == qint64(expectedGeneration)
+        && reply.value(QStringLiteral("kind")).toString()
+            == QStringLiteral("state")
+        && reply.value(QStringLiteral("state")).toString()
+            == QStringLiteral("started");
+}
 
 WindowsWorkerGuard::WindowsWorkerGuard(QString helperPath,
                                       WindowsWorkerBudget budget,
@@ -188,16 +212,6 @@ void WindowsWorkerGuard::closeKernelHandles()
 
 WindowsWorkerReply WindowsWorkerGuard::start(quint64 generation)
 {
-    const QByteArray header =
-        "{\"v\":" + QByteArray::number(kProtocolVersion)
-        + ",\"id\":0,\"generation\":" + QByteArray::number(generation)
-        + ",\"op\":\"start\"}";
-    return exchange(header, QByteArray());
-}
-
-WindowsWorkerReply WindowsWorkerGuard::exchange(const QByteArray &header,
-                                                const QByteArray &payload)
-{
     WindowsWorkerReply reply;
     if (!m_ready) {
         reply.reason = m_failure == UnavailableReason::None
@@ -205,6 +219,46 @@ WindowsWorkerReply WindowsWorkerGuard::exchange(const QByteArray &header,
             : m_failure;
         return reply;
     }
+    if (m_started) {
+        reply.reason = UnavailableReason::PlatformGuardFailed;
+        return reply;
+    }
+
+    const QByteArray header =
+        "{\"v\":" + QByteArray::number(kProtocolVersion)
+        + ",\"id\":0,\"generation\":" + QByteArray::number(generation)
+        + ",\"op\":\"start\"}";
+    reply = transact(header, QByteArray());
+    if (!reply.ok)
+        return reply;
+    if (!admitsStartReply(reply.header, reply.payload, 0, generation)) {
+        reply.ok = false;
+        reply.reason = UnavailableReason::PlatformGuardFailed;
+        m_failure = reply.reason;
+        terminateAndReap();
+        return reply;
+    }
+    m_started = true;
+    return reply;
+}
+
+WindowsWorkerReply WindowsWorkerGuard::exchange(const QByteArray &header,
+                                                const QByteArray &payload)
+{
+    WindowsWorkerReply reply;
+    if (!m_ready || !m_started) {
+        reply.reason = m_failure == UnavailableReason::None
+            ? UnavailableReason::PlatformGuardFailed
+            : m_failure;
+        return reply;
+    }
+    return transact(header, payload);
+}
+
+WindowsWorkerReply WindowsWorkerGuard::transact(const QByteArray &header,
+                                                const QByteArray &payload)
+{
+    WindowsWorkerReply reply;
     if (header.size() > qsizetype(kMaxHeaderBytes)
         || payload.size() > qsizetype(kMaxPayloadBytes)) {
         reply.reason = UnavailableReason::PlatformGuardFailed;
@@ -221,6 +275,7 @@ WindowsWorkerReply WindowsWorkerGuard::exchange(const QByteArray &header,
         || !readFrame(m_budget.exchangeDeadlineMs, &reply.header,
                       &reply.payload)) {
         reply.reason = UnavailableReason::PlatformGuardFailed;
+        m_failure = reply.reason;
         terminateAndReap();
         return reply;
     }
@@ -301,6 +356,7 @@ bool WindowsWorkerGuard::waitForFinished(int timeoutMs)
 bool WindowsWorkerGuard::terminateAndReap(int timeoutMs)
 {
     m_ready = false;
+    m_started = false;
     if (m_processId <= 0) {
         closeKernelHandles();
         return false;

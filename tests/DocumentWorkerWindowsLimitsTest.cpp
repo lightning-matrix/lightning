@@ -102,6 +102,59 @@ private slots:
         QVERIFY(budget.exchangeDeadlineMs > 0);
     }
 
+    void admissionRequiresTheMatchingStartReply_data()
+    {
+        QTest::addColumn<QByteArray>("header");
+        QTest::addColumn<QByteArray>("payload");
+        QTest::addColumn<quint64>("id");
+        QTest::addColumn<quint64>("generation");
+        QTest::addColumn<bool>("accepted");
+
+        const auto reply = [](quint32 version, quint64 id, quint64 generation,
+                              const char *kind, const char *state) {
+            return QByteArray("{\"v\":") + QByteArray::number(version)
+                + ",\"id\":" + QByteArray::number(id)
+                + ",\"generation\":" + QByteArray::number(generation)
+                + ",\"kind\":\"" + kind + "\",\"state\":\"" + state + "\"}";
+        };
+
+        QTest::newRow("matching")
+            << reply(kProtocolVersion, 0, 7, "state", "started")
+            << QByteArray() << quint64(0) << quint64(7) << true;
+        QTest::newRow("wrong-protocol")
+            << reply(kProtocolVersion + 1, 0, 7, "state", "started")
+            << QByteArray() << quint64(0) << quint64(7) << false;
+        QTest::newRow("wrong-id")
+            << reply(kProtocolVersion, 1, 7, "state", "started")
+            << QByteArray() << quint64(0) << quint64(7) << false;
+        QTest::newRow("wrong-generation")
+            << reply(kProtocolVersion, 0, 8, "state", "started")
+            << QByteArray() << quint64(0) << quint64(7) << false;
+        QTest::newRow("payload-present")
+            << reply(kProtocolVersion, 0, 7, "state", "started")
+            << QByteArrayLiteral("untrusted") << quint64(0) << quint64(7) << false;
+        QTest::newRow("not-started")
+            << reply(kProtocolVersion, 0, 7, "state", "idle")
+            << QByteArray() << quint64(0) << quint64(7) << false;
+        QTest::newRow("not-a-state")
+            << reply(kProtocolVersion, 0, 7, "patch", "started")
+            << QByteArray() << quint64(0) << quint64(7) << false;
+        QTest::newRow("malformed-json")
+            << QByteArrayLiteral("{")
+            << QByteArray() << quint64(0) << quint64(7) << false;
+    }
+
+    void admissionRequiresTheMatchingStartReply()
+    {
+        QFETCH(QByteArray, header);
+        QFETCH(QByteArray, payload);
+        QFETCH(quint64, id);
+        QFETCH(quint64, generation);
+        QFETCH(bool, accepted);
+
+        QCOMPARE(admitsStartReply(header, payload, id, generation), accepted);
+    }
+
     void refusesPayloadBeforeReady()
     {
         WindowsWorkerGuard guard(fixturePath());
@@ -180,6 +233,48 @@ private slots:
 
         const WindowsWorkerReply started = guard.start(3);
         QVERIFY(startSucceeded(started));
+        QVERIFY(guard.terminateAndReap());
+    }
+
+    void wrongProtocolStartReplyIsRejectedAndPayloadRefused()
+    {
+        WindowsWorkerGuard guard(fixturePath(), WindowsWorkerBudget(),
+                                 QStringList{QStringLiteral("wrong-protocol")});
+        QCOMPARE(guard.prepare().state, GuardState::Ready);
+        const qint64 pid = guard.processId();
+
+        const WindowsWorkerReply started = guard.start(5);
+        QVERIFY(!started.ok);
+        QVERIFY(!guard.ready());
+        QVERIFY(!guard.started());
+        QVERIFY(guard.reaped());
+        QVERIFY(!processAlive(pid));
+
+        DocumentProbe document;
+        const WindowsWorkerReply payload = guard.exchange(
+            QByteArrayLiteral("{\"v\":1,\"id\":1,\"generation\":5,\"op\":\"apply_change\"}"),
+            QByteArrayLiteral("untrusted"));
+        document.apply(payload);
+        QVERIFY(!payload.ok);
+        QCOMPARE(document.text, QStringLiteral("unchanged"));
+    }
+
+    void exchangeBeforeStartIsRefused()
+    {
+        WindowsWorkerGuard guard(fixturePath());
+        QCOMPARE(guard.prepare().state, GuardState::Ready);
+        DocumentProbe document;
+
+        const WindowsWorkerReply early = guard.exchange(
+            QByteArrayLiteral("{\"v\":1,\"id\":1,\"generation\":9,\"op\":\"apply_change\"}"),
+            QByteArrayLiteral("untrusted"));
+        document.apply(early);
+        QVERIFY(!early.ok);
+        QVERIFY(!guard.started());
+        QCOMPARE(document.text, QStringLiteral("unchanged"));
+
+        QVERIFY(startSucceeded(guard.start(9)));
+        QVERIFY(guard.started());
         QVERIFY(guard.terminateAndReap());
     }
 

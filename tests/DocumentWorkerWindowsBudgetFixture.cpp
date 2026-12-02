@@ -8,6 +8,7 @@
 #include <vector>
 
 #if defined(_WIN32)
+#include <fcntl.h>
 #include <io.h>
 #include <windows.h>
 #else
@@ -98,10 +99,35 @@ bool writeFrame(const std::string &header)
     return writeAll(empty, sizeof(empty));
 }
 
-std::string state(const char *value)
+std::uint64_t headerGeneration(const std::vector<unsigned char> &header)
 {
-    return std::string("{\"v\":1,\"id\":0,\"generation\":0,\"kind\":\"state\",\"state\":\"")
-        + value + "\"}";
+    const std::string text(header.begin(), header.end());
+    const std::string key = "\"generation\":";
+    const std::size_t at = text.find(key);
+    if (at == std::string::npos)
+        return 0;
+    std::size_t pos = at + key.size();
+    std::uint64_t value = 0;
+    while (pos < text.size() && text[pos] >= '0' && text[pos] <= '9') {
+        value = value * 10 + std::uint64_t(text[pos] - '0');
+        ++pos;
+    }
+    return value;
+}
+
+bool headerRequestsStart(const std::vector<unsigned char> &header)
+{
+    const std::string text(header.begin(), header.end());
+    return text.find("\"op\":\"start\"") != std::string::npos;
+}
+
+std::string state(const char *value, std::uint64_t generation,
+                  std::uint64_t id = 0, std::uint32_t version = 1)
+{
+    return std::string("{\"v\":") + std::to_string(version)
+        + ",\"id\":" + std::to_string(id)
+        + ",\"generation\":" + std::to_string(generation)
+        + ",\"kind\":\"state\",\"state\":\"" + value + "\"}";
 }
 
 void sleepMs(unsigned milliseconds)
@@ -117,6 +143,11 @@ void sleepMs(unsigned milliseconds)
 
 int main(int argc, char **argv)
 {
+#if defined(_WIN32)
+    ::_setmode(::_fileno(stdin), _O_BINARY);
+    ::_setmode(::_fileno(stdout), _O_BINARY);
+#endif
+
     const std::string mode = argc > 1 ? argv[1] : "echo";
 
     if (mode == "exit-start") {
@@ -126,9 +157,26 @@ int main(int argc, char **argv)
 
     std::vector<unsigned char> header;
     std::vector<unsigned char> payload;
-    if (!readFrame(&header, &payload))
+    if (!readFrame(&header, &payload) || !headerRequestsStart(header))
         return 2;
-    if (!writeFrame(state("started")))
+    const std::uint64_t generation = headerGeneration(header);
+
+    if (mode == "wrong-protocol" || mode == "wrong-generation"
+        || mode == "wrong-id") {
+        std::string reply;
+        if (mode == "wrong-protocol")
+            reply = state("started", generation, 0, 2);
+        else if (mode == "wrong-generation")
+            reply = state("started", generation + 1);
+        else
+            reply = state("started", generation, 1);
+        if (!writeFrame(reply))
+            return 2;
+        for (;;)
+            sleepMs(1000);
+    }
+
+    if (!writeFrame(state("started", generation)))
         return 2;
 
     if (mode == "memory") {
@@ -151,7 +199,7 @@ int main(int argc, char **argv)
         for (std::size_t offset = 0; offset < kOverBudgetBytes; offset += 4096)
             bytes[offset] = 1;
 #endif
-        if (!writeFrame(state("allocated")))
+        if (!writeFrame(state("allocated", headerGeneration(header))))
             return 3;
         sleepMs(10000);
         return 0;
@@ -181,7 +229,7 @@ int main(int argc, char **argv)
     for (;;) {
         if (!readFrame(&header, &payload))
             return 0;
-        if (!writeFrame(state("ok")))
+        if (!writeFrame(state("ok", headerGeneration(header))))
             return 2;
     }
 }

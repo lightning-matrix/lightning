@@ -31,6 +31,12 @@ struct WindowsWorkerReply {
     UnavailableReason reason = UnavailableReason::None;
 };
 
+// A start reply may unlock document bytes only when it is the payload-free
+// answer to this start frame: the configured protocol, id and generation, and
+// the helper-reported started state.
+bool admitsStartReply(const QByteArray &header, const QByteArray &payload,
+                      quint64 expectedId, quint64 expectedGeneration);
+
 // Owns one helper process. prepare() spawns it, assigns it to a job object
 // carrying the memory/CPU ceilings and checks the kernel reported them; only a
 // Ready result may be followed by the start frame or document bytes. The helper
@@ -49,6 +55,7 @@ public:
     GuardResult prepare() override;
 
     bool ready() const { return m_ready; }
+    bool started() const { return m_started; }
     qint64 processId() const { return m_processId; }
     quint64 appliedProcessMemoryBytes() const { return m_appliedProcessMemoryBytes; }
     quint32 appliedCpuSeconds() const { return m_appliedCpuSeconds; }
@@ -63,6 +70,7 @@ public:
 private:
     GuardResult fail(UnavailableReason reason);
     bool applyLimits();
+    WindowsWorkerReply transact(const QByteArray &header, const QByteArray &payload);
     bool writeAll(const QByteArray &bytes);
     bool readFrame(int timeoutMs, QByteArray *header, QByteArray *payload);
     void closeKernelHandles();
@@ -81,6 +89,7 @@ private:
     quintptr m_processHandle = 0;
     bool m_prepared = false;
     bool m_ready = false;
+    bool m_started = false;
     bool m_reaped = false;
     UnavailableReason m_failure = UnavailableReason::None;
 };
