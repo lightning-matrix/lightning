@@ -498,12 +498,20 @@ private Q_SLOTS:
                                QStringLiteral("$s2") }));
         QCOMPARE(m_fake.requests.last().source.threadRootId, QString());
 
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("opened").toBool());
         view->setProperty("dragSelection", QVariantMap{
             {QStringLiteral("ids"), QVariantList{
                 QStringLiteral("$s1"), QStringLiteral("$s3")}}});
         QTRY_VERIFY(m_root->property("inDragSelection").toBool());
         QVERIFY(m_root->property("inMessageRange").toBool());
-        QVERIFY(QMetaObject::invokeMethod(selection, "triggered"));
+        QObject *reopened = openMessageMenu();
+        QVERIFY(reopened);
+        QObject *dragSelection =
+            objectByName(reopened, QStringLiteral("summarizeSelectionMenuItem"));
+        QVERIFY(dragSelection);
+        QVERIFY(dragSelection->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dragSelection, "triggered"));
         QTRY_COMPARE(m_fake.submits, 2);
         QCOMPARE(m_fake.requests.last().source.eventIds,
                  (QStringList{QStringLiteral("$s1"), QStringLiteral("$s3")}));
