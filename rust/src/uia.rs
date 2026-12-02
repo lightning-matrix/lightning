@@ -443,7 +443,9 @@ pub(crate) fn uia_submit_password(
     match op {
         UiaOperation::CrossSigning(job) => {
             let guard = job.guard.clone();
+            let reservation = SlotGuard { slot: Arc::clone(&pending_slot), uia_id };
             let phase = async move {
+                let _reservation = reservation;
                 run_cross_signing_pass(
                     client,
                     job,
@@ -547,8 +549,9 @@ pub(crate) fn uia_cancel(bridge: &RustClient, uia_id: u64) {
     let timelines = Arc::clone(&bridge.timelines);
     let pending_slot = Arc::clone(&bridge.uia_pending);
     let lifecycle = timelines.lifecycle();
+    let reservation = SlotGuard { slot: Arc::clone(&pending_slot), uia_id };
     let phase = async move {
-        let _slot = SlotGuard { slot: Arc::clone(&pending_slot), uia_id };
+        let _slot = reservation;
         let category = cancelled_category(&client, &job).await;
         let action = job.action.clone();
         release_slot(&pending_slot, uia_id);
@@ -1732,5 +1735,84 @@ mod cross_signing_server_tests {
         assert!(abandon_on_teardown(&slot).is_none());
         assert!(slot.lock().unwrap().is_none());
         assert!(cancel.is_cancelled(), "teardown stops a polling job");
+    }
+
+    fn refused_followup_releases_slot(cancel: bool) {
+        let op_id = if cancel { 2201 } else { 2202 };
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-uia-followup-{}-{op_id}", std::process::id()));
+        let bridge = RustClient::new(dir.clone()).expect("bridge");
+        let (server, client) = bridge.runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            (server, client)
+        });
+        *bridge.client.lock().unwrap() = Some(client);
+        let guard = crate::admit_correlated_operation(
+            &bridge, crate::opoutcome::Family::Identity, op_id).expect("admitted");
+        let lifecycle = guard.key().lifecycle;
+        let mut job = job_with(CrossSigningKind::Setup);
+        job.guard = Some(guard);
+        job.settle_queue = Some(Arc::clone(&bridge.command_events));
+        *bridge.uia_pending.lock().unwrap() = Some(UiaPending {
+            uia_id: op_id,
+            session: Some("test-session".to_owned()),
+            op: Some(UiaOperation::CrossSigning(job)),
+            cancel: Some(CancelToken::default()),
+        });
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _poison = bridge.room_action_tasks.lock().expect("fresh pool");
+            panic!("poison the room-action pool for the test");
+        }));
+        assert!(bridge.room_action_tasks.lock().is_err());
+        if cancel {
+            uia_cancel(&bridge, op_id);
+        } else {
+            assert!(uia_submit_password(&bridge, op_id, "test-password".to_owned()).is_ok());
+        }
+        let terminals: Vec<serde_json::Value> = bridge.command_events.lock().unwrap()
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|value| value["op_id"].as_u64() == Some(op_id))
+            .collect();
+        assert_eq!(terminals.len(), 1);
+        assert_eq!(terminals[0]["type"], "op_outcome");
+        assert_eq!(terminals[0]["family"], "identity");
+        assert_eq!(terminals[0]["outcome"], "panicked");
+        assert_eq!(terminals[0]["lifecycle"].as_u64(), Some(lifecycle));
+        assert!(bridge.uia_pending.lock().unwrap().is_none(),
+            "a failed follow-up spawn must not keep the UIA slot running");
+        assert!(bridge.events.lock().unwrap().iter().all(|raw| {
+            let value: serde_json::Value = serde_json::from_str(raw).unwrap();
+            value["type"] != "backup_action_result"
+                || value["op_id"].as_u64() != Some(op_id)
+        }));
+        let uploads = bridge.runtime.block_on(server.received_requests())
+            .unwrap_or_default().iter()
+            .filter(|request| request.url.path().ends_with("/keys/device_signing/upload"))
+            .count();
+        assert_eq!(uploads, 0, "an unspawned continuation cannot mutate the backend");
+        assert_eq!(bridge.completions.reserved(), 1);
+        let crate::LaneLookup::Lane(delivery) = crate::terminal_delivery(&bridge.command_events)
+            else { panic!("command lane missing") };
+        assert!(delivery.lock().unwrap().is_undelivered(op_id));
+        let raw = bridge.command_events.lock().unwrap().pop_front().unwrap();
+        crate::release_consumed_terminal(&bridge.command_events, &raw);
+        bridge.retire_consumed_outcome(&raw);
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert!(!delivery.lock().unwrap().is_undelivered(op_id));
+        assert!(bridge.command_events.lock().unwrap().is_empty());
+        bridge.runtime.block_on(async move { drop(server) });
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_password_followup_that_cannot_spawn_releases_the_slot() {
+        refused_followup_releases_slot(false);
+    }
+
+    #[test]
+    fn a_cancel_followup_that_cannot_spawn_releases_the_slot() {
+        refused_followup_releases_slot(true);
     }
 }

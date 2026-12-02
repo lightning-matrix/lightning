@@ -16488,6 +16488,10 @@ mod cross_signing_outcome_tests {
             1,
             "the terminal must stay protected until it is polled"
         );
+        let super::LaneLookup::Lane(delivery) =
+            super::terminal_delivery(&fixture.bridge.command_events)
+            else { panic!("command lane missing") };
+        assert!(delivery.lock().expect("lane").is_undelivered(op_id));
         let raw = fixture
             .bridge
             .command_events
@@ -16495,8 +16499,10 @@ mod cross_signing_outcome_tests {
             .expect("command events")
             .pop_front()
             .expect("terminal event");
+        super::release_consumed_terminal(&fixture.bridge.command_events, &raw);
         fixture.bridge.retire_consumed_outcome(&raw);
         assert_eq!(fixture.bridge.completions.reserved(), 0);
+        assert!(!delivery.lock().expect("lane").is_undelivered(op_id));
     }
 
     #[test]
