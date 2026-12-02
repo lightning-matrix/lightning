@@ -2043,8 +2043,11 @@ if(BUILD_TESTING)
 
         qt_add_executable(ai-llama-pure-test
             tests/LlamaPureTest.cpp
+            tests/llama-stub/LlamaStub.cpp
+            src/ai/runtimes/llama/LlamaDriver.cpp
             src/ai/runtimes/llama/LlamaPure.cpp)
-        target_include_directories(ai-llama-pure-test PRIVATE src)
+        target_include_directories(ai-llama-pure-test PRIVATE
+            tests/llama-stub src)
         target_link_libraries(ai-llama-pure-test PRIVATE Qt6::Core Qt6::Test)
         add_test(NAME ai-llama-pure COMMAND ai-llama-pure-test)
         set_tests_properties(ai-llama-pure PROPERTIES

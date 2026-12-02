@@ -1,7 +1,13 @@
+#include "ai/runtimes/llama/LlamaDriver.h"
 #include "ai/runtimes/llama/LlamaPure.h"
 
+#include "LlamaStub.h"
+
 #include <QJsonObject>
+#include <QTemporaryFile>
 #include <QtTest>
+
+#include <atomic>
 
 using namespace lightning::ai::llama;
 
@@ -18,6 +24,8 @@ private Q_SLOTS:
     void thinkingBlockStripped();
     void malformedThinkingTagsUnchanged();
     void plainTextUnchanged();
+    void driverStartsEveryPromptAtPositionZero();
+    void driverResetsAfterACancelledPrompt();
 };
 
 void LlamaPureTest::ggufMagicAccepted()
@@ -109,6 +117,82 @@ void LlamaPureTest::plainTextUnchanged()
 {
     const QString text = QStringLiteral("  plain text\n");
     QCOMPARE(stripThinking(text), text);
+}
+
+namespace {
+
+QString loadStubModel(std::unique_ptr<LlamaDriver> &driver)
+{
+    QTemporaryFile file;
+    if (!file.open())
+        return QStringLiteral("temp file failed");
+    if (file.write(QByteArrayLiteral("GGUF")) != 4)
+        return QStringLiteral("write failed");
+    file.close();
+    QString error;
+    if (!driver->loadModel(file.fileName(), 1, &error))
+        return error;
+    return {};
+}
+
+} // namespace
+
+void LlamaPureTest::driverStartsEveryPromptAtPositionZero()
+{
+    llama_stub::reset();
+    auto driver = createLlamaDriver();
+    QVERIFY2(loadStubModel(driver).isEmpty(), "stub model must load");
+
+    bool tooLarge = false;
+    QString error;
+    std::atomic_bool cancelled{false};
+
+    QVERIFY(driver->tokenizePrompt(QByteArrayLiteral("first prompt"), &tooLarge,
+                                   &error) > 0);
+    GenParams params;
+    QVERIFY2(driver->beginGeneration(params, cancelled, &error),
+             qPrintable(error));
+    qint32 token = 0;
+    QVERIFY(driver->nextToken(cancelled, &token, &error));
+    QVERIFY(driver->nextToken(cancelled, &token, &error));
+
+    QVERIFY(driver->tokenizePrompt(QByteArrayLiteral("second prompt"), &tooLarge,
+                                   &error) > 0);
+    QVERIFY2(driver->beginGeneration(params, cancelled, &error),
+             qPrintable(error));
+
+    const std::vector<int> starts = llama_stub::state().decodeStarts;
+    QCOMPARE(starts.size(), size_t(2));
+    QCOMPARE(starts.at(0), 0);
+    QCOMPARE(starts.at(1), 0);
+}
+
+void LlamaPureTest::driverResetsAfterACancelledPrompt()
+{
+    llama_stub::reset();
+    auto driver = createLlamaDriver();
+    QVERIFY2(loadStubModel(driver).isEmpty(), "stub model must load");
+
+    bool tooLarge = false;
+    QString error;
+    std::atomic_bool cancelled{true};
+
+    QVERIFY(driver->tokenizePrompt(QByteArrayLiteral("cancelled prompt"),
+                                   &tooLarge, &error) > 0);
+    GenParams params;
+    QVERIFY(!driver->beginGeneration(params, cancelled, &error));
+    QCOMPARE(error, QStringLiteral("cancelled"));
+
+    cancelled.store(false);
+    QVERIFY(driver->tokenizePrompt(QByteArrayLiteral("next prompt"), &tooLarge,
+                                   &error) > 0);
+    QVERIFY2(driver->beginGeneration(params, cancelled, &error),
+             qPrintable(error));
+
+    const std::vector<int> starts = llama_stub::state().decodeStarts;
+    QCOMPARE(starts.size(), size_t(2));
+    QCOMPARE(starts.at(0), 0);
+    QCOMPARE(starts.at(1), 0);
 }
 
 QTEST_GUILESS_MAIN(LlamaPureTest)
