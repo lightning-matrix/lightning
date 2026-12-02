@@ -181,6 +181,12 @@ JobRequest makeRequest(Capability capability, const QString &roomId,
     return request;
 }
 
+JobRequest makeRequest(Capability capability)
+{
+    return makeRequest(capability, QStringLiteral("!r:example.org"),
+                       {QStringLiteral("$e")});
+}
+
 std::optional<std::pair<EngineInfo, QString>> resolved(Capability capability)
 {
     EngineInfo info;

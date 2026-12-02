@@ -12,6 +12,7 @@
 
 using lightning::ai::AiEngineRegistry;
 using lightning::ai::AiRuntime;
+using lightning::ai::AiRuntimeClient;
 using lightning::ai::AiRuntimeFactory;
 using lightning::ai::Capability;
 using lightning::ai::EngineInfo;
