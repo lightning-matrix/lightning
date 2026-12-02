@@ -866,6 +866,10 @@ private Q_SLOTS:
         m_controller->runForEvent(QStringLiteral("transcription"),
                                   QStringLiteral("!r:example.org"),
                                   QStringLiteral("$over"));
+        QCOMPARE(m_controller->result(QStringLiteral("$over"),
+                                      QStringLiteral("transcription"))
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("queued"));
         QTest::qWait(100);
         QCOMPARE(overBudgetPtr->prepares, 0);
         QCOMPARE(m_controller->preparedBytesHeldForTest(), budget - 8 * kMiB);
