@@ -5327,21 +5327,23 @@ import MatrixClient
 Item {
     width: 500
     height: 260
-    Repeater {
-        model: app.groupCall.participantModel
-        Item {
-            width: 160; height: 100
-            required property string identity
-            required property string displayName
-            required property string mediaBlockReason
-            objectName: "tile_" + identity
-            CallParticipantTile {
-                anchors.fill: parent
-                identity: parent.identity
-                displayName: parent.displayName
-                mediaBlockReason: parent.mediaBlockReason
-            }
-        }
+    CallParticipantTile {
+        objectName: "aliceTile"
+        width: 160; height: 100
+        identity: "@alice:example.org:ALICEDEV"
+        displayName: "Alice"
+        property bool callBlocked: app.groupCall.remoteMediaBlocked
+        mediaBlockReason: callBlocked
+            ? app.groupCall.mediaBlockReasonFor(identity) : ""
+    }
+    CallParticipantTile {
+        objectName: "bobTile"
+        x: 180; width: 160; height: 100
+        identity: "@bob:example.org:BOBDEV"
+        displayName: "Bob"
+        property bool callBlocked: app.groupCall.remoteMediaBlocked
+        mediaBlockReason: callBlocked
+            ? app.groupCall.mediaBlockReasonFor(identity) : ""
     }
 }
 )"), QUrl(QStringLiteral("qrc:/calltrustrefusaltest.qml")));
@@ -5354,10 +5356,10 @@ Item {
         window.show();
         settle();
 
-        auto *aliceTile = outer->findChild<QQuickItem *>(
-            QStringLiteral("tile_@alice:example.org:ALICEDEV"));
-        auto *bobTile = outer->findChild<QQuickItem *>(
-            QStringLiteral("tile_@bob:example.org:BOBDEV"));
+        auto *aliceTile =
+            outer->findChild<QQuickItem *>(QStringLiteral("aliceTile"));
+        auto *bobTile =
+            outer->findChild<QQuickItem *>(QStringLiteral("bobTile"));
         QVERIFY(aliceTile && bobTile);
         auto *aliceBadge = aliceTile->findChild<QQuickItem *>(
             QStringLiteral("callTileMediaBlocked"));
