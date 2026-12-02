@@ -630,6 +630,10 @@ private slots:
                         QStringLiteral("Kept media removed")));
         QTRY_COMPARE(button->property("enabled").toBool(), true);
         m_controller->settings()->clearSessionForAccount(otherAccount);
+        // Leave the fixture as it was before this test: the mock login is not
+        // a saved account, and later tests measure the account page.
+        m_controller->settings()->clearSessionForAccount(
+            QStringLiteral("@alice:mock.local"));
 
         mock->deferMediaClear = false;
         if (auto *loader = m_window->findChild<QQuickItem *>(
