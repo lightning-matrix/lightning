@@ -310,15 +310,18 @@ attachment result carries the lifecycle so a stale result is dropped.
 
 ### Durability and delivery limits
 
-Durable means the SDK accepted the request into its own state and media
-stores. It does not mean the homeserver accepted the event. No route promises
-that a send can never be lost.
+Durable means the SDK persisted the request and its required attachment bytes
+in on-disk state and media stores. Queue acceptance alone does not establish
+this: the media store can be in memory for the session. Neither outcome means
+the homeserver accepted the event. No route promises that a send can never be
+lost.
 
 - **Retry and restart.** A recoverable transport failure keeps one transaction
-  id and retries when the room queue is re-enabled, after reconnect, and after
-  a restart once that account is active. A permanent rejection is kept as
-  needing attention; Retry clears the wedge and resends the same logical
-  request. An upload refused by the media server restarts at byte zero.
+  id and retries when the room queue is re-enabled after reconnect. With
+  durable storage, it also survives a restart once that account is active.
+  A permanent rejection is kept as needing attention; Retry clears the wedge
+  and resends the same logical request. An upload refused by the media server
+  restarts at byte zero.
 - **Shutdown before enqueue.** A composer text or attachment that has not
   reached queue acceptance lives only in the active session. Closing the app
   before that point loses it; it was never queued and is never shown as sent.
@@ -327,11 +330,13 @@ that a send can never be lost.
   attempt, not a bypass, and the row is not shown as sent.
 - **Insufficient durable storage.** A full or unwritable media or state store
   fails the enqueue (`ok: false`, no transaction) and keeps the composer row
-  for the active session. A memory media-store fallback is never labelled
-  durable.
-- **Background accounts.** Only the active account's client runs its send
-  queue; switching accounts does not retarget queued work. A pending send in
-  another signed-in account waits until that account becomes active again.
+  for the active session. An in-memory media store can accept an upload but
+  loses its pending media when the session closes; that acceptance is not a
+  restart guarantee.
+- **Background accounts.** Switching accounts does not retarget queued work.
+  With concurrent accounts disabled, only the active account's client runs
+  its send queue, and another signed-in account's pending send waits until
+  that account becomes active again.
 - **Leaving a room.** A request queued before leaving stays visible as needing
   attention. Retrying cannot deliver into a room the account has left, and an
   unresolved result becomes outcome unknown, never sent.

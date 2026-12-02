@@ -3011,14 +3011,16 @@ no second queue and no message journal. A row is keyed by room, transaction id
 and the session it was read under, and a missing row is never inferred to be
 sent. Its states are queued, sending, uploaded (media stored, event not
 accepted), waiting to retry, needing attention, cancelling, sent and outcome
-unknown; only the SDK's `SentEvent` proves acceptance. Retry and Cancel use
-the existing handle, and a stale or missing handle is a category, never a new
-send. A room the account has left keeps its pending row as needing attention
-but cannot be retried to success. The outbox is not a promise that a send is
-never lost: work that has not reached queue acceptance dies with the process,
-a failed or unwritable media/state store fails the enqueue, and a permission
-change can make a queued request permanently retryable-only. The full queue,
-route and limit contract is `docs/outbox-and-transfers.md`.
+unknown; acceptance requires the SDK's `SentEvent` or a reconciled event id.
+Retry and Cancel use the existing handle, and a stale or missing handle is a
+category, never a new send. A room the account has left keeps its pending row
+as needing attention but cannot be retried to success. The outbox is not a
+promise that a send is never lost: work that has not reached queue acceptance
+dies with the process, a failed or unwritable media/state store fails the
+enqueue, and an in-memory media store loses pending attachment bytes when
+the session closes even if the queue accepted them. A permission change can
+leave a queued request needing attention. The full queue, route and limit
+contract is `docs/outbox-and-transfers.md`.
 
 ### Handing a message to another app, and sharing a file in
 
