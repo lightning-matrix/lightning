@@ -981,6 +981,7 @@ mod tests {
     use base64::Engine as _;
     use serde_json::json;
     use std::collections::HashSet;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     const ROOM: &str = "!docs:localhost";
     const ROOT_ID: &str = "$root:localhost";
@@ -1158,6 +1159,54 @@ mod tests {
             self.invalidations += 1;
             self.version_views.clear();
         }
+    }
+
+    struct ProbeSink {
+        opens: Arc<AtomicUsize>,
+        applies: Arc<AtomicUsize>,
+    }
+
+    impl DocumentSink for ProbeSink {
+        type Error = ();
+
+        fn open_root(
+            &mut self,
+            _doc_uuid: &str,
+            _init: &[u8],
+            _init_actor: &ActorId,
+        ) -> Result<(), ()> {
+            self.opens.fetch_add(1, Ordering::SeqCst);
+            Err(())
+        }
+
+        fn apply_changes(
+            &mut self,
+            _changes: &[Vec<u8>],
+            _authenticated_actor: &ActorId,
+        ) -> Result<ApplyOutcome, ()> {
+            self.applies.fetch_add(1, Ordering::SeqCst);
+            Err(())
+        }
+
+        fn save_version(
+            &mut self,
+            _event_id: &str,
+            _label: &str,
+            _heads: &[ChangeHash],
+        ) -> Result<(), ()> {
+            Ok(())
+        }
+
+        fn splice(
+            &mut self,
+            _index: usize,
+            _delete: usize,
+            _insert: &str,
+        ) -> Result<Option<Vec<u8>>, ()> {
+            Ok(None)
+        }
+
+        fn invalidate(&mut self) {}
     }
 
     fn reducer() -> DocumentEventReducer<TestSink> {
@@ -1795,6 +1844,107 @@ mod tests {
                 Some((1, 1))
             );
         }
+    }
+
+    #[tokio::test]
+    async fn document_events_sdk_redacted_root_never_reopens() {
+        use matrix_sdk::{ruma::serde::Raw, test_utils::mocks::MatrixMockServer};
+
+        let server = MatrixMockServer::new().await;
+        server.mock_room_state_encryption().plain().mount().await;
+        let client = server.client_builder().build().await;
+        let room_id = RoomId::parse(ROOM).unwrap();
+        let room = server.sync_joined_room(&client, &room_id).await;
+        let root_id = EventId::parse(ROOT_ID).unwrap();
+        let (root, _creator, _init) = root_payload();
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(&room, root_id.clone(), 8, TestSink::default());
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root, false);
+        assert_eq!(
+            input.admit(&room, SdkSource::Live, &root_event),
+            Delivery::Accepted(Accepted::Root)
+        );
+
+        let raw = serde_json::value::to_raw_value(&json!({
+            "event_id": ROOT_ID,
+            "type": DOCUMENT,
+            "sender": ALICE,
+            "room_id": ROOM,
+            "origin_server_ts": 2,
+            "content": {},
+            "unsigned": {
+                "redacted_because": {
+                    "type": "m.room.redaction",
+                    "sender": ALICE,
+                    "content": {},
+                },
+            },
+        }))
+        .unwrap();
+        let redaction = TimelineEvent::from_plaintext(Raw::from_json(raw));
+        assert_eq!(
+            input.admit(&room, SdkSource::Live, &redaction),
+            Delivery::Accepted(Accepted::Redacted)
+        );
+        assert_eq!(
+            input.with_scope(|s| s.reducer.root_state(ROOT_ID)),
+            Some(Some(RootState::Redacted))
+        );
+        assert_eq!(
+            input.with_scope(|s| (s.reducer.sink().opens, s.reducer.sink().invalidations)),
+            Some((1, 1))
+        );
+        assert_eq!(
+            input.admit(&room, SdkSource::Fetched(&root_id), &root_event),
+            Delivery::Unavailable(Refusal::Redacted)
+        );
+        assert_eq!(input.with_scope(|s| s.reducer.sink().opens), Some(1));
+    }
+
+    #[tokio::test]
+    async fn document_events_sdk_stale_delivery_never_reaches_a_helper() {
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+
+        let server = MatrixMockServer::new().await;
+        server.mock_room_state_encryption().plain().mount().await;
+        let client = server.client_builder().build().await;
+        let room_id = RoomId::parse(ROOM).unwrap();
+        let room = server.sync_joined_room(&client, &room_id).await;
+        let root_id = EventId::parse(ROOT_ID).unwrap();
+        let (root, _creator, _init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root, false);
+        let opens = Arc::new(AtomicUsize::new(0));
+        let applies = Arc::new(AtomicUsize::new(0));
+        let sink = |opens: &Arc<AtomicUsize>, applies: &Arc<AtomicUsize>| ProbeSink {
+            opens: Arc::clone(opens),
+            applies: Arc::clone(applies),
+        };
+
+        let scopes = DocumentEvents::default();
+        let old = scopes.activate(&room, root_id.clone(), 7, sink(&opens, &applies));
+        let current = scopes.activate(&room, root_id.clone(), 8, sink(&opens, &applies));
+        assert_eq!(
+            old.admit(&room, SdkSource::LateDecrypt, &root_event),
+            Delivery::StaleGeneration
+        );
+        assert_eq!(opens.load(Ordering::SeqCst), 0);
+        assert_eq!(applies.load(Ordering::SeqCst), 0);
+
+        let replacement = scopes.activate(&room, root_id, 8, sink(&opens, &applies));
+        assert_eq!(
+            current.admit(&room, SdkSource::Live, &root_event),
+            Delivery::StaleGeneration
+        );
+        assert_eq!(
+            replacement.admit(
+                &room,
+                SdkSource::Fetched(&EventId::parse(ROOT_ID).unwrap()),
+                &root_event,
+            ),
+            Delivery::Rejected(Refusal::Malformed)
+        );
+        assert_eq!(opens.load(Ordering::SeqCst), 1);
+        assert_eq!(applies.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]
