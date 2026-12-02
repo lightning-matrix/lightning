@@ -108,6 +108,20 @@ private:
     const quint64 m_lifecycle = 7;
     const quint64 m_generation = 11;
 
+    static QQuickItem *findVisual(QQuickItem *parent, const QString &name)
+    {
+        if (!parent)
+            return nullptr;
+        if (parent->objectName() == name)
+            return parent;
+        const auto children = parent->childItems();
+        for (QQuickItem *child : children) {
+            if (QQuickItem *hit = findVisual(child, name))
+                return hit;
+        }
+        return nullptr;
+    }
+
     int itemCount(QQuickWindow *, const char *name) const
     {
         int count = 0;
@@ -115,8 +129,19 @@ private:
         const auto windows = QGuiApplication::topLevelWindows();
         for (QWindow *window : windows) {
             if (auto *quick = qobject_cast<QQuickWindow *>(window))
-                count += quick->findChildren<QQuickItem *>(objectName).size();
+                count += countVisual(quick->contentItem(), objectName);
         }
+        return count;
+    }
+
+    static int countVisual(QQuickItem *parent, const QString &name)
+    {
+        if (!parent)
+            return 0;
+        int count = parent->objectName() == name ? 1 : 0;
+        const auto children = parent->childItems();
+        for (QQuickItem *child : children)
+            count += countVisual(child, name);
         return count;
     }
 
@@ -127,8 +152,10 @@ private:
             const auto windows = QGuiApplication::topLevelWindows();
             for (QWindow *window : windows) {
                 if (auto *quick = qobject_cast<QQuickWindow *>(window)) {
-                    if (auto *hit = quick->findChild<QQuickItem *>(objectName))
+                    if (QQuickItem *hit =
+                            findVisual(quick->contentItem(), objectName)) {
                         return hit;
+                    }
                 }
             }
             QTest::qWait(10);
