@@ -870,12 +870,15 @@ private Q_SLOTS:
                                       QStringLiteral("transcription"))
                      .value(QStringLiteral("state")).toString(),
                  QStringLiteral("queued"));
+        QCOMPARE(m_controller->pendingPreparationCountForTest(), 1);
         QTest::qWait(100);
         QCOMPARE(overBudgetPtr->prepares, 0);
+        QCOMPARE(m_controller->pendingPreparationCountForTest(), 1);
         QCOMPARE(m_controller->preparedBytesHeldForTest(), budget - 8 * kMiB);
 
         QTRY_VERIFY(m_factory.runtime.lastHelloId != 0);
         QCOMPARE(m_policy->aiHeavyJobId(), quint64(0));
+        QCOMPARE(m_controller->pendingPreparationCountForTest(), 1);
         m_factory.runtime.completeHello();
         const QVariantMap nearState = m_controller->result(
             QStringLiteral("$near"), QStringLiteral("transcription"));
