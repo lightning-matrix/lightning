@@ -424,6 +424,11 @@ bool hasBridgeOperationId(const QString &correlation)
     return usable.match(correlation).hasMatch();
 }
 
+bool hasBlockingCompletionGap(const InventoryRow &row)
+{
+    return row.note().startsWith(QLatin1String("BLOCKING completion gap:"));
+}
+
 QStringList residualIssues(const QList<InventoryRow> &inventory,
                            const QList<ResidualRow> &residuals)
 {
@@ -438,7 +443,8 @@ QStringList residualIssues(const QList<InventoryRow> &inventory,
     QStringList expected;
     for (const InventoryRow &row : inventory) {
         byName.insert(row.name(), row);
-        if (asyncKinds.contains(row.kind()) && !hasBridgeOperationId(row.correlation()))
+        if (asyncKinds.contains(row.kind())
+            && (!hasBridgeOperationId(row.correlation()) || hasBlockingCompletionGap(row)))
             expected.append(row.name());
     }
     QSet<QString> declared;
@@ -479,21 +485,25 @@ QStringList residualIssues(const QList<InventoryRow> &inventory,
             issues.append(QStringLiteral("%1 blocks a lifecycle/subscription/control row")
                               .arg(row.name));
         if (row.disposition == QLatin1String("blocking-follow-up")
-            && !inv.correlation().contains(QLatin1String("additive entry point required")))
-            issues.append(QStringLiteral("%1 is blocking without the missing-entry-point marker")
+            && !inv.correlation().contains(QLatin1String("additive entry point required"))
+            && !hasBlockingCompletionGap(inv))
+            issues.append(QStringLiteral("%1 is blocking without a declared completion gap")
                               .arg(row.name));
+        if (hasBlockingCompletionGap(inv)
+            && row.disposition != QLatin1String("blocking-follow-up"))
+            issues.append(QStringLiteral("%1 has an unresolved completion path").arg(row.name));
         if (row.disposition == QLatin1String("sdk-send")
             && !(inv.kind() == QLatin1String("send")
                  && (inv.terminal().contains(QLatin1String("timeline"))
                      || inv.terminal().contains(QLatin1String("thread")))))
             issues.append(QStringLiteral("%1 is not an SDK timeline/thread send").arg(row.name));
-        if (hasBridgeOperationId(inv.correlation()))
+        if (hasBridgeOperationId(inv.correlation()) && !hasBlockingCompletionGap(inv))
             issues.append(QStringLiteral("residual row already has an operation id: %1")
                               .arg(row.name));
     }
     for (const QString &name : expected) {
         if (!declared.contains(name))
-            issues.append(QStringLiteral("uncorrelated async row is not declared: %1").arg(name));
+            issues.append(QStringLiteral("asynchronous residual is not declared: %1").arg(name));
     }
     return issues;
 }
@@ -517,6 +527,7 @@ private Q_SLOTS:
     void residualAsyncIdentitiesAreDeclared();
     void theResidualGateRejectsAnUnexplainedAsyncRow();
     void sdkSendsKeepOneSdkQueueOwner();
+    void backgroundConfigurationDoesNotInventResultEvents();
 };
 
 void FfiWrapperContractTest::inventoryCoversEveryDeclaration()
@@ -834,10 +845,11 @@ void FfiWrapperContractTest::residualAsyncIdentitiesAreDeclared()
         static const QSet<QString> asyncKinds = {
             QStringLiteral("accepted"), QStringLiteral("job"), QStringLiteral("send"),
             QStringLiteral("sub"), QStringLiteral("auth"), QStringLiteral("control")};
-        if (asyncKinds.contains(row.kind()) && !hasBridgeOperationId(row.correlation()))
+        if (asyncKinds.contains(row.kind())
+            && (!hasBridgeOperationId(row.correlation()) || hasBlockingCompletionGap(row)))
             ++expected;
     }
-    QVERIFY2(expected > 0, "the residual detector found no uncorrelated row: it guards nothing");
+    QVERIFY2(expected > 0, "the residual detector found no residual row: it guards nothing");
     QCOMPARE(residuals.size(), expected);
     const QStringList issues = residualIssues(inventory, residuals);
     QVERIFY2(issues.isEmpty(), qPrintable(issues.join(QLatin1Char('\n'))));
@@ -878,6 +890,16 @@ void FfiWrapperContractTest::theResidualGateRejectsAnUnexplainedAsyncRow()
                                     QStringLiteral("accepted"), QStringLiteral("op_id"),
                                     QStringLiteral("blocking-follow-up")}};
     QVERIFY(!residualIssues(correlated, stale).isEmpty());
+
+    InventoryRow completionGap = correlated.first();
+    completionGap.cells[9] = QStringLiteral("BLOCKING completion gap: no correlated exception");
+    QVERIFY(!residualIssues({completionGap}, {}).isEmpty());
+    QVERIFY(residualIssues({completionGap}, stale).isEmpty());
+    const QList<ResidualRow> falselyClosed{{QStringLiteral("mx_rust_gamma"),
+                                            QStringLiteral("accepted"), QStringLiteral("op_id"),
+                                            QStringLiteral("lifecycle")}};
+    QVERIFY(residualIssues({completionGap}, falselyClosed).contains(
+        QStringLiteral("mx_rust_gamma has an unresolved completion path")));
 
     const QList<InventoryRow> auth{row(QStringLiteral("mx_rust_delta"),
                                        QStringLiteral("auth"), QStringLiteral("none"),
@@ -930,6 +952,32 @@ void FfiWrapperContractTest::sdkSendsKeepOneSdkQueueOwner()
                 .contains(QLatin1String("never creates a new send")))
         issues.append(QStringLiteral("outbox retry does not state its single owner"));
     QVERIFY2(issues.isEmpty(), qPrintable(issues.join(QLatin1Char('\n'))));
+}
+
+void FfiWrapperContractTest::backgroundConfigurationDoesNotInventResultEvents()
+{
+    const QString doc = readSource(QStringLiteral("docs/ffi-operation-inventory.md"));
+    QVERIFY2(!doc.isEmpty(), "inventory is unreadable");
+    QHash<QString, InventoryRow> rows;
+    for (const QString &line : tsvRows(blockBetween(
+             doc, QStringLiteral("<!-- ffi-inventory:begin -->"),
+             QStringLiteral("<!-- ffi-inventory:end -->")))) {
+        const InventoryRow row = rowFromCells(line.split(QLatin1Char('\t')));
+        rows.insert(row.name(), row);
+    }
+    const QHash<QString, QString> expected{
+        { QStringLiteral("mx_rust_create_background"), QStringLiteral("n/a (returns handle)") },
+        { QStringLiteral("mx_rust_bg_set_local_rules"), QStringLiteral("n/a (synchronous config)") },
+        { QStringLiteral("mx_rust_bg_set_send_queue_enabled"),
+          QStringLiteral("n/a (asynchronous SDK queue configuration)") },
+    };
+    for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
+        QVERIFY2(rows.contains(it.key()), qPrintable(it.key()));
+        QCOMPARE(rows.value(it.key()).terminal(), it.value());
+        QCOMPARE(rows.value(it.key()).consumer(), QStringLiteral("none (no poll event)"));
+    }
+    QCOMPARE(rows.value(QStringLiteral("mx_rust_create_background")).refusal(),
+             QStringLiteral("null handle on refusal"));
 }
 
 QTEST_GUILESS_MAIN(FfiWrapperContractTest)

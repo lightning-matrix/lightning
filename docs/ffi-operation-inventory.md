@@ -49,9 +49,10 @@ specification.
 
 - Exported declarations: **334** (310 string/buffer-returning `char*`/`unsigned char*`, 24 handle/status/void/number returns).
 - Kinds: accepted 158, send 63, auth 35, sub 32, sync 26, control 11, job 9.
-- Asynchronous rows without a bridge operation id: **111**, each declared in the residual block:
-  32 lifecycle/auth, 25 generation-scoped subscriptions, 10 SDK-owned sends, 6 controls without a terminal,
-  and **38 true one-shot commands tracked as blocking follow-ups**.
+- Non-sync rows without a bridge operation id: **111**. Three correlated outbox commands also have a
+  known completion gap, giving **114** rows in the residual block: 32 lifecycle/auth,
+  25 generation-scoped subscriptions, 10 SDK-owned sends, 6 controls without a terminal,
+  and **41 blocking follow-ups** (38 missing identities and 3 outbox completion adapters).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **63**
   (42 legacy-contract, 21 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
@@ -384,19 +385,19 @@ mx_rust_free_cstring	control	?	none	n/a (no terminal)	n/a (control)	none	none (n
 mx_rust_labs_enable	auth	RustBridgeApi	none	checked (error string)	n/a (process-wide flag)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
 mx_rust_labs_active	sync	RustBridgeApi	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_handle_serial	sync	RustBridgeApi	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
-mx_rust_create_background	auth	RustBridgeApi	none	checked (error string)	account_pref_written	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
+mx_rust_create_background	auth	RustBridgeApi	none	null handle on refusal	n/a (returns handle)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous background handle construction; destruction releases its owned state.
 mx_rust_bg_poll	sync	RustBridgeApi	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_bg_take	sync	RustBridgeApi	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_bg_take_session_state	sync	RustBridgeApi	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
-mx_rust_bg_set_local_rules	auth	RustBridgeApi	none	checked (error string)	account_pref_written	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
-mx_rust_bg_set_send_queue_enabled	auth	RustBridgeApi	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
+mx_rust_bg_set_local_rules	auth	RustBridgeApi	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous update of the background notification rules; no account-data write or completion event.
+mx_rust_bg_set_send_queue_enabled	auth	RustBridgeApi	none	checked (error string)	n/a (asynchronous SDK queue configuration)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle configuration applied by a tracked task to the existing SDK queue; no one-shot result event.
 mx_rust_bg_promote	sync	adoptLiveSession	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_take_custody	sync	reconcileAdoptedTokens	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_store_any_held	sync	RustBridgeApi	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_space_community	accepted	spaceCommunityAction	op_id	checked (error string)	space_community_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_outbox_snapshot	accepted	requestOutboxSnapshot	op_id	checked (error string)	outbox_update (action=snapshot)	lifecycle	handleRustEvent	ffi-wrapper-contract	Read-only SDK outbox snapshot; it never sends, retries or cancels.
-mx_rust_outbox_retry	send	retryOutboxItem	op_id, transaction_id	checked (error string)	outbox_update (action=retry, category)	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Retries the existing SDK queued request; it never creates a new send or a second queue.
-mx_rust_outbox_cancel	send	cancelOutboxItem	op_id, transaction_id	checked (error string)	outbox_update (action=cancel, category)	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Cancels the existing SDK queued request; an in-flight send answers too_late and is never redacted.
+mx_rust_outbox_snapshot	accepted	requestOutboxSnapshot	op_id	checked (error string)	outbox_update (action=snapshot)	lifecycle	handleRustEvent	ffi-wrapper-contract	BLOCKING completion gap: pool refusal/panic has no correlated terminal; normal delivery is unreserved. Read-only SDK snapshot; never sends, retries or cancels.
+mx_rust_outbox_retry	send	retryOutboxItem	op_id, transaction_id	checked (error string)	outbox_update (action=retry, category)	lifecycle+room	handleRustEvent	ffi-wrapper-contract	BLOCKING completion gap: pool refusal/panic has no correlated terminal; normal delivery is unreserved. Retries the existing SDK queued request; it never creates a new send or a second queue.
+mx_rust_outbox_cancel	send	cancelOutboxItem	op_id, transaction_id	checked (error string)	outbox_update (action=cancel, category)	lifecycle+room	handleRustEvent	ffi-wrapper-contract	BLOCKING completion gap: pool refusal/panic has no correlated terminal; normal delivery is unreserved. Cancels the existing SDK queued request; an in-flight send answers too_late and is never redacted.
 ```
 <!-- ffi-inventory:end -->
 
@@ -486,15 +487,18 @@ synchronously and are covered by the same rule.
 
 ## Residual async identities
 
-Every asynchronous row is either correlated by a bridge operation id (`op_id`, `request_id`, `flow_id`
-or `transaction_id`) or carries an existing lifecycle, subscription or SDK identity. This block names
-each such row and the identity that owns its completion, so no asynchronous row is unexplained.
+This block names every non-sync row without a bridge operation id and every correlated row whose note
+starts with `BLOCKING completion gap:`. An operation id on the normal result does not by itself
+prove that refusal, panic or delivery failure can reach the consumer.
 
-`blocking-follow-up` is the only unresolved disposition: a true one-shot legacy command with no
-usable correlation. The legacy signature stays; each needs an additive operation-aware companion
-entry point under the reviewed ABI contract (domain specification 4.1) and the exact command is
-listed here for the follow-up cards. `sdk-send` rows complete through the SDK's own transaction or
-timeline identity and never enter a bridge-owned send queue.
+`blocking-follow-up` is unresolved work, not a completed outcome adapter. The 38 rows without a
+usable identity need additive operation-aware companion entry points under the reviewed ABI
+contract (domain specification 4.1). The three outbox rows already have `op_id`; preserve those
+signatures and the SDK queue owner while adding reliable exceptional completion. Their current
+`spawn_reported_action` calls report pool refusal/panic only as an uncorrelated `error`, and normal
+`outbox_update` results use the unreserved event lane. Each exact command remains listed below
+until its outcome adapter and runtime coverage exist. `sdk-send` rows complete through the SDK's
+own transaction or timeline identity and never enter a bridge-owned send queue.
 
 Format: `name kind identity disposition`.
 
@@ -611,6 +615,9 @@ mx_rust_labs_enable	auth	none	lifecycle
 mx_rust_create_background	auth	none	lifecycle
 mx_rust_bg_set_local_rules	auth	none	lifecycle
 mx_rust_bg_set_send_queue_enabled	auth	none	lifecycle
+mx_rust_outbox_snapshot	accepted	op_id	blocking-follow-up
+mx_rust_outbox_retry	send	op_id, transaction_id	blocking-follow-up
+mx_rust_outbox_cancel	send	op_id, transaction_id	blocking-follow-up
 ```
 <!-- ffi-residuals:end -->
 
@@ -653,15 +660,16 @@ calls that can cancel or supersede a nonterminal operation:
 | UIA flow | `mx_rust_uia_cancel` | `device_delete_result` (cancelled). |
 | Account lifecycle | handle release / store retirement | No callbacks into the next lifecycle; stale generations are rejected. |
 
-Rows without a cancellation call are non-cancellable or so short that the SDK has no cancel handle;
-their result still settles exactly once through the named event.
+Rows without a cancellation call are non-cancellable or have no SDK cancel handle. That does not
+establish completion for a `blocking-follow-up` row; those still need their documented adapters.
 
 ## Decisions for review
 
 - The inventory is derived from the current header and Rust bodies, not from the audit snapshot; the
   totals above are the inspected counts on this branch.
-- Existing signatures stay unchanged. The 38 `blocking-follow-up` rows need additive
-  operation-aware entry points in later cards; the residual guard fails if an uncorrelated row is
-  missing from that list, and the other 73 uncorrelated rows name their lifecycle, subscription or
-  SDK identity.
+- Existing signatures stay unchanged. Of the 41 `blocking-follow-up` rows, 38 need additive
+  operation-aware entry points and 3 need outbox completion adapters using their existing ids.
+  The residual guard rejects omission of either kind; the other 73 rows retain their declared
+  lifecycle, subscription, SDK or control disposition. Inventory classification does not close
+  these implementation follow-ups.
 - The guard fails closed on an unreadable inventory or header, so a missing file cannot pass.

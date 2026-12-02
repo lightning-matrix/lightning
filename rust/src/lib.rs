@@ -19992,29 +19992,103 @@ mod event_lookup_outcome_tests {
         }
     }
 
-    /// Returns whether the match came from the reserved terminal lane.
+    fn join_actions(bridge: &super::RustClient) {
+        let tasks = std::mem::take(&mut *bridge.room_action_tasks.lock().expect("tasks"));
+        bridge.runtime.block_on(async {
+            for task in tasks {
+                tokio::time::timeout(Duration::from_secs(20), task)
+                    .await.expect("action timeout").expect("action task");
+            }
+        });
+    }
+
     unsafe fn wait_any(
         handle: *mut c_void,
         what: &str,
         mut pred: impl FnMut(&Value) -> bool,
     ) -> (bool, Value) {
         let deadline = Instant::now() + Duration::from_secs(20);
+        let mut observed = Vec::new();
         loop {
-            if let Some(found) = unsafe { drain(handle, true) }
-                .into_iter()
-                .find(|value| pred(value))
-            {
-                return (true, found);
+            for command in [true, false] {
+                observed.extend(unsafe { drain(handle, command) }
+                    .into_iter().map(|value| (command, value)));
             }
-            if let Some(found) = unsafe { drain(handle, false) }
-                .into_iter()
-                .find(|value| pred(value))
+            if let Some((command, found)) = observed.iter()
+                .find(|(_, value)| pred(value)).cloned()
             {
-                return (false, found);
+                join_actions(state(handle));
+                for command in [true, false] {
+                    observed.extend(unsafe { drain(handle, command) }
+                        .into_iter().map(|value| (command, value)));
+                }
+                let op_id = found["op_id"].as_u64().expect("operation id");
+                let terminals = observed.iter().filter(|(_, value)| {
+                    value["op_id"].as_u64() == Some(op_id)
+                        && matches!(value["type"].as_str(), Some(
+                            "media_history_page" | "media_history_failed" | "room_widgets"
+                            | "room_bridges" | "timestamp_event" | "event_source"
+                            | "local_search_result" | "room_edit_result"
+                            | "room_moderation_result" | "room_power_level_result"
+                            | "room_power_matrix_result" | "op_outcome"))
+                }).count();
+                assert_eq!(terminals, 1, "duplicate terminal for {what}: {observed:?}");
+                return (command, found);
             }
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    #[test]
+    fn wait_any_rejects_duplicate_typed_and_generic_terminals() {
+        for duplicate_type in ["room_widgets", "op_outcome"] {
+            for command in [true, false] {
+                let (handle, dir) = bridge("ffi-lookup-duplicate-batch");
+                let bridge = state(handle);
+                super::enqueue(&bridge.command_events, serde_json::json!({
+                    "type": "room_widgets", "op_id": 8001,
+                }));
+                let duplicate_queue = if command {
+                    &bridge.command_events
+                } else {
+                    &bridge.events
+                };
+                super::enqueue(duplicate_queue, serde_json::json!({
+                    "type": duplicate_type, "op_id": 8001,
+                }));
+                let rejected = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+                    wait_any(handle, "duplicate batch", |value| {
+                        value["type"] == "room_widgets" && value["op_id"] == 8001
+                    })
+                }));
+                unsafe { finish(handle, dir) };
+                assert!(rejected.is_err(), "duplicate terminal was discarded by the test helper");
+            }
+        }
+    }
+
+    #[test]
+    fn wait_any_rejects_a_duplicate_after_the_first_drain() {
+        let (handle, dir) = bridge("ffi-lookup-duplicate-late");
+        let bridge = state(handle);
+        super::enqueue(&bridge.command_events, serde_json::json!({
+            "type": "room_widgets", "op_id": 8002,
+        }));
+        let events = Arc::clone(&bridge.events);
+        bridge.spawn_room_action(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            super::enqueue(&events, serde_json::json!({
+                "type": "op_outcome", "op_id": 8002,
+            }));
+        });
+        let rejected = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+            wait_any(handle, "late duplicate", |value| {
+                value["type"] == "room_widgets" && value["op_id"] == 8002
+            })
+        }));
+        unsafe { finish(handle, dir) };
+        assert!(rejected.is_err(), "the test helper returned before the duplicate arrived");
     }
 
     fn wait_settled(bridge: &super::RustClient, op_id: u64, lifecycle: u64) {
