@@ -8463,7 +8463,10 @@ kFilteredPages + 6);
         QVERIFY(!upperKey.isEmpty() && upperKey != lowerKey);
         auto *lowerHover = lower->findChild<QObject *>(
             QStringLiteral("messageRowHover"));
+        auto *upperHover = upper->findChild<QObject *>(
+            QStringLiteral("messageRowHover"));
         QVERIFY(lowerHover);
+        QVERIFY(upperHover);
         QTRY_VERIFY(!timeline->property("rowHoverSuspended").toBool());
 
         // Scene y of the lower row's top edge; its top gap runs below it.
@@ -8496,6 +8499,11 @@ kFilteredPages + 6);
             QTest::mouseMove(&window, QPoint(x, y));
             const bool inLower = y >= top;
             const QString want = inLower ? lowerKey : upperKey;
+            const QPointF upperA = upper->mapToScene(QPointF(0, 0));
+            const QPointF upperB = upper->mapToScene(
+                QPointF(0, upper->height()));
+            const bool upperHasPoint =
+                upper->contains(upper->mapFromScene(QPointF(x, y)));
             QTRY_VERIFY2_WITH_TIMEOUT(
                 !timeline->property("rowHoverSuspended").toBool()
                     && timeline->property("hoveredActionsKey").toString() == want
@@ -8503,14 +8511,21 @@ kFilteredPages + 6);
                 qPrintable(QStringLiteral(
                     "y=%1 (row top %2, gap %3): hovered key '%4', want '%5' "
                     "(lower '%6' hovered=%7, suspended=%8, rows enabled %9/%10, "
-                    "window active=%11)")
+                    "window active=%11, upper visible=%12 contains=%13 "
+                    "hovered=%14 span=%15..%16 owner='%17')")
                     .arg(y).arg(top).arg(gap)
                     .arg(timeline->property("hoveredActionsKey").toString(),
                          want, lowerKey)
                     .arg(lowerHover->property("hovered").toBool())
                     .arg(timeline->property("rowHoverSuspended").toBool())
                     .arg(upper->isEnabled()).arg(lower->isEnabled())
-                    .arg(window.isActive())),
+                    .arg(window.isActive())
+                    .arg(upper->isVisible()).arg(upperHasPoint)
+                    .arg(upperHover->property("hovered").toBool())
+                    .arg(qMin(upperA.y(), upperB.y()))
+                    .arg(qMax(upperA.y(), upperB.y()))
+                    .arg(timeline->property(
+                             "transientInteractionOwner").toString())),
                 2000);
         }
 
