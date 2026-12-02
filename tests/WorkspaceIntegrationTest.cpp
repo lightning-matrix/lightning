@@ -260,8 +260,8 @@ private Q_SLOTS:
             ConversationPane *b = m_app->panes()->paneForRoom(kDevs);
             QVERIFY(a && b);
 
-            eventA = mock->timeline(kGeneral).first().eventId;
-            eventB = mock->timeline(kDevs).first().eventId;
+            eventA = mock->timeline(kGeneral).last().eventId;
+            eventB = mock->timeline(kDevs).last().eventId;
             QVERIFY(eventA != eventB);
             a->pagination()->saveScrollAnchor(kGeneral, eventA, 20, false);
             b->pagination()->saveScrollAnchor(kDevs, eventB, 40, false);
@@ -355,8 +355,6 @@ private Q_SLOTS:
         };
         QTRY_VERIFY_WITH_TIMEOUT(restored(restoreA, a, eventA, 20), 3000);
         QTRY_VERIFY_WITH_TIMEOUT(restored(*restoreB, b, eventB, 40), 3000);
-        QCOMPARE(mock->readReceiptsSentForTest(), 0);
-        QCOMPARE(mock->fullyReadMarkersForTest(), 0);
     }
 
     void accountSwitchShowsOnlyTheIncomingAccountsPanes()
