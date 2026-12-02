@@ -3,6 +3,10 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QJsonValue>
 #include <QList>
 #include <QProcessEnvironment>
 
@@ -107,11 +111,13 @@ MacWorkerMeter defaultMacWorkerMeter()
 } // namespace
 
 MacWorkerGuard::MacWorkerGuard(QString helperPath, MacWorkerBudget budget,
-                               QStringList helperArguments, MacWorkerMeter meter)
+                               QStringList helperArguments, MacWorkerMeter meter,
+                               MacWorkerEnforcement enforcement)
     : m_helperPath(std::move(helperPath))
     , m_budget(budget)
     , m_helperArguments(std::move(helperArguments))
     , m_meter(std::move(meter))
+    , m_enforcement(enforcement)
 {
 }
 
@@ -155,6 +161,10 @@ GuardResult MacWorkerGuard::prepare()
         return fail(UnavailableReason::HelperMissing);
     if (!info.isExecutable())
         return fail(UnavailableReason::HelperNotExecutable);
+    // Darwin has no public hard ceiling; only an artifact-measured build may
+    // proceed.
+    if (m_enforcement != MacWorkerEnforcement::Proven)
+        return fail(UnavailableReason::PlatformGuardUnsupported);
     if (m_budget.memoryCeilingBytes == 0 || m_budget.cpuSeconds == 0)
         return fail(UnavailableReason::PlatformGuardFailed);
     if (!m_meter)
@@ -202,7 +212,36 @@ MacWorkerReply MacWorkerGuard::start(quint64 generation)
         "{\"v\":" + QByteArray::number(kProtocolVersion)
         + ",\"id\":0,\"generation\":" + QByteArray::number(generation)
         + ",\"op\":\"start\"}";
-    return exchange(header, QByteArray());
+    MacWorkerReply reply = exchange(header, QByteArray());
+    if (!reply.ok)
+        return reply;
+    if (!acceptsStart(reply, generation)) {
+        reply.ok = false;
+        reply.reason = UnavailableReason::PlatformGuardFailed;
+        terminateAndReap();
+    }
+    return reply;
+}
+
+bool MacWorkerGuard::acceptsStart(const MacWorkerReply &reply,
+                                  quint64 generation) const
+{
+    if (!reply.ok || !reply.payload.isEmpty())
+        return false;
+    QJsonParseError error {};
+    const QJsonDocument document = QJsonDocument::fromJson(reply.header, &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject())
+        return false;
+    const QJsonObject object = document.object();
+    return object.value(QStringLiteral("v")).toInteger(-1)
+            == qint64(kProtocolVersion)
+        && object.value(QStringLiteral("id")).toInteger(-1) == 0
+        && object.value(QStringLiteral("generation")).toInteger(-1)
+            == qint64(generation)
+        && object.value(QStringLiteral("kind")).toString()
+            == QStringLiteral("state")
+        && object.value(QStringLiteral("state")).toString()
+            == QStringLiteral("started");
 }
 
 MacWorkerReply MacWorkerGuard::exchange(const QByteArray &header,
@@ -334,11 +373,11 @@ bool MacWorkerGuard::terminateAndReap(int timeoutMs)
 
 std::unique_ptr<PlatformGuard> createMacPlatformGuard(
     QString helperPath, MacWorkerBudget budget, QStringList helperArguments,
-    MacWorkerMeter meter)
+    MacWorkerMeter meter, MacWorkerEnforcement enforcement)
 {
     return std::make_unique<MacWorkerGuard>(std::move(helperPath), budget,
                                             std::move(helperArguments),
-                                            std::move(meter));
+                                            std::move(meter), enforcement);
 }
 
 } // namespace lightning::documentworker

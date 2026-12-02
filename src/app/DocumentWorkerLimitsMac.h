@@ -27,6 +27,14 @@ struct MacWorkerMeasurement {
 // kills it at the ceiling instead.
 using MacWorkerMeter = std::function<MacWorkerMeasurement(qint64 pid)>;
 
+// Native means the platform has no proven hard ceiling (Darwin: setrlimit
+// memory limits are not enforced, and jetsam limits are iOS-only). Proven is
+// set only after a native artifact measurement established the controls.
+enum class MacWorkerEnforcement {
+    Native,
+    Proven,
+};
+
 struct MacWorkerBudget {
     quint64 memoryCeilingBytes = kMacWorkerMemoryCeilingBytes;
     quint32 cpuSeconds = kMacWorkerCpuSeconds;
@@ -50,7 +58,9 @@ class MacWorkerGuard final : public PlatformGuard
 public:
     explicit MacWorkerGuard(QString helperPath, MacWorkerBudget budget = {},
                             QStringList helperArguments = {},
-                            MacWorkerMeter meter = {});
+                            MacWorkerMeter meter = {},
+                            MacWorkerEnforcement enforcement =
+                                MacWorkerEnforcement::Native);
     ~MacWorkerGuard() override;
 
     MacWorkerGuard(const MacWorkerGuard &) = delete;
@@ -70,6 +80,7 @@ public:
 
 private:
     GuardResult fail(UnavailableReason reason);
+    bool acceptsStart(const MacWorkerReply &reply, quint64 generation) const;
     enum class Watch { Ok, Exceeded, Unknown };
     Watch checkCeiling();
     bool writeAll(const QByteArray &bytes, int timeoutMs);
@@ -79,6 +90,7 @@ private:
     MacWorkerBudget m_budget;
     QStringList m_helperArguments;
     MacWorkerMeter m_meter;
+    MacWorkerEnforcement m_enforcement = MacWorkerEnforcement::Native;
     QProcess m_process;
     QByteArray m_incoming;
     qint64 m_processId = 0;
@@ -89,7 +101,8 @@ private:
 };
 
 std::unique_ptr<PlatformGuard> createMacPlatformGuard(
-    QString helperPath, MacWorkerBudget budget = {},
-    QStringList helperArguments = {}, MacWorkerMeter meter = {});
+    QString helperPath, MacWorkerBudget budget = {}, QStringList helperArguments = {},
+    MacWorkerMeter meter = {},
+    MacWorkerEnforcement enforcement = MacWorkerEnforcement::Native);
 
 } // namespace lightning::documentworker
