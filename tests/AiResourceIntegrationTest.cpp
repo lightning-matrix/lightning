@@ -891,12 +891,19 @@ private Q_SLOTS:
         QCOMPARE(m_controller->preparedBytesHeldForTest(), qint64(0));
         QCOMPARE(m_policy->aiPreparedBytesUsed(), budget - 8 * kMiB);
         QCOMPARE(overBudgetPtr->prepares, 0);
+        QTRY_COMPARE(m_controller->result(QStringLiteral("$over"),
+                                          QStringLiteral("transcription"))
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("failed"));
+        QCOMPARE(m_controller->pendingPreparationCountForTest(), 0);
 
         m_factory.runtime.finish(m_factory.runtime.runs.first().first);
         QCOMPARE(m_policy->aiPreparedBytesUsed(), qint64(0));
         QCOMPARE(m_policy->aiHeavyJobId(), quint64(0));
-        QCOMPARE(m_controller->pendingPreparationCountForTest(), 1);
-        QCOMPARE(m_controller->preparingPreparationForTest(), quint64(0));
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$fits"));
         QTRY_COMPARE(overBudgetPtr->prepares, 1);
         QCOMPARE(m_controller->preparedBytesHeldForTest(), 64 * kMiB);
 
