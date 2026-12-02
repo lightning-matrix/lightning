@@ -825,6 +825,7 @@ private Q_SLOTS:
         QTest::qWait(150);
         QCOMPARE(preparerPtr->prepares, 2);
 
+        QTRY_VERIFY(m_factory.runtime.lastHelloId != 0);
         m_factory.runtime.completeHello();
         QTRY_COMPARE(preparerPtr->prepares, 3);
         m_factory.runtime.completeHello();
@@ -866,6 +867,7 @@ private Q_SLOTS:
         QCOMPARE(overBudgetPtr->prepares, 0);
         QCOMPARE(m_controller->preparedBytesHeldForTest(), budget - 8 * kMiB);
 
+        QTRY_VERIFY(m_factory.runtime.lastHelloId != 0);
         m_factory.runtime.completeHello();
         QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
         QCOMPARE(m_controller->preparedBytesHeldForTest(), qint64(0));
@@ -875,16 +877,34 @@ private Q_SLOTS:
         m_factory.runtime.finish(m_factory.runtime.runs.first().first);
         QTRY_COMPARE(overBudgetPtr->prepares, 1);
         QCOMPARE(m_controller->preparedBytesHeldForTest(), 64 * kMiB);
-        QTRY_VERIFY(m_factory.runtime.lastHelloId != 0);
 
-        const int settledRuns = int(m_factory.runtime.runs.size());
-        m_controller->cancelEvent(QStringLiteral("$over"),
+        resetHarness();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        m_factory.runtime.holdHello = true;
+
+        auto lateHello = std::make_unique<LargePreparer>(
+            Capability::Transcription, budget - 8 * kMiB);
+        LargePreparer *lateHelloPtr = lateHello.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(lateHello));
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$late"));
+        QTRY_COMPARE(lateHelloPtr->prepares, 1);
+        QTRY_VERIFY(m_factory.runtime.lastHelloId != 0);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), budget - 8 * kMiB);
+
+        m_controller->cancelEvent(QStringLiteral("$late"),
                                   QStringLiteral("transcription"));
         m_controller->setAccount(QStringLiteral("@new:example.org"));
-        QCOMPARE(m_controller->preparedBytesHeldForTest(), 64 * kMiB);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), budget - 8 * kMiB);
         m_factory.runtime.completeHello();
         QTRY_COMPARE(m_controller->preparedBytesHeldForTest(), qint64(0));
-        QCOMPARE(m_factory.runtime.runs.size(), settledRuns);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
 
         resetHarness();
         m_controller->setEnabled(true);
