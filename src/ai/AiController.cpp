@@ -876,6 +876,7 @@ quint64 AiController::runForEventInternal(const QString &capability,
 
     PrepareDescriptor descriptor;
     descriptor.key = key;
+    descriptor.accountId = m_accountId;
     descriptor.capability = capability;
     descriptor.roomId = roomId;
     descriptor.eventId = eventId;
@@ -934,7 +935,7 @@ void AiController::releaseDescriptorReservation(
 {
     if (!m_policy || !descriptor.granted || descriptor.admissionId == 0)
         return;
-    m_policy->releaseAiWork(descriptor.admissionId, m_accountId,
+    m_policy->releaseAiWork(descriptor.admissionId, descriptor.accountId,
                             descriptor.generation, nowMs());
 }
 
@@ -1103,6 +1104,7 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
         return;
 
     const QString key = descriptor.key;
+    const QString accountId = descriptor.accountId;
     const QString room = descriptor.roomId;
     const QString event = descriptor.eventId;
     const quint64 generation = descriptor.generation;
@@ -1112,9 +1114,10 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
     const bool granted = descriptor.granted;
     preparer.value()->prepare(
         room, event, descriptor.params,
-        [this, key, room, event, generation, attempt, admissionId, origin,
+        [this, key, accountId, room, event, generation, attempt, admissionId, origin,
          granted](std::optional<JobRequest> request, ErrorCode error) {
             PrepareDescriptor reserved;
+            reserved.accountId = accountId;
             reserved.admissionId = admissionId;
             reserved.generation = generation;
             reserved.granted = granted;
@@ -1130,14 +1133,17 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
                 }
             }
             const bool tracked = descriptorIndex >= 0;
+            const bool canceled = tracked
+                && m_descriptors.at(descriptorIndex).canceled;
             const bool stillWanted = attemptCurrent(key, attempt, generation)
-                && (tracked ? !m_descriptors.at(descriptorIndex).canceled
-                            : admissionId == 0);
+                && (tracked ? !canceled : admissionId == 0);
             if (!stillWanted) {
                 releaseDescriptorReservation(reserved);
                 if (descriptorIndex >= 0)
                     m_descriptors.removeAt(descriptorIndex);
                 clearPreparing();
+                if (canceled && attemptCurrent(key, attempt, generation))
+                    finishWithError(key, ErrorCode::Cancelled);
                 drainDescriptors();
                 return;
             }
@@ -1942,10 +1948,12 @@ void AiController::clearAll()
     const quint64 retiredGeneration = m_generation;
     const QString retiredAccount = m_accountId;
     ++m_generation;
-    for (const PrepareDescriptor &descriptor : m_descriptors)
-        releaseDescriptorReservation(descriptor);
+    // A retiring preparer keeps its lease until its callback settles.
+    for (const PrepareDescriptor &descriptor : m_descriptors) {
+        if (descriptor.admissionId != m_preparingAdmissionId)
+            releaseDescriptorReservation(descriptor);
+    }
     m_descriptors.clear();
-    m_preparingAdmissionId = 0;
     const QStringList models = m_modelAdmissions.keys();
     for (const QString &id : models)
         m_models->cancelDownload(id);
@@ -1978,8 +1986,13 @@ void AiController::invalidateSource(const QString &roomId, const QString &eventI
                                     bool redacted)
 {
     for (int i = m_descriptors.size() - 1; i >= 0; --i) {
-        const PrepareDescriptor &descriptor = m_descriptors.at(i);
+        PrepareDescriptor &descriptor = m_descriptors[i];
         if (descriptor.roomId == roomId && descriptor.eventId == eventId) {
+            if (descriptor.admissionId != 0
+                && descriptor.admissionId == m_preparingAdmissionId) {
+                descriptor.canceled = true;
+                continue;
+            }
             releaseDescriptorReservation(descriptor);
             m_descriptors.removeAt(i);
         }

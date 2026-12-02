@@ -174,6 +174,7 @@ private:
     struct PrepareDescriptor
     {
         QString key;
+        QString accountId;
         QString capability;
         QString roomId;
         QString eventId;

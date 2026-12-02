@@ -846,6 +846,12 @@ private Q_SLOTS:
         preparerPtr->resolve(QStringLiteral("@a:example.org"));
         QTRY_VERIFY(!m_policy->aiHeavySlotBusy());
         QCOMPARE(m_factory.runtime.runs.size(), 0);
+        const QVariantMap heldState = m_controller->result(
+            QStringLiteral("$held"), QStringLiteral("transcription"));
+        QCOMPARE(heldState.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("failed"));
+        QCOMPARE(heldState.value(QStringLiteral("errorId")).toString(),
+                 errorId(ErrorCode::Cancelled));
     }
 
     void typedCaptionPathOnlyComesFromCpp()
@@ -883,6 +889,46 @@ private Q_SLOTS:
                  WorkOrigin::CallCaptions);
     }
 
+    void invalidatedPreparerKeepsItsLeaseUntilItSettles()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        auto preparer = std::make_unique<DelayedPreparer>(
+            Capability::Transcription);
+        DelayedPreparer *preparerPtr = preparer.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(preparer));
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$invalidated"));
+        QCOMPARE(preparerPtr->prepares, 1);
+        m_controller->invalidateSource(QStringLiteral("!r:example.org"),
+                                        QStringLiteral("$invalidated"), true);
+        QVERIFY(m_policy->aiHeavySlotBusy());
+        m_controller->runForCallCaptions(QStringLiteral("!r:example.org"),
+                                         QStringLiteral("$captions"));
+        QTest::qWait(60);
+        QCOMPARE(preparerPtr->prepares, 1);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+
+        preparerPtr->resolve(QStringLiteral("@a:example.org"));
+        QTRY_COMPARE(preparerPtr->prepares, 2);
+        QCOMPARE(m_controller->result(QStringLiteral("$invalidated"),
+                                      QStringLiteral("transcription"))
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("none"));
+        preparerPtr->resolve(QStringLiteral("@a:example.org"));
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        QCOMPARE(m_factory.runtime.runs.first().second.source.eventIds,
+                 QStringList{ QStringLiteral("$captions") });
+    }
+
     void staleProducerAfterAccountSwitchIsDropped()
     {
         writeModel();
@@ -902,15 +948,30 @@ private Q_SLOTS:
                                   QStringLiteral("!r:example.org"),
                                   QStringLiteral("$stale"));
         QVERIFY(preparerPtr->m_done);
+        const quint64 oldAdmission = m_policy->aiHeavyJobId();
         m_controller->setAccount(QStringLiteral("@new:example.org"));
-        preparerPtr->resolve(QStringLiteral("@old:example.org"));
+        QVERIFY(m_policy->aiHeavySlotBusy());
+        m_controller->runForCallCaptions(QStringLiteral("!r:example.org"),
+                                         QStringLiteral("$new"));
         QTest::qWait(60);
+        QCOMPARE(preparerPtr->prepares, 1);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+        preparerPtr->resolve(QStringLiteral("@old:example.org"));
+        QTRY_COMPARE(preparerPtr->prepares, 2);
+        QVERIFY(m_policy->aiHeavySlotBusy());
+        QVERIFY(m_policy->aiHeavyJobId() != oldAdmission);
+        QVERIFY(!m_policy->releaseAiWork(oldAdmission,
+                                         QStringLiteral("@old:example.org"), 2, 0));
 
         QCOMPARE(m_factory.runtime.runs.size(), 0);
         QCOMPARE(m_controller->result(QStringLiteral("$stale"),
                                       QStringLiteral("transcription"))
                      .value(QStringLiteral("state")).toString(),
                  QStringLiteral("none"));
+        preparerPtr->resolve(QStringLiteral("@new:example.org"));
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        QCOMPARE(m_factory.runtime.runs.first().second.source.accountId,
+                 QStringLiteral("@new:example.org"));
     }
 
     void modelStartFailureReleasesTransferGrant()
