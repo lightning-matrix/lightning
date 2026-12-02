@@ -8493,13 +8493,20 @@ kFilteredPages + 6);
                                .arg(timeline->property(
                                         "hoveredActionsKey").toString())),
                 1000);
-            QTest::mouseMove(&window, QPoint(x, y));
             const bool inLower = y >= top;
             const QString want = inLower ? lowerKey : upperKey;
+            // A row hover is dropped while the viewport is still moving, so
+            // re-enter the pixel until the settled row accepts it.
             QTRY_VERIFY2_WITH_TIMEOUT(
-                !timeline->property("rowHoverSuspended").toBool()
-                    && timeline->property("hoveredActionsKey").toString() == want
-                    && (!inLower || lowerHover->property("hovered").toBool()),
+                [&] {
+                    QTest::mouseMove(&window, QPoint(x, 5));
+                    QTest::mouseMove(&window, QPoint(x, y));
+                    return !timeline->property("rowHoverSuspended").toBool()
+                        && timeline->property("hoveredActionsKey").toString()
+                               == want
+                        && (!inLower
+                            || lowerHover->property("hovered").toBool());
+                }(),
                 qPrintable(QStringLiteral(
                     "y=%1 (row top %2, gap %3): hovered key '%4', want '%5' "
                     "(lower '%6' hovered=%7, suspended=%8, rows enabled %9/%10, "
