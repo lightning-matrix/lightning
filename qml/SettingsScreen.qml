@@ -1233,6 +1233,7 @@ Item {
 
     Timer {
         id: searchRevealSettle
+        objectName: "searchRevealSettle"
         interval: 16
         repeat: true
         property int ticks: 0
