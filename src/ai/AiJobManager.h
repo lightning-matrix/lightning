@@ -49,6 +49,7 @@ private:
         QString modelPath;
         QStringList modelPaths;
         AiRuntime *runtime = nullptr;
+        bool cancelled = false;
     };
 
     struct LoadState
@@ -76,6 +77,7 @@ private:
     QHash<quint64, Job> m_jobs;
     QList<quint64> m_queue;
     QHash<AiRuntime *, quint64> m_running;
+    QSet<quint64> m_loading;
     QHash<AiRuntime *, LoadState> m_loads;
     QHash<AiRuntime *, QPair<Capability, QStringList>> m_loaded;
     QSet<AiRuntime *> m_connected;

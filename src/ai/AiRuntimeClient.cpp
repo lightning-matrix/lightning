@@ -522,6 +522,20 @@ void AiRuntimeClient::cancel(quint64 jobId)
         || it->killReason != ErrorCode::None)
         return;
 
+    for (int i = 0; i < m_deferredFrames.size(); ++i) {
+        if (m_deferredFrames.at(i).runJobId != jobId)
+            continue;
+        m_deferredFrames.removeAt(i);
+        JobResult result;
+        result.jobId = jobId;
+        result.capability = it->request.capability;
+        result.source = it->request.source;
+        result.error = ErrorCode::Cancelled;
+        m_jobs.erase(it);
+        emit jobFinished(result);
+        return;
+    }
+
     it->cancelled = true;
     const int generation = it->generation;
 

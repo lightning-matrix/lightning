@@ -225,6 +225,13 @@ public:
                 *errorId = QStringLiteral("model_missing");
             return false;
         }
+        // A cancelled job leaves its prompt and tokens in the KV cache.
+        llama_memory_t memory = llama_get_memory(m_context);
+        if (!memory || !llama_memory_seq_rm(memory, 0, -1, -1)) {
+            if (errorId)
+                *errorId = QStringLiteral("engine_failed");
+            return false;
+        }
         m_cancel = &cancelled;
         if (m_sampler) {
             llama_sampler_free(m_sampler);
