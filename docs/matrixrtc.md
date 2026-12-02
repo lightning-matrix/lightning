@@ -1152,7 +1152,10 @@ Retaining an inbound ring while the SFU still lists the peer and the
 membership read is unresolved (`pruneDepartedInboundRings`) keeps a key that
 arrived; it cannot recreate one that never did. The approved bounded repair
 -- at most once per 60 s and three attempts per call generation, with no
-automatic retry after an indeterminate send -- is not implemented here.
+automatic retry after an indeterminate send -- is not implemented here. No
+in-call repair has been measured, so there is no media-resumption or
+SFU-connection-continuity result for one; the 2026-09-16 rejoin is the only
+resumption evidence.
 
 ## Packaging (lightning-deploy)
 

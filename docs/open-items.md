@@ -20,11 +20,14 @@
   keys that arrived; they cannot recover a key that never did. At capacity a
   new sender is refused with `ring_capacity`.
 - Success is authenticated frames resuming (the received track decrypts,
-  `dropped= 0`), never an accepted membership write. Olm-level failures stay
-  fail-closed: no plaintext fallback and no automatic retry. The D17 pacing
-  (once per 60 s, three per call) belongs to the unlanded repair controller,
-  not to this build; the only implemented cadences near repair are the 60 s
-  per-sender diagnostic and the 60 s membership refresh, and neither repairs.
+  `dropped= 0`), never an accepted membership write. No in-call repair has
+  been measured, so no media-resumption or SFU-connection-continuity result
+  exists for one; the 2026-09-16 rejoin is the only resumption evidence.
+  Olm-level failures stay fail-closed: no plaintext fallback and no automatic
+  retry. The D17 pacing (once per 60 s, three per call) belongs to the
+  unlanded repair controller, not to this build; the only implemented cadences
+  near repair are the 60 s per-sender diagnostic and the 60 s membership
+  refresh, and neither repairs.
 
 ## 2026-11-25 — KNOWN LIMIT: the catch-up card leaves out pin changes
 
