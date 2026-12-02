@@ -109,13 +109,7 @@ Item {
         // pane whose focus the workspace saved.
         Qt.callLater(function() {
             root.paneFocusArmed = true
-            for (var i = 0; i < paneRepeater.count; ++i) {
-                var slot = paneRepeater.itemAt(i)
-                if (slot && slot.focused && slot.timeline) {
-                    slot.timeline.forceActiveFocus()
-                    break
-                }
-            }
+            root.focusSavedPane()
         })
     }
     Connections {
@@ -130,6 +124,23 @@ Item {
     onWidthChanged: updateRenderedPanes()
     onPaneCountChanged: updateRenderedPanes()
     onNarrowPanesChanged: updateRenderedPanes()
+
+    function focusSavedPane() {
+        for (var i = 0; i < paneRepeater.count; ++i) {
+            var slot = paneRepeater.itemAt(i)
+            if (slot && slot.focused && slot.timeline) {
+                slot.timeline.forceActiveFocus()
+                return
+            }
+        }
+    }
+    // The first frame can still hand focus to the last delegate.
+    Timer {
+        interval: 250
+        running: true
+        repeat: false
+        onTriggered: root.paneFocusArmed = true, root.focusSavedPane()
+    }
 
     function updateRenderedPanes() {
         if (!app.panes)

@@ -311,8 +311,9 @@ private Q_SLOTS:
         QCOMPARE(mock->readReceiptsSentForTest(), 0);
         QCOMPARE(mock->fullyReadMarkersForTest(), 0);
 
-        QCOMPARE(m_app->panes()->focusedPaneId(), focusedId);
-        QCOMPARE(m_app->currentRoomId(), kGeneral);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->focusedPaneId(), focusedId,
+                                  3000);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->currentRoomId(), kGeneral, 3000);
         QCOMPARE(m_app->panes()->paneIdAt(0), QStringLiteral("p1"));
         QCOMPARE(m_app->panes()->paneIdAt(1), QStringLiteral("p2"));
         QCOMPARE(m_app->panes()->paneIdAt(2), QStringLiteral("p3"));
