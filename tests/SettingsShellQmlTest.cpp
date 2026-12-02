@@ -5253,7 +5253,7 @@ private slots:
                         }
                     }
                     tops << QStringLiteral("%1:%2").arg(e).arg(
-                        t ? t->mapToItem(content, QPointF(0, 0)).y : -1.0);
+                        t ? t->mapToItem(content, QPointF(0, 0)).y() : -1.0);
                 }
                 qWarning().nospace()
                     << "outline " << section << " entry " << i
