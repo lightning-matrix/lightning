@@ -3328,8 +3328,10 @@ suppress room warnings
 present it uses the SDK's `request_verification_with_methods` and nothing else.
 The SDK may create a private DM or re-invite a peer who left one, then send the
 request there; the copy must say that before starting. Opening, focusing or
-merely displaying a profile or banner must send nothing. A successful flow
-refreshes SDK facts; SAS/QR acceptance stays SDK-owned. In this tree the
+merely displaying a profile or banner must not start verification, create a DM
+or invite anyone. A profile identity lookup may still query the homeserver,
+as described in `privacy.md`. A successful flow refreshes SDK facts; SAS/QR
+acceptance stays SDK-owned. In this tree the
 warning model and the pin/withdraw FFI exist, but the review banner, People
 badge, profile trust section and explicit other-user Verify action are not yet
 wired, so this paragraph binds that surface rather than claiming its copy is

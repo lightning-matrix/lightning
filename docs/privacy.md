@@ -120,10 +120,12 @@ trust record and post no message. Starting a verification with another user is
 different: the SDK may create or reuse a private room, invite the peer when
 they are not in it, and send the verification request there, so the peer and
 the homeserver see that room and request. Lightning starts it only from the
-explicit Verify action, never from opening or focusing a profile; the action
-copy says a private conversation may be opened or invited. Verification changes
-what Lightning trusts; it does not by itself make earlier messages readable or
-unreadable.
+explicit Verify action, never from opening or focusing a profile. That surface
+is not yet wired in this tree; its contract requires the action copy to disclose
+that a private conversation may be opened or the peer invited before starting
+(see `feature-contracts.md`, "Identity warnings, pin and verification").
+Verification changes what Lightning trusts; it does not by itself make earlier
+messages readable or unreadable.
 
 ## 2. Link previews — homeserver first, then the linked site; **off by default**
 
