@@ -5237,35 +5237,8 @@ private slots:
                 wrong.append(QStringLiteral("%1 comes before the entry ahead of it")
                                  .arg(anchors.first()));
             lastTop = top;
-            if (!QTest::qWaitFor([&] {
-                    return screen->property("outlineActive").toInt() == i;
-                }, 2000)) {
-                QStringList tops;
-                for (int e = 0; e < entries.size(); ++e) {
-                    const QStringList anchors = entries.at(e).toMap()
-                        .value(QStringLiteral("anchors")).toStringList();
-                    QQuickItem *t = nullptr;
-                    for (const QString &a : anchors) {
-                        QQuickItem *c = findItem(content, a);
-                        if (c && c->isVisible()) {
-                            t = c;
-                            break;
-                        }
-                    }
-                    tops << QStringLiteral("%1:%2").arg(e).arg(
-                        t ? t->mapToItem(content, QPointF(0, 0)).y() : -1.0);
-                }
-                qWarning().nospace()
-                    << "outline " << section << " entry " << i
-                    << " active=" << screen->property("outlineActive").toInt()
-                    << " y=" << flick->property("contentY").toReal()
-                    << " maxY=" << qMax(0.0, flick->property("contentHeight").toReal()
-                                              - flick->height())
-                    << " pinned=" << screen->property("outlinePinned").toInt()
-                    << " pinnedY=" << screen->property("outlinePinnedY").toReal()
-                    << " tops=[" << tops.join(',') << "]";
-            }
-            QCOMPARE(screen->property("outlineActive").toInt(), i);
+            QTRY_COMPARE_WITH_TIMEOUT(screen->property("outlineActive").toInt(),
+                                      i, 2000);
             ++reached;
         }
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join(QStringLiteral("\n  "))));
@@ -5305,43 +5278,13 @@ private slots:
                 continue;
             flick->setProperty("contentY", 0.0);
             QCoreApplication::processEvents();
+            // The outline timer must see the reset position, or a pin left by
+            // the last click keeps a stale entry active when the target is
+            // within its 2 px tolerance.
+            QTest::qWait(80);
             flick->setProperty("contentY", want);
-            if (!QTest::qWaitFor([&] {
-                    return screen->property("outlineActive").toInt() == i;
-                }, 2000)) {
-                QStringList tops;
-                for (int e = 0; e < entries.size(); ++e) {
-                    const QStringList anchors = entries.at(e).toMap()
-                        .value(QStringLiteral("anchors")).toStringList();
-                    QQuickItem *t = nullptr;
-                    for (const QString &a : anchors) {
-                        QQuickItem *c = findItem(content, a);
-                        if (c) {
-                            t = c;
-                            break;
-                        }
-                    }
-                    tops << QStringLiteral("%1:%2:%3").arg(e).arg(t ? 1 : 0).arg(
-                        t ? t->mapToItem(content, QPointF(0, 0)).y() : -1.0);
-                }
-                auto *settle = m_window->findChild<QObject *>(
-                    QStringLiteral("searchRevealSettle"));
-                qWarning().nospace()
-                    << "follow " << section << " entry " << i
-                    << " want=" << want
-                    << " active=" << screen->property("outlineActive").toInt()
-                    << " y=" << flick->property("contentY").toReal()
-                    << " maxYNow=" << qMax(0.0, flick->property("contentHeight").toReal()
-                                                  - flick->height())
-                    << " pinned=" << screen->property("outlinePinned").toInt()
-                    << " pinnedY=" << screen->property("outlinePinnedY").toReal()
-                    << " settling=" << (settle && settle->property("running").toBool())
-                    << " tops=[" << tops.join(',') << "]";
-                QCOMPARE(screen->property("outlineActive").toInt(), i);
-                ++followed;
-                continue;
-            }
-            QCOMPARE(screen->property("outlineActive").toInt(), i);
+            QTRY_COMPARE_WITH_TIMEOUT(screen->property("outlineActive").toInt(),
+                                      i, 2000);
             ++followed;
         }
         // A page that scrolls must let at least one entry be followed. A page
