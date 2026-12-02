@@ -982,14 +982,12 @@ qint64 AiController::preparedHeldBytes() const
 
 bool AiController::preparedBudgetBlocked(qint64 reservationBytes) const
 {
-    Q_UNUSED(reservationBytes);
     if (!m_policy)
         return false;
-    static constexpr qint64 kPreparationReserveBytes = 8 * 1024 * 1024;
     const qint64 outstanding =
         m_policy->aiPreparedBytesUsed() + preparedHeldBytes()
         + (m_jobs ? m_jobs->queuedPreparedBytes() : 0);
-    return outstanding + kPreparationReserveBytes
+    return outstanding + qMax<qint64>(0, reservationBytes)
         > lightning::ResourcePolicy::kAiPreparedByteBudget;
 }
 
@@ -1133,10 +1131,13 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
     const quint64 admissionId = descriptor.admissionId;
     const WorkOrigin origin = descriptor.origin;
     const bool granted = descriptor.granted;
+    const qint64 reservedBytes = descriptor.reservedBytes;
+    const quint64 chargeId = retainPreparedCharge(reservedBytes, generation);
     preparer.value()->prepare(
         room, event, descriptor.params,
         [this, key, accountId, room, event, generation, attempt, admissionId, origin,
-         granted](std::optional<JobRequest> request, ErrorCode error) {
+         granted, reservedBytes, chargeId](std::optional<JobRequest> request,
+                                           ErrorCode error) {
             PrepareDescriptor reserved;
             reserved.accountId = accountId;
             reserved.admissionId = admissionId;
@@ -1159,6 +1160,7 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
             const bool stillWanted = attemptCurrent(key, attempt, generation)
                 && (tracked ? !canceled : admissionId == 0);
             if (!stillWanted) {
+                releasePreparedCharge(chargeId);
                 releaseDescriptorReservation(reserved);
                 if (descriptorIndex >= 0)
                     m_descriptors.removeAt(descriptorIndex);
@@ -1173,19 +1175,39 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
             releaseDescriptorReservation(reserved);
             clearPreparing();
             if (!request || error != ErrorCode::None) {
+                releasePreparedCharge(chargeId);
                 finishWithError(key, error == ErrorCode::None
                                         ? ErrorCode::SourceUnavailable
                                         : error);
                 drainDescriptors();
                 return;
             }
+            const qint64 actualBytes =
+                qMax<qint64>(0, request->payload.size());
+            if (actualBytes > reservedBytes) {
+                releasePreparedCharge(chargeId);
+                finishWithError(key, ErrorCode::InputTooLarge);
+                drainDescriptors();
+                return;
+            }
+            if (m_policy) {
+                const qint64 others = m_policy->aiPreparedBytesUsed()
+                    + qMax<qint64>(0, preparedHeldBytes() - reservedBytes)
+                    + (m_jobs ? m_jobs->queuedPreparedBytes() : 0);
+                if (others + actualBytes
+                    > lightning::ResourcePolicy::kAiPreparedByteBudget) {
+                    releasePreparedCharge(chargeId);
+                    finishWithError(key, ErrorCode::Busy);
+                    drainDescriptors();
+                    return;
+                }
+            }
+            resizePreparedCharge(chargeId, actualBytes);
             request->origin = origin;
             request->source.roomId = request->source.roomId.isEmpty()
                 ? room : request->source.roomId;
             if (request->source.eventIds.isEmpty())
                 request->source.eventIds = {event};
-            const quint64 chargeId = retainPreparedCharge(
-                request->payload.size(), generation);
             QTimer::singleShot(0, this, [this, key, request = *request,
                                           attempt, generation, chargeId] {
                 if (!attemptCurrent(key, attempt, generation)) {
