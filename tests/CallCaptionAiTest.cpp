@@ -236,6 +236,7 @@ class CallCaptionAiTest : public QObject
 private:
     QTemporaryDir m_dataHome;
     QTemporaryDir m_configHome;
+    QTemporaryDir m_cacheHome;
     QTemporaryDir m_runtimeDir;
     FakeFactory m_factory;
     std::unique_ptr<AiController> m_controller;
@@ -245,8 +246,10 @@ private:
     {
         QDir(m_dataHome.path()).removeRecursively();
         QDir(m_configHome.path()).removeRecursively();
+        QDir(m_cacheHome.path()).removeRecursively();
         QDir().mkpath(m_dataHome.path());
         QDir().mkpath(m_configHome.path());
+        QDir().mkpath(m_cacheHome.path());
         QDir().mkpath(m_runtimeDir.path());
         QFile runtime(m_runtimeDir.path()
                       + QStringLiteral("/lightning-ai-mock"));
@@ -340,9 +343,11 @@ private Q_SLOTS:
     {
         QVERIFY(m_dataHome.isValid());
         QVERIFY(m_configHome.isValid());
+        QVERIFY(m_cacheHome.isValid());
         QVERIFY(m_runtimeDir.isValid());
         qputenv("XDG_DATA_HOME", m_dataHome.path().toUtf8());
         qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
+        qputenv("XDG_CACHE_HOME", m_cacheHome.path().toUtf8());
         qputenv("LIGHTNING_AI_ALLOW_MOCK", "1");
         QCoreApplication::setOrganizationName(QStringLiteral("MatrixClient"));
         QCoreApplication::setApplicationName(QStringLiteral("matrix-client"));
@@ -373,6 +378,7 @@ private Q_SLOTS:
         QSettings().clear();
         QDir(m_dataHome.path()).removeRecursively();
         QDir(m_configHome.path()).removeRecursively();
+        QDir(m_cacheHome.path()).removeRecursively();
     }
 
     void masterOffNeverSpawns()
@@ -775,6 +781,8 @@ private Q_SLOTS:
         const QStringList before = filesUnder(primaryRoot, modelStore);
         const QStringList configBefore =
             filesUnder(m_configHome.path(), QString());
+        const QStringList cacheBefore =
+            filesUnder(m_cacheHome.path(), QString());
 
         AiCaptionRecognizer recognizer(
             &controller, [] { return QStringLiteral("!call:test"); });
@@ -792,6 +800,7 @@ private Q_SLOTS:
 
         QCOMPARE(filesUnder(primaryRoot, modelStore), before);
         QCOMPARE(filesUnder(m_configHome.path(), QString()), configBefore);
+        QCOMPARE(filesUnder(m_cacheHome.path(), QString()), cacheBefore);
     }
 
     void withoutTheRuntimeNoProcessStarts()
@@ -886,6 +895,7 @@ private Q_SLOTS:
         makeController(true);
         enableTranscription();
         makeRecognizer();
+        m_factory.runtime.mode = FakeRuntime::Mode::Hold;
         auto *jobs = m_controller->findChild<lightning::ai::AiJobManager *>();
         QVERIFY(jobs);
 
@@ -893,7 +903,15 @@ private Q_SLOTS:
         for (int i = 0; i < 20; ++i) {
             m_recognizer->start(id, QStringLiteral("auto"));
             m_recognizer->feed(CaptionPcmChunk{ id, burst(), 0, false });
+            QTRY_COMPARE(m_factory.runtime.runs.size(), i + 1);
+            QVERIFY(m_recognizer->inFlightJobForTest() != 0);
+            const quint64 job = m_factory.runtime.lastJobId;
             m_recognizer->stop();
+            QTRY_VERIFY(m_factory.runtime.cancels.contains(job));
+            QCOMPARE(jobs->queuedCount(Capability::Transcription), 0);
+            QCOMPARE(m_recognizer->inFlightJobForTest(), quint64(0));
+            QCOMPARE(m_recognizer->bufferedBytesForTest(), qint64(0));
+            m_factory.runtime.finishHeld(job, ErrorCode::Cancelled);
         }
         QTest::qWait(50);
         QCOMPARE(jobs->queuedCount(Capability::Transcription), 0);

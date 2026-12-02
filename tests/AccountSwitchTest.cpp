@@ -13,6 +13,7 @@
 #include "auth/AuthManager.h"
 #include "calls/SfuCallController.h"
 #include "calls/captions/CallCaptionController.h"
+#include "calls/captions/CallCaptionModel.h"
 #include "calls/captions/CaptionAudioMixer.h"
 #include "matrix/MockMatrixClient.h"
 #include "media/MediaBridge.h"
@@ -335,6 +336,15 @@ private Q_SLOTS:
         QCOMPARE(captions->state(), QStringLiteral("loading"));
         QVERIFY(captions->wantsAudio());
         const CaptionStreamId id = fake.startedId();
+        auto *model = qobject_cast<CallCaptionModel *>(captions->segments());
+        QVERIFY(model);
+        CaptionSegment segment;
+        segment.id = id;
+        segment.sequence = 1;
+        segment.text = QStringLiteral("account-private caption");
+        segment.final = true;
+        fake.emitSegment(segment);
+        QCOMPARE(model->rowCount(), 1);
         const QVector<qint16> frame(320, qint16(1200));
         captions->mixer()->push(id, QStringLiteral("peer"), 1,
                                 frame.constData(), frame.size(), 0);
@@ -347,6 +357,10 @@ private Q_SLOTS:
         QVERIFY(!captions->active());
         QCOMPARE(captions->state(), QStringLiteral("ready"));
         QCOMPARE(captions->mixer()->pendingUs(), quint64(0));
+        QCOMPARE(model->rowCount(), 0);
+        segment.sequence = 2;
+        fake.emitSegment(segment);
+        QCOMPARE(model->rowCount(), 0);
     }
 
     void aDeferredSignOutIsDroppedWhenTheSessionChangedMeanwhile()
