@@ -185,6 +185,7 @@ private Q_SLOTS:
         QVERIFY(mock);
         const QString rootId = firstThreadRootId(*mock, kRoomId);
         QVERIFY(!rootId.isEmpty());
+        m_controller->setCurrentRoomId(kRoomId);
         m_controller->thread()->openThread(kRoomId, rootId);
         QTRY_COMPARE(m_controller->thread()->state(),
                      ThreadController::Ready);
@@ -239,24 +240,6 @@ private Q_SLOTS:
         QQuickItem *translate = nullptr;
         QTRY_VERIFY((translate = m_row->findChild<QQuickItem *>(
                          QStringLiteral("localAiTranslateMenuItem"))));
-        {
-            auto *model = m_row->property("timelineModel").value<QObject *>();
-            const QString event = m_row->property("menuEventId").toString();
-            const QString paneId = m_controller->localAiPaneIdForModel(model);
-            const QString viewRoot = m_row->property("aiViewRootId").toString();
-            qInfo() << "local-ai diag"
-                    << "state" << ai()->availability(QStringLiteral("translation"))
-                    << "pane" << paneId << "view" << viewRoot << "event" << event
-                    << "room" << m_controller->currentRoomId()
-                    << "inThread" << m_row->property("inThreadPanel").toBool()
-                    << "model" << model << "threadModel"
-                    << m_controller->thread()->model()
-                    << "canRunModel" << m_controller->canRunLocalAiForModel(
-                           QStringLiteral("translation"), model, event)
-                    << "canRunView" << ai()->canRunForEventInView(
-                           paneId, viewRoot, QStringLiteral("translation"),
-                           m_controller->currentRoomId(), event);
-        }
         QVERIFY(translate->isVisible());
         const QString menuEventId = m_row->property("menuEventId").toString();
         QVERIFY(!menuEventId.isEmpty());
