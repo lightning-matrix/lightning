@@ -11,11 +11,14 @@ own and moves the events to the gap, which misorders the room when an older
 gap is filled after a newer one already covered it. Events stored before the
 gap, as the send queue's are, keep upstream's behaviour.
 
-A second local change exposes the SDK's existing typed to-device decryption
-outcome (`ToDeviceUnableToDecryptReason`) as an event-handler context. It does
-not change crypto behavior; `rust/src/rtc.rs` uses it to separate an
-authoritative `UnverifiedSenderDevice` refusal from an ambiguous Olm failure.
+`matrix-sdk-crypto-0.18.0-lightning/` is the crates.io `matrix-sdk-crypto`
+0.18.0 package with one local change: its to-device trust filter also decrypts
+`io.element.call.encryption_keys` from an unverified sender, which upstream
+refuses before the handler sees the event type or room. `rust/src/rtc.rs`
+applies the same `TrustRequirement` afterwards, never installs a refused key,
+and reports the refusal only for the live call's room. The SDK already
+decrypted the event to classify it; no cryptography changes.
 
-Remove both, and the `[patch.crates-io]` entry in `rust/Cargo.toml`, when a
-matrix-sdk release includes that commit, the pagination change and the typed
-to-device outcome.
+Remove the local changes and both `[patch.crates-io]` entries in
+`rust/Cargo.toml` when a matrix-sdk release includes the commit, the pagination
+change and the call-key trust hook.

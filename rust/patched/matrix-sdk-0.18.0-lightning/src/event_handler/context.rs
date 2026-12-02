@@ -16,10 +16,7 @@
 use std::ops::Deref;
 
 use matrix_sdk_base::deserialized_responses::EncryptionInfo;
-use matrix_sdk_common::{
-    SendOutsideWasm, SyncOutsideWasm,
-    deserialized_responses::ToDeviceUnableToDecryptReason,
-};
+use matrix_sdk_common::{SendOutsideWasm, SyncOutsideWasm};
 use ruma::push::Action;
 use serde_json::value::RawValue as RawJsonValue;
 
@@ -83,19 +80,6 @@ impl EventHandlerContext for RawEvent {
 impl EventHandlerContext for Option<EncryptionInfo> {
     fn from_data(data: &EventHandlerData<'_>) -> Option<Self> {
         Some(data.encryption_info.cloned())
-    }
-}
-
-/// The SDK's typed reason a to-device event could not be decrypted.
-///
-/// The inner value is `None` for events that were not processed as an
-/// undecryptable encrypted envelope.
-#[derive(Clone, Debug)]
-pub struct ToDeviceUtd(pub Option<ToDeviceUnableToDecryptReason>);
-
-impl EventHandlerContext for ToDeviceUtd {
-    fn from_data(data: &EventHandlerData<'_>) -> Option<Self> {
-        Some(Self(data.to_device_utd_reason.cloned()))
     }
 }
 

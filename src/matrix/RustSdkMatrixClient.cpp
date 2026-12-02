@@ -11492,6 +11492,9 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
     }
     if (type == QLatin1String("rtc_media_key_trust_refused")) {
         Q_EMIT rtcMediaKeyTrustRefused(
+            event.value(QStringLiteral("room_id")).toString(),
+            static_cast<quint64>(
+                event.value(QStringLiteral("call_generation")).toDouble()),
             event.value(QStringLiteral("sender")).toString(),
             event.value(QStringLiteral("device_id")).toString());
         return true;

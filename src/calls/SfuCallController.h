@@ -228,8 +228,7 @@ public:
     {
         if (!m_blockedMediaTracks.isEmpty())
             return true;
-        const quint64 generation = m_mediaBlockTestGeneration
-            ? m_mediaBlockGenerationForTest : m_callGeneration;
+        const quint64 generation = trustRefusalGeneration();
         for (auto it = m_trustRefusedPeers.cbegin();
              it != m_trustRefusedPeers.cend(); ++it) {
             if (generation != 0 && it.value() == generation)
@@ -627,6 +626,7 @@ private Q_SLOTS:
                                          const QString &trackId,
                                          quint64 probeId);
     void setMediaBlockGenerationForTest(quint64 generation);
+    void setSfuGenerationForTest(quint64 generation);
     void setMediaProbeSequenceForTest(quint64 sequence);
     void setMediaEncryptedForTest(bool encrypted);
     void onSfuSpeakers(const QVariantList &speakers);
@@ -648,7 +648,9 @@ private Q_SLOTS:
     void onMediaKeyReceived(const QString &roomId, const QString &sender,
                             const QString &claimedDeviceId, int keyIndex,
                             const QString &keyBase64);
-    void onMediaKeyTrustRefused(const QString &sender,
+    void onMediaKeyTrustRefused(const QString &roomId,
+                                quint64 callGeneration,
+                                const QString &sender,
                                 const QString &deviceId);
     void onMembershipRetracted(quint64 opId, bool ok, const QString &category);
     void refreshMembership();
@@ -937,6 +939,7 @@ private:
     void reconcileBlockedMediaStreams();
     void noteParticipantStreamOwners();
     quint64 mediaProbeSequence() const;
+    quint64 trustRefusalGeneration() const { return m_sfuGeneration; }
     quint64 m_mediaProbeSequenceForTest = 0;
     bool m_mediaBlockTestGeneration = false;
     QString identityForStreamId(const QString &streamId) const;

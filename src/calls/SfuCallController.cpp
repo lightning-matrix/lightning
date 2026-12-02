@@ -3464,19 +3464,24 @@ void SfuCallController::onMediaKeyReceived(const QString &roomId,
 #endif
 }
 
-void SfuCallController::onMediaKeyTrustRefused(const QString &sender,
+void SfuCallController::onMediaKeyTrustRefused(const QString &roomId,
+                                               quint64 callGeneration,
+                                               const QString &sender,
                                                const QString &deviceId)
 {
-    const quint64 generation = m_mediaBlockTestGeneration
-        ? m_mediaBlockGenerationForTest : m_callGeneration;
-    if (!active() || m_roomId.isEmpty() || generation == 0)
+    const quint64 current = trustRefusalGeneration();
+    // The producer captured the live SFU registration; a refusal for another
+    // room or an older call/receive instance cannot touch this call's peers.
+    if (!active() || m_roomId.isEmpty() || roomId != m_roomId)
+        return;
+    if (callGeneration == 0 || current == 0 || callGeneration != current)
         return;
     const QString identity = mediaKeyPeerIdentity(sender, deviceId);
     if (identity.isEmpty())
         return;
-    if (m_trustRefusedPeers.value(identity) == generation)
+    if (m_trustRefusedPeers.value(identity) == current)
         return;
-    m_trustRefusedPeers.insert(identity, generation);
+    m_trustRefusedPeers.insert(identity, current);
     Q_EMIT remoteMediaBlockedChanged();
     Q_EMIT participantsChanged();
     rebuildModels();
@@ -3860,8 +3865,7 @@ QString SfuCallController::mediaBlockReasonFor(const QString &identity) const
 {
     if (identity.isEmpty())
         return {};
-    const quint64 generation = m_mediaBlockTestGeneration
-        ? m_mediaBlockGenerationForTest : m_callGeneration;
+    const quint64 generation = trustRefusalGeneration();
     if (generation != 0 && m_trustRefusedPeers.value(identity) == generation)
         return QStringLiteral("device_trust_refused");
     if (m_blockedMediaTracks.isEmpty())
@@ -6457,6 +6461,11 @@ void SfuCallController::setMediaBlockGenerationForTest(quint64 generation)
 {
     m_mediaBlockGenerationForTest = generation;
     m_mediaBlockTestGeneration = true;
+}
+
+void SfuCallController::setSfuGenerationForTest(quint64 generation)
+{
+    m_sfuGeneration = generation;
 }
 
 void SfuCallController::setMediaProbeSequenceForTest(quint64 sequence)

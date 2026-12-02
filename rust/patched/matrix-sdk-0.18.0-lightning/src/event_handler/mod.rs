@@ -57,9 +57,7 @@ use matrix_sdk_base::{
     deserialized_responses::{EncryptionInfo, TimelineEvent},
     sync::State,
 };
-use matrix_sdk_common::deserialized_responses::{
-    ProcessedToDeviceEvent, ToDeviceUnableToDecryptReason,
-};
+use matrix_sdk_common::deserialized_responses::ProcessedToDeviceEvent;
 use pin_project_lite::pin_project;
 use ruma::{OwnedRoomId, events::BooleanType, push::Action, serde::Raw};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -73,7 +71,7 @@ mod context;
 mod maps;
 mod static_events;
 
-pub use self::context::{Ctx, EventHandlerContext, RawEvent, ToDeviceUtd};
+pub use self::context::{Ctx, EventHandlerContext, RawEvent};
 
 #[cfg(not(target_family = "wasm"))]
 type EventHandlerFut = Pin<Box<dyn Future<Output = ()> + Send>>;
@@ -252,7 +250,6 @@ pub struct EventHandlerData<'a> {
     raw: &'a RawJsonValue,
     encryption_info: Option<&'a EncryptionInfo>,
     push_actions: &'a [Action],
-    to_device_utd_reason: Option<&'a ToDeviceUnableToDecryptReason>,
     handle: EventHandlerHandle,
 }
 
@@ -363,8 +360,7 @@ impl Client {
 
         for raw_event in events {
             let event_type = raw_event.deserialize_as_unchecked::<ExtractType<'_>>()?.event_type;
-            self.call_event_handlers(room, raw_event.json(), kind, &event_type, None, &[], None)
-                .await;
+            self.call_event_handlers(room, raw_event.json(), kind, &event_type, None, &[]).await;
         }
 
         Ok(())
@@ -381,17 +377,11 @@ impl Client {
         }
 
         for processed_to_device in events {
-            let to_device_utd_reason = match processed_to_device {
-                ProcessedToDeviceEvent::UnableToDecrypt { utd_info, .. } => {
-                    Some(&utd_info.reason)
-                }
-                _ => None,
-            };
             let (raw_event, encryption_info) = match processed_to_device {
                 ProcessedToDeviceEvent::Decrypted { raw, encryption_info } => {
-                    (raw.clone(), Some(encryption_info))
+                    (raw, Some(encryption_info))
                 }
-                other => (other.to_raw(), None),
+                other => (&other.to_raw(), None),
             };
             let event_type = raw_event.deserialize_as_unchecked::<ExtractType<'_>>()?.event_type;
             self.call_event_handlers(
@@ -401,7 +391,6 @@ impl Client {
                 &event_type,
                 encryption_info,
                 &[],
-                to_device_utd_reason,
             )
             .await;
         }
@@ -436,7 +425,7 @@ impl Client {
             let redacted = unsigned.and_then(|u| u.redacted_because).is_some();
             let handler_kind = HandlerKind::state_redacted(redacted);
 
-            self.call_event_handlers(room, raw_event.json(), handler_kind, &event_type, None, &[], None)
+            self.call_event_handlers(room, raw_event.json(), handler_kind, &event_type, None, &[])
                 .await;
         }
 
@@ -478,7 +467,6 @@ impl Client {
                 &event_type,
                 encryption_info,
                 push_actions,
-                None,
             )
             .await;
 
@@ -490,7 +478,6 @@ impl Client {
                 &event_type,
                 encryption_info,
                 push_actions,
-                None,
             )
             .await;
 
@@ -503,7 +490,6 @@ impl Client {
                 &event_type,
                 encryption_info,
                 push_actions,
-                None,
             )
             .await;
         }
@@ -520,7 +506,6 @@ impl Client {
         event_type: &str,
         encryption_info: Option<&EncryptionInfo>,
         push_actions: &[Action],
-        to_device_utd_reason: Option<&ToDeviceUnableToDecryptReason>,
     ) {
         let room_id = room.map(|r| r.room_id());
         if let Some(room_id) = room_id {
@@ -542,7 +527,6 @@ impl Client {
                     raw,
                     encryption_info,
                     push_actions,
-                    to_device_utd_reason,
                     handle,
                 };
 

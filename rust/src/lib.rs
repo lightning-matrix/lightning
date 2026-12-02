@@ -191,6 +191,7 @@ struct RustClient {
     dm_creates: Arc<rooms::DmCreateRegistry>,
     call_media_capable: Arc<std::sync::atomic::AtomicBool>,
     sfu: sfu::SfuState,
+    rtc_call: rtc::RtcCallRegistry,
     rtc_membership_delays: Arc<tokio::sync::Mutex<rtc::MembershipDelayRegistry>>,
     sfu_generation: Arc<std::sync::atomic::AtomicU64>,
     room_list_service: Arc<Mutex<Option<Arc<RoomListService>>>>,
@@ -331,6 +332,7 @@ impl RustClient {
             recovery_nudges: Arc::new(Mutex::new(None)),
             sync_notify: Arc::new(syncnotify::SyncNotify::default()),
             sfu: sfu::SfuState::default(),
+            rtc_call: Arc::new(Mutex::new(None)),
             rtc_membership_delays: Arc::new(tokio::sync::Mutex::new(rtc::MembershipDelayRegistry::default())),
             sfu_generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
         })
@@ -1584,6 +1586,7 @@ pub unsafe extern "C" fn mx_rust_start_sync(ptr: *mut c_void) {
         let active_subscription = Arc::clone(&bridge.active_room_subscription);
         let sync_timelines = Arc::clone(&bridge.timelines);
         let sync_media_capable = Arc::clone(&bridge.call_media_capable);
+        let sync_rtc_call = Arc::clone(&bridge.rtc_call);
         let sync_verification_live: VerificationLive = {
             let request = Arc::clone(&bridge.active_request);
             let sas = Arc::clone(&bridge.active_sas);
@@ -1617,7 +1620,8 @@ pub unsafe extern "C" fn mx_rust_start_sync(ptr: *mut c_void) {
                         sync_client, events, sync_search_index, sync_index_all,
                         sync_index_shutdown, sync_mode, room_list_slot,
                         entries_slot, active_subscription, sync_timelines,
-                        sync_media_capable, sync_verification_live, sync_notify, cancel_rx,
+                        sync_media_capable, sync_rtc_call, sync_verification_live,
+                        sync_notify, cancel_rx,
                     )) => {}
                     _ = stale_invites => {}
                     _ = lost_rooms => {}
@@ -12474,6 +12478,7 @@ async fn run_authoritative_sync(
     active_subscription: Arc<Mutex<warm_rooms::SubscriptionSet>>,
     timelines: Arc<timeline::TimelineRegistry>,
     call_media_capable: Arc<std::sync::atomic::AtomicBool>,
+    rtc_call: rtc::RtcCallRegistry,
     verification_live: VerificationLive,
     sync_notify: Arc<syncnotify::SyncNotify>,
     mut cancel: tokio::sync::oneshot::Receiver<()>,
@@ -12484,7 +12489,8 @@ async fn run_authoritative_sync(
         &room_list_slot));
     let _rtc_guards = background
         .is_none()
-        .then(|| rtc::register_rtc_handlers(&client, &events, &timelines));
+        .then(|| rtc::register_rtc_handlers(
+            &client, &events, &timelines, &rtc_call));
     let _aggregator = background.as_ref().map(|bg| {
         let task = tokio::spawn(bgsession::run_aggregator(client.clone(), Arc::clone(bg)));
         bg.set_aggregator(Some(task.abort_handle()));

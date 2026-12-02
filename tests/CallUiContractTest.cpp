@@ -5310,10 +5310,14 @@ Item {
         QVERIFY(QMetaObject::invokeMethod(
             call, "setMediaBlockGenerationForTest", Qt::DirectConnection,
             Q_ARG(quint64, 7)));
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "setSfuGenerationForTest", Qt::DirectConnection,
+            Q_ARG(quint64, 7)));
 
         auto *mock = controller.findChild<MockMatrixClient *>();
         QVERIFY(mock);
         Q_EMIT mock->rtcMediaKeyTrustRefused(
+            QStringLiteral("!trust:example.org"), 7,
             QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
 
         QQmlEngine engine;

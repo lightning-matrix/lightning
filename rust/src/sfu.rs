@@ -1567,6 +1567,7 @@ pub(crate) fn connect_many(
     let generation = bridge.sfu.generation.fetch_add(1, Ordering::SeqCst) + 1;
     let generation_now = Arc::clone(&bridge.sfu_generation);
     generation_now.store(generation, Ordering::SeqCst);
+    crate::rtc::note_rtc_call(&bridge.rtc_call, &room_id, generation);
     let openid = Arc::new(tokio::sync::OnceCell::new());
     let mut sessions = BTreeMap::new();
     for (connection_id, service_url) in connections {
@@ -1715,6 +1716,7 @@ pub(crate) fn send_command(bridge: &RustClient, command: SfuCommand) {
 }
 
 pub(crate) fn disconnect(bridge: &RustClient) {
+    crate::rtc::clear_rtc_call(&bridge.rtc_call);
     bridge.sfu_generation.fetch_add(1, Ordering::SeqCst);
     let sessions = bridge.sfu.take_sessions();
     for (_, session) in sessions {

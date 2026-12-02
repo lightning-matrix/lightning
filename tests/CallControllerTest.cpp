@@ -862,6 +862,9 @@ struct BlockedMediaCall {
         QMetaObject::invokeMethod(&call, "setMediaBlockGenerationForTest",
                                   Qt::DirectConnection,
                                   Q_ARG(quint64, kGeneration));
+        QMetaObject::invokeMethod(&call, "setSfuGenerationForTest",
+                                  Qt::DirectConnection,
+                                  Q_ARG(quint64, kGeneration));
     }
 };
 
@@ -890,6 +893,13 @@ bool setMediaProbeSequence(SfuCallController &call, quint64 sequence)
     return QMetaObject::invokeMethod(
         &call, "setMediaProbeSequenceForTest", Qt::DirectConnection,
         Q_ARG(quint64, sequence));
+}
+
+bool setSfuGeneration(SfuCallController &call, quint64 generation)
+{
+    return QMetaObject::invokeMethod(
+        &call, "setSfuGenerationForTest", Qt::DirectConnection,
+        Q_ARG(quint64, generation));
 }
 
 bool deliverSfuParticipants(SfuCallController &call,
@@ -1282,6 +1292,7 @@ private Q_SLOTS:
         QSignalSpy participantsChanged(&call,
                                        &SfuCallController::participantsChanged);
         Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
             QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
         QVERIFY(blockedChanged.count() > 0);
         QVERIFY(participantsChanged.count() > 0);
@@ -1310,6 +1321,7 @@ private Q_SLOTS:
         QSignalSpy blockedChanged(&call,
                                   &SfuCallController::remoteMediaBlockedChanged);
         Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
             QStringLiteral("@mallory:example.org"),
             QStringLiteral("MALLORYDEV"));
         QCOMPARE(blockedChanged.count(), 0);
@@ -1326,6 +1338,7 @@ private Q_SLOTS:
         RecordingCallClient second;
         call.setClient(&second);
         Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
             QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
         QVERIFY(!call.remoteMediaBlocked());
         QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
@@ -1336,12 +1349,61 @@ private Q_SLOTS:
         BlockedMediaCall fixture;
         SfuCallController &call = fixture.call;
         Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
             QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
         QVERIFY(call.mediaBlockedFor(kBlockedAlice));
-        QVERIFY(setMediaBlockGeneration(call, 8));
+        QVERIFY(setSfuGeneration(call, 8));
         QVERIFY(!call.remoteMediaBlocked());
         QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
         QVERIFY(!call.mediaBlockedFor(kBlockedBob));
+    }
+
+    void aTrustRefusalForAnotherRoomChangesNothing()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QSignalSpy blockedChanged(&call,
+                                  &SfuCallController::remoteMediaBlockedChanged);
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            QStringLiteral("!another-call:example.org"),
+            BlockedMediaCall::kGeneration,
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QCOMPARE(blockedChanged.count(), 0);
+        QVERIFY(!call.remoteMediaBlocked());
+        QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
+        QVERIFY(!call.mediaBlockedFor(kBlockedBob));
+    }
+
+    void aStaleTrustRefusalCannotOverwriteANewerCall()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QVERIFY(call.mediaBlockedFor(kBlockedAlice));
+
+        QVERIFY(setSfuGeneration(call,
+                                 BlockedMediaCall::kGeneration + 1));
+        Q_EMIT fixture.client.rtcMediaKeyReceived(
+            fixture.room, QStringLiteral("@alice:example.org"),
+            QStringLiteral("ALICEDEV"), 0,
+            QString::fromLatin1(QByteArray(16, 'e').toBase64()));
+        QVERIFY(!call.remoteMediaBlocked());
+
+        // The producer released a refusal captured for the previous call.
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QVERIFY(!call.remoteMediaBlocked());
+        QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
+        QVERIFY(!call.mediaBlockedFor(kBlockedBob));
+
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration + 1,
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("device_trust_refused"));
     }
 
     void anAuthenticatedKeyWithdrawsTheTrustRefusal()
@@ -1349,6 +1411,7 @@ private Q_SLOTS:
         BlockedMediaCall fixture;
         SfuCallController &call = fixture.call;
         Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
             QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
         QVERIFY(call.mediaBlockedFor(kBlockedAlice));
         Q_EMIT fixture.client.rtcMediaKeyReceived(
@@ -1368,6 +1431,7 @@ private Q_SLOTS:
         QCOMPARE(mediaBlockReason(call, kBlockedAlice),
                  QStringLiteral("missing_key"));
         Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
             QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
         QCOMPARE(mediaBlockReason(call, kBlockedAlice),
                  QStringLiteral("device_trust_refused"));
@@ -1379,6 +1443,7 @@ private Q_SLOTS:
         BlockedMediaCall fixture;
         SfuCallController &call = fixture.call;
         Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
             QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
         QVERIFY(call.mediaBlockedFor(kBlockedAlice));
         QVERIFY(deliverSfuParticipants(
@@ -1397,6 +1462,7 @@ private Q_SLOTS:
         BlockedMediaCall fixture;
         SfuCallController &call = fixture.call;
         Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
             QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
         QVERIFY(call.mediaBlockedFor(kBlockedAlice));
         QSignalSpy blockedChanged(&call,
@@ -1415,6 +1481,7 @@ private Q_SLOTS:
         QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
         QVERIFY(!call.mediaBlockedFor(kBlockedBob));
         Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
             QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
         QCOMPARE(mediaBlockReason(call, kBlockedAlice),
                  QStringLiteral("device_trust_refused"));

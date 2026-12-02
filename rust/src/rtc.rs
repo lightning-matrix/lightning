@@ -5,14 +5,14 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use matrix_sdk::deserialized_responses::{
-    EncryptionInfo, RawAnySyncOrStrippedState, ToDeviceUnableToDecryptReason,
+    EncryptionInfo, RawAnySyncOrStrippedState, VerificationLevel, VerificationState,
 };
-use matrix_sdk::event_handler::{EventHandlerDropGuard, ToDeviceUtd};
+use matrix_sdk::event_handler::EventHandlerDropGuard;
 use matrix_sdk::ruma::events::macros::EventContent;
 use matrix_sdk::ruma::events::relation::Reference;
 use matrix_sdk::ruma::events::{Mentions, StateEventType};
 use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedEventId};
-use matrix_sdk_base::crypto::CollectStrategy;
+use matrix_sdk_base::crypto::{CollectStrategy, TrustRequirement};
 use matrix_sdk::config::RequestConfig;
 use matrix_sdk::ruma::api::client::state::get_state_events;
 use matrix_sdk::{Client, Room};
@@ -3144,6 +3144,47 @@ pub(crate) struct MediaKeyMember {
     pub claimed_device_id: String,
 }
 
+/// The live SFU call, as established by the producer that starts it. A
+/// to-device refusal is only attributable while this exact registration,
+/// room and generation is still current.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RtcCallContext {
+    pub room_id: String,
+    pub generation: u64,
+}
+
+pub(crate) type RtcCallRegistry = Arc<Mutex<Option<RtcCallContext>>>;
+
+pub(crate) fn note_rtc_call(
+    registry: &Mutex<Option<RtcCallContext>>,
+    room_id: &str,
+    generation: u64,
+) {
+    if let Ok(mut slot) = registry.lock() {
+        *slot = Some(RtcCallContext {
+            room_id: room_id.to_owned(),
+            generation,
+        });
+    }
+}
+
+pub(crate) fn clear_rtc_call(registry: &Mutex<Option<RtcCallContext>>) {
+    if let Ok(mut slot) = registry.lock() {
+        *slot = None;
+    }
+}
+
+fn current_rtc_call(registry: &Mutex<Option<RtcCallContext>>) -> Option<RtcCallContext> {
+    registry.lock().ok().and_then(|slot| slot.clone())
+}
+
+fn rtc_call_is_current(
+    registry: &Mutex<Option<RtcCallContext>>,
+    captured: &RtcCallContext,
+) -> bool {
+    current_rtc_call(registry).as_ref() == Some(captured)
+}
+
 pub(crate) struct RtcHandlerGuards {
     _guards: Vec<EventHandlerDropGuard>,
 }
@@ -3152,6 +3193,7 @@ pub(crate) fn register_rtc_handlers(
     client: &Client,
     events: &Arc<std::sync::Mutex<std::collections::VecDeque<String>>>,
     timelines: &Arc<crate::timeline::TimelineRegistry>,
+    rtc_call: &RtcCallRegistry,
 ) -> RtcHandlerGuards {
     let mut guards = Vec::new();
 
@@ -3283,10 +3325,13 @@ pub(crate) fn register_rtc_handlers(
     {
         let events = Arc::clone(events);
         let timelines = Arc::clone(timelines);
+        let rtc_call = Arc::clone(rtc_call);
         let handle = client.add_event_handler(
-            move |ev: CallEncryptionKeysEvent, encryption: Option<EncryptionInfo>| {
+            move |ev: CallEncryptionKeysEvent, encryption: Option<EncryptionInfo>,
+                  client: Client| {
                 let events = Arc::clone(&events);
                 let timelines = Arc::clone(&timelines);
+                let rtc_call = Arc::clone(&rtc_call);
                 async move {
                     macro_rules! discard {
                         ($reason:expr) => {{
@@ -3312,6 +3357,45 @@ pub(crate) fn register_rtc_handlers(
                     if encryption.sender != ev.sender {
                         discard!("olm sender does not match the envelope");
                     }
+                    let requirement = &client.decryption_settings()
+                        .sender_device_trust_requirement;
+                    if !media_key_trust_allows(&encryption, requirement) {
+                        // The typed event is the only place the SDK exposes the
+                        // decrypted event type and room. Attribute it to the
+                        // call registration captured before the key queue, and
+                        // drop it if that registration is no longer current.
+                        let captured = current_rtc_call(&rtc_call);
+                        let Some(call) = captured else {
+                            discard!("no live call");
+                        };
+                        let Some(room_id) = sane(
+                            &ev.content.room_id, MAX_WIRE_LEN)
+                            .map(str::to_owned) else {
+                            discard!("room id is not usable");
+                        };
+                        if room_id != call.room_id {
+                            discard!("for another room");
+                        }
+                        let Some(claimed) = sane(
+                            &ev.content.member.claimed_device_id, MAX_WIRE_LEN)
+                        else {
+                            discard!("claimed device id is not usable");
+                        };
+                        if claimed != sender_device.as_str() {
+                            discard!("claimed device does not match the olm device");
+                        }
+                        if !rtc_call_is_current(&rtc_call, &call) {
+                            return;
+                        }
+                        let Some(refusal) = media_key_refusal_event(
+                            &call, ev.sender.as_str(),
+                            sender_device.as_str(), &room_id,
+                            timelines.lifecycle()) else {
+                            return;
+                        };
+                        enqueue(&events, refusal);
+                        return;
+                    }
                     let valid = match validate_media_key(
                         &ev.content, sender_device.as_str())
                     {
@@ -3336,22 +3420,19 @@ pub(crate) fn register_rtc_handlers(
         guards.push(client.event_handler_drop_guard(handle));
     }
 
-    // A media key whose Olm message failed never reaches the handler above:
-    // matrix-sdk hands undecryptable to-device events to handlers as the
-    // `m.room.encrypted` envelope (event_handler/mod.rs), so the typed handler
-    // is never called.
-    //
-    // The SDK's typed refusal reason is the only authoritative trust signal;
-    // every other Olm failure stays a generic diagnostic because the cause
-    // is ambiguous:
+    // A call key whose Olm session failed never reaches the typed handler.
+    // Every such failure keeps the generic diagnostic: the cause is ambiguous.
     //
     //   * the sender encrypted to an identity key we no longer hold
     //     (`MissingCiphertext`); the SDK only re-establishes sessions on
     //     `SessionWedged`, so rejoining does not fix it;
     //   * the sender device is unknown and the message lacked MSC4147
-    //     `sender_device_keys` (`MissingSigningKey`);
-    //   * the sender device fails the trust requirement
-    //     (`UnverifiedSenderDevice`), a correct refusal.
+    //     `sender_device_keys` (`MissingSigningKey`).
+    //
+    // A device-trust refusal is different: the crypto layer decrypts the
+    // call key and the typed handler above applies the same trust requirement,
+    // so it can name the room and call. Refusals of any other to-device type
+    // stay out of the call presentation.
     //
     // Sender only (server-asserted here, fine for a diagnostic). lib.rs has a
     // second, general handler on this type (`ToDeviceRoomEncryptedEvent`); both
@@ -3361,8 +3442,7 @@ pub(crate) fn register_rtc_handlers(
         let timelines = Arc::clone(timelines);
         let handle = client.add_event_handler(
             move |ev: matrix_sdk::ruma::events::room::encrypted::ToDeviceRoomEncryptedEvent,
-                  client: Client,
-                  utd: ToDeviceUtd| {
+                  client: Client| {
                 let events = Arc::clone(&events);
                 let timelines = Arc::clone(&timelines);
                 async move {
@@ -3370,21 +3450,6 @@ pub(crate) fn register_rtc_handlers(
                     else {
                         return;
                     };
-                    let lifecycles = timelines.lifecycle();
-                    if matches!(
-                        utd.0.as_ref(),
-                        Some(ToDeviceUnableToDecryptReason::UnverifiedSenderDevice)
-                    ) {
-                        let device = media_key_sender_device(
-                            &client, &ev.sender, &ev.content.scheme)
-                            .await;
-                        if let Some(refusal) = media_key_trust_refusal_event(
-                            utd.0.as_ref(), sender, device.as_deref(), lifecycles)
-                        {
-                            enqueue(&events, refusal);
-                            return;
-                        }
-                    }
                     let is_peer = match device_refresh_marks().lock() {
                         Ok(marks) => marks.contains_key(sender),
                         Err(_) => true,
@@ -3418,16 +3483,15 @@ pub(crate) fn register_rtc_handlers(
                         &ev.content.scheme,
                         own_key.as_deref(),
                     );
-                    enqueue(&events, json!({
-                        "type": "rtc_key_discarded",
-                        "lifecycle": lifecycles,
-                        "reason": format!(
+                    enqueue(&events, olm_failure_event(
+                        sender,
+                        format!(
                             "an olm to-device message from them would not \
                              decrypt on this device, so if it was carrying \
                              the key the key never arrived ({cause})"
                         ),
-                        "sender": sender,
-                    }));
+                        timelines.lifecycle(),
+                    ));
                 }
             },
         );
@@ -3437,46 +3501,56 @@ pub(crate) fn register_rtc_handlers(
     RtcHandlerGuards { _guards: guards }
 }
 
-async fn media_key_sender_device(
-    client: &Client,
-    sender: &matrix_sdk::ruma::OwnedUserId,
-    scheme: &matrix_sdk::ruma::events::room::encrypted::EncryptedEventScheme,
-) -> Option<String> {
-    use matrix_sdk::ruma::events::room::encrypted::EncryptedEventScheme;
-    let EncryptedEventScheme::OlmV1Curve25519AesSha2(olm) = scheme else {
-        return None;
-    };
-    let devices = client.encryption().get_user_devices(sender).await.ok()?;
-    let device_id = devices
-        .devices()
-        .find(|device| {
-            device
-                .curve25519_key()
-                .map(|key| key.to_base64())
-                .as_deref()
-                == Some(olm.sender_key.as_str())
-        })
-        .map(|device| device.device_id().to_string());
-    device_id
+fn olm_failure_event(
+    sender: &str,
+    reason: String,
+    lifecycle: u64,
+) -> serde_json::Value {
+    json!({
+        "type": "rtc_key_discarded",
+        "lifecycle": lifecycle,
+        "reason": reason,
+        "sender": sender,
+    })
 }
 
-fn media_key_trust_refusal_event(
-    reason: Option<&ToDeviceUnableToDecryptReason>,
+fn media_key_refusal_event(
+    call: &RtcCallContext,
     sender: &str,
-    device_id: Option<&str>,
+    device_id: &str,
+    room_id: &str,
     lifecycle: u64,
 ) -> Option<serde_json::Value> {
-    if !matches!(reason, Some(ToDeviceUnableToDecryptReason::UnverifiedSenderDevice)) {
+    if room_id != call.room_id {
         return None;
     }
-    let device_id = device_id?;
     Some(json!({
         "type": "rtc_media_key_trust_refused",
         "lifecycle": lifecycle,
+        "room_id": room_id,
+        "call_generation": call.generation,
         "sender": sender,
         "device_id": device_id,
         "category": "device_trust_refused",
     }))
+}
+
+/// Mirrors the SDK's to-device trust check for the decrypted call key.
+/// The crypto hook decrypts this type even for an unverified sender, so the
+/// decision must be repeated here before the key is installed.
+fn media_key_trust_allows(
+    encryption: &EncryptionInfo,
+    requirement: &TrustRequirement,
+) -> bool {
+    match (&encryption.verification_state, requirement) {
+        (_, TrustRequirement::Untrusted) => true,
+        (VerificationState::Verified, _) => true,
+        (
+            VerificationState::Unverified(VerificationLevel::UnverifiedIdentity),
+            TrustRequirement::CrossSignedOrLegacy | TrustRequirement::CrossSigned,
+        ) => true,
+        _ => false,
+    }
 }
 
 fn olm_envelope_cause(
@@ -3530,50 +3604,111 @@ mod tests {
     }
 
     #[test]
-    fn media_key_trust_refusal_is_typed_but_generic_olm_is_not() {
-        use matrix_sdk::deserialized_responses::ToDeviceUnableToDecryptReason;
-        let refusal = media_key_trust_refusal_event(
-            Some(
-                &ToDeviceUnableToDecryptReason::UnverifiedSenderDevice,
-            ),
+    fn a_call_key_refusal_names_the_live_room_and_generation() {
+        let call = RtcCallContext {
+            room_id: "!call:example.org".to_owned(),
+            generation: 7,
+        };
+        let refusal = media_key_refusal_event(
+            &call,
             "@alice:example.org",
-            Some("ALICEDEV"),
-            7,
+            "ALICEDEV",
+            "!call:example.org",
+            11,
         )
-        .expect("a trusted-device refusal must be typed");
+        .expect("the live call room must produce a call refusal");
         assert_eq!(refusal["type"], "rtc_media_key_trust_refused");
-        assert_eq!(refusal["lifecycle"], 7u64);
+        assert_eq!(refusal["lifecycle"], 11u64);
+        assert_eq!(refusal["room_id"], "!call:example.org");
+        assert_eq!(refusal["call_generation"], 7u64);
         assert_eq!(refusal["sender"], "@alice:example.org");
         assert_eq!(refusal["device_id"], "ALICEDEV");
         assert_eq!(refusal["category"], "device_trust_refused");
-        for reason in [
-            ToDeviceUnableToDecryptReason::DecryptionFailure,
-            ToDeviceUnableToDecryptReason::NoOlmMachine,
-            ToDeviceUnableToDecryptReason::EncryptionIsDisabled,
-        ] {
-            assert!(
-                media_key_trust_refusal_event(
-                    Some(&reason),
-                    "@alice:example.org",
-                    Some("ALICEDEV"),
-                    7,
-                )
-                .is_none(),
-                "an ambiguous Olm failure must not become a trust refusal",
-            );
-        }
         assert!(
-            media_key_trust_refusal_event(
-                Some(
-                    &ToDeviceUnableToDecryptReason::UnverifiedSenderDevice,
-                ),
-                "@alice:example.org",
-                None,
-                7,
-            )
-            .is_none(),
-            "a trust refusal without an authenticated device cannot name a peer",
+            refusal.get("key").is_none(),
+            "a refusal must never carry key material",
         );
+    }
+
+    #[test]
+    fn a_call_key_refusal_for_another_room_is_dropped() {
+        let call = RtcCallContext {
+            room_id: "!call:example.org".to_owned(),
+            generation: 7,
+        };
+        assert!(media_key_refusal_event(
+            &call,
+            "@alice:example.org",
+            "ALICEDEV",
+            "!other:example.org",
+            11,
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn a_generic_to_device_failure_is_not_a_call_refusal() {
+        let event = olm_failure_event(
+            "@alice:example.org",
+            "cause: an olm failure".to_owned(),
+            11,
+        );
+        assert_eq!(event["type"], "rtc_key_discarded");
+        assert_ne!(event["type"], "rtc_media_key_trust_refused");
+        assert!(event.get("room_id").is_none());
+        assert!(event.get("call_generation").is_none());
+    }
+
+    #[test]
+    fn a_refusal_is_not_current_after_leaving_and_rejoining() {
+        let registry: RtcCallRegistry = Arc::new(Mutex::new(None));
+        note_rtc_call(&registry, "!call:example.org", 7);
+        let captured = current_rtc_call(&registry)
+            .expect("the first call registers before the refusal");
+        note_rtc_call(&registry, "!call:example.org", 8);
+        assert!(
+            !rtc_call_is_current(&registry, &captured),
+            "a refusal captured before the rejoin must not mutate the new call",
+        );
+    }
+
+    fn encryption_info(verification_state: VerificationState) -> EncryptionInfo {
+        use matrix_sdk::deserialized_responses::AlgorithmInfo;
+        EncryptionInfo {
+            sender: matrix_sdk::ruma::owned_user_id!("@alice:example.org"),
+            sender_device: Some(matrix_sdk::ruma::owned_device_id!("ALICEDEV")),
+            forwarder: None,
+            algorithm_info: AlgorithmInfo::OlmV1Curve25519AesSha2 {
+                curve25519_public_key_base64: "sender".to_owned(),
+            },
+            verification_state,
+        }
+    }
+
+    #[test]
+    fn call_key_trust_matches_the_sdk_requirement() {
+        use matrix_sdk::deserialized_responses::VerificationLevel;
+        let verified = encryption_info(VerificationState::Verified);
+        let linked = encryption_info(VerificationState::Unverified(
+            VerificationLevel::UnverifiedIdentity,
+        ));
+        let unsigned = encryption_info(VerificationState::Unverified(
+            VerificationLevel::UnsignedDevice,
+        ));
+        let violation = encryption_info(VerificationState::Unverified(
+            VerificationLevel::VerificationViolation,
+        ));
+        assert!(media_key_trust_allows(
+            &unsigned, &TrustRequirement::Untrusted));
+        for requirement in [
+            TrustRequirement::CrossSignedOrLegacy,
+            TrustRequirement::CrossSigned,
+        ] {
+            assert!(media_key_trust_allows(&verified, &requirement));
+            assert!(media_key_trust_allows(&linked, &requirement));
+            assert!(!media_key_trust_allows(&unsigned, &requirement));
+            assert!(!media_key_trust_allows(&violation, &requirement));
+        }
     }
 
     #[tokio::test]
