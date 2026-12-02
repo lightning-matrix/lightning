@@ -1124,9 +1124,6 @@ mod tests {
         }
         let dir = store.0.join(DIR_NAME);
         let key_id_before = fs::read(dir.join(KEY_ID_FILE)).unwrap();
-        // SQLite checkpoints the WAL after the first store closes, so the
-        // main file legitimately grows; the encryption header must not change.
-        let db_header_before = fs::read(dir.join(MEDIA_DB)).unwrap()[..32].to_vec();
 
         set_key(13, &store.0, Some(KeyBytes(KEY_B)), true);
         let (media, active) = open_media(&store.0, &plain).await.unwrap();
@@ -1134,8 +1131,9 @@ mod tests {
         assert_eq!(active.state_name(), "key_mismatch_preserved");
         assert!(matches!(media, OpenedMedia::Memory));
         assert_eq!(fs::read(dir.join(KEY_ID_FILE)).unwrap(), key_id_before);
-        let db_after = fs::read(dir.join(MEDIA_DB)).unwrap();
-        assert_eq!(&db_after[..32], &db_header_before);
+        let on_disk_bytes = bytes_of_every_file(&dir);
+        assert!(!contains(&on_disk_bytes, MARKER), "media reached disk in plaintext");
+        assert!(!contains(&on_disk_bytes, URI.as_bytes()), "the media's URI reached disk");
         assert_eq!(on_disk(&dir, &KEY_A), OnDisk::Matches);
 
         set_key(13, &store.0, Some(KeyBytes(KEY_A)), true);
