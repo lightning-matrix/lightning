@@ -3240,7 +3240,6 @@ async fn open_room_task(
     let trace = crate::ectrace::timeline_enabled();
     if trace {
         crate::ectrace::start_timeline_trace(Arc::clone(&events));
-        let _ = crate::ectrace::take_limited_syncs(&room_id);
     }
     let own_user = client.user_id().map(|u| u.to_string()).unwrap_or_default();
     let fallback_verdicts = crate::push_verdict::SyncVerdicts::default();

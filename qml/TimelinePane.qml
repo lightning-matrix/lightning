@@ -606,6 +606,8 @@ Rectangle {
             }
         }
         function onCurrentRoomIdChanged() {
+            if (timeline.cacheTrace)
+                timeline.cacheTraceOpenedAt = Date.now()
             refreshCurrentRoom()
             snapshotOpenedUnread()
             if (root.findOpen) {
@@ -2687,6 +2689,17 @@ Rectangle {
                     ? app.timelineView.windowSkip : 0
 
                 property bool presentationReady: app.currentRoomId === ""
+                onPresentationReadyChanged: {
+                    if (!presentationReady || !cacheTrace)
+                        return
+                    var elapsed = cacheTraceOpenedAt > 0
+                            ? Date.now() - cacheTraceOpenedAt : -1
+                    console.info("timeline-cache first-presented"
+                        + " ms=" + elapsed
+                        + " rows=" + count
+                        + " contentH=" + Math.round(contentHeight)
+                        + " height=" + Math.round(height))
+                }
                 property bool presentationResetPending: false
                 property bool presentationGeometryStale: false
                 property bool presentationResetHadRows: false
@@ -3783,6 +3796,8 @@ Rectangle {
                     && (wheelAnimating || scrollSettleTimer.running)
 
                 readonly property bool scrollTrace: app.timelineScroll.scrollTraceEnabled
+                readonly property bool cacheTrace: app.timelineScroll.cacheTraceEnabled
+                property double cacheTraceOpenedAt: 0
                 property int perfMediaCached: 0
                 property int perfPreviewRefreshes: 0
                 function notePreviewRefresh() {
@@ -5034,6 +5049,8 @@ Rectangle {
                     captureViewAnchor()
                 }
                 Component.onCompleted: {
+                    if (cacheTrace)
+                        cacheTraceOpenedAt = Date.now()
                     refreshMediaBand()
                     scrollToEndTimer.restart()
                     maybeFillViewport()

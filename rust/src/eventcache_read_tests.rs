@@ -1,8 +1,9 @@
 use super::*;
 use crate::ectrace::{Counted, Snapshot, Stats};
 use matrix_sdk::ruma::{api::client::sync::sync_events::v5, room_id, serde::Raw};
-use matrix_sdk::test_utils::mocks::MatrixMockServer;
+use matrix_sdk::test_utils::mocks::{MatrixMockServer, RoomMessagesResponseTemplate};
 use matrix_sdk_base::RequestedRequiredStates;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 const ROOM: &str = "!reads:localhost";
@@ -96,6 +97,85 @@ async fn sync_history(client: &Client) {
         assert!(Instant::now() < deadline, "the history never reached the event cache");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+}
+
+async fn persistent_client(
+    server: &MatrixMockServer,
+    dir: &Path,
+    stats: Arc<Stats>,
+) -> Client {
+    let config = matrix_sdk::SqliteStoreConfig::new(dir);
+    let state = Arc::new(
+        matrix_sdk::SqliteStateStore::open_with_config(&config).await.unwrap(),
+    );
+    let event_cache = Arc::new(
+        matrix_sdk::SqliteEventCacheStore::open_with_config(&config).await.unwrap(),
+    );
+    let stores = matrix_sdk::config::StoreConfig::new(
+        matrix_sdk::cross_process_lock::CrossProcessLockConfig::SingleProcess,
+    )
+    .state_store(state)
+    .event_cache_store(Arc::new(Counted::new(event_cache, stats)));
+    let client = server
+        .client_builder()
+        .on_builder(move |builder| builder.store_config(stores))
+        .build()
+        .await;
+    client.event_cache().subscribe().unwrap();
+    client
+}
+
+async fn sync_limited_newest(client: &Client) {
+    let mut response = v5::Response::new("1".to_owned());
+    let mut room = v5::response::Room::default();
+    room.timeline = vec![Raw::from_json_string(
+        message("$newest", "@alice:localhost", 2_000).to_string(),
+    )
+    .unwrap()];
+    room.limited = true;
+    room.prev_batch = Some("p1".to_owned());
+    response.rooms.insert(room_id!("!reads:localhost").to_owned(), room);
+    client
+        .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+        .await
+        .unwrap();
+}
+
+fn older_page() -> Vec<Raw<matrix_sdk::ruma::events::AnyTimelineEvent>> {
+    let create = json!({
+        "type": "m.room.create", "state_key": "", "sender": "@alice:localhost",
+        "event_id": "$create", "origin_server_ts": 500,
+        "content": { "creator": "@alice:localhost", "room_version": "10" },
+    });
+    [message("$older", "@alice:localhost", 1_000), create]
+        .into_iter()
+        .map(|event| Raw::from_json_string(event.to_string()).unwrap())
+        .collect()
+}
+
+async fn live_timeline(client: &Client) -> Arc<matrix_sdk_ui::timeline::Timeline> {
+    let room = client.get_room(room_id!("!reads:localhost")).unwrap();
+    Arc::new(
+        matrix_sdk_ui::timeline::TimelineBuilder::new(&room)
+            .event_filter(crate::timeline::lightning_event_filter)
+            .with_focus(matrix_sdk_ui::timeline::TimelineFocus::Live {
+                hide_threaded_events: true,
+            })
+            .build()
+            .await
+            .unwrap(),
+    )
+}
+
+async fn messages_requests(server: &MatrixMockServer) -> usize {
+    server
+        .server()
+        .received_requests()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .filter(|request| request.url.path().ends_with("/messages"))
+        .count()
 }
 
 async fn wait_for(events: &EventQueue, kind: &str) {
@@ -240,6 +320,68 @@ fn an_open_thread_leaves_the_event_cache_store_alone_while_idle() {
     });
     let _ = std::fs::remove_dir_all(&dir);
     assert!(delta.reads() <= IDLE_READS_ALLOWED, "an idle open thread kept reading: {line}");
+}
+
+#[test]
+fn a_persisted_store_reopen_pages_a_stored_chunk_without_new_messages() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let dir = scratch("persisted-reopen");
+    let stats = Arc::new(Stats::default());
+    let budget = crate::pagewalk::WalkBudget {
+        max_pages: 4,
+        max_time: Duration::from_secs(10),
+    };
+    let (server, before, after, older_seen, grew) = runtime.block_on(async {
+        let server = MatrixMockServer::new().await;
+        let client = persistent_client(&server, &dir, Arc::clone(&stats)).await;
+        sync_limited_newest(&client).await;
+        server
+            .mock_room_messages()
+            .match_from("p1")
+            .ok(RoomMessagesResponseTemplate::default().events(older_page()))
+            .mount()
+            .await;
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let timeline = live_timeline(&client).await;
+        let first = crate::pagewalk::walk_backwards(
+            &timeline,
+            20,
+            budget,
+            || true,
+            &registry.start_check_claim(ROOM, 1),
+        )
+        .await
+        .unwrap();
+        assert!(first.outcome.grew, "the fetched page never reached the timeline");
+        drop(timeline);
+        drop(client);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+
+        let before = messages_requests(&server).await;
+        let client = persistent_client(&server, &dir, Arc::clone(&stats)).await;
+        let timeline = live_timeline(&client).await;
+        let second = crate::pagewalk::walk_backwards(
+            &timeline,
+            20,
+            budget,
+            || true,
+            &registry.start_check_claim(ROOM, 2),
+        )
+        .await
+        .unwrap();
+        let older_seen = timeline.items().await.iter().any(|item| {
+            item.as_event()
+                .and_then(|event| event.event_id())
+                .is_some_and(|id| id.as_str() == "$older")
+        });
+        let after = messages_requests(&server).await;
+        (server, before, after, older_seen, second.outcome.grew)
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(older_seen, "the re-opened timeline did not load the stored older event");
+    assert!(grew, "the re-opened timeline did not grow from the stored chunk");
+    assert_eq!(before, after, "a stored page was re-fetched over the network");
+    let _ = server;
 }
 
 #[test]
