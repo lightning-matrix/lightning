@@ -331,7 +331,7 @@ fn a_persisted_store_reopen_pages_a_stored_chunk_without_new_messages() {
         max_pages: 4,
         max_time: Duration::from_secs(10),
     };
-    let (server, before, after, older_seen, grew) = runtime.block_on(async {
+    let (server, before, after, older_seen, pages) = runtime.block_on(async {
         let server = MatrixMockServer::new().await;
         let client = persistent_client(&server, &dir, Arc::clone(&stats)).await;
         sync_limited_newest(&client).await;
@@ -352,7 +352,12 @@ fn a_persisted_store_reopen_pages_a_stored_chunk_without_new_messages() {
         )
         .await
         .unwrap();
-        assert!(first.outcome.grew, "the fetched page never reached the timeline");
+        let first_seen = timeline.items().await.iter().any(|item| {
+            item.as_event()
+                .and_then(|event| event.event_id())
+                .is_some_and(|id| id.as_str() == "$older")
+        });
+        assert!(first_seen, "the fetched page never reached the timeline");
         drop(timeline);
         drop(client);
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -375,11 +380,11 @@ fn a_persisted_store_reopen_pages_a_stored_chunk_without_new_messages() {
                 .is_some_and(|id| id.as_str() == "$older")
         });
         let after = messages_requests(&server).await;
-        (server, before, after, older_seen, second.outcome.grew)
+        (server, before, after, older_seen, second.outcome.pages)
     });
     let _ = std::fs::remove_dir_all(&dir);
     assert!(older_seen, "the re-opened timeline did not load the stored older event");
-    assert!(grew, "the re-opened timeline did not grow from the stored chunk");
+    assert_eq!(pages, 1, "the re-opened timeline did not page the stored chunk once");
     assert_eq!(before, after, "a stored page was re-fetched over the network");
     let _ = server;
 }
