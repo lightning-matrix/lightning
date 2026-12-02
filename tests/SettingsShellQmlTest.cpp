@@ -633,6 +633,9 @@ private slots:
                         QStringLiteral("Kept media removed")));
         QTRY_COMPARE(button->property("enabled").toBool(), true);
         m_controller->settings()->clearSessionForAccount(otherAccount);
+        // Leave the fixture as it was before this test: the mock login is not
+        // a saved account, and later tests measure the account page.
+        m_controller->settings()->clearSessionForAccount(originalAccount);
 
         mock->deferMediaClear = false;
         if (auto *loader = m_window->findChild<QQuickItem *>(
@@ -5274,6 +5277,10 @@ private slots:
                 continue;
             flick->setProperty("contentY", 0.0);
             QCoreApplication::processEvents();
+            // The outline timer must see the reset position, or a pin left by
+            // the last click keeps a stale entry active when the target is
+            // within its 2 px tolerance.
+            QTest::qWait(80);
             flick->setProperty("contentY", want);
             QTRY_COMPARE_WITH_TIMEOUT(screen->property("outlineActive").toInt(),
                                       i, 2000);
