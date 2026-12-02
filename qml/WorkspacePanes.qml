@@ -19,6 +19,9 @@ Item {
     readonly property bool narrowPanes:
         paneCount > 1 && width < paneCount * narrowPaneThreshold
     property int slotGeneration: 0
+    // Initial QML focus lands on the last delegate; do not let that replace
+    // the focus restored with the workspace.
+    property bool paneFocusArmed: false
     readonly property Item focusedPaneItem: {
         const focusedId = app.panes.focusedPaneId
         if (slotGeneration < 0)
@@ -105,6 +108,7 @@ Item {
         // Initial QML focus lands on the last delegate; put it back on the
         // pane whose focus the workspace saved.
         Qt.callLater(function() {
+            root.paneFocusArmed = true
             for (var i = 0; i < paneRepeater.count; ++i) {
                 var slot = paneRepeater.itemAt(i)
                 if (slot && slot.focused && slot.timeline) {
@@ -223,7 +227,8 @@ Item {
                     paneItem && paneItem.currentRoomTitle
                         ? paneItem.currentRoomTitle : qsTr("Room")
 
-                onActiveFocusChanged: if (activeFocus && slot.pane) {
+                onActiveFocusChanged: if (activeFocus && root.paneFocusArmed
+                                         && slot.pane) {
                     app.panes.focusPane(slot.paneId)
                     if (slot.pane.availability === ConversationPane.Unavailable)
                         paneItem.focusComposer()
