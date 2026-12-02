@@ -305,12 +305,6 @@ private slots:
         m_window->setHeight(944);
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
 
-        // The mock backend does not persist a session; a real login saves one
-        // before the active account is announced.
-        QVERIFY(m_controller->settings()->saveSession(
-            QStringLiteral("https://mock.local"),
-            QStringLiteral("@alice:mock.local"), QStringLiteral("MOCKDEVICE"),
-            QStringLiteral("alice-fixture-token")));
         QSignalSpy loginSpy(m_controller->auth(), &AuthManager::loginSucceeded);
         m_controller->auth()->login(QStringLiteral("https://mock.local"),
                                     QStringLiteral("alice"),
