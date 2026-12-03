@@ -349,6 +349,7 @@ fn a_persisted_store_reopen_pages_a_stored_chunk_without_new_messages() {
             budget,
             || true,
             &registry.start_check_claim(ROOM, 1),
+            None,
         )
         .await
         .unwrap();
@@ -371,6 +372,7 @@ fn a_persisted_store_reopen_pages_a_stored_chunk_without_new_messages() {
             budget,
             || true,
             &registry.start_check_claim(ROOM, 2),
+            None,
         )
         .await
         .unwrap();

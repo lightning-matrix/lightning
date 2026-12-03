@@ -628,6 +628,7 @@ pub struct TimelineRegistry {
     send_lane_seq: AtomicU64,
     backup_download_attempts: Mutex<std::collections::HashMap<String, BackupAttempt>>,
     start_checks: Mutex<std::collections::HashSet<(u64, String)>>,
+    limited_syncs: Mutex<HashMap<String, u64>>,
     /// The open room, and the `origin_server_ts` of the newest event our own
     /// UNTHREADED read receipt (public or private) points at. By spec such a
     /// receipt covers every thread too, so a thread whose latest reply is no
@@ -695,6 +696,7 @@ impl TimelineRegistry {
             send_lane_seq: AtomicU64::new(0),
             backup_download_attempts: Mutex::new(std::collections::HashMap::new()),
             start_checks: Mutex::new(std::collections::HashSet::new()),
+            limited_syncs: Mutex::new(HashMap::new()),
             unthreaded_read_cover: Mutex::new(None),
             thread_auto_subscriptions: Mutex::new(Vec::new()),
             threads_in_live: AtomicBool::new(false),
@@ -839,6 +841,31 @@ impl TimelineRegistry {
         lifecycle: u64,
     ) -> StartCheckClaim<'a> {
         StartCheckClaim { registry: self, room_id, lifecycle }
+    }
+
+    pub(crate) fn note_limited_sync(&self, room_id: &str, lifecycle: u64) {
+        if let Ok(mut counts) = self.limited_syncs.lock() {
+            if self.lifecycle_current(lifecycle) {
+                *counts.entry(room_id.to_owned()).or_default() += 1;
+            }
+        }
+    }
+
+    fn take_limited_syncs(&self, room_id: &str, lifecycle: u64) -> u64 {
+        self.limited_syncs.lock().ok().and_then(|mut counts| {
+            if self.lifecycle_current(lifecycle) {
+                counts.remove(room_id)
+            } else {
+                None
+            }
+        }).unwrap_or(0)
+    }
+
+    fn advance_lifecycle_generation(&self) {
+        // Clear under the same lock as note/take so the old sync cannot repopulate it.
+        let mut counts = self.limited_syncs.lock().unwrap_or_else(|err| err.into_inner());
+        self.lifecycle_gen.fetch_add(1, Ordering::SeqCst);
+        counts.clear();
     }
 
     pub fn lifecycle(&self) -> u64 {
@@ -2009,7 +2036,7 @@ impl TimelineRegistry {
     }
 
     pub fn advance_lifecycle(&self) {
-        self.lifecycle_gen.fetch_add(1, Ordering::SeqCst);
+        self.advance_lifecycle_generation();
         self.room_gen.fetch_add(1, Ordering::SeqCst);
         self.thread_gen.fetch_add(1, Ordering::SeqCst);
         self.clear_stable_poll_tallies();
@@ -2023,7 +2050,7 @@ impl TimelineRegistry {
 
     pub fn shutdown(&self, runtime: &tokio::runtime::Runtime) {
         self.clear_send_lanes();
-        self.lifecycle_gen.fetch_add(1, Ordering::SeqCst);
+        self.advance_lifecycle_generation();
         self.room_gen.fetch_add(1, Ordering::SeqCst);
         self.thread_gen.fetch_add(1, Ordering::SeqCst);
         self.close_context();
@@ -2124,6 +2151,7 @@ impl TimelineRegistry {
                 crate::pagewalk::FILTERED_RUN_WALK,
                 || registry.is_current(room_gen, lifecycle),
                 &registry.start_check_claim(&room_id, lifecycle),
+                Some(&events),
             )
             .await;
             let walked_pages = walk.as_ref().map(|walk| walk.outcome.pages).unwrap_or(0);
@@ -3238,9 +3266,6 @@ async fn open_room_task(
     let opened = crate::syncnotify::now();
     let trace_started = std::time::Instant::now();
     let trace = crate::ectrace::timeline_enabled();
-    if trace {
-        crate::ectrace::start_timeline_trace(Arc::clone(&events));
-    }
     let own_user = client.user_id().map(|u| u.to_string()).unwrap_or_default();
     let fallback_verdicts = crate::push_verdict::SyncVerdicts::default();
 
@@ -3404,11 +3429,11 @@ send queue owes nothing for them: {in_flight:?}"
             "trim_shrunk": trim_report.map(|(_, shrunk)| shrunk),
         }),
     );
-    if trace {
-        crate::ectrace::timeline_trace(format!(
+    if trace && registry.is_current(room_gen, lifecycle) {
+        crate::ectrace::timeline_trace(&events, format!(
             "timeline-cache open room={} cached_items={cached_items} limited_syncs={} reset_ms={}",
             crate::redact_matrix_id(&room_id),
-            crate::ectrace::take_limited_syncs(&room_id),
+            registry.take_limited_syncs(&room_id, lifecycle),
             trace_started.elapsed().as_millis(),
         ));
     }
@@ -10797,6 +10822,28 @@ mod start_check_claim_tests {
     use super::TimelineRegistry;
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn limited_sync_counts_belong_to_one_registry_and_lifecycle() {
+        let a = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let b = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let room = "!a:x";
+        let first = a.lifecycle();
+        a.note_limited_sync(room, first);
+        a.note_limited_sync(room, first);
+        b.note_limited_sync(room, b.lifecycle());
+        assert_eq!(a.take_limited_syncs(room, first), 2);
+        assert_eq!(a.take_limited_syncs(room, first), 0);
+        assert_eq!(b.take_limited_syncs(room, b.lifecycle()), 1);
+        a.note_limited_sync(room, first);
+        a.advance_lifecycle();
+        a.note_limited_sync(room, first);
+        let second = a.lifecycle();
+        assert_eq!(a.take_limited_syncs(room, second), 0);
+        a.note_limited_sync(room, second);
+        assert_eq!(a.take_limited_syncs(room, first), 0);
+        assert_eq!(a.take_limited_syncs(room, second), 1);
+    }
 
     #[test]
     fn a_start_is_checked_once_per_room_per_lifecycle_and_old_lifecycles_are_dropped() {

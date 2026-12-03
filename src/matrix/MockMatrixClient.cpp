@@ -3072,6 +3072,7 @@ void MockMatrixClient::resetTimelineForTest(const QString &roomId,
             r.paginationExhausted = paginationPages <= 0;
     }
     Q_EMIT timelineReset(roomId);
+    m_resetCachedItemsForTest = 0;
     Q_EMIT paginationStateChanged(roomId);
 }
 

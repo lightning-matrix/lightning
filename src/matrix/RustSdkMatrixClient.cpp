@@ -7953,6 +7953,7 @@ void RustSdkMatrixClient::handleTimelineReset(const QJsonObject &event)
                    << "room_generation=" << generation
                    << "items=" << m_timelines[roomId].size();
     Q_EMIT timelineReset(roomId);
+    m_timelineResetCachedItems.remove(roomId);
     Q_EMIT paginationStateChanged(roomId);
 
     QList<TimelineEvent> newestFirst = m_timelines[roomId];

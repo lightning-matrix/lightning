@@ -107,6 +107,7 @@ public:
         return {};
     }
     virtual QList<TimelineEvent> timeline(const QString &roomId) const = 0;
+    // Metadata belongs only to the timelineReset signal that carries it.
     virtual int timelineResetCachedItems(const QString &roomId) const
     {
         Q_UNUSED(roomId);

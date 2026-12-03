@@ -202,8 +202,9 @@ pub(crate) async fn walk_backwards(
     budget: WalkBudget,
     still_wanted: impl Fn() -> bool,
     claim: &StartCheckClaim<'_>,
+    trace_events: Option<&crate::EventQueueRef>,
 ) -> Result<BackwardWalk, matrix_sdk_ui::timeline::Error> {
-    let first = walk_once(timeline, count, budget, &still_wanted).await?;
+    let first = walk_once(timeline, count, budget, &still_wanted, trace_events).await?;
     let not_asked = BackwardWalk { outcome: first, start_check: StartCheck::NotAsked };
     if !first.hit_start || !still_wanted() {
         return Ok(not_asked);
@@ -226,7 +227,7 @@ pub(crate) async fn walk_backwards(
     if check != StartCheck::Reopened {
         return Ok(BackwardWalk { outcome: first, start_check: check });
     }
-    let second = walk_once(timeline, count, budget, &still_wanted).await?;
+    let second = walk_once(timeline, count, budget, &still_wanted, trace_events).await?;
     let outcome = WalkOutcome { hit_start: second.hit_start, pages: first.pages + second.pages };
     Ok(BackwardWalk { outcome, start_check: StartCheck::Reopened })
 }
@@ -309,6 +310,7 @@ async fn walk_once(
     count: u16,
     budget: WalkBudget,
     still_wanted: &impl Fn() -> bool,
+    trace_events: Option<&crate::EventQueueRef>,
 ) -> Result<WalkOutcome, matrix_sdk_ui::timeline::Error> {
     let room = timeline.room();
     let rules = room.clone_info().room_version_rules_or_default();
@@ -324,7 +326,7 @@ async fn walk_once(
     };
     let subscriber = Arc::new(tokio::sync::Mutex::new(subscriber));
     let deadline = tokio::time::Instant::now() + budget.max_time;
-    let trace = crate::ectrace::timeline_enabled();
+    let trace = trace_events.filter(|_| crate::ectrace::timeline_enabled());
     let room_hash = crate::redact_matrix_id(room.room_id().as_str());
     let mut page_no = 0u32;
     walk_filtered_run(budget, still_wanted, || {
@@ -336,7 +338,7 @@ async fn walk_once(
         let index = page_no;
         async move {
             let started = std::time::Instant::now();
-            let cached_before = if trace {
+            let cached_before = if trace.is_some() {
                 match timeline.room().event_cache().await {
                     Ok((cache, _handles)) => cache.events().await.map(|e| e.len()).unwrap_or(0),
                     Err(_) => 0,
@@ -350,22 +352,24 @@ async fn walk_once(
                 Some(subscriber) => drain_page(subscriber, &rules),
                 None => PageProgress { shown: true, ..PageProgress::default() },
             };
-            if trace {
+            if let Some(events) = trace {
                 let cached_after = match timeline.room().event_cache().await {
                     Ok((cache, _handles)) => cache.events().await.map(|e| e.len()).unwrap_or(0),
                     Err(_) => 0,
                 };
-                crate::ectrace::timeline_trace(format!(
-                    "timeline-cache page room={room_hash} n={index} store={} network={} \
-                     sync={} shown={} lagged={} cached_before={cached_before} \
-                     cached_after={cached_after} hit_start={hit_start} ms={}",
-                    page.store_events,
-                    page.network_events,
-                    page.sync_events,
-                    u8::from(page.shown),
-                    u8::from(page.lagged),
-                    started.elapsed().as_millis(),
-                ));
+                if still_wanted() {
+                    crate::ectrace::timeline_trace(events, format!(
+                        "timeline-cache page room={room_hash} n={index} store={} network={} \
+                         sync={} shown={} lagged={} cached_before={cached_before} \
+                         cached_after={cached_after} hit_start={hit_start} ms={}",
+                        page.store_events,
+                        page.network_events,
+                        page.sync_events,
+                        u8::from(page.shown),
+                        u8::from(page.lagged),
+                        started.elapsed().as_millis(),
+                    ));
+                }
             }
             Ok::<_, matrix_sdk_ui::timeline::Error>(PageOutcome { hit_start, grew: page.shown })
         }
@@ -792,6 +796,7 @@ mod sdk_tests {
                 WalkBudget { max_pages: 8, max_time: Duration::from_secs(20) },
                 || true,
                 &registry.start_check_claim(ROOM, 1),
+                None,
             )
             .await
             .expect("walk")
@@ -835,6 +840,7 @@ mod sdk_tests {
                 budget,
                 || wanted.load(Ordering::SeqCst),
                 &claim,
+                None,
             );
             tokio::time::timeout(Duration::from_secs(15), walk).await.is_ok()
         });
@@ -1107,7 +1113,7 @@ mod sdk_tests {
             let budget = WalkBudget { max_pages: 8, max_time: Duration::from_secs(20) };
             let mut walks = Vec::new();
             for _ in 0..approaches {
-                let walk = walk_backwards(&timeline, 20, budget, server.still_wanted, &claim)
+                let walk = walk_backwards(&timeline, 20, budget, server.still_wanted, &claim, None)
                     .await
                     .expect("walk");
                 walks.push((walk.outcome.hit_start, walk.start_check));

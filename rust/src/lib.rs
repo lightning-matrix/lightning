@@ -7935,9 +7935,6 @@ fn fetch_unread_events(bridge: &RustClient, room_id: OwnedRoomId) -> Result<(), 
 }
 
 fn gap_may_hide_unread(room: &Room, timeline: matrix_sdk::sync::Timeline) -> bool {
-    if timeline.limited {
-        crate::ectrace::note_limited_sync(room.room_id().as_str());
-    }
     if !timeline.limited || room_known_plain(room) {
         return false;
     }
@@ -8009,6 +8006,7 @@ struct PendingGap {
 /// A limited sync delivers only the newest events of what the room gained, and
 /// an encrypted mention inside the gap raises no count anywhere. Fetches each
 /// such room's unread tail once its limited syncs settle, one room at a time.
+#[cfg(test)]
 fn spawn_unread_gap_watch(
     client: &Client,
     events: &Arc<Mutex<VecDeque<String>>>,
@@ -8016,10 +8014,20 @@ fn spawn_unread_gap_watch(
     spawn_unread_gap_watch_on(client, events, client.subscribe_to_all_room_updates())
 }
 
+#[cfg(test)]
 fn spawn_unread_gap_watch_on(
     client: &Client,
     events: &Arc<Mutex<VecDeque<String>>>,
+    updates: tokio::sync::broadcast::Receiver<matrix_sdk::sync::RoomUpdates>,
+) -> tokio::task::JoinHandle<()> {
+    spawn_unread_gap_watch_impl(client, events, updates, None)
+}
+
+fn spawn_unread_gap_watch_impl(
+    client: &Client,
+    events: &Arc<Mutex<VecDeque<String>>>,
     mut updates: tokio::sync::broadcast::Receiver<matrix_sdk::sync::RoomUpdates>,
+    trace_registry: Option<(Arc<timeline::TimelineRegistry>, u64)>,
 ) -> tokio::task::JoinHandle<()> {
     use tokio::sync::broadcast::error::RecvError;
     use tokio::time::Instant;
@@ -8054,6 +8062,11 @@ fn spawn_unread_gap_watch_on(
                         .into_iter()
                         .filter_map(|(room_id, update)| {
                             let room = client.get_room(&room_id)?;
+                            if update.timeline.limited {
+                                if let Some((registry, lifecycle)) = &trace_registry {
+                                    registry.note_limited_sync(room_id.as_str(), *lifecycle);
+                                }
+                            }
                             gap_may_hide_unread(&room, update.timeline).then_some(room)
                         })
                         .collect(),
@@ -12538,7 +12551,13 @@ async fn run_authoritative_sync(
     });
     let _unread_gap_watch = background
         .is_none()
-        .then(|| AbortOnDrop(spawn_unread_gap_watch(&client, &events).abort_handle()));
+        .then(|| {
+            let trace_registry = ectrace::timeline_enabled()
+                .then(|| (Arc::clone(&timelines), timelines.lifecycle()));
+            AbortOnDrop(spawn_unread_gap_watch_impl(
+                &client, &events, client.subscribe_to_all_room_updates(), trace_registry,
+            ).abort_handle())
+        });
     let _key_watch = background.is_none().then(|| {
         AbortOnDrop(tokio::spawn(watch_room_keys_for_index_all(
             client.clone(), Arc::clone(&index_all))).abort_handle())

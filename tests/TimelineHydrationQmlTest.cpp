@@ -259,6 +259,29 @@ private Q_SLOTS:
         QCOMPARE(pane.warnings, QStringList{});
     }
 
+    void cachedResetMetadataDoesNotLeakIntoNextReset()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        controller.setCurrentRoomId(kRoom);
+        mock->setPaginationDelayForTest(3000);
+        QList<TimelineEvent> events;
+        for (int i = 0; i < 3; ++i) {
+            events.append(makeText(QStringLiteral("@alice:mock.local"),
+                                   QStringLiteral("cached row %1").arg(i),
+                                   (30 - i) * 60));
+        }
+        mock->setTimelineResetCachedItemsForTest(3);
+        mock->resetTimelineForTest(kRoom, events, 1);
+        QVERIFY(controller.pagination()->initialContentSettled());
+        QCOMPARE(mock->timelineResetCachedItems(kRoom), 0);
+
+        mock->resetTimelineForTest(kRoom, {events.last()}, 1);
+        QVERIFY(!controller.pagination()->initialContentSettled());
+    }
+
     void bottomPinnedStaysAtLatestWhileRowsGrow()
     {
         AppController controller(AppController::MockBackend);
