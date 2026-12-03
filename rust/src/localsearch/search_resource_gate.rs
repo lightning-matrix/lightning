@@ -428,14 +428,17 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
         "a wrong-key open rewrote the keyed index"
     );
 
+    let mut post_workload = Vec::new();
     for (mode, dir) in [(Mode::Plain, &plain_dir), (Mode::Keyed, &keyed_dir)] {
         deletion(dir, mode);
         concurrent_read_write(dir, mode);
-        assert_eq!(
-            open(dir, mode).unwrap().stats().unwrap().messages,
-            (MESSAGES - MESSAGES / ROOMS + 2_000) as i64,
-        );
+        let rows = open(dir, mode).unwrap().stats().unwrap().messages;
+        assert_eq!(rows, (MESSAGES - MESSAGES / ROOMS + 2_000) as i64);
+        let (db, wal, _) = files(dir);
+        post_workload.push((rows, db, wal));
     }
+    let (plain_post_rows, plain_post_db, plain_post_wal) = post_workload[0];
+    let (keyed_post_rows, keyed_post_db, keyed_post_wal) = post_workload[1];
     let (plain_idle_low, plain_idle_high) = idle(&plain_dir, Mode::Plain);
     let (keyed_idle_low, keyed_idle_high) = idle(&keyed_dir, Mode::Keyed);
 
@@ -473,6 +476,9 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
                 "reopen_p50_ms": p95_ms(plain_reopen_p50),
                 "reopen_p95_ms": p95_ms(plain_reopen_p95),
                 "first_search_p95_ms": p95_ms(plain_first_p95),
+                "post_workload_rows": plain_post_rows,
+                "post_workload_db": plain_post_db,
+                "post_workload_wal": plain_post_wal,
                 "idle_rss_low": plain_idle_low,
                 "idle_rss_high": plain_idle_high,
                 "idle_rss_growth": plain_idle_high.saturating_sub(plain_idle_low),
@@ -495,6 +501,9 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
                 "reopen_p50_ms": p95_ms(keyed_reopen_p50),
                 "reopen_p95_ms": p95_ms(keyed_reopen_p95),
                 "first_search_p95_ms": p95_ms(keyed_first_p95),
+                "post_workload_rows": keyed_post_rows,
+                "post_workload_db": keyed_post_db,
+                "post_workload_wal": keyed_post_wal,
                 "idle_rss_low": keyed_idle_low,
                 "idle_rss_high": keyed_idle_high,
                 "idle_rss_growth": keyed_idle_high.saturating_sub(keyed_idle_low),
