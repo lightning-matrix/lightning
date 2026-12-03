@@ -519,22 +519,28 @@ Item {
             return
         var component = Qt.createComponent(
             Qt.resolvedUrl("LocalAiResultLoaders.qml"))
+        root.localAiBlockComponent = component
         if (component.status === Component.Loading) {
             component.statusChanged.connect(function() {
+                if (root.localAiBlockComponent !== component)
+                    return
                 if (component.status === Component.Ready) {
-                    root.localAiBlockComponent = component
-                    root.createLocalAiBlock()
+                    if (app.ai && app.ai.enabled)
+                        root.createLocalAiBlock()
+                    else
+                        root.syncLocalAiBlocks()
                 } else if (component.status === Component.Error) {
+                    root.localAiBlockComponent = null
                     component.destroy()
                 }
             })
             return
         }
         if (component.status !== Component.Ready) {
+            root.localAiBlockComponent = null
             component.destroy()
             return
         }
-        root.localAiBlockComponent = component
         root.createLocalAiBlock()
     }
     Connections {
