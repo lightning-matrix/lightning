@@ -33,14 +33,20 @@ public:
         m_op = m_next++;
         return m_op;
     }
-    void cancelRoomExport(quint64) override {}
+    void cancelRoomExport(quint64 opId) override
+    {
+        Q_EMIT operationCancelled(opId);
+    }
     bool supportsRoomExportWalk() const override { return true; }
     quint64 fetchMedia(const QString &, int, int) override
     {
         ++m_fetches;
         return m_fetchOp = m_next++;
     }
-    void cancelMediaFetch(quint64) override {}
+    void cancelMediaFetch(quint64 opId) override
+    {
+        Q_EMIT operationCancelled(opId);
+    }
 
     void emitPage(const QVariantList &rows, bool done,
                   const QString &stopReason = QStringLiteral("start"))
@@ -274,6 +280,31 @@ private Q_SLOTS:
                  "a completed export left a resumption record");
         QVERIFY2(!QFile::exists(partial),
                  "the superseded partial export was not cleaned up");
+    }
+
+    void aLogoutRetirementSettlesThePendingExportOnce()
+    {
+        JournalClient client;
+        RoomExportController controller;
+        controller.setClient(&client);
+        QTemporaryDir outDir;
+        const QString target = outDir.filePath(QStringLiteral("logout.html"));
+        QSignalSpy finished(&controller, &RoomExportController::finished);
+        QCOMPARE(controller.start(htmlJob(target)), QString());
+        QVERIFY(controller.busy());
+
+        client.logout();
+        QVERIFY(!controller.busy());
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.first().at(0).toBool(), false);
+        QVERIFY(!QFileInfo::exists(target));
+
+        client.emitPage({ textRow(QStringLiteral("$late"),
+                                  QStringLiteral("late-body")) },
+                        true);
+        QTest::qWait(20);
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!QFileInfo::exists(target));
     }
 
     void aCancelDoesNotReplaceAnExistingFileAtTheTarget()

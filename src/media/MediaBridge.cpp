@@ -162,6 +162,8 @@ void MediaBridge::setClient(MatrixClient *client)
                 this, &MediaBridge::onMediaReady);
         connect(m_client, &MatrixClient::mediaFailed,
                 this, &MediaBridge::onMediaFailed);
+        connect(m_client, &MatrixClient::operationCancelled,
+                this, &MediaBridge::onOperationCancelled);
         connect(m_client, &MatrixClient::loggedOut,
                 this, &MediaBridge::onLoggedOut);
         // Queued: the account-change clear runs synchronously on the same
@@ -1699,6 +1701,7 @@ void MediaBridge::checkInflightTimeouts()
                   qUtf8Printable(keyTag(request.cacheKey)),
                   static_cast<long long>(m_inflight.size()));
         if (request.saveRequest) {
+            m_cancelRequestedSaves.remove(request.mediaKey);
             Q_EMIT saveFinished(false, tr("The download timed out."),
                                 request.mediaKey);
         } else if (request.starRequest) {
@@ -1769,6 +1772,7 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
         ? m_failureClock.elapsed() - request.dispatchedAtMs : -1;
 
     if (request.saveRequest) {
+        m_cancelRequestedSaves.remove(request.mediaKey);
         writeSaveFile(request.saveDestination, bytes, request.mediaKey);
         return;
     }
@@ -2255,6 +2259,7 @@ void MediaBridge::onMediaFailed(quint64 opId, const QString &mediaKey, int kind,
     m_inflight.erase(it);
     pump();
     if (request.saveRequest) {
+        m_cancelRequestedSaves.remove(request.mediaKey);
         Q_EMIT saveFinished(
             false,
             category == kUnreachable
@@ -2418,38 +2423,62 @@ void MediaBridge::cancelSave(const QString &mediaKey)
     bool tracked = false;
     for (const ActiveSave &s : std::as_const(m_activeSaves))
         tracked = tracked || s.mediaKey == mediaKey;
-    if (!tracked)
+    if (!tracked || m_cancelRequestedSaves.contains(mediaKey))
         return;
+    m_cancelRequestedSaves.insert(mediaKey);
     for (int i = m_queue.size() - 1; i >= 0; --i) {
         const Pending &p = m_queue.at(i);
         if (p.saveRequest && p.mediaKey == mediaKey)
             m_queue.removeAt(i);
     }
-    for (auto it = m_inflight.begin(); it != m_inflight.end();) {
-        if (it->saveRequest && it->mediaKey == mediaKey) {
-            const quint64 opId = it.key();
-            it = m_inflight.erase(it);
-            ++m_statCancelled;
-            if (m_client)
-                m_client->cancelMediaFetch(opId);
-        } else {
-            ++it;
-        }
+    // Keep the in-flight entry until the worker acknowledges the stop, and the
+    // write entry until its thread returns: either one may still own the file.
+    QList<quint64> fetches;
+    for (auto it = m_inflight.constBegin(); it != m_inflight.constEnd(); ++it) {
+        if (it->saveRequest && it->mediaKey == mediaKey)
+            fetches.append(it.key());
     }
-    for (auto it = m_saveWrites.begin(); it != m_saveWrites.end();) {
-        if (it->mediaKey == mediaKey) {
+    for (const quint64 opId : std::as_const(fetches)) {
+        ++m_statCancelled;
+        if (m_client)
+            m_client->cancelMediaFetch(opId);
+    }
+    for (auto it = m_saveWrites.begin(); it != m_saveWrites.end(); ++it) {
+        if (it->mediaKey == mediaKey)
             it->cancelled->store(true);
-            it = m_saveWrites.erase(it);
-        } else {
-            ++it;
-        }
     }
-    m_activeSaves.removeIf(
-        [&](const ActiveSave &s) { return s.mediaKey == mediaKey; });
-    Q_EMIT activeSavesChanged();
+    settleSaveCancel(mediaKey);
+    pump();
+}
+
+void MediaBridge::settleSaveCancel(const QString &mediaKey)
+{
+    for (const Pending &p : std::as_const(m_inflight)) {
+        if (p.saveRequest && p.mediaKey == mediaKey)
+            return;
+    }
+    for (auto it = m_saveWrites.constBegin(); it != m_saveWrites.constEnd();
+         ++it) {
+        if (it->mediaKey == mediaKey)
+            return;
+    }
+    if (!m_cancelRequestedSaves.remove(mediaKey))
+        return;
+    removeActiveSave(mediaKey);
     Q_EMIT saveCancelled(mediaKey);
     Q_EMIT saveFinished(false, tr("Download cancelled."), mediaKey);
+}
+
+void MediaBridge::onOperationCancelled(quint64 opId)
+{
+    const auto it = m_inflight.find(opId);
+    if (it == m_inflight.end())
+        return;
+    const Pending request = it.value();
+    m_inflight.erase(it);
     pump();
+    if (request.saveRequest)
+        settleSaveCancel(request.mediaKey);
 }
 
 void MediaBridge::fetchFullForStar(const QString &mediaKey)
@@ -2729,21 +2758,32 @@ void MediaBridge::finishSaveWrite(quint64 serial, SaveWriteOutcome outcome,
         return;
     const QString mediaKey = it->mediaKey;
     m_saveWrites.erase(it);
+    const bool cancelRequested = m_cancelRequestedSaves.contains(mediaKey);
     switch (outcome) {
     case SaveWriteOutcome::Saved:
+        m_cancelRequestedSaves.remove(mediaKey);
         Q_EMIT saveCompleted(mediaKey, path);
         Q_EMIT saveFinished(true, tr("Saved."), mediaKey);
         return;
     case SaveWriteOutcome::FolderUnavailable:
+        m_cancelRequestedSaves.remove(mediaKey);
         Q_EMIT saveFinished(false, tr("The destination folder is not available."),
                             mediaKey);
         return;
     case SaveWriteOutcome::NotWritable:
+        m_cancelRequestedSaves.remove(mediaKey);
         Q_EMIT saveFinished(false, tr("The destination is not writable."),
                             mediaKey);
         return;
-    case SaveWriteOutcome::WriteFailed:
     case SaveWriteOutcome::Cancelled:
+        if (cancelRequested) {
+            settleSaveCancel(mediaKey);
+            return;
+        }
+        Q_EMIT saveFinished(false, tr("Writing the file failed."), mediaKey);
+        return;
+    case SaveWriteOutcome::WriteFailed:
+        m_cancelRequestedSaves.remove(mediaKey);
         Q_EMIT saveFinished(false, tr("Writing the file failed."), mediaKey);
         return;
     }
@@ -2781,6 +2821,7 @@ void MediaBridge::clear()
     for (const SaveWrite &write : std::as_const(m_saveWrites))
         write.cancelled->store(true);
     m_saveWrites.clear();
+    m_cancelRequestedSaves.clear();
     m_failed.clear();
     m_animatedFiles.clear();
     m_animatedSizes.clear();

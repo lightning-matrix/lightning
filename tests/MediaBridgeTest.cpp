@@ -69,6 +69,7 @@ public:
     QList<quint64> cancels;
     bool rejectFetches = false;
     bool loggedIn = true;
+    bool acknowledgeCancels = true;
 
     bool supportsMediaBridge() const override { return true; }
     quint64 fetchMedia(const QString &mediaKey, int kind,
@@ -88,7 +89,13 @@ public:
         fetches.append({ op, mxc, 2, width, height });
         return op;
     }
-    void cancelMediaFetch(quint64 opId) override { cancels.append(opId); }
+    void cancelMediaFetch(quint64 opId) override
+    {
+        cancels.append(opId);
+        if (acknowledgeCancels)
+            Q_EMIT operationCancelled(opId);
+    }
+    void finishCancel(quint64 opId) { Q_EMIT operationCancelled(opId); }
 
     void succeed(quint64 opId, const QByteArray &bytes,
                  const QString &mime = QStringLiteral("image/png"))
@@ -2979,6 +2986,88 @@ private Q_SLOTS:
         QCOMPARE(saved.count(), 1);
     }
 
+    void cancellingASaveWaitsForTheWorkerToConfirmItStopped()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        client.acknowledgeCancels = false;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy cancelled(&bridge, &MediaBridge::saveCancelled);
+
+        bridge.saveAs(QStringLiteral("$file"),
+                      QUrl::fromLocalFile(dir.path() + QStringLiteral("/c.bin")));
+        QCOMPARE(client.fetches.size(), 1);
+        const quint64 opId = client.fetches.at(0).opId;
+        bridge.cancelSave(QStringLiteral("$file"));
+        QCOMPARE(saved.count(), 0);
+        QCOMPARE(cancelled.count(), 0);
+        QVERIFY(bridge.savingKeys().contains(QStringLiteral("$file")));
+
+        bridge.cancelSave(QStringLiteral("$file"));
+        QCOMPARE(client.cancels.count(), 1);
+
+        client.finishCancel(opId);
+        QCOMPARE(saved.count(), 1);
+        QCOMPARE(saved.at(0).at(0).toBool(), false);
+        QCOMPARE(cancelled.count(), 1);
+        QVERIFY(bridge.savingKeys().isEmpty());
+        client.finishCancel(opId);
+        QCOMPARE(saved.count(), 1);
+        QVERIFY(!QFileInfo::exists(dir.path() + QStringLiteral("/c.bin")));
+    }
+
+    void aFetchThatCompletesBeforeTheCancelAcknowledgementIsSaved()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        client.acknowledgeCancels = false;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+
+        const QString path = dir.path() + QStringLiteral("/d.bin");
+        bridge.saveAs(QStringLiteral("$file"), QUrl::fromLocalFile(path));
+        const quint64 opId = client.fetches.at(0).opId;
+        bridge.cancelSave(QStringLiteral("$file"));
+        QCOMPARE(saved.count(), 0);
+
+        client.succeed(opId, QByteArray("payload"), QStringLiteral("text/plain"));
+        QTRY_COMPARE(saved.count(), 1);
+        QVERIFY(saved.at(0).at(0).toBool());
+        client.finishCancel(opId);
+        QTest::qWait(20);
+        QCOMPARE(saved.count(), 1);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("payload"));
+    }
+
+    void clearingTheSessionDropsAPendingSaveCancelWithoutATerminal()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        client.acknowledgeCancels = false;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+
+        bridge.saveAs(QStringLiteral("$file"),
+                      QUrl::fromLocalFile(dir.path() + QStringLiteral("/e.bin")));
+        const quint64 opId = client.fetches.at(0).opId;
+        bridge.cancelSave(QStringLiteral("$file"));
+        QCOMPARE(saved.count(), 0);
+        bridge.clear();
+        client.finishCancel(opId);
+        QTest::qWait(20);
+        QCOMPARE(saved.count(), 0);
+        QVERIFY(bridge.savingKeys().isEmpty());
+    }
+
     void aPictureSavedBeforeItLoadedIsNamedFromItsBytes()
     {
         QTemporaryDir dir;
@@ -3202,9 +3291,12 @@ private Q_SLOTS:
                        QStringLiteral("application/octet-stream"));
         QTRY_COMPARE(writes.load(), 2);
         bridge.cancelSave(QStringLiteral("$b"));
-        QCOMPARE(saved.count(), 2);
-        QVERIFY(!saved.at(1).at(0).toBool());
+        QCOMPARE(saved.count(), 1);
+        QVERIFY(bridge.savingKeys().contains(QStringLiteral("$b")));
         gate.release();
+        QTRY_COMPARE(saved.count(), 2);
+        QVERIFY(!saved.at(1).at(0).toBool());
+        QVERIFY(bridge.savingKeys().isEmpty());
         QTest::qWait(150);
         QCOMPARE(saved.count(), 2);
         QCOMPARE(completed.count(), 1);

@@ -1190,6 +1190,61 @@ mod tests {
     }
 
     #[test]
+    fn cancel_before_the_worker_starts_settles_cancelled_once() {
+        let ledger = ledger(2);
+        let key = OperationKey::new(1, 1, 301);
+        let guard = admit(&ledger, key, Family::Media);
+        assert!(ledger.request_cancel(&key));
+        assert_eq!(ledger.state(&key), Some(State::CancelRequested));
+        assert_eq!(guard.finish(Terminal::Cancelled), Settlement::Won);
+        assert_eq!(guard.finish(Terminal::Cancelled), Settlement::Duplicate);
+        let record = ledger.poll_terminal().expect("one cancellation");
+        assert_eq!(record.terminal, Terminal::Cancelled);
+        assert!(ledger.poll_terminal().is_none());
+    }
+
+    #[test]
+    fn a_repeated_cancel_request_is_idempotent_and_cannot_displace_a_completion() {
+        let ledger = ledger(2);
+        let key = OperationKey::new(1, 1, 302);
+        let guard = admit(&ledger, key, Family::Media);
+        assert!(ledger.request_cancel(&key));
+        assert!(!ledger.request_cancel(&key));
+        assert_eq!(guard.finish(Terminal::Succeeded), Settlement::Won);
+        assert!(!ledger.request_cancel(&key), "a finished operation cannot be cancelled");
+        let record = ledger.poll_terminal().expect("the completion won");
+        assert_eq!(record.terminal, Terminal::Succeeded);
+    }
+
+    #[test]
+    fn a_cancel_requested_before_a_failure_reports_the_failure() {
+        let ledger = ledger(2);
+        let key = OperationKey::new(1, 1, 303);
+        let guard = admit(&ledger, key, Family::Media);
+        assert!(ledger.request_cancel(&key));
+        assert_eq!(
+            guard.finish(Terminal::Failed(Category::Storage)),
+            Settlement::Won
+        );
+        assert_eq!(guard.finish(Terminal::Cancelled), Settlement::Duplicate);
+        let record = ledger.poll_terminal().expect("the failure won");
+        assert_eq!(record.terminal, Terminal::Failed(Category::Storage));
+    }
+
+    #[test]
+    fn retiring_a_lifecycle_detaches_a_cancel_requested_operation() {
+        let ledger = ledger(2);
+        let key = OperationKey::new(7, 2, 304);
+        let guard = admit(&ledger, key, Family::Export);
+        assert!(ledger.request_cancel(&key));
+        assert_eq!(ledger.retire_lifecycle(7, 2), 1);
+        assert_eq!(ledger.state(&key), None);
+        assert_eq!(guard.finish(Terminal::Cancelled), Settlement::Stale);
+        assert_eq!(ledger.reserved(), 0);
+        assert!(ledger.poll_terminal().is_none());
+    }
+
+    #[test]
     fn duplicate_finish_is_a_safe_no_op_with_bounded_diagnostics() {
         let ledger = ledger(4);
         let key = OperationKey::new(1, 1, 7);
