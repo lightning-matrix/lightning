@@ -1475,6 +1475,16 @@ char *mx_rust_store_protection_plan(void *client);
  * "locked" or "protected". "partial" means state, event cache and crypto are
  * keyed but search is still plain. */
 char *mx_rust_store_protection_state(void *client);
+/* The local search index's key and protection state for this handle, before
+ * the first search. `state` 0: unprotected, the plaintext FTS5 index stays as
+ * it was; 1: keyed, `key_len` 32 selects SQLCipher and replaces an old
+ * plaintext index (derived data only); 2: locked, a protected account whose
+ * key is unavailable, so no index is opened or created. A wrong or missing key
+ * never rewrites an encrypted index and never touches the SDK stores. The
+ * caller scrubs `key`; nothing is logged or echoed. Returns "" or
+ * "error: ...". */
+char *mx_rust_set_search_store_key(void *client, const unsigned char *key,
+                                   unsigned long long key_len, int state);
 /* This handle's network route (rust/src/route.rs), right after mx_rust_create
  * (or mx_rust_create_background) and before any sign-in or restore, like the
  * media store key. `route_json`: {"state":"none"}, {"state":"unavailable"}, or
@@ -2815,6 +2825,16 @@ unsigned char *mx_rust_media_take(void *client,
                                   unsigned long long op_id,
                                   size_t *out_len);
 void mx_rust_media_free(unsigned char *data, size_t len);
+/*
+ * Release the media keys an event owns (its own key, gallery items, edited-file
+ * keys) and evict their payloads through the SDK media store. A URI another
+ * media key still references is kept; an unsent local attachment is never
+ * offered. Failed evictions are retried on the next release. Returns JSON
+ *   {"keys":n,"removed":n,"failed":n}
+ */
+char *mx_rust_forget_event_media(void *client,
+                                 const char *room_id,
+                                 const char *event_id);
 
 /* Emits one upload_limit event with the server's m.upload.size. */
 char *mx_rust_fetch_upload_limit(void *client);

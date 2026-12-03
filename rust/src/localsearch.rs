@@ -1,5 +1,6 @@
 
 use std::collections::HashSet;
+use std::io::Read;
 use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -74,6 +75,41 @@ pub(crate) struct SearchIndex {
     conn: Connection,
     generation: std::sync::atomic::AtomicU64,
     unpruned: std::sync::atomic::AtomicUsize,
+    protected: bool,
+    rebuilt: bool,
+    rebuild_state: RebuildState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RebuildState {
+    NotNeeded,
+    PendingSource,
+    Rebuilding,
+    Failed,
+    Ready,
+}
+
+impl RebuildState {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::NotNeeded => "not_needed",
+            Self::PendingSource => "pending_source",
+            Self::Rebuilding => "rebuilding",
+            Self::Failed => "failed",
+            Self::Ready => "ready",
+        }
+    }
+
+    fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "not_needed" => Some(Self::NotNeeded),
+            "pending_source" => Some(Self::PendingSource),
+            "rebuilding" => Some(Self::Rebuilding),
+            "failed" => Some(Self::Failed),
+            "ready" => Some(Self::Ready),
+            _ => None,
+        }
+    }
 }
 
 /// Rows written between two eviction checks; `prune` counts the whole table.
@@ -87,12 +123,539 @@ fn next_generation() -> u64 {
     GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
+const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
+pub(crate) const SEARCH_KEY_BYTES: usize = 32;
+
+const REBUILD_FILE: &str = "lightning-search.sqlite3.rebuild";
+const BACKUP_FILE: &str = "lightning-search.sqlite3.plaintext";
+pub(crate) const REBUILD_STATUS_FILE: &str = "lightning-search-rebuild.json";
+const REBUILD_STATUS_VERSION: u32 = 1;
+const MAX_REBUILD_STATUS_BYTES: usize = 4096;
+
+/// A SQLCipher key. Zeroed when dropped, so a replaced handle does not leave
+/// the account's search key in freed memory.
+pub(crate) struct SearchKey(pub(crate) [u8; SEARCH_KEY_BYTES]);
+
+impl Drop for SearchKey {
+    fn drop(&mut self) {
+        for byte in self.0.iter_mut() {
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+    }
+}
+
+/// What this handle may do with its search index. A protected account whose
+/// key cannot be read is `Locked`: opening or creating the plaintext index is
+/// never an acceptable fallback.
+pub(crate) enum SearchAccess {
+    Plain,
+    Keyed(SearchKey),
+    Locked,
+}
+
+impl Default for SearchAccess {
+    fn default() -> Self {
+        Self::Plain
+    }
+}
+
+pub(crate) const FAIL_BEFORE_COPY: u8 = 1;
+pub(crate) const FAIL_BEFORE_ACTIVATION: u8 = 2;
+pub(crate) const FAIL_AFTER_BACKUP: u8 = 3;
+pub(crate) const FAIL_AFTER_ACTIVATION: u8 = 4;
+pub(crate) const FAIL_LEAVE_STAGING: u8 = 5;
+
+#[cfg(test)]
+static REBUILD_FAILPOINT: std::sync::atomic::AtomicU8 =
+    std::sync::atomic::AtomicU8::new(0);
+
+#[cfg(test)]
+pub(crate) fn set_rebuild_failpoint(point: u8) {
+    REBUILD_FAILPOINT.store(point, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg(test)]
+fn fail_at(point: u8) -> bool {
+    REBUILD_FAILPOINT.load(std::sync::atomic::Ordering::SeqCst) == point
+}
+
+#[cfg(not(test))]
+fn fail_at(_point: u8) -> bool {
+    false
+}
+
+fn cipher_version(conn: &Connection) -> Option<String> {
+    conn.query_row("PRAGMA cipher_version", [], |r| r.get::<_, String>(0))
+        .optional()
+        .ok()
+        .flatten()
+        .filter(|version| !version.trim().is_empty())
+}
+
+fn apply_key(conn: &Connection, key: &SearchKey) -> Result<(), String> {
+    if !cfg!(feature = "sqlcipher") {
+        return Err("this build has no SQLCipher support for the search index".to_owned());
+    }
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut sql = Vec::with_capacity(key.0.len() * 2 + 32);
+    sql.extend_from_slice(b"PRAGMA key = \"x'");
+    for &byte in key.0.iter() {
+        sql.push(HEX[usize::from(byte >> 4)]);
+        sql.push(HEX[usize::from(byte & 0x0f)]);
+    }
+    sql.extend_from_slice(b"'\";");
+    let result = conn.execute_batch(
+        std::str::from_utf8(&sql).map_err(|_| "invalid search key literal".to_owned())?,
+    );
+    for byte in sql.iter_mut() {
+        unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+    result.map_err(|e| format!("cannot key the search index: {e}"))?;
+    if cipher_version(conn).is_none() {
+        return Err("this build has no SQLCipher support for the search index".to_owned());
+    }
+    Ok(())
+}
+
+fn is_plaintext_sqlite(path: &Path) -> Result<bool, String> {
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("cannot inspect the search index: {e}")),
+    };
+    let mut header = [0u8; 16];
+    match file.read_exact(&mut header) {
+        Ok(()) => Ok(&header == SQLITE_HEADER),
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(e) => Err(format!("cannot inspect the search index: {e}")),
+    }
+}
+
+fn path_exists(path: &Path) -> bool {
+    std::fs::metadata(path).map(|meta| meta.len() > 0).unwrap_or(false)
+}
+
+fn sibling(path: &Path, suffix: &str) -> std::path::PathBuf {
+    path.with_file_name(format!(
+        "{}{suffix}",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or(INDEX_FILE)
+    ))
+}
+
+fn remove_db_files(path: &Path) -> Result<(), String> {
+    for suffix in ["", "-wal", "-shm"] {
+        let file = sibling(path, suffix);
+        match std::fs::remove_file(&file) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("cannot replace the old search index: {e}")),
+        }
+    }
+    Ok(())
+}
+
+fn remove_sidecars(path: &Path) {
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(sibling(path, suffix));
+    }
+}
+
+fn move_db_files(from: &Path, to: &Path) -> Result<(), String> {
+    for suffix in ["", "-wal", "-shm"] {
+        let source = sibling(from, suffix);
+        let target = sibling(to, suffix);
+        match std::fs::rename(&source, &target) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("cannot move the search index aside: {e}")),
+        }
+    }
+    Ok(())
+}
+
+fn write_rebuild_status(
+    store_dir: &Path,
+    state: RebuildState,
+    messages: i64,
+    redacted: i64,
+) {
+    let payload = serde_json::json!({
+        "version": REBUILD_STATUS_VERSION,
+        "state": state.name(),
+        "messages": messages,
+        "redacted": redacted,
+    });
+    let Ok(bytes) = serde_json::to_vec(&payload) else { return };
+    if bytes.len() > MAX_REBUILD_STATUS_BYTES {
+        return;
+    }
+    let path = store_dir.join(REBUILD_STATUS_FILE);
+    let tmp = store_dir.join(format!("{REBUILD_STATUS_FILE}.tmp"));
+    if std::fs::write(&tmp, bytes).is_ok() {
+        let _ = std::fs::rename(tmp, path);
+    }
+}
+
+/// The persisted rebuild state from a previous process, if it is readable and
+/// from a version this build understands.
+pub(crate) fn read_rebuild_status(store_dir: &Path) -> Option<RebuildState> {
+    let path = store_dir.join(REBUILD_STATUS_FILE);
+    if std::fs::metadata(&path).ok()?.len() > MAX_REBUILD_STATUS_BYTES as u64 {
+        return None;
+    }
+    let bytes = std::fs::read(&path).ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    if value.get("version")?.as_u64()? != u64::from(REBUILD_STATUS_VERSION) {
+        return None;
+    }
+    RebuildState::from_name(value.get("state")?.as_str()?)
+}
+
+fn recover_interrupted_rebuild(store_dir: &Path) -> Result<(), String> {
+    let main = store_dir.join(INDEX_FILE);
+    let staging = store_dir.join(REBUILD_FILE);
+    let backup = store_dir.join(BACKUP_FILE);
+    // A staging database was never authoritative; the old main must survive.
+    let interrupted = std::fs::metadata(&staging).is_ok();
+    if interrupted {
+        remove_db_files(&staging)?;
+    }
+    // A backup without a main means activation was interrupted after the old
+    // index moved aside. Restore it before any keyed open.
+    if std::fs::metadata(&backup).is_ok() && !path_exists(&main) {
+        move_db_files(&backup, &main)?;
+    }
+    // A process that stopped mid-rebuild cannot leave a ready or rebuilding
+    // status behind; the next successful open writes `ready` itself.
+    if interrupted && read_rebuild_status(store_dir) == Some(RebuildState::Rebuilding) {
+        write_rebuild_status(store_dir, RebuildState::Failed, 0, 0);
+    }
+    Ok(())
+}
+
 impl SearchIndex {
     pub(crate) fn open_in(store_dir: &Path) -> Result<Self, String> {
+        Self::open_with(store_dir, &SearchAccess::Plain, false)
+    }
+
+    /// The key is applied before the first schema query. A plaintext index is a
+    /// derived projection: it is replaced only by a staged, validated build
+    /// while the old file remains readable until activation. An encrypted index
+    /// is never replaced because a key is missing or wrong.
+    pub(crate) fn open_with(
+        store_dir: &Path,
+        access: &SearchAccess,
+        sdk_source_available: bool,
+    ) -> Result<Self, String> {
         let path = store_dir.join(INDEX_FILE);
+        match access {
+            SearchAccess::Locked => {
+                recover_interrupted_rebuild(store_dir)?;
+                Err("the search index is locked: its key is unavailable".to_owned())
+            }
+            SearchAccess::Plain => {
+                recover_interrupted_rebuild(store_dir)?;
+                if std::fs::metadata(&path).map(|m| m.len() > 0).unwrap_or(false)
+                    && !is_plaintext_sqlite(&path)?
+                {
+                    return Err(
+                        "the search index is encrypted and its key is unavailable".to_owned()
+                    );
+                }
+                let conn = Connection::open(&path)
+                    .map_err(|e| format!("cannot open the search index: {e}"))?;
+                Self::from_connection(conn)
+            }
+            SearchAccess::Keyed(key) => {
+                recover_interrupted_rebuild(store_dir)?;
+                Self::open_keyed(store_dir, key, sdk_source_available)
+            }
+        }
+    }
+
+    fn open_keyed(
+        store_dir: &Path,
+        key: &SearchKey,
+        sdk_source_available: bool,
+    ) -> Result<Self, String> {
+        let path = store_dir.join(INDEX_FILE);
+        let backup = store_dir.join(BACKUP_FILE);
+        if path_exists(&path) {
+            if is_plaintext_sqlite(&path)? {
+                if !sdk_source_available {
+                    write_rebuild_status(store_dir, RebuildState::PendingSource, 0, 0);
+                    return Err(
+                        "the search index needs an encrypted rebuild, but its SDK source is not available"
+                            .to_owned(),
+                    );
+                }
+                return Self::rebuild_keyed(store_dir, key);
+            }
+            let conn = Connection::open(&path)
+                .map_err(|e| format!("cannot open the search index: {e}"))?;
+            apply_key(&conn, key)?;
+            if conn
+                .query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
+                .is_ok()
+            {
+                let mut index = Self::from_connection(conn)?;
+                index.protected = true;
+                index.rebuild_state = RebuildState::Ready;
+                // An earlier process may have stopped after activation or failed
+                // a later step; the keyed index now open is the authority.
+                if read_rebuild_status(store_dir) != Some(RebuildState::Ready) {
+                    let stats = index.stats()?;
+                    write_rebuild_status(
+                        store_dir,
+                        RebuildState::Ready,
+                        stats.messages,
+                        index.redacted_count(),
+                    );
+                }
+                // The old generation is no longer needed once the keyed one opened.
+                let _ = remove_db_files(&backup);
+                return Ok(index);
+            }
+            return Err(
+                "the search index could not be opened with its key (wrong key or unsupported format)"
+                    .to_owned(),
+            );
+        }
+        // No main file: a fresh keyed index. A stale backup from an interrupted
+        // activation is not authoritative without its main file.
+        let _ = remove_db_files(&backup);
         let conn = Connection::open(&path)
-            .map_err(|e| format!("cannot open the search index: {e}"))?;
-        Self::from_connection(conn)
+            .map_err(|e| format!("cannot recreate the search index: {e}"))?;
+        apply_key(&conn, key)?;
+        let mut index = Self::from_connection(conn)?;
+        index.protected = true;
+        index.rebuild_state = RebuildState::Ready;
+        write_rebuild_status(store_dir, RebuildState::Ready, 0, 0);
+        Ok(index)
+    }
+
+    fn rebuild_keyed(store_dir: &Path, key: &SearchKey) -> Result<Self, String> {
+        let source_path = store_dir.join(INDEX_FILE);
+        let staging_path = store_dir.join(REBUILD_FILE);
+        let backup_path = store_dir.join(BACKUP_FILE);
+        write_rebuild_status(store_dir, RebuildState::Rebuilding, 0, 0);
+        remove_db_files(&staging_path)?;
+
+        let fail = |state: RebuildState, message: &str, staging: &Path| {
+            let _ = remove_db_files(staging);
+            write_rebuild_status(store_dir, state, 0, 0);
+            message.to_owned()
+        };
+
+        let conn = Connection::open(&staging_path)
+            .map_err(|e| fail(RebuildState::Failed, &format!("cannot stage the encrypted search index: {e}"), &staging_path))?;
+        apply_key(&conn, key).map_err(|e| fail(RebuildState::Failed, &e, &staging_path))?;
+        let staging = Self::from_connection(conn)
+            .map_err(|e| fail(RebuildState::Failed, &e, &staging_path))?;
+        if fail_at(FAIL_BEFORE_COPY) {
+            return Err(fail(
+                RebuildState::Failed,
+                "the encrypted search rebuild failed before copying",
+                &staging_path,
+            ));
+        }
+
+        let source = Connection::open_with_flags(
+            &source_path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .map_err(|e| fail(RebuildState::Failed, &format!("cannot read the old search index: {e}"), &staging_path))?;
+        let counts = staging
+            .copy_plaintext(&source)
+            .map_err(|e| fail(RebuildState::Failed, &e, &staging_path))?;
+        drop(source);
+        if fail_at(FAIL_LEAVE_STAGING) {
+            // Simulates a process stop with a complete staging file and no activation.
+            return Err(
+                "the encrypted search rebuild was interrupted before activation".to_owned(),
+            );
+        }
+        if fail_at(FAIL_BEFORE_ACTIVATION) {
+            return Err(fail(
+                RebuildState::Failed,
+                "the encrypted search rebuild failed before activation",
+                &staging_path,
+            ));
+        }
+
+        let _ = staging.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        drop(staging);
+        remove_sidecars(&staging_path);
+
+        let _ = remove_db_files(&backup_path);
+        move_db_files(&source_path, &backup_path)
+            .map_err(|e| fail(RebuildState::Failed, &e, &staging_path))?;
+        if fail_at(FAIL_AFTER_BACKUP) {
+            let _ = move_db_files(&backup_path, &source_path);
+            return Err(fail(
+                RebuildState::Failed,
+                "the encrypted search rebuild failed after moving the old index aside",
+                &staging_path,
+            ));
+        }
+        std::fs::rename(&staging_path, &source_path).map_err(|e| {
+            let _ = move_db_files(&backup_path, &source_path);
+            fail(
+                RebuildState::Failed,
+                &format!("cannot activate the encrypted search index: {e}"),
+                &staging_path,
+            )
+        })?;
+        if fail_at(FAIL_AFTER_ACTIVATION) {
+            let _ = remove_db_files(&source_path);
+            let _ = move_db_files(&backup_path, &source_path);
+            return Err(fail(
+                RebuildState::Failed,
+                "the encrypted search rebuild failed after activation",
+                &staging_path,
+            ));
+        }
+
+        let conn = Connection::open(&source_path)
+            .map_err(|e| fail(RebuildState::Failed, &format!("cannot reopen the encrypted search index: {e}"), &staging_path))?;
+        apply_key(&conn, key).map_err(|e| fail(RebuildState::Failed, &e, &staging_path))?;
+        let mut index = Self::from_connection(conn)
+            .map_err(|e| fail(RebuildState::Failed, &e, &staging_path))?;
+        let stats = index.stats().map_err(|e| fail(RebuildState::Failed, &e, &staging_path))?;
+        if stats.messages != counts.0 {
+            let _ = remove_db_files(&source_path);
+            let _ = move_db_files(&backup_path, &source_path);
+            return Err(fail(
+                RebuildState::Failed,
+                "the encrypted search rebuild lost messages",
+                &staging_path,
+            ));
+        }
+        let _ = remove_db_files(&backup_path);
+        write_rebuild_status(store_dir, RebuildState::Ready, stats.messages, counts.1);
+        index.protected = true;
+        index.rebuilt = true;
+        index.rebuild_state = RebuildState::Ready;
+        Ok(index)
+    }
+
+    fn copy_plaintext(&self, source: &Connection) -> Result<(i64, i64), String> {
+        let columns = [
+            "id",
+            "event_id",
+            "room_id",
+            "sender",
+            "sender_name",
+            "body",
+            "msgtype",
+            "ts",
+            "filename",
+            "edit_id",
+            "edit_ts",
+        ];
+        let mut present = HashSet::new();
+        {
+            let mut stmt = source
+                .prepare("SELECT name FROM pragma_table_info('messages')")
+                .map_err(|e| format!("cannot inspect the old search index: {e}"))?;
+            let rows = stmt
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(|e| format!("cannot inspect the old search index: {e}"))?;
+            for row in rows {
+                present.insert(row.map_err(|e| format!("cannot inspect the old search index: {e}"))?);
+            }
+        }
+        let select = columns
+            .iter()
+            .map(|column| {
+                if present.contains(*column) {
+                    (*column).to_owned()
+                } else {
+                    "NULL".to_owned()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        let source_messages: i64 = source
+            .query_row("SELECT count(*) FROM messages", [], |row| row.get(0))
+            .map_err(|e| format!("cannot read the old search index: {e}"))?;
+        let sql = format!(
+            "INSERT INTO messages({}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+            columns.join(",")
+        );
+        let mut insert = self
+            .conn
+            .prepare(&sql)
+            .map_err(|e| format!("cannot stage the old search rows: {e}"))?;
+        {
+            let mut select_stmt = source
+                .prepare(&format!("SELECT {select} FROM messages ORDER BY id"))
+                .map_err(|e| format!("cannot read the old search index: {e}"))?;
+            let mut rows = select_stmt
+                .query([])
+                .map_err(|e| format!("cannot read the old search index: {e}"))?;
+            while let Some(row) = rows
+                .next()
+                .map_err(|e| format!("cannot read the old search index: {e}"))?
+            {
+                let values = (0..columns.len())
+                    .map(|index| row.get::<_, rusqlite::types::Value>(index))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|e| format!("cannot read the old search index: {e}"))?;
+                insert
+                    .execute(rusqlite::params_from_iter(values))
+                    .map_err(|e| format!("cannot stage the old search rows: {e}"))?;
+            }
+        }
+        let source_redacted: i64 = if source
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='redacted'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            > 0
+        {
+            let mut stmt = source
+                .prepare("SELECT event_id FROM redacted")
+                .map_err(|e| format!("cannot read the old redaction list: {e}"))?;
+            let rows = stmt
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(|e| format!("cannot read the old redaction list: {e}"))?;
+            let mut insert_redacted = self
+                .conn
+                .prepare("INSERT OR IGNORE INTO redacted(event_id) VALUES (?1)")
+                .map_err(|e| format!("cannot stage the old redaction list: {e}"))?;
+            let mut count = 0;
+            for row in rows {
+                insert_redacted
+                    .execute(params![row.map_err(|e| format!("cannot read the old redaction list: {e}"))?])
+                    .map_err(|e| format!("cannot stage the old redaction list: {e}"))?;
+                count += 1;
+            }
+            count
+        } else {
+            0
+        };
+        self.conn
+            .execute_batch("INSERT INTO messages_fts(messages_fts) VALUES('integrity-check');")
+            .map_err(|e| format!("the staged search index failed its integrity check: {e}"))?;
+        let staged_messages = self.stats()?.messages;
+        if staged_messages != source_messages {
+            return Err(format!(
+                "the staged search index has {staged_messages} messages, expected {source_messages}"
+            ));
+        }
+        let staged_redacted: i64 = self
+            .conn
+            .query_row("SELECT count(*) FROM redacted", [], |row| row.get(0))
+            .map_err(|e| format!("cannot count the staged redaction list: {e}"))?;
+        if staged_redacted != source_redacted {
+            return Err(format!(
+                "the staged search index has {staged_redacted} redactions, expected {source_redacted}"
+            ));
+        }
+        Ok((staged_messages, staged_redacted))
     }
 
     #[cfg(test)]
@@ -106,6 +669,9 @@ impl SearchIndex {
             conn,
             generation: std::sync::atomic::AtomicU64::new(next_generation()),
             unpruned: std::sync::atomic::AtomicUsize::new(0),
+            protected: false,
+            rebuilt: false,
+            rebuild_state: RebuildState::NotNeeded,
         };
         index.ensure_schema()?;
         index
@@ -496,6 +1062,18 @@ impl SearchIndex {
         self.generation.load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    pub(crate) fn protected(&self) -> bool {
+        self.protected
+    }
+
+    pub(crate) fn rebuilt(&self) -> bool {
+        self.rebuilt
+    }
+
+    pub(crate) fn rebuild_state(&self) -> RebuildState {
+        self.rebuild_state
+    }
+
     pub(crate) fn clear(&self) -> Result<(), String> {
         self.generation
             .store(next_generation(), std::sync::atomic::Ordering::Relaxed);
@@ -540,6 +1118,12 @@ impl SearchIndex {
             .query_row("SELECT count(DISTINCT room_id) FROM messages", [], |r| r.get(0))
             .map_err(|e| e.to_string())?;
         Ok(IndexStats { messages, rooms })
+    }
+
+    fn redacted_count(&self) -> i64 {
+        self.conn
+            .query_row("SELECT count(*) FROM redacted", [], |r| r.get(0))
+            .unwrap_or(0)
     }
 
     #[cfg(test)]
@@ -2282,6 +2866,9 @@ mod tests {
             conn,
             generation: std::sync::atomic::AtomicU64::new(1),
             unpruned: std::sync::atomic::AtomicUsize::new(0),
+            protected: false,
+            rebuilt: false,
+            rebuild_state: RebuildState::NotNeeded,
         };
         ix.conn.execute_batch("PRAGMA query_only = ON;").unwrap();
         assert!(ix.migrate().is_err());
@@ -2764,6 +3351,9 @@ mod tests {
             conn,
             generation: std::sync::atomic::AtomicU64::new(1),
             unpruned: std::sync::atomic::AtomicUsize::new(0),
+            protected: false,
+            rebuilt: false,
+            rebuild_state: RebuildState::NotNeeded,
         };
         let fingerprint_before = body_fts_fingerprint(&ix_before);
         let changes_before = ix_before.conn.total_changes();
@@ -2907,6 +3497,134 @@ mod tests {
         };
         assert_eq!(write_batch_ok(&ix, "!r:x", &batch), 0);
         assert!(ix.search("redacted", "", 10, 0).unwrap().is_empty());
+    }
+
+    fn temp_index_dir(tag: &str) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-localsearch-{tag}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_redaction_survives_reopening_the_index() {
+        let dir = temp_index_dir("restart");
+        let id = "$restart-secret";
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            ix.upsert(id, "!r:x", "@a:x", "Ann", "secret before restart", "m.text", 1000)
+                .unwrap();
+            ix.remove_event(id).unwrap();
+        }
+        let ix = SearchIndex::open_in(&dir).unwrap();
+        assert!(
+            ix.search("secret", "", 10, 0).unwrap().is_empty(),
+            "a redacted row came back with the reopened index"
+        );
+        let batch = RoomBatch {
+            ordinary: vec![Indexable {
+                event_id: id.to_owned(),
+                sender: "@a:x".to_owned(),
+                body: "secret before restart".to_owned(),
+                msgtype: "m.text".to_owned(),
+                ts: 1000,
+                filename: None,
+                edit_id: None,
+            }],
+            edits: vec![],
+            names: std::collections::HashMap::new(),
+            undecryptable: vec![],
+            redactions: vec![],
+        };
+        assert_eq!(write_batch_ok(&ix, "!r:x", &batch), 0);
+        assert!(
+            ix.search("secret", "", 10, 0).unwrap().is_empty(),
+            "a stale sweep reindexed a redacted row after restart"
+        );
+        drop(ix);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_replacement_after_its_predecessors_redaction_wins() {
+        let ix = index();
+        let original = Indexable {
+            edit_id: None,
+            ..edit_of("$o", "$o", "@a:x", "original wording", 1000)
+        };
+        write_batch_ok(
+            &ix,
+            "!r:x",
+            &edits_batch(vec![original.clone()], vec![edit_of("$o", "$e1", "@a:x", "regretted", 2000)]),
+        );
+        assert_eq!(body_of(&ix, "$o"), "regretted");
+
+        ix.remove_event("$e1").unwrap();
+        write_batch_ok(
+            &ix,
+            "!r:x",
+            &edits_batch(vec![original], vec![edit_of("$o", "$e2", "@a:x", "replacement", 3000)]),
+        );
+        assert_eq!(body_of(&ix, "$o"), "replacement");
+        assert!(ix.search("regretted", "", 10, 0).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_duplicate_redaction_removes_nothing_else() {
+        let ix = index();
+        add(&ix, "$gone", "!r:x", "redacted words", 1000);
+        add(&ix, "$kept", "!r:x", "kept words", 2000);
+        ix.remove_event("$gone").unwrap();
+        ix.remove_event("$gone").unwrap();
+        assert!(ix.search("redacted", "", 10, 0).unwrap().is_empty());
+        assert_eq!(ix.search("kept", "", 10, 0).unwrap().len(), 1);
+        let tombstones: i64 = ix
+            .conn
+            .query_row("SELECT count(*) FROM redacted", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tombstones, 1);
+    }
+
+    #[test]
+    fn an_evicted_tombstone_still_yields_to_the_cached_redacted_marker() {
+        let ix = index();
+        ix.conn.execute_batch("BEGIN").unwrap();
+        {
+            let mut insert = ix
+                .conn
+                .prepare("INSERT INTO redacted(event_id) VALUES (?1)")
+                .unwrap();
+            for n in 0..MAX_REDACTED {
+                insert.execute(params![format!("$zz{n:06}")]).unwrap();
+            }
+        }
+        ix.conn.execute_batch("COMMIT").unwrap();
+
+        let evicted = "$mid";
+        ix.remove_event(evicted).unwrap();
+        assert!(ix.redacted_among(&[evicted.to_owned()]).unwrap().contains(evicted));
+
+        ix.remove_event("$zzzz-new").unwrap();
+        assert!(
+            !ix.redacted_among(&[evicted.to_owned()]).unwrap().contains(evicted),
+            "the tombstone list was assumed to keep every id"
+        );
+        let raw = serde_json::json!({
+            "event_id": evicted, "sender": "@a:x", "origin_server_ts": 10i64,
+            "type": "m.room.message",
+            "content": {"msgtype": "m.text", "body": "words that were redacted"},
+            "unsigned": {"redacted_because": {"type": "m.room.redaction"}}
+        });
+        assert!(
+            indexable_from(&raw).is_none(),
+            "the SDK's redacted marker must still keep the event out"
+        );
     }
 
     fn edit_of(target: &str, id: &str, sender: &str, body: &str, ts: i64) -> Indexable {
@@ -3337,5 +4055,440 @@ mod sqlcipher_spike {
         );
         assert_eq!(read(&path), before, "a wrong-key open modified the keyed index");
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod search_key_tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn enabled() -> bool {
+        cfg!(feature = "sqlcipher")
+    }
+
+    fn key(byte: u8) -> SearchKey {
+        SearchKey([byte; SEARCH_KEY_BYTES])
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-search-key-{tag}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn search_files(dir: &Path) -> Vec<Vec<u8>> {
+        ["", "-wal", "-shm"]
+            .into_iter()
+            .filter_map(|suffix| std::fs::read(dir.join(format!("{INDEX_FILE}{suffix}"))).ok())
+            .collect()
+    }
+
+
+    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack.windows(needle.len()).any(|window| window == needle)
+    }
+
+    fn add(ix: &SearchIndex, id: &str, body: &str) {
+        ix.upsert(id, "!r:x", "@a:x", "Ann", body, "m.text", 1000).unwrap();
+    }
+
+    fn status(dir: &Path) -> String {
+        std::fs::read_to_string(dir.join(REBUILD_STATUS_FILE)).unwrap_or_default()
+    }
+
+    static CONVERSION_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct ResetFailpoint;
+
+    impl Drop for ResetFailpoint {
+        fn drop(&mut self) {
+            set_rebuild_failpoint(0);
+        }
+    }
+
+    #[test]
+    fn the_runtime_provider_check_rejects_a_keyed_open_without_sqlcipher() {
+        let dir = scratch("capability");
+        let result = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(9)), true);
+        if enabled() {
+            let ix = result.expect("the default build must provide SQLCipher");
+            assert!(ix.protected());
+        } else {
+            assert!(result.is_err(), "a build without SQLCipher opened a keyed index");
+            assert!(
+                !is_plaintext_sqlite(&dir.join(INDEX_FILE)).unwrap(),
+                "the refused keyed open left a plaintext index"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_keyed_index_round_trips_unicode_and_redaction_across_reopen() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("roundtrip");
+        let id = "$late-redacted";
+        {
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x42)), true).unwrap();
+            assert!(ix.protected());
+            add(&ix, "$unicode", "这是一个测试消息 quick brown fox");
+            add(&ix, id, "secret before redaction");
+            assert_eq!(ix.search("一个测", "", 10, 0).unwrap().len(), 1);
+            assert_eq!(ix.search("quick", "", 10, 0).unwrap().len(), 1);
+            ix.remove_event(id).unwrap();
+            assert!(ix.search("secret", "", 10, 0).unwrap().is_empty());
+        }
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x42)), true).unwrap();
+        assert_eq!(ix.search("quick", "", 10, 0).unwrap().len(), 1);
+        assert!(ix.search("secret", "", 10, 0).unwrap().is_empty());
+        assert!(ix.redacted_among(&[id.to_owned()]).unwrap().contains(id));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn keyed_results_match_the_plaintext_index_on_identical_data() {
+        if !enabled() {
+            return;
+        }
+        let plain_dir = scratch("parity-plain");
+        let keyed_dir = scratch("parity-keyed");
+        let plain = SearchIndex::open_in(&plain_dir).unwrap();
+        let keyed = SearchIndex::open_with(&keyed_dir, &SearchAccess::Keyed(key(0x31)), true).unwrap();
+        let rows = [
+            ("$1", "!a:x", "the quick brown fox", 1000),
+            ("$2", "!a:x", "这是一个测试消息", 2000),
+            ("$3", "!b:x", "Köln im Sommer", 3000),
+            ("$4", "!b:x", "regrettable wording", 4000),
+        ];
+        for (id, room, body, ts) in rows {
+            for ix in [&plain, &keyed] {
+                ix.upsert(id, room, "@a:x", "Ann", body, "m.text", ts).unwrap();
+            }
+        }
+        for ix in [&plain, &keyed] {
+            ix.remove_event("$4").unwrap();
+            ix.upsert("$5", "!b:x", "@a:x", "Ann", "quick again", "m.text", 5000).unwrap();
+        }
+        for query in ["quick", "一个测", "koln", "regrettable"] {
+            let a: Vec<String> = plain
+                .search(query, "", 10, 0)
+                .unwrap()
+                .into_iter()
+                .map(|hit| hit.event_id)
+                .collect();
+            let b: Vec<String> = keyed
+                .search(query, "", 10, 0)
+                .unwrap()
+                .into_iter()
+                .map(|hit| hit.event_id)
+                .collect();
+            assert_eq!(a, b, "keyed search differs from plaintext for {query}");
+        }
+        assert_eq!(plain.stats().unwrap().messages, keyed.stats().unwrap().messages);
+        let _ = std::fs::remove_dir_all(&plain_dir);
+        let _ = std::fs::remove_dir_all(&keyed_dir);
+    }
+
+    #[test]
+    fn a_late_index_write_cannot_revive_a_redacted_message() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("late-redaction");
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x44)), true).unwrap();
+        let id = "$stale";
+        add(&ix, id, "regrettable wording");
+        ix.remove_event(id).unwrap();
+        let batch = RoomBatch {
+            ordinary: vec![Indexable {
+                event_id: id.to_owned(),
+                sender: "@a:x".to_owned(),
+                body: "regrettable wording".to_owned(),
+                msgtype: "m.text".to_owned(),
+                ts: 1000,
+                filename: None,
+                edit_id: None,
+            }],
+            edits: vec![],
+            names: Default::default(),
+            undecryptable: vec![],
+            redactions: vec![],
+        };
+        assert_eq!(write_batch(&ix, "!r:x", &batch).unwrap(), 0);
+        assert!(ix.search("regrettable", "", 10, 0).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_wrong_or_missing_key_never_opens_or_rewrites_the_encrypted_index() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("wrong-key");
+        {
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x51)), true).unwrap();
+            add(&ix, "$1", "keyed only");
+        }
+        let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
+        let wrong = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x52)), true);
+        assert!(wrong.is_err(), "a wrong key opened the encrypted index");
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before);
+        let plain = SearchIndex::open_with(&dir, &SearchAccess::Plain, false);
+        assert!(plain.is_err(), "a keyless open accepted an encrypted index");
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before);
+        assert!(SearchIndex::open_with(&dir, &SearchAccess::Locked, false).is_err());
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_protected_account_without_its_key_creates_no_plaintext_index() {
+        let dir = scratch("locked-empty");
+        assert!(SearchIndex::open_with(&dir, &SearchAccess::Locked, false).is_err());
+        assert!(!dir.join(INDEX_FILE).exists(), "a locked search created an index");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_plaintext_index_is_a_disposable_projection_not_a_fallback() {
+        if !enabled() {
+            return;
+        }
+        let _guard = CONVERSION_LOCK.lock().unwrap();
+        let dir = scratch("replacement");
+        let sentinel = b"SEARCH-PLAINTEXT-SENTINEL-4c1f";
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            assert!(!ix.protected());
+            add(&ix, "$old", "SEARCH-PLAINTEXT-SENTINEL-4c1f old wording");
+        }
+        assert!(
+            search_files(&dir).iter().any(|file| contains(file, sentinel)),
+            "the plaintext control does not expose its sentinel"
+        );
+        let durable = dir.join("matrix-sdk-state.sqlite3");
+        std::fs::write(&durable, b"authoritative store bytes").unwrap();
+
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x61)), true).unwrap();
+        assert!(ix.protected());
+        assert!(ix.rebuilt(), "the plaintext index was not replaced");
+        assert_eq!(ix.stats().unwrap().messages, 1);
+        assert_eq!(ix.search("wording", "", 10, 0).unwrap().len(), 1);
+        drop(ix);
+
+        assert_eq!(std::fs::read(&durable).unwrap(), b"authoritative store bytes");
+        for file in search_files(&dir) {
+            assert!(!file.starts_with(SQLITE_HEADER), "replacement is plaintext SQLite");
+            assert!(!contains(&file, sentinel), "old plaintext survived in the keyed index");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_plaintext_index_survives_while_its_key_is_unavailable() {
+        let dir = scratch("preserve-plain");
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            add(&ix, "$old", "keep this plaintext only while locked");
+        }
+        let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
+        assert!(SearchIndex::open_with(&dir, &SearchAccess::Locked, false).is_err());
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_sdk_source_preserves_the_plaintext_projection() {
+        if !enabled() {
+            return;
+        }
+        let _guard = CONVERSION_LOCK.lock().unwrap();
+        let dir = scratch("pending-source");
+        let sentinel = b"PENDING-SOURCE-SENTINEL-8d2a";
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            add(&ix, "$old", "PENDING-SOURCE-SENTINEL-8d2a old wording");
+        }
+        let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
+        let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x81)), false)
+            .err()
+            .expect("a pending rebuild must not open");
+        assert!(err.contains("source"), "unexpected error: {err}");
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before,
+                   "a pending rebuild changed the plaintext index");
+        assert!(status(&dir).contains("pending_source"), "status: {}", status(&dir));
+
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x81)), true).unwrap();
+        assert!(ix.rebuilt());
+        assert_eq!(ix.search("wording", "", 10, 0).unwrap().len(), 1);
+        assert!(status(&dir).contains("ready"), "status: {}", status(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_staged_conversion_retains_results_coverage_and_redactions() {
+        if !enabled() {
+            return;
+        }
+        let _guard = CONVERSION_LOCK.lock().unwrap();
+        let dir = scratch("staged-conversion");
+        let coverage = dir.join("lightning-index-all.json");
+        std::fs::write(&coverage, b"coverage-and-progress").unwrap();
+        let durable = dir.join("matrix-sdk-state.sqlite3");
+        std::fs::write(&durable, b"authoritative store bytes").unwrap();
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            add(&ix, "$keep", "这是一个测试消息 quick brown fox");
+            add(&ix, "$gone", "regrettable wording");
+            ix.remove_event("$gone").unwrap();
+        }
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x82)), true).unwrap();
+        assert!(ix.rebuilt());
+        assert_eq!(ix.search("一个测", "", 10, 0).unwrap().len(), 1);
+        assert_eq!(ix.search("quick", "", 10, 0).unwrap().len(), 1);
+        assert!(ix.search("regrettable", "", 10, 0).unwrap().is_empty());
+        assert!(ix.redacted_among(&["$gone".to_owned()]).unwrap().contains("$gone"));
+        assert_eq!(ix.stats().unwrap().messages, 1);
+        drop(ix);
+        assert_eq!(std::fs::read(&coverage).unwrap(), b"coverage-and-progress");
+        assert_eq!(std::fs::read(&durable).unwrap(), b"authoritative store bytes");
+        for file in search_files(&dir) {
+            assert!(!file.starts_with(SQLITE_HEADER), "converted index is plaintext");
+            assert!(!contains(&file, b"regrettable"), "redacted wording survived the rebuild");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_rebuild_failure_before_activation_preserves_the_old_projection() {
+        if !enabled() {
+            return;
+        }
+        let _guard = CONVERSION_LOCK.lock().unwrap();
+        let _reset = ResetFailpoint;
+        let dir = scratch("failed-before-activation");
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            add(&ix, "$old", "plaintext body that must survive the failure");
+        }
+        let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
+        set_rebuild_failpoint(FAIL_BEFORE_ACTIVATION);
+        let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x83)), true)
+            .err()
+            .expect("a failed rebuild must not open");
+        assert!(err.contains("before activation"), "unexpected error: {err}");
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before,
+                   "the failed rebuild changed the old index");
+        assert!(status(&dir).contains("failed"), "status: {}", status(&dir));
+        assert!(dir.join(REBUILD_STATUS_FILE).exists());
+        assert!(!dir.join(REBUILD_FILE).exists(), "a failed rebuild left staging behind");
+
+        set_rebuild_failpoint(0);
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x83)), true).unwrap();
+        assert!(ix.rebuilt());
+        assert_eq!(ix.search("survive", "", 10, 0).unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_activation_interruption_restores_the_old_projection() {
+        if !enabled() {
+            return;
+        }
+        let _guard = CONVERSION_LOCK.lock().unwrap();
+        let _reset = ResetFailpoint;
+        for point in [FAIL_AFTER_BACKUP, FAIL_AFTER_ACTIVATION] {
+            let dir = scratch("activation-interrupted");
+            {
+                let ix = SearchIndex::open_in(&dir).unwrap();
+                add(&ix, "$old", "plaintext after an activation interruption");
+            }
+            let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
+            set_rebuild_failpoint(point);
+            let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x84)), true)
+                .err()
+                .expect("an interrupted activation must not open");
+            assert!(err.contains("after"), "unexpected error: {err}");
+            assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before,
+                       "the old index was not restored");
+            assert!(is_plaintext_sqlite(&dir.join(INDEX_FILE)).unwrap());
+            set_rebuild_failpoint(0);
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x84)), true).unwrap();
+            assert!(ix.rebuilt());
+            assert_eq!(ix.search("interruption", "", 10, 0).unwrap().len(), 1);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn a_process_stop_during_rebuild_reopens_and_converts_the_old_rows() {
+        if !enabled() {
+            return;
+        }
+        let _guard = CONVERSION_LOCK.lock().unwrap();
+        let _reset = ResetFailpoint;
+        let dir = scratch("interrupted-boundary");
+        let sentinel = b"INTERRUPTED-BOUNDARY-SENTINEL-2f4c";
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            add(&ix, "$old", "INTERRUPTED-BOUNDARY-SENTINEL-2f4c old wording");
+        }
+        let before = std::fs::read(dir.join(INDEX_FILE)).unwrap();
+        set_rebuild_failpoint(FAIL_LEAVE_STAGING);
+        let err = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x85)), true)
+            .err()
+            .expect("an interrupted rebuild must not open");
+        assert!(err.contains("interrupted"), "unexpected error: {err}");
+        assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before,
+                   "the interrupted rebuild changed the old index");
+        assert!(dir.join(REBUILD_FILE).exists(), "the simulation left no staging file");
+        assert!(status(&dir).contains("rebuilding"), "status: {}", status(&dir));
+        assert!(SearchIndex::open_with(&dir, &SearchAccess::Locked, false).is_err());
+        assert!(!dir.join(REBUILD_FILE).exists(), "a restart left staging behind");
+        assert!(status(&dir).contains("failed"), "status: {}", status(&dir));
+        assert_eq!(read_rebuild_status(&dir), Some(RebuildState::Failed));
+        assert!(!status(&dir).contains("ready"), "status: {}", status(&dir));
+        set_rebuild_failpoint(0);
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x85)), true).unwrap();
+        assert!(ix.rebuilt());
+        assert_eq!(ix.search("wording", "", 10, 0).unwrap().len(), 1);
+        drop(ix);
+        assert!(status(&dir).contains("ready"), "status: {}", status(&dir));
+        for file in search_files(&dir) {
+            assert!(!contains(&file, sentinel), "old plaintext survived the recovered rebuild");
+            assert!(!file.starts_with(SQLITE_HEADER));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_stale_rebuilding_status_becomes_ready_when_the_keyed_index_opens() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("stale-rebuilding");
+        {
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x86)), true).unwrap();
+            add(&ix, "$keep", "a completed encrypted index");
+        }
+        write_rebuild_status(&dir, RebuildState::Rebuilding, 0, 0);
+        assert_eq!(read_rebuild_status(&dir), Some(RebuildState::Rebuilding));
+        {
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x86)), true).unwrap();
+            assert!(!ix.rebuilt(), "an existing keyed index must not be rebuilt again");
+            assert_eq!(ix.search("completed", "", 10, 0).unwrap().len(), 1);
+        }
+        assert_eq!(read_rebuild_status(&dir), Some(RebuildState::Ready));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

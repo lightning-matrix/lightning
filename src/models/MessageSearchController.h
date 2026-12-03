@@ -47,6 +47,11 @@ class MessageSearchController : public QAbstractListModel
     Q_PROPERTY(qint64 indexedMessages READ indexedMessages
                    NOTIFY indexStatsChanged)
     Q_PROPERTY(qint64 indexedRooms READ indexedRooms NOTIFY indexStatsChanged)
+    /// "unknown", "pending_source", "rebuilding", "failed", "ready" or
+    /// "locked": the backend's persisted state for this account's search
+    /// index, including a rebuild that did not complete.
+    Q_PROPERTY(QString indexRebuildState READ indexRebuildState
+                   NOTIFY indexRebuildStateChanged)
     Q_PROPERTY(QVariantMap roomCoverage READ roomCoverage NOTIFY roomCoverageChanged)
     Q_PROPERTY(QString indexingRoomId READ indexingRoomId NOTIFY indexingChanged)
     Q_PROPERTY(bool indexing READ indexing NOTIFY indexingChanged)
@@ -142,6 +147,7 @@ public:
     bool serverAvailable() const;
     qint64 indexedMessages() const { return m_indexedMessages; }
     qint64 indexedRooms() const { return m_indexedRooms; }
+    QString indexRebuildState() const { return m_indexRebuildState; }
     QVariantMap roomCoverage() const { return m_roomCoverage; }
     QString indexingRoomId() const { return m_deepRoom; }
     bool indexing() const { return m_deepOp != 0; }
@@ -217,6 +223,7 @@ Q_SIGNALS:
     void filtersChanged();
     void sourceChanged();
     void indexStatsChanged();
+    void indexRebuildStateChanged();
     void roomCoverageChanged();
     void indexingChanged();
     void indexAllChanged();
@@ -302,6 +309,7 @@ private:
     qint64 m_indexedMessages = 0;
     QString m_failedRoom;
     qint64 m_indexedRooms = 0;
+    QString m_indexRebuildState = QStringLiteral("unknown");
     QVariantMap m_roomCoverage;
     quint64 m_coverageOp = 0;
     QString m_deepRoom;

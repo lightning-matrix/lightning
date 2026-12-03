@@ -81,6 +81,15 @@ QString mxcCacheKey(const QString &mxc, int size)
     return QStringLiteral("mxc:%1:%2").arg(size).arg(mxc);
 }
 
+// Media keys are event ids, sometimes with a `#itemN` or `#edit:<id>` suffix.
+bool mediaKeyBelongsToEvent(const QString &mediaKey, const QString &eventId)
+{
+    return mediaKey == eventId
+        || (mediaKey.size() > eventId.size()
+            && mediaKey.startsWith(eventId)
+            && mediaKey.at(eventId.size()) == QLatin1Char('#'));
+}
+
 // Save and copy take a timeline media key or, for a room or user picture, its
 // mxc; the latter shares the viewer's full-size cache entry.
 QString fullContentCacheKey(const QString &mediaKey)
@@ -1095,10 +1104,19 @@ void MediaBridge::cancelPlayable(const QString &mediaKey)
     abortFetch(cacheKey);
 }
 
+void MediaBridge::setWorkPermits(
+    std::shared_ptr<lightning::WorkPermits> permits)
+{
+    m_workPermits = std::move(permits);
+    if (m_posterExtractor)
+        m_posterExtractor->setWorkPermits(m_workPermits);
+}
+
 VideoPosterExtractor *MediaBridge::ensurePosterExtractor()
 {
     if (!m_posterExtractor) {
         m_posterExtractor = new VideoPosterExtractor(this);
+        m_posterExtractor->setWorkPermits(m_workPermits);
         connect(m_posterExtractor, &VideoPosterExtractor::posterReady,
                 this, &MediaBridge::onPosterReady);
     }
@@ -1112,7 +1130,7 @@ void MediaBridge::startPosterExtraction(const QString &mediaKey,
         return;
     const QString job = QString::number(++m_nextPosterJob);
     m_posterExtracting.insert(mediaKey, job);
-    ensurePosterExtractor()->requestPoster(job, filePath);
+    ensurePosterExtractor()->requestPoster(job, filePath, false);
 }
 
 void MediaBridge::warmMultimediaBackend()
@@ -2782,6 +2800,7 @@ void MediaBridge::clear()
         write.cancelled->store(true);
     m_saveWrites.clear();
     m_failed.clear();
+    m_failedEvictions.clear();
     m_animatedFiles.clear();
     m_animatedSizes.clear();
     m_animatedLru.clear();
@@ -2823,6 +2842,179 @@ void MediaBridge::clear()
         lightning::portable::mediaScratchRoot()
         + QStringLiteral("/lightning-animated-XXXXXX"));
     lightning::portable::holdScratchDirLive(m_animatedDir->path());
+}
+
+bool MediaBridge::cacheKeyBelongsToEvent(const QString &cacheKey,
+                                         const QString &eventId)
+{
+    const qsizetype colon = cacheKey.indexOf(QLatin1Char(':'));
+    if (colon <= 0)
+        return false;
+    const QString scope = cacheKey.left(colon);
+    if (scope != QLatin1String("full") && scope != QLatin1String("thumb")
+        && scope != QLatin1String("listthumb"))
+        return false;
+    return mediaKeyBelongsToEvent(cacheKey.mid(colon + 1), eventId);
+}
+
+void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
+{
+    if (eventId.isEmpty())
+        return;
+
+    QSet<QString> keys;
+    const auto note = [&keys, &eventId](const QString &key) {
+        if (cacheKeyBelongsToEvent(key, eventId))
+            keys.insert(key);
+    };
+    {
+        QMutexLocker lock(&m_cacheMutex);
+        for (auto it = m_cache.constBegin(); it != m_cache.constEnd(); ++it)
+            note(it.key());
+        for (const QString &key : std::as_const(m_lru))
+            note(key);
+        for (const QString &key : std::as_const(m_avatarLru))
+            note(key);
+        for (auto it = m_awaitingDecode.constBegin();
+             it != m_awaitingDecode.constEnd(); ++it)
+            note(it.key());
+    }
+    for (const Pending &p : std::as_const(m_inflight))
+        note(p.cacheKey);
+    for (const Pending &p : std::as_const(m_queue))
+        note(p.cacheKey);
+    for (const Pending &p : std::as_const(m_parked))
+        note(p.cacheKey);
+    for (auto it = m_playableFiles.constBegin(); it != m_playableFiles.constEnd(); ++it)
+        note(it.key());
+    for (auto it = m_playableWriting.constBegin();
+         it != m_playableWriting.constEnd(); ++it)
+        note(it.key());
+    for (auto it = m_playableWanted.constBegin();
+         it != m_playableWanted.constEnd(); ++it)
+        note(it.key());
+    for (const QString &key : std::as_const(m_prefetchWanted))
+        note(key);
+    for (const QString &key : std::as_const(m_posterWanted))
+        note(key);
+    for (const QString &key : std::as_const(m_animatedWanted))
+        note(key);
+    for (const QString &key : std::as_const(m_animatedDemanded))
+        note(key);
+    for (auto it = m_animatedFiles.constBegin(); it != m_animatedFiles.constEnd(); ++it)
+        note(it.key());
+    for (auto it = m_motionVerdict.constBegin(); it != m_motionVerdict.constEnd(); ++it)
+        note(it.key());
+    for (auto it = m_failed.constBegin(); it != m_failed.constEnd(); ++it)
+        note(it.key());
+
+    int dropped = 0;
+    {
+        QMutexLocker lock(&m_cacheMutex);
+        for (const QString &key : std::as_const(keys)) {
+            const auto it = m_cache.find(key);
+            if (it != m_cache.end()) {
+                if (isAvatarClassKey(key))
+                    m_cacheBytesAvatar -= it.value().size();
+                else
+                    m_cacheBytesMain -= it.value().size();
+                m_cache.erase(it);
+                ++dropped;
+            }
+            m_lru.removeAll(key);
+            m_avatarLru.removeAll(key);
+            m_awaitingDecode.remove(key);
+            m_contentHashCache.remove(key);
+            m_revision.remove(key);
+        }
+    }
+    m_parked.removeIf([&eventId](const Pending &p) {
+        return cacheKeyBelongsToEvent(p.cacheKey, eventId);
+    });
+    for (const QString &key : std::as_const(keys)) {
+        abortFetch(key);
+        m_playableWanted.remove(key);
+        m_prefetchWanted.remove(key);
+        m_posterWanted.remove(key);
+        m_animatedWanted.remove(key);
+        m_animatedDemanded.remove(key);
+        m_motionVerdict.remove(key);
+        m_failed.remove(key);
+        m_pinnedPlayables.remove(key);
+    }
+    for (auto it = m_playableFiles.begin(); it != m_playableFiles.end();) {
+        if (!cacheKeyBelongsToEvent(it.key(), eventId)) {
+            ++it;
+            continue;
+        }
+        QFile::remove(it.value());
+        m_playableSizes.remove(it.key());
+        m_playableLru.removeAll(it.key());
+        it = m_playableFiles.erase(it);
+    }
+    for (auto it = m_animatedFiles.begin(); it != m_animatedFiles.end();) {
+        if (!cacheKeyBelongsToEvent(it.key(), eventId)) {
+            ++it;
+            continue;
+        }
+        QFile::remove(it.value());
+        m_animatedSizes.remove(it.key());
+        m_animatedLru.removeAll(it.key());
+        it = m_animatedFiles.erase(it);
+    }
+    for (auto it = m_posterExtracting.begin(); it != m_posterExtracting.end();) {
+        if (!mediaKeyBelongsToEvent(it.key(), eventId)) {
+            ++it;
+            continue;
+        }
+        if (m_posterExtractor)
+            m_posterExtractor->cancel(it.value());
+        it = m_posterExtracting.erase(it);
+    }
+
+    MediaEvictionReport report;
+    if (m_client)
+        report = m_client->evictEventMedia(roomId, eventId);
+    if (report.failures > 0) {
+        qCWarning(lcMedia) << "media eviction incomplete keys=" << report.keys
+                           << "blobs=" << report.blobs
+                           << "failures=" << report.failures;
+        const bool known = std::any_of(
+            m_failedEvictions.cbegin(), m_failedEvictions.cend(),
+            [&roomId, &eventId](const FailedEviction &f) {
+                return f.roomId == roomId && f.eventId == eventId;
+            });
+        if (!known) {
+            if (m_failedEvictions.size() >= 64)
+                m_failedEvictions.removeFirst();
+            m_failedEvictions.append({ roomId, eventId });
+        }
+    } else {
+        qCInfo(lcMedia) << "media invalidated keys=" << report.keys
+                        << "blobs=" << report.blobs << "cached=" << dropped;
+    }
+    Q_EMIT eventMediaInvalidated(roomId, eventId);
+}
+
+void MediaBridge::retryMediaEviction()
+{
+    if (!m_client || m_failedEvictions.isEmpty())
+        return;
+    const QList<FailedEviction> pending = m_failedEvictions;
+    m_failedEvictions.clear();
+    for (const FailedEviction &failed : pending) {
+        const MediaEvictionReport report =
+            m_client->evictEventMedia(failed.roomId, failed.eventId);
+        if (report.failures > 0) {
+            qCWarning(lcMedia) << "media eviction retry still failing failures="
+                               << report.failures;
+            if (m_failedEvictions.size() < 64)
+                m_failedEvictions.append(failed);
+        } else {
+            qCInfo(lcMedia) << "media eviction retry recovered blobs="
+                            << report.blobs;
+        }
+    }
 }
 
 void MediaBridge::retryAvatar(const QString &mxcUri)

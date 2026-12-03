@@ -47,8 +47,8 @@ specification.
 
 ## Totals
 
-- Exported declarations: **355** (330 string/buffer-returning `char*`/`unsigned char*`, 25 handle/status/void/number returns).
-- Kinds: accepted 159, send 72, auth 35, sub 36, sync 29, control 14, job 10.
+- Exported declarations: **357** (332 string/buffer-returning `char*`/`unsigned char*`, 25 handle/status/void/number returns).
+- Kinds: accepted 159, send 72, auth 35, sub 36, sync 30, control 15, job 10.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **55**
   (31 legacy-contract, 24 fire-and-forget).
@@ -412,6 +412,8 @@ mx_rust_outbox_retry	accepted	retryOutboxItem	op_id	checked (error string)	outbo
 mx_rust_outbox_cancel	accepted	cancelOutboxItem	op_id	checked (error string)	outbox_update	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Cancels an existing SDK queue item.
 mx_rust_set_store_protection	control	applyStoreProtection	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Records the store protection preference before opening.
 mx_rust_set_store_key	control	applyStoreProtection	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Copies one typed store key into the opening handle.
+mx_rust_set_search_store_key	control	applySearchStoreKey	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Copies the search key and protection decision before index use.
+mx_rust_forget_event_media	sync	evictEventMedia	none	checked (JSON report or error)	n/a (synchronous value)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Evicts the derived media for a redacted event.
 mx_rust_store_protection_plan	sync	applyStoreProtection	none	n/a (synchronous)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Describes the next store open without creating keys.
 mx_rust_store_protection_state	sync	storeProtectionState	none	n/a (synchronous)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Describes protection established by the last store open.
 mx_rust_rtc_check_media_key_envelope	sync	RtcBridgePayloadTest	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Validates the shared Rust and C++ media-key envelope fixtures.

@@ -1316,6 +1316,49 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(stats.count() > 0, kSignalTimeoutMs);
     }
 
+    void indexRebuildStateFollowsPendingFailureSuccessAndReopen()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        MessageSearchController model;
+        model.setClient(&client);
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("unknown"));
+
+        QSignalSpy changed(&model,
+                           &MessageSearchController::indexRebuildStateChanged);
+        Q_EMIT client.searchIndexStatusReceived(
+            0, false, 0, 0, QStringLiteral("ready"), QString());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("unknown"));
+        QCOMPARE(changed.count(), 0);
+
+        Q_EMIT client.searchIndexStatusReceived(
+            11, false, 0, 0, QStringLiteral("pending_source"),
+            QStringLiteral("index_pending"));
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("pending_source"));
+        QCOMPARE(changed.count(), 1);
+
+        Q_EMIT client.searchIndexStatusReceived(
+            12, false, 0, 0, QStringLiteral("failed"),
+            QStringLiteral("index_unavailable"));
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("failed"));
+        QCOMPARE(model.indexedMessages(), qint64(0));
+        QCOMPARE(changed.count(), 2);
+
+        Q_EMIT client.searchIndexStatusReceived(
+            13, true, 42, 3, QStringLiteral("ready"), QString());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("ready"));
+        QCOMPARE(model.indexedMessages(), qint64(42));
+        QCOMPARE(model.indexedRooms(), qint64(3));
+
+        model.setClient(nullptr);
+        model.setClient(&client);
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("unknown"));
+        Q_EMIT client.searchIndexStatusReceived(
+            14, false, 0, 0, QStringLiteral("failed"),
+            QStringLiteral("index_unavailable"));
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("failed"));
+    }
+
     void indexAllHoldsReachTheBackendAsOneBitSet()
     {
         MockMatrixClient client;
@@ -2030,6 +2073,33 @@ private Q_SLOTS:
         QTRY_COMPARE(model.state(), QStringLiteral("results"));
         QCOMPARE(model.rowCount(), 2);
         QCOMPARE(model.totalCount(), 3);
+    }
+
+    void anAccountSwitchForgetsThePreviousAccountsRedactions()
+    {
+        ManualSearchClient first;
+        ManualSearchClient second;
+        QVERIFY(login(first));
+        QVERIFY(login(second));
+        MessageSearchController model;
+        model.setDebounceMs(0);
+        model.setClient(&first);
+        model.setSource(QStringLiteral("server"));
+        const QString room = QStringLiteral("!general:mock.local");
+        model.setQuery(QStringLiteral("switch"));
+        QTRY_COMPARE(model.state(), QStringLiteral("loading"));
+        Q_EMIT first.eventRedacted(room, QStringLiteral("$shared"));
+
+        model.setClient(&second);
+        model.search();
+        QTRY_COMPARE(model.state(), QStringLiteral("loading"));
+        second.answerServer(
+            QVariantList{ resultRow(room, QStringLiteral("$shared"),
+                                    QStringLiteral("the next account's body")) });
+        QTRY_COMPARE(model.state(), QStringLiteral("results"));
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.rowAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$shared"));
     }
 
     void aPendingPageAfterRedactionOverflowCannotRestoreAResult()

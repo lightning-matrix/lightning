@@ -1671,6 +1671,236 @@ private Q_SLOTS:
         QCOMPARE(client.payload(), expected);
     }
 
+    void artifactSurvivesUntilAcceptedCallback()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QByteArray reviewed = QByteArrayLiteral("reviewed bytes\n")
+            + QByteArray(32, 'a');
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("notes.txt"), reviewed)));
+        auto *model = composer.attachments();
+        const QString artifact = model->entries().at(0).artifactPath;
+        QVERIFY(!artifact.isEmpty());
+        QVERIFY(QFileInfo::exists(artifact));
+
+        client.capturePathBytes = true;
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.payload(), reviewed);
+        // Clearing the tray while the send is in flight must not unpublish
+        // the bytes the SDK is still reading.
+        model->clearAll();
+        QVERIFY2(QFileInfo::exists(artifact),
+                 "the artifact was freed before the accepted callback");
+        QCOMPARE(model->rowCount(), 0);
+
+        Q_EMIT client.attachmentQueueFinished(
+            client.lastOpId, QStringLiteral("!room:example.org"), true, {});
+        QVERIFY2(!QFileInfo::exists(artifact),
+                 "the artifact outlived its accepted callback");
+        QCOMPARE(model->artifactStoreForTest()->ownedFileCountForTest(), 0);
+    }
+
+    void duplicateAcceptedCallbackIsHarmless()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("a.bin"), QByteArray(24, 'a'))));
+        auto *model = composer.attachments();
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+
+        const quint64 op = client.lastOpId;
+        Q_EMIT client.attachmentQueueFinished(
+            op, QStringLiteral("!room:example.org"), true, {});
+        QCOMPARE(model->rowCount(), 0);
+        Q_EMIT client.attachmentQueueFinished(
+            op, QStringLiteral("!room:example.org"), true, {});
+        QCOMPARE(model->rowCount(), 0);
+        QCOMPARE(model->artifactStoreForTest()->ownedFileCountForTest(), 0);
+        QCOMPARE(client.fileSends, 1);
+    }
+
+    void failedEnqueueKeepsRetryableArtifact()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QByteArray reviewed = QByteArrayLiteral("reviewed bytes\n");
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("notes.txt"), reviewed)));
+        auto *model = composer.attachments();
+        const QString artifact = model->entries().at(0).artifactPath;
+        QVERIFY(!artifact.isEmpty());
+
+        client.capturePathBytes = true;
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        Q_EMIT client.attachmentQueueFinished(
+            client.lastOpId, QStringLiteral("!room:example.org"), false,
+            QStringLiteral("rejected"));
+        QCOMPARE(model->rowCount(), 1);
+        QCOMPARE(model->entries().at(0).state, QStringLiteral("failed"));
+        QVERIFY(model->entries().at(0).retryable);
+        QVERIFY2(QFileInfo::exists(artifact),
+                 "a refused enqueue discarded the retryable artifact");
+
+        model->retryAt(0);
+        composer.send();
+        QCOMPARE(client.fileSends, 2);
+        QCOMPARE(client.payload(), reviewed);
+    }
+
+    void accountSwitchBeforeCallbackDoesNotFreeOrLeak()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("a.bin"), QByteArray(24, 'a'))));
+        auto *model = composer.attachments();
+        const QString artifact = model->entries().at(0).artifactPath;
+        QVERIFY(!artifact.isEmpty());
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+
+        // Account detach clears the caches while the old handle may still be
+        // reading its copy.
+        composer.discardAllAttachments();
+        QVERIFY2(QFileInfo::exists(artifact),
+                 "the artifact was freed during an account switch");
+        Q_EMIT client.sendsAbandoned();
+        QVERIFY2(!QFileInfo::exists(artifact),
+                 "the abandoned artifact was never released");
+        QCOMPARE(model->artifactStoreForTest()->ownedFileCountForTest(), 0);
+    }
+
+    void aSymlinkSourceRetargetedAfterReviewStillSendsTheReviewedBytes()
+    {
+#ifdef Q_OS_UNIX
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QByteArray reviewed = QByteArrayLiteral("reviewed target\n")
+            + QByteArray(20, 'a');
+        const QString target =
+            writeFile(dir, QStringLiteral("target.bin"), reviewed);
+        const QString other =
+            writeFile(dir, QStringLiteral("other.bin"), QByteArray(30, 'b'));
+        const QString link = dir.filePath(QStringLiteral("link.bin"));
+        QVERIFY(::symlink(QFile::encodeName(target).constData(),
+                          QFile::encodeName(link).constData()) == 0);
+        composer.addAttachment(QUrl::fromLocalFile(link));
+        QVERIFY(QFile::remove(link));
+        QVERIFY(::symlink(QFile::encodeName(other).constData(),
+                          QFile::encodeName(link).constData()) == 0);
+
+        client.capturePathBytes = true;
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.payload(), reviewed);
+#endif
+    }
+
+    void anInPlaceMutationAfterReviewStillSendsTheReviewedBytes()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QByteArray reviewed(48, 'a');
+        const QString path =
+            writeFile(dir, QStringLiteral("payload.bin"), reviewed);
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        QFile mutated(path);
+        QVERIFY(mutated.open(QIODevice::ReadWrite));
+        QCOMPARE(mutated.write(QByteArray(48, 'b')), qint64(48));
+        mutated.close();
+        QCOMPARE(QFileInfo(path).size(), qint64(reviewed.size()));
+
+        client.capturePathBytes = true;
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.payload(), reviewed);
+    }
+
+    void anUnreadableSourceAfterReviewStillSendsTheReviewedBytes()
+    {
+#ifdef Q_OS_UNIX
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QByteArray reviewed = QByteArrayLiteral("reviewed bytes\n");
+        const QString path =
+            writeFile(dir, QStringLiteral("notes.txt"), reviewed);
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        const QFileDevice::Permissions before =
+            QFileInfo(path).permissions();
+        const auto restore = qScopeGuard([path, before] {
+            QFile::setPermissions(path, before);
+        });
+        QVERIFY(QFile::setPermissions(path, QFileDevice::Permissions()));
+
+        client.capturePathBytes = true;
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.payload(), reviewed);
+#endif
+    }
+
+    void aMisleadingExtensionDoesNotChangeTheSentMime()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("actually-text.png"),
+                      QByteArrayLiteral("plain text, not a picture\n"))));
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.lastMime, QStringLiteral("text/plain"));
+    }
+
+    void aSourceRemovedAfterAcceptedEnqueueLeavesNoArtifact()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QString path =
+            writeFile(dir, QStringLiteral("notes.txt"), QByteArrayLiteral("x\n"));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *model = composer.attachments();
+        client.capturePathBytes = true;
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        Q_EMIT client.attachmentQueueFinished(
+            client.lastOpId, QStringLiteral("!room:example.org"), true, {});
+        QVERIFY(QFile::remove(path));
+        QCOMPARE(model->rowCount(), 0);
+        QCOMPARE(model->artifactStoreForTest()->ownedFileCountForTest(), 0);
+    }
+
     void aPastedImageBytesAreTheReviewedBytes()
     {
         FakeClient client;
