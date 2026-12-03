@@ -166,17 +166,18 @@ pub(crate) const FAIL_AFTER_ACTIVATION: u8 = 4;
 pub(crate) const FAIL_LEAVE_STAGING: u8 = 5;
 
 #[cfg(test)]
-static REBUILD_FAILPOINT: std::sync::atomic::AtomicU8 =
-    std::sync::atomic::AtomicU8::new(0);
+std::thread_local! {
+    static REBUILD_FAILPOINT: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
 
 #[cfg(test)]
 pub(crate) fn set_rebuild_failpoint(point: u8) {
-    REBUILD_FAILPOINT.store(point, std::sync::atomic::Ordering::SeqCst);
+    REBUILD_FAILPOINT.with(|value| value.set(point));
 }
 
 #[cfg(test)]
 fn fail_at(point: u8) -> bool {
-    REBUILD_FAILPOINT.load(std::sync::atomic::Ordering::SeqCst) == point
+    REBUILD_FAILPOINT.with(|value| value.get()) == point
 }
 
 #[cfg(not(test))]
@@ -358,6 +359,19 @@ impl SearchIndex {
         access: &SearchAccess,
         sdk_source_available: bool,
     ) -> Result<Self, String> {
+        Self::open_with_control(store_dir, access, sdk_source_available, Some(&|| {}), &|| false)
+    }
+
+    pub(crate) fn open_with_control(
+        store_dir: &Path,
+        access: &SearchAccess,
+        sdk_source_available: bool,
+        rebuilding: Option<&dyn Fn()>,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<Self, String> {
+        if stopped() {
+            return Err("the search index is closed for this session".to_owned());
+        }
         let path = store_dir.join(INDEX_FILE);
         match access {
             SearchAccess::Locked => {
@@ -379,7 +393,7 @@ impl SearchIndex {
             }
             SearchAccess::Keyed(key) => {
                 recover_interrupted_rebuild(store_dir)?;
-                Self::open_keyed(store_dir, key, sdk_source_available)
+                Self::open_keyed(store_dir, key, sdk_source_available, rebuilding, stopped)
             }
         }
     }
@@ -388,6 +402,8 @@ impl SearchIndex {
         store_dir: &Path,
         key: &SearchKey,
         sdk_source_available: bool,
+        rebuilding: Option<&dyn Fn()>,
+        stopped: &dyn Fn() -> bool,
     ) -> Result<Self, String> {
         let path = store_dir.join(INDEX_FILE);
         let backup = store_dir.join(BACKUP_FILE);
@@ -400,7 +416,9 @@ impl SearchIndex {
                             .to_owned(),
                     );
                 }
-                return Self::rebuild_keyed(store_dir, key);
+                let rebuilding = rebuilding.ok_or_else(||
+                    "the search index needs an encrypted rebuild".to_owned())?;
+                return Self::rebuild_keyed(store_dir, key, rebuilding, stopped);
             }
             let conn = Connection::open(&path)
                 .map_err(|e| format!("cannot open the search index: {e}"))?;
@@ -445,11 +463,15 @@ impl SearchIndex {
         Ok(index)
     }
 
-    fn rebuild_keyed(store_dir: &Path, key: &SearchKey) -> Result<Self, String> {
+    fn rebuild_keyed(
+        store_dir: &Path, key: &SearchKey, rebuilding: &dyn Fn(),
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<Self, String> {
         let source_path = store_dir.join(INDEX_FILE);
         let staging_path = store_dir.join(REBUILD_FILE);
         let backup_path = store_dir.join(BACKUP_FILE);
         write_rebuild_status(store_dir, RebuildState::Rebuilding, 0, 0)?;
+        rebuilding();
 
         let fail = |state: RebuildState, message: &str, staging: &Path| {
             let _ = remove_db_files(staging);
@@ -458,6 +480,9 @@ impl SearchIndex {
                 Err(e) => format!("{message}; {e}"),
             }
         };
+        if stopped() {
+            return Err(fail(RebuildState::Failed, "search rebuild cancelled", &staging_path));
+        }
         remove_db_files(&staging_path)
             .map_err(|e| fail(RebuildState::Failed, &e, &staging_path))?;
 
@@ -467,6 +492,7 @@ impl SearchIndex {
         let staging = Self::from_connection(conn)
             .map_err(|e| fail(RebuildState::Failed, &e, &staging_path))?;
         if fail_at(FAIL_BEFORE_COPY) {
+            drop(staging);
             return Err(fail(
                 RebuildState::Failed,
                 "the encrypted search rebuild failed before copying",
@@ -482,7 +508,8 @@ impl SearchIndex {
         let copied = (|| -> Result<(i64, i64), String> {
             let tx = staging.conn.unchecked_transaction()
                 .map_err(|e| format!("cannot start the encrypted search rebuild: {e}"))?;
-            let counts = staging.copy_plaintext(&source)?;
+            let counts = staging.copy_plaintext(&source, stopped)?;
+            if stopped() { return Err("search rebuild cancelled".to_owned()); }
             tx.commit().map_err(|e| format!("cannot commit the encrypted search rebuild: {e}"))?;
             Ok(counts)
         })();
@@ -502,6 +529,7 @@ impl SearchIndex {
             );
         }
         if fail_at(FAIL_BEFORE_ACTIVATION) {
+            drop(staging);
             return Err(fail(
                 RebuildState::Failed,
                 "the encrypted search rebuild failed before activation",
@@ -509,6 +537,10 @@ impl SearchIndex {
             ));
         }
 
+        if stopped() {
+            drop(staging);
+            return Err(fail(RebuildState::Failed, "search rebuild cancelled", &staging_path));
+        }
         let checkpoint = staging.conn.query_row(
             "PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get::<_, i64>(0));
         drop(staging);
@@ -517,6 +549,9 @@ impl SearchIndex {
                 "cannot checkpoint the staged search index", &staging_path));
         }
         remove_sidecars(&staging_path);
+        if stopped() {
+            return Err(fail(RebuildState::Failed, "search rebuild cancelled", &staging_path));
+        }
 
         remove_db_files(&backup_path)
             .map_err(|e| fail(RebuildState::Failed, &e, &staging_path))?;
@@ -577,7 +612,8 @@ impl SearchIndex {
         Ok(index)
     }
 
-    fn copy_plaintext(&self, source: &Connection) -> Result<(i64, i64), String> {
+    fn copy_plaintext(&self, source: &Connection, stopped: &dyn Fn() -> bool)
+        -> Result<(i64, i64), String> {
         let columns = [
             "id",
             "event_id",
@@ -636,6 +672,9 @@ impl SearchIndex {
                 .next()
                 .map_err(|e| format!("cannot read the old search index: {e}"))?
             {
+                if stopped() {
+                    return Err("search rebuild cancelled".to_owned());
+                }
                 let values = (0..columns.len())
                     .map(|index| row.get::<_, rusqlite::types::Value>(index))
                     .collect::<Result<Vec<_>, _>>()
@@ -666,6 +705,9 @@ impl SearchIndex {
                 .map_err(|e| format!("cannot stage the old redaction list: {e}"))?;
             let mut count = 0;
             for row in rows {
+                if stopped() {
+                    return Err("search rebuild cancelled".to_owned());
+                }
                 insert_redacted
                     .execute(params![row.map_err(|e| format!("cannot read the old redaction list: {e}"))?])
                     .map_err(|e| format!("cannot stage the old redaction list: {e}"))?;
@@ -675,6 +717,7 @@ impl SearchIndex {
         } else {
             0
         };
+        if stopped() { return Err("search rebuild cancelled".to_owned()); }
         self.conn
             .execute_batch("INSERT INTO messages_fts(messages_fts) VALUES('integrity-check');")
             .map_err(|e| format!("the staged search index failed its integrity check: {e}"))?;
@@ -2401,11 +2444,17 @@ fn write_batch_rows(index: &SearchIndex, room_id: &str, batch: &RoomBatch) -> Re
 pub(crate) fn register_redaction_handler(
     client: &matrix_sdk::Client,
     index: &std::sync::Arc<std::sync::Mutex<Option<SearchIndex>>>,
+    open: &std::sync::Arc<std::sync::Mutex<crate::SearchOpenState>>,
+    stop: &std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> matrix_sdk::event_handler::EventHandlerDropGuard {
     let index = std::sync::Arc::clone(index);
+    let open = std::sync::Arc::clone(open);
+    let stop = std::sync::Arc::clone(stop);
     let handle = client.add_event_handler(
         move |ev: matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent, room: Room| {
             let index = std::sync::Arc::clone(&index);
+            let open = std::sync::Arc::clone(&open);
+            let stop = std::sync::Arc::clone(&stop);
             async move {
                 // `redacts` moved from the event to its content between room versions;
                 // both are read.
@@ -2420,13 +2469,9 @@ pub(crate) fn register_redaction_handler(
                     return;
                 };
                 let target = redacts.to_string();
-                let generation = current_generation(&index);
-                let edited = match index.lock() {
-                    Ok(guard) => guard
-                        .as_ref()
-                        .and_then(|index| index.remove_event(&target).ok())
-                        .unwrap_or_default(),
-                    Err(_) => return,
+                let Ok((generation, edited)) = crate::forget_search_index_parts(
+                    &open, &index, &stop, crate::SearchForget::Event(target)) else {
+                    return;
                 };
                 for original in edited {
                     reindex_from_cache(&room, &index, generation, &original).await;

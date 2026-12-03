@@ -1344,11 +1344,21 @@ private Q_SLOTS:
 
         model.refreshIndexStats();
         Q_EMIT client.searchIndexStatusReceived(
+            11, false, 0, 0, QStringLiteral("rebuilding"), QString());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("pending_source"));
+        Q_EMIT client.searchIndexStatusReceived(
+            12, false, 0, 0, QStringLiteral("rebuilding"), QString());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("rebuilding"));
+        QCOMPARE(changed.count(), 2);
+        Q_EMIT client.searchIndexStatusReceived(
             12, false, 0, 0, QStringLiteral("failed"),
             QStringLiteral("index_unavailable"));
         QCOMPARE(model.indexRebuildState(), QStringLiteral("failed"));
         QCOMPARE(model.indexedMessages(), qint64(0));
-        QCOMPARE(changed.count(), 2);
+        QCOMPARE(changed.count(), 3);
+        Q_EMIT client.searchIndexStatusReceived(
+            12, false, 0, 0, QStringLiteral("rebuilding"), QString());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("failed"));
 
         model.refreshIndexStats();
         Q_EMIT client.searchIndexStatusReceived(
@@ -1373,6 +1383,40 @@ private Q_SLOTS:
             15, false, 0, 0, QStringLiteral("failed"),
             QStringLiteral("index_unavailable"));
         QCOMPARE(model.indexRebuildState(), QStringLiteral("failed"));
+    }
+
+    void staleSweepStatusAndFailureCannotOverwriteNewerStats()
+    {
+        class StatusClient final : public MockMatrixClient {
+        public:
+            quint64 searchIndexStats() override { return ++op; }
+            quint64 sweepSearchIndex() override { return ++op; }
+            quint64 op = 20;
+        } client;
+        QVERIFY(login(client));
+        MessageSearchController model;
+        model.setClient(&client);
+        model.sweepIndex();
+        Q_EMIT client.searchIndexStatusReceived(
+            21, false, 0, 0, QStringLiteral("rebuilding"), QString());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("rebuilding"));
+        QVERIFY(model.sweeping());
+        model.sweepIndex();
+        QCOMPARE(client.op, 21ull);
+        model.refreshIndexStats();
+        Q_EMIT client.searchIndexStatusReceived(
+            22, true, 42, 3, QStringLiteral("ready"), QString());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("ready"));
+        Q_EMIT client.searchIndexStatusReceived(
+            21, false, 0, 0, QStringLiteral("rebuilding"), QString());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("ready"));
+        Q_EMIT client.searchIndexStatusReceived(
+            21, false, 0, 0, QStringLiteral("failed"), QStringLiteral("index_unavailable"));
+        Q_EMIT client.searchIndexSwept(21, 0, 0, 0, 0);
+        QVERIFY(!model.sweeping());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("ready"));
+        QCOMPARE(model.indexedMessages(), qint64(42));
+        QCOMPARE(model.indexedRooms(), qint64(3));
     }
 
     void indexAllHoldsReachTheBackendAsOneBitSet()

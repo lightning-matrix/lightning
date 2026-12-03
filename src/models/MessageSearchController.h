@@ -308,6 +308,7 @@ private:
     QString m_source = QStringLiteral("local");
     bool m_scanLimited = false;
     quint64 m_statsOp = 0;
+    quint64 m_indexStatusOp = 0;
     qint64 m_indexedMessages = 0;
     QString m_failedRoom;
     qint64 m_indexedRooms = 0;
@@ -317,6 +318,7 @@ private:
     QString m_deepRoom;
     quint64 m_deepOp = 0;
     quint64 m_sweepOp = 0;
+    bool m_sweepFailed = false;
     int m_minLocalChars = 0;
     SettingsManager *m_settings = nullptr;
     UserProfileResolver *m_profiles = nullptr;

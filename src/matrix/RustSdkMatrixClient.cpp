@@ -6766,6 +6766,8 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         { "room_widgets", matrix::operations::Family::RoomWidgets, "widget_read" },
         { "room_widget_written", matrix::operations::Family::RoomWidgets, "widget_write" },
         { "user_search_result", matrix::operations::Family::Search, "user_search" },
+        { "search_index_stats", matrix::operations::Family::Search, "index_stats" },
+        { "search_index_swept", matrix::operations::Family::Search, "index_sweep" },
         { "user_profile_result", matrix::operations::Family::Rooms, "user_profile" },
         { "mutual_rooms_result", matrix::operations::Family::Rooms, "mutual_rooms" },
         { "member_join_date_result", matrix::operations::Family::Rooms, "member_join_date:" },
@@ -6790,6 +6792,9 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         "url_preview_result", "gif_response", "gif_download_result",
         "media_ready", "media_failed",
     };
+    if (type == QLatin1String("search_index_swept")
+        && event.value(QStringLiteral("op_id")).toInteger() == 0)
+        return false; // unsolicited gap-fill result
     const WiredTerminal *wired = nullptr;
     for (const WiredTerminal &row : kWired) {
         if (type == QLatin1String(row.type)) {
@@ -6975,6 +6980,13 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
     case matrix::operations::Family::Search:
         if (settled.context.kind == QLatin1String("user_search"))
             Q_EMIT userSearchFinished(opId, ok, {}, false, error);
+        else if (settled.context.kind == QLatin1String("index_stats")
+                 || settled.context.kind == QLatin1String("index_sweep")) {
+            Q_EMIT searchIndexStatusReceived(opId, false, 0, 0,
+                                             QStringLiteral("failed"), error);
+            if (settled.context.kind == QLatin1String("index_sweep"))
+                Q_EMIT searchIndexSwept(opId, 0, 0, 0, 0);
+        }
         break;
     case matrix::operations::Family::Rooms: {
         const QString &kind = settled.context.kind;
@@ -7184,6 +7196,19 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     }
     if (type == QLatin1String("product_event")) {
         handleProductEvent(event, eventGeneration);
+        return;
+    }
+    if (type == QLatin1String("search_index_rebuild_progress")) {
+        const quint64 op = event.value(QStringLiteral("op_id")).toInteger();
+        const QString kind = event.value(QStringLiteral("kind")).toString();
+        if (m_lifecycle.acceptsActive(eventGeneration)
+            && (kind == QLatin1String("index_stats") || kind == QLatin1String("index_sweep"))
+            && event.value(QStringLiteral("rebuild")).toString() == QLatin1String("rebuilding")
+            && m_operations.progress(op, eventGeneration, matrix::operations::Family::Search,
+                                     { kind }) == matrix::operations::Progress::Accepted) {
+            Q_EMIT searchIndexStatusReceived(op, false, 0, 0,
+                                             QStringLiteral("rebuilding"), QString());
+        }
         return;
     }
     if (routeTypedOperationTerminal(type, event, eventGeneration))
@@ -11328,26 +11353,20 @@ quint64 RustSdkMatrixClient::clearStoredMedia()
 
 quint64 RustSdkMatrixClient::searchIndexStats()
 {
-    if (!m_rustHandle)
-        return 0;
-    const quint64 opId = nextOpId();
-    const QString result = takeRustString(mx_rust_search_index_stats(
-        m_rustHandle, static_cast<unsigned long long>(opId)));
-    if (!result.isEmpty()) {
-        qCWarning(lcRust) << "search index stats rejected";
-        return 0;
-    }
-    return opId;
+    return startLedgerOperation(matrix::operations::Family::Search,
+        { QStringLiteral("index_stats"), {}, {}, 0, 0, QStringLiteral("search_index_stats") },
+        [this](quint64 opId) {
+            return takeRustString(mx_rust_search_index_stats(m_rustHandle, opId));
+        });
 }
 
 quint64 RustSdkMatrixClient::sweepSearchIndex()
 {
-    if (!m_rustHandle)
-        return 0;
-    const quint64 opId = nextOpId();
-    const QString error = takeRustString(mx_rust_search_index_sweep(
-        m_rustHandle, static_cast<unsigned long long>(opId)));
-    return error.isEmpty() ? opId : 0;
+    return startLedgerOperation(matrix::operations::Family::Search,
+        { QStringLiteral("index_sweep"), {}, {}, 0, 0, QStringLiteral("search_index_swept") },
+        [this](quint64 opId) {
+            return takeRustString(mx_rust_search_index_sweep(m_rustHandle, opId));
+        });
 }
 
 quint64 RustSdkMatrixClient::requestRoomSearchCoverage(const QString &roomId)
@@ -15334,6 +15353,14 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                            << event.value(QStringLiteral("held")).toInt()
                            << "ms="
                            << event.value(QStringLiteral("elapsed_ms")).toInt();
+        }
+        if (opId() != 0 && event.contains(QStringLiteral("rebuild"))) {
+            Q_EMIT searchIndexStatusReceived(opId(),
+                event.value(QStringLiteral("ok")).toBool(),
+                static_cast<qint64>(event.value(QStringLiteral("messages")).toDouble()),
+                static_cast<qint64>(event.value(QStringLiteral("indexed_rooms")).toDouble()),
+                event.value(QStringLiteral("rebuild")).toString(),
+                event.value(QStringLiteral("category")).toString());
         }
         Q_EMIT searchIndexSwept(
             opId(), event.value(QStringLiteral("rooms")).toInt(),
