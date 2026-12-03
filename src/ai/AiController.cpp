@@ -90,6 +90,7 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
 {
     m_descriptorTimer = new QTimer(this);
     m_descriptorTimer->setSingleShot(true);
+    m_descriptorTimer->setTimerType(Qt::PreciseTimer);
     connect(m_descriptorTimer, &QTimer::timeout, this,
             [this] { drainDescriptors(); });
     if (!runtimeFactory) {
@@ -1211,6 +1212,8 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
                 clearPreparing();
                 if (canceled && attemptCurrent(key, attempt, generation))
                     finishWithError(key, ErrorCode::Cancelled);
+                if (!m_retiring)
+                    m_jobs->recheckAdmissions();
                 drainDescriptors();
                 return;
             }
@@ -1574,7 +1577,8 @@ void AiController::onJobFinished(const JobResult &result)
             return;
         const DirectJob direct = directIt.value();
         m_directJobs.erase(directIt);
-        if (direct.generation != m_generation
+        if ((direct.current && !direct.current())
+            || direct.generation != m_generation
             || result.source.sessionGeneration != m_generation
             || (!m_accountId.isEmpty()
                 && result.source.accountId != m_accountId)
@@ -1832,6 +1836,28 @@ void AiController::retry(const QString &eventId, const QString &capability)
 
 quint64 AiController::submit(JobRequest request)
 {
+    return submitInternal(std::move(request), {});
+}
+
+quint64 AiController::submitCallCaptions(JobRequest metadata, qint64 maxBytes,
+                                        std::function<ErrorCode(QByteArray &)> fill,
+                                        std::function<bool()> current)
+{
+    if (!metadata.payload.isEmpty() || metadata.capability != Capability::Transcription
+        || !fill || !current || !current() || maxBytes <= 0
+        || maxBytes > ResourcePolicy::kAiPreparedByteBudget)
+        return 0;
+    metadata.origin = WorkOrigin::CallCaptions;
+    auto deferred = std::make_shared<DeferredAiInput>();
+    deferred->maxBytes = maxBytes;
+    deferred->fill = std::move(fill);
+    deferred->current = std::move(current);
+    return submitInternal(std::move(metadata), std::move(deferred));
+}
+
+quint64 AiController::submitInternal(JobRequest request,
+                                     std::shared_ptr<DeferredAiInput> deferred)
+{
     if (m_retiring || (m_policy && m_accountId.isEmpty())
         || !m_settings->enabled()
         || !m_settings->capabilityEnabled(request.capability))
@@ -1871,7 +1897,18 @@ quint64 AiController::submit(JobRequest request)
         return publicId;
     }
 
-    if (m_policy && preparedBudgetBlocked(request.payload.size())) {
+    if (!deferred && m_policy && request.origin == WorkOrigin::CallCaptions
+        && request.payload.size() <= ResourcePolicy::kAiPreparedByteBudget
+        && preparedBudgetBlocked(request.payload.size())) {
+        // An eager caller cannot keep PCM while the old holder settles. Request
+        // the handoff anyway, then require a fresh submission after release.
+        deferred = std::make_shared<DeferredAiInput>();
+        deferred->maxBytes = request.payload.size();
+        deferred->current = [] { return true; };
+        deferred->fill = [](QByteArray &) { return ErrorCode::Busy; };
+        request.payload.clear();
+    }
+    if (!deferred && m_policy && preparedBudgetBlocked(request.payload.size())) {
         JobResult refused;
         refused.jobId = publicId;
         refused.capability = request.capability;
@@ -1887,7 +1924,8 @@ quint64 AiController::submit(JobRequest request)
         Q_EMIT resultReady(publicId);
         return publicId;
     }
-    const quint64 chargeId = retainPreparedCharge(request.payload.size(), m_generation);
+    const quint64 chargeId = deferred ? 0
+        : retainPreparedCharge(request.payload.size(), m_generation);
 
     DirectJob direct;
     direct.capability = request.capability;
@@ -1895,6 +1933,14 @@ quint64 AiController::submit(JobRequest request)
     direct.engineId = engine.id;
     direct.modelIds = ids;
     direct.generation = m_generation;
+    if (deferred) {
+        deferred->current = [this, generation = m_generation,
+                             current = std::move(deferred->current)] {
+            return !m_retiring && generation == m_generation && current();
+        };
+        direct.current = deferred->current;
+        deferred->budgetAvailable = [this] { return !preparedBudgetBlocked(0); };
+    }
     m_directJobs.insert(publicId, direct);
 
     request.source.sessionGeneration = m_generation;
@@ -1902,7 +1948,8 @@ quint64 AiController::submit(JobRequest request)
     const Capability capability = request.capability;
     ensureEngineVerified(
         engine.id, capability,
-        [this, publicId, request = std::move(request), generation, paths, chargeId](
+        [this, publicId, request = std::move(request), generation, paths, chargeId,
+         deferred = std::move(deferred)](
             std::optional<EngineInfo> verified) mutable {
             const auto settle = qScopeGuard([this, &request, chargeId] {
                 request.payload.clear();
@@ -1913,7 +1960,8 @@ quint64 AiController::submit(JobRequest request)
             auto directIt = m_directJobs.find(publicId);
             if (directIt == m_directJobs.end())
                 return;
-            if (directIt->generation != m_generation
+            if ((directIt->current && !directIt->current())
+                || directIt->generation != m_generation
                 || generation != m_generation
                 || (!m_accountId.isEmpty()
                     && directIt->source.accountId != m_accountId)
@@ -1969,7 +2017,7 @@ quint64 AiController::submit(JobRequest request)
                     earlyResults.insert(result.jobId, result);
                 });
             const Capability capability = request.capability;
-            const quint64 jobId = m_jobs->submit(std::move(request));
+            const quint64 jobId = m_jobs->submit(std::move(request), std::move(deferred));
             disconnect(early);
             m_resolveOverride.remove(capability);
 
@@ -1995,6 +2043,7 @@ bool AiController::isSubmissionAdmitted(quint64 publicId) const
 {
     const auto direct = m_directJobs.constFind(publicId);
     return direct != m_directJobs.constEnd() && direct->generation == m_generation
+        && (!direct->current || direct->current())
         && m_jobs->isAdmitted(direct->internalJobId);
 }
 

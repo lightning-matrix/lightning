@@ -29,6 +29,7 @@ class ResourcePolicy;
 namespace lightning::ai {
 
 class AiJobManager;
+struct DeferredAiInput;
 class AiRuntimeFactory;
 class AiSettings;
 class ProcessRuntimeFactory;
@@ -107,6 +108,13 @@ public:
     Q_INVOKABLE QString modelAdmissionState(const QString &modelId) const;
 
     quint64 submit(JobRequest request);
+    // The generation predicate and bounded PCM producer must not reenter AI or
+    // process events, and must capture source identity, not prepared PCM.
+    // current checks the captured call/request generation. Cancel the returned
+    // id on retirement; query isSubmissionAdmitted after submit returns.
+    quint64 submitCallCaptions(JobRequest metadata, qint64 maxBytes,
+                              std::function<ErrorCode(QByteArray &)> fill,
+                              std::function<bool()> current);
     bool isSubmissionAdmitted(quint64 publicId) const;
     using SourceValidator = std::function<bool(const JobSource &)>;
     void setSourceValidator(SourceValidator validator);
@@ -203,12 +211,14 @@ private:
         QStringList modelIds;
         quint64 generation = 0;
         quint64 internalJobId = 0;
+        std::function<bool()> current;
     };
 
     static QString resultKey(const QString &eventId, const QString &capability);
     quint64 runForEventInternal(const QString &capability, const QString &roomId,
                                 const QString &eventId, const QVariantMap &params,
                                 WorkOrigin origin);
+    quint64 submitInternal(JobRequest request, std::shared_ptr<DeferredAiInput> deferred);
     void shutdownUnusedEngines();
     void ensureEngineVerified(const QString &engineId, Capability capability,
                               std::function<void(std::optional<EngineInfo>)> done);

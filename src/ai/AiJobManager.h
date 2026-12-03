@@ -11,10 +11,19 @@
 #include <QSet>
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <utility>
 
 namespace lightning::ai {
+
+struct DeferredAiInput
+{
+    qint64 maxBytes = 0;
+    std::function<bool()> current;
+    std::function<bool()> budgetAvailable;
+    std::function<ErrorCode(QByteArray &)> fill;
+};
 
 class AiJobManager : public QObject
 {
@@ -29,7 +38,8 @@ public:
                  QObject *parent = nullptr);
     ~AiJobManager() override;
 
-    quint64 submit(JobRequest request);
+    quint64 submit(JobRequest request,
+                   std::shared_ptr<DeferredAiInput> deferred = {});
     void cancel(quint64 jobId);
     void cancelAll();
     void invalidateEvent(const QString &roomId, const QString &eventId);
@@ -59,6 +69,7 @@ private:
     struct Job {
         quint64 id = 0;
         JobRequest request;
+        std::shared_ptr<DeferredAiInput> deferred;
         EngineInfo engine;
         QString modelPath;
         QStringList modelPaths;

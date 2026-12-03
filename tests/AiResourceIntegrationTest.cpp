@@ -1096,12 +1096,19 @@ private Q_SLOTS:
                                   QStringLiteral("!r:example.org"), QStringLiteral("$held"));
         QTRY_COMPARE(held->prepares, 1);
         auto caption = request(Capability::Transcription, WorkOrigin::CallCaptions,
-                               QStringLiteral("!r:example.org"), QStringLiteral("$caption"), 0);
+                               QStringLiteral("!r:example.org"), QStringLiteral("$caption"), 1);
         caption.source.sessionGeneration = 0;
+        QSignalSpy admitted(m_controller.get(), &AiController::submissionAdmitted);
         const quint64 id = m_controller->submit(std::move(caption));
         QVERIFY(id != 0);
+        QVERIFY(!m_controller->submitResult(id));
+        QCOMPARE(m_controller->preparedBytesHeldForTest(),
+                 ResourcePolicy::kAiPreparedByteBudget);
+        QCOMPARE(admitted.count(), 0);
         QTRY_VERIFY_WITH_TIMEOUT(m_controller->submitResult(id).has_value(), 5000);
         QCOMPARE(m_controller->submitResult(id)->error, ErrorCode::Busy);
+        QVERIFY(m_controller->submitResult(id)->extra.value(QStringLiteral("requiresRetry")).toBool());
+        QCOMPARE(admitted.count(), 0);
         QVERIFY(m_policy->aiHeavySlotBusy());
         QCOMPARE(m_factory.runtime.runs.size(), 0);
         held->resolve(QStringLiteral("@a:example.org"));
@@ -1109,6 +1116,157 @@ private Q_SLOTS:
         QCOMPARE(m_factory.runtime.runs.size(), 0);
         QCOMPARE(m_controller->result(QStringLiteral("$held"), QStringLiteral("transcription"))
                      .value(QStringLiteral("errorId")).toString(), errorId(ErrorCode::Cancelled));
+    }
+
+    void deferredCaptionHandoff_data()
+    {
+        QTest::addColumn<bool>("preparing");
+        QTest::addColumn<QString>("outcome");
+        QTest::newRow("preparer-settles") << true << QStringLiteral("confirmed");
+        QTest::newRow("inference-settles") << false << QStringLiteral("confirmed");
+        QTest::newRow("inference-ignores-stop") << false << QStringLiteral("busy");
+        QTest::newRow("preparer-ignores-stop") << true << QStringLiteral("busy");
+        QTest::newRow("call-retires") << false << QStringLiteral("call");
+        QTest::newRow("account-locks") << true << QStringLiteral("account");
+    }
+
+    void deferredCaptionHandoff()
+    {
+        QFETCH(bool, preparing);
+        QFETCH(QString, outcome);
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        const qint64 budget = ResourcePolicy::kAiPreparedByteBudget;
+        DelayedPreparer *held = nullptr;
+        quint64 oldInternal = 0;
+        if (preparing) {
+            auto preparer = std::make_unique<DelayedPreparer>(Capability::Transcription);
+            held = preparer.get();
+            m_controller->registerPreparer(Capability::Transcription, std::move(preparer));
+            m_controller->runForEvent(QStringLiteral("transcription"),
+                                      QStringLiteral("!r:example.org"), QStringLiteral("$held"));
+            QTRY_COMPARE(held->prepares, 1);
+            QCOMPARE(m_controller->preparedBytesHeldForTest(), budget);
+            m_factory.runtime.autoFinishLoad = false;
+        } else {
+            auto old = request(Capability::Transcription, WorkOrigin::UserMessage,
+                               QStringLiteral("!r:example.org"), QStringLiteral("$held"),
+                               int(budget / kMiB));
+            old.source.sessionGeneration = 0;
+            QVERIFY(m_controller->submit(std::move(old)) != 0);
+            QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+            oldInternal = m_factory.runtime.runs.first().first;
+            QCOMPARE(m_policy->aiPreparedBytesUsed(), budget);
+        }
+        const int oldRuns = int(m_factory.runtime.runs.size());
+        const int oldShutdowns = m_factory.runtime.shutdowns;
+        m_policy->setCallActive(true);
+        auto metadata = request(Capability::Transcription, WorkOrigin::UserMessage,
+                                QStringLiteral("!r:example.org"), QStringLiteral("$caption"), 0);
+        metadata.source.sessionGeneration = 0;
+        auto current = std::make_shared<bool>(true);
+        int fills = 0;
+        qint64 chargeAtFill = -1;
+        QSignalSpy admitted(m_controller.get(), &AiController::submissionAdmitted);
+        const quint64 id = m_controller->submitCallCaptions(
+            std::move(metadata), kMiB,
+            [&](QByteArray &pcm) {
+                ++fills;
+                chargeAtFill = m_policy->aiPreparedBytesUsed();
+                pcm = QByteArray(kMiB, 'x');
+                return ErrorCode::None;
+            }, [current] { return *current; });
+        QVERIFY(id != 0);
+        if (!preparing)
+            QTRY_COMPARE(m_factory.runtime.cancels, QList<quint64>{oldInternal});
+        QCOMPARE(fills, 0);
+        QCOMPARE(m_factory.runtime.runs.size(), oldRuns);
+        QCOMPARE(admitted.count(), 0);
+        QVERIFY(!m_controller->isSubmissionAdmitted(id));
+        QVERIFY(!m_controller->submitResult(id));
+        QCOMPARE(m_policy->aiPreparedBytesUsed() + m_controller->preparedBytesHeldForTest(), budget);
+
+        if (outcome == QLatin1String("busy")) {
+            QTRY_VERIFY_WITH_TIMEOUT(m_controller->submitResult(id).has_value(), 5000);
+            QCOMPARE(m_controller->submitResult(id)->error, ErrorCode::Busy);
+            QVERIFY(m_controller->submitResult(id)->extra.value(QStringLiteral("requiresRetry")).toBool());
+            QCOMPARE(m_factory.runtime.shutdowns, oldShutdowns + (preparing ? 0 : 1));
+            QVERIFY(m_policy->aiHeavySlotBusy());
+            QCOMPARE(m_policy->aiPreparedBytesUsed() + m_controller->preparedBytesHeldForTest(), budget);
+        } else if (outcome == QLatin1String("call")) {
+            *current = false;
+        } else if (outcome == QLatin1String("account")) {
+            m_controller->setAccount({});
+            m_controller->setAccount(QStringLiteral("@b:example.org"));
+        }
+        if (held) {
+            held->resolve(QStringLiteral("@a:example.org"));
+        } else {
+            m_factory.runtime.runs.first().second.payload.clear();
+            if (outcome == QLatin1String("busy"))
+                m_factory.runtime.emitExited();
+            else
+                m_factory.runtime.finish(oldInternal, ErrorCode::None);
+        }
+        if (outcome != QLatin1String("confirmed")) {
+            QTest::qWait(50);
+            QTRY_VERIFY(!m_policy->aiHeavySlotBusy());
+            QCOMPARE(fills, 0);
+            QCOMPARE(admitted.count(), 0);
+            QCOMPARE(m_factory.runtime.runs.size(), oldRuns);
+            if (outcome != QLatin1String("busy"))
+                QVERIFY(!m_controller->submitResult(id));
+            else if (!preparing) {
+                auto retry = request(Capability::Transcription, WorkOrigin::CallCaptions,
+                                     QStringLiteral("!r:example.org"), QStringLiteral("$retry"), 0);
+                retry.source.sessionGeneration = 0;
+                const quint64 retryId = m_controller->submitCallCaptions(
+                    std::move(retry), kMiB, [&](QByteArray &pcm) {
+                        ++fills;
+                        pcm = QByteArray(kMiB, 'x');
+                        return ErrorCode::None;
+                    }, [current] { return *current; });
+                QTRY_COMPARE(m_factory.runtime.runs.size(), oldRuns + 1);
+                QCOMPARE(fills, 1);
+                QVERIFY(m_controller->isSubmissionAdmitted(retryId));
+                QCOMPARE(admitted.count(), 1);
+                m_factory.runtime.runs.last().second.payload.clear();
+                m_factory.runtime.finish(m_factory.runtime.runs.last().first);
+                QVERIFY(!m_policy->aiHeavySlotBusy());
+            }
+            return;
+        }
+
+        QTRY_COMPARE(fills, 1);
+        QCOMPARE(chargeAtFill, kMiB);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), qint64(0));
+        if (preparing) {
+            QCOMPARE(m_controller->result(QStringLiteral("$held"), QStringLiteral("transcription"))
+                         .value(QStringLiteral("errorId")).toString(), errorId(ErrorCode::Cancelled));
+            QCOMPARE(m_factory.runtime.runs.size(), oldRuns);
+            QCOMPARE(admitted.count(), 0);
+            QVERIFY(!m_controller->isSubmissionAdmitted(id));
+            m_factory.runtime.ackLoad();
+        }
+        QTRY_COMPARE(m_factory.runtime.runs.size(), oldRuns + 1);
+        QCOMPARE(m_factory.runtime.runs.last().second.origin, WorkOrigin::CallCaptions);
+        QCOMPARE(m_factory.runtime.runs.last().second.payload.size(), kMiB);
+        QCOMPARE(m_policy->aiPreparedBytesUsed(), kMiB);
+        QVERIFY(m_controller->isSubmissionAdmitted(id));
+        QCOMPARE(admitted.count(), 1);
+        QCOMPARE(admitted.first().first().toULongLong(), id);
+        *current = false;
+        QVERIFY(!m_controller->isSubmissionAdmitted(id));
+        m_factory.runtime.runs.last().second.payload.clear();
+        m_factory.runtime.finish(m_factory.runtime.runs.last().first);
+        QVERIFY(!m_controller->submitResult(id));
+        QVERIFY(!m_policy->aiHeavySlotBusy());
+        QCOMPARE(m_policy->aiPreparedBytesUsed(), qint64(0));
     }
 
     void captionHandoffWaitsForHeldPreparerToSettle()

@@ -56,6 +56,7 @@ AiJobManager::AiJobManager(AiRuntimeFactory *runtimes, SelectionResolver resolve
     , m_admissionTimer(new QTimer(this))
 {
     m_admissionTimer->setSingleShot(true);
+    m_admissionTimer->setTimerType(Qt::PreciseTimer);
     connect(m_admissionTimer, &QTimer::timeout, this,
             [this] { recheckAdmissions(); });
 }
@@ -76,10 +77,18 @@ void AiJobManager::setClockForTest(std::function<quint64()> clock)
     m_clock = std::move(clock);
 }
 
-quint64 AiJobManager::submit(JobRequest request)
+quint64 AiJobManager::submit(JobRequest request,
+                             std::shared_ptr<DeferredAiInput> deferred)
 {
     const quint64 id = ++m_nextJobId;
 
+    if (deferred && (!request.payload.isEmpty() || !deferred->current
+        || !deferred->budgetAvailable || !deferred->fill
+        || deferred->maxBytes < 0
+        || deferred->maxBytes > ResourcePolicy::kAiPreparedByteBudget)) {
+        refuse(id, request, ErrorCode::InputTooLarge);
+        return id;
+    }
     if (!m_enabled.contains(request.capability)) {
         refuse(id, request, ErrorCode::FeatureDisabled);
         return id;
@@ -112,6 +121,7 @@ quint64 AiJobManager::submit(JobRequest request)
     Job job;
     job.id = id;
     job.request = std::move(request);
+    job.deferred = std::move(deferred);
     job.engine = selection->first;
     job.modelPath = selection->second;
     const QJsonArray models =
@@ -180,11 +190,16 @@ void AiJobManager::connectRuntime(AiRuntime *runtime)
 
 bool AiJobManager::authorize(Job &job)
 {
+    if (job.deferred && !job.deferred->current()) {
+        dropQueued(job.id);
+        return false;
+    }
     if (!m_policy)
         return true;
 
     const qint64 preparedBytes =
-        qMax<qint64>(0, job.request.payload.size());
+        job.deferred ? job.deferred->maxBytes
+                     : qMax<qint64>(0, job.request.payload.size());
     AiWorkRequest request;
     request.origin = job.request.origin;
     request.accountId = job.request.source.accountId;
@@ -193,6 +208,7 @@ bool AiJobManager::authorize(Job &job)
     request.preparedBytes = preparedBytes;
 
     const quint64 id = job.id;
+    const bool deferred = bool(job.deferred);
     const JobRequest refusedRequest = job.request;
     const AiAdmission decision = m_policy->requestAiWork(request, nowMs());
     job.admission = decision;
@@ -203,7 +219,8 @@ bool AiJobManager::authorize(Job &job)
         cancelTarget(decision.cancelJobId);
     if (decision.terminateJobId != 0)
         terminateTarget(decision.terminateJobId);
-    if (decision.state == AiAdmissionState::Hold) {
+    if (decision.state == AiAdmissionState::Hold
+        && !(deferred && decision.reason == AiAdmissionReason::PreparedByteBudget)) {
         if (decision.reason == AiAdmissionReason::CancellingLowerPriority
             || decision.cancelJobId != 0 || decision.terminateJobId != 0) {
             armAdmissionTimer();
@@ -233,6 +250,43 @@ void AiJobManager::startJob(quint64 jobId)
         ? QStringList{ it->modelPath } : it->modelPaths;
     m_running.insert(runtime, jobId);
     it->started = true;
+
+    if (it->deferred) {
+        // The policy has charged the maximum before the producer can allocate.
+        const auto deferred = it->deferred;
+        ErrorCode error = ErrorCode::None;
+        if (!deferred->current())
+            error = ErrorCode::Cancelled;
+        else if (!deferred->budgetAvailable())
+            error = ErrorCode::Busy;
+        QByteArray payload;
+        if (error == ErrorCode::None)
+            error = deferred->fill(payload);
+        it = m_jobs.find(jobId);
+        if (it == m_jobs.end())
+            return;
+        if (payload.size() > deferred->maxBytes)
+            error = ErrorCode::InputTooLarge;
+        else if (it->cancelRequested || !deferred->current())
+            error = ErrorCode::Cancelled;
+        else if (error == ErrorCode::None && payload.isEmpty())
+            error = ErrorCode::SourceUnavailable;
+        if (error != ErrorCode::None) {
+            payload.clear();
+            JobResult result;
+            result.jobId = jobId;
+            result.error = error;
+            if (error == ErrorCode::Busy) {
+                result.extra.insert(QStringLiteral("admissionReason"),
+                                    aiAdmissionReasonId(AiAdmissionReason::PreparedByteBudget));
+                result.extra.insert(QStringLiteral("requiresRetry"), true);
+            }
+            onRuntimeFinished(runtime, result);
+            return;
+        }
+        it->request.payload = std::move(payload);
+        deferred->fill = {};
+    }
 
     const auto loaded = m_loaded.value(runtime);
     if (loaded.first == capability && loaded.second == paths
@@ -264,11 +318,20 @@ void AiJobManager::startJob(quint64 jobId)
 
 void AiJobManager::runJob(AiRuntime *runtime, quint64 jobId)
 {
-    emit jobStarted(jobId);
     auto it = m_jobs.find(jobId);
+    if (it != m_jobs.end() && it->deferred && !it->deferred->current()) {
+        cancelRunning(runtime, jobId);
+        return;
+    }
+    emit jobStarted(jobId);
+    it = m_jobs.find(jobId);
     if (it == m_jobs.end() || it->runtime != runtime
         || m_running.value(runtime) != jobId || it->cancelRequested)
         return;
+    if (it->deferred && !it->deferred->current()) {
+        cancelRunning(runtime, jobId);
+        return;
+    }
     it->dispatched = true;
     const JobRequest request = it->request;
     runtime->run(jobId, request);
