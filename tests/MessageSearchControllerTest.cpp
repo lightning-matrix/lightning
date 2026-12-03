@@ -1318,7 +1318,11 @@ private Q_SLOTS:
 
     void indexRebuildStateFollowsPendingFailureSuccessAndReopen()
     {
-        MockMatrixClient client;
+        class StatsClient final : public MockMatrixClient {
+        public:
+            quint64 searchIndexStats() override { return ++op; }
+            quint64 op = 10;
+        } client;
         QVERIFY(login(client));
         MessageSearchController model;
         model.setClient(&client);
@@ -1331,12 +1335,14 @@ private Q_SLOTS:
         QCOMPARE(model.indexRebuildState(), QStringLiteral("unknown"));
         QCOMPARE(changed.count(), 0);
 
+        model.refreshIndexStats();
         Q_EMIT client.searchIndexStatusReceived(
             11, false, 0, 0, QStringLiteral("pending_source"),
             QStringLiteral("index_pending"));
         QCOMPARE(model.indexRebuildState(), QStringLiteral("pending_source"));
         QCOMPARE(changed.count(), 1);
 
+        model.refreshIndexStats();
         Q_EMIT client.searchIndexStatusReceived(
             12, false, 0, 0, QStringLiteral("failed"),
             QStringLiteral("index_unavailable"));
@@ -1344,17 +1350,27 @@ private Q_SLOTS:
         QCOMPARE(model.indexedMessages(), qint64(0));
         QCOMPARE(changed.count(), 2);
 
+        model.refreshIndexStats();
         Q_EMIT client.searchIndexStatusReceived(
             13, true, 42, 3, QStringLiteral("ready"), QString());
         QCOMPARE(model.indexRebuildState(), QStringLiteral("ready"));
         QCOMPARE(model.indexedMessages(), qint64(42));
         QCOMPARE(model.indexedRooms(), qint64(3));
 
+        model.refreshIndexStats();
+        Q_EMIT client.loggedOut();
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("unknown"));
+        QCOMPARE(model.indexedMessages(), qint64(0));
+        QCOMPARE(model.indexedRooms(), qint64(0));
+        Q_EMIT client.searchIndexStatusReceived(
+            14, true, 42, 3, QStringLiteral("ready"), QString());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("unknown"));
+        QCOMPARE(model.indexedMessages(), qint64(0));
         model.setClient(nullptr);
         model.setClient(&client);
-        QCOMPARE(model.indexRebuildState(), QStringLiteral("unknown"));
+        model.refreshIndexStats();
         Q_EMIT client.searchIndexStatusReceived(
-            14, false, 0, 0, QStringLiteral("failed"),
+            15, false, 0, 0, QStringLiteral("failed"),
             QStringLiteral("index_unavailable"));
         QCOMPARE(model.indexRebuildState(), QStringLiteral("failed"));
     }

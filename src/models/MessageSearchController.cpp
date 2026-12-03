@@ -230,10 +230,7 @@ void MessageSearchController::setClient(MatrixClient *client)
     m_indexAllJobOp = 0;
     m_indexAllStartOp = 0;
     m_indexAllStatusOp = 0;
-    if (m_indexRebuildState != QStringLiteral("unknown")) {
-        m_indexRebuildState = QStringLiteral("unknown");
-        Q_EMIT indexRebuildStateChanged();
-    }
+    resetIndexStatus();
     Q_EMIT roomCoverageChanged();
     Q_EMIT indexingChanged();
     m_backgroundIndex.stop();
@@ -289,7 +286,9 @@ void MessageSearchController::setClient(MatrixClient *client)
         }
     });
     connect(m_client, &MatrixClient::searchIndexStatsReceived, this,
-            [this](quint64, qint64 messages, qint64 rooms) {
+            [this](quint64 opId, qint64 messages, qint64 rooms) {
+        if (opId == 0 || opId != m_statsOp)
+            return;
         if (m_indexedMessages == messages && m_indexedRooms == rooms)
             return;
         m_indexedMessages = messages;
@@ -299,11 +298,11 @@ void MessageSearchController::setClient(MatrixClient *client)
     connect(m_client, &MatrixClient::searchIndexStatusReceived, this,
             [this](quint64 opId, bool ok, qint64 messages, qint64 rooms,
                    const QString &rebuild, const QString &category) {
-        if (opId == 0)
+        if (opId == 0 || opId != m_statsOp)
             return;
+        m_statsOp = 0;
         Q_UNUSED(category);
-        if (ok && (m_indexedMessages != messages
-                   || m_indexedRooms != rooms)) {
+        if (m_indexedMessages != messages || m_indexedRooms != rooms) {
             m_indexedMessages = messages;
             m_indexedRooms = rooms;
             Q_EMIT indexStatsChanged();
@@ -423,6 +422,7 @@ void MessageSearchController::setClient(MatrixClient *client)
         clearBacklinks();
         forgetRedacted();
         resetIndexAll();
+        resetIndexStatus();
         m_deepRoom.clear();
         m_roomCoverage.clear();
         m_coverageOp = 0;
@@ -487,10 +487,24 @@ void MessageSearchController::setSource(const QString &source)
         dispatch(false);
 }
 
+void MessageSearchController::resetIndexStatus()
+{
+    m_statsOp = 0;
+    if (m_indexedMessages != 0 || m_indexedRooms != 0) {
+        m_indexedMessages = 0;
+        m_indexedRooms = 0;
+        Q_EMIT indexStatsChanged();
+    }
+    if (m_indexRebuildState != QStringLiteral("unknown")) {
+        m_indexRebuildState = QStringLiteral("unknown");
+        Q_EMIT indexRebuildStateChanged();
+    }
+}
+
 void MessageSearchController::refreshIndexStats()
 {
     if (m_client)
-        m_client->searchIndexStats();
+        m_statsOp = m_client->searchIndexStats();
 }
 
 void MessageSearchController::refreshRoomCoverage()

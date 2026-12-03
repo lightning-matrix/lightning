@@ -1228,8 +1228,9 @@ impl TimelineRegistry {
             }
         }
         if let Ok(mut marks) = self.encrypted_room_media.lock() {
-            marks.keys.retain(|key| !owned(key));
-            marks.unpinned.retain(|key| !owned(key));
+            marks.pending.retain(|key, _| !owned(key));
+            marks.private.retain(|key| !owned(key));
+            marks.public.retain(|key| !owned(key));
         }
         (keys, retry)
     }
@@ -11633,8 +11634,8 @@ mod gallery_tests {
     #[test]
     fn releasing_an_event_keeps_a_uri_another_event_still_uses() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
-        registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/shared"));
-        registry.remember_media("$b".to_owned(), media_at("mxc://sable.example/shared"));
+        registry.remember_media("!media:localhost", "$a".to_owned(), media_at("mxc://sable.example/shared"));
+        registry.remember_media("!media:localhost", "$b".to_owned(), media_at("mxc://sable.example/shared"));
         let (keys, uris) = registry.take_event_media("$a");
         assert_eq!(keys, 1);
         assert!(uris.is_empty(), "a URI another event points at must stay: {uris:?}");
@@ -11645,9 +11646,9 @@ mod gallery_tests {
     #[test]
     fn releasing_an_event_offers_an_unreferenced_uri_once() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
-        registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/one"));
-        registry.remember_media("$a#item1".to_owned(), media_at("mxc://sable.example/one"));
-        registry.remember_media("$a#item2".to_owned(), media_at("mxc://sable.example/two"));
+        registry.remember_media("!media:localhost", "$a".to_owned(), media_at("mxc://sable.example/one"));
+        registry.remember_media("!media:localhost", "$a#item1".to_owned(), media_at("mxc://sable.example/one"));
+        registry.remember_media("!media:localhost", "$a#item2".to_owned(), media_at("mxc://sable.example/two"));
         let (keys, uris) = registry.take_event_media("$a");
         assert_eq!(keys, 3);
         assert_eq!(uris.len(), 2, "{uris:?}");
@@ -11658,6 +11659,7 @@ mod gallery_tests {
     fn releasing_an_event_never_offers_an_unsent_local_uri() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
         registry.remember_media(
+            "!media:localhost",
             "$a".to_owned(),
             media_at("mxc://send-queue.localhost/txn1"),
         );
@@ -11669,7 +11671,7 @@ mod gallery_tests {
     #[test]
     fn a_failed_eviction_is_retried_on_the_next_release() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
-        registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/one"));
+        registry.remember_media("!media:localhost", "$a".to_owned(), media_at("mxc://sable.example/one"));
         let (_, uris) = registry.take_event_media("$a");
         assert_eq!(uris, vec!["mxc://sable.example/one".to_owned()]);
         registry.retry_media_eviction(uris);
@@ -12606,114 +12608,6 @@ mod attachment_handoff_tests {
             .expect("the attachment must produce a local echo and a result")
         });
         assert_eq!(reported.len(), 1);
-        let result = &reported[0];
-        assert_eq!(result["op_id"], 9);
-        assert_eq!(result["accepted"], true);
-        assert_eq!(result["ok"], true);
-        assert_eq!(result["transaction_id"], echoed);
-        assert_eq!(result["category"], "");
-        registry.shutdown(&runtime);
-        let _ = client;
-    }
-}
-
-#[cfg(test)]
-mod attachment_handoff_tests {
-    use super::{ActiveTimeline, TimelineRegistry};
-    use matrix_sdk::ruma::room_id;
-    use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use matrix_sdk_ui::timeline::{AttachmentSource, TimelineBuilder};
-    use serde_json::Value;
-    use std::collections::VecDeque;
-    use std::sync::atomic::AtomicBool;
-    use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant};
-
-    const ROOM: &str = "!attach:localhost";
-
-    fn results(events: &Mutex<VecDeque<String>>, kind: &str) -> Vec<Value> {
-        events
-            .lock()
-            .unwrap()
-            .iter()
-            .filter_map(|e| serde_json::from_str::<Value>(e).ok())
-            .filter(|e| e["type"] == kind)
-            .collect()
-    }
-
-    #[test]
-    fn attachment_send_result_carries_the_local_echo_transaction_id() {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .expect("runtime");
-        let (_server, client, room, timeline) = runtime.block_on(async {
-            let server = MatrixMockServer::new().await;
-            let client = server.client_builder().build().await;
-            client.event_cache().subscribe().unwrap();
-            let room = server
-                .sync_joined_room(&client, room_id!("!attach:localhost"))
-                .await;
-            server.mock_room_state_encryption().plain().mount().await;
-            room.latest_encryption_state().await.unwrap();
-            let timeline = TimelineBuilder::new(&room)
-                .build()
-                .await
-                .expect("timeline");
-            (server, client, room, Arc::new(timeline))
-        });
-        let events = Arc::new(Mutex::new(VecDeque::new()));
-        let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
-        *registry.active.lock().unwrap() = Some(ActiveTimeline {
-            room_id: ROOM.to_owned(),
-            room_gen: 0,
-            timeline: Some(timeline),
-            task: None,
-            pagination_busy: Arc::new(AtomicBool::new(false)),
-            reached_start: Arc::new(AtomicBool::new(false)),
-        });
-        let (_, mut updates) =
-            runtime.block_on(room.send_queue().subscribe()).unwrap();
-        registry
-            .send_attachment(
-                &runtime,
-                ROOM.to_owned(),
-                AttachmentSource::Data {
-                    bytes: b"reviewed bytes".to_vec(),
-                    filename: "note.txt".to_owned(),
-                },
-                "text/plain".to_owned(),
-                None,
-                None,
-                None,
-                None,
-                9,
-            )
-            .expect("a live timeline takes the attachment");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let mut echo_txn = None;
-        loop {
-            if echo_txn.is_none() {
-                if let Ok(Ok(update)) = runtime.block_on(async {
-                    tokio::time::timeout(Duration::from_millis(20), updates.recv()).await
-                }) {
-                    if let matrix_sdk::send_queue::RoomSendQueueUpdate::NewLocalEvent(echo) = update {
-                        echo_txn = Some(echo.transaction_id.to_string());
-                    }
-                }
-            }
-            if echo_txn.is_some() && !results(&events, "attachment_send_result").is_empty() {
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "the attachment send was never answered"
-            );
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let echoed = echo_txn.expect("the queue emitted no local echo");
-        let reported = results(&events, "attachment_send_result");
         let result = &reported[0];
         assert_eq!(result["op_id"], 9);
         assert_eq!(result["accepted"], true);

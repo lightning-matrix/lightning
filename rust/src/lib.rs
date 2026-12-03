@@ -10379,33 +10379,45 @@ fn ensure_search_index(bridge: &RustClient) -> Result<(), String> {
     if bridge.index_shutdown.load(Ordering::Relaxed) {
         return Err("the local index is closed for this session".to_owned());
     }
-    if let Ok(guard) = bridge.search_index.lock() {
-        if guard.is_some() {
-            return Ok(());
-        }
+    let source_available = bridge
+        .client
+        .lock()
+        .map(|client| client.is_some())
+        .unwrap_or(false);
+    // Serialize the entire open/rebuild with key delivery and shutdown.
+    let mut index = bridge.search_index.lock()
+        .map_err(|_| "search index unavailable".to_owned())?;
+    if bridge.index_shutdown.load(Ordering::Relaxed) {
+        return Err("the local index is closed for this session".to_owned());
+    }
+    if index.is_some() {
+        return Ok(());
     }
     if bridge.store_path.as_os_str().is_empty() {
         return Err("no store path for this session".to_owned());
     }
     std::fs::create_dir_all(&bridge.store_path)
         .map_err(|e| format!("cannot create the store directory: {e}"))?;
-    let source_available = bridge
-        .client
-        .lock()
-        .map(|client| client.is_some())
-        .unwrap_or(false);
-    let index = {
-        let access = bridge
-            .search_access
-            .lock()
-            .map_err(|_| "search index access unavailable".to_owned())?;
-        localsearch::SearchIndex::open_with(
-            &bridge.store_path, &access, source_available)?
-    };
-    restrict_store_permissions(&bridge.store_path);
-    if let Ok(mut guard) = bridge.search_index.lock() {
-        *guard = Some(index);
+    let access = bridge.search_access.lock()
+        .map_err(|_| "search index access unavailable".to_owned())?;
+    // A caller which has not delivered a key must not create plaintext for
+    // a protected account, even if the derived database is missing.
+    if matches!(&*access, localsearch::SearchAccess::Plain) {
+        let marker = bridge.store_path.join(storecrypt::MARKER_FILE);
+        let recorded = match std::fs::symlink_metadata(marker) {
+            Ok(_) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(_) => true,
+        };
+        let plan = mediastore::protection_plan(&bridge.store_path);
+        if plan == "fresh" || (recorded && plan != "existing") {
+            return Err("the search index is locked: its key is unavailable".to_owned());
+        }
     }
+    let opened = localsearch::SearchIndex::open_with(
+        &bridge.store_path, &access, source_available)?;
+    restrict_store_permissions(&bridge.store_path);
+    *index = Some(opened);
     Ok(())
 }
 
@@ -10425,19 +10437,13 @@ fn search_failure_category(error: &str) -> &'static str {
 
 fn failed_rebuild_state(category: &str, store_path: &Path) -> &'static str {
     use localsearch::RebuildState;
-    let persisted = localsearch::read_rebuild_status(store_path);
     match category {
         "index_pending" => RebuildState::PendingSource.name(),
-        "index_locked" => match persisted {
-            Some(RebuildState::Failed) => RebuildState::Failed.name(),
-            Some(RebuildState::Rebuilding) => RebuildState::Rebuilding.name(),
+        "index_locked" => match localsearch::read_rebuild_status(store_path) {
+            Some(RebuildState::Failed | RebuildState::Rebuilding) => RebuildState::Failed.name(),
             _ => "locked",
         },
-        _ => match persisted {
-            Some(RebuildState::Failed) => RebuildState::Failed.name(),
-            Some(RebuildState::Rebuilding) => RebuildState::Rebuilding.name(),
-            _ => RebuildState::Failed.name(),
-        },
+        _ => RebuildState::Failed.name(),
     }
 }
 
@@ -13642,13 +13648,10 @@ pub unsafe extern "C" fn mx_rust_set_search_store_key(
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
-        if bridge
-            .search_index
-            .lock()
-            .map(|guard| guard.is_some())
-            .unwrap_or(true)
-        {
-            return Err("the search index is already open".to_owned());
+        let index = bridge.search_index.lock()
+            .map_err(|_| "search index unavailable".to_owned())?;
+        if index.is_some() || bridge.index_shutdown.load(Ordering::Relaxed) {
+            return Err("the search index is already open or closed".to_owned());
         }
         let (access, invalid_key) = match state {
             0 => (localsearch::SearchAccess::Plain, false),
@@ -13659,14 +13662,14 @@ pub unsafe extern "C" fn mx_rust_set_search_store_key(
             }
             1 => (localsearch::SearchAccess::Locked, true),
             2 => (localsearch::SearchAccess::Locked, false),
-            _ => return Err("unknown search key state".to_owned()),
+            _ => (localsearch::SearchAccess::Locked, true),
         };
         *bridge
             .search_access
             .lock()
             .map_err(|_| "search index access unavailable".to_owned())? = access;
         if invalid_key {
-            return Err("the search key was not 32 bytes; search is locked".to_owned());
+            return Err("invalid search key or state; search is locked".to_owned());
         }
         Ok(String::new())
     })
@@ -34207,13 +34210,14 @@ mod search_key_ffi_tests {
     }
 
     fn stats_event(events: &[serde_json::Value], op_id: u64) -> &serde_json::Value {
-        events
-            .iter()
-            .find(|event| {
-                event["type"] == "search_index_stats"
-                    && event["op_id"] == op_id
-            })
-            .unwrap_or_else(|| panic!("no stats event for op {op_id}: {events:?}"))
+        let mut matching = events.iter().filter(|event| {
+            event["type"] == "search_index_stats" && event["op_id"] == op_id
+        });
+        let event = matching.next()
+            .unwrap_or_else(|| panic!("no stats event for op {op_id}: {events:?}"));
+        assert!(matching.next().is_none(), "duplicate stats terminal for op {op_id}");
+        assert!(event["lifecycle"].is_u64(), "missing lifecycle: {event:?}");
+        event
     }
 
     fn create(dir: &Path) -> *mut std::ffi::c_void {
@@ -34260,6 +34264,32 @@ mod search_key_ffi_tests {
             !dir.join(localsearch::INDEX_FILE).exists(),
             "a locked search created a plaintext index"
         );
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn invalid_search_key_state_never_falls_back_to_plaintext() {
+        let dir = scratch("invalid-state");
+        let handle = create(&dir);
+        assert!(!set_key(handle, None, 99).is_empty());
+        assert!(unsafe { take(mx_rust_search_index_stats(handle, 2)) }.is_empty());
+        let events = drain(handle);
+        assert_eq!(stats_event(&events, 2)["category"], "index_locked");
+        assert!(!dir.join(localsearch::INDEX_FILE).exists());
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unreadable_protection_record_cannot_authorize_plaintext_search() {
+        let dir = scratch("unreadable-marker");
+        std::fs::write(dir.join(storecrypt::MARKER_FILE), b"{").unwrap();
+        let handle = create(&dir);
+        assert!(unsafe { take(mx_rust_search_index_stats(handle, 3)) }.is_empty());
+        let events = drain(handle);
+        assert_eq!(stats_event(&events, 3)["category"], "index_locked");
+        assert!(!dir.join(localsearch::INDEX_FILE).exists());
         unsafe { mx_rust_destroy(handle) };
         let _ = std::fs::remove_dir_all(&dir);
     }
