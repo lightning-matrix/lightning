@@ -99,6 +99,17 @@ impl RebuildState {
             Self::Ready => "ready",
         }
     }
+
+    fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "not_needed" => Some(Self::NotNeeded),
+            "pending_source" => Some(Self::PendingSource),
+            "rebuilding" => Some(Self::Rebuilding),
+            "failed" => Some(Self::Failed),
+            "ready" => Some(Self::Ready),
+            _ => None,
+        }
+    }
 }
 
 /// Rows written between two eviction checks; `prune` counts the whole table.
@@ -285,18 +296,39 @@ fn write_rebuild_status(
     }
 }
 
+/// The persisted rebuild state from a previous process, if it is readable and
+/// from a version this build understands.
+pub(crate) fn read_rebuild_status(store_dir: &Path) -> Option<RebuildState> {
+    let path = store_dir.join(REBUILD_STATUS_FILE);
+    if std::fs::metadata(&path).ok()?.len() > MAX_REBUILD_STATUS_BYTES as u64 {
+        return None;
+    }
+    let bytes = std::fs::read(&path).ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    if value.get("version")?.as_u64()? != u64::from(REBUILD_STATUS_VERSION) {
+        return None;
+    }
+    RebuildState::from_name(value.get("state")?.as_str()?)
+}
+
 fn recover_interrupted_rebuild(store_dir: &Path) -> Result<(), String> {
     let main = store_dir.join(INDEX_FILE);
     let staging = store_dir.join(REBUILD_FILE);
     let backup = store_dir.join(BACKUP_FILE);
     // A staging database was never authoritative; the old main must survive.
-    if std::fs::metadata(&staging).is_ok() {
+    let interrupted = std::fs::metadata(&staging).is_ok();
+    if interrupted {
         remove_db_files(&staging)?;
     }
     // A backup without a main means activation was interrupted after the old
     // index moved aside. Restore it before any keyed open.
     if std::fs::metadata(&backup).is_ok() && !path_exists(&main) {
         move_db_files(&backup, &main)?;
+    }
+    // A process that stopped mid-rebuild cannot leave a ready or rebuilding
+    // status behind; the next successful open writes `ready` itself.
+    if interrupted && read_rebuild_status(store_dir) == Some(RebuildState::Rebuilding) {
+        write_rebuild_status(store_dir, RebuildState::Failed, 0, 0);
     }
     Ok(())
 }
@@ -318,6 +350,7 @@ impl SearchIndex {
         let path = store_dir.join(INDEX_FILE);
         match access {
             SearchAccess::Locked => {
+                recover_interrupted_rebuild(store_dir)?;
                 Err("the search index is locked: its key is unavailable".to_owned())
             }
             SearchAccess::Plain => {
@@ -368,6 +401,17 @@ impl SearchIndex {
                 let mut index = Self::from_connection(conn)?;
                 index.protected = true;
                 index.rebuild_state = RebuildState::Ready;
+                // An earlier process may have stopped after activation or failed
+                // a later step; the keyed index now open is the authority.
+                if read_rebuild_status(store_dir) != Some(RebuildState::Ready) {
+                    let stats = index.stats()?;
+                    write_rebuild_status(
+                        store_dir,
+                        RebuildState::Ready,
+                        stats.messages,
+                        index.redacted_count(),
+                    );
+                }
                 // The old generation is no longer needed once the keyed one opened.
                 let _ = remove_db_files(&backup);
                 return Ok(index);
@@ -386,6 +430,7 @@ impl SearchIndex {
         let mut index = Self::from_connection(conn)?;
         index.protected = true;
         index.rebuild_state = RebuildState::Ready;
+        write_rebuild_status(store_dir, RebuildState::Ready, 0, 0);
         Ok(index)
     }
 
@@ -1073,6 +1118,12 @@ impl SearchIndex {
             .query_row("SELECT count(DISTINCT room_id) FROM messages", [], |r| r.get(0))
             .map_err(|e| e.to_string())?;
         Ok(IndexStats { messages, rooms })
+    }
+
+    fn redacted_count(&self) -> i64 {
+        self.conn
+            .query_row("SELECT count(*) FROM redacted", [], |r| r.get(0))
+            .unwrap_or(0)
     }
 
     #[cfg(test)]
@@ -4401,6 +4452,12 @@ mod search_key_tests {
         assert_eq!(std::fs::read(dir.join(INDEX_FILE)).unwrap(), before,
                    "the interrupted rebuild changed the old index");
         assert!(dir.join(REBUILD_FILE).exists(), "the simulation left no staging file");
+        assert!(status(&dir).contains("rebuilding"), "status: {}", status(&dir));
+        assert!(SearchIndex::open_with(&dir, &SearchAccess::Locked, false).is_err());
+        assert!(!dir.join(REBUILD_FILE).exists(), "a restart left staging behind");
+        assert!(status(&dir).contains("failed"), "status: {}", status(&dir));
+        assert_eq!(read_rebuild_status(&dir), Some(RebuildState::Failed));
+        assert!(!status(&dir).contains("ready"), "status: {}", status(&dir));
         set_rebuild_failpoint(0);
         let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x85)), true).unwrap();
         assert!(ix.rebuilt());
@@ -4411,6 +4468,27 @@ mod search_key_tests {
             assert!(!contains(&file, sentinel), "old plaintext survived the recovered rebuild");
             assert!(!file.starts_with(SQLITE_HEADER));
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_stale_rebuilding_status_becomes_ready_when_the_keyed_index_opens() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("stale-rebuilding");
+        {
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x86)), true).unwrap();
+            add(&ix, "$keep", "a completed encrypted index");
+        }
+        write_rebuild_status(&dir, RebuildState::Rebuilding, 0, 0);
+        assert_eq!(read_rebuild_status(&dir), Some(RebuildState::Rebuilding));
+        {
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x86)), true).unwrap();
+            assert!(!ix.rebuilt(), "an existing keyed index must not be rebuilt again");
+            assert_eq!(ix.search("completed", "", 10, 0).unwrap().len(), 1);
+        }
+        assert_eq!(read_rebuild_status(&dir), Some(RebuildState::Ready));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

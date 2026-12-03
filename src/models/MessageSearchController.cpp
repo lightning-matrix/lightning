@@ -227,6 +227,10 @@ void MessageSearchController::setClient(MatrixClient *client)
     m_sweepOp = 0;
     m_deepOp = 0;
     m_failedRoom.clear();
+    if (m_indexRebuildState != QStringLiteral("unknown")) {
+        m_indexRebuildState = QStringLiteral("unknown");
+        Q_EMIT indexRebuildStateChanged();
+    }
     Q_EMIT roomCoverageChanged();
     Q_EMIT indexingChanged();
     m_backgroundIndex.stop();
@@ -288,6 +292,27 @@ void MessageSearchController::setClient(MatrixClient *client)
         m_indexedMessages = messages;
         m_indexedRooms = rooms;
         Q_EMIT indexStatsChanged();
+    });
+    connect(m_client, &MatrixClient::searchIndexStatusReceived, this,
+            [this](quint64 opId, bool ok, qint64 messages, qint64 rooms,
+                   const QString &rebuild, const QString &category) {
+        if (opId == 0)
+            return;
+        Q_UNUSED(category);
+        if (ok && (m_indexedMessages != messages
+                   || m_indexedRooms != rooms)) {
+            m_indexedMessages = messages;
+            m_indexedRooms = rooms;
+            Q_EMIT indexStatsChanged();
+        }
+        const QString next =
+            !rebuild.isEmpty()
+                ? rebuild
+                : (ok ? QStringLiteral("ready") : QStringLiteral("failed"));
+        if (m_indexRebuildState != next) {
+            m_indexRebuildState = next;
+            Q_EMIT indexRebuildStateChanged();
+        }
     });
     connect(m_client, &MatrixClient::searchIndexSwept, this,
             [this](quint64 op, int, int, qint64 messages, qint64 rooms) {

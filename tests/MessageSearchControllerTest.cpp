@@ -1007,6 +1007,49 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(stats.count() > 0, kSignalTimeoutMs);
     }
 
+    void indexRebuildStateFollowsPendingFailureSuccessAndReopen()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        MessageSearchController model;
+        model.setClient(&client);
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("unknown"));
+
+        QSignalSpy changed(&model,
+                           &MessageSearchController::indexRebuildStateChanged);
+        Q_EMIT client.searchIndexStatusReceived(
+            0, false, 0, 0, QStringLiteral("ready"), QString());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("unknown"));
+        QCOMPARE(changed.count(), 0);
+
+        Q_EMIT client.searchIndexStatusReceived(
+            11, false, 0, 0, QStringLiteral("pending_source"),
+            QStringLiteral("index_pending"));
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("pending_source"));
+        QCOMPARE(changed.count(), 1);
+
+        Q_EMIT client.searchIndexStatusReceived(
+            12, false, 0, 0, QStringLiteral("failed"),
+            QStringLiteral("index_unavailable"));
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("failed"));
+        QCOMPARE(model.indexedMessages(), qint64(0));
+        QCOMPARE(changed.count(), 2);
+
+        Q_EMIT client.searchIndexStatusReceived(
+            13, true, 42, 3, QStringLiteral("ready"), QString());
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("ready"));
+        QCOMPARE(model.indexedMessages(), qint64(42));
+        QCOMPARE(model.indexedRooms(), qint64(3));
+
+        model.setClient(nullptr);
+        model.setClient(&client);
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("unknown"));
+        Q_EMIT client.searchIndexStatusReceived(
+            14, false, 0, 0, QStringLiteral("failed"),
+            QStringLiteral("index_unavailable"));
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("failed"));
+    }
+
     void indexAllHoldsReachTheBackendAsOneBitSet()
     {
         MockMatrixClient client;

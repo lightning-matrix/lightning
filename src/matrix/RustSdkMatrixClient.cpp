@@ -9635,8 +9635,10 @@ quint64 RustSdkMatrixClient::searchIndexStats()
     if (!m_rustHandle)
         return 0;
     const quint64 opId = nextOpId();
-    takeRustString(mx_rust_search_index_stats(
+    const QString error = takeRustString(mx_rust_search_index_stats(
         m_rustHandle, static_cast<unsigned long long>(opId)));
+    if (!error.isEmpty())
+        qCWarning(lcRust) << "search index stats rejected:" << error;
     return opId;
 }
 
@@ -13319,18 +13321,28 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         return true;
     }
     if (type == QLatin1String("search_index_stats")) {
+        const bool ok =
+            event.value(QStringLiteral("ok")).toBool(true);
+        const qint64 messages = static_cast<qint64>(
+            event.value(QStringLiteral("messages")).toDouble());
+        const qint64 rooms = static_cast<qint64>(
+            event.value(QStringLiteral("rooms")).toDouble());
+        const QString rebuild =
+            event.value(QStringLiteral("rebuild")).toString();
+        const QString category =
+            event.value(QStringLiteral("category")).toString();
         qCInfo(lcRust) << "search index stats"
-                       << "messages=" << event.value(QStringLiteral("messages")).toInt()
-                       << "rooms=" << event.value(QStringLiteral("rooms")).toInt()
+                       << "ok=" << ok
+                       << "messages=" << messages
+                       << "rooms=" << rooms
                        << "protected=" << event.value(QStringLiteral("protected")).toBool()
                        << "rebuilt=" << event.value(QStringLiteral("rebuilt")).toBool()
-                       << "rebuild=" << event.value(QStringLiteral("rebuild")).toString();
-        Q_EMIT searchIndexStatsReceived(
-            opId(),
-            static_cast<qint64>(
-                event.value(QStringLiteral("messages")).toDouble()),
-            static_cast<qint64>(
-                event.value(QStringLiteral("rooms")).toDouble()));
+                       << "rebuild=" << rebuild
+                       << "category=" << category;
+        if (ok)
+            Q_EMIT searchIndexStatsReceived(opId(), messages, rooms);
+        Q_EMIT searchIndexStatusReceived(opId(), ok, messages, rooms,
+                                         rebuild, category);
         return true;
     }
     if (type == QLatin1String("search_index_swept")) {

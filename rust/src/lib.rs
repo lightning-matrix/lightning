@@ -8528,15 +8528,42 @@ fn ensure_search_index(bridge: &RustClient) -> Result<(), String> {
     Ok(())
 }
 
-fn local_search_failure_event(op_id: u64, error: &str) -> serde_json::Value {
-    let category = if error.contains("locked") {
+fn search_failure_category(error: &str) -> &'static str {
+    if error.contains("index is locked")
+        || error.contains("encrypted and its key is unavailable")
+    {
         "index_locked"
+    } else if error.contains("needs an encrypted rebuild")
+        || error.contains("source is not available")
+    {
+        "index_pending"
     } else {
         "index_unavailable"
-    };
+    }
+}
+
+fn failed_rebuild_state(category: &str, store_path: &Path) -> &'static str {
+    use localsearch::RebuildState;
+    let persisted = localsearch::read_rebuild_status(store_path);
+    match category {
+        "index_pending" => RebuildState::PendingSource.name(),
+        "index_locked" => match persisted {
+            Some(RebuildState::Failed) => RebuildState::Failed.name(),
+            Some(RebuildState::Rebuilding) => RebuildState::Rebuilding.name(),
+            _ => "locked",
+        },
+        _ => match persisted {
+            Some(RebuildState::Failed) => RebuildState::Failed.name(),
+            Some(RebuildState::Rebuilding) => RebuildState::Rebuilding.name(),
+            _ => RebuildState::Failed.name(),
+        },
+    }
+}
+
+fn local_search_failure_event(op_id: u64, error: &str) -> serde_json::Value {
     json!({
         "type": "local_search_result", "op_id": op_id, "ok": false,
-        "category": category, "results": [],
+        "category": search_failure_category(error), "results": [],
     })
 }
 
@@ -8614,7 +8641,18 @@ pub unsafe extern "C" fn mx_rust_search_index_stats(
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
-        ensure_search_index(bridge)?;
+        if let Err(err) = ensure_search_index(bridge) {
+            let category = search_failure_category(&err);
+            eprintln!("local search: index stats unavailable: {err}");
+            enqueue(&bridge.events, json!({
+                "type": "search_index_stats", "op_id": op_id, "ok": false,
+                "category": category,
+                "messages": 0, "rooms": 0,
+                "protected": false, "rebuilt": false,
+                "rebuild": failed_rebuild_state(category, &bridge.store_path),
+            }));
+            return Err(err);
+        }
         let (stats, protected, rebuilt, rebuild) = {
             let guard = bridge.search_index.lock()
                 .map_err(|_| "search index unavailable".to_owned())?;
@@ -8628,7 +8666,8 @@ pub unsafe extern "C" fn mx_rust_search_index_stats(
             )
         };
         enqueue(&bridge.events, json!({
-            "type": "search_index_stats", "op_id": op_id,
+            "type": "search_index_stats", "op_id": op_id, "ok": true,
+            "category": "",
             "messages": stats.messages, "rooms": stats.rooms,
             "protected": protected, "rebuilt": rebuilt,
             "rebuild": rebuild,
@@ -23133,6 +23172,30 @@ mod search_key_ffi_tests {
         dir
     }
 
+    fn drain(handle: *mut std::ffi::c_void) -> Vec<serde_json::Value> {
+        let mut out = Vec::new();
+        loop {
+            let raw = unsafe { take(mx_rust_poll_event(handle)) };
+            if raw.is_empty() {
+                break;
+            }
+            if let Ok(value) = serde_json::from_str(&raw) {
+                out.push(value);
+            }
+        }
+        out
+    }
+
+    fn stats_event(events: &[serde_json::Value], op_id: u64) -> &serde_json::Value {
+        events
+            .iter()
+            .find(|event| {
+                event["type"] == "search_index_stats"
+                    && event["op_id"] == op_id
+            })
+            .unwrap_or_else(|| panic!("no stats event for op {op_id}: {events:?}"))
+    }
+
     fn create(dir: &Path) -> *mut std::ffi::c_void {
         let path = CString::new(dir.to_string_lossy().as_ref()).unwrap();
         let handle = unsafe { mx_rust_create(path.as_ptr()) };
@@ -23192,8 +23255,14 @@ mod search_key_ffi_tests {
         let before = std::fs::read(&index_path).unwrap();
         let handle = create(&dir);
         assert!(set_key(handle, Some(&[0x55u8; 32]), 1).is_empty());
-        let err = unsafe { take(mx_rust_search_index_stats(handle, 1)) };
+        let err = unsafe { take(mx_rust_search_index_stats(handle, 17)) };
         assert!(err.contains("source"), "unexpected result: {err}");
+        let events = drain(handle);
+        let event = stats_event(&events, 17);
+        assert_eq!(event["ok"], false);
+        assert_eq!(event["category"], "index_pending");
+        assert_eq!(event["rebuild"], "pending_source");
+        assert_eq!(event["messages"], 0);
         assert_eq!(std::fs::read(&index_path).unwrap(), before,
                    "a pending rebuild changed the plaintext index");
         assert!(std::fs::read_to_string(
@@ -23245,8 +23314,15 @@ mod search_key_ffi_tests {
         let before = search_files(&dir);
         let handle = create(&dir);
         assert!(set_key(handle, Some(&[0x43u8; 32]), 1).is_empty());
-        let err = unsafe { take(mx_rust_search_index_stats(handle, 2)) };
+        let err = unsafe { take(mx_rust_search_index_stats(handle, 23)) };
         assert!(err.contains("could not be opened"), "wrong key: {err}");
+        let events = drain(handle);
+        let event = stats_event(&events, 23);
+        assert_eq!(event["ok"], false);
+        assert_eq!(event["category"], "index_unavailable");
+        assert_ne!(event["rebuild"], "ready");
+        assert_eq!(event["messages"], 0);
+        assert_eq!(event["rooms"], 0);
         assert_eq!(search_files(&dir), before, "a wrong key rewrote the index");
         unsafe { mx_rust_destroy(handle) };
         let _ = std::fs::remove_dir_all(&dir);
