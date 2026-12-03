@@ -32,6 +32,11 @@ namespace {
 constexpr int kSignalTimeoutMs = 3000;
 const QString kRoom = QStringLiteral("!general:mock.local");
 
+struct CacheTraceEnv {
+    CacheTraceEnv() { qputenv("LIGHTNING_TIMELINE_CACHE_TRACE", "1"); }
+    ~CacheTraceEnv() { qunsetenv("LIGHTNING_TIMELINE_CACHE_TRACE"); }
+};
+
 TimelineEvent makeText(const QString &sender, const QString &body,
                        int secondsAgo)
 {
@@ -280,6 +285,61 @@ private Q_SLOTS:
 
         mock->resetTimelineForTest(kRoom, {events.last()}, 1);
         QVERIFY(!controller.pagination()->initialContentSettled());
+    }
+
+    void theCacheTraceLatchesOncePerOpenAndWaitsForAVisibleRow()
+    {
+        CacheTraceEnv trace;
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        QList<TimelineEvent> events;
+        for (int i = 0; i < 2; ++i) {
+            events.append(makeText(QStringLiteral("@alice:mock.local"),
+                                   QStringLiteral("latched row %1").arg(i),
+                                   (20 - i) * 60));
+        }
+        mock->setPaginationDelayForTest(3000);
+        mock->setTimelineResetCachedItemsForTest(2);
+        controller.setCurrentRoomId(kRoom);
+        Pane pane;
+        QVERIFY(createPane(controller, pane));
+        mock->resetTimelineForTest(kRoom, events, 1);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            pane.timeline->property("presentationReady").toBool(), 2000);
+        QVERIFY(pane.timeline->property("cacheTracePresented").toBool());
+        QVERIFY(!pane.timeline->property("cacheTraceOpenId").isNull());
+
+        mock->resetTimelineForTest(kRoom, {events.last()}, 1);
+        QTest::qWait(150);
+        QVERIFY(pane.timeline->property("cacheTracePresented").toBool());
+        QCOMPARE(pane.warnings, QStringList{});
+    }
+
+    void aDelayedFillPresentsOnlyWhenAVisibleRowExists()
+    {
+        CacheTraceEnv trace;
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setPaginationDelayForTest(3000);
+        mock->setTimelineResetCachedItemsForTest(0);
+        controller.setCurrentRoomId(kRoom);
+        Pane pane;
+        QVERIFY(createPane(controller, pane));
+        QList<TimelineEvent> events;
+        events.append(makeText(QStringLiteral("@alice:mock.local"),
+                               QStringLiteral("delayed row"), 60));
+        mock->resetTimelineForTest(kRoom, events, 1);
+        QTest::qWait(400);
+        QVERIFY2(!pane.timeline->property("cacheTracePresented").toBool(),
+                 "the trace fired before a visible row/fill");
+        QTRY_VERIFY_WITH_TIMEOUT(
+            pane.timeline->property("presentationReady").toBool(), 5000);
+        QVERIFY(pane.timeline->property("cacheTracePresented").toBool());
+        QCOMPARE(pane.warnings, QStringList{});
     }
 
     void bottomPinnedStaysAtLatestWhileRowsGrow()

@@ -178,6 +178,11 @@ async fn messages_requests(server: &MatrixMockServer) -> usize {
         .count()
 }
 
+async fn take_trace_line(events: &EventQueue) -> String {
+    let line = take_event(events, "rust_trace").await;
+    line["line"].as_str().unwrap_or_default().to_owned()
+}
+
 async fn wait_for(events: &EventQueue, kind: &str) {
     let _ = take_event(events, kind).await;
 }
@@ -422,4 +427,132 @@ fn a_warm_room_reset_reports_its_cached_rows_and_asks_the_server_for_no_messages
     let items = reset["items"].as_array().map_or(0, Vec::len) as u64;
     assert_eq!(cached, items, "the reset's cached count must name its rows: {reset}");
     assert!(cached > 1, "a warm room with stored history reset as one row: {reset}");
+}
+
+#[test]
+fn a_cached_page_reports_zero_requests_and_a_network_page_reports_the_real_one() {
+    use tracing_subscriber::layer::SubscriberExt;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let dir = scratch("trace-pages");
+    let stats = Arc::new(Stats::default());
+    let subscriber = tracing_subscriber::registry().with(crate::httptrace::HttpTraceLayer);
+    tracing::subscriber::with_default(subscriber, || {
+        runtime.block_on(async {
+            let _guard = crate::httptrace::TEST_LOCK.lock().unwrap();
+            crate::httptrace::clear();
+            let server = MatrixMockServer::new().await;
+            let client = counted_client(&server, &dir, Arc::clone(&stats)).await;
+            sync_limited_newest(&client).await;
+            server
+                .mock_room_messages()
+                .match_from("p1")
+                .ok(RoomMessagesResponseTemplate::default().events(older_page()))
+                .mount()
+                .await;
+            let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+            let budget = crate::pagewalk::WalkBudget {
+                max_pages: 2,
+                max_time: Duration::from_secs(10),
+            };
+            let traces: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+            let timeline = live_timeline(&client).await;
+            crate::pagewalk::walk_backwards(
+                &timeline, 20, budget, || true,
+                &registry.start_check_claim(ROOM, 1),
+                Some(crate::pagewalk::PageTrace { events: &traces, open_id: 11 }),
+            )
+            .await
+            .unwrap();
+            let network = take_trace_line(&traces).await;
+            assert!(network.contains("open_id=11"), "{network}");
+            assert!(network.contains("requests=1"), "{network}");
+            assert!(network.contains("gap_before=1"), "{network}");
+            assert!(network.contains("network=2"), "{network}");
+            assert!(network.contains("shown=1"), "{network}");
+
+            drop(timeline);
+            let room = client.get_room(room_id!("!reads:localhost")).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(3);
+            loop {
+                let (cache, _handles) = room.event_cache().await.unwrap();
+                if cache.events().await.unwrap().len() <= 1 {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "the event cache never shrank");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            let timeline = live_timeline(&client).await;
+            crate::pagewalk::walk_backwards(
+                &timeline, 20, budget, || true,
+                &registry.start_check_claim(ROOM, 2),
+                Some(crate::pagewalk::PageTrace { events: &traces, open_id: 12 }),
+            )
+            .await
+            .unwrap();
+            let cached = take_trace_line(&traces).await;
+            assert!(cached.contains("open_id=12"), "{cached}");
+            assert!(cached.contains("requests=0"), "{cached}");
+            assert!(cached.contains("store=2"), "{cached}");
+            assert!(cached.contains("gap_before=0"), "{cached}");
+            crate::httptrace::clear();
+        });
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_empty_network_page_reports_a_request_with_no_visible_rows() {
+    use tracing_subscriber::layer::SubscriberExt;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let dir = scratch("trace-empty");
+    let stats = Arc::new(Stats::default());
+    let subscriber = tracing_subscriber::registry().with(crate::httptrace::HttpTraceLayer);
+    tracing::subscriber::with_default(subscriber, || {
+        runtime.block_on(async {
+            let _guard = crate::httptrace::TEST_LOCK.lock().unwrap();
+            crate::httptrace::clear();
+            let server = MatrixMockServer::new().await;
+            let client = counted_client(&server, &dir, Arc::clone(&stats)).await;
+            sync_limited_newest(&client).await;
+            server
+                .mock_room_messages()
+                .match_from("p1")
+                .ok(RoomMessagesResponseTemplate::default().end_token("p2"))
+                .mount()
+                .await;
+            server
+                .mock_room_messages()
+                .match_from("p2")
+                .ok(RoomMessagesResponseTemplate::default())
+                .mount()
+                .await;
+            let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+            let traces: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+            let timeline = live_timeline(&client).await;
+            crate::pagewalk::walk_backwards(
+                &timeline, 20,
+                crate::pagewalk::WalkBudget { max_pages: 1, max_time: Duration::from_secs(10) },
+                || true,
+                &registry.start_check_claim(ROOM, 1),
+                Some(crate::pagewalk::PageTrace { events: &traces, open_id: 21 }),
+            )
+            .await
+            .unwrap();
+            let line = take_trace_line(&traces).await;
+            assert!(line.contains("open_id=21"), "{line}");
+            assert!(line.contains("requests=2"), "{line}");
+            assert!(line.contains("shown=0"), "{line}");
+            assert!(line.contains("network=0"), "{line}");
+            assert!(line.contains("gap_before=1"), "{line}");
+            assert!(line.contains("gap_after=0"), "{line}");
+            crate::httptrace::clear();
+        });
+    });
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -608,6 +608,7 @@ Rectangle {
         function onCurrentRoomIdChanged() {
             if (timeline.cacheTrace) {
                 timeline.cacheTraceOpenedAt = Date.now()
+                timeline.cacheTraceOpenId = 0
                 timeline.cacheTracePresented = false
             }
             refreshCurrentRoom()
@@ -3792,6 +3793,7 @@ Rectangle {
                 readonly property bool scrollTrace: app.timelineScroll.scrollTraceEnabled
                 readonly property bool cacheTrace: app.timelineScroll.cacheTraceEnabled
                 property double cacheTraceOpenedAt: 0
+                property double cacheTraceOpenId: 0
                 property bool cacheTracePresented: false
                 function noteCacheTracePresented() {
                     if (!cacheTrace || cacheTracePresented || !presentationReady
@@ -3801,6 +3803,7 @@ Rectangle {
                     var elapsed = cacheTraceOpenedAt > 0
                             ? Date.now() - cacheTraceOpenedAt : -1
                     console.info("timeline-cache first-presented"
+                        + " open=" + cacheTraceOpenId
                         + " ms=" + elapsed
                         + " rows=" + count
                         + " contentH=" + Math.round(contentHeight)
@@ -5061,6 +5064,8 @@ Rectangle {
                 Component.onCompleted: {
                     if (cacheTrace) {
                         cacheTraceOpenedAt = Date.now()
+                        cacheTraceOpenId = app.timeline
+                                ? app.timeline.resetOpenId : 0
                         cacheTracePresented = false
                     }
                     refreshMediaBand()
@@ -5075,8 +5080,18 @@ Rectangle {
                     function onModelAboutToBeReset() {
                         timeline.presentationResetHadRows = timeline.count > 0
                     }
-                    function onModelReset() {
+                    function onResetOpenIdChanged() {
+                        if (!timeline.cacheTrace)
+                            return
+                        var id = app.timeline.resetOpenId
+                        if (id === 0 || id === timeline.cacheTraceOpenId)
+                            return
+                        timeline.cacheTraceOpenId = id
+                        timeline.cacheTraceOpenedAt = Date.now()
                         timeline.cacheTracePresented = false
+                        timeline.noteCacheTracePresented()
+                    }
+                    function onModelReset() {
                         timeline.cancelWheelMotion()
                         timeline.refreshMediaBand()
                         timeline.mediaBandOpen = true

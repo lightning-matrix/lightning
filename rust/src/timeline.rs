@@ -445,6 +445,7 @@ impl MediaRegistry {
 struct ActiveTimeline {
     room_id: String,
     room_gen: u64,
+    open_id: u64,
     timeline: Option<Arc<Timeline>>,
     task: Option<tokio::task::JoinHandle<()>>,
     pagination_busy: Arc<AtomicBool>,
@@ -626,6 +627,7 @@ pub struct TimelineRegistry {
     reaction_inflight: Mutex<std::collections::HashSet<String>>,
     send_lanes: Mutex<HashMap<String, SendLane>>,
     send_lane_seq: AtomicU64,
+    open_id_seq: AtomicU64,
     backup_download_attempts: Mutex<std::collections::HashMap<String, BackupAttempt>>,
     start_checks: Mutex<std::collections::HashSet<(u64, String)>>,
     limited_syncs: Mutex<HashMap<String, u64>>,
@@ -694,6 +696,7 @@ impl TimelineRegistry {
             reaction_inflight: Mutex::new(std::collections::HashSet::new()),
             send_lanes: Mutex::new(HashMap::new()),
             send_lane_seq: AtomicU64::new(0),
+            open_id_seq: AtomicU64::new(0),
             backup_download_attempts: Mutex::new(std::collections::HashMap::new()),
             start_checks: Mutex::new(std::collections::HashSet::new()),
             limited_syncs: Mutex::new(HashMap::new()),
@@ -1072,10 +1075,12 @@ impl TimelineRegistry {
 
         let pagination_busy = Arc::new(AtomicBool::new(false));
         let reached_start = Arc::new(AtomicBool::new(false));
+        let open_id = self.open_id_seq.fetch_add(1, Ordering::SeqCst) + 1;
         if let Ok(mut guard) = self.active.lock() {
             *guard = Some(ActiveTimeline {
                 room_id: room_id.clone(),
                 room_gen,
+                open_id,
                 timeline: None,
                 task: None,
                 pagination_busy: Arc::clone(&pagination_busy),
@@ -1090,6 +1095,7 @@ impl TimelineRegistry {
             client,
             room_id,
             room_gen,
+            open_id,
             lifecycle,
             events,
             shrink_first,
@@ -2113,6 +2119,12 @@ impl TimelineRegistry {
         let Some((timeline, room_gen, lifecycle)) = self.timeline_for(&room_id) else {
             return Err("No live timeline is open for that room.".to_owned());
         };
+        let open_id = self
+            .active
+            .lock()
+            .ok()
+            .and_then(|guard| guard.as_ref().map(|active| active.open_id))
+            .unwrap_or(0);
         let (busy, reached) = {
             let guard = self
                 .active
@@ -2151,7 +2163,10 @@ impl TimelineRegistry {
                 crate::pagewalk::FILTERED_RUN_WALK,
                 || registry.is_current(room_gen, lifecycle),
                 &registry.start_check_claim(&room_id, lifecycle),
-                Some(&events),
+                crate::ectrace::timeline_enabled().then(|| crate::pagewalk::PageTrace {
+                    events: &events,
+                    open_id,
+                }),
             )
             .await;
             let walked_pages = walk.as_ref().map(|walk| walk.outcome.pages).unwrap_or(0);
@@ -3258,6 +3273,7 @@ async fn open_room_task(
     client: Client,
     room_id: String,
     room_gen: u64,
+    open_id: u64,
     lifecycle: u64,
     events: EventQueue,
     shrink_first: bool,
@@ -3416,6 +3432,7 @@ send queue owes nothing for them: {in_flight:?}"
     let mut tail = LiveTail::new(items.clone());
     let mut send_order = crate::sendorder::SendOrder::new(&items);
     let cached_items = items.len();
+    let cached_gaps = crate::pagewalk::event_cache_gap_count(&room).await;
     enqueue(
         &events,
         json!({
@@ -3425,15 +3442,18 @@ send queue owes nothing for them: {in_flight:?}"
             "lifecycle": lifecycle,
             "items": snapshot,
             "cached_items": cached_items,
+            "open_id": open_id,
             "trimmed_from": trim_report.map(|(before, _)| before),
             "trim_shrunk": trim_report.map(|(_, shrunk)| shrunk),
         }),
     );
     if trace && registry.is_current(room_gen, lifecycle) {
         crate::ectrace::timeline_trace(&events, format!(
-            "timeline-cache open room={} cached_items={cached_items} limited_syncs={} reset_ms={}",
+            "timeline-cache open room={} open_id={open_id} cached_items={cached_items} \
+             limited_syncs={} gaps={} reset_ms={}",
             crate::redact_matrix_id(&room_id),
             registry.take_limited_syncs(&room_id, lifecycle),
+            cached_gaps.map_or(-1, |gaps| gaps as i64),
             trace_started.elapsed().as_millis(),
         ));
     }
@@ -10986,6 +11006,7 @@ mod poll_queue_tests {
         *registry.active.lock().unwrap() = Some(ActiveTimeline {
             room_id: ROOM.to_owned(),
             room_gen: 0,
+            open_id: 0,
             timeline: Some(timeline),
             task: None,
             pagination_busy: Arc::new(AtomicBool::new(false)),

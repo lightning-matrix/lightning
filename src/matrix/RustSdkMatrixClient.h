@@ -186,6 +186,7 @@ public:
     { return m_rooms.value(roomId); }
     QList<TimelineEvent> timeline(const QString &roomId) const override;
     int timelineResetCachedItems(const QString &roomId) const override;
+    quint64 timelineResetOpenId(const QString &roomId) const override;
 
     QString displayNameFor(const QString &roomId, const QString &userId) const override;
     QString avatarMxcFor(const QString &roomId, const QString &userId) const override;
@@ -1242,6 +1243,7 @@ private:
     QString m_typingRoom;
     QHash<QString, QList<TimelineEvent>> m_timelines;
     QHash<QString, int> m_timelineResetCachedItems;
+    QHash<QString, quint64> m_timelineResetOpenIds;
     QElapsedTimer m_timelineOpenClock;
     matrix::notification_producer::BoundedIdMap m_forwardedEditIds{512};
     matrix::notification_producer::BoundedIdMap m_undecryptableSeen{4096};

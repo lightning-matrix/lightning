@@ -3214,6 +3214,11 @@ int RustSdkMatrixClient::timelineResetCachedItems(const QString &roomId) const
     return m_timelineResetCachedItems.value(roomId, 0);
 }
 
+quint64 RustSdkMatrixClient::timelineResetOpenId(const QString &roomId) const
+{
+    return m_timelineResetOpenIds.value(roomId, 0);
+}
+
 QString RustSdkMatrixClient::displayNameFor(const QString &roomId, const QString &userId) const
 {
     const auto it = m_rooms.constFind(roomId);
@@ -7940,6 +7945,8 @@ void RustSdkMatrixClient::handleTimelineReset(const QJsonObject &event)
     }
     m_timelineResetCachedItems[roomId] =
         event.value(QStringLiteral("cached_items")).toInt(0);
+    m_timelineResetOpenIds[roomId] = static_cast<quint64>(
+        event.value(QStringLiteral("open_id")).toDouble(0));
     if (qEnvironmentVariableIsSet("LIGHTNING_TIMELINE_CACHE_TRACE")) {
         qCInfo(lcRust) << "timeline cache rows available"
                        << "room=" << matrix::e2ee::redactId(roomId)
@@ -7954,6 +7961,7 @@ void RustSdkMatrixClient::handleTimelineReset(const QJsonObject &event)
                    << "items=" << m_timelines[roomId].size();
     Q_EMIT timelineReset(roomId);
     m_timelineResetCachedItems.remove(roomId);
+    m_timelineResetOpenIds.remove(roomId);
     Q_EMIT paginationStateChanged(roomId);
 
     QList<TimelineEvent> newestFirst = m_timelines[roomId];

@@ -87,6 +87,7 @@ mod gifs;
 mod ignore;
 mod iotrace;
 mod ectrace;
+mod httptrace;
 mod labs;
 mod bgsession;
 mod pushrules;
@@ -948,37 +949,52 @@ fn install_panic_hook() {
 
 fn install_sdk_tracing() {
     use std::sync::Once;
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let requested = match std::env::var("LIGHTNING_RUST_LOG") {
-            Ok(value) if !value.trim().is_empty() => value,
-            _ => return,
+            Ok(value) if !value.trim().is_empty() => Some(value),
+            _ => None,
         };
-        let directives = if requested.trim() == "1" {
-            "matrix_sdk_crypto=debug,matrix_sdk_base=info,matrix_sdk=info,\
-             matrix_sdk_ui=warn"
-                .replace(char::is_whitespace, "")
-        } else {
-            requested
-        };
-        let directives = clamp_transport_tracing(&directives);
-        let filter = match tracing_subscriber::EnvFilter::try_new(&directives) {
-            Ok(filter) => filter,
-            Err(err) => {
-                eprintln!(
-                    "LIGHTNING_RUST_LOG is not a valid filter ({err}); \
-                     SDK tracing stays off"
-                );
-                return;
+        let timeline = crate::ectrace::timeline_enabled();
+        if requested.is_none() && !timeline {
+            return;
+        }
+        let filter = requested.as_ref().and_then(|requested| {
+            let directives = if requested.trim() == "1" {
+                "matrix_sdk_crypto=debug,matrix_sdk_base=info,matrix_sdk=info,\
+                 matrix_sdk_ui=warn"
+                    .replace(char::is_whitespace, "")
+            } else {
+                requested.clone()
+            };
+            let directives = clamp_transport_tracing(&directives);
+            match tracing_subscriber::EnvFilter::try_new(&directives) {
+                Ok(filter) => Some(filter),
+                Err(err) => {
+                    eprintln!(
+                        "LIGHTNING_RUST_LOG is not a valid filter ({err}); \
+                         SDK tracing stays off"
+                    );
+                    None
+                }
             }
+        });
+        let layer = crate::httptrace::HttpTraceLayer;
+        let installed = if let Some(filter) = filter {
+            tracing_subscriber::fmt()
+                .with_env_filter(filter)
+                .with_writer(std::io::stderr)
+                .finish()
+                .with(layer)
+                .try_init()
+                .is_ok()
+        } else {
+            tracing_subscriber::registry().with(layer).try_init().is_ok()
         };
-        if tracing_subscriber::fmt()
-            .with_env_filter(filter)
-            .with_writer(std::io::stderr)
-            .try_init()
-            .is_ok()
-        {
-            eprintln!("matrix-sdk tracing enabled: {directives}");
+        if installed && requested.is_some() {
+            eprintln!("matrix-sdk tracing enabled");
         }
     });
 }
