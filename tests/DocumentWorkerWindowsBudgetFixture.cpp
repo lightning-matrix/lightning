@@ -3,6 +3,7 @@
 // the configured budgets only when the guard did not constrain it.
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
