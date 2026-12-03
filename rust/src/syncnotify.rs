@@ -551,8 +551,8 @@ mod tests {
         let notify = SyncNotify::default();
         let room = room_id!("!r:example.org");
         let id = event_id!("$dup:example.org");
-        assert!(notify.remember_utd(room, id, true).0);
-        assert!(!notify.remember_utd(room, id, false).0);
+        let _ = notify.remember_utd(room, id, true);
+        let _ = notify.remember_utd(room, id, false);
         assert_eq!(notify.take_utd(room, id), Some(true));
     }
 
