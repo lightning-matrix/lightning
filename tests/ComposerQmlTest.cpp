@@ -11,6 +11,7 @@
 
 #include <QBuffer>
 #include <QFile>
+#include <QFont>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QTemporaryDir>
@@ -28,10 +29,15 @@
 #include <QQuickItem>
 #include <QQuickTextDocument>
 #include <QQuickWindow>
+#include <QTextBlock>
+#include <QTextCharFormat>
+#include <QTextCursor>
 #include <QTextDocument>
 
 #include "app/AppController.h"
+#include "app/DraftStore.h"
 #include "app/RoomInfoController.h"
+#include "app/SnippetStore.h"
 #include "app/SettingsManager.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/AttachmentQueueModel.h"
@@ -396,6 +402,13 @@ private:
             QTest::keyClick(m_window, c.toLatin1());
     }
 
+    void typeUnicode(const QString &text)
+    {
+        for (const QChar c : text)
+            QTest::sendKeyEvent(QTest::Click, m_window, Qt::Key_unknown,
+                                QString(c), Qt::NoModifier);
+    }
+
     static QRectF paintedSceneRect(QQuickItem *it)
     {
         QRectF out;
@@ -663,6 +676,498 @@ private slots:
         QCOMPARE(ordered->opacity(), 0.0);
         QVERIFY(!ordered->isEnabled());
         bar->setProperty("toolbarExpanded", false);
+        m_controller->setCurrentRoomId(QString());
+    }
+
+    void undoHoldsTheTextAndCanTakeItBackFromTheBanner()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *composer = m_controller->composer();
+        composer->setUndoSendSeconds(3);
+        const auto restoreDelay = qScopeGuard([&] {
+            composer->setUndoSendSeconds(0);
+        });
+        composer->setText(QStringLiteral("sent too soon"));
+        composer->send();
+        QVERIFY(composer->undoPending());
+        QVERIFY(composer->text().isEmpty());
+        auto *banner = item("composerUndoSend");
+        QVERIFY(banner);
+        QTRY_VERIFY(banner->isVisible());
+        auto *undo = item("composerUndoButton");
+        QVERIFY(undo);
+        QMetaObject::invokeMethod(undo, "click");
+        QVERIFY(!composer->undoPending());
+        QCOMPARE(composer->text(), QStringLiteral("sent too soon"));
+        QTRY_VERIFY(!banner->isVisible());
+        composer->clear();
+        m_controller->setCurrentRoomId(QString());
+    }
+
+    void aSnippetInsertsPlainMultilinePlaceholderTextWithoutSending()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *composer = m_controller->composer();
+        auto *settings = m_controller->settings();
+        QVERIFY(settings);
+        const QString oldMode = settings->composerMode();
+        settings->setComposerMode(QStringLiteral("markdown"));
+        const auto restoreMode = qScopeGuard([&] {
+            settings->setComposerMode(oldMode);
+        });
+        composer->clear();
+        // Snippet storage is account-scoped, so sign the mock in.
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        if (!mock->isLoggedIn()) {
+            QSignalSpy spy(mock, &MatrixClient::loginSucceeded);
+            mock->login(QStringLiteral("https://mock.local"),
+                        QStringLiteral("alice"), QStringLiteral("x"));
+            QVERIFY(spy.wait(4000));
+            QTest::qWait(50);
+        }
+        settings->saveSession(QStringLiteral("https://mock.local"),
+                              QStringLiteral("@alice:mock.local"),
+                              QStringLiteral("DEVICE"),
+                              QStringLiteral("token-fixture"));
+        auto *snippets = qobject_cast<SnippetStore *>(m_controller->snippets());
+        QVERIFY(snippets);
+        const QString id = snippets->saveSnippet(
+            QString(), QStringLiteral("Intro"),
+            QStringLiteral("/me says hi to {{who}}\nsecond line \u2014 RTL: "
+                           "\u0627\u0644\u0633\u0644\u0627\u0645"));
+        QVERIFY(!id.isEmpty());
+        const auto removeSnippet = qScopeGuard([&] {
+            snippets->removeSnippet(id);
+        });
+
+        QObject *picker = m_root->findChild<QObject *>(
+            QStringLiteral("snippetPicker"));
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(picker, "openPicker"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QVariantList rows = snippets->snippets();
+        QCOMPARE(rows.size(), 1);
+        picker->setProperty("selected", rows.first());
+        QCoreApplication::processEvents();
+        QQuickItem *field = item("snippetPlaceholder_who");
+        QVERIFY(field);
+        field->setProperty("text", QStringLiteral("Bob"));
+        QCoreApplication::processEvents();
+        QVERIFY(QMetaObject::invokeMethod(picker, "insertSnippet"));
+        // The leading command slash is doubled so Send treats it literally.
+        QTRY_COMPARE(composer->text(),
+                     QStringLiteral("//me says hi to Bob\nsecond line \u2014 RTL: "
+                                    "\u0627\u0644\u0633\u0644\u0627\u0645"));
+        composer->clear();
+        m_controller->setCurrentRoomId(QString());
+    }
+
+    void aSnippetAtTheStartOfExistingTextDoublesOnlyThere()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *composer = m_controller->composer();
+        auto *settings = m_controller->settings();
+        QVERIFY(settings);
+        const QString oldMode = settings->composerMode();
+        settings->setComposerMode(QStringLiteral("markdown"));
+        const auto restoreMode = qScopeGuard([&] {
+            settings->setComposerMode(oldMode);
+        });
+        composer->clear();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        if (!mock->isLoggedIn()) {
+            QSignalSpy spy(mock, &MatrixClient::loginSucceeded);
+            mock->login(QStringLiteral("https://mock.local"),
+                        QStringLiteral("alice"), QStringLiteral("x"));
+            QVERIFY(spy.wait(4000));
+            QTest::qWait(50);
+        }
+        settings->saveSession(QStringLiteral("https://mock.local"),
+                              QStringLiteral("@alice:mock.local"),
+                              QStringLiteral("DEVICE"),
+                              QStringLiteral("token-fixture"));
+        auto *snippets = qobject_cast<SnippetStore *>(m_controller->snippets());
+        QVERIFY(snippets);
+        const QString id = snippets->saveSnippet(
+            QString(), QStringLiteral("Slash me"),
+            QStringLiteral("/me waves"));
+        QVERIFY(!id.isEmpty());
+        const auto removeSnippet = qScopeGuard([&] {
+            snippets->removeSnippet(id);
+        });
+
+        composer->setText(QStringLiteral("existing text"));
+        auto *input = item("composerInput");
+        QVERIFY(input);
+        QTRY_COMPARE(input->property("text").toString(),
+                     QStringLiteral("existing text"));
+
+        QObject *picker = m_root->findChild<QObject *>(
+            QStringLiteral("snippetPicker"));
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(picker, "openPicker"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QVariantList rows = snippets->snippets();
+        QCOMPARE(rows.size(), 1);
+        picker->setProperty("selected", rows.first());
+        QCoreApplication::processEvents();
+
+        input->setProperty("selectionStart", 0);
+        input->setProperty("selectionEnd", 0);
+        input->setProperty("cursorPosition", 0);
+        QTRY_COMPARE(input->property("cursorPosition").toInt(), 0);
+        QSignalSpy sent(composer, &MessageComposer::ownMessageSent);
+        QVERIFY(QMetaObject::invokeMethod(picker, "insertSnippet"));
+        QTRY_VERIFY2(composer->text().startsWith(QStringLiteral("//me waves")),
+                     qPrintable(composer->text()));
+        QCOMPARE(sent.count(), 0);
+        composer->clear();
+        m_controller->setCurrentRoomId(QString());
+    }
+
+    void aRichTextSnippetStaysLiteralAfterWhitespace()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *composer = m_controller->composer();
+        auto *settings = m_controller->settings();
+        QVERIFY(settings);
+        const QString oldMode = settings->composerMode();
+        settings->setComposerMode(QStringLiteral("rich"));
+        const auto restoreMode = qScopeGuard([&] {
+            settings->setComposerMode(oldMode);
+        });
+        composer->clear();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        if (!mock->isLoggedIn()) {
+            QSignalSpy spy(mock, &MatrixClient::loginSucceeded);
+            mock->login(QStringLiteral("https://mock.local"),
+                        QStringLiteral("alice"), QStringLiteral("x"));
+            QVERIFY(spy.wait(4000));
+            QTest::qWait(50);
+        }
+        settings->saveSession(QStringLiteral("https://mock.local"),
+                              QStringLiteral("@alice:mock.local"),
+                              QStringLiteral("DEVICE"),
+                              QStringLiteral("token-fixture"));
+        auto *snippets = qobject_cast<SnippetStore *>(m_controller->snippets());
+        QVERIFY(snippets);
+        const QString id = snippets->saveSnippet(
+            QString(), QStringLiteral("Slash me"),
+            QStringLiteral("/me waves"));
+        QVERIFY(!id.isEmpty());
+        const auto removeSnippet = qScopeGuard([&] {
+            snippets->removeSnippet(id);
+        });
+
+        QQuickItem *rich = item("composerRichInput");
+        QVERIFY(rich);
+        QTRY_VERIFY(item("composerBar")->property("richMode").toBool());
+        QTest::qWait(100);
+        auto *document = rich->property("textDocument")
+                             .value<QQuickTextDocument *>();
+        QVERIFY(document);
+        QVERIFY(document->textDocument());
+        document->textDocument()->setPlainText(QStringLiteral("   "));
+        QTextCursor cursor(document->textDocument());
+        cursor.setPosition(0);
+        cursor.setPosition(3, QTextCursor::KeepAnchor);
+        QTextCharFormat bold;
+        bold.setFontWeight(QFont::Bold);
+        cursor.mergeCharFormat(bold);
+        QTRY_VERIFY(rich->property("length").toInt() >= 3);
+
+        QObject *picker = m_root->findChild<QObject *>(
+            QStringLiteral("snippetPicker"));
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(picker, "openPicker"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QVariantList rows = snippets->snippets();
+        QCOMPARE(rows.size(), 1);
+        picker->setProperty("selected", rows.first());
+        QCoreApplication::processEvents();
+
+        rich->setProperty("selectionStart", 3);
+        rich->setProperty("selectionEnd", 3);
+        rich->setProperty("cursorPosition", 3);
+        QTRY_COMPARE(rich->property("cursorPosition").toInt(), 3);
+        QVERIFY(QMetaObject::invokeMethod(picker, "insertSnippet"));
+        QTRY_VERIFY(composer->text().contains(QStringLiteral("//me waves")));
+
+        const int sends = mock->property("roomTextSends").toInt();
+        QVERIFY(QMetaObject::invokeMethod(item("composerBar"),
+                                          "submitComposer"));
+        QTRY_COMPARE(mock->lastSentBodyForTest().trimmed(),
+                     QStringLiteral("/me waves"));
+        QCOMPARE(mock->property("roomTextSends").toInt(), sends + 1);
+        QVERIFY(composer->commandError().isEmpty());
+        composer->clear();
+        m_controller->setCurrentRoomId(QString());
+    }
+
+    void aRichSnippetEscapeSurvivesAnEditAndDraftReopen()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *composer = m_controller->composer();
+        auto *settings = m_controller->settings();
+        QVERIFY(settings);
+        const QString oldMode = settings->composerMode();
+        settings->setComposerMode(QStringLiteral("rich"));
+        const auto restoreMode = qScopeGuard([&] {
+            settings->setComposerMode(oldMode);
+        });
+        composer->clear();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        if (!mock->isLoggedIn()) {
+            QSignalSpy spy(mock, &MatrixClient::loginSucceeded);
+            mock->login(QStringLiteral("https://mock.local"),
+                        QStringLiteral("alice"), QStringLiteral("x"));
+            QVERIFY(spy.wait(4000));
+            QTest::qWait(50);
+        }
+        settings->saveSession(QStringLiteral("https://mock.local"),
+                              QStringLiteral("@alice:mock.local"),
+                              QStringLiteral("DEVICE"),
+                              QStringLiteral("token-fixture"));
+        auto *snippets = qobject_cast<SnippetStore *>(m_controller->snippets());
+        QVERIFY(snippets);
+        auto *drafts = qobject_cast<DraftStore *>(m_controller->drafts());
+        QVERIFY(drafts);
+        const QString id = snippets->saveSnippet(
+            QString(), QStringLiteral("Slash me"),
+            QStringLiteral("/me waves"));
+        QVERIFY(!id.isEmpty());
+        const auto removeSnippet = qScopeGuard([&] {
+            snippets->removeSnippet(id);
+        });
+
+        QObject *picker = m_root->findChild<QObject *>(
+            QStringLiteral("snippetPicker"));
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(picker, "openPicker"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QVariantList rows = snippets->snippets();
+        QCOMPARE(rows.size(), 1);
+        picker->setProperty("selected", rows.first());
+        QCoreApplication::processEvents();
+        QVERIFY(QMetaObject::invokeMethod(picker, "insertSnippet"));
+        QTRY_VERIFY(composer->text().contains(QStringLiteral("//me waves")));
+
+        auto *rich = item("composerRichInput");
+        QVERIFY(rich);
+        auto *document = rich->property("textDocument")
+                             .value<QQuickTextDocument *>();
+        QVERIFY(document);
+        QVERIFY(document->textDocument());
+        document->textDocument()->setPlainText(composer->text().trimmed()
+                                               + QStringLiteral(" edited"));
+        QTRY_VERIFY(composer->text().contains(QStringLiteral("me waves edited")));
+        const QString room = QStringLiteral("!general:mock.local");
+        QTRY_VERIFY(drafts->load(room).value(QStringLiteral("text")).toString()
+                        .contains(QStringLiteral("me waves edited")));
+        m_controller->setCurrentRoomId(QStringLiteral("!devs:mock.local"));
+        m_controller->setCurrentRoomId(room);
+        QTRY_VERIFY(composer->text().contains(QStringLiteral("me waves edited")));
+
+        QTest::qWait(50);
+        const int sends = mock->property("roomTextSends").toInt();
+        QVERIFY(QMetaObject::invokeMethod(item("composerBar"),
+                                          "submitComposer"));
+        QTRY_COMPARE(mock->lastSentBodyForTest().trimmed(),
+                     QStringLiteral("/me waves edited"));
+        QCOMPARE(mock->property("roomTextSends").toInt(), sends + 1);
+        QVERIFY(composer->commandError().isEmpty());
+        composer->clear();
+        m_controller->setCurrentRoomId(QString());
+    }
+
+    void aShelfOpenNavigatesToRoomAndThreadDrafts()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!devs:mock.local"));
+        auto *composer = m_controller->composer();
+        composer->setThreadTargetRootId(QString());
+        composer->cancelReplyOrEdit();
+        composer->clear();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        if (!mock->isLoggedIn()) {
+            QSignalSpy spy(mock, &MatrixClient::loginSucceeded);
+            mock->login(QStringLiteral("https://mock.local"),
+                        QStringLiteral("alice"), QStringLiteral("x"));
+            QVERIFY(spy.wait(4000));
+            QTest::qWait(50);
+        }
+        auto *settings = m_controller->settings();
+        QVERIFY(settings);
+        settings->saveSession(QStringLiteral("https://mock.local"),
+                              QStringLiteral("@alice:mock.local"),
+                              QStringLiteral("DEVICE"),
+                              QStringLiteral("token-fixture"));
+        auto *drafts = qobject_cast<DraftStore *>(m_controller->drafts());
+        QVERIFY(drafts);
+        drafts->setClient(mock);
+        composer->setClient(mock);
+        QCOMPARE(composer->roomId(), QStringLiteral("!devs:mock.local"));
+        composer->setText(QStringLiteral("unsaved current"));
+        QCOMPARE(composer->text(), QStringLiteral("unsaved current"));
+        composer->preserveDraft();
+        QCOMPARE(drafts->load(QStringLiteral("!devs:mock.local"))
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("unsaved current"));
+
+        const QString room = QStringLiteral("!general:mock.local");
+        drafts->save(room, room, QVariantMap{
+            { QStringLiteral("text"), QStringLiteral("room draft") } });
+        const QString root = QStringLiteral("$thread-root");
+        const QString threadKey = MatrixClient::threadTimelineId(room, root);
+        drafts->save(threadKey, room, QVariantMap{
+            { QStringLiteral("text"), QStringLiteral("thread draft") } });
+
+        QObject *dialog = m_root->findChild<QObject *>(
+            QStringLiteral("draftShelfDialog"));
+        QVERIFY(dialog);
+        auto openRow = [&](const QString &key) {
+            QVERIFY(QMetaObject::invokeMethod(dialog, "openShelf"));
+            QTRY_VERIFY(dialog->property("visible").toBool());
+            auto *list = item("draftShelfList");
+            QVERIFY(list);
+            int index = -1;
+            const QVariantList rows = drafts->shelf();
+            for (int i = 0; i < rows.size(); ++i)
+                if (rows.at(i).toMap().value(QStringLiteral("draftKey"))
+                        .toString() == key)
+                    index = i;
+            QVERIFY(index >= 0);
+            list->setProperty("currentIndex", index);
+            list->forceActiveFocus();
+            QTRY_VERIFY(list->hasActiveFocus());
+            QTest::keyClick(m_window, Qt::Key_Return);
+        };
+
+        openRow(room);
+        QTRY_COMPARE(m_controller->currentRoomId(), room);
+        QTRY_COMPARE(composer->text(), QStringLiteral("room draft"));
+        QCOMPARE(drafts->load(QStringLiteral("!devs:mock.local"))
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("unsaved current"));
+
+        openRow(threadKey);
+        auto *thread = m_controller->thread();
+        QVERIFY(thread);
+        QTRY_COMPARE(thread->roomId(), room);
+        QCOMPARE(thread->rootEventId(), root);
+        QTRY_COMPARE(thread->text(), QStringLiteral("thread draft"));
+        thread->close();
+        composer->clear();
+        m_controller->setCurrentRoomId(QString());
+    }
+
+    void aDraftRestoreIsRefusedDuringAnEdit()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *composer = m_controller->composer();
+        composer->clear();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        if (!mock->isLoggedIn()) {
+            QSignalSpy spy(mock, &MatrixClient::loginSucceeded);
+            mock->login(QStringLiteral("https://mock.local"),
+                        QStringLiteral("alice"), QStringLiteral("x"));
+            QVERIFY(spy.wait(4000));
+            QTest::qWait(50);
+        }
+        auto *settings = m_controller->settings();
+        QVERIFY(settings);
+        settings->saveSession(QStringLiteral("https://mock.local"),
+                              QStringLiteral("@alice:mock.local"),
+                              QStringLiteral("DEVICE"),
+                              QStringLiteral("token-fixture"));
+        auto *drafts = qobject_cast<DraftStore *>(m_controller->drafts());
+        QVERIFY(drafts);
+        const QString room = QStringLiteral("!general:mock.local");
+        composer->setText(QStringLiteral("first"));
+        QTRY_COMPARE(drafts->load(room).value(QStringLiteral("text")).toString(),
+                     QStringLiteral("first"));
+        composer->setText(QStringLiteral("second"));
+        QTRY_COMPARE(drafts->load(room).value(QStringLiteral("text")).toString(),
+                     QStringLiteral("second"));
+        QTRY_VERIFY(drafts->versions(room).size() >= 1);
+
+        composer->beginEdit(QStringLiteral("$event"),
+                            QStringLiteral("old body"));
+        composer->setText(QStringLiteral("edited body"));
+        QVERIFY(composer->isEditing());
+        QVERIFY(!composer->restoreDraftVersion(room, 0));
+        QVERIFY(composer->isEditing());
+        QCOMPARE(composer->text(), QStringLiteral("edited body"));
+        for (const QVariant &value : drafts->versions(room))
+            QVERIFY(value.toMap().value(QStringLiteral("text")).toString()
+                    != QStringLiteral("edited body"));
+
+        composer->send();
+        QTRY_COMPARE(mock->lastSentBodyForTest(),
+                     QStringLiteral("edited body"));
+        QVERIFY(mock->lastSentBodyForTest() != QStringLiteral("first"));
+        composer->clear();
+        m_controller->setCurrentRoomId(QString());
+    }
+
+    void restoringADraftVersionRefreshesOnlyItsComposer()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *composer = m_controller->composer();
+        composer->clear();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        if (!mock->isLoggedIn()) {
+            QSignalSpy spy(mock, &MatrixClient::loginSucceeded);
+            mock->login(QStringLiteral("https://mock.local"),
+                        QStringLiteral("alice"), QStringLiteral("x"));
+            QVERIFY(spy.wait(4000));
+            QTest::qWait(50);
+        }
+        auto *settings = m_controller->settings();
+        QVERIFY(settings);
+        settings->saveSession(QStringLiteral("https://mock.local"),
+                              QStringLiteral("@alice:mock.local"),
+                              QStringLiteral("DEVICE"),
+                              QStringLiteral("token-fixture"));
+        auto *drafts = qobject_cast<DraftStore *>(m_controller->drafts());
+        QVERIFY(drafts);
+        const QString room = QStringLiteral("!general:mock.local");
+        composer->setText(QStringLiteral("first"));
+        QTRY_COMPARE(drafts->load(room).value(QStringLiteral("text")).toString(),
+                     QStringLiteral("first"));
+        composer->setText(QStringLiteral("second"));
+        QTRY_COMPARE(drafts->load(room).value(QStringLiteral("text")).toString(),
+                     QStringLiteral("second"));
+        QTRY_VERIFY(drafts->versions(room).size() >= 1);
+
+        composer->setText(QStringLiteral("third unsaved"));
+        QVERIFY(composer->restoreDraftVersion(room, 0));
+        QCOMPARE(composer->text(), QStringLiteral("first"));
+        bool keptUnsaved = false;
+        for (const QVariant &value : drafts->versions(room))
+            if (value.toMap().value(QStringLiteral("text")).toString()
+                == QStringLiteral("third unsaved"))
+                keptUnsaved = true;
+        QVERIFY(keptUnsaved);
+
+        const QString other = QStringLiteral("!devs:mock.local");
+        drafts->save(other, other, QVariantMap{
+            { QStringLiteral("text"), QStringLiteral("other first") } });
+        drafts->save(other, other, QVariantMap{
+            { QStringLiteral("text"), QStringLiteral("other second") } });
+        QVERIFY(drafts->versions(other).size() >= 1);
+        const QString before = composer->text();
+        QVERIFY(composer->restoreDraftVersion(other, 0));
+        QCOMPARE(composer->text(), before);
+        QCOMPARE(drafts->load(other).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("other first"));
+        composer->clear();
         m_controller->setCurrentRoomId(QString());
     }
 
@@ -3248,6 +3753,99 @@ private slots:
         m_controller->setCurrentRoomId(previousRoom);
         QVERIFY2(checked > 50, "too few toolbar buttons were measured");
         QVERIFY2(clipped.isEmpty(), qPrintable(clipped.join(QLatin1Char('\n'))));
+    }
+
+    void mixedDirectionParagraphsKeepTheirOwnDirection_data()
+    {
+        modeColumn();
+    }
+
+    void mixedDirectionParagraphsKeepTheirOwnDirection()
+    {
+        QFETCH(QString, mode);
+        auto *settings = m_controller->findChild<SettingsManager *>();
+        QVERIFY(settings);
+        ModeScope scope{ settings, settings->composerMode(),
+                         m_controller->composer() };
+        auto *editor = editorFor(mode);
+        QVERIFY(editor);
+        auto *quickDoc =
+            editor->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(quickDoc);
+        QTextDocument *doc = quickDoc->textDocument();
+        QVERIFY(doc);
+
+        const QString arabic =
+            QString::fromUtf8("\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7");
+        m_controller->composer()->setText(
+            QStringLiteral("Hello world\n\n") + arabic
+            + QStringLiteral(" !room:example.org"));
+        QTRY_VERIFY2(doc->blockCount() >= 2,
+                     "the composer never took the text");
+        QCOMPARE(doc->firstBlock().textDirection(), Qt::LeftToRight);
+        QVERIFY2(doc->lastBlock().textDirection() == Qt::RightToLeft,
+                 qPrintable(QStringLiteral(
+                     "the Arabic paragraph was laid out %1")
+                     .arg(doc->lastBlock().textDirection() == Qt::LeftToRight
+                              ? QStringLiteral("left to right")
+                              : QStringLiteral("in no direction"))));
+        QVERIFY2(doc->lastBlock().text().contains(arabic)
+                     && doc->lastBlock().text().contains(
+                         QStringLiteral("!room:example.org")),
+                 qPrintable(QStringLiteral("the last paragraph became '%1'")
+                                .arg(doc->lastBlock().text())));
+    }
+
+    void undoRemovesTypedMixedDirectionText_data()
+    {
+        modeColumn();
+    }
+
+    void undoRemovesTypedMixedDirectionText()
+    {
+        QFETCH(QString, mode);
+        const QString originalRoom = m_controller->currentRoomId();
+        const auto restoreRoom = qScopeGuard([&] {
+            m_controller->setCurrentRoomId(originalRoom);
+        });
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *settings = m_controller->findChild<SettingsManager *>();
+        QVERIFY(settings);
+        ModeScope scope{ settings, settings->composerMode(),
+                         m_controller->composer() };
+        const bool enterNewline = settings->enterInsertsNewline();
+        const auto restoreEnter =
+            qScopeGuard([&] { settings->setEnterInsertsNewline(enterNewline); });
+        settings->setEnterInsertsNewline(true);
+        auto *editor = editorFor(mode);
+        QVERIFY(editor);
+        auto *quickDoc =
+            editor->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(quickDoc);
+        QTextDocument *doc = quickDoc->textDocument();
+        QVERIFY(doc);
+        QTRY_VERIFY(editor->hasActiveFocus());
+
+        typeInto(QStringLiteral("Hello"));
+        QTest::keyClick(m_window, Qt::Key_Return);
+        const QString arabic =
+            QString::fromUtf8("\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7");
+        typeUnicode(arabic);
+        QTRY_VERIFY2(doc->toPlainText().contains(arabic),
+                     "the input never took the Arabic word");
+        QTRY_COMPARE(doc->lastBlock().textDirection(), Qt::RightToLeft);
+
+        bool gone = false;
+        for (int step = 0; step < 20 && !gone; ++step) {
+            QTest::keyClick(m_window, Qt::Key_Z, Qt::ControlModifier);
+            QTest::qWait(40);
+            gone = !doc->toPlainText().contains(arabic);
+        }
+        QVERIFY2(gone, qPrintable(QStringLiteral(
+                     "20 undos left '%1': the direction write is its own undo step")
+                     .arg(doc->toPlainText())));
+        QVERIFY2(doc->isRedoAvailable(),
+                 "an undo left no redo: the direction write cleared the redo stack");
     }
 
 private:

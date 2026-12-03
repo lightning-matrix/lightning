@@ -103,25 +103,28 @@ pub(crate) struct PendingUtds {
 }
 
 impl PendingUtds {
-    /// False when the event was already pending.
+    /// `(false, _)` when the event was already pending; the first mark wins.
+    /// An insertion past the cap returns the entry it evicted.
     pub(crate) fn remember(
         &mut self,
         room_id: &RoomId,
         event_id: &EventId,
         backlog: bool,
-    ) -> bool {
+    ) -> (bool, Option<(OwnedRoomId, OwnedEventId)>) {
         let key = (room_id.to_owned(), event_id.to_owned());
         if self.entries.contains_key(&key) {
-            return false;
+            return (false, None);
         }
         self.entries.insert(key.clone(), backlog);
         self.order.push_back(key);
+        let mut evicted = None;
         while self.order.len() > MAX_PENDING_UTDS {
             if let Some(oldest) = self.order.pop_front() {
                 self.entries.remove(&oldest);
+                evicted = Some(oldest);
             }
         }
-        true
+        (true, evicted)
     }
 
     fn contains(&self, room_id: &RoomId, event_id: &EventId) -> bool {
@@ -148,6 +151,11 @@ impl PendingUtds {
         let backlog = self.entries.remove(&key)?;
         self.order.retain(|entry| entry != &key);
         Some(backlog)
+    }
+
+    fn contains(&self, room_id: &RoomId, event_id: &EventId) -> bool {
+        let key = (room_id.to_owned(), event_id.to_owned());
+        self.entries.contains_key(&key)
     }
 
     #[cfg(test)]
@@ -192,17 +200,18 @@ pub(crate) struct SyncNotify {
 }
 
 impl SyncNotify {
-    /// False when the event was already pending; a duplicate keeps its first mark.
+    /// `(false, _)` when the event was already pending; the first mark wins.
+    /// An insertion past the cap returns the entry it evicted.
     pub(crate) fn remember_utd(
         &self,
         room_id: &RoomId,
         event_id: &EventId,
         backlog: bool,
-    ) -> bool {
+    ) -> (bool, Option<(OwnedRoomId, OwnedEventId)>) {
         self.pending_utds
             .lock()
             .map(|mut pending| pending.remember(room_id, event_id, backlog))
-            .unwrap_or(false)
+            .unwrap_or((false, None))
     }
 
     pub(crate) fn take_utd(&self, room_id: &RoomId, event_id: &EventId) -> Option<bool> {
@@ -211,7 +220,7 @@ impl SyncNotify {
 
     pub(crate) fn note_resolved_before_registration(&self, room_id: &RoomId, event_id: &EventId) {
         if let Ok(mut gap) = self.gap.lock() {
-            gap.early_resolved.remember(room_id, event_id, true);
+            let _ = gap.early_resolved.remember(room_id, event_id, true);
         }
     }
 
@@ -228,7 +237,7 @@ impl SyncNotify {
             return false;
         }
         let early = gap.early_resolved.take(room_id, event_id).is_some();
-        gap.awaiting_publish.remember(room_id, event_id, early);
+        let _ = gap.awaiting_publish.remember(room_id, event_id, early);
         true
     }
 
@@ -242,7 +251,7 @@ impl SyncNotify {
         let mut gap = self.gap.lock().ok()?;
         let early = gap.awaiting_publish.take(room_id, event_id)?;
         if !early {
-            gap.replacement_owner.remember(room_id, event_id, true);
+            let _ = gap.replacement_owner.remember(room_id, event_id, true);
         }
         Some(early)
     }
@@ -261,7 +270,7 @@ impl SyncNotify {
         if gap.replacement_owner.take(room_id, event_id).is_some() {
             // Claim it now: a fetch replaying during the observer's cache read
             // must not publish a second row.
-            gap.delivered.remember(room_id, event_id, true);
+            let _ = gap.delivered.remember(room_id, event_id, true);
             return GapResolution::Owner;
         }
         GapResolution::NotGap
@@ -283,7 +292,7 @@ impl SyncNotify {
         {
             return false;
         }
-        gap.delivered.remember(room_id, event_id, true);
+        let _ = gap.delivered.remember(room_id, event_id, true);
         true
     }
 
@@ -292,7 +301,7 @@ impl SyncNotify {
         if let Ok(mut gap) = self.gap.lock() {
             gap.awaiting_publish.take(room_id, event_id);
             gap.replacement_owner.take(room_id, event_id);
-            gap.delivered.remember(room_id, event_id, true);
+            let _ = gap.delivered.remember(room_id, event_id, true);
         }
     }
 
@@ -350,6 +359,27 @@ impl SyncNotify {
             .lock()
             .map(|gap| gap.awaiting_publish.contains(room_id, event_id))
             .unwrap_or(false)
+    }
+
+    /// Publish the placeholder only while the producer still holds the UTD.
+    /// Taking or evicting the entry uses the same lock, so a terminal that
+    /// overtook the sync handler's await cannot be followed by a late
+    /// placeholder that recreates gate/Qt pending state. Returns false when
+    /// the entry was already taken or evicted, so nothing was published.
+    pub(crate) fn publish_utd<F: FnOnce()>(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+        publish: F,
+    ) -> bool {
+        let Ok(pending) = self.pending_utds.lock() else {
+            return false;
+        };
+        if !pending.contains(room_id, event_id) {
+            return false;
+        }
+        publish();
+        true
     }
 
     pub(crate) fn reset(&self) {
@@ -508,13 +538,13 @@ mod tests {
     fn a_pending_utd_is_taken_once_with_its_backlog_mark() {
         let notify = SyncNotify::default();
         let room = room_id!("!r:example.org");
-        notify.remember_utd(room, event_id!("$a:example.org"), false);
-        notify.remember_utd(room, event_id!("$b:example.org"), true);
+        let _ = notify.remember_utd(room, event_id!("$a:example.org"), false);
+        let _ = notify.remember_utd(room, event_id!("$b:example.org"), true);
         assert_eq!(notify.take_utd(room, event_id!("$a:example.org")), Some(false));
         assert_eq!(notify.take_utd(room, event_id!("$a:example.org")), None, "once");
         assert_eq!(notify.take_utd(room, event_id!("$b:example.org")), Some(true));
         assert_eq!(notify.take_utd(room, event_id!("$c:example.org")), None);
-        notify.remember_utd(room, event_id!("$d:example.org"), false);
+        let _ = notify.remember_utd(room, event_id!("$d:example.org"), false);
         assert_eq!(
             notify.take_utd(room_id!("!other:example.org"), event_id!("$d:example.org")),
             None
@@ -526,8 +556,8 @@ mod tests {
         let notify = SyncNotify::default();
         let room = room_id!("!r:example.org");
         let id = event_id!("$dup:example.org");
-        assert!(notify.remember_utd(room, id, true));
-        assert!(!notify.remember_utd(room, id, false));
+        assert!(notify.remember_utd(room, id, true).0);
+        assert!(!notify.remember_utd(room, id, false).0);
         assert_eq!(notify.take_utd(room, id), Some(true));
     }
 
@@ -597,20 +627,63 @@ mod tests {
     }
 
     #[test]
+    fn a_placeholder_is_published_only_while_its_utd_is_pending() {
+        let notify = SyncNotify::default();
+        let room = room_id!("!r:example.org");
+        let id = event_id!("$a:example.org");
+        assert!(notify.remember_utd(room, id, false).0);
+        let mut calls = 0;
+        assert!(notify.publish_utd(room, id, || calls += 1));
+        assert_eq!(calls, 1, "a pending entry publishes");
+        assert_eq!(notify.take_utd(room, id), Some(false));
+        assert!(!notify.publish_utd(room, id, || calls += 1));
+        assert_eq!(calls, 1, "a taken entry publishes nothing");
+    }
+
+    #[test]
+    fn an_eviction_is_not_a_duplicate_registration() {
+        let mut pending = PendingUtds::default();
+        let room = room_id!("!r:example.org");
+        let first = EventId::parse("$first:example.org").unwrap();
+        assert_eq!(pending.remember(room, &first, true), (true, None));
+        assert_eq!(pending.remember(room, &first, false), (false, None));
+        for i in 0..MAX_PENDING_UTDS {
+            let id = EventId::parse(format!("$fill{i}:example.org")).unwrap();
+            let _ = pending.remember(room, &id, false);
+        }
+        let newest = EventId::parse("$newest:example.org").unwrap();
+        let (inserted, evicted) = pending.remember(room, &newest, false);
+        assert!(inserted);
+        assert_eq!(
+            evicted,
+            Some((room.to_owned(), EventId::parse("$first:example.org").unwrap())),
+            "the oldest entry is the one evicted"
+        );
+        assert_eq!(pending.take(room, &first), None);
+        assert_eq!(pending.take(room, &newest), Some(false));
+    }
+
+    #[test]
     fn pending_utds_are_bounded_oldest_first_and_reset_clears_them() {
         let mut pending = PendingUtds::default();
         let room = room_id!("!r:example.org");
+        let mut evicted = Vec::new();
         for i in 0..(MAX_PENDING_UTDS + 10) {
             let id = EventId::parse(format!("$e{i}:example.org")).unwrap();
-            pending.remember(room, &id, false);
+            if let (_, Some((_, old))) = pending.remember(room, &id, false) {
+                evicted.push(old.to_string());
+            }
         }
+        assert_eq!(evicted.len(), 10, "one expiry per insert past the cap");
+        assert_eq!(evicted[0], "$e0:example.org");
+        assert_eq!(evicted[9], "$e9:example.org");
         assert_eq!(pending.len(), MAX_PENDING_UTDS);
         assert_eq!(pending.take(room, event_id!("$e0:example.org")), None);
         let newest = EventId::parse(format!("$e{}:example.org", MAX_PENDING_UTDS + 9)).unwrap();
         assert_eq!(pending.take(room, &newest), Some(false));
 
         let notify = SyncNotify::default();
-        notify.remember_utd(room, event_id!("$x:example.org"), false);
+        let _ = notify.remember_utd(room, event_id!("$x:example.org"), false);
         notify.reset();
         assert_eq!(notify.take_utd(room, event_id!("$x:example.org")), None);
     }

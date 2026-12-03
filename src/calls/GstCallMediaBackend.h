@@ -46,6 +46,19 @@ public:
     void setNegotiationTimeoutForTest(int ms) { m_negotiationTimeoutMs = ms; }
     void failVideoReceiveForTest();
     void failCameraForTest();
+    quintptr mediaTokenForTest() const
+    { return reinterpret_cast<quintptr>(m_session.webrtc); }
+    void reportConnectionStateForTest(quintptr token, int state)
+    { handleConnectionState(token, state); }
+    void reportStatsForTest(quintptr token, quint64 inboundAudio,
+                            quint64 inboundAudioBytes, qint64 inboundLost,
+                            quint64 outboundAudio, quint64 inboundOther,
+                            int iceState)
+    {
+        handleStats(token, inboundAudio, inboundAudioBytes, inboundLost,
+                    outboundAudio, inboundOther, iceState);
+    }
+    void postCameraFrontErrorForTest();
     unsigned int microphoneRtpMtuForTest() const;
     int receivedAudioPacketsForTest() const
     { return m_receivedAudioPackets.load(); }
@@ -92,7 +105,8 @@ public:
     };
     using CameraResolver = std::function<CameraPlan(int portalFd)>;
     void setCameraResolver(CameraResolver resolver);
-    void providePortalCamera(const QString &callId, int fd);
+    void providePortalCamera(const QString &callId, quint64 serial, int fd,
+                             const QString &category);
     /// The chosen microphone or speaker changed. A live call moves to the new
     /// devices now (the microphone is swapped in front of the mute valve, so
     /// mute, encoder, payloader and the negotiated track are untouched; each
@@ -122,13 +136,20 @@ public:
     bool supportsVideo() const override;
     void prepareCall(const QString &callId, bool video, bool cameraOn) override;
     void setCameraEnabled(const QString &callId, bool on) override;
+    void cameraSelectionChanged(const QString &callId, quint64 serial) override;
+    bool retryCameraSelection(const QString &callId, quint64 serial) override;
+    bool canReplaceCamera(const QString &callId) const;
     void applyNegotiation(const QString &callId, const QString &type,
                           const QString &sdp) override;
     QString localStreamId() const override { return m_session.streamId; }
     void attachVideoSink(bool self, QObject *sink) override;
+    void requestTransportHealth(const QString &callId) override;
     void close(const QString &callId) override;
 Q_SIGNALS:
-    void cameraAccessNeeded(const QString &callId);
+    void cameraAccessNeeded(const QString &callId, quint64 serial);
+    void cameraSelectionApplied(const QString &callId, quint64 serial);
+    void cameraSelectionFailed(const QString &callId, quint64 serial,
+                               const QString &category);
 
 public:
     SfuVideoRouter *videoRouter() const { return m_videoRouter.get(); }
@@ -159,6 +180,17 @@ private:
         GstElement *camInput = nullptr;
         GstElement *camFront = nullptr;
         bool cameraWanted = false;
+        // Serial of the camera replacement whose front is still starting;
+        // zero when this is the first enable or the switch has completed.
+        quint64 cameraSwitchSerial = 0;
+        // Serial of the switch whose front has proved media and is current.
+        quint64 cameraAppliedSerial = 0;
+        // Latest replacement waiting for the old capture to finish releasing.
+        quint64 cameraPendingStartSerial = 0;
+        quintptr cameraReleasingFront = 0;
+        // First-media deadline for the current replacement front.
+        quint64 cameraFrameSerial = 0;
+        quintptr cameraFrameFront = 0;
         int cameraPortalFd = -1;
         QString streamId;
         bool negotiating = false;
@@ -177,6 +209,9 @@ private:
     bool startCameraLocked();
     void stopCameraLocked();
     void closePortalFdLocked();
+    void clearCameraFrameDeadlineLocked();
+    void retireCameraFrontLocked();
+    void dropCameraOutputsLocked(GstElement *front);
     void requestOfferLocked();
     void sendOfferLocked();
     void applyRemoteOfferLocked(const QString &sdp);
@@ -198,6 +233,24 @@ private:
 public:
     void noteMicrophoneFrontStarted(quint64 serial, quint64 frontSerial,
                                     bool ok, bool chosenDevice, qint64 tookMs);
+    void noteCameraFrontStarted(quintptr token, quint64 sessionSerial,
+                                quintptr frontToken, quint64 serial, bool ok);
+    void noteCameraFrontFrame(quintptr token, quint64 sessionSerial,
+                              quintptr frontToken, quint64 serial);
+    void noteCameraFrontReleased(quintptr token, quint64 sessionSerial,
+                                 quintptr frontToken);
+    void setCameraFrameTimeoutForTest(int ms)
+    {
+        m_cameraFrameTimeoutMs = ms > 0 ? ms : 1;
+    }
+    void setCameraReleaseTimeoutForTest(int ms)
+    {
+        m_cameraReleaseTimeoutMs = ms > 0 ? ms : 1;
+    }
+    void handleCameraLost(quintptr token, quint64 sessionSerial,
+                          quintptr frontToken, const QString &category);
+    void handleFailure(quintptr token, quint64 sessionSerial,
+                       const QString &category);
     void noteRemoteVideoFrame(quintptr token);
     bool remoteFrameWanted(int padSerial);
     bool microphoneFrontStartingForTest() const
@@ -231,8 +284,9 @@ private:
                                    const QString &candidate);
     Q_SLOT void handleGatheringComplete(quintptr token);
     Q_SLOT void handleConnectionState(quintptr token, int state);
-    Q_SLOT void handleCameraLost(quintptr token, const QString &category);
-    Q_SLOT void handleFailure(quintptr token, const QString &category);
+    void reportTransportHealth(quintptr token, int state);
+    Q_SLOT void onCameraFrameTimeout();
+    Q_SLOT void onCameraReleaseTimeout();
     bool tokenMatchesLiveSession(quintptr token) const;
 
     static void onNegotiationNeeded(GstElement *webrtc, void *userData);
@@ -261,6 +315,9 @@ private:
     std::atomic<int> m_micSwaps{0};
     std::shared_ptr<std::atomic<int>> m_speakerSwaps =
         std::make_shared<std::atomic<int>>(0);
+    // A late failure from a replaced output must not report as the current one.
+    std::shared_ptr<std::atomic<quint64>> m_audioDeviceGeneration =
+        std::make_shared<std::atomic<quint64>>(0);
     std::atomic<quint64> m_decodedBuffers{0};
     std::atomic<int> m_receivedVideoPackets{0};
     std::atomic<int> m_decodedVideoFrames{0};
@@ -269,6 +326,10 @@ private:
     std::atomic<bool> m_videoReceiveDead{false};
     QTimer *m_negotiationTimer = nullptr;
     QTimer *m_offerDelayTimer = nullptr;
+    QTimer *m_cameraFrameTimer = nullptr;
+    QTimer *m_cameraReleaseTimer = nullptr;
+    int m_cameraFrameTimeoutMs = 5000;
+    int m_cameraReleaseTimeoutMs = 5000;
     int m_calleeOfferDelayMs = 1500;
     int m_negotiationTimeoutMs = 60000;
     std::atomic<bool> m_offerWanted{false};

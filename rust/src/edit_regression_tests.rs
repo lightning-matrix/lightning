@@ -395,6 +395,255 @@ async fn a_hidden_latest_reply_with_no_shown_reply_cached_gives_no_preview() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_shown_reply_in_the_open_thread_refreshes_the_root_preview_immediately() {
+    use matrix_sdk::test_utils::mocks::RoomRelationsResponseTemplate;
+    let server = MatrixMockServer::new().await;
+    let client = server
+        .client_builder()
+        .on_builder(|b| {
+            b.with_threading_support(matrix_sdk::ThreadingSupport::Enabled {
+                with_subscriptions: false,
+            })
+        })
+        .build()
+        .await;
+    client.event_cache().subscribe().unwrap();
+    let in_thread = |mut event: serde_json::Value| {
+        event["content"]["m.relates_to"] = json!({"rel_type":"m.thread", "event_id":"$sroot",
+            "is_falling_back":true, "m.in_reply_to":{"event_id":"$sroot"}});
+        event
+    };
+    let hidden = in_thread(json!({"type":"org.lightning.test.hidden", "event_id":"$shidden",
+        "sender":SENDER, "origin_server_ts":4000, "content":{"body":"hidden"}}));
+    let mut root = message("$sroot", "root", 1000);
+    root["unsigned"] = json!({"m.relations": {"m.thread": {
+        "count": 4, "current_user_participated": false, "latest_event": hidden.clone()}}});
+    sync(&client, vec![root.clone(), hidden], "1").await;
+    let room = client.get_room(room_id!("!edits:localhost")).unwrap();
+
+    let mut shown = in_thread(message("$sshown", "reply three", 3000));
+    shown["room_id"] = json!(ROOM);
+    server
+        .mock_room_relations()
+        .match_target_event(matrix_sdk::ruma::EventId::parse("$sroot").unwrap())
+        .ok(RoomRelationsResponseTemplate::default()
+            .events(vec![Raw::from_json_string(shown.to_string()).unwrap()]))
+        .mount()
+        .await;
+    let mut fetched_root = root;
+    fetched_root["room_id"] = json!(ROOM);
+    server
+        .mock_room_event()
+        .match_event_id()
+        .ok(matrix_sdk::deserialized_responses::TimelineEvent::from_plaintext(
+            Raw::from_json_string(fetched_root.to_string()).unwrap(),
+        ))
+        .mount()
+        .await;
+
+    let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+    let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
+    let (room_gen, lifecycle) = registry.reserve_room_view(ROOM).unwrap().unwrap();
+    let room_task = tokio::spawn(open_room_task(
+        Arc::clone(&registry),
+        client.clone(),
+        ROOM.to_owned(),
+        room_gen,
+        lifecycle,
+        Arc::clone(&events),
+        false,
+        None,
+    ));
+
+    let reset = next_event(&events, |v| v["type"] == "timeline_reset").await;
+    let root_row = reset["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["event_id"] == "$sroot")
+        .cloned()
+        .expect("the root row");
+    let count_only = root_row["thread_reply_count"].clone();
+    assert!(root_row.get("thread_latest_preview").is_none(), "{root_row}");
+
+    // The thread panel's reply fetch caches the shown reply without naming it
+    // in the root's summary.
+    room.relations(
+        matrix_sdk::ruma::OwnedEventId::try_from("$sroot").unwrap(),
+        matrix_sdk::room::RelationsOptions::default(),
+    )
+    .await
+    .unwrap();
+
+    let (thread_gen, _) = registry.reserve_thread_view(ROOM, "$sroot").unwrap().unwrap();
+    let thread_task = tokio::spawn(open_thread_task(
+        Arc::clone(&registry),
+        client.clone(),
+        ROOM.to_owned(),
+        "$sroot".to_owned(),
+        thread_gen,
+        lifecycle,
+        Arc::clone(&events),
+    ));
+    next_event(&events, |v| {
+        (v["type"] == "thread_reset" || v["type"] == "thread_diff")
+            && v.to_string().contains("$sshown")
+    })
+    .await;
+
+    // No timer may be involved: the card must repaint while the 5 s recount
+    // is still pending.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let repaint = loop {
+        let found = {
+            let mut queue = events.lock().unwrap();
+            let mut hit = None;
+            while let Some(raw) = queue.pop_front() {
+                let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                assert_ne!(
+                    value["type"], "timeline_reset",
+                    "the card was refreshed by a reset"
+                );
+                if value["type"] == "timeline_diff"
+                    && value["op"] == "set"
+                    && value["item"]["event_id"] == "$sroot"
+                    && value["item"]["thread_latest_preview"] == "reply three"
+                {
+                    hit = Some(value);
+                    break;
+                }
+            }
+            hit
+        };
+        if let Some(value) = found {
+            break value;
+        }
+        assert!(Instant::now() < deadline, "the card kept its count-only state");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert_eq!(repaint["item"]["thread_reply_count"], count_only, "{repaint}");
+    assert_eq!(repaint["item"]["thread_latest_timestamp_ms"], 3000, "{repaint}");
+    assert_eq!(repaint["item"]["thread_latest_sender"], SENDER, "{repaint}");
+    thread_task.abort();
+    room_task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_resolved_root_preview_is_not_reread_for_every_thread_diff() {
+    let server = MatrixMockServer::new().await;
+    let client = server
+        .client_builder()
+        .on_builder(|b| {
+            b.with_threading_support(matrix_sdk::ThreadingSupport::Enabled {
+                with_subscriptions: false,
+            })
+        })
+        .build()
+        .await;
+    client.event_cache().subscribe().unwrap();
+    let in_thread = |mut event: serde_json::Value| {
+        event["content"]["m.relates_to"] = json!({"rel_type":"m.thread", "event_id":"$nroot",
+            "is_falling_back":true, "m.in_reply_to":{"event_id":"$nroot"}});
+        event
+    };
+    let earlier = in_thread(json!({"type":"m.room.message", "event_id":"$nearlier",
+        "sender":SENDER, "origin_server_ts":2000,
+        "content":{"msgtype":"m.text", "body":"earlier reply"}}));
+    let latest = in_thread(json!({"type":"m.room.message", "event_id":"$nlatest",
+        "sender":SENDER, "origin_server_ts":3000,
+        "content":{"msgtype":"m.text", "body":"latest reply"}}));
+    let mut root = message("$nroot", "root", 1000);
+    root["unsigned"] = json!({"m.relations": {"m.thread": {
+        "count": 3, "current_user_participated": false, "latest_event": latest.clone()}}});
+    sync(&client, vec![root.clone(), earlier, latest], "1").await;
+    let room = client.get_room(room_id!("!edits:localhost")).unwrap();
+    let mut fetched_root = root;
+    fetched_root["room_id"] = json!(ROOM);
+    server
+        .mock_room_event()
+        .match_event_id()
+        .ok(matrix_sdk::deserialized_responses::TimelineEvent::from_plaintext(
+            Raw::from_json_string(fetched_root.to_string()).unwrap(),
+        ))
+        .mount()
+        .await;
+
+    let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+    let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
+    let (room_gen, lifecycle) = registry.reserve_room_view(ROOM).unwrap().unwrap();
+    let room_task = tokio::spawn(open_room_task(
+        Arc::clone(&registry),
+        client.clone(),
+        ROOM.to_owned(),
+        room_gen,
+        lifecycle,
+        Arc::clone(&events),
+        false,
+        None,
+    ));
+    next_event(&events, |v| v["type"] == "timeline_reset").await;
+
+    let (thread_gen, _) = registry.reserve_thread_view(ROOM, "$nroot").unwrap().unwrap();
+    let thread_task = tokio::spawn(open_thread_task(
+        Arc::clone(&registry),
+        client.clone(),
+        ROOM.to_owned(),
+        "$nroot".to_owned(),
+        thread_gen,
+        lifecycle,
+        Arc::clone(&events),
+    ));
+    next_event(&events, |v| {
+        (v["type"] == "thread_reset" || v["type"] == "thread_diff")
+            && v.to_string().contains("$nlatest")
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    events.lock().unwrap().clear();
+    crate::timeline::HIDDEN_THREAD_REPLY_READS.lock().unwrap().clear();
+
+    sync(&client, vec![edit("$nedit", "$nearlier", "edited earlier", 4000)], "2").await;
+    next_event(&events, |v| {
+        (v["type"] == "thread_reset" || v["type"] == "thread_diff")
+            && v.to_string().contains("edited earlier")
+    })
+    .await;
+
+    let deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        let reset = {
+            let mut queue = events.lock().unwrap();
+            let mut found = false;
+            while let Some(raw) = queue.pop_front() {
+                let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                if value["type"] == "timeline_diff"
+                    && value["op"] == "set"
+                    && value["item"]["event_id"] == "$nroot"
+                {
+                    found = true;
+                    break;
+                }
+            }
+            found
+        };
+        assert!(!reset, "a resolved root was repainted for another thread diff");
+        if Instant::now() >= deadline {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let reads = crate::timeline::HIDDEN_THREAD_REPLY_READS
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|id| id.as_str() == "$nroot")
+        .count();
+    assert_eq!(reads, 0, "a resolved preview was re-read");
+    thread_task.abort();
+    room_task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires localhs and LIGHTNING_EDITS_LOCALHS_ACCOUNTS"]
 async fn localhs_remote_edit_over_http() {
     use matrix_sdk::{
@@ -608,6 +857,69 @@ async fn a_late_megolm_key_reapplies_an_edit_in_place() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_delayed_room_key_reveals_the_corpus_original_under_the_same_id() {
+    use crate::derived_fixtures::{scenarios, ORIGINAL, ROOM as FIXTURE_ROOM};
+    use matrix_sdk::ruma::{device_id, user_id};
+    use matrix_sdk_base::crypto::{olm::EncryptionSettings, OlmMachine};
+
+    let case = scenarios()
+        .iter()
+        .find(|case| case.delayed_key)
+        .expect("the corpus names one delayed-key case");
+    let original = case.original.as_ref().unwrap().clone();
+    let expected = case.expected.as_ref().unwrap().clone();
+    let body = expected["body"].as_str().unwrap();
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room = matrix_sdk::ruma::RoomId::parse(FIXTURE_ROOM).unwrap();
+    let encryption = server.mock_room_state_encryption();
+    let _scope = encryption.encrypted().mount_as_scoped().await;
+    server.sync_joined_room(&client, &room).await;
+    client
+        .encryption()
+        .wait_for_e2ee_initialization_tasks()
+        .await;
+    client.event_cache().subscribe().unwrap();
+    let receiver = client.olm_machine_for_testing().await;
+    let receiver = receiver.as_ref().unwrap();
+    let sender =
+        OlmMachine::new(user_id!("@owner:localhost"), device_id!("DELAYED")).await;
+    sender
+        .share_room_key(&room, std::iter::empty(), EncryptionSettings::default())
+        .await
+        .unwrap();
+    let content = Raw::from_json_string(original["content"].to_string()).unwrap();
+    let encrypted = sender
+        .encrypt_room_event_raw(&room, "m.room.message", &content)
+        .await
+        .unwrap();
+    let mut wire = original.clone();
+    wire["type"] = json!("m.room.encrypted");
+    wire["content"] = serde_json::from_str(encrypted.content.json().get()).unwrap();
+    let timeline = build_in_room(&client, FIXTURE_ROOM).await;
+    sync_room(&client, FIXTURE_ROOM, vec![wire], "1").await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let placeholder = loop {
+        let row = row(&timeline, ORIGINAL).await;
+        if row["event_id"] == ORIGINAL && row["undecryptable"] == true {
+            break row;
+        }
+        assert!(Instant::now() < deadline, "no placeholder: {row}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert_eq!(placeholder["body"], "");
+    let keys = sender.store().export_room_keys(|_| true).await.unwrap();
+    receiver
+        .store()
+        .import_exported_room_keys(keys, |_, _| {})
+        .await
+        .unwrap();
+    let after = wait_body(&timeline, ORIGINAL, body).await;
+    assert_eq!(after["event_id"], ORIGINAL);
+    assert_eq!(after["undecryptable"], false);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_quote_loaded_after_an_edit_uses_the_current_target() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -726,7 +1038,7 @@ async fn an_open_thread_refills_after_its_room_cache_is_cleared() {
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.thread_gen.store(1, Ordering::SeqCst);
     let reached = Arc::new(AtomicBool::new(true));
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
+    registry.thread_views.lock().unwrap().insert((ROOM.to_owned(), "$root".to_owned()), ActiveThread {
         room_id: ROOM.to_owned(),
         root_event_id: "$root".to_owned(),
         thread_gen: 1,
@@ -758,8 +1070,10 @@ async fn an_open_thread_refills_after_its_room_cache_is_cleared() {
 
     // A pagination that began before a clear must not mark the new thread as started.
     let (timeline, epoch, busy) = {
-        let guard = registry.active_thread.lock().unwrap();
-        let thread = guard.as_ref().unwrap();
+        let guard = registry.thread_views.lock().unwrap();
+        let thread = guard
+            .get(&(ROOM.to_owned(), "$root".to_owned()))
+            .unwrap();
         (thread.timeline.clone().unwrap(), Arc::clone(&thread.clear_epoch),
          Arc::clone(&thread.pagination_busy))
     };
@@ -919,7 +1233,7 @@ async fn a_stable_poll_thread_root_in_the_panel_gets_its_tally_live() {
     let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.thread_gen.store(1, Ordering::SeqCst);
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
+    registry.thread_views.lock().unwrap().insert((ROOM.to_owned(), "$root".to_owned()), ActiveThread {
         room_id: ROOM.to_owned(),
         root_event_id: "$root".to_owned(),
         thread_gen: 1,
@@ -997,7 +1311,7 @@ async fn open_thread_over(
     let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.thread_gen.store(1, Ordering::SeqCst);
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
+    registry.thread_views.lock().unwrap().insert((ROOM.to_owned(), "$root".to_owned()), ActiveThread {
         room_id: ROOM.to_owned(),
         root_event_id: "$root".to_owned(),
         thread_gen: 1,
@@ -1269,6 +1583,41 @@ async fn a_file_swap_edit_gives_the_row_a_media_key_naming_the_new_file() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn successive_edits_report_their_effective_replacement_id() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    client.event_cache().subscribe().unwrap();
+    let original = json!({"type":"m.room.message", "event_id":"$same", "sender":SENDER,
+        "origin_server_ts":1000, "content":{"msgtype":"m.image",
+        "body":"same.png", "url":"mxc://localhost/same"}});
+    let edit = |id: &str, ts: u64| {
+        json!({"type":"m.room.message", "event_id":id, "sender":SENDER,
+            "origin_server_ts":ts, "content":{"msgtype":"m.image",
+            "body":"* same.png", "url":"mxc://localhost/same",
+            "m.new_content":{"msgtype":"m.image", "body":"same.png",
+                "url":"mxc://localhost/same"},
+            "m.relates_to":{"rel_type":"m.replace", "event_id":"$same"}}})
+    };
+    sync(&client, vec![original], "1").await;
+    let timeline = build(&client).await;
+    let original_row = wait_body(&timeline, "$same", "same.png").await;
+    assert!(
+        original_row.get("replacement_event_id").is_none(),
+        "an unedited row has no replacement: {original_row}"
+    );
+
+    for (id, ts, pos) in [("$edit1", 1500, "2"), ("$edit2", 2000, "3")] {
+        sync(&client, vec![edit(id, ts)], pos).await;
+        let row = wait_body(&timeline, "$same", "same.png").await;
+        assert_eq!(row["media_key"], "$same", "media changed: {row}");
+        assert_eq!(
+            row["replacement_event_id"], id,
+            "the row names the newest effective replacement: {row}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_edit_uses_the_timeline_that_holds_the_event() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -1309,11 +1658,38 @@ fn media_keys_outlive_a_room_switch_and_keep_their_privacy() {
         declared_size: None,
     };
     let registry = Arc::new(TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new()))));
-    registry.open_room(&runtime, client.clone(), "!plain:localhost".to_owned());
-    registry.remember_media("$public".to_owned(), stored("public"));
-    registry.open_room(&runtime, client.clone(), "!unknown:localhost".to_owned());
-    registry.remember_media("$secret".to_owned(), stored("secret"));
-    registry.open_room(&runtime, client.clone(), "!plain:localhost".to_owned());
+    let view = |room: &str, generation: u64| ActiveTimeline {
+        hidden_reply_refresh: Vec::new(),
+        hidden_reply_notify: Arc::new(tokio::sync::Notify::new()),
+        room_id: room.to_owned(),
+        room_gen: generation,
+        timeline: None,
+        task: None,
+        pagination_busy: Arc::new(AtomicBool::new(false)),
+        reached_start: Arc::new(AtomicBool::new(false)),
+    };
+    registry
+        .views
+        .lock()
+        .unwrap()
+        .insert("!plain:localhost".to_owned(), view("!plain:localhost", 1));
+    registry
+        .views
+        .lock()
+        .unwrap()
+        .insert("!unknown:localhost".to_owned(), view("!unknown:localhost", 2));
+    registry.remember_media(
+        "!plain:localhost",
+        "$public".to_owned(),
+        stored("public"),
+    );
+    registry.remember_media(
+        "!unknown:localhost",
+        "$secret".to_owned(),
+        stored("secret"),
+    );
+    registry.close_room_view(Some(&client), "!plain:localhost");
+    registry.close_room_view(Some(&client), "!unknown:localhost");
 
     assert!(registry.media_source("$public", false).is_some());
     assert!(registry.media_source("$secret", false).is_some());
@@ -1744,4 +2120,152 @@ async fn a_plaintext_edit_of_an_encrypted_message_is_not_in_its_edit_history() {
     let bodies: Vec<&str> = answer["revisions"].as_array().unwrap().iter()
         .map(|row| row["body"].as_str().unwrap()).collect();
     assert_eq!(bodies, ["original words"]);
+}
+
+async fn cached_in_room(client: &Client, room: &str, ids: &[String]) {
+    let room = client
+        .get_room(&matrix_sdk::ruma::RoomId::parse(room).unwrap())
+        .unwrap();
+    let (cache, _handles) = room.event_cache().await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    for id in ids {
+        let id = matrix_sdk::ruma::EventId::parse(id).unwrap();
+        while cache.find_event(&id).await.unwrap().is_none() {
+            assert!(Instant::now() < deadline, "{id} never reached the event cache");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+}
+
+async fn sync_room(client: &Client, room: &str, events: Vec<serde_json::Value>, pos: &str) {
+    let ids: Vec<String> = events
+        .iter()
+        .filter(|v| v.get("state_key").is_none())
+        .filter_map(|v| v["event_id"].as_str().map(str::to_owned))
+        .collect();
+    let mut response = v5::Response::new(pos.to_owned());
+    let mut body = v5::response::Room::default();
+    body.timeline = events
+        .into_iter()
+        .map(|v| Raw::from_json_string(v.to_string()).unwrap())
+        .collect();
+    response
+        .rooms
+        .insert(matrix_sdk::ruma::RoomId::parse(room).unwrap(), body);
+    client
+        .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+        .await
+        .unwrap();
+    cached_in_room(client, room, &ids).await;
+}
+
+async fn build_in_room(client: &Client, room: &str) -> Timeline {
+    TimelineBuilder::new(
+        &client
+            .get_room(&matrix_sdk::ruma::RoomId::parse(room).unwrap())
+            .unwrap(),
+    )
+    .event_filter(lightning_event_filter)
+    .with_focus(TimelineFocus::Live {
+        hide_threaded_events: true,
+    })
+    .build()
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn timeline_matches_derived_fixtures() {
+    use crate::derived_fixtures::{scenarios, ORIGINAL, ROOM as FIXTURE_ROOM};
+
+    let server = MatrixMockServer::new().await;
+    let mut deliveries: Vec<(String, Vec<String>)> = Vec::new();
+    let mut rows: Vec<(String, serde_json::Value)> = Vec::new();
+    let timeline_cases: Vec<_> = scenarios().iter().filter(|case| case.timeline).collect();
+    for (index, case) in timeline_cases.iter().enumerate() {
+        let client = server.client_builder().build().await;
+        client.event_cache().subscribe().unwrap();
+        let original = case.original.as_ref().expect("timeline case has an original");
+        sync_room(&client, FIXTURE_ROOM, vec![original.clone()], "1").await;
+        let timeline = build_in_room(&client, FIXTURE_ROOM).await;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let before = loop {
+            let row = row(&timeline, ORIGINAL).await;
+            if row["event_id"] == ORIGINAL {
+                break row;
+            }
+            assert!(Instant::now() < deadline, "{}: no original row: {row}", case.name);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        if case.original_redacted() {
+            assert_eq!(before["redacted"], true, "{}: {before}", case.name);
+            assert_eq!(before["body"], "", "{}: {before}", case.name);
+        } else {
+            assert_eq!(
+                before["body"],
+                original["content"]["body"],
+                "{}: {before}",
+                case.name
+            );
+            assert_eq!(before["edited"], false, "{}: {before}", case.name);
+        }
+        let mut delivered = Vec::new();
+        let mut pos = 2u32;
+        for edit in case
+            .edits
+            .iter()
+            .filter(|edit| edit["room_id"] == FIXTURE_ROOM)
+        {
+            sync_room(&client, FIXTURE_ROOM, vec![edit.clone()], &pos.to_string()).await;
+            delivered.push(edit["event_id"].as_str().unwrap_or("").to_owned());
+            pos += 1;
+        }
+        let barrier = format!("$barrier{index}");
+        sync_room(
+            &client,
+            FIXTURE_ROOM,
+            vec![message(&barrier, "barrier", 9_000_000 + index as u64)],
+            &pos.to_string(),
+        )
+        .await;
+        wait_body(&timeline, &barrier, "barrier").await;
+        let after = row(&timeline, ORIGINAL).await;
+        if case.original_redacted() {
+            assert_eq!(after["redacted"], true, "{}: {after}", case.name);
+            assert_eq!(after["body"], "", "{}: {after}", case.name);
+        } else if let Some(expected) = &case.timeline_expected {
+            assert_eq!(after["body"], expected.body, "{}: {after}", case.name);
+            assert_eq!(after["edited"], expected.edited, "{}: {after}", case.name);
+        } else {
+            let want = case.expected.as_ref().expect("timeline case has expected content");
+            assert_eq!(after["body"], want["body"], "{}: {after}", case.name);
+            assert_eq!(
+                after["edited"],
+                case.selected_edit().is_some(),
+                "{}: {after}",
+                case.name
+            );
+        }
+        deliveries.push((case.name.clone(), delivered));
+        rows.push((case.name.clone(), after));
+    }
+    let order = |name: &str| -> Vec<String> {
+        deliveries
+            .iter()
+            .find(|(case, _)| case == name)
+            .unwrap_or_else(|| panic!("{name} was not delivered"))
+            .1
+            .clone()
+    };
+    let body = |name: &str| -> serde_json::Value {
+        rows.iter()
+            .find(|(case, _)| case == name)
+            .unwrap_or_else(|| panic!("{name} has no row"))
+            .1["body"]
+            .clone()
+    };
+    assert_ne!(order("older edit arrives last"), order("older edit arrives first"));
+    assert_ne!(order("equal timestamps"), order("equal timestamps reversed"));
+    assert_ne!(body("older edit arrives last"), body("older edit arrives first"));
+    assert_ne!(body("equal timestamps"), body("equal timestamps reversed"));
 }

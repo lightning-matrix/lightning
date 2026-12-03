@@ -1,4 +1,5 @@
 #include "app/LogExportController.h"
+#include "app/ClipboardWriteNotifier.h"
 
 #include "app/AsyncLogSink.h"
 #include "app/LogExport.h"
@@ -152,6 +153,13 @@ QByteArray LogExportController::buildZipNow(QString *recentLinesOut)
     return b.result.zip;
 }
 
+QString LogExportController::previewEntry(const QString &name) const
+{
+    const auto it = m_previewFiles.constFind(name);
+    return it == m_previewFiles.constEnd() ? QString()
+                                           : QString::fromUtf8(it.value());
+}
+
 void LogExportController::prepare()
 {
     const quint64 generation = ++m_generation;
@@ -179,6 +187,41 @@ void LogExportController::prepare()
                 m.insert(QStringLiteral("idsReplaced"), r.stats.idsReplaced);
                 m.insert(QStringLiteral("sessionFiles"), r.sessionFiles);
                 m.insert(QStringLiteral("rawBytes"), r.rawBytes);
+                QVariantList inventory;
+                self->m_previewFiles.clear();
+                for (const lx::ZipEntry &entry : r.entries) {
+                    QString purpose;
+                    if (entry.name == QLatin1String(lx::kReadmeName)) {
+                        purpose = LogExportController::tr(
+                            "What this bundle contains, and how it was cleaned");
+                    } else if (entry.name == QLatin1String(lx::kDiagnosticsName)) {
+                        purpose = LogExportController::tr(
+                            "Build, session and capability facts");
+                    } else if (entry.name == QLatin1String(lx::kLogName)) {
+                        purpose = LogExportController::tr(
+                            "The recent log, sanitized for sharing");
+                    } else {
+                        continue;
+                    }
+                    self->m_previewFiles.insert(entry.name, entry.data);
+                    QVariantMap row;
+                    row.insert(QStringLiteral("name"), entry.name);
+                    row.insert(QStringLiteral("bytes"), qint64(entry.data.size()));
+                    row.insert(QStringLiteral("purpose"), purpose);
+                    inventory.append(row);
+                }
+                m.insert(QStringLiteral("entries"), inventory);
+                QVariantMap redactions;
+                redactions.insert(QStringLiteral("removedLines"),
+                                  r.stats.droppedSensitiveCategory
+                                      + r.stats.droppedMessageBody);
+                redactions.insert(QStringLiteral("idsReplaced"),
+                                  r.stats.idsReplaced);
+                redactions.insert(QStringLiteral("sensitiveLines"),
+                                  r.stats.droppedSensitiveCategory);
+                redactions.insert(QStringLiteral("messageBodyLines"),
+                                  r.stats.droppedMessageBody);
+                m.insert(QStringLiteral("redactions"), redactions);
                 self->m_recent = lx::lastLines(r.sanitizedLog, 200);
                 self->m_preview = m;
                 Q_EMIT self->previewChanged();
@@ -217,7 +260,9 @@ void LogExportController::copyRecentLines(int count)
     const QString text = lx::lastLines(m_recent, count);
     if (text.isEmpty())
         return;
-    if (auto *clipboard = QGuiApplication::clipboard())
+    if (auto *clipboard = QGuiApplication::clipboard()) {
         clipboard->setText(text);
+        lightning::clipboard::noteWrite();
+    }
     Q_EMIT copied(int(text.count(QLatin1Char('\n'))) + 1);
 }

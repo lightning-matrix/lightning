@@ -602,7 +602,7 @@ private Q_SLOTS:
         const QString block = src.mid(edit, more - edit);
         QVERIFY2(block.contains(QStringLiteral("canEditEvent(")),
                  "Edit must use the same gate as the context menu's Edit");
-        QVERIFY2(block.contains(QStringLiteral("app.composer.beginEdit(")),
+        QVERIFY2(block.contains(QStringLiteral("pane.composer.beginEdit(")),
                  "Edit must start the composer's edit, not a menu");
     }
 
@@ -693,7 +693,7 @@ private Q_SLOTS:
         const int at = pane.indexOf(QStringLiteral("function onStateChanged() {"));
         QVERIFY(at > 0);
         QVERIFY2(pane.mid(at, 900).contains(QStringLiteral(
-                     "if (!app.pagination.busy)\n"
+                     "if (!pane.pagination.busy)\n"
                      "                            timeline.maybeFillViewport()")),
                  "a finished batch must re-check the fill at once, not after the retry timer");
         QVERIFY(pane.contains(QStringLiteral("mediaBandFirstRow = 0\n")));

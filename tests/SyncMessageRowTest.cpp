@@ -352,7 +352,7 @@ private slots:
         QCOMPARE(client.roomInfo(room).lastActivity, activity);
         QCOMPARE(client.timeline(room).size(), 0);
 
-        client.m_timelineTracker.request(room);
+        client.m_timelineTrackers[room].request(room);
         edit.insert(QStringLiteral("event_id"), QStringLiteral("$edit2"));
         out.insert(QStringLiteral("event"), edit);
         client.handleRustEventForTest(out);

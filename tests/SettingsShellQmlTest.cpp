@@ -40,6 +40,7 @@
 #include "app/RoomInfoController.h"
 #include "app/SettingsManager.h"
 #include "app/ShortcutRegistry.h"
+#include "calls/SoundRegistry.h"
 #include "matrix/MockMatrixClient.h"
 #include "auth/AuthManager.h"
 #include "gif/GifSearchController.h"
@@ -512,6 +513,128 @@ private slots:
         m_controller->showMain();
         QTRY_VERIFY_WITH_TIMEOUT(
             item("spacesRail") && item("spacesRail")->isVisible(), 3000);
+    }
+
+    void theClearMediaResultNeverCallsANoOpOrErrorSuccess()
+    {
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        m_controller->showSettings();
+        m_controller->showSettingsSection(QStringLiteral("privacy"));
+        QCoreApplication::processEvents();
+        auto *status = item("storedMediaStatusLabel");
+        QVERIFY2(status, "no clear-media status line");
+        auto *button = item("clearStoredMediaButton");
+        QVERIFY2(button, "no clear-media button");
+        auto *note = item("clearStoredMediaNote");
+        QVERIFY2(note, "no help text for the clear-media action");
+        QVERIFY2(note->property("text").toString().contains(
+                     QStringLiteral("have not been uploaded")),
+                 qPrintable(note->property("text").toString()));
+        auto *pending = item("clearStoredMediaPendingNote");
+        QVERIFY2(pending, "no protected pending-data line");
+        const QString pendingText = pending->property("text").toString();
+        QVERIFY2(pendingText.contains(QStringLiteral("Protected pending data")),
+                 qPrintable(pendingText));
+        QVERIFY2(pendingText.contains(
+                     QStringLiteral("cannot show how much space")),
+                 qPrintable(pendingText));
+
+        mock->deferMediaClear = true;
+        const struct {
+            const char *outcome;
+            bool ok;
+            qint64 files;
+            const char *says;
+            bool removedText;
+        } cases[] = {
+            {"cleaned", true, 3, "Kept media removed", true},
+            {"nothing_to_clean", true, 0, "No kept media needed removing", false},
+            {"clean_unverified", true, 0, "cannot verify how much media", false},
+            {"unknown_outcome", true, 0, "cannot verify how much media", false},
+            {"clean_failed", false, 0, "could not be removed", false},
+            {"policy_restore_failed", false, 0, "could not be removed", false},
+        };
+        int checked = 0;
+        for (const auto &c : cases) {
+            mock->mediaClearOp = 0;
+            QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+            const quint64 op = mock->mediaClearOp;
+            QVERIFY2(op != 0, c.outcome);
+            QCOMPARE(status->property("text").toString(), QString());
+            QTRY_COMPARE(button->property("enabled").toBool(), false);
+
+            // Another operation completing first must not finish this one.
+            Q_EMIT mock->storedMediaCleared(op + 1, c.ok, c.files, 1024,
+                                            QString::fromLatin1(c.outcome));
+            QCoreApplication::processEvents();
+            QCOMPARE(status->property("text").toString(), QString());
+            QCOMPARE(button->property("enabled").toBool(), false);
+
+            Q_EMIT mock->storedMediaCleared(op, c.ok, c.files, 1024,
+                                            QString::fromLatin1(c.outcome));
+            QTRY_VERIFY2(status->property("text").toString().contains(
+                             QString::fromLatin1(c.says)),
+                         qPrintable(QStringLiteral("%1: \"%2\"")
+                                        .arg(QString::fromLatin1(c.outcome),
+                                             status->property("text").toString())));
+            QCOMPARE(status->property("text").toString().contains(
+                         QStringLiteral("Kept media removed")),
+                     c.removedText);
+            QVERIFY2(status->property("text").toString().contains(
+                         QStringLiteral("have not been uploaded")),
+                     qPrintable(status->property("text").toString()));
+            QTRY_COMPARE(button->property("enabled").toBool(), true);
+            ++checked;
+        }
+        QCOMPARE(checked, 6);
+
+        // A completion for an account that is no longer active must not finish it.
+        const QString originalAccount = m_controller->accounts()->activeUserId();
+        QVERIFY(!originalAccount.isEmpty());
+        const QString otherAccount = QStringLiteral("@bob:mock.local");
+        m_controller->settings()->saveSession(
+            QStringLiteral("https://mock.local"), otherAccount,
+            QStringLiteral("BOBDEVICE"), QStringLiteral("bob-fixture-token"));
+        mock->mediaClearOp = 0;
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        const quint64 stale = mock->mediaClearOp;
+        QVERIFY(stale != 0);
+        m_controller->accounts()->setActiveUser(otherAccount);
+        QVERIFY(m_controller->accounts()->activeUserId() != originalAccount);
+        // The pending clear must not leave the button stuck disabled.
+        QTRY_COMPARE(button->property("enabled").toBool(), true);
+        QCOMPARE(status->property("text").toString(), QString());
+        Q_EMIT mock->storedMediaCleared(stale, true, 0, 0,
+                                        QStringLiteral("nothing_to_clean"));
+        QCoreApplication::processEvents();
+        QCOMPARE(status->property("text").toString(), QString());
+        QCOMPARE(button->property("enabled").toBool(), true);
+        m_controller->accounts()->setActiveUser(originalAccount);
+        QCOMPARE(m_controller->accounts()->activeUserId(), originalAccount);
+
+        // The next request for the restored account still completes.
+        mock->mediaClearOp = 0;
+        QVERIFY(button->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        const quint64 fresh = mock->mediaClearOp;
+        QVERIFY(fresh != 0);
+        Q_EMIT mock->storedMediaCleared(fresh, true, 3, 1024,
+                                        QStringLiteral("cleaned"));
+        QTRY_VERIFY(status->property("text").toString().contains(
+                        QStringLiteral("Kept media removed")));
+        QTRY_COMPARE(button->property("enabled").toBool(), true);
+        m_controller->settings()->clearSessionForAccount(otherAccount);
+
+        mock->deferMediaClear = false;
+        if (auto *loader = m_window->findChild<QQuickItem *>(
+                QStringLiteral("settingsViewLoader"))) {
+            if (auto *screen = loader->property("item").value<QObject *>())
+                screen->setProperty("storedMediaStatus", QString());
+        }
+        m_controller->showSettingsSection(QStringLiteral("appearance"));
+        QCoreApplication::processEvents();
+        m_controller->showMain();
     }
 
     void settingsTakesOverTheFullContentArea()
@@ -1572,6 +1695,59 @@ private slots:
         QCoreApplication::processEvents();
     }
 
+    void settingsSearchFoldsAccentsInTheTranslatedIndex()
+    {
+        struct Stub : QTranslator {
+            QString translate(const char *context, const char *source,
+                              const char *, int) const override
+            {
+                if (qstrcmp(context, "SettingsScreen") == 0
+                    && qstrcmp(source, "room list sidebar show hide") == 0)
+                    return QStringLiteral("s\u0105ra\u0161as \u0161onas");
+                return {};
+            }
+            bool isEmpty() const override { return false; }
+        } stub;
+        QCoreApplication::installTranslator(&stub);
+        auto cleanup = qScopeGuard([&] {
+            QCoreApplication::removeTranslator(&stub);
+        });
+
+        auto *search = item("settingsSearchField");
+        QVERIFY(search);
+        const auto clearOnExit = qScopeGuard([search] {
+            search->setProperty("text", QString());
+            QCoreApplication::processEvents();
+        });
+        Q_UNUSED(clearOnExit);
+        auto *layoutNav = item("settingsNavRow_layout");
+        auto *accountNav = item("settingsNavRow_account");
+        QVERIFY(layoutNav && accountNav);
+
+        search->setProperty("text", QString());
+        QCoreApplication::processEvents();
+        search->setProperty("text", QStringLiteral("sarasas"));
+        QCoreApplication::processEvents();
+        QTRY_VERIFY2(layoutNav->isVisible() && !accountNav->isVisible(),
+                     "the unaccented query did not reach the accented "
+                     "translated keywords");
+        // The found result must land on a real, visible anchor.
+        auto *resultRow = item("settingsSearchResult_0");
+        QVERIFY(resultRow);
+        clickItem(resultRow);
+        auto *screen = item("settingsScreenRoot");
+        QVERIFY(screen);
+        QTRY_COMPARE(screen->property("section").toString(),
+                     QStringLiteral("layout"));
+        QTRY_COMPARE(screen->property("searchRevealAnchor").toString(),
+                     QStringLiteral("showRoomListCheck"));
+        auto *anchor = item("showRoomListCheck");
+        QVERIFY2(anchor && anchor->isVisible(),
+                 "the revealed anchor is not visible after the result was opened");
+        search->setProperty("text", QString());
+        QCoreApplication::processEvents();
+    }
+
     void aNavRowsLabelSitsOnItsIconsCentreLine()
     {
         m_controller->showSettingsSection(QStringLiteral("appearance"));
@@ -1730,6 +1906,98 @@ private slots:
 
         clickItem(item("notificationSoundPreviewButton"));
         clickItem(item("notificationMentionPreviewButton"));
+    }
+
+    void theSoundSectionListsEverySoundFileWithPreviewChooseAndReset()
+    {
+        m_controller->showSettingsSection(QStringLiteral("sound"));
+        QCoreApplication::processEvents();
+
+        auto *list = item("soundEventList");
+        QVERIFY2(list, "the sound section has no custom sound file list");
+        QTRY_VERIFY(list->isVisible());
+
+        for (const QString &event : SoundRegistry::events()) {
+            const QByteArray rowName =
+                (QStringLiteral("soundEventRow_") + event).toUtf8();
+            auto *row = item(rowName.constData());
+            QVERIFY2(row, rowName.constData());
+            QTRY_VERIFY(row->isVisible());
+            for (const char *prefix : { "soundPreview_", "soundChoose_",
+                                        "soundReset_" }) {
+                const QByteArray name =
+                    (QLatin1String(prefix) + event).toUtf8();
+                QVERIFY2(item(name.constData()), name.constData());
+            }
+        }
+
+        auto *reset = item("soundReset_message");
+        QVERIFY(reset);
+        QVERIFY(!reset->property("enabled").toBool());
+        m_controller->settings()->setCustomSoundFile(QStringLiteral("message"),
+                                                     QStringLiteral("message.wav"));
+        QTRY_VERIFY(reset->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(reset, "clicked"));
+        QTRY_VERIFY(!reset->property("enabled").toBool());
+        QVERIFY(m_controller->settings()->customSoundFile(QStringLiteral("message"))
+                    .isEmpty());
+
+        auto *picker = m_window->findChild<QObject *>(
+            QStringLiteral("soundFilePicker"));
+        QVERIFY2(picker, "the sound section has no file chooser");
+        const QString filter =
+            picker->property("nameFilters").toStringList().join(QLatin1Char(' '));
+        for (const char *extension : { "wav", "mp3", "flac", "ogg", "opus",
+                                       "m4a", "aac", "aiff" }) {
+            QVERIFY2(filter.contains(QString::fromLatin1(extension)), extension);
+        }
+    }
+
+    void aResetCancelsThePendingSoundImportWithoutRestoringIt()
+    {
+        m_controller->showSettingsSection(QStringLiteral("sound"));
+        QCoreApplication::processEvents();
+        auto *registry = m_controller->soundRegistry();
+        auto *root = item("settingsScreenRoot");
+        auto *reset = item("soundReset_message");
+        auto *waiting = item("soundImportWaitingLabel");
+        QVERIFY(registry);
+        QVERIFY(root);
+        QVERIFY(reset);
+        QVERIFY(waiting);
+
+        const QString source = QStringLiteral(QML_DIR "/../data/sounds/connected.wav");
+        QCOMPARE(registry->importFile(QStringLiteral("message"),
+                                      QUrl::fromLocalFile(source)),
+                 SoundRegistry::ImportError::None);
+        QTRY_VERIFY(reset->property("enabled").toBool());
+        QVERIFY(!waiting->isVisible());
+
+        SoundRegistry::setImportDelayForTest(400);
+        const int oldRequest = registry->importSound(
+            QStringLiteral("message"), QUrl::fromLocalFile(source));
+        SoundRegistry::setImportDelayForTest(600);
+        root->setProperty("soundImportRequest", oldRequest);
+        QTRY_VERIFY(waiting->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(reset, "clicked"));
+        QTRY_VERIFY(!waiting->isVisible());
+        QTRY_VERIFY(!reset->property("enabled").toBool());
+
+        const int newer = registry->importSound(
+            QStringLiteral("mention"), QUrl::fromLocalFile(source));
+        root->setProperty("soundImportRequest", newer);
+        QTRY_VERIFY(waiting->isVisible());
+        QTest::qWait(500);
+        QVERIFY2(waiting->isVisible(),
+                 "the cancelled import cleared the newer import's progress");
+        QVERIFY(!registry->hasCustom(QStringLiteral("message")));
+        QCOMPARE(registry->sourcePath(QStringLiteral("message")),
+                 QStringLiteral(":/sounds/message.wav"));
+        QTRY_VERIFY(!waiting->isVisible());
+        QVERIFY(registry->hasCustom(QStringLiteral("mention")));
+        SoundRegistry::setImportDelayForTest(0);
+        registry->resetSound(QStringLiteral("mention"));
     }
 
     void searchingForAMicrophoneFindsTheSoundSection()
@@ -1989,6 +2257,136 @@ private slots:
                      ? 3 : 6);
         settings->setLayoutPreset(previousPreset);
         openSection(QStringLiteral("appearance"));
+    }
+
+    void aStarterLayoutChangesOnlyItsPresentationKeysAndRevertRestoresThem()
+    {
+        openSection(QStringLiteral("layout"));
+        auto *settings = m_controller->settings();
+        const int preset0 = settings->layoutPreset();
+        const int layout0 = settings->messageLayout();
+        const int spacing0 = settings->messageSpacing();
+        const bool collapse0 = settings->collapseEmbeds();
+        const int nav0 = settings->roomNavigationLayout();
+        const bool rail0 = settings->spacesRailVisible();
+        const bool list0 = settings->roomListVisible();
+        const bool pip0 = settings->callPictureInPicture();
+        const auto restore = qScopeGuard([&] {
+            settings->setMessageLayout(layout0);
+            settings->setMessageSpacing(spacing0);
+            settings->setCollapseEmbeds(collapse0);
+            settings->setRoomNavigationLayout(nav0);
+            settings->setSpacesRailVisible(rail0);
+            settings->setRoomListVisible(list0);
+            settings->setCallPictureInPicture(pip0);
+            settings->setLayoutPreset(preset0);
+            openSection(QStringLiteral("appearance"));
+        });
+        settings->setLayoutPreset(SettingsManager::kLayoutPresetLightning);
+        settings->setMessageLayout(1);
+        settings->setMessageSpacing(SettingsManager::kSpacingRoomy);
+        settings->setCollapseEmbeds(false);
+        settings->setRoomNavigationLayout(0);
+        settings->setSpacesRailVisible(false);
+        settings->setRoomListVisible(true);
+        settings->setCallPictureInPicture(false);
+        const bool previewsBefore = settings->autoLoadLinkPreviews();
+        const bool presenceBefore = settings->sharePresence();
+        const bool strictBefore = settings->strictDeviceTrust();
+        QCoreApplication::processEvents();
+
+        QVERIFY(item("starterLayoutsCard"));
+        auto *compact = item("starterLayoutButton_compactChat");
+        QVERIFY2(compact, "the starter layout buttons are missing");
+        clickItem(compact);
+        QCoreApplication::processEvents();
+        QCOMPARE(settings->messageLayout(), 2);
+        QCOMPARE(settings->messageSpacing(), SettingsManager::kSpacingCompact);
+        QCOMPARE(settings->collapseEmbeds(), true);
+        QCOMPARE(settings->autoLoadLinkPreviews(), previewsBefore);
+        QCOMPARE(settings->sharePresence(), presenceBefore);
+        QCOMPARE(settings->strictDeviceTrust(), strictBefore);
+        QVERIFY(item("starterLayoutRevertButton")->isVisible());
+
+        clickItem(item("starterLayoutRevertButton"));
+        QCoreApplication::processEvents();
+        QCOMPARE(settings->messageLayout(), 1);
+        QCOMPARE(settings->messageSpacing(), SettingsManager::kSpacingRoomy);
+        QCOMPARE(settings->collapseEmbeds(), false);
+        QVERIFY(!item("starterLayoutRevertButton")->isVisible());
+
+        clickItem(item("starterLayoutButton_calls"));
+        QCoreApplication::processEvents();
+        QCOMPARE(settings->roomListVisible(), false);
+        QCOMPARE(settings->callPictureInPicture(), true);
+        QCOMPARE(settings->messageLayout(), 1);
+        QCOMPARE(settings->collapseEmbeds(), false);
+        clickItem(item("starterLayoutRevertButton"));
+        QCoreApplication::processEvents();
+        QCOMPARE(settings->roomListVisible(), true);
+        QCOMPARE(settings->callPictureInPicture(), false);
+    }
+
+    void chainedStarterLayoutsRevertToTheUsersOwnValues()
+    {
+        openSection(QStringLiteral("layout"));
+        auto *settings = m_controller->settings();
+        const int preset0 = settings->layoutPreset();
+        const int layout0 = settings->messageLayout();
+        const int spacing0 = settings->messageSpacing();
+        const bool collapse0 = settings->collapseEmbeds();
+        const bool list0 = settings->roomListVisible();
+        const auto restore = qScopeGuard([&] {
+            settings->setMessageLayout(layout0);
+            settings->setMessageSpacing(spacing0);
+            settings->setCollapseEmbeds(collapse0);
+            settings->setRoomListVisible(list0);
+            settings->setLayoutPreset(preset0);
+            openSection(QStringLiteral("appearance"));
+        });
+        settings->setLayoutPreset(SettingsManager::kLayoutPresetLightning);
+        settings->setMessageLayout(1);
+        settings->setMessageSpacing(SettingsManager::kSpacingCompact);
+        settings->setCollapseEmbeds(false);
+        settings->setRoomListVisible(true);
+        QCoreApplication::processEvents();
+
+        auto *compact = item("starterLayoutButton_compactChat");
+        QVERIFY2(compact, "the starter layout buttons are missing");
+        clickItem(compact);
+        QCoreApplication::processEvents();
+        QCOMPARE(settings->messageLayout(), 2);
+        auto *reading = item("starterLayoutButton_reading");
+        QVERIFY2(reading, "the focused reading starter is missing");
+        clickItem(reading);
+        QCoreApplication::processEvents();
+        QCOMPARE(settings->roomListVisible(), false);
+        QCOMPARE(settings->messageSpacing(), SettingsManager::kSpacingRoomy);
+
+        auto *revert = item("starterLayoutRevertButton");
+        QVERIFY2(revert && revert->isVisible(), "the revert button is missing");
+        clickItem(revert);
+        QCoreApplication::processEvents();
+        QCOMPARE(settings->messageLayout(), 1);
+        QCOMPARE(settings->messageSpacing(), SettingsManager::kSpacingCompact);
+        QCOMPARE(settings->collapseEmbeds(), false);
+        QCOMPARE(settings->roomListVisible(), true);
+    }
+
+    void starterLayoutsAreFindableInSettingsSearch()
+    {
+        auto *screen = item("settingsScreenRoot");
+        auto *search = item("settingsSearchField");
+        QVERIFY(screen && search);
+        search->setProperty("text", QStringLiteral("starter layout"));
+        QCoreApplication::processEvents();
+        bool found = false;
+        for (const QVariant &hit : screen->property("matchedSearchResults").toList())
+            found = found || hit.toMap().value(QStringLiteral("anchor")).toString()
+                                 == QStringLiteral("starterLayoutsCard");
+        search->setProperty("text", QString());
+        QCoreApplication::processEvents();
+        QVERIFY2(found, "searching Settings for \"starter layout\" finds nothing");
     }
 
     static QQuickItem *findByText(QQuickItem *parent, const QString &text)
@@ -2516,6 +2914,143 @@ private slots:
                      "the settings content pane: %1")
                          .arg(bad.join(QStringLiteral("; ")))));
         QCOMPARE(resolved, index.size());
+    }
+
+    void settingsSearchFindsShortcutActionsAndTheirKeys()
+    {
+        m_controller->showSettingsSection(QStringLiteral("appearance"));
+        QCoreApplication::processEvents();
+        auto *screen = item("settingsScreenRoot");
+        auto *search = item("settingsSearchField");
+        QVERIFY(screen && search);
+        const auto anchorsFor = [&](const QString &query) {
+            search->setProperty("text", query);
+            QCoreApplication::processEvents();
+            QStringList anchors;
+            const QVariantList hits =
+                screen->property("matchedSearchResults").toList();
+            for (const QVariant &hit : hits)
+                anchors.append(hit.toMap().value(QStringLiteral("anchor"))
+                                   .toString());
+            return anchors;
+        };
+
+        const QStringList threads = anchorsFor(QStringLiteral("Threads"));
+        for (const char *id : { "nav.threadsActivity", "thread.togglePlacement",
+                                "thread.openRootInRoom", "timeline.replyInThread",
+                                "menu.replyInThread" }) {
+            const QString anchor = QStringLiteral("shortcutRow_")
+                                   + QLatin1String(id);
+            QVERIFY2(threads.contains(anchor),
+                     qPrintable(QStringLiteral(
+                         "searching \"Threads\" does not return %1").arg(anchor)));
+        }
+
+        const QStringList altLeft = anchorsFor(QStringLiteral("Alt+Left"));
+        QVERIFY2(altLeft.contains(QStringLiteral("shortcutRow_nav.historyBack")),
+                 "searching the bound key \"Alt+Left\" does not return its action");
+
+        const QStringList reserved = anchorsFor(QStringLiteral("Esc"));
+        QVERIFY2(reserved.contains(QStringLiteral("shortcutReservedKeysHelp")),
+                 "searching the reserved key \"Esc\" finds no shortcuts result");
+
+        search->setProperty("text", QString());
+        QCoreApplication::processEvents();
+    }
+
+    void selectingAShortcutSearchResultRevealsItsRow()
+    {
+        m_controller->showSettingsSection(QStringLiteral("appearance"));
+        QCoreApplication::processEvents();
+        auto *screen = item("settingsScreenRoot");
+        auto *search = item("settingsSearchField");
+        auto *flick = item("settingsContentFlick");
+        QVERIFY(screen && search && flick);
+        search->setProperty("text", QStringLiteral("Alt+Left"));
+        QCoreApplication::processEvents();
+        int hitIndex = -1;
+        const QVariantList hits =
+            screen->property("matchedSearchResults").toList();
+        for (int i = 0; i < hits.size(); ++i) {
+            if (hits.at(i).toMap().value(QStringLiteral("anchor")).toString()
+                == QStringLiteral("shortcutRow_nav.historyBack"))
+                hitIndex = i;
+        }
+        QVERIFY2(hitIndex >= 0,
+                 "searching \"Alt+Left\" returns no History Back shortcut");
+        auto *title = item(qPrintable(
+            QStringLiteral("settingsSearchResultTitle_%1").arg(hitIndex)));
+        QVERIFY2(title, "the shortcut search result has no title item");
+
+        clickItem(title);
+        auto *row = item("shortcutRow_nav.historyBack");
+        auto *halo = item("settingsSearchRevealHalo");
+        QVERIFY(row && halo);
+        for (int i = 0; i < 200; ++i) {
+            if (screen->property("section").toString()
+                    == QLatin1String("shortcuts")
+                && row->isVisible() && halo->opacity() > 0.5)
+                break;
+            QTest::qWait(10);
+        }
+        auto *content = flick->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        const qreal top = row->mapToItem(content, QPointF(0, 0)).y();
+        const qreal contentY = flick->property("contentY").toReal();
+        search->setProperty("text", QString());
+        QCoreApplication::processEvents();
+
+        QCOMPARE(screen->property("section").toString(),
+                 QStringLiteral("shortcuts"));
+        QVERIFY2(row->isVisible(), "the shortcut row never became visible");
+        QVERIFY2(contentY > 0.0,
+                 "clicking a shortcut result left the page at the top");
+        QVERIFY2(top >= contentY && top <= contentY + flick->height(),
+                 qPrintable(QStringLiteral(
+                     "the shortcut row is at %1 and the viewport shows %2..%3")
+                         .arg(top).arg(contentY)
+                         .arg(contentY + flick->height())));
+        QVERIFY2(halo->opacity() > 0.5, "the reveal halo never lit");
+        QVERIFY2(qAbs(halo->y() - top) < 12.0,
+                 qPrintable(QStringLiteral(
+                     "the halo is at y=%1 and the row it names at y=%2")
+                         .arg(halo->y()).arg(top)));
+    }
+
+    void shortcutSearchFollowsARebind()
+    {
+        auto *shortcuts = m_controller->shortcuts();
+        const QString id = QStringLiteral("nav.historyBack");
+        const QString oldKey = shortcuts->sequenceFor(id);
+        QVERIFY(!oldKey.isEmpty());
+        const QString newKey = QStringLiteral("Ctrl+Alt+Shift+F12");
+        QCOMPARE(shortcuts->setBinding(id, newKey), QString());
+        const auto restore = qScopeGuard([&] { shortcuts->resetToDefault(id); });
+
+        m_controller->showSettingsSection(QStringLiteral("appearance"));
+        QCoreApplication::processEvents();
+        auto *screen = item("settingsScreenRoot");
+        auto *search = item("settingsSearchField");
+        QVERIFY(screen && search);
+        const auto anchorsFor = [&](const QString &query) {
+            search->setProperty("text", query);
+            QCoreApplication::processEvents();
+            QStringList anchors;
+            const QVariantList hits =
+                screen->property("matchedSearchResults").toList();
+            for (const QVariant &hit : hits)
+                anchors.append(hit.toMap().value(QStringLiteral("anchor"))
+                                   .toString());
+            return anchors;
+        };
+
+        const QString anchor = QStringLiteral("shortcutRow_") + id;
+        QVERIFY2(anchorsFor(newKey).contains(anchor),
+                 "a rebound key does not find its action");
+        QVERIFY2(!anchorsFor(oldKey).contains(anchor),
+                 "the old key still finds the action after a rebind");
+        search->setProperty("text", QString());
+        QCoreApplication::processEvents();
     }
 
     void aSearchResultInTheSectionYouAreAlreadyOnStillTakesYouToTheControl()

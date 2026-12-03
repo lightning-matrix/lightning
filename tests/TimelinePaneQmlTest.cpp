@@ -598,6 +598,94 @@ private:
         return events;
     }
 
+    static QList<TimelineEvent> hoverTimestampFixture(const QString &roomId,
+                                                      const QString &kind,
+                                                      int leading,
+                                                      int trailing)
+    {
+        const QDateTime base(QDateTime::currentDateTimeUtc().date().addDays(-1),
+                            QTime(12, 0), QTimeZone::UTC);
+        QList<TimelineEvent> events;
+        int stamp = 0;
+        auto text = [&](const QString &prefix) {
+            TimelineEvent e;
+            e.eventId = QStringLiteral("$%1%2").arg(prefix).arg(stamp);
+            e.itemId = QStringLiteral("uid-%1%2").arg(prefix).arg(stamp);
+            e.roomId = roomId;
+            e.sender = QStringLiteral("@alice:mock.local");
+            e.senderDisplayName = QStringLiteral("Alice");
+            e.body = QStringLiteral("%1 %2").arg(prefix).arg(stamp);
+            e.timestamp = base.addSecs(stamp * 30);
+            e.type = TimelineEvent::TextMessage;
+            e.status = TimelineEvent::Sent;
+            ++stamp;
+            return e;
+        };
+        for (int i = 0; i < leading; ++i)
+            events.append(text(QStringLiteral("hovertime")));
+
+        TimelineEvent target;
+        target.eventId = QStringLiteral("$hovertarget");
+        target.itemId = QStringLiteral("uid-hovertarget");
+        target.roomId = roomId;
+        target.sender = QStringLiteral("@alice:mock.local");
+        target.senderDisplayName = QStringLiteral("Alice");
+        target.timestamp = base.addSecs(stamp * 30);
+        target.status = TimelineEvent::Sent;
+        if (kind == QLatin1String("image") || kind == QLatin1String("caption")) {
+            target.type = TimelineEvent::Image;
+            target.mediaFilename = QStringLiteral("picture.png");
+            target.mediaMimetype = QStringLiteral("image/png");
+            target.mediaWidth = 800;
+            target.mediaHeight = 1200;
+            target.mediaKey = QStringLiteral("mxc-hover-picture");
+            target.mediaSourceAvailable = true;
+            target.body = kind == QLatin1String("caption")
+                ? QStringLiteral("A caption under the picture")
+                : QStringLiteral("picture.png");
+        } else {
+            target.type = TimelineEvent::TextMessage;
+            target.edited = kind == QLatin1String("multiline");
+            target.body = kind == QLatin1String("multiline")
+                ? QStringLiteral("first line\nsecond line\nthird line\nfourth line")
+                : QStringLiteral("short line");
+        }
+        ++stamp;
+        events.append(target);
+        for (int i = 0; i < trailing; ++i)
+            events.append(text(QStringLiteral("hovertime")));
+        return events;
+    }
+
+    static QString hoverTimestampDiagnostics(QQuickItem *row,
+                                             QQuickItem *label)
+    {
+        auto *rowHover = row ? row->findChild<QObject *>(
+                              QStringLiteral("messageRowHover")) : nullptr;
+        auto *bubble = row ? row->findChild<QQuickItem *>(
+                            QStringLiteral("messageContentColumn")) : nullptr;
+        auto *view = row ? row->property("timelineView").value<QObject *>()
+                         : nullptr;
+        return QStringLiteral(
+                   "showsIdentity=%1 bubbleMode=%2 rowHover=%3/%4 "
+                   "hoveredActionsKey='%5' rowHeight=%6 bubbleTop=%7 "
+                   "bubbleHeight=%8 label=%9 labelRect=(%10,%11 %12x%13)")
+            .arg(row ? row->property("showsIdentity").toBool() : false)
+            .arg(row ? row->property("bubbleMode").toBool() : false)
+            .arg(rowHover ? rowHover->property("enabled").toBool() : false)
+            .arg(rowHover ? rowHover->property("hovered").toBool() : false)
+            .arg(view ? view->property("hoveredActionsKey").toString()
+                      : QString())
+            .arg(row ? row->height() : -1)
+            .arg(bubble ? bubble->mapToItem(row, QPointF(0, 0)).y() : -1)
+            .arg(bubble ? bubble->height() : -1)
+            .arg(label ? "present" : "null")
+            .arg(label ? label->mapToItem(row, QPointF(0, 0)).x() : -1)
+            .arg(label ? label->mapToItem(row, QPointF(0, 0)).y() : -1)
+            .arg(label ? label->width() : -1)
+            .arg(label ? label->height() : -1);
+    }
+
     static void sendWheelNotch(QQuickWindow &window, const QPointF &pos,
                                int angleY, bool inverted)
     {
@@ -5264,6 +5352,83 @@ false);
         QCOMPARE(realWarnings(warnings), QStringList{});
     }
 
+    void outOfOrderTimestampShowsItsDateInEveryLayout()
+    {
+        const QLocale previous = QLocale();
+        QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
+        AppController controller(AppController::MockBackend);
+        const int previousLayout = controller.settings()->messageLayout();
+        const int previousClock = controller.settings()->clockFormat();
+        controller.settings()->setClockFormat(SettingsManager::kClockFormat24Hour);
+
+        QVariantMap fixture;
+        const auto roles = controller.timeline()->roleNames();
+        for (auto it = roles.cbegin(); it != roles.cend(); ++it)
+            fixture.insert(QString::fromUtf8(it.value()), QVariant{});
+        fixture.insert(QStringLiteral("isVirtual"), false);
+        fixture.insert(QStringLiteral("isStateActivity"), false);
+        fixture.insert(QStringLiteral("stateGroupEntries"), QVariantList{});
+        fixture.insert(QStringLiteral("showSenderIdentity"), true);
+        fixture.insert(QStringLiteral("itemId"), QStringLiteral("late-item"));
+        fixture.insert(QStringLiteral("eventId"), QStringLiteral("$late"));
+        fixture.insert(QStringLiteral("sender"),
+                       QStringLiteral("@fixture:mock.local"));
+        fixture.insert(QStringLiteral("senderDisplayName"),
+                       QStringLiteral("Fixture"));
+        fixture.insert(QStringLiteral("senderInitials"), QStringLiteral("F"));
+        fixture.insert(QStringLiteral("body"), QStringLiteral("out of order"));
+        fixture.insert(QStringLiteral("eventType"), 0);
+        fixture.insert(QStringLiteral("status"), 0);
+        fixture.insert(QStringLiteral("isOwn"), false);
+        fixture.insert(QStringLiteral("replyToEventId"), QString{});
+        fixture.insert(QStringLiteral("timestamp"),
+                       QDateTime(QDate(2020, 10, 8), QTime(21, 8)));
+        fixture.insert(QStringLiteral("timestampIncludesDate"), true);
+        fixture.insert(QStringLiteral("undecryptable"), false);
+        fixture.insert(QStringLiteral("redacted"), false);
+        fixture.insert(QStringLiteral("isImage"), false);
+        fixture.insert(QStringLiteral("isFile"), false);
+        fixture.insert(QStringLiteral("reactions"), QVariantList{});
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+                [&warnings](const QList<QQmlError> &errors) {
+                    for (const auto &e : errors)
+                        warnings << e.toString();
+                });
+        engine.rootContext()->setContextProperty("app", &controller);
+        engine.rootContext()->setContextProperty("model", fixture);
+        QSignalSpy createdSpy(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("MessageDelegate"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(kSignalTimeoutMs));
+        auto *root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(640, 160);
+        root->setParentItem(window.contentItem());
+        root->setWidth(600);
+        window.show();
+        QCoreApplication::processEvents();
+
+        auto *stamp = root->findChild<QObject *>(
+            QStringLiteral("senderTimestamp"));
+        QVERIFY(stamp != nullptr);
+        for (int layout : { 0, 1, 2 }) {
+            controller.settings()->setMessageLayout(layout);
+            QCoreApplication::processEvents();
+            QCOMPARE(stamp->property("text").toString(),
+                     QStringLiteral("8 Oct, 21:08"));
+        }
+        controller.settings()->setMessageLayout(previousLayout);
+        controller.settings()->setClockFormat(previousClock);
+        QCOMPARE(realWarnings(warnings), QStringList{});
+        QLocale::setDefault(previous);
+    }
+
     void theRoomHeaderKeepsItsContentInsideItsOwnBandAtEveryTextScale()
     {
         AppController controller(AppController::MockBackend);
@@ -5402,8 +5567,10 @@ false);
             !attached(dot, QStringLiteral("ToolTip.visible")).toBool(), 2000);
 
         reportPresence(fake, bob, QStringLiteral("unavailable"), 0);
-        QCOMPARE(disc->property("color").value<QColor>(),
-                 themeColor(root, QStringLiteral("presenceAway")));
+        const QColor away = themeColor(root, QStringLiteral("presenceAway"));
+        const QColor awayDisc = disc->property("color").value<QColor>();
+        QCOMPARE(awayDisc.rgb() & 0xffffff, away.rgb() & 0xffffff);
+        QCOMPARE(awayDisc.alpha(), qRound(0.55 * away.alpha()));
         QCOMPARE(dot->property("statusText").toString(), QStringLiteral("Away"));
 
         reportPresence(fake, bob, QStringLiteral("offline"), 5 * 60000 + 1000);
@@ -10971,6 +11138,239 @@ false);
         QCOMPARE(hint->property("text").toString(), localHint);
     }
 
+    void clickingASearchResultNotInTheLoadedTimelineShowsItInTheChat()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller,0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        const auto events = textFixture(roomId, 12, QStringLiteral("sr"),
+                                        QStringLiteral("recent body"));
+        TimelineEvent older;
+        older.eventId = QStringLiteral("$older-search-hit:mock.local");
+        older.itemId = QStringLiteral("uid-older-search-hit");
+        older.roomId = roomId;
+        older.sender = QStringLiteral("@alice:mock.local");
+        older.senderDisplayName = QStringLiteral("Alice");
+        older.body = QStringLiteral("needle zephyrine in an older message");
+        older.timestamp = events.first().timestamp.addSecs(-3600);
+        older.type = TimelineEvent::TextMessage;
+        older.status = TimelineEvent::Sent;
+
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(controller, engine, window, roomId,
+                                          events, 0, 600, &timeline);
+        QVERIFY(root != nullptr);
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        mock->setPaginationDelayForTest(0);
+        mock->mockSearchResults = { QVariantMap{
+            { QStringLiteral("eventId"), older.eventId },
+            { QStringLiteral("roomId"), roomId },
+            { QStringLiteral("sender"), older.sender },
+            { QStringLiteral("senderDisplayName"), older.senderDisplayName },
+            { QStringLiteral("body"), older.body },
+            { QStringLiteral("msgtype"), QStringLiteral("m.text") },
+            { QStringLiteral("timestampMs"),
+              older.timestamp.toMSecsSinceEpoch() },
+        } };
+
+        // Below 581 px the search takes the whole pane, so a jump it does not
+        // dismiss is a jump nobody sees.
+        window.resize(560, 640);
+        root->setSize(QSizeF(560, 640));
+        QCoreApplication::processEvents();
+        QTest::qWait(60);
+
+        auto *panel = root->findChild<QQuickItem *>(
+            QStringLiteral("roomSearchPanel"));
+        QVERIFY(panel != nullptr);
+        panel->setProperty("preferredSource", QStringLiteral("server"));
+        QVERIFY(QMetaObject::invokeMethod(root, "toggleSearchPanel"));
+        QTRY_VERIFY(panel->isVisible());
+        QTRY_COMPARE(controller.messageSearch()->source(),
+                     QStringLiteral("server"));
+        auto *roomColumn = root->findChild<QQuickItem *>(
+            QStringLiteral("roomColumn"));
+        QVERIFY(roomColumn != nullptr);
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            !roomColumn->isVisible(),
+            "the fixture is wide enough for search to sit beside the timeline",
+            2000);
+
+        controller.messageSearch()->setQuery(QStringLiteral("zephyrine"));
+        controller.messageSearch()->search();
+        QTRY_COMPARE(controller.messageSearch()->rowCount({}), 1);
+        QCOMPARE(controller.timeline()->rowForStableId(older.eventId), -1);
+        // Re-arm history while the timeline is hidden behind the search pane,
+        // so the room's own fill cannot spend the pages before the jump.
+        mock->resetTimelineForTest(roomId, events, 8);
+        QCoreApplication::processEvents();
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.pagination()->busy(), 5000);
+        mock->setPaginationChunkForTest({ older });
+
+        auto *list = panel->findChild<QQuickItem *>(
+            QStringLiteral("roomSearchResultsList"));
+        QVERIFY(list != nullptr);
+        QQuickItem *row = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex",
+                                          Q_RETURN_ARG(QQuickItem *, row),
+                                          Q_ARG(int, 0)));
+        QVERIFY(row != nullptr);
+        QSignalSpy jumps(panel, SIGNAL(jumpToEventRequested(QString)));
+        const int landingsBefore =
+            timeline->property("diagNavigationLandings").toInt();
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          row->mapToScene(QPointF(row->width() / 2,
+                                                 row->height() / 2)).toPoint());
+
+        QCOMPARE(jumps.count(), 1);
+        QCOMPARE(jumps.first().at(0).toString(), older.eventId);
+        QTRY_VERIFY2(!root->property("searchOpen").toBool(),
+                     "the search pane stayed over the message it was asked to show");
+        QTRY_VERIFY(roomColumn->isVisible());
+        const bool arrived = QTest::qWaitFor([&] {
+            return controller.timeline()->rowForStableId(older.eventId) >= 0;
+        }, 5000);
+        QVERIFY2(arrived,
+                 qPrintable(QStringLiteral(
+                     "jumps=%1 navigating=%2 message=%3 busy=%4 more=%5 "
+                     "paginate=%6 paginating=%7 failed=%8 context=%9 rows=%10")
+                     .arg(jumps.count())
+                     .arg(controller.pagination()->navigating())
+                     .arg(controller.pagination()->navigationMessage())
+                     .arg(controller.pagination()->busy())
+                     .arg(controller.pagination()->moreHistory())
+                     .arg(mock->canPaginate(roomId))
+                     .arg(mock->paginating(roomId))
+                     .arg(mock->paginationFailed(roomId))
+                     .arg(int(controller.eventContext()->state()))
+                     .arg(controller.timeline()->rowCount())));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            timeline->property("diagNavigationLandings").toInt()
+                > landingsBefore, 5000);
+
+        // The row's context menu offers the same jump.
+        QVERIFY(root->setProperty("searchOpen", true));
+        QTRY_VERIFY(panel->isVisible());
+        QTRY_COMPARE(controller.messageSearch()->rowCount({}), 1);
+        row = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex",
+                                          Q_RETURN_ARG(QQuickItem *, row),
+                                          Q_ARG(int, 0)));
+        QVERIFY(row != nullptr);
+        QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier,
+                          row->mapToScene(QPointF(row->width() / 2,
+                                                 row->height() / 2)).toPoint());
+        QObject *menu = row->findChild<QObject *>(
+            QStringLiteral("roomSearchResultMenu"));
+        QVERIFY2(menu, "the result row has no context menu");
+        QTRY_VERIFY_WITH_TIMEOUT(menu->property("opened").toBool(), 2000);
+        auto *viewInChat = menu->findChild<QObject *>(
+            QStringLiteral("roomSearchResultViewInChat"));
+        QVERIFY2(viewInChat, "the result has no View in chat item");
+        QCOMPARE(viewInChat->property("text").toString(),
+                 QStringLiteral("View in chat"));
+        QVERIFY(QMetaObject::invokeMethod(viewInChat, "triggered"));
+        QTRY_VERIFY2(!root->property("searchOpen").toBool(),
+                     "View in chat did not leave the search pane");
+    }
+
+    void aSearchResultClickKeepsTheBesidePaneOpen()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller,0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        const auto events = textFixture(roomId, 12, QStringLiteral("wide"),
+                                        QStringLiteral("body"));
+        const QString target = events.at(4).eventId;
+
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(controller, engine, window, roomId,
+                                          events, 0, 600, &timeline);
+        QVERIFY(root != nullptr);
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        mock->mockSearchResults = { QVariantMap{
+            { QStringLiteral("eventId"), target },
+            { QStringLiteral("roomId"), roomId },
+            { QStringLiteral("sender"), QStringLiteral("@alice:mock.local") },
+            { QStringLiteral("senderDisplayName"), QStringLiteral("Alice") },
+            { QStringLiteral("body"), QStringLiteral("needle zephyrine") },
+            { QStringLiteral("msgtype"), QStringLiteral("m.text") },
+            { QStringLiteral("timestampMs"), events.at(4).timestamp.toMSecsSinceEpoch() },
+        } };
+
+        window.resize(900, 640);
+        root->setSize(QSizeF(900, 640));
+        QCoreApplication::processEvents();
+        QTest::qWait(60);
+
+        auto *panel = root->findChild<QQuickItem *>(
+            QStringLiteral("roomSearchPanel"));
+        QVERIFY(panel != nullptr);
+        panel->setProperty("preferredSource", QStringLiteral("server"));
+        QVERIFY(QMetaObject::invokeMethod(root, "toggleSearchPanel"));
+        QTRY_VERIFY(panel->isVisible());
+        QTRY_COMPARE(controller.messageSearch()->source(),
+                     QStringLiteral("server"));
+        auto *roomColumn = root->findChild<QQuickItem *>(
+            QStringLiteral("roomColumn"));
+        QVERIFY(roomColumn != nullptr);
+        QVERIFY2(roomColumn->isVisible(),
+                 "the fixture is not wide enough for the beside layout");
+
+        controller.messageSearch()->setQuery(QStringLiteral("zephyrine"));
+        controller.messageSearch()->search();
+        QTRY_COMPARE(controller.messageSearch()->rowCount({}), 1);
+        QVERIFY(controller.timeline()->rowForStableId(target) >= 0);
+
+        auto *list = panel->findChild<QQuickItem *>(
+            QStringLiteral("roomSearchResultsList"));
+        QVERIFY(list != nullptr);
+        QQuickItem *row = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex",
+                                          Q_RETURN_ARG(QQuickItem *, row),
+                                          Q_ARG(int, 0)));
+        QVERIFY(row != nullptr);
+        QSignalSpy jumps(panel, SIGNAL(jumpToEventRequested(QString)));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          row->mapToScene(QPointF(row->width() / 2,
+                                                 row->height() / 2)).toPoint());
+
+        QCOMPARE(jumps.count(), 1);
+        QCOMPARE(jumps.first().at(0).toString(), target);
+        QTRY_COMPARE(controller.pagination()->highlightedEventId(), target);
+        QVERIFY2(root->property("searchOpen").toBool(),
+                 "a beside search pane was closed by a result click");
+        QVERIFY(panel->isVisible());
+
+        // View in chat from the row menu keeps the beside pane too.
+        row = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex",
+                                          Q_RETURN_ARG(QQuickItem *, row),
+                                          Q_ARG(int, 0)));
+        QVERIFY(row != nullptr);
+        QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier,
+                          row->mapToScene(QPointF(row->width() / 2,
+                                                 row->height() / 2)).toPoint());
+        QObject *menu = row->findChild<QObject *>(
+            QStringLiteral("roomSearchResultMenu"));
+        QVERIFY2(menu, "the result row has no context menu");
+        QTRY_VERIFY_WITH_TIMEOUT(menu->property("opened").toBool(), 2000);
+        auto *viewInChat = menu->findChild<QObject *>(
+            QStringLiteral("roomSearchResultViewInChat"));
+        QVERIFY2(viewInChat, "the result has no View in chat item");
+        QVERIFY(QMetaObject::invokeMethod(viewInChat, "triggered"));
+        QTRY_COMPARE(controller.pagination()->highlightedEventId(), target);
+        QVERIFY2(root->property("searchOpen").toBool(),
+                 "View in chat closed a beside search pane");
+        QVERIFY(panel->isVisible());
+    }
+
     void indexingThisRoomReachesTheBackend()
     {
         AppController controller(AppController::MockBackend);
@@ -12125,6 +12525,336 @@ false);
         QVERIFY2(textLeft >= 0.0, qPrintable(QStringLiteral(
             "timestamp drawn at x=%1, outside the row").arg(textLeft)));
         QVERIFY(label->width() > 10.0);
+    }
+
+    void continuationTimestampSitsOnTheFirstLine_data()
+    {
+        QTest::addColumn<int>("layout");
+        QTest::addColumn<QString>("kind");
+        QTest::newRow("plain short text") << 0 << QStringLiteral("text");
+        QTest::newRow("plain multi-line text")
+            << 0 << QStringLiteral("multiline");
+        QTest::newRow("plain image") << 0 << QStringLiteral("image");
+        QTest::newRow("plain captioned image")
+            << 0 << QStringLiteral("caption");
+        QTest::newRow("bubbles short text") << 1 << QStringLiteral("text");
+        QTest::newRow("bubbles image") << 1 << QStringLiteral("image");
+        QTest::newRow("bubbles captioned image")
+            << 1 << QStringLiteral("caption");
+    }
+
+    void continuationTimestampSitsOnTheFirstLine()
+    {
+        QFETCH(int, layout);
+        QFETCH(QString, kind);
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const int oldLayout = controller.settings()->messageLayout();
+        const int oldScope = controller.settings()->bubbleScope();
+        const auto restore = qScopeGuard([&] {
+            controller.settings()->setMessageLayout(oldLayout);
+            controller.settings()->setBubbleScope(oldScope);
+        });
+        controller.settings()->setMessageLayout(layout);
+        if (layout == 1)
+            controller.settings()->setBubbleScope(2);
+
+        const QString roomId = QStringLiteral("!general:mock.local");
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(
+            controller, engine, window, roomId,
+            hoverTimestampFixture(roomId, kind, 2, 2), 0, 900, &timeline);
+        QVERIFY(root != nullptr);
+        QVERIFY(timeline != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            timeline->property("presentationReady").toBool(),
+            kSignalTimeoutMs);
+
+        QVariant rowOut;
+        QVERIFY(QMetaObject::invokeMethod(
+            timeline, "viewRowForStableId", Q_RETURN_ARG(QVariant, rowOut),
+            Q_ARG(QVariant, QStringLiteral("uid-hovertarget"))));
+        const int viewRow = rowOut.toInt();
+        QVERIFY2(viewRow >= 0, "the target row was not built");
+        QQuickItem *row = itemAtViewRow(timeline, viewRow);
+        QVERIFY(row != nullptr);
+        QVERIFY2(!row->property("showsIdentity").toBool(),
+                 "premise: the target must be a continuation row");
+        QCOMPARE(row->property("bubbleMode").toBool(), layout == 1);
+        auto *bubble = row->findChild<QQuickItem *>(
+            QStringLiteral("messageContentColumn"));
+        QVERIFY(bubble != nullptr);
+
+        const QPointF aim = bubble->mapToScene(
+            QPointF(bubble->width() / 2.0,
+                    qMin<qreal>(8.0, bubble->height() / 2.0)));
+        QTest::mouseMove(&window, QPoint(10, 10));
+        QTest::mouseMove(&window, (aim - QPointF(0, 4)).toPoint());
+        QTest::mouseMove(&window, aim.toPoint());
+        QTRY_VERIFY_WITH_TIMEOUT(
+            row->findChild<QQuickItem *>(
+                QStringLiteral("continuationTimestamp")) != nullptr,
+            2500);
+        auto *label = row->findChild<QQuickItem *>(
+            QStringLiteral("continuationTimestamp"));
+        QVERIFY2(label != nullptr,
+                 qPrintable(hoverTimestampDiagnostics(row, label)));
+        QVERIFY2(label->isVisible(),
+                 qPrintable(hoverTimestampDiagnostics(row, label)));
+
+        const QRectF labelRect(0, 0, label->width(), label->height());
+        const QRectF labelRow = label->mapRectToItem(row, labelRect);
+        const QRectF rowRect(0, 0, row->width(), row->height());
+        const QRectF labelView = label->mapRectToItem(timeline, labelRect);
+        const QRectF viewRect(0, 0, timeline->width(), timeline->height());
+        QVERIFY2(rowRect.contains(labelRow.center()),
+                 qPrintable(hoverTimestampDiagnostics(row, label)));
+        QVERIFY2(labelRow.left() >= rowRect.left() - 0.5
+                     && labelRow.top() >= rowRect.top() - 0.5
+                     && labelRow.right() <= rowRect.right() + 0.5
+                     && labelRow.bottom() <= rowRect.bottom() + 0.5,
+                 qPrintable(hoverTimestampDiagnostics(row, label)));
+        QVERIFY2(viewRect.contains(labelView.center())
+                     && labelView.top() >= viewRect.top() - 0.5
+                     && labelView.bottom() <= viewRect.bottom() + 0.5,
+                 qPrintable(hoverTimestampDiagnostics(row, label)));
+
+        auto *presentation = row->findChild<QQuickItem *>(
+            QStringLiteral("messagePresentationRow"));
+        QVERIFY(presentation != nullptr);
+        const qreal contentTop =
+            presentation->mapToItem(row, QPointF(0, 0)).y();
+        const qreal labelCentre =
+            label->mapToItem(row, QPointF(label->width() / 2.0,
+                                          label->height() / 2.0)).y();
+        QVERIFY2(labelCentre - contentTop <= label->height() + 12.0,
+                 qPrintable(QStringLiteral(
+                     "the gutter time sits %1px below the row's first line "
+                     "(label %2px tall)\n%3")
+                     .arg(labelCentre - contentTop)
+                     .arg(label->height())
+                     .arg(hoverTimestampDiagnostics(row, label))));
+    }
+
+    void theContinuationTimestampStaysInTheViewportWhenItsRowIsPartlyScrolled_data()
+    {
+        QTest::addColumn<int>("layout");
+        QTest::addColumn<QString>("kind");
+        QTest::newRow("plain multi-line text")
+            << 0 << QStringLiteral("multiline");
+        QTest::newRow("plain image") << 0 << QStringLiteral("image");
+        QTest::newRow("plain captioned image")
+            << 0 << QStringLiteral("caption");
+        QTest::newRow("bubbles captioned image")
+            << 1 << QStringLiteral("caption");
+    }
+
+    void theContinuationTimestampStaysInTheViewportWhenItsRowIsPartlyScrolled()
+    {
+        QFETCH(int, layout);
+        QFETCH(QString, kind);
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const int oldLayout = controller.settings()->messageLayout();
+        const int oldScope = controller.settings()->bubbleScope();
+        const auto restore = qScopeGuard([&] {
+            controller.settings()->setMessageLayout(oldLayout);
+            controller.settings()->setBubbleScope(oldScope);
+        });
+        controller.settings()->setMessageLayout(layout);
+        if (layout == 1)
+            controller.settings()->setBubbleScope(2);
+
+        const QString roomId = QStringLiteral("!general:mock.local");
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(
+            controller, engine, window, roomId,
+            hoverTimestampFixture(roomId, kind, 40, 20), 0, 360, &timeline);
+        QVERIFY(root != nullptr);
+        QVERIFY(timeline != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            timeline->property("presentationReady").toBool(),
+            kSignalTimeoutMs);
+        QVERIFY(timeline->setProperty("stickToBottom", false));
+
+        QVariant rowOut;
+        QVERIFY(QMetaObject::invokeMethod(
+            timeline, "viewRowForStableId", Q_RETURN_ARG(QVariant, rowOut),
+            Q_ARG(QVariant, QStringLiteral("uid-hovertarget"))));
+        const int viewRow = rowOut.toInt();
+        QVERIFY2(viewRow >= 0, "the target row was not built");
+        QQuickItem *row = itemAtViewRow(timeline, viewRow);
+        QVERIFY(row != nullptr);
+        QVERIFY2(!row->property("showsIdentity").toBool(),
+                 "premise: the target must be a continuation row");
+        QCOMPARE(row->property("bubbleMode").toBool(), layout == 1);
+        auto *bubble = row->findChild<QQuickItem *>(
+            QStringLiteral("messageContentColumn"));
+        QVERIFY(bubble != nullptr);
+
+        const qreal rowHeight = row->height();
+        QVERIFY2(rowHeight > 64.0, "premise: the target row is not tall");
+        // The row is painted upside down: its first line is at the largest
+        // content y. Hide that many pixels of it above the viewport top.
+        const qreal hiddenAbove = rowHeight / 2.0 + 20.0;
+        const qreal hoverLocal = hiddenAbove + 12.0;
+        const qreal bubbleCentreX =
+            bubble->mapToItem(row, QPointF(bubble->width() / 2.0, 0)).x();
+        QVERIFY(timeline->setProperty(
+            "contentY", row->y() + rowHeight
+                            - timeline->height() - hiddenAbove));
+        QCoreApplication::processEvents();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !timeline->property("rowHoverSuspended").toBool(),
+            kSignalTimeoutMs);
+        const qreal visibleTop =
+            row->y() + rowHeight
+            - timeline->property("contentY").toReal()
+            - timeline->height();
+        QVERIFY2(visibleTop > rowHeight / 2.0,
+                 qPrintable(QStringLiteral(
+                     "premise: the row centre is still on screen "
+                     "(visible top %1 of %2, contentY %3)")
+                     .arg(visibleTop).arg(rowHeight)
+                     .arg(timeline->property("contentY").toReal())));
+
+        const QPoint aim = row->mapToScene(
+            QPointF(bubbleCentreX, hoverLocal)).toPoint();
+        QVERIFY2(timeline->contains(timeline->mapFromScene(QPointF(aim))),
+                 "premise: the hover point is not inside the viewport");
+        QTest::mouseMove(&window, QPoint(10, 10));
+        QTest::mouseMove(&window, aim - QPoint(0, 4));
+        QTest::mouseMove(&window, aim);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            row->findChild<QQuickItem *>(
+                QStringLiteral("continuationTimestamp")) != nullptr,
+            2500);
+        auto *label = row->findChild<QQuickItem *>(
+            QStringLiteral("continuationTimestamp"));
+        QVERIFY2(label != nullptr,
+                 qPrintable(hoverTimestampDiagnostics(row, label)));
+        QVERIFY2(label->isVisible(),
+                 qPrintable(hoverTimestampDiagnostics(row, label)));
+
+        const QRectF labelRect(0, 0, label->width(), label->height());
+        const QRectF labelRow = label->mapRectToItem(row, labelRect);
+        const QRectF rowRect(0, 0, row->width(), row->height());
+        const QRectF labelView = label->mapRectToItem(timeline, labelRect);
+        const QRectF viewRect(0, 0, timeline->width(), timeline->height());
+        QVERIFY2(rowRect.contains(labelRow.center()),
+                 qPrintable(hoverTimestampDiagnostics(row, label)));
+        QVERIFY2(labelView.top() >= viewRect.top() - 0.5
+                     && labelView.bottom() <= viewRect.bottom() + 0.5,
+                 qPrintable(QStringLiteral(
+                     "the gutter time left the viewport: label y %1..%2, "
+                     "viewport %3..%4\n%5")
+                     .arg(labelView.top()).arg(labelView.bottom())
+                     .arg(viewRect.top()).arg(viewRect.bottom())
+                     .arg(hoverTimestampDiagnostics(row, label))));
+    }
+
+    void continuationTimestampStaysInTheContextViewport_data()
+    {
+        QTest::addColumn<int>("layout");
+        QTest::addColumn<QString>("kind");
+        QTest::newRow("plain edited multi-line text")
+            << 0 << QStringLiteral("multiline");
+        QTest::newRow("plain image") << 0 << QStringLiteral("image");
+        QTest::newRow("plain captioned image")
+            << 0 << QStringLiteral("caption");
+        QTest::newRow("bubbles captioned image")
+            << 1 << QStringLiteral("caption");
+    }
+
+    void continuationTimestampStaysInTheContextViewport()
+    {
+        QFETCH(int, layout);
+        QFETCH(QString, kind);
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const int oldLayout = controller.settings()->messageLayout();
+        const int oldScope = controller.settings()->bubbleScope();
+        const auto restore = qScopeGuard([&] {
+            controller.settings()->setMessageLayout(oldLayout);
+            controller.settings()->setBubbleScope(oldScope);
+        });
+        controller.settings()->setMessageLayout(layout);
+        if (layout == 1)
+            controller.settings()->setBubbleScope(2);
+
+        const QString roomId = QStringLiteral("!general:mock.local");
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(
+            controller, engine, window, roomId,
+            hoverTimestampFixture(roomId, kind, 40, 20), 0, 360, &timeline);
+        QVERIFY(root != nullptr);
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        mock->setEventContextEnabled(true);
+        mock->setEventContextRadius(40);
+        auto *context = controller.eventContext();
+        QVERIFY(context->open(roomId, QStringLiteral("$hovertarget")));
+        auto *overlay = root->findChild<QQuickItem *>(QStringLiteral("contextView"));
+        QVERIFY(overlay != nullptr);
+        auto *list = overlay->findChild<QQuickItem *>(QStringLiteral("contextList"));
+        QVERIFY(list != nullptr);
+        QTRY_VERIFY(overlay->property("targetPositioned").toBool());
+        QTest::qWait(200);
+
+        QQuickItem *row = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex",
+                                          Q_RETURN_ARG(QQuickItem *, row),
+                                          Q_ARG(int, context->targetRow())));
+        QVERIFY(row != nullptr);
+        QVERIFY(!row->property("showsIdentity").toBool());
+        QCOMPARE(row->property("bubbleMode").toBool(), layout == 1);
+        auto *bubble = row->findChild<QQuickItem *>(
+            QStringLiteral("messageContentColumn"));
+        QVERIFY(bubble != nullptr);
+        const qreal rowHeight = row->height();
+        QVERIFY2(rowHeight > 64.0, "premise: the target row is not tall");
+        QVERIFY2(row->mapToItem(list, QPointF(0, 0)).y()
+                     < row->mapToItem(list, QPointF(0, rowHeight)).y(),
+                 "premise: the context list must use upright rows");
+        const qreal hiddenAbove = rowHeight / 2.0 + 20.0;
+        QVERIFY(list->setProperty("contentY", row->y() + hiddenAbove));
+        QCoreApplication::processEvents();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !list->property("rowHoverSuspended").toBool(), kSignalTimeoutMs);
+        const QRectF rowView = row->mapRectToItem(
+            list, QRectF(0, 0, row->width(), rowHeight));
+        QVERIFY2(rowView.top() < -rowHeight / 2.0,
+                 "premise: the row centre is still on screen");
+
+        const qreal bubbleCentreX =
+            bubble->mapToItem(row, QPointF(bubble->width() / 2.0, 0)).x();
+        const QPoint aim = row->mapToScene(
+            QPointF(bubbleCentreX, hiddenAbove + 12.0)).toPoint();
+        QVERIFY(list->contains(list->mapFromScene(QPointF(aim))));
+        QTest::mouseMove(&window, QPoint(10, 10));
+        QTest::mouseMove(&window, aim - QPoint(0, 4));
+        QTest::mouseMove(&window, aim);
+        QTRY_VERIFY(row->property("actionsVisible").toBool());
+        QQuickItem *label = nullptr;
+        QTRY_VERIFY((label = row->findChild<QQuickItem *>(
+                         QStringLiteral("continuationTimestamp"))) != nullptr);
+        QVERIFY(label->isVisible());
+
+        const QRectF labelRect(0, 0, label->width(), label->height());
+        const QRectF labelRow = label->mapRectToItem(row, labelRect);
+        const QRectF labelView = label->mapRectToItem(list, labelRect);
+        QVERIFY2(QRectF(0, 0, row->width(), rowHeight)
+                     .adjusted(-0.5, -0.5, 0.5, 0.5).contains(labelRow),
+                 qPrintable(hoverTimestampDiagnostics(row, label)));
+        QVERIFY2(QRectF(0, 0, list->width(), list->height())
+                     .adjusted(-0.5, -0.5, 0.5, 0.5).contains(labelView),
+                 qPrintable(hoverTimestampDiagnostics(row, label)));
     }
 
     void aLandingWhoseViewNeverStopsChangingGivesUpInsteadOfWaitingForever()
@@ -14343,6 +15073,274 @@ private Q_SLOTS:
         }
     }
 
+    void aTimelinePaneBoundToASecondPaneShowsAndSendsToItsOwnRoom()
+    {
+        AppController controller(AppController::MockBackend);
+        const QString roomA = loginAndRoomIdAt(controller, 0);
+        QVERIFY(!roomA.isEmpty());
+        auto *rooms = controller.roomList();
+        QVERIFY(rooms->rowCount() > 1);
+        const QString roomB = rooms
+            ->data(rooms->index(1, 0), RoomListModel::RoomIdRole)
+            .toString();
+        QVERIFY(!roomB.isEmpty());
+        QVERIFY(roomA != roomB);
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+
+        controller.setCurrentRoomId(roomA);
+        mock->resetTimelineForTest(
+            roomA, textFixture(roomA, 3, QStringLiteral("paneA"),
+                               QStringLiteral("alpha")), 0);
+        ConversationPane *detached = controller.createDetachedPaneForTest();
+        QVERIFY(detached != nullptr);
+        QVERIFY(detached != controller.focusedPane());
+        detached->setTarget(roomB);
+        mock->resetTimelineForTest(
+            roomB, textFixture(roomB, 7, QStringLiteral("paneB"),
+                               QStringLiteral("beta")), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(detached->timeline()->rowCount() > 3, 5000);
+        QCOMPARE(detached->timeline()->roomId(), roomB);
+        QCOMPARE(controller.currentRoomId(), roomA);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(
+            "import QtQuick\n"
+            "import MatrixClient\n"
+            "TimelinePane {}\n"), QUrl(QStringLiteral("qrc:/test/PaneTimelinePane.qml")));
+        QObject *created = component.createWithInitialProperties(
+            { { QStringLiteral("pane"),
+                QVariant::fromValue<QObject *>(detached) } },
+            engine.rootContext());
+        QVERIFY2(created != nullptr, qPrintable(component.errorString()));
+        auto *root = qobject_cast<QQuickItem *>(created);
+        QVERIFY(root != nullptr);
+        QCOMPARE(root->property("pane").value<QObject *>(),
+                 static_cast<QObject *>(detached));
+        QQuickWindow window;
+        window.resize(900, 620);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QTest::qWaitForWindowExposed(&window, 2000);
+
+        auto *timeline = root->findChild<QQuickItem *>(
+            QStringLiteral("timelineListView"));
+        QVERIFY(timeline != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            timeline->property("presentationReady").toBool(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(timeline->property("count").toInt(),
+                                  detached->timeline()->rowCount(), 5000);
+        QCOMPARE(detached->timeline()->roomId(), roomB);
+        QCOMPARE(controller.currentRoomId(), roomA);
+
+        auto *composer = root->findChild<QQuickItem *>(
+            QStringLiteral("messageComposer"));
+        QVERIFY(composer != nullptr);
+        auto *input = composer->findChild<QQuickItem *>(
+            QStringLiteral("composerInput"));
+        QVERIFY(input != nullptr);
+        const QString focusedBefore = controller.composer()->text();
+        const QString draft = QStringLiteral("typed for the second pane");
+        input->setProperty("text", draft);
+        QTRY_COMPARE(detached->composer()->text(), draft);
+        QCOMPARE(controller.composer()->text(), focusedBefore);
+        QCOMPARE(controller.currentRoomId(), roomA);
+    }
+    void aSecondPaneOpensThreadsInItsOwnRoom()
+    {
+        AppController controller(AppController::MockBackend);
+        const QString roomA = loginAndRoomIdAt(controller, 0);
+        QVERIFY(!roomA.isEmpty());
+        auto *rooms = controller.roomList();
+        QVERIFY(rooms->rowCount() > 1);
+        const QString roomB = rooms
+            ->data(rooms->index(1, 0), RoomListModel::RoomIdRole)
+            .toString();
+        QVERIFY(!roomB.isEmpty());
+        QVERIFY(roomA != roomB);
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+
+        controller.setCurrentRoomId(roomA);
+        auto eventsA = textFixture(roomA, 5, QStringLiteral("threadA"),
+                                   QStringLiteral("alpha"));
+        const QString rootA = eventsA.at(0).eventId;
+        eventsA[0].isThreadRoot = true;
+        eventsA[1].threadRootId = rootA;
+        mock->resetTimelineForTest(roomA, eventsA, 0);
+        controller.thread()->openThread(roomA, rootA);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+        QCOMPARE(controller.thread()->rootEventId(), rootA);
+
+        ConversationPane *detached = controller.createDetachedPaneForTest();
+        QVERIFY(detached != nullptr);
+        detached->setTarget(roomB);
+        auto eventsB = textFixture(roomB, 5, QStringLiteral("threadB"),
+                                   QStringLiteral("beta"));
+        const QString rootB = eventsB.at(0).eventId;
+        eventsB[0].isThreadRoot = true;
+        eventsB[1].threadRootId = rootB;
+        mock->resetTimelineForTest(roomB, eventsB, 0);
+        QTRY_VERIFY_WITH_TIMEOUT(detached->timeline()->rowCount() > 3, 5000);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(
+            "import QtQuick\n"
+            "import MatrixClient\n"
+            "TimelinePane {}\n"),
+            QUrl(QStringLiteral("qrc:/test/PaneThreadPane.qml")));
+        QObject *created = component.createWithInitialProperties(
+            { { QStringLiteral("pane"),
+                QVariant::fromValue<QObject *>(detached) } },
+            engine.rootContext());
+        QVERIFY2(created != nullptr, qPrintable(component.errorString()));
+        auto *root = qobject_cast<QQuickItem *>(created);
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(900, 620);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QTest::qWaitForWindowExposed(&window, 2000);
+
+        auto *timeline = root->findChild<QQuickItem *>(
+            QStringLiteral("timelineListView"));
+        QVERIFY(timeline != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            timeline->property("presentationReady").toBool(), 5000);
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (row = itemAtViewRow(timeline, 0)) != nullptr, 5000);
+
+        const QString replyB = eventsB.at(1).eventId;
+        QVERIFY(QMetaObject::invokeMethod(row, "replyInThread",
+                                          Q_ARG(QVariant, replyB)));
+        QTRY_COMPARE_WITH_TIMEOUT(detached->thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+        QCOMPARE(detached->thread()->roomId(), roomB);
+        QCOMPARE(detached->thread()->rootEventId(), rootB);
+        QVERIFY(controller.thread()->active());
+        QCOMPARE(controller.thread()->roomId(), roomA);
+        QCOMPARE(controller.thread()->rootEventId(), rootA);
+        QCOMPARE(controller.currentRoomId(), roomA);
+    }
+
+    void aFocusedHistoricalContextDoesNotDriveASecondPane()
+    {
+        AppController controller(AppController::MockBackend);
+        const QString roomA = loginAndRoomIdAt(controller, 0);
+        QVERIFY(!roomA.isEmpty());
+        auto *rooms = controller.roomList();
+        QVERIFY(rooms->rowCount() > 1);
+        const QString roomB = rooms
+            ->data(rooms->index(1, 0), RoomListModel::RoomIdRole)
+            .toString();
+        QVERIFY(!roomB.isEmpty());
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+
+        controller.setCurrentRoomId(roomA);
+        auto eventsA = textFixture(roomA, 5, QStringLiteral("ctxA"),
+                                   QStringLiteral("alpha"));
+        mock->resetTimelineForTest(roomA, eventsA, 0);
+        ConversationPane *detached = controller.createDetachedPaneForTest();
+        QVERIFY(detached != nullptr);
+        detached->setTarget(roomB);
+        auto eventsB = textFixture(roomB, 80, QStringLiteral("ctxB"),
+                                   QStringLiteral("beta"));
+        mock->resetTimelineForTest(roomB, eventsB, 0);
+        QTRY_VERIFY_WITH_TIMEOUT(detached->timeline()->rowCount() > 20, 5000);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(
+            "import QtQuick\n"
+            "import MatrixClient\n"
+            "TimelinePane {}\n"),
+            QUrl(QStringLiteral("qrc:/test/PaneContextPane.qml")));
+        QObject *created = component.createWithInitialProperties(
+            { { QStringLiteral("pane"),
+                QVariant::fromValue<QObject *>(detached) } },
+            engine.rootContext());
+        QVERIFY2(created != nullptr, qPrintable(component.errorString()));
+        auto *root = qobject_cast<QQuickItem *>(created);
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(900, 620);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QTest::qWaitForWindowExposed(&window, 2000);
+        window.requestActivate();
+
+        auto *timeline = root->findChild<QQuickItem *>(
+            QStringLiteral("timelineListView"));
+        auto *composer = root->findChild<QQuickItem *>(
+            QStringLiteral("messageComposer"));
+        QVERIFY(timeline != nullptr);
+        QVERIFY(composer != nullptr);
+        auto *input = composer->findChild<QQuickItem *>(
+            QStringLiteral("composerInput"));
+        QVERIFY(input != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            timeline->property("presentationReady").toBool(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            timeline->property("count").toInt() > 20, 5000);
+        timeline->forceActiveFocus();
+        QTRY_VERIFY(timeline->hasActiveFocus());
+
+        controller.roomInfo()->setRoomId(roomA);
+        controller.messageSearch()->setRoomId(roomA);
+        QVERIFY(QMetaObject::invokeMethod(root, "toggleRoomInfo"));
+        QVERIFY(QMetaObject::invokeMethod(root, "toggleSearchPanel"));
+        QTest::qWait(30);
+        QCOMPARE(controller.roomInfo()->roomId(), roomA);
+        QCOMPARE(controller.messageSearch()->roomId(), roomA);
+        QVERIFY2(!root->property("infoOpen").toBool(),
+                 "the second pane opened room info");
+        QVERIFY2(!root->property("searchOpen").toBool(),
+                 "the second pane opened room search");
+
+        double minY = 0.0;
+        double maxY = 0.0;
+        QVERIFY(wheelBounds(timeline, &minY, &maxY));
+        QVERIFY2(maxY > minY + 100.0, "the second pane is not scrollable");
+        QVERIFY(timeline->setProperty("stickToBottom", false));
+        timeline->setProperty("contentY", (minY + maxY) / 2.0);
+        QTest::qWait(60);
+        const double before = timeline->property("contentY").toDouble();
+
+        mock->setEventContextEnabled(true);
+        auto *context = controller.eventContext();
+        QVERIFY(context->open(roomA, eventsA.at(1).eventId));
+        QTRY_COMPARE(context->state(), ContextController::Ready);
+        QVERIFY(context->active());
+        QCOMPARE(root->property("isFocusedPane").toBool(), false);
+        QCOMPARE(root->property("focusedContextActive").toBool(), false);
+        auto *contextView = root->findChild<QQuickItem *>(
+            QStringLiteral("contextView"));
+        QVERIFY(contextView != nullptr);
+        QVERIFY2(!contextView->isVisible(),
+                 "a focused pane's context rendered in the second pane");
+
+        context->jumpToLatest();
+        QTest::qWait(150);
+        QVERIFY2(!timeline->property("stickToBottom").toBool(),
+                 "a focused context sent the second pane to the live edge");
+        QVERIFY2(qAbs(timeline->property("contentY").toDouble() - before) < 2.0,
+                 "a focused context scrolled the second pane");
+        QVERIFY2(timeline->hasActiveFocus(),
+                 "a focused context pulled keyboard focus from the second pane");
+        QVERIFY2(!input->hasActiveFocus(),
+                 "a focused context grabbed the second pane's composer");
+    }
 };
 
 int main(int argc, char *argv[])

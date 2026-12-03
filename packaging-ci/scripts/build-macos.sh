@@ -4,6 +4,8 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./scripts/lib.sh
 source "$SCRIPT_DIR/lib.sh"
+# shellcheck source=./macos-floor.sh
+source "$SCRIPT_DIR/macos-floor.sh"
 
 # Native macOS build. It runs on a shell executor on Apple hardware, not in a
 # container: Apple's SDK and codesign cannot be containerised. So the toolchain
@@ -27,7 +29,8 @@ BUNDLE_ID="net.smetonis.lightning"
 # The deployment target is the highest minos among the Qt frameworks the app
 # links. Homebrew's Qt has no single floor (qtbase is 14.0, qtdeclarative and
 # qtmultimedia are 26.0), so reading QtCore alone would claim a floor the
-# bundle cannot load on.
+# bundle cannot load on. MACOS_DEPLOYMENT_FLOOR pins an agreed older floor: the
+# closure must then be built against it, and the build refuses a newer Qt.
 QT_LINKED_MODULES="QtCore QtGui QtQml QtQuick QtQuickControls2 QtNetwork QtSql QtWidgets QtMultimedia"
 
 require_var EXPECTED_SOURCE_SHA
@@ -110,16 +113,28 @@ QT_MULTIMEDIA_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' \
 [[ "$(printf '%s\n' 6.11.2 "$QT_MULTIMEDIA_VERSION" | sort -V | head -1)" == 6.11.2 ]] || \
     die "Qt Multimedia 6.11.2 or newer is required: older macOS builds can crash on audio-device removal (found $QT_MULTIMEDIA_VERSION)"
 
-MACOS_DEPLOYMENT_TARGET="$(
-    for fw in $QT_LINKED_MODULES; do
-        fw_bin="$QT_PREFIX/lib/${fw}.framework/Versions/A/${fw}"
-        [ -f "$fw_bin" ] || continue
-        otool -l "$fw_bin" 2>/dev/null \
-            | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}'
-    done | sort -V | tail -1
-)"
-[[ "$MACOS_DEPLOYMENT_TARGET" =~ ^[0-9]+\.[0-9]+$ ]] || \
+MACOS_QT_FLOOR=""
+MACOS_QT_FLOOR_DETAIL=""
+for fw in $QT_LINKED_MODULES; do
+    fw_bin="$QT_PREFIX/lib/${fw}.framework/Versions/A/${fw}"
+    [ -f "$fw_bin" ] || continue
+    minos="$(otool -l "$fw_bin" 2>/dev/null \
+        | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}')"
+    [[ -n "$minos" ]] || continue
+    MACOS_QT_FLOOR="$(macos_highest_version "$MACOS_QT_FLOOR" "$minos")"
+    MACOS_QT_FLOOR_DETAIL="${MACOS_QT_FLOOR_DETAIL}${MACOS_QT_FLOOR_DETAIL:+ }${fw}=${minos}"
+done
+[[ "$MACOS_QT_FLOOR" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || \
     die "could not determine the Qt deployment floor from $QT_PREFIX"
+if [[ -n "${MACOS_DEPLOYMENT_FLOOR:-}" ]]; then
+    [[ "$MACOS_DEPLOYMENT_FLOOR" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || \
+        die "MACOS_DEPLOYMENT_FLOOR must be a macOS version such as 14.0 or 14.0.1"
+    MACOS_DEPLOYMENT_TARGET="$(macos_deployment_target "$MACOS_QT_FLOOR" \
+                                                       "$MACOS_DEPLOYMENT_FLOOR")" || \
+        die "Qt requires macOS $MACOS_QT_FLOOR, above the requested $MACOS_DEPLOYMENT_FLOOR floor: supply a Qt closure built for that floor"
+else
+    MACOS_DEPLOYMENT_TARGET="$(macos_deployment_target "$MACOS_QT_FLOOR")"
+fi
 
 # Also applies to the C sources the `cc` crate compiles; without it the linker
 # warns that objects were built for a newer macOS than the target.
@@ -414,6 +429,11 @@ jq -n \
     --arg developer_dir "${DEVELOPER_DIR_ACTIVE:-unknown}" \
     --arg macos "$MACOS_VERSION" \
     --arg deployment_target "$MACOS_DEPLOYMENT_TARGET" \
+    --arg deployment_floor "${MACOS_DEPLOYMENT_FLOOR:-}" \
+    --arg qt_prefix "$QT_PREFIX" \
+    --arg gstreamer_prefix "$GSTREAMER_PREFIX" \
+    --arg qt_floor "$MACOS_QT_FLOOR" \
+    --arg qt_framework_minos "$MACOS_QT_FLOOR_DETAIL" \
     --arg gstreamer "$GSTREAMER_VERSION" \
     --argjson gif_keys_embedded "$gif_keys_embedded" \
     '{version:$version, source_commit:$source_commit,
@@ -423,6 +443,11 @@ jq -n \
       universal_binary:false, signed:false, signature:"ad-hoc",
       notarized:false, gatekeeper_accepted:false,
       deployment_target:$deployment_target,
+      deployment_floor:$deployment_floor,
+      dependency_closure:{qt_prefix:$qt_prefix,
+                          gstreamer_prefix:$gstreamer_prefix,
+                          qt_floor:$qt_floor,
+                          qt_framework_minos:$qt_framework_minos},
       toolchain:{qt:$qt, rust:$rust, cmake:$cmake, ninja:$ninja,
                  pkgconf:$pkgconf, openssl:$openssl, xcode:$xcode,
                  macos_sdk:$sdk, developer_dir:$developer_dir, macos:$macos,
