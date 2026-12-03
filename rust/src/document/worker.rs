@@ -23,7 +23,7 @@ use std::{
 use automerge::{ActorId, ChangeHash};
 use serde::{Deserialize, Serialize};
 
-use crate::document::engine::{DocumentEngine, IngestOutcome, RejectReason};
+use crate::document::engine::{ConflictTombstone, DocumentEngine, IngestOutcome, RejectReason};
 
 pub const PROTOCOL_VERSION: u32 = 1;
 pub const MAX_HEADER_BYTES: usize = 16 * 1024;
@@ -47,6 +47,7 @@ pub enum ApplyOutcome {
 pub struct ApplyResult {
     pub outcome: ApplyOutcome,
     pub text: String,
+    pub conflict: Option<ConflictTombstone>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -246,6 +247,30 @@ struct ResponseHeader {
     hash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    conflict: Option<ConflictHeader>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ConflictHeader {
+    actor: String,
+    sequence: u64,
+    hashes: [String; 2],
+}
+
+impl ConflictHeader {
+    fn into_tombstone(self) -> Option<ConflictTombstone> {
+        let [first, second] = self.hashes;
+        let hashes = [ChangeHash::from_str(&first).ok()?, ChangeHash::from_str(&second).ok()?];
+        if self.sequence == 0 || hashes[0] >= hashes[1] {
+            return None;
+        }
+        Some(ConflictTombstone {
+            actor: ActorId::from_str(&self.actor).ok()?,
+            sequence: self.sequence,
+            hashes,
+        })
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -344,6 +369,7 @@ fn state_response(
             outcome: outcome.map(str::to_owned),
             hash: None,
             reason: None,
+            conflict: None,
         },
         payload,
     )
@@ -367,6 +393,7 @@ fn patch_response(
             outcome: Some(outcome.into()),
             hash: Some(hash.into()),
             reason: None,
+            conflict: None,
         },
         payload,
     )
@@ -383,6 +410,7 @@ fn error_response(id: u64, generation: u64, error: WorkerError) -> (ResponseHead
             outcome: None,
             hash: None,
             reason: Some(error.category().into()),
+            conflict: None,
         },
         Vec::new(),
     )
@@ -556,13 +584,22 @@ impl EngineHost {
             IngestOutcome::Applied { .. } => Self::text_state(request, engine, "applied"),
             IngestOutcome::Duplicate => Self::text_state(request, engine, "duplicate"),
             IngestOutcome::Unresolved { .. } => Self::text_state(request, engine, "unresolved"),
-            IngestOutcome::Conflicted => state_response(
-                request.id,
-                request.generation,
-                "conflicted",
-                Some("conflicted"),
-                Vec::new(),
-            ),
+            IngestOutcome::Conflicted => {
+                let mut reply = state_response(
+                    request.id,
+                    request.generation,
+                    "conflicted",
+                    Some("conflicted"),
+                    Vec::new(),
+                );
+                let cause = engine.conflict().expect("conflict records its cause");
+                reply.0.conflict = Some(ConflictHeader {
+                    actor: cause.actor.to_hex_string(),
+                    sequence: cause.sequence,
+                    hashes: cause.hashes.map(|hash| hash.to_string()),
+                });
+                reply
+            }
             IngestOutcome::Rejected(reason) => error_response(
                 request.id,
                 request.generation,
@@ -1167,7 +1204,19 @@ impl DocumentWorker {
             Ok(text) => text,
             Err(_) => return Err(self.fail(WorkerError::MalformedReply)),
         };
-        Ok(ApplyResult { outcome, text })
+        let conflict = match (outcome, reply.conflict) {
+            (ApplyOutcome::Conflicted, Some(cause)) => {
+                let Some(cause) = cause.into_tombstone() else {
+                    return Err(self.fail(WorkerError::MalformedReply));
+                };
+                Some(cause)
+            }
+            (ApplyOutcome::Conflicted, None) | (_, Some(_)) => {
+                return Err(self.fail(WorkerError::MalformedReply));
+            }
+            (_, None) => None,
+        };
+        Ok(ApplyResult { outcome, text, conflict })
     }
 
     pub fn splice_utf16(
@@ -1597,6 +1646,28 @@ mod tests {
     }
 
     #[test]
+    fn document_events_worker_reports_exact_conflicting_hashes() {
+        let creator = actor("45");
+        let remote = actor("46");
+        let init = init_bytes(&creator);
+        let mut worker = worker(Box::new(MemoryTransport::new()), 7);
+        worker.open_init(&init, &creator, &creator).unwrap();
+        let mut left = DocumentEngine::open(&init, &creator, remote.clone()).unwrap();
+        let mut right = DocumentEngine::open(&init, &creator, remote.clone()).unwrap();
+        let first = left.splice_utf16(0, 0, "left").unwrap().unwrap();
+        let later = left.splice_utf16(4, 0, "later").unwrap().unwrap();
+        let competing = right.splice_utf16(0, 0, "right").unwrap().unwrap();
+        let mut hashes = [first.hash, competing.hash];
+        hashes.sort_unstable();
+        assert_eq!(worker.apply_changes(&[first.bytes, later.bytes], &remote).unwrap().outcome,
+            ApplyOutcome::Applied);
+        let result = worker.apply_changes(&[competing.bytes], &remote).unwrap();
+        assert_eq!(result.outcome, ApplyOutcome::Conflicted);
+        assert!(result.text.is_empty());
+        assert_eq!(result.conflict, Some(ConflictTombstone { actor: remote, sequence: 1, hashes }));
+    }
+
+    #[test]
     fn doc_worker_recover_replays_sdk_history() {
         let creator = actor("45");
         let local = actor("46");
@@ -1633,6 +1704,7 @@ mod tests {
                     outcome: None,
                     hash: None,
                     reason: None,
+                    conflict: None,
                 };
                 Ok((serde_json::to_vec(&reply).unwrap(), Vec::new()))
             }

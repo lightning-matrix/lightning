@@ -13,9 +13,10 @@ use std::{
 };
 
 use automerge::{ActorId, ChangeHash};
+use futures_util::StreamExt;
 use matrix_sdk::{
     deserialized_responses::TimelineEvent,
-    event_cache::{EventsOrigin, RoomEventCacheUpdate},
+    event_cache::{EventsOrigin, RedecryptorReport, RoomEventCache, RoomEventCacheUpdate},
     ruma::{EventId, OwnedEventId, RoomId, UserId},
     Room,
 };
@@ -23,6 +24,7 @@ use matrix_sdk_ui::eyeball_im::VectorDiff;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+pub use crate::document::engine::ConflictTombstone;
 use crate::document::worker::{ApplyOutcome, DocumentWorker, WorkerError};
 use crate::productevents::{admit_incoming, ProductEventKind, Refusal as ProductRefusal};
 
@@ -100,14 +102,6 @@ pub enum RootState {
     HistoryIncomplete,
 }
 
-/// The two competing event ids for one authenticated actor sequence. Sorted so
-/// both delivery orders record the same tombstone.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ConflictTombstone {
-    pub actor: ActorId,
-    pub events: [String; 2],
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accepted {
     Root,
@@ -140,7 +134,7 @@ pub trait DocumentSink {
         &mut self,
         changes: &[Vec<u8>],
         authenticated_actor: &ActorId,
-    ) -> Result<ApplyOutcome, Self::Error>;
+    ) -> Result<(ApplyOutcome, Option<ConflictTombstone>), Self::Error>;
     /// Every head must resolve in this document; an unknown head is an error.
     fn save_version(
         &mut self,
@@ -163,7 +157,7 @@ struct Root {
     state: RootState,
     doc_uuid: Option<String>,
     tombstone: Option<ConflictTombstone>,
-    last_claim: HashMap<ActorId, String>,
+    claimed_actors: HashSet<ActorId>,
 }
 
 impl Root {
@@ -172,7 +166,7 @@ impl Root {
             state: RootState::Open,
             doc_uuid: Some(doc_uuid),
             tombstone: None,
-            last_claim: HashMap::new(),
+            claimed_actors: HashSet::new(),
         }
     }
 
@@ -181,7 +175,7 @@ impl Root {
             state: RootState::Redacted,
             doc_uuid: None,
             tombstone: None,
-            last_claim: HashMap::new(),
+            claimed_actors: HashSet::new(),
         }
     }
 }
@@ -400,29 +394,23 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
             Ok(actor) => actor,
             Err(refusal) => return Delivery::Rejected(refusal),
         };
-        let claim = root.last_claim.get(&actor).cloned();
-        if claim.is_none() && root.last_claim.len() >= MAX_CLAIMED_ACTORS {
+        if !root.claimed_actors.contains(&actor) && root.claimed_actors.len() >= MAX_CLAIMED_ACTORS {
             return Delivery::Rejected(Refusal::LimitExceeded);
         }
         if self.seen.len() >= MAX_SEEN_EVENTS {
             return Delivery::Rejected(Refusal::LimitExceeded);
         }
-        let outcome = match self.sink.apply_changes(&payloads, &actor) {
+        let (outcome, conflict) = match self.sink.apply_changes(&payloads, &actor) {
             Ok(outcome) => outcome,
             Err(_) => return Delivery::Rejected(Refusal::Malformed),
         };
         self.remember(event.event_id);
         match outcome {
             ApplyOutcome::Conflicted => {
-                let mut events = [
-                    claim.unwrap_or_else(|| event.event_id.to_owned()),
-                    event.event_id.to_owned(),
-                ];
-                events.sort();
                 let root = self.root.as_mut().expect("open root");
                 root.state = RootState::Conflicted;
-                root.tombstone = Some(ConflictTombstone { actor, events });
-                root.last_claim.clear();
+                root.tombstone = conflict;
+                root.claimed_actors.clear();
                 self.sink.invalidate();
                 Delivery::Conflicted
             }
@@ -430,12 +418,15 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
                 self.root
                     .as_mut()
                     .expect("open root")
-                    .last_claim
-                    .insert(actor, event.event_id.to_owned());
+                    .claimed_actors
+                    .insert(actor);
                 self.changes.insert(event.event_id.to_owned());
                 Delivery::Accepted(Accepted::Change(outcome))
             }
-            ApplyOutcome::Duplicate => Delivery::Duplicate,
+            ApplyOutcome::Duplicate => {
+                self.changes.insert(event.event_id.to_owned());
+                Delivery::Duplicate
+            }
         }
     }
 
@@ -482,7 +473,10 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
         if self.redacted.contains(event.event_id) {
             return Delivery::Duplicate;
         }
-        if self.redacted.len() >= MAX_SEEN_EVENTS {
+        if self.redacted.len() >= MAX_SEEN_EVENTS
+            && event.event_id != self.root_id
+            && !self.seen.contains(event.event_id)
+        {
             return Delivery::Rejected(Refusal::LimitExceeded);
         }
         if event.event_id == self.root_id {
@@ -506,7 +500,7 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
         if let Some(root) = &mut self.root {
             if root.state == RootState::Open {
                 root.state = RootState::HistoryIncomplete;
-                root.last_claim.clear();
+                root.claimed_actors.clear();
                 self.sink.invalidate();
             }
         }
@@ -680,7 +674,7 @@ impl<S: DocumentSink> DocumentInput<S> {
             if event_type == "m.room.encrypted"
                 && redacted
                 && id.as_str() != reducer.root_id
-                && !reducer.changes.contains(id.as_str())
+                && !reducer.seen.contains(id.as_str())
             {
                 return Delivery::Rejected(Refusal::UnknownEventType);
             }
@@ -728,8 +722,37 @@ fn is_document_delivery(event_type: &str, redacted: bool) -> bool {
 }
 
 impl<S: DocumentSink + Send + 'static> DocumentInput<S> {
+    async fn admit_cached_event(
+        &self,
+        room: &Room,
+        cache: &RoomEventCache,
+        id: OwnedEventId,
+        redaction_only: bool,
+    ) {
+        if redaction_only
+            && !self.with_scope(|scope| {
+                id.as_str() == scope.reducer.root_id || scope.reducer.seen.contains(id.as_str())
+            }).unwrap_or(false)
+        {
+            return;
+        }
+        let Ok(Some(event)) = cache.find_event(&id).await else { return };
+        if !event.event_id().is_some_and(|event_id| event_id.as_str() == id.as_str())
+            || (redaction_only && !crate::timeline::is_redacted(event.raw()))
+        {
+            return;
+        }
+        let input = self.clone();
+        let room = room.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            let source = if redaction_only { SdkSource::Live } else { SdkSource::LateDecrypt };
+            input.admit(&room, source, &event);
+        }).await;
+    }
+
     pub(crate) async fn watch_room(self, room: Room) {
-        if room.client().event_cache().subscribe().is_err() {
+        let client = room.client();
+        if client.event_cache().subscribe().is_err() {
             return;
         }
         let Ok((cache, _handles)) = room.event_cache().await else {
@@ -738,6 +761,7 @@ impl<S: DocumentSink + Send + 'static> DocumentInput<S> {
         let Ok((_, mut updates)) = cache.subscribe().await else {
             return;
         };
+        let mut redecryption = Box::pin(client.event_cache().subscribe_to_decryption_reports());
         let _ = room.request_encryption_state().await;
         let root = self.identity.root_id.clone();
         if let Ok(event) = room.load_or_fetch_event(&root, None).await {
@@ -749,15 +773,33 @@ impl<S: DocumentSink + Send + 'static> DocumentInput<S> {
             .await;
         }
         loop {
-            let update = match updates.recv().await {
-                Ok(RoomEventCacheUpdate::UpdateTimelineEvents(update)) => update,
-                Ok(_) => continue,
-                Err(_) => {
-                    let _ = tokio::task::spawn_blocking(move || {
-                        self.with_scope(|scope| scope.reducer.mark_incomplete());
-                    })
-                    .await;
-                    return;
+            let update = tokio::select! {
+                update = updates.recv() => match update {
+                    Ok(RoomEventCacheUpdate::UpdateTimelineEvents(update)) => update,
+                    Ok(_) => continue,
+                    Err(_) => {
+                        let _ = tokio::task::spawn_blocking(move || {
+                            self.with_scope(|scope| scope.reducer.mark_incomplete());
+                        }).await;
+                        return;
+                    }
+                },
+                report = redecryption.next() => {
+                    match report {
+                        Some(Ok(RedecryptorReport::ResolvedUtds { room_id, events })) if room_id.as_str() == room.room_id().as_str() => {
+                            for id in events {
+                                self.admit_cached_event(&room, &cache, id, false).await;
+                            }
+                        }
+                        Some(Err(_)) | None => {
+                            let _ = tokio::task::spawn_blocking(move || {
+                                self.with_scope(|scope| scope.reducer.mark_incomplete());
+                            }).await;
+                            return;
+                        }
+                        _ => {}
+                    }
+                    continue;
                 }
             };
             for diff in update.diffs {
@@ -780,8 +822,22 @@ impl<S: DocumentSink + Send + 'static> DocumentInput<S> {
                     | VectorDiff::Set { value, .. } => vec![value],
                     _ => continue,
                 };
+                let mut redactions = HashSet::new();
+                for event in &values {
+                    let raw = event.raw();
+                    if raw.get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.redaction") {
+                        // Both room-version layouts are lookup hints; only the SDK-redacted target is admitted.
+                        if let Some(id) = raw.get_field::<String>("redacts").ok().flatten().and_then(|id| EventId::parse(id).ok()) {
+                            redactions.insert(id);
+                        }
+                        if let Some(id) = raw.get_field::<Value>("content").ok().flatten()
+                            .and_then(|content| content.get("redacts").and_then(Value::as_str).and_then(|id| EventId::parse(id).ok())) {
+                            redactions.insert(id);
+                        }
+                    }
+                }
                 let input = self.clone();
-                let room = room.clone();
+                let delivery_room = room.clone();
                 let _ = tokio::task::spawn_blocking(move || {
                     for event in values {
                         let raw = event.raw();
@@ -793,11 +849,14 @@ impl<S: DocumentSink + Send + 'static> DocumentInput<S> {
                                 is_document_delivery(&ty, crate::timeline::is_redacted(raw))
                             });
                         if is_document {
-                            input.admit(&room, source, &event);
+                            input.admit(&delivery_room, source, &event);
                         }
                     }
                 })
                 .await;
+                for id in redactions {
+                    self.admit_cached_event(&room, &cache, id, true).await;
+                }
             }
         }
     }
@@ -847,6 +906,9 @@ impl DocumentInput<WorkerSink> {
                 .reducer
                 .require_open(self.identity.root_id.as_str())
                 .ok()?;
+            if scope.reducer.redacted.contains(version_id.as_str()) {
+                return None;
+            }
             let sink = &mut scope.reducer.sink;
             let heads = sink.versions.get(version_id.as_str())?.clone();
             sink.worker().ok()?.restore_text(&heads).ok()
@@ -873,8 +935,9 @@ impl DocumentSink for WorkerSink {
         &mut self,
         changes: &[Vec<u8>],
         actor: &ActorId,
-    ) -> Result<ApplyOutcome, WorkerError> {
-        Ok(self.worker()?.apply_changes(changes, actor)?.outcome)
+    ) -> Result<(ApplyOutcome, Option<ConflictTombstone>), WorkerError> {
+        let result = self.worker()?.apply_changes(changes, actor)?;
+        Ok((result.outcome, result.conflict))
     }
 
     fn save_version(
@@ -1105,16 +1168,17 @@ mod tests {
             &mut self,
             changes: &[Vec<u8>],
             authenticated_actor: &ActorId,
-        ) -> Result<ApplyOutcome, ()> {
+        ) -> Result<(ApplyOutcome, Option<ConflictTombstone>), ()> {
             self.applies += 1;
             let engine = self.engine.as_mut().ok_or(())?;
-            match engine.ingest_batch(changes.iter().map(Vec::as_slice), authenticated_actor) {
-                IngestOutcome::Applied { .. } => Ok(ApplyOutcome::Applied),
-                IngestOutcome::Duplicate => Ok(ApplyOutcome::Duplicate),
-                IngestOutcome::Unresolved { .. } => Ok(ApplyOutcome::Unresolved),
-                IngestOutcome::Conflicted => Ok(ApplyOutcome::Conflicted),
-                IngestOutcome::Rejected(_) => Err(()),
-            }
+            let outcome = match engine.ingest_batch(changes.iter().map(Vec::as_slice), authenticated_actor) {
+                IngestOutcome::Applied { .. } => ApplyOutcome::Applied,
+                IngestOutcome::Duplicate => ApplyOutcome::Duplicate,
+                IngestOutcome::Unresolved { .. } => ApplyOutcome::Unresolved,
+                IngestOutcome::Conflicted => ApplyOutcome::Conflicted,
+                IngestOutcome::Rejected(_) => return Err(()),
+            };
+            Ok((outcome, engine.conflict().cloned()))
         }
 
         fn save_version(
@@ -1183,7 +1247,7 @@ mod tests {
             &mut self,
             _changes: &[Vec<u8>],
             _authenticated_actor: &ActorId,
-        ) -> Result<ApplyOutcome, ()> {
+        ) -> Result<(ApplyOutcome, Option<ConflictTombstone>), ()> {
             self.applies.fetch_add(1, Ordering::SeqCst);
             Err(())
         }
@@ -1253,7 +1317,7 @@ mod tests {
         (left_change.bytes, right_change.bytes)
     }
 
-    fn conflicted_after(order: bool) -> (DocumentEventReducer<TestSink>, ConflictTombstone) {
+    fn conflicted_after(order: bool, pair: &(Vec<u8>, Vec<u8>)) -> (DocumentEventReducer<TestSink>, ConflictTombstone) {
         let mut reducer = reducer();
         let (root, _creator, _init) = root_payload();
         let root_event = event(ROOT_ID, DOCUMENT, ALICE, &root);
@@ -1262,7 +1326,7 @@ mod tests {
             Delivery::Accepted(Accepted::Root)
         );
 
-        let (left, right) = conflicting_pair();
+        let (left, right) = pair.clone();
         let (first, second) = if order { (left, right) } else { (right, left) };
         let first_content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[first]);
         let second_content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[second]);
@@ -1509,11 +1573,14 @@ mod tests {
 
     #[test]
     fn document_events_conflicting_hashes_converge_both_orders() {
-        let (left, left_tombstone) = conflicted_after(true);
-        let (right, right_tombstone) = conflicted_after(false);
+        let pair = conflicting_pair();
+        let (left, left_tombstone) = conflicted_after(true, &pair);
+        let (right, right_tombstone) = conflicted_after(false, &pair);
         assert_eq!(left_tombstone, right_tombstone);
-        assert_eq!(left_tombstone.events[0], "$a:localhost");
-        assert_eq!(left_tombstone.events[1], "$b:localhost");
+        let mut hashes = [pair.0, pair.1].map(|bytes| automerge::Change::from_bytes(bytes).unwrap().hash());
+        hashes.sort_unstable();
+        assert_eq!(left_tombstone.hashes, hashes);
+        assert_eq!(left_tombstone.sequence, 1);
         for reducer in [&left, &right] {
             assert_eq!(reducer.root_state(ROOT_ID), Some(RootState::Conflicted));
             assert!(!reducer.editable(ROOT_ID));
@@ -1528,19 +1595,45 @@ mod tests {
 
     #[test]
     fn document_events_opposite_order_records_the_same_pair() {
-        let (_, first) = conflicted_after(true);
-        let (_, second) = conflicted_after(false);
-        assert_eq!(first.events, second.events);
+        let pair = conflicting_pair();
+        let (_, first) = conflicted_after(true, &pair);
+        let (_, second) = conflicted_after(false, &pair);
+        assert_eq!(first.hashes, second.hashes);
+        assert_eq!(first.sequence, second.sequence);
         assert_eq!(first.actor, second.actor);
     }
 
     #[test]
+    fn document_events_conflict_records_sequence_not_last_actor_event() {
+        let mut reducer = reducer();
+        let (_, creator, init) = open_root(&mut reducer);
+        let author = derive_actor(ROOM, DOC_UUID, BOB, BOB_NONCE).unwrap();
+        let mut left = DocumentEngine::open(&init, &creator, author.clone()).unwrap();
+        let mut right = DocumentEngine::open(&init, &creator, author.clone()).unwrap();
+        let first = left.splice_utf16(0, 0, "left").unwrap().unwrap();
+        let later = left.splice_utf16(4, 0, "later").unwrap().unwrap();
+        let competing = right.splice_utf16(0, 0, "right").unwrap().unwrap();
+        let mut hashes = [first.hash, competing.hash];
+        hashes.sort_unstable();
+        for (id, bytes) in [("$first:localhost", first.bytes), ("$later:localhost", later.bytes)] {
+            let content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[bytes]);
+            assert_eq!(reducer.ingest(&event(id, CHANGE, BOB, &content)),
+                Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied)));
+        }
+        let content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[competing.bytes]);
+        assert_eq!(reducer.ingest(&event("$competing:localhost", CHANGE, BOB, &content)), Delivery::Conflicted);
+        assert_eq!(reducer.conflict(ROOT_ID), Some(&ConflictTombstone { actor: author, sequence: 1, hashes }));
+        assert!(!reducer.editable(ROOT_ID));
+    }
+
+    #[test]
     fn document_events_late_echo_cannot_restore_a_winner() {
-        let (mut reducer, _tombstone) = conflicted_after(true);
+        let pair = conflicting_pair();
+        let (mut reducer, _tombstone) = conflicted_after(true, &pair);
         let (content, _creator, _init) = root_payload();
         let root_event = event(ROOT_ID, DOCUMENT, ALICE, &content);
         let _ = reducer.ingest(&root_event);
-        let (left, right) = conflicting_pair();
+        let (left, right) = pair;
         let left_content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[left]);
         let right_content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[right]);
         let before = reducer.sink().applies;
@@ -1682,6 +1775,24 @@ mod tests {
             Delivery::Unavailable(Refusal::HistoryIncomplete)
         );
         assert_eq!(reducer.sink().applies, 1);
+    }
+
+    #[test]
+    fn document_events_redacted_duplicate_change_invalidates_at_capacity() {
+        let mut reducer = reducer();
+        let (_, creator, init) = open_root(&mut reducer);
+        let change = bob_change(&init, &creator, "hello");
+        let content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[change]);
+        assert_eq!(reducer.ingest(&event("$first:localhost", CHANGE, BOB, &content)),
+            Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied)));
+        assert_eq!(reducer.ingest(&event("$echo:localhost", CHANGE, BOB, &content)), Delivery::Duplicate);
+        reducer.redacted.extend((0..MAX_SEEN_EVENTS).map(|i| format!("$unrelated{i}:localhost")));
+        let empty = json!({});
+        let mut redaction = event("$echo:localhost", CHANGE, BOB, &empty);
+        redaction.redacted = true;
+        assert_eq!(reducer.ingest(&redaction), Delivery::Accepted(Accepted::Redacted));
+        assert_eq!(reducer.root_state(ROOT_ID), Some(RootState::HistoryIncomplete));
+        assert_eq!(reducer.sink().invalidations, 1);
     }
 
     #[test]
@@ -1991,7 +2102,7 @@ mod tests {
         let mut entry = v5::response::Room::default();
         let event = sdk_event("$sync:localhost", CHANGE, BOB, &content, false);
         entry.timeline = vec![Raw::from_json(event.raw().json().to_owned())];
-        response.rooms.insert(room_id, entry);
+        response.rooms.insert(room_id.clone(), entry);
         client
             .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
             .await
@@ -2012,6 +2123,22 @@ mod tests {
         .await
         .expect("the watcher must admit the live SDK event");
         assert_eq!(input.with_scope(|s| s.reducer.sink().applies), Some(1));
+
+        let mut response = v5::Response::new("document-redacted".to_owned());
+        let mut entry = v5::response::Room::default();
+        let redaction = json!({
+            "event_id": "$redact:localhost", "type": "m.room.redaction", "sender": ALICE,
+            "origin_server_ts": 2, "redacts": ROOT_ID, "content": {"redacts": ROOT_ID},
+        });
+        entry.timeline = vec![Raw::from_json(serde_json::value::to_raw_value(&redaction).unwrap())];
+        response.rooms.insert(room_id, entry);
+        client.process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while input.with_scope(|s| s.reducer.root_state(ROOT_ID)) != Some(Some(RootState::Redacted)) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }).await.expect("redacting the fetched root must invalidate the document");
+        assert_eq!(input.with_scope(|s| s.reducer.sink().invalidations), Some(1));
     }
 
     #[test]
