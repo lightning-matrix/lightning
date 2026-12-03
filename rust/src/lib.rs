@@ -8324,6 +8324,7 @@ unsafe fn media_history_page(
         let room = client.get_room(&parsed).ok_or_else(|| "unknown room".to_owned())?;
         let terminal = Arc::clone(&bridge.command_events);
         let cursors = Arc::clone(&bridge.media_history);
+        let action_cursors = Arc::clone(&bridge.media_history);
         let timelines = Arc::clone(&bridge.timelines);
         let lifecycle = timelines.lifecycle();
         let encrypted_room = room.encryption_state().is_encrypted();
@@ -8446,7 +8447,7 @@ unsafe fn media_history_page(
             let (scanned_total, undecryptable_total) = (next.scanned_total, next.undecryptable_total);
             // Ownership and the cursor write are one step: a superseded
             // worker still settles its terminal, but cannot consume the page.
-            let _ = cursors.lock().map(|mut map| {
+            let _ = action_cursors.lock().map(|mut map| {
                 map.get_mut(&room_id)
                     .map(|walk| walk.commit(op_id, lifecycle, next.clone()))
                     .unwrap_or(false)
