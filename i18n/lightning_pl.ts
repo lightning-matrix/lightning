@@ -485,18 +485,18 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
 <context>
     <name>AccountMenu</name>
     <message>
-        <location filename="../qml/AccountMenu.qml" line="+20"/>
+        <location filename="../qml/AccountMenu.qml" line="+22"/>
         <location line="+29"/>
         <source>Connected</source>
         <translation>Połączono</translation>
     </message>
     <message>
-        <location line="+280"/>
+        <location line="+285"/>
         <source>Accounts</source>
         <translation>Konta</translation>
     </message>
     <message>
-        <location line="+140"/>
+        <location line="+139"/>
         <source>Encrypted</source>
         <translation>Zaszyfrowane</translation>
     </message>
@@ -587,7 +587,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Nazwa i zdjęcie</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+25"/>
         <source>Add</source>
         <translation>Dodaj</translation>
     </message>
@@ -598,7 +598,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+7"/>
-        <location line="+284"/>
+        <location line="+283"/>
         <source>Sign out</source>
         <translation>Wyloguj się</translation>
     </message>
@@ -14456,7 +14456,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+727"/>
+        <location filename="../qml/MainScreen.qml" line="+732"/>
         <source>Resize room list</source>
         <translation>Zmień rozmiar listy pokojów</translation>
     </message>
@@ -17719,7 +17719,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="+33"/>
         <location line="+28"/>
         <location line="+46"/>
-        <location line="+912"/>
+        <location line="+913"/>
         <location line="+26"/>
         <source>Unknown room: %1</source>
         <translation>Nieznany pokój: %1</translation>
@@ -19715,7 +19715,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>PaneManager</name>
     <message>
-        <location filename="../src/app/PaneManager.cpp" line="+738"/>
+        <location filename="../src/app/PaneManager.cpp" line="+747"/>
         <source>Side-by-side panes need the Matrix SDK backend.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22020,7 +22020,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>ReportDialog</name>
     <message>
-        <location filename="../qml/ReportDialog.qml" line="+31"/>
+        <location filename="../qml/ReportDialog.qml" line="+34"/>
         <source>Spam</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22120,7 +22120,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation type="unfinished">Wiadomość od %1</translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+108"/>
         <source>Sending report…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22245,12 +22245,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation type="unfinished">Gotowe</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+14"/>
         <source>Discard report?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Discard this report draft? Nothing has been sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26167,7 +26167,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     <name>RustSdkMatrixClient</name>
     <message>
         <location filename="../src/accounts/BackgroundSessionHost.cpp" line="+504"/>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+8978"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+8975"/>
         <location line="+36"/>
         <source>[unable to decrypt yet]</source>
         <translation>[nie można jeszcze odszyfrować]</translation>
@@ -26218,7 +26218,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Logowanie nie powiodło się. Sprawdź dane i adres serwera, a potem spróbuj ponownie.</translation>
     </message>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-8538"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-8535"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Dane tego konta są nadal używane przez sesję w tle. Poczekaj chwilę i spróbuj ponownie.</translation>
     </message>
@@ -26234,17 +26234,17 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     </message>
     <message>
         <location line="+42"/>
-        <location line="+1058"/>
+        <location line="+1061"/>
         <source>Failed to create Rust SDK backend handle.</source>
         <translation>Nie udało się utworzyć uchwytu backendu Rust SDK.</translation>
     </message>
     <message>
-        <location line="-1016"/>
+        <location line="-1019"/>
         <source>This account&apos;s network route could not be applied, so Lightning will not connect it directly. Check the proxy in Settings.</source>
         <translation>Nie udało się zastosować trasy sieciowej tego konta, więc Lightning nie połączy go bezpośrednio. Sprawdź proxy w Ustawieniach.</translation>
     </message>
     <message>
-        <location line="+684"/>
+        <location line="+687"/>
         <source>Enter a server, for example matrix.org.</source>
         <translation>Podaj serwer, np. matrix.org.</translation>
     </message>
@@ -26396,12 +26396,12 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <location line="+7"/>
         <location line="+10"/>
         <location line="+51"/>
-        <location line="+3231"/>
+        <location line="+3225"/>
         <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
         <translation>Lightning nie może całkowicie zresetować lokalnej sesji tego konta. Sprawdź logi aplikacji i uprawnienia systemu plików, a potem spróbuj ponownie.</translation>
     </message>
     <message>
-        <location line="-3245"/>
+        <location line="-3239"/>
         <source>Local Lightning session rebuilt. The previous encryption store was moved aside, not deleted, and is still in this account&apos;s data directory. You can sign in again.</source>
         <translation>Odbudowano lokalną sesję Lightning. Poprzedni magazyn szyfrowania został odłożony, a nie usunięty, i nadal jest w katalogu danych tego konta. Możesz zalogować się ponownie.</translation>
     </message>
@@ -26414,7 +26414,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <location line="+195"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+5999"/>
+        <location line="+5993"/>
         <location line="+85"/>
         <location line="+47"/>
         <location line="+32"/>
@@ -26422,15 +26422,15 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Nie zalogowano.</translation>
     </message>
     <message>
-        <location line="-6358"/>
+        <location line="-6352"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6165"/>
+        <location line="+6159"/>
         <source>Unknown room: %1</source>
         <translation>Nieznany pokój: %1</translation>
     </message>
     <message>
-        <location line="-6360"/>
+        <location line="-6354"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -26438,7 +26438,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     </message>
     <message>
         <location line="+877"/>
-        <location line="+3686"/>
+        <location line="+3680"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>Nie udało się wysłać naklejki.</translation>
@@ -41396,7 +41396,7 @@ Proponowani odbiorcy
         <translation>Zamknij wątek</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+24"/>
         <location line="+1"/>
         <source>Back to the room</source>
         <translation>Wróć do pokoju</translation>
@@ -41417,7 +41417,7 @@ Proponowani odbiorcy
         <translation>Wątki</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+23"/>
         <location line="+90"/>
         <source>Open in new pane</source>
         <translation type="unfinished"></translation>
@@ -42136,7 +42136,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7535"/>
+        <location filename="../qml/TimelinePane.qml" line="+7551"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -42180,8 +42180,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6187"/>
-        <location line="+5695"/>
+        <location filename="../qml/TimelinePane.qml" line="-6194"/>
+        <location line="+5702"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -42197,8 +42197,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6550"/>
-        <location line="+7219"/>
+        <location filename="../qml/TimelinePane.qml" line="-6566"/>
+        <location line="+7235"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -42255,7 +42255,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6798"/>
+        <location filename="../qml/TimelinePane.qml" line="-6805"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -42320,12 +42320,12 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+20"/>
-        <location line="+335"/>
+        <location line="+342"/>
         <source>Show thread replies</source>
         <translation>Pokaż odpowiedzi w wątkach</translation>
     </message>
     <message>
-        <location line="-334"/>
+        <location line="-341"/>
         <source>Hide thread replies</source>
         <translation>Ukryj odpowiedzi w wątkach</translation>
     </message>
@@ -42382,12 +42382,12 @@ Proponowani odbiorcy
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4126"/>
+        <location line="+4133"/>
         <source>Room information</source>
         <translation>Informacje o pokoju</translation>
     </message>
     <message>
-        <location line="-4115"/>
+        <location line="-4122"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Więcej działań w pokoju</translation>
@@ -42403,7 +42403,7 @@ Proponowani odbiorcy
         <translation>Tryb czytania</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+41"/>
         <source>Chat background…</source>
         <translation>Tło czatu…</translation>
     </message>
@@ -44769,12 +44769,12 @@ Proponowani odbiorcy
 <context>
     <name>WorkspacePanes</name>
     <message>
-        <location filename="../qml/WorkspacePanes.qml" line="+163"/>
+        <location filename="../qml/WorkspacePanes.qml" line="+169"/>
         <source>Resize panes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+49"/>
         <source>Room</source>
         <translation type="unfinished">Pokój</translation>
     </message>

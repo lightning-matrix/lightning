@@ -479,23 +479,23 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AccountMenu</name>
     <message>
-        <location filename="../qml/AccountMenu.qml" line="+20"/>
+        <location filename="../qml/AccountMenu.qml" line="+22"/>
         <location line="+29"/>
         <source>Connected</source>
         <translation>已连接</translation>
     </message>
     <message>
-        <location line="+280"/>
+        <location line="+285"/>
         <source>Accounts</source>
         <translation>账号</translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+147"/>
         <source>Encryption ready. Open Security and Recovery.</source>
         <translation>加密已就绪。请打开“安全与恢复”。</translation>
     </message>
     <message>
-        <location line="+226"/>
+        <location line="+233"/>
         <source>Add</source>
         <translation>添加</translation>
     </message>
@@ -506,12 +506,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+7"/>
-        <location line="+284"/>
+        <location line="+283"/>
         <source>Sign out</source>
         <translation>退出登录</translation>
     </message>
     <message>
-        <location line="-335"/>
+        <location line="-341"/>
         <source>Edit status…</source>
         <translation>编辑状态…</translation>
     </message>
@@ -597,7 +597,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>名称和头像</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+75"/>
         <source>Remove account?</source>
         <translation>移除账号？</translation>
     </message>
@@ -14342,7 +14342,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+727"/>
+        <location filename="../qml/MainScreen.qml" line="+732"/>
         <source>Resize room list</source>
         <translation>调整房间列表大小</translation>
     </message>
@@ -17565,7 +17565,7 @@ Signing out and signing in again is the only fix.</source>
         <location line="+33"/>
         <location line="+28"/>
         <location line="+46"/>
-        <location line="+912"/>
+        <location line="+913"/>
         <location line="+26"/>
         <source>Unknown room: %1</source>
         <translation>未知房间：%1</translation>
@@ -19547,7 +19547,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>PaneManager</name>
     <message>
-        <location filename="../src/app/PaneManager.cpp" line="+738"/>
+        <location filename="../src/app/PaneManager.cpp" line="+747"/>
         <source>Side-by-side panes need the Matrix SDK backend.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21836,7 +21836,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>ReportDialog</name>
     <message>
-        <location filename="../qml/ReportDialog.qml" line="+31"/>
+        <location filename="../qml/ReportDialog.qml" line="+34"/>
         <source>Spam</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21936,7 +21936,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+108"/>
         <source>Sending report…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22061,12 +22061,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished">完成</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+14"/>
         <source>Discard report?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Discard this report draft? Nothing has been sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25938,7 +25938,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+42"/>
-        <location line="+1058"/>
+        <location line="+1061"/>
         <source>Failed to create Rust SDK backend handle.</source>
         <translation>无法创建 Rust SDK 后端句柄。</translation>
     </message>
@@ -26125,12 +26125,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+7"/>
         <location line="+10"/>
         <location line="+51"/>
-        <location line="+3231"/>
+        <location line="+3225"/>
         <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
         <translation>Lightning 无法完全重置此账号的本地会话。请检查应用日志和文件系统权限后重试。</translation>
     </message>
     <message>
-        <location line="-3245"/>
+        <location line="-3239"/>
         <source>Local Lightning session rebuilt. The previous encryption store was moved aside, not deleted, and is still in this account&apos;s data directory. You can sign in again.</source>
         <translation>本地 Lightning 会话已重建。之前的加密存储只是被移开，并未删除，仍保留在此账号的数据目录中。你可以重新登录。</translation>
     </message>
@@ -26143,7 +26143,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+195"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+5999"/>
+        <location line="+5993"/>
         <location line="+85"/>
         <location line="+47"/>
         <location line="+32"/>
@@ -26151,15 +26151,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>未登录。</translation>
     </message>
     <message>
-        <location line="-6358"/>
+        <location line="-6352"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6165"/>
+        <location line="+6159"/>
         <source>Unknown room: %1</source>
         <translation>未知房间：%1</translation>
     </message>
     <message>
-        <location line="-6360"/>
+        <location line="-6354"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -26167,7 +26167,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+877"/>
-        <location line="+3686"/>
+        <location line="+3680"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>无法发送贴纸。</translation>
@@ -26265,7 +26265,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>无法完成投票操作。</translation>
     </message>
     <message>
-        <location line="-7844"/>
+        <location line="-7841"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>此账号的数据仍被后台会话使用。请稍候再试。</translation>
     </message>
@@ -26280,7 +26280,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>无法应用此账号的网络路由，因此 Lightning 不会直接连接它。请在设置中检查代理。</translation>
     </message>
     <message>
-        <location line="+686"/>
+        <location line="+689"/>
         <source>Enter your username.</source>
         <translation>请输入你的用户名。</translation>
     </message>
@@ -26295,7 +26295,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>请输入你的密码。</translation>
     </message>
     <message>
-        <location line="+6874"/>
+        <location line="+6868"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>消息发送失败。你可以通过该消息的“重试”操作再次发送。</translation>
     </message>
@@ -40961,7 +40961,7 @@ Proposed audience
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+522"/>
+        <location filename="../qml/ThreadPanel.qml" line="+523"/>
         <location line="+48"/>
         <source>Mark this thread read</source>
         <translation>将此话题标为已读</translation>
@@ -40979,7 +40979,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-2053"/>
+        <location line="-2054"/>
         <source>This room has been replaced.</source>
         <translation>此房间已被替换。</translation>
     </message>
@@ -40994,7 +40994,7 @@ Proposed audience
         <translation>昨天</translation>
     </message>
     <message>
-        <location line="+184"/>
+        <location line="+186"/>
         <location line="+1"/>
         <source>Back to the room</source>
         <translation>返回房间</translation>
@@ -41015,7 +41015,7 @@ Proposed audience
         <translation>话题</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+37"/>
         <source>Unfollow</source>
         <translation>取消关注</translation>
     </message>
@@ -41045,12 +41045,12 @@ Proposed audience
         <translation>在主视图中显示话题</translation>
     </message>
     <message>
-        <location line="-113"/>
+        <location line="-114"/>
         <source>Close thread</source>
         <translation>关闭话题</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+184"/>
         <source>Loading threads…</source>
         <translation>正在加载话题…</translation>
     </message>
@@ -41109,7 +41109,7 @@ Proposed audience
         <translation>在房间中打开</translation>
     </message>
     <message>
-        <location line="-837"/>
+        <location line="-838"/>
         <source>Message deleted</source>
         <translation>消息已删除</translation>
     </message>
@@ -41124,7 +41124,7 @@ Proposed audience
         <translation type="unfinished">已复制</translation>
     </message>
     <message>
-        <location line="+285"/>
+        <location line="+286"/>
         <location line="+90"/>
         <source>Open in new pane</source>
         <translation type="unfinished"></translation>
@@ -41711,7 +41711,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+914"/>
+        <location filename="../qml/TimelinePane.qml" line="+923"/>
         <source>Seen by 1 person</source>
         <translation>1 人已读</translation>
     </message>
@@ -41730,12 +41730,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+320"/>
-        <location line="+5695"/>
+        <location line="+5702"/>
         <source>Space</source>
         <translation>空间</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5694"/>
+        <location filename="../qml/TimelinePane.qml" line="-5701"/>
         <source>Home</source>
         <translation>主页</translation>
     </message>
@@ -41775,12 +41775,12 @@ Proposed audience
     </message>
     <message>
         <location line="+20"/>
-        <location line="+335"/>
+        <location line="+342"/>
         <source>Show thread replies</source>
         <translation>显示话题回复</translation>
     </message>
     <message>
-        <location line="-334"/>
+        <location line="-341"/>
         <source>Hide thread replies</source>
         <translation>隐藏话题回复</translation>
     </message>
@@ -41837,12 +41837,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4126"/>
+        <location line="+4133"/>
         <source>Room information</source>
         <translation>房间信息</translation>
     </message>
     <message>
-        <location line="-4115"/>
+        <location line="-4122"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>更多房间操作</translation>
@@ -41858,7 +41858,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+33"/>
         <source>Report room…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -42484,8 +42484,8 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7042"/>
-        <location line="+7219"/>
+        <location filename="../qml/TimelinePane.qml" line="-7058"/>
+        <location line="+7235"/>
         <source>Room</source>
         <translation>房间</translation>
     </message>
@@ -42549,13 +42549,13 @@ Proposed audience
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-6294"/>
+        <location line="-6301"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>查看个人资料</translation>
     </message>
     <message>
-        <location line="+5514"/>
+        <location line="+5521"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>图片 (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -44337,12 +44337,12 @@ Proposed audience
 <context>
     <name>WorkspacePanes</name>
     <message>
-        <location filename="../qml/WorkspacePanes.qml" line="+163"/>
+        <location filename="../qml/WorkspacePanes.qml" line="+169"/>
         <source>Resize panes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+49"/>
         <source>Room</source>
         <translation type="unfinished">房间</translation>
     </message>

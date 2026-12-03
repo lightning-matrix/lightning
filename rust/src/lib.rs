@@ -5213,7 +5213,6 @@ async fn watch_pending_request(
                 enqueue(&events, event);
             }
         }
-        }
         if !keep_watching {
             return;
         }
