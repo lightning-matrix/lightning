@@ -8587,7 +8587,7 @@ kFilteredPages + 6);
                           .arg(upper->property("rowHoverSuspended").toBool())
                           .arg(upper->property("actionKey").toString())
                           .arg(describeItemsAt(window.contentItem(),
-                                               QPointF(x, y))),
+                                               QPointF(x, y)))),
                 2000);
         }
 
