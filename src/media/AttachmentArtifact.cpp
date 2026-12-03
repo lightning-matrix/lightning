@@ -521,7 +521,7 @@ void AttachmentArtifactStore::clearAccount()
     ++m_generation;
     {
         QMutexLocker locker(&m_control->mutex);
-        for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task) {
+        for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task)
             m_control->cancelled.insert(task.key());
     }
     const auto queued = m_permitRequests;

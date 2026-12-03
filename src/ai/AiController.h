@@ -107,6 +107,7 @@ public:
     Q_INVOKABLE QString modelAdmissionState(const QString &modelId) const;
 
     quint64 submit(JobRequest request);
+    bool isSubmissionAdmitted(quint64 publicId) const;
     using SourceValidator = std::function<bool(const JobSource &)>;
     void setSourceValidator(SourceValidator validator);
     bool validateSource(const JobSource &source, Capability capability) const;
@@ -134,6 +135,7 @@ signals:
     void settingsChanged();
     void revisionChanged();
     void resultReady(quint64 jobId);
+    void submissionAdmitted(quint64 publicId);
 
 private:
     struct PendingResult
@@ -264,7 +266,6 @@ private:
     QHash<quint64, DirectJob> m_directJobs;
     QHash<quint64, quint64> m_directInternal;
     QHash<quint64, JobResult> m_submitResults;
-    QHash<quint64, JobResult> m_earlyResults;
     QHash<Capability, std::pair<EngineInfo, QString>> m_resolveOverride;
     QHash<QString, double> m_modelProgress;
     QHash<QString, ModelAdmission> m_modelAdmissions;
@@ -290,6 +291,7 @@ private:
     bool m_labsVisible = false;
     mutable bool m_registryScanned = false;
     bool m_jobRequested = false;
+    bool m_retiring = false;
 };
 
 } // namespace lightning::ai

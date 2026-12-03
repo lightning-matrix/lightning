@@ -103,6 +103,7 @@ private:
         Capability capability = Capability::Transcription;
         int generation = 0;
         quint64 helloEpoch = 0;
+        bool timedOut = false;
     };
 
     struct ActiveJob {

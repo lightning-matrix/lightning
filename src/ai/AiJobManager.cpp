@@ -272,6 +272,8 @@ void AiJobManager::runJob(AiRuntime *runtime, quint64 jobId)
     it->dispatched = true;
     const JobRequest request = it->request;
     runtime->run(jobId, request);
+    if (isAdmitted(jobId))
+        emit jobDispatched(jobId);
 }
 
 void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
@@ -400,7 +402,11 @@ void AiJobManager::release(Job &job)
 void AiJobManager::cancelTarget(quint64 jobId)
 {
     auto it = m_jobs.find(jobId);
-    if (it == m_jobs.end() || it->cancelRequested)
+    if (it == m_jobs.end()) {
+        Q_EMIT cancelExternalAdmission(jobId);
+        return;
+    }
+    if (it->cancelRequested)
         return;
     if (it->runtime && m_running.value(it->runtime) == jobId)
         cancelRunning(it->runtime, jobId);

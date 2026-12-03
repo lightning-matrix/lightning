@@ -225,6 +225,7 @@ private Q_SLOTS:
     void queuedWorkSurvivesAFactoryReplacement();
     void lateTerminalFromAReplacedRuntimeIsDropped();
     void destroyedRuntimeFailsItsJobs();
+    void cancelledJobHoldsRuntimeUntilTerminal();
 };
 
 void AiJobManagerTest::initTestCase()
@@ -305,6 +306,28 @@ void AiJobManagerTest::oneInFlightPerRuntimeAndQueueLimit()
     QVERIFY(takeResult(finished).error == ErrorCode::Busy);
     QVERIFY(manager.isRunning(ids.at(0)));
     QVERIFY(!manager.isRunning(ids.at(1)));
+}
+
+void AiJobManagerTest::cancelledJobHoldsRuntimeUntilTerminal()
+{
+    AiFakeFactory factory;
+    AiJobManager manager(&factory, resolved);
+    manager.setCapabilityEnabled(Capability::Transcription, true);
+    QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+    const quint64 first = manager.submit(makeRequest(Capability::Transcription));
+    QVERIFY(manager.isAdmitted(first));
+    manager.cancel(first);
+    const quint64 second = manager.submit(makeRequest(Capability::Transcription));
+    QCOMPARE(factory.runtime.runs.size(), 1);
+    QVERIFY(!manager.isAdmitted(first));
+    QVERIFY(!manager.isRunning(second));
+    factory.runtime.finish(first);
+    QCOMPARE(finished.count(), 1);
+    const JobResult cancelled = takeResult(finished);
+    QCOMPARE(cancelled.error, ErrorCode::Cancelled);
+    QVERIFY(cancelled.text.isEmpty());
+    QCOMPARE(factory.runtime.runs.size(), 2);
+    QVERIFY(manager.isAdmitted(second));
 }
 
 void AiJobManagerTest::dictationJumpsTheQueue()

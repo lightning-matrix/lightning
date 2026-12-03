@@ -51,6 +51,8 @@ signals:
     void jobProgress(quint64 jobId, double fraction);
     void jobPartial(quint64 jobId, const QString &text);
     void jobStarted(quint64 jobId);
+    void jobDispatched(quint64 jobId);
+    void cancelExternalAdmission(quint64 admissionId);
     void jobFinished(const lightning::ai::JobResult &result);
 
 private:

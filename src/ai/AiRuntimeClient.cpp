@@ -512,11 +512,9 @@ void AiRuntimeClient::startLoadWatchdog(quint64 requestId, int generation)
         if (current == m_requests.end() || current->kind != RequestKind::Load
             || current->generation != generation || m_generation != generation)
             return;
-        m_requests.erase(current);
-        m_loadModels.remove(requestId);
+        current->timedOut = true;
         m_loadedModel.clear();
         m_shuttingDown = true;
-        emit loadFinished(requestId, false, QStringLiteral("timeout"));
         m_process.kill();
     });
 }
@@ -712,6 +710,8 @@ void AiRuntimeClient::handleFrame(const runtime::Frame &frame, int generation,
         if (request == m_requests.end() || request->generation != generation)
             return;
         const RequestState state = request.value();
+        if (state.timedOut)
+            return;
         m_requests.erase(request);
 
         if (state.kind == RequestKind::Hello) {
@@ -751,12 +751,8 @@ void AiRuntimeClient::handleFrame(const runtime::Frame &frame, int generation,
             return;
         if (++m_progressFrames[jobId] > kMaxProgressFramesPerJob) {
             m_protocolFailed = true;
-            JobResult result;
-            result.jobId = jobId;
-            result.capability = it->request.capability;
-            result.source = it->request.source;
-            result.error = ErrorCode::EngineFailed;
-            finishJob(jobId, result);
+            it->killReason = ErrorCode::EngineFailed;
+            m_shuttingDown = true;
             m_reader = runtime::FrameReader();
             m_process.kill();
             return;
@@ -880,7 +876,8 @@ void AiRuntimeClient::finishStop(int stoppedGeneration)
             emit probeFinished(id, false, {});
         } else {
             m_loadModels.remove(id);
-            emit loadFinished(id, false, QStringLiteral("runtime_crashed"));
+            emit loadFinished(id, false, state.timedOut ? QStringLiteral("timeout")
+                                                       : QStringLiteral("runtime_crashed"));
         }
     }
 
@@ -915,6 +912,8 @@ void AiRuntimeClient::finishStop(int stoppedGeneration)
 void ProcessRuntimeFactory::shutdownAll()
 {
     for (AiRuntimeClient *runtime : std::as_const(m_runtimes))
+        runtime->shutdown();
+    for (AiRuntimeClient *runtime : std::as_const(m_retired))
         runtime->shutdown();
 }
 

@@ -1005,6 +1005,112 @@ private Q_SLOTS:
         QCOMPARE(m_factory.runtime.runs.size(), 0);
     }
 
+    void declaredOversizePreparationDoesNotStart()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        auto preparer = std::make_unique<LargePreparer>(
+            Capability::Transcription, 1, ResourcePolicy::kAiPreparedByteBudget + 1);
+        auto *producer = preparer.get();
+        m_controller->registerPreparer(Capability::Transcription, std::move(preparer));
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"), QStringLiteral("$oversize"));
+        QCOMPARE(producer->prepares, 0);
+        QCOMPARE(m_controller->result(QStringLiteral("$oversize"), QStringLiteral("transcription"))
+                     .value(QStringLiteral("errorId")).toString(), errorId(ErrorCode::InputTooLarge));
+        QVERIFY(!m_policy->aiHeavySlotBusy());
+    }
+
+    void directPayloadsAreBoundedDuringVerificationAndRetirement()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        m_factory.runtime.holdHello = true;
+        auto first = request(Capability::Transcription, WorkOrigin::UserMessage,
+                             QStringLiteral("!r:example.org"), QStringLiteral("$first"), 80);
+        first.source.sessionGeneration = 0;
+        const quint64 firstId = m_controller->submit(std::move(first));
+        QVERIFY(firstId != 0);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), 80 * kMiB);
+        QVERIFY(!m_controller->isSubmissionAdmitted(firstId));
+        auto second = request(Capability::Transcription, WorkOrigin::UserMessage,
+                              QStringLiteral("!r:example.org"), QStringLiteral("$second"), 60);
+        second.source.sessionGeneration = 0;
+        const quint64 secondId = m_controller->submit(std::move(second));
+        QVERIFY(secondId != 0);
+        const auto refused = m_controller->submitResult(secondId);
+        QVERIFY(refused.has_value());
+        QCOMPARE(refused->error, ErrorCode::Busy);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), 80 * kMiB);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+
+        m_controller->setAccount({});
+        QCOMPARE(m_controller->preparedBytesHeldForTest(), 80 * kMiB);
+        auto locked = request(Capability::Transcription, WorkOrigin::CallCaptions,
+                              QStringLiteral("!r:example.org"), QStringLiteral("$locked"), 0);
+        locked.source.sessionGeneration = 0;
+        QCOMPARE(m_controller->submit(std::move(locked)), quint64(0));
+        m_factory.runtime.completeHello();
+        QTRY_COMPARE(m_controller->preparedBytesHeldForTest(), qint64(0));
+        QVERIFY(!m_controller->submitResult(firstId).has_value());
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+
+        m_controller->setAccount(QStringLiteral("@b:example.org"));
+        m_factory.runtime.holdHello = false;
+        QSignalSpy admitted(m_controller.get(), &AiController::submissionAdmitted);
+        auto fresh = request(Capability::Transcription, WorkOrigin::CallCaptions,
+                             QStringLiteral("!r:example.org"), QStringLiteral("$fresh"), 1,
+                             QStringLiteral("@b:example.org"));
+        fresh.source.sessionGeneration = 0;
+        const quint64 freshId = m_controller->submit(std::move(fresh));
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        QVERIFY(m_controller->isSubmissionAdmitted(freshId));
+        QCOMPARE(admitted.count(), 1);
+        m_factory.runtime.finish(m_factory.runtime.runs.first().first);
+        QVERIFY(!m_controller->isSubmissionAdmitted(freshId));
+    }
+
+    void directCaptionsCancelHeldPreparationWithoutReleasingItsLease()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        auto preparer = std::make_unique<DelayedPreparer>(Capability::Transcription);
+        auto *held = preparer.get();
+        m_controller->registerPreparer(Capability::Transcription, std::move(preparer));
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"), QStringLiteral("$held"));
+        QTRY_COMPARE(held->prepares, 1);
+        auto caption = request(Capability::Transcription, WorkOrigin::CallCaptions,
+                               QStringLiteral("!r:example.org"), QStringLiteral("$caption"), 0);
+        caption.source.sessionGeneration = 0;
+        const quint64 id = m_controller->submit(std::move(caption));
+        QVERIFY(id != 0);
+        QTRY_VERIFY_WITH_TIMEOUT(m_controller->submitResult(id).has_value(), 5000);
+        QCOMPARE(m_controller->submitResult(id)->error, ErrorCode::Busy);
+        QVERIFY(m_policy->aiHeavySlotBusy());
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+        held->resolve(QStringLiteral("@a:example.org"));
+        QTRY_VERIFY(!m_policy->aiHeavySlotBusy());
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+        QCOMPARE(m_controller->result(QStringLiteral("$held"), QStringLiteral("transcription"))
+                     .value(QStringLiteral("errorId")).toString(), errorId(ErrorCode::Cancelled));
+    }
+
     void captionHandoffWaitsForHeldPreparerToSettle()
     {
         writeModel();

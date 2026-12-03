@@ -7,6 +7,8 @@
 #include "app/ResourcePolicy.h"
 
 #include <QJsonArray>
+#include <QPointer>
+#include <QScopeGuard>
 #include <QTimer>
 
 #include <algorithm>
@@ -107,6 +109,9 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
             return resolveSelection(capability);
         },
         m_policy, this);
+    for (Capability capability : kAllCapabilities)
+        m_jobs->setCapabilityEnabled(capability, m_settings->enabled()
+                                     && m_settings->capabilityEnabled(capability));
     if (m_policy) {
         m_policy->setAiEnabled(m_settings->enabled());
         connect(m_policy, &lightning::ResourcePolicy::changed, this, [this] {
@@ -177,8 +182,8 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
                 auto it = m_modelAdmissions.find(id);
                 if (it != m_modelAdmissions.end()) {
                     releaseModelAdmission(id);
-                    if (ok || it->state != QLatin1String("paused")
-                        && it->state != QLatin1String("held")) {
+                    if (ok || (it->state != QLatin1String("paused")
+                        && it->state != QLatin1String("held"))) {
                         m_modelAdmissions.erase(it);
                     }
                 }
@@ -194,7 +199,22 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
         drainDescriptors();
         drainModelAdmissions();
     });
-    connect(m_jobs, &AiJobManager::jobStarted, this, [this](quint64 jobId) {
+    connect(m_jobs, &AiJobManager::cancelExternalAdmission, this,
+            [this](quint64 admissionId) {
+                for (PrepareDescriptor &descriptor : m_descriptors) {
+                    if (descriptor.admissionId == admissionId) {
+                        descriptor.canceled = true;
+                        break;
+                    }
+                }
+            });
+    connect(m_jobs, &AiJobManager::jobDispatched, this, [this](quint64 jobId) {
+        const auto direct = m_directInternal.constFind(jobId);
+        if (direct != m_directInternal.constEnd()) {
+            if (isSubmissionAdmitted(direct.value()))
+                Q_EMIT submissionAdmitted(direct.value());
+            return;
+        }
         const auto identity = m_jobKeys.constFind(jobId);
         if (identity == m_jobKeys.constEnd())
             return;
@@ -220,7 +240,14 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
             });
 }
 
-AiController::~AiController() = default;
+AiController::~AiController()
+{
+    disconnect(this, nullptr, nullptr, nullptr);
+    clearAll();
+    m_retiring = true;
+    m_ownedRuntimes.reset();
+    m_preparers.clear();
+}
 
 quint64 AiController::nowMs() const
 {
@@ -235,6 +262,7 @@ void AiController::setAccount(const QString &accountId)
         return;
     clearAll();
     m_accountId = accountId;
+    bump();
 }
 
 int AiController::spawnCountForTest() const
@@ -268,7 +296,8 @@ void AiController::setCapabilityEnabled(const QString &capability, bool enabled)
 
 void AiController::requestModelDownload(const QString &modelId)
 {
-    if (modelId.isEmpty())
+    if (modelId.isEmpty() || m_retiring || !m_settings->enabled()
+        || (m_policy && m_accountId.isEmpty()))
         return;
     const auto existing = m_modelAdmissions.constFind(modelId);
     if (existing != m_modelAdmissions.constEnd()
@@ -297,7 +326,7 @@ void AiController::requestModelDownload(const QString &modelId)
     request.accountId = admission.accountId;
     request.sessionGeneration = admission.generation;
     request.jobId = admission.jobId;
-    request.preparedBytes = 1;
+    request.preparedBytes = 0;
     const AiAdmission decision = m_policy->requestAiWork(request, nowMs());
     admission.state = decision.state == AiAdmissionState::Admit
         ? QStringLiteral("downloading")
@@ -349,7 +378,7 @@ void AiController::pauseModelDownload(const QString &modelId)
 
 void AiController::drainModelAdmissions()
 {
-    if (!m_policy)
+    if (!m_policy || m_retiring || m_accountId.isEmpty())
         return;
     const bool held = m_policy->holds() != 0;
     const QStringList ids = m_modelAdmissions.keys();
@@ -370,7 +399,7 @@ void AiController::drainModelAdmissions()
         request.accountId = it->accountId;
         request.sessionGeneration = it->generation;
         request.jobId = it->jobId;
-        request.preparedBytes = 1;
+        request.preparedBytes = 0;
         const AiAdmission decision = m_policy->requestAiWork(request, nowMs());
         it->reason = aiAdmissionReasonId(decision.reason);
         it->requiresRetry = decision.requiresRetry;
@@ -401,9 +430,9 @@ void AiController::downloadModel(const QString &modelId)
 
 void AiController::cancelModelDownload(const QString &modelId)
 {
+    m_models->cancelDownload(modelId);
     releaseModelAdmission(modelId);
     m_modelAdmissions.remove(modelId);
-    m_models->cancelDownload(modelId);
     m_modelProgress.remove(modelId);
     bump();
 }
@@ -788,7 +817,8 @@ bool AiController::canRun(const QString &capability, const QString &roomId,
                           const QString &eventId) const
 {
     const auto cap = capabilityFromId(capability);
-    if (!cap || availabilityFor(*cap) != QLatin1String("ready"))
+    if (!cap || m_retiring || (m_policy && m_accountId.isEmpty())
+        || availabilityFor(*cap) != QLatin1String("ready"))
         return false;
     const auto it = m_preparers.constFind(*cap);
     return it != m_preparers.constEnd() && it.value()
@@ -841,7 +871,8 @@ quint64 AiController::runForEventInternal(const QString &capability,
                                           WorkOrigin origin)
 {
     const auto cap = capabilityFromId(capability);
-    if (!cap || origin == WorkOrigin::ModelDownload
+    if (!cap || m_retiring || (m_policy && m_accountId.isEmpty())
+        || origin == WorkOrigin::ModelDownload
         || roomId.isEmpty() || eventId.isEmpty())
         return 0;
     const auto preparer = m_preparers.constFind(*cap);
@@ -892,11 +923,14 @@ quint64 AiController::runForEventInternal(const QString &capability,
     descriptor.attempt = pending.attempt;
     descriptor.generation = m_generation;
     descriptor.origin = origin;
-    descriptor.reservedBytes = std::clamp<qint64>(
-        preparer.value()->preparedReservationBytes(params), 0,
-        lightning::ResourcePolicy::kAiPreparedByteBudget);
+    descriptor.reservedBytes = preparer.value()->preparedReservationBytes(params);
+    if (descriptor.reservedBytes < 0
+        || descriptor.reservedBytes > ResourcePolicy::kAiPreparedByteBudget) {
+        finishWithError(key, ErrorCode::InputTooLarge);
+        return 0;
+    }
 
-    if (!m_policy || m_accountId.isEmpty()) {
+    if (!m_policy) {
         startPreparation(descriptor);
         return 0;
     }
@@ -944,10 +978,12 @@ bool AiController::descriptorCurrent(const PrepareDescriptor &descriptor) const
 void AiController::releaseDescriptorReservation(
     const PrepareDescriptor &descriptor)
 {
-    if (!m_policy || !descriptor.granted || descriptor.admissionId == 0)
+    if (!m_policy || descriptor.admissionId == 0)
         return;
     m_policy->releaseAiWork(descriptor.admissionId, descriptor.accountId,
                             descriptor.generation, nowMs());
+    m_policy->retireAiWork(descriptor.admissionId, descriptor.accountId,
+                           descriptor.generation);
 }
 
 quint64 AiController::retainPreparedCharge(qint64 bytes, quint64 generation)
@@ -987,12 +1023,14 @@ bool AiController::preparedBudgetBlocked(qint64 reservationBytes) const
     const qint64 outstanding =
         m_policy->aiPreparedBytesUsed() + preparedHeldBytes()
         + (m_jobs ? m_jobs->queuedPreparedBytes() : 0);
-    return outstanding + qMax<qint64>(0, reservationBytes)
-        > lightning::ResourcePolicy::kAiPreparedByteBudget;
+    return qMax<qint64>(0, reservationBytes)
+        > lightning::ResourcePolicy::kAiPreparedByteBudget - outstanding;
 }
 
 void AiController::drainDescriptors()
 {
+    if (m_retiring || (m_policy && m_accountId.isEmpty()))
+        return;
     for (int i = m_descriptors.size() - 1; i >= 0; --i) {
         PrepareDescriptor &descriptor = m_descriptors[i];
         const bool current = attemptCurrent(descriptor.key, descriptor.attempt,
@@ -1109,7 +1147,10 @@ void AiController::drainDescriptors()
             if (m_descriptors.at(i).admissionId == descriptor.admissionId)
                 m_descriptors.removeAt(i);
         }
-        finishWithError(descriptor.key, refusalFor(decision.reason));
+        releaseDescriptorReservation(descriptor);
+        if (attemptCurrent(descriptor.key, descriptor.attempt, descriptor.generation))
+            finishWithError(descriptor.key, refusalFor(decision.reason));
+        QTimer::singleShot(0, this, [this] { drainDescriptors(); });
     }
 }
 
@@ -1135,9 +1176,11 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
     const quint64 chargeId = retainPreparedCharge(reservedBytes, generation);
     preparer.value()->prepare(
         room, event, descriptor.params,
-        [this, key, accountId, room, event, generation, attempt, admissionId, origin,
-         granted, reservedBytes, chargeId](std::optional<JobRequest> request,
+        [this, guard = QPointer<AiController>(this), key, accountId, room, event,
+         generation, attempt, admissionId, origin, granted, reservedBytes, chargeId](std::optional<JobRequest> request,
                                            ErrorCode error) {
+            if (!guard)
+                return;
             PrepareDescriptor reserved;
             reserved.accountId = accountId;
             reserved.admissionId = admissionId;
@@ -1160,6 +1203,7 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
             const bool stillWanted = attemptCurrent(key, attempt, generation)
                 && (tracked ? !canceled : admissionId == 0);
             if (!stillWanted) {
+                request.reset();
                 releasePreparedCharge(chargeId);
                 releaseDescriptorReservation(reserved);
                 if (descriptorIndex >= 0)
@@ -1175,6 +1219,7 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
             releaseDescriptorReservation(reserved);
             clearPreparing();
             if (!request || error != ErrorCode::None) {
+                request.reset();
                 releasePreparedCharge(chargeId);
                 finishWithError(key, error == ErrorCode::None
                                         ? ErrorCode::SourceUnavailable
@@ -1185,6 +1230,7 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
             const qint64 actualBytes =
                 qMax<qint64>(0, request->payload.size());
             if (actualBytes > reservedBytes) {
+                request.reset();
                 releasePreparedCharge(chargeId);
                 finishWithError(key, ErrorCode::InputTooLarge);
                 drainDescriptors();
@@ -1196,6 +1242,7 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
                     + (m_jobs ? m_jobs->queuedPreparedBytes() : 0);
                 if (others + actualBytes
                     > lightning::ResourcePolicy::kAiPreparedByteBudget) {
+                    request.reset();
                     releasePreparedCharge(chargeId);
                     finishWithError(key, ErrorCode::Busy);
                     drainDescriptors();
@@ -1208,14 +1255,15 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
                 ? room : request->source.roomId;
             if (request->source.eventIds.isEmpty())
                 request->source.eventIds = {event};
-            QTimer::singleShot(0, this, [this, key, request = *request,
-                                          attempt, generation, chargeId] {
+            QTimer::singleShot(0, this, [this, key, request = std::move(*request),
+                                          attempt, generation, chargeId]() mutable {
                 if (!attemptCurrent(key, attempt, generation)) {
+                    request.payload.clear();
                     releasePreparedCharge(chargeId);
                     drainDescriptors();
                     return;
                 }
-                submitRequest(key, request, attempt, generation, chargeId);
+                submitRequest(key, std::move(request), attempt, generation, chargeId);
                 drainDescriptors();
             });
         });
@@ -1367,20 +1415,24 @@ void AiController::submitRequest(const QString &key, JobRequest request,
                                  quint64 attempt, quint64 generation,
                                  quint64 chargeId)
 {
-    const auto fail = [this, key, chargeId](ErrorCode error) {
-        releasePreparedCharge(chargeId);
-        finishWithError(key, error);
-        drainDescriptors();
+    const auto fail = [this, key, attempt, generation](ErrorCode error) {
+        if (attemptCurrent(key, attempt, generation))
+            finishWithError(key, error);
     };
-    if (!attemptCurrent(key, attempt, generation)) {
-        releasePreparedCharge(chargeId);
+    bool handedOff = false;
+    const auto settle = qScopeGuard([this, &request, &handedOff, chargeId] {
+        if (!handedOff) {
+            request.payload.clear();
+            releasePreparedCharge(chargeId);
+            drainDescriptors();
+            drainModelAdmissions();
+        }
+    });
+    if (!attemptCurrent(key, attempt, generation))
         return;
-    }
     auto pendingIt = m_pending.find(key);
-    if (pendingIt == m_pending.end()) {
-        releasePreparedCharge(chargeId);
+    if (pendingIt == m_pending.end())
         return;
-    }
 
     if (request.source.accountId.isEmpty())
         request.source.accountId = m_accountId;
@@ -1403,15 +1455,20 @@ void AiController::submitRequest(const QString &key, JobRequest request,
     pendingIt = m_pending.find(key);
     if (pendingIt != m_pending.end())
         pendingIt->modelIds = ids;
+    const Capability capability = request.capability;
+    handedOff = true;
     ensureEngineVerified(
-        engine.id, request.capability,
-        [this, key, request, attempt, generation, paths, ids, chargeId, fail](
+        engine.id, capability,
+        [this, key, request = std::move(request), attempt, generation, paths, ids, chargeId, fail](
             std::optional<EngineInfo> verified) mutable {
-            if (!attemptCurrent(key, attempt, generation)) {
+            const auto settle = qScopeGuard([this, &request, chargeId] {
+                request.payload.clear();
                 releasePreparedCharge(chargeId);
                 drainDescriptors();
+                drainModelAdmissions();
+            });
+            if (!attemptCurrent(key, attempt, generation))
                 return;
-            }
             if (!m_settings->enabled()
                 || !m_settings->capabilityEnabled(request.capability)) {
                 fail(ErrorCode::FeatureDisabled);
@@ -1443,16 +1500,21 @@ void AiController::submitRequest(const QString &key, JobRequest request,
 
             m_resolveOverride.insert(request.capability,
                                      std::make_pair(*verified, paths.first()));
-            m_earlyResults.clear();
+            QHash<quint64, JobResult> earlyResults;
             const QMetaObject::Connection early = connect(
                 m_jobs, &AiJobManager::jobFinished, this,
-                [this](const JobResult &result) {
-                    m_earlyResults.insert(result.jobId, result);
+                [&earlyResults](const JobResult &result) {
+                    earlyResults.insert(result.jobId, result);
                 });
-            const quint64 jobId = m_jobs->submit(request);
+            const Capability capability = request.capability;
+            const QString accountId = request.source.accountId;
+            const quint64 jobId = m_jobs->submit(std::move(request));
             disconnect(early);
-            m_resolveOverride.remove(request.capability);
-            releasePreparedCharge(chargeId);
+            m_resolveOverride.remove(capability);
+            if (!attemptCurrent(key, attempt, generation)) {
+                m_jobs->cancel(jobId);
+                return;
+            }
 
             JobIdentity identity;
             identity.key = key;
@@ -1463,30 +1525,27 @@ void AiController::submitRequest(const QString &key, JobRequest request,
             auto pendingIt = m_pending.find(key);
             if (pendingIt != m_pending.end()) {
                 pendingIt->jobId = jobId;
-                pendingIt->accountId = request.source.accountId;
+                pendingIt->accountId = accountId;
                 pendingIt->modelIds = ids;
             }
-            if (m_earlyResults.contains(jobId)) {
-                const JobResult rejected = m_earlyResults.take(jobId);
+            if (earlyResults.contains(jobId)) {
+                const JobResult rejected = earlyResults.take(jobId);
                 onJobFinished(rejected);
-                drainDescriptors();
                 return;
             }
 
             pendingIt = m_pending.find(key);
             if (pendingIt == m_pending.end()) {
-                drainDescriptors();
                 return;
             }
             pendingIt->jobId = jobId;
             pendingIt->state = m_jobs->isAdmitted(jobId)
                 ? QStringLiteral("running") : QStringLiteral("queued");
             pendingIt->progress = 0;
-            pendingIt->accountId = request.source.accountId;
+            pendingIt->accountId = accountId;
             pendingIt->modelIds = ids;
             bump();
             Q_EMIT resultReady(jobId);
-            drainDescriptors();
         });
 }
 
@@ -1634,17 +1693,21 @@ void AiController::cancel(quint64 jobId)
         m_directInternal.erase(directInternal);
         const auto direct = m_directJobs.find(publicId);
         if (direct != m_directJobs.end()) {
-            if (direct->internalJobId != 0)
-                m_jobs->cancel(direct->internalJobId);
+            const quint64 internalId = direct->internalJobId;
             m_directJobs.erase(direct);
+            if (internalId != 0)
+                m_jobs->cancel(internalId);
         }
         return;
     }
     const auto direct = m_directJobs.find(jobId);
     if (direct != m_directJobs.end()) {
-        if (direct->internalJobId != 0)
-            m_jobs->cancel(direct->internalJobId);
+        const quint64 internalId = direct->internalJobId;
         m_directJobs.erase(direct);
+        if (internalId != 0) {
+            m_directInternal.remove(internalId);
+            m_jobs->cancel(internalId);
+        }
         return;
     }
 
@@ -1675,7 +1738,7 @@ void AiController::cancelEvent(const QString &eventId, const QString &capability
         PrepareDescriptor descriptor = m_descriptors.at(i);
         if (descriptor.admissionId != 0
             && descriptor.admissionId == m_preparingAdmissionId) {
-            descriptor.canceled = true;
+            m_descriptors[i].canceled = true;
         } else {
             releaseDescriptorReservation(descriptor);
             m_descriptors.removeAt(i);
@@ -1714,7 +1777,7 @@ void AiController::discard(const QString &eventId, const QString &capability)
         PrepareDescriptor descriptor = m_descriptors.at(i);
         if (descriptor.admissionId != 0
             && descriptor.admissionId == m_preparingAdmissionId) {
-            descriptor.canceled = true;
+            m_descriptors[i].canceled = true;
         } else {
             releaseDescriptorReservation(descriptor);
             m_descriptors.removeAt(i);
@@ -1769,11 +1832,12 @@ void AiController::retry(const QString &eventId, const QString &capability)
 
 quint64 AiController::submit(JobRequest request)
 {
-    m_jobRequested = true;
-    refreshRegistry();
-    if (!m_settings->enabled()
+    if (m_retiring || (m_policy && m_accountId.isEmpty())
+        || !m_settings->enabled()
         || !m_settings->capabilityEnabled(request.capability))
         return 0;
+    m_jobRequested = true;
+    refreshRegistry();
 
     EngineInfo engine;
     QStringList paths;
@@ -1807,6 +1871,24 @@ quint64 AiController::submit(JobRequest request)
         return publicId;
     }
 
+    if (m_policy && preparedBudgetBlocked(request.payload.size())) {
+        JobResult refused;
+        refused.jobId = publicId;
+        refused.capability = request.capability;
+        refused.source = request.source;
+        refused.error = request.payload.size() > ResourcePolicy::kAiPreparedByteBudget
+            ? ErrorCode::InputTooLarge : ErrorCode::Busy;
+        if (refused.error == ErrorCode::Busy) {
+            refused.extra.insert(QStringLiteral("admissionReason"),
+                                 aiAdmissionReasonId(AiAdmissionReason::PreparedByteBudget));
+            refused.extra.insert(QStringLiteral("requiresRetry"), true);
+        }
+        insertDirectResult(publicId, refused);
+        Q_EMIT resultReady(publicId);
+        return publicId;
+    }
+    const quint64 chargeId = retainPreparedCharge(request.payload.size(), m_generation);
+
     DirectJob direct;
     direct.capability = request.capability;
     direct.source = request.source;
@@ -1817,9 +1899,17 @@ quint64 AiController::submit(JobRequest request)
 
     request.source.sessionGeneration = m_generation;
     const quint64 generation = m_generation;
+    const Capability capability = request.capability;
     ensureEngineVerified(
-        engine.id, request.capability,
-        [this, publicId, request, generation, paths](std::optional<EngineInfo> verified) mutable {
+        engine.id, capability,
+        [this, publicId, request = std::move(request), generation, paths, chargeId](
+            std::optional<EngineInfo> verified) mutable {
+            const auto settle = qScopeGuard([this, &request, chargeId] {
+                request.payload.clear();
+                releasePreparedCharge(chargeId);
+                drainDescriptors();
+                drainModelAdmissions();
+            });
             auto directIt = m_directJobs.find(publicId);
             if (directIt == m_directJobs.end())
                 return;
@@ -1872,15 +1962,16 @@ quint64 AiController::submit(JobRequest request)
                                   QJsonArray::fromStringList(paths));
             m_resolveOverride.insert(request.capability,
                                      std::make_pair(*verified, paths.first()));
-            m_earlyResults.clear();
+            QHash<quint64, JobResult> earlyResults;
             const QMetaObject::Connection early = connect(
                 m_jobs, &AiJobManager::jobFinished, this,
-                [this](const JobResult &result) {
-                    m_earlyResults.insert(result.jobId, result);
+                [&earlyResults](const JobResult &result) {
+                    earlyResults.insert(result.jobId, result);
                 });
-            const quint64 jobId = m_jobs->submit(request);
+            const Capability capability = request.capability;
+            const quint64 jobId = m_jobs->submit(std::move(request));
             disconnect(early);
-            m_resolveOverride.remove(request.capability);
+            m_resolveOverride.remove(capability);
 
             directIt = m_directJobs.find(publicId);
             if (directIt == m_directJobs.end()) {
@@ -1890,12 +1981,21 @@ quint64 AiController::submit(JobRequest request)
             }
             directIt->internalJobId = jobId;
             m_directInternal.insert(jobId, publicId);
-            if (m_earlyResults.contains(jobId)) {
-                const JobResult rejected = m_earlyResults.take(jobId);
+            if (earlyResults.contains(jobId)) {
+                const JobResult rejected = earlyResults.take(jobId);
                 onJobFinished(rejected);
+            } else if (isSubmissionAdmitted(publicId)) {
+                Q_EMIT submissionAdmitted(publicId);
             }
         });
     return publicId;
+}
+
+bool AiController::isSubmissionAdmitted(quint64 publicId) const
+{
+    const auto direct = m_directJobs.constFind(publicId);
+    return direct != m_directJobs.constEnd() && direct->generation == m_generation
+        && m_jobs->isAdmitted(direct->internalJobId);
 }
 
 std::optional<JobResult> AiController::submitResult(quint64 jobId) const
@@ -1988,6 +2088,10 @@ void AiController::removeDirectResultsForSource(const QString &roomId,
 
 void AiController::clearAll()
 {
+    if (m_retiring)
+        return;
+    m_retiring = true;
+    const auto finishRetirement = qScopeGuard([this] { m_retiring = false; });
     const quint64 retiredGeneration = m_generation;
     const QString retiredAccount = m_accountId;
     ++m_generation;
@@ -1998,8 +2102,10 @@ void AiController::clearAll()
     }
     m_descriptors.clear();
     const QStringList models = m_modelAdmissions.keys();
-    for (const QString &id : models)
+    for (const QString &id : models) {
         m_models->cancelDownload(id);
+        releaseModelAdmission(id);
+    }
     m_modelAdmissions.clear();
     m_modelProgress.clear();
     if (m_jobs)
@@ -2014,7 +2120,6 @@ void AiController::clearAll()
     m_submitResults.clear();
     m_directUsed.clear();
     m_directBytes = 0;
-    m_earlyResults.clear();
     if (m_ownedRuntimes)
         m_ownedRuntimes->shutdownAll();
     bump();
@@ -2041,7 +2146,6 @@ void AiController::invalidateSource(const QString &roomId, const QString &eventI
         }
     }
     removeDirectJobsForSource(roomId, eventId);
-    m_jobs->invalidateEvent(roomId, eventId);
     m_results.removeEvent(roomId, eventId);
     removeDirectResultsForSource(roomId, eventId);
 
@@ -2066,7 +2170,9 @@ void AiController::invalidateSource(const QString &roomId, const QString &eventI
             it->jobId = 0;
         }
     }
+    m_jobs->invalidateEvent(roomId, eventId);
     bump();
+    drainDescriptors();
 }
 
 void AiController::bump()
