@@ -10531,10 +10531,13 @@ fn request_search_open(bridge: &RustClient, lifecycle: u64)
             // copied. Apply deferred invalidations before exposing the new index.
             loop {
                 let mut state = shared.lock().map_err(|_| "search index unavailable".to_owned())?;
-                if stopped() {
-                    return Err("the local index is closed for this session".to_owned());
-                }
                 if state.forgets.is_empty() {
+                    // Activation may have won the race with retirement. Drain
+                    // all already-accepted redactions before discarding that
+                    // connection, even if it can no longer be published.
+                    if stopped() {
+                        return Err("the local index is closed for this session".to_owned());
+                    }
                     return timelines.with_lifecycle(lifecycle, || {
                         if stop.load(Ordering::Relaxed) {
                             return Err("the local index is closed for this session".to_owned());
