@@ -902,7 +902,8 @@ void applySearchStoreKeyFor(void *handle, const QString &slug,
         if (plan == QLatin1String("protected") || plan == QLatin1String("refused"))
             state = 2;
         // A failed or locked read is not proof that this account is
-        // unprotected. If another store key exists, search is protected too.
+        // unprotected. Other store keys also require refusing an inconclusive
+        // read; Rust checks durable search intent even for a confirmed miss.
         const stk::StoreKeyKind others[] = {
             stk::StoreKeyKind::State,
             stk::StoreKeyKind::EventCache,
@@ -931,7 +932,7 @@ void applySearchStoreKeyFor(void *handle, const QString &slug,
         qCWarning(lcRust) << "search store key refused" << result;
     else
         qCInfo(lcRust) << "search store key" << "slug=" << slug
-                       << "state=" << state;
+                       << "delivery_state=" << state;
 }
 
 void RustSdkMatrixClient::applyMediaStoreKey(const QString &slug)

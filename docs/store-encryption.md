@@ -322,6 +322,20 @@ marker is allowed to create, recreate or delete a store. No retry path calls
 cache cleanup before classifying ownership. The fresh-account path writes and
 confirms keys before creating any protected database.
 
+Search is a derived-data exception to the SDK store open plan: before any
+keyed index is created or replaces a plaintext projection, record
+`sqlcipher-v4-v1` and the domain-separated search key id in the account marker.
+For legacy accounts without an account marker, persist the same key id in
+`lightning-search-key-id` beside the index, without converting SDK stores.
+If both records exist, their keyed ids must agree. A missing or wrong key
+refuses search even if the derived database is absent; the matching key may
+rebuild only the derived index. An older encrypted index without a key record
+must first open read-only with the supplied key before recording its id.
+Record writes precede index mutation; a failure refuses search. An existing
+plain account without keyed search intent remains eligible for plain search.
+Actual keyed-index status is reported by search statistics; the SDK account
+state remains conservative rather than claiming full protection.
+
 ### 4.4 No secret-bearing QML state
 
 Keys, tokens and decrypted credentials stay in the C++/Rust secret holders. QML
@@ -544,8 +558,8 @@ port integrates a newer account-protection marker/open-plan and key-custody
 path; the historical package did not exercise that integrated path. The
 integrated resource, linkage and packaged restore/key-refusal gates are not
 measured at this tip. Protected-search availability remains blocked until
-that combination is verified, including reconciliation of the marker's
-plain-search record with the keyed-search open path.
+that combination is verified. The port now records keyed search intent
+before index mutation; integrated verification of that behavior is pending.
 
 ## 7. Existing-store migration is an unresolved feasibility gate
 
@@ -760,7 +774,7 @@ assumed from another platform's result.
 | Gate | Owner | Status at this SHA | Blocks |
 |---|---|---|---|
 | SQLCipher-capable provider selection, single SQLite provider, FTS5 parity, package linkage and byte delta per platform | PJ-EHM-08 | Provider, FTS5 parity and Linux linkage proved (section 6.1); flatpak amd64 package delta and smoke proved (section 6.2); Windows/macOS and the other Linux formats remain blocked; Opus review pending | search encryption, migration, any package claim |
-| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | Historical measured pass at `0694ee72` (Linux test build); flatpak amd64 package delta and smoke at `1956c79d`/`e66a4040` (section 6.2). Integrated port NOT TESTED: marker/key-custody integration, resource and package linkage/restore evidence missing; other lanes NOT TESTED | enabling SQLCipher search on any lane |
+| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | Historical measured pass at `0694ee72` (Linux test build); flatpak amd64 package delta and smoke at `1956c79d`/`e66a4040` (section 6.2). Integrated port NOT TESTED: durable search intent implemented, but integrated resource and package linkage/restore evidence missing; other lanes NOT TESTED | enabling SQLCipher search on any lane |
 | Preservation prerequisite: rel-2/rel-3 (or an equivalent account-scoped mode) must stop destructive legacy/key-mismatch/layout cleanup before preflight | rel-2, rel-3, migration cards | BASELINE BEHAVIOUR IS DESTRUCTIVE; not in force at `83f82652` | every existing-store migration card |
 | Upstream-compatible connection hook in the pinned SDK SQLite crate, with Opus-approved patch/licence/provenance and negative tests | PJ-EHM-09 | NOT STARTED / UNRESOLVED | every existing-store migration card |
 | `age` release pin, source/lock hashes, licence and KDF bounds for the passphrase vault | PJ-EHM-12 | PINNED: `age 0.12.1`, see section 11; envelope module and tests landed | keyringless protected path (the pin itself does not unlock anything until the dependent cards wire it up) |

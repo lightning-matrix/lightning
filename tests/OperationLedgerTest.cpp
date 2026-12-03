@@ -1129,6 +1129,39 @@ private Q_SLOTS:
         QCOMPARE(stats.count(), 0);
     }
 
+    void missingProtectedIndexKeyCannotAdmitAPlainSearch()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QTemporaryDir store;
+        QVERIFY(store.isValid());
+        const QString path = QDir(store.path()).filePath(QStringLiteral("acct/matrix-rust-sdk-store"));
+        client.m_rustHandle = mx_rust_create(path.toUtf8().constData());
+        QVERIFY(client.m_rustHandle);
+        const auto cleanup = qScopeGuard([&] {
+            mx_rust_destroy(client.m_rustHandle);
+            client.m_rustHandle = nullptr;
+        });
+        const QByteArray record = R"({"account_record_id":"acct","active_generation":"gen-1","layout_version":1,"stores":{"state":{"mode":"plain"},"event_cache":{"mode":"plain"},"crypto":{"mode":"plain"},"search":{"mode":"sqlcipher-v4-v1","key_id":"00112233445566778899aabbccddeeff"}}})";
+        QFile marker(QDir(path).filePath(QStringLiteral("lightning-store-protection.json")));
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        QCOMPARE(marker.write(record), qint64(record.size()));
+        marker.close();
+        QVERIFY(takeRust(mx_rust_set_search_store_key(client.m_rustHandle, nullptr, 0, 0)).isEmpty());
+
+        QSignalSpy search(&client, &MatrixClient::localSearchFinished);
+        QSignalSpy stats(&client, &MatrixClient::searchIndexStatsReceived);
+        QCOMPARE(client.localSearch(QStringLiteral("needle"), QString(), 10, 0), 0ull);
+        QCOMPARE(client.searchIndexStats(), 0ull);
+        QCOMPARE(client.m_operations.pending(), 0);
+        QCOMPARE(search.count(), 0);
+        QCOMPARE(stats.count(), 0);
+        QVERIFY(!QFile::exists(QDir(path).filePath(QStringLiteral("lightning-search.sqlite3"))));
+        QVERIFY(marker.open(QIODevice::ReadOnly));
+        QCOMPARE(marker.readAll(), record);
+    }
+
     void refusedIndexControlsReturnZeroAfterTeardown()
     {
         SettingsManager settings;

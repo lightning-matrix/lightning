@@ -1473,11 +1473,11 @@ char *mx_rust_store_protection_plan(void *client);
 /* The protection state the last open actually established, never the
  * requested preference: "unprotected", "partial", "needs_inspection",
  * "locked" or "protected". "partial" means state, event cache and crypto are
- * keyed but search is still plain. */
+ * keyed but full search/media protection has not been established. */
 char *mx_rust_store_protection_state(void *client);
 /* The local search index's key and protection state for this handle, before
- * the first search. `state` 0: unprotected, the plaintext FTS5 index stays as
- * it was; 1: keyed, `key_len` 32 selects SQLCipher and replaces an old
+ * the first search. `state` 0: request plaintext FTS5 only if the durable
+ * protection record permits it; 1: keyed, `key_len` 32 selects SQLCipher and replaces an old
  * plaintext index (derived data only); 2: locked, a protected account whose
  * key is unavailable, so no index is opened or created. A wrong or missing key
  * never rewrites an encrypted index and never touches the SDK stores. The

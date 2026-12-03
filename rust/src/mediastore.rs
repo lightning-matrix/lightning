@@ -275,6 +275,10 @@ fn set_protection_state(store_path: &Path, state: &'static str) {
 
 const SUPPORTED_GENERATION: &str = "gen-1";
 const LAYOUT_FILE: &str = "lightning-store-layout";
+// Legacy accounts have no account marker. Keep their derived index's key id
+// beside it, not in it, so losing the index does not lose protection intent.
+const SEARCH_KEY_ID_FILE: &str = "lightning-search-key-id";
+static SEARCH_MARKER_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Copy)]
 struct LayoutProbe {
@@ -399,7 +403,8 @@ fn probe_layout(store_path: &Path) -> Result<LayoutProbe, ()> {
     let (media, media_ambiguous) = probe_media(store_path)?;
     let (search, search_ambiguous) =
         probe_db_placements(&[store_path.join(crate::localsearch::INDEX_FILE)])?;
-    let recorded_ownership = path_exists(&store_path.join(LAYOUT_FILE))?;
+    let recorded_ownership = path_exists(&store_path.join(LAYOUT_FILE))?
+        || path_exists(&store_path.join(SEARCH_KEY_ID_FILE))?;
     Ok(LayoutProbe {
         state,
         event_cache,
@@ -488,8 +493,8 @@ fn validate_marker_modes(marker: &ProtectionMarker) -> Result<(), &'static str> 
         return Err("its protection record mixes plain and keyed stores");
     }
     if let Some(search) = marker.record(StoreKind::Search) {
-        if !matches!(search.mode, StoreMode::Plain) {
-            return Err("protected search is not supported yet");
+        if matches!(search.mode, StoreMode::SdkValuesV1) {
+            return Err("the search protection mode is not supported");
         }
     }
     if let Some(media) = marker.record(StoreKind::Media) {
@@ -701,37 +706,128 @@ enum StoredMarker {
 }
 
 fn read_marker(root: &Path) -> StoredMarker {
-    match fs::read(marker_path(root)) {
+    let path = marker_path(root);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() => {}
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return StoredMarker::Absent,
+        _ => return StoredMarker::Refuse(Refuse::MalformedMarker),
+    }
+    match fs::read(path) {
         Ok(bytes) => match crate::storecrypt::parse_marker(&bytes) {
             Ok(marker) => StoredMarker::Present(marker),
             Err(cause) => StoredMarker::Refuse(cause),
         },
-        Err(err) if err.kind() == io::ErrorKind::NotFound => StoredMarker::Absent,
         Err(_) => StoredMarker::Refuse(Refuse::MalformedMarker),
     }
 }
 
-/// Write the marker beside a store it describes after its protected databases
-/// open, so a marker never claims a store that was not established.
+/// Atomically publish routing metadata, not proof of a successful open.
 fn write_marker_atomic(root: &Path, marker: &ProtectionMarker) -> io::Result<()> {
     let text = marker
         .to_json_pretty()
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid protection marker"))?;
+    write_metadata_atomic(root, crate::storecrypt::MARKER_FILE, text.as_bytes())
+}
+
+fn write_metadata_atomic(root: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     fs::create_dir_all(root)?;
-    let tmp = root.join(format!("{}.tmp", crate::storecrypt::MARKER_FILE));
+    let tmp = root.join(format!("{name}.tmp"));
+    match fs::symlink_metadata(&tmp) {
+        Ok(meta) if meta.is_file() => fs::remove_file(&tmp)?,
+        Ok(_) => return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid metadata temporary file")),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => return Err(err),
+    }
     {
         let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
+        options.write(true).create_new(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
         let mut file = options.open(&tmp)?;
-        file.write_all(text.as_bytes())?;
+        file.write_all(bytes)?;
         file.sync_all()?;
     }
-    fs::rename(&tmp, marker_path(root))
+    fs::rename(&tmp, root.join(name))
+}
+
+fn legacy_search_key_id(root: &Path) -> io::Result<Option<String>> {
+    let path = root.join(SEARCH_KEY_ID_FILE);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() && meta.len() == 32 => {
+            let id = fs::read_to_string(path)?;
+            if well_formed_key_id(&id) {
+                Ok(Some(id))
+            } else {
+                Err(io::Error::new(io::ErrorKind::InvalidData, "invalid search key record"))
+            }
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+        Ok(_) => Err(io::Error::new(io::ErrorKind::InvalidData, "invalid search key record")),
+    }
+}
+
+fn search_record(id: String) -> StoreRecord {
+    StoreRecord { mode: StoreMode::SqlcipherV4V1, key_id: Some(id) }
+}
+
+/// The supplied key is only a credential. The durable record decides whether
+/// plaintext is allowed, even if the derived database is gone. For an older
+/// encrypted index with no record, verify its key before recording ownership.
+pub(crate) fn prepare_search_open(
+    root: &Path,
+    key: Option<&[u8; 32]>,
+    verify_unrecorded: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let _guard = SEARCH_MARKER_LOCK.lock().map_err(|_| "search protection unavailable".to_owned())?;
+    let mut marker = match read_marker(root) {
+        StoredMarker::Absent => None,
+        StoredMarker::Present(marker) => {
+            let recorded = recorded_account_id(root, &protection_snapshot(root));
+            validate_marker_identity(&marker, recorded.as_deref()).map_err(protection_refusal)?;
+            validate_marker_modes(&marker).map_err(protection_refusal)?;
+            Some(marker)
+        }
+        StoredMarker::Refuse(_) => return Err("the search protection record is unreadable".to_owned()),
+    };
+    let legacy = legacy_search_key_id(root).map_err(|_| "the search key record is unreadable".to_owned())?;
+    let recorded = marker.as_ref().and_then(|m| m.record(StoreKind::Search))
+        .and_then(|r| r.key_id.as_deref());
+    if matches!((recorded, legacy.as_deref()), (Some(a), Some(b)) if a != b) {
+        return Err("the search protection records disagree".to_owned());
+    }
+    let required = recorded.or(legacy.as_deref());
+    let Some(key) = key else {
+        return if required.is_some() {
+            Err("the search index is locked: its key is unavailable".to_owned())
+        } else {
+            Ok(())
+        };
+    };
+    let id = store_key_id(StoreKind::Search, key);
+    if required.is_some_and(|expected| expected != id.as_str()) {
+        return Err("the search index could not be opened: its key does not match the protection record".to_owned());
+    }
+    if required.is_none() {
+        verify_unrecorded()?;
+    }
+    let needs_record = recorded.is_none();
+    let record_error = |_| "the search protection record could not be written".to_owned();
+    if let Some(marker) = marker.as_mut() {
+        if needs_record {
+            marker.stores.insert(StoreKind::Search.name().to_owned(), search_record(id));
+            write_marker_atomic(root, marker).map_err(record_error)?;
+        }
+    } else if legacy.is_none() {
+        write_metadata_atomic(root, SEARCH_KEY_ID_FILE, id.as_bytes()).map_err(record_error)?;
+    }
+    // Persist the rename before any index file can be created or replaced.
+    #[cfg(unix)]
+    fs::File::open(root).and_then(|dir| dir.sync_all()).map_err(record_error)?;
+    Ok(())
 }
 
 /// Drop the empty databases this call just created when the marker cannot be
@@ -794,8 +890,8 @@ fn fresh_marker(
             None => StoreRecord { mode: StoreMode::Plain, key_id: None },
         },
     );
-    // Search stays plain until the SQLCipher gate: the account reports partial
-    // protection rather than claiming the index is encrypted.
+    // The independently opened search index records keyed intent before
+    // creating a SQLCipher database. A fresh SDK open does not imply it.
     stores.insert(
         StoreKind::Search.name().to_owned(),
         StoreRecord { mode: StoreMode::Plain, key_id: None },
@@ -1516,11 +1612,19 @@ pub(crate) async fn open_account_stores_with(
     record_active(store_path, active);
     match &account_plan {
         AccountPlan::Plain => set_protection_state(store_path, PROTECTION_UNPROTECTED),
-        // State, event cache and crypto are keyed, but search is still plain,
-        // so the account is never reported as fully protected.
+        // Do not infer full protection from routing metadata: search may be
+        // locked or rebuilding, and media may still have a plaintext residual.
         AccountPlan::Keyed { .. } => set_protection_state(store_path, PROTECTION_PARTIAL),
         AccountPlan::Fresh { marker, .. } => {
-            if write_marker_atomic(store_path, marker).is_err() {
+            let written = (|| -> io::Result<()> {
+                let _guard = SEARCH_MARKER_LOCK.lock().map_err(|_| io::Error::other("search protection unavailable"))?;
+                let mut marker = marker.clone();
+                if let Some(id) = legacy_search_key_id(store_path)? {
+                    marker.stores.insert(StoreKind::Search.name().to_owned(), search_record(id));
+                }
+                write_marker_atomic(store_path, &marker)
+            })();
+            if written.is_err() {
                 remove_fresh_databases(store_path, &placement);
                 set_protection_state(store_path, PROTECTION_INSPECTION);
                 return Err(protection_refusal("its protection record could not be written"));
@@ -2832,6 +2936,95 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn search_protection_survives_loss_of_the_derived_index_on_a_protected_account() {
+        use crate::localsearch::{SearchAccess, SearchIndex, SearchKey, INDEX_FILE};
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let store = Store::new("protected-search");
+        protect_store(761, &store.0);
+        let (config, probe) = open_in(&store.0, None).await.unwrap();
+        drop((config, probe));
+        plant_keyed_account(&store.0, &KEY_CRYPTO).await;
+        let cipher_before = cipher_row(&store.0.join(CRYPTO_DATABASE_NAME)).unwrap();
+        let plain_marker = marker_of(&store.0);
+        assert_eq!(plain_marker.record(StoreKind::Search).unwrap().mode, StoreMode::Plain);
+        let index = SearchIndex::open_in(&store.0).unwrap();
+        assert!(!index.protected());
+        drop(index);
+        let access = SearchAccess::Keyed(SearchKey([0x72; 32]));
+        let index = SearchIndex::open_with(&store.0, &access).unwrap();
+        assert!(index.protected() && index.rebuilt());
+        index.upsert("$indexed", "!r:x", "@u:x", "U", "protected text", "m.text", 1).unwrap();
+        drop(index);
+        let keyed_marker = marker_of(&store.0);
+        let record = keyed_marker.record(StoreKind::Search).unwrap();
+        assert_eq!(record.mode, StoreMode::SqlcipherV4V1);
+        assert_eq!(record.key_id.as_deref(), Some(store_key_id(StoreKind::Search, &[0x72; 32]).as_str()));
+        for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto, StoreKind::Media] {
+            assert_eq!(keyed_marker.record(kind), plain_marker.record(kind));
+        }
+        forget_store(761, &store.0);
+        protect_store(762, &store.0);
+        assert_eq!(protection_plan(&store.0), PROTECTION_PROTECTED);
+        let (config, probe) = open_in(&store.0, None).await.unwrap();
+        drop((config, probe));
+        assert_eq!(protection_state(&store.0), PROTECTION_PARTIAL);
+        let index_path = store.0.join(INDEX_FILE);
+        let bytes = fs::read(&index_path).unwrap();
+        let wrong = SearchAccess::Keyed(SearchKey([0x73; 32]));
+        assert!(SearchIndex::open_in(&store.0).is_err());
+        assert!(SearchIndex::open_with(&store.0, &wrong).is_err());
+        assert_eq!(fs::read(&index_path).unwrap(), bytes);
+        let index = SearchIndex::open_with(&store.0, &access).unwrap();
+        assert_eq!(index.search("protected", "", 10, 0).unwrap().len(), 1);
+        drop(index);
+        fs::remove_file(&index_path).unwrap();
+        for denied in [&SearchAccess::Plain, &SearchAccess::Locked, &wrong] {
+            assert!(SearchIndex::open_with(&store.0, denied).is_err());
+            assert!(!index_path.exists());
+            assert_eq!(marker_of(&store.0), keyed_marker);
+        }
+        let legacy_path = store.0.join(SEARCH_KEY_ID_FILE);
+        fs::write(&legacy_path, store_key_id(StoreKind::Search, &[0x73; 32])).unwrap();
+        assert!(SearchIndex::open_with(&store.0, &access).is_err());
+        assert!(!index_path.exists());
+        assert_eq!(marker_of(&store.0), keyed_marker);
+        fs::remove_file(legacy_path).unwrap();
+        let index = SearchIndex::open_with(&store.0, &access).unwrap();
+        assert!(index.protected());
+        assert_eq!(index.stats().unwrap().messages, 0);
+        drop(index);
+        assert!(!fs::read(index_path).unwrap().starts_with(b"SQLite format 3\0"));
+        assert_eq!(cipher_row(&store.0.join(CRYPTO_DATABASE_NAME)), Some(cipher_before));
+        forget_store(762, &store.0);
+    }
+
+    #[test]
+    fn search_protection_refuses_unwritable_or_malformed_records_before_creating_an_index() {
+        use crate::localsearch::{SearchAccess, SearchIndex, SearchKey, INDEX_FILE};
+        let store = Store::new("search-marker-refusal");
+        let path = store.0.join(SEARCH_KEY_ID_FILE);
+        fs::write(&path, "malformed").unwrap();
+        assert!(SearchIndex::open_in(&store.0).is_err());
+        assert!(!store.0.join(INDEX_FILE).exists());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "malformed");
+        fs::remove_file(&path).unwrap();
+        let orphan = store.0.join(format!("{INDEX_FILE}-wal"));
+        fs::write(&orphan, b"unclaimed journal").unwrap();
+        assert!(SearchIndex::open_in(&store.0).is_err());
+        assert!(!store.0.join(INDEX_FILE).exists());
+        assert_eq!(fs::read(&orphan).unwrap(), b"unclaimed journal");
+        fs::remove_file(orphan).unwrap();
+        if cfg!(feature = "sqlcipher") {
+            fs::create_dir(store.0.join(format!("{SEARCH_KEY_ID_FILE}.tmp"))).unwrap();
+            assert!(SearchIndex::open_with(&store.0, &SearchAccess::Keyed(SearchKey([0x72; 32]))).is_err());
+            assert!(!store.0.join(INDEX_FILE).exists());
+            assert!(!path.exists());
+        }
+    }
+
+    #[tokio::test]
     async fn a_wrong_or_missing_key_refuses_without_touching_the_keyed_store() {
         let store = Store::new("protected-wrong-key");
         protect_store(711, &store.0);
@@ -2950,6 +3143,21 @@ mod tests {
         assert_eq!(account.device_id().as_str(), "DEV");
         drop(plain);
 
+        if cfg!(feature = "sqlcipher") {
+            use crate::localsearch::{SearchAccess, SearchIndex, SearchKey, INDEX_FILE};
+            let index = SearchIndex::open_with(&store.0, &SearchAccess::Keyed(SearchKey([0x74; 32]))).unwrap();
+            assert!(index.protected());
+            drop(index);
+            fs::remove_file(store.0.join(INDEX_FILE)).unwrap();
+            assert!(!marker_path(&store.0).exists());
+            assert_eq!(protection_plan(&store.0), PROTECTION_EXISTING);
+            let (config, probe) = open_in(&store.0, None).await.unwrap();
+            drop((config, probe));
+            assert_eq!(protection_state(&store.0), PROTECTION_UNPROTECTED);
+            assert!(SearchIndex::open_in(&store.0).is_err());
+            assert!(!store.0.join(INDEX_FILE).exists());
+            assert!(cipher_row(&store.0.join(STATE_DATABASE_NAME)).is_none());
+        }
         forget_store(741, &store.0);
     }
 

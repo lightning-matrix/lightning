@@ -13564,10 +13564,10 @@ pub unsafe extern "C" fn mx_rust_set_store_key(
     })
 }
 
-/// The search index's key and protection state for this handle, delivered
-/// before the first search. `state`: 0 unprotected (plaintext index), 1 keyed
-/// (`key_len` 32; anything else stays locked), 2 locked (a protected account
-/// whose key is unavailable). A locked or wrongly keyed index is never
+/// The requested search access and key for this handle, delivered before the
+/// first search. `state`: 0 request plaintext, 1 keyed (`key_len` 32; anything
+/// else stays locked), 2 locked. The durable protection record can refuse
+/// plaintext even for state 0. A locked or wrongly keyed index is never
 /// replaced with plaintext and no authoritative store is touched. SENSITIVE:
 /// the caller scrubs the key; this never logs it.
 #[no_mangle]
@@ -34233,6 +34233,27 @@ mod search_key_ffi_tests {
         let err = unsafe { take(mx_rust_search_index_stats(handle, 2)) };
         assert!(err.contains("could not be opened"), "wrong key: {err}");
         assert_eq!(search_files(&dir), before, "a wrong key rewrote the index");
+        unsafe { mx_rust_destroy(handle) };
+
+        std::fs::remove_file(dir.join(localsearch::INDEX_FILE)).unwrap();
+        let wrong_key = [0x43u8; 32];
+        for (key, state) in [(None, 0), (None, 2), (Some(wrong_key.as_slice()), 1)] {
+            let handle = create(&dir);
+            assert!(set_key(handle, key, state).is_empty());
+            assert!(!unsafe { take(mx_rust_search_index_stats(handle, 3)) }.is_empty());
+            assert!(unsafe { take(mx_rust_poll_command_event(handle)) }.is_empty());
+            assert!(unsafe { take(mx_rust_poll_event(handle)) }.is_empty());
+            assert!(search_files(&dir).is_empty(), "refused access created index files");
+            unsafe { mx_rust_destroy(handle) };
+        }
+        let handle = create(&dir);
+        assert!(set_key(handle, Some(&key), 1).is_empty());
+        assert!(unsafe { take(mx_rust_search_index_stats(handle, 4)) }.is_empty());
+        let event: serde_json::Value = serde_json::from_str(&unsafe { take(mx_rust_poll_command_event(handle)) }).unwrap();
+        assert_eq!(event["type"], "search_index_stats");
+        assert_eq!(event["op_id"], 4);
+        assert_eq!(event["protected"], true);
+        assert_eq!(event["messages"], 0);
         unsafe { mx_rust_destroy(handle) };
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -1,7 +1,8 @@
 
 use std::collections::HashSet;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -77,6 +78,34 @@ pub(crate) struct SearchIndex {
     unpruned: std::sync::atomic::AtomicUsize,
     protected: bool,
     rebuilt: bool,
+    // Dropped after the connection, including during handle retirement.
+    _disk_lease: Option<SearchDiskLease>,
+}
+
+struct SearchDiskLease(PathBuf);
+
+fn active_search_roots() -> &'static Mutex<HashSet<PathBuf>> {
+    static ROOTS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+    ROOTS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+impl SearchDiskLease {
+    fn acquire(root: &Path) -> Result<Self, String> {
+        let root = root.canonicalize().map_err(|_| "cannot locate the search store".to_owned())?;
+        let mut roots = active_search_roots().lock().map_err(|_| "search store ownership unavailable".to_owned())?;
+        if !roots.insert(root.clone()) {
+            return Err("the search index is still open for this account".to_owned());
+        }
+        Ok(Self(root))
+    }
+}
+
+impl Drop for SearchDiskLease {
+    fn drop(&mut self) {
+        if let Ok(mut roots) = active_search_roots().lock() {
+            roots.remove(&self.0);
+        }
+    }
 }
 
 /// Rows written between two eviction checks; `prune` counts the whole table.
@@ -146,7 +175,7 @@ fn apply_key(conn: &Connection, key: &SearchKey) -> Result<(), String> {
     for byte in sql.iter_mut() {
         unsafe { std::ptr::write_volatile(byte, 0) };
     }
-    result.map_err(|e| format!("cannot key the search index: {e}"))?;
+    result.map_err(|_| "cannot key the search index".to_owned())?;
     if cipher_version(conn).is_none() {
         return Err("this build has no SQLCipher support for the search index".to_owned());
     }
@@ -177,7 +206,7 @@ fn existing_index_is_encrypted(path: &Path) -> Result<bool, String> {
 }
 
 fn remove_index_files(path: &Path) -> Result<(), String> {
-    for suffix in ["", "-wal", "-shm"] {
+    for suffix in ["", "-wal", "-shm", "-journal"] {
         let file = path.with_file_name(format!(
             "{}{suffix}",
             path.file_name().and_then(|n| n.to_str()).unwrap_or(INDEX_FILE)
@@ -201,11 +230,31 @@ impl SearchIndex {
     /// encrypted index is never replaced because a key is missing or wrong.
     pub(crate) fn open_with(store_dir: &Path, access: &SearchAccess) -> Result<Self, String> {
         let path = store_dir.join(INDEX_FILE);
-        match access {
+        if matches!(access, SearchAccess::Locked) {
+            return Err("the search index is locked: its key is unavailable".to_owned());
+        }
+        let lease = SearchDiskLease::acquire(store_dir)?;
+        {
+            let empty = match std::fs::symlink_metadata(&path) {
+                Ok(meta) if meta.is_file() => meta.len() == 0,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => true,
+                _ => return Err("the search index path cannot be inspected".to_owned()),
+            };
+            if empty {
+                for suffix in ["-wal", "-shm", "-journal"] {
+                    match std::fs::symlink_metadata(store_dir.join(format!("{INDEX_FILE}{suffix}"))) {
+                        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                        _ => return Err("the search index has orphaned sidecars".to_owned()),
+                    }
+                }
+            }
+        }
+        let mut index = match access {
             SearchAccess::Locked => {
                 Err("the search index is locked: its key is unavailable".to_owned())
             }
             SearchAccess::Plain => {
+                crate::mediastore::prepare_search_open(store_dir, None, || Ok(()))?;
                 if existing_index_is_encrypted(&path)? {
                     return Err(
                         "the search index is encrypted and its key is unavailable".to_owned()
@@ -215,8 +264,30 @@ impl SearchIndex {
                     .map_err(|e| format!("cannot open the search index: {e}"))?;
                 Self::from_connection(conn)
             }
-            SearchAccess::Keyed(key) => Self::open_keyed(&path, key),
+            SearchAccess::Keyed(key) => {
+                if !cfg!(feature = "sqlcipher") {
+                    return Err("this build has no SQLCipher support for the search index".to_owned());
+                }
+                crate::mediastore::prepare_search_open(store_dir, Some(&key.0), || {
+                    Self::verify_unrecorded_key(&path, key)
+                })?;
+                Self::open_keyed(&path, key)
+            }
+        }?;
+        index._disk_lease = Some(lease);
+        Ok(index)
+    }
+
+    fn verify_unrecorded_key(path: &Path, key: &SearchKey) -> Result<(), String> {
+        if !existing_index_is_encrypted(path)? {
+            return Ok(());
         }
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|_| "the search index could not be opened with its key".to_owned())?;
+        apply_key(&conn, key)?;
+        conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
+            .map(|_| ())
+            .map_err(|_| "the search index could not be opened with its key".to_owned())
     }
 
     fn open_keyed(path: &Path, key: &SearchKey) -> Result<Self, String> {
@@ -262,6 +333,7 @@ impl SearchIndex {
             unpruned: std::sync::atomic::AtomicUsize::new(0),
             protected: false,
             rebuilt: false,
+            _disk_lease: None,
         };
         index.ensure_schema()?;
         index
@@ -2451,6 +2523,7 @@ mod tests {
             unpruned: std::sync::atomic::AtomicUsize::new(0),
             protected: false,
             rebuilt: false,
+            _disk_lease: None,
         };
         ix.conn.execute_batch("PRAGMA query_only = ON;").unwrap();
         assert!(ix.migrate().is_err());
@@ -2935,6 +3008,7 @@ mod tests {
             unpruned: std::sync::atomic::AtomicUsize::new(0),
             protected: false,
             rebuilt: false,
+            _disk_lease: None,
         };
         let fingerprint_before = body_fts_fingerprint(&ix_before);
         let changes_before = ix_before.conn.total_changes();
@@ -3818,6 +3892,31 @@ mod search_key_tests {
     }
 
     #[test]
+    fn an_unrecorded_ciphertext_is_claimed_only_after_a_correct_key_opens_it() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("unrecorded-key");
+        let path = dir.join(INDEX_FILE);
+        {
+            // Pre-port format: encrypted database without a durable key id.
+            let ix = SearchIndex::open_keyed(&path, &key(0x73)).unwrap();
+            add(&ix, "$old", "original ciphertext");
+        }
+        let before = std::fs::read(&path).unwrap();
+        assert!(SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x74))).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        {
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x73))).unwrap();
+            assert_eq!(ix.search("original", "", 10, 0).unwrap().len(), 1);
+        }
+        std::fs::remove_file(&path).unwrap();
+        assert!(SearchIndex::open_in(&dir).is_err());
+        assert!(!path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_protected_account_without_its_key_creates_no_plaintext_index() {
         let dir = scratch("locked-empty");
         assert!(SearchIndex::open_with(&dir, &SearchAccess::Locked).is_err());
@@ -3836,6 +3935,9 @@ mod search_key_tests {
             let ix = SearchIndex::open_in(&dir).unwrap();
             assert!(!ix.protected());
             add(&ix, "$old", "SEARCH-PLAINTEXT-SENTINEL-4c1f old wording");
+            // A retiring plaintext connection must close before a keyed rebuild.
+            assert!(SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x61))).is_err());
+            assert_eq!(ix.search("old wording", "", 10, 0).unwrap().len(), 1);
         }
         assert!(
             search_files(&dir).iter().any(|file| contains(file, sentinel)),
@@ -3887,7 +3989,11 @@ mod search_key_tests {
         }
         // As if the process stopped before the rebuilt file was durable.
         std::fs::remove_file(dir.join(INDEX_FILE)).unwrap();
+        assert!(SearchIndex::open_in(&dir).is_err());
+        assert!(SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x72))).is_err());
+        assert!(!dir.join(INDEX_FILE).exists());
         let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x71))).unwrap();
+        assert!(ix.protected());
         assert_eq!(ix.stats().unwrap().messages, 0);
         add(&ix, "$new", "rebuilt after the interruption");
         assert_eq!(ix.search("rebuilt", "", 10, 0).unwrap().len(), 1);
