@@ -62,11 +62,13 @@ fn started_event(
     other_user: &UserId,
     lifecycle: u64,
     op_id: u64,
+    attempt: u64,
 ) -> Value {
     json!({
         "type": "verification_request_started",
         "flow_id": flow_id,
         "lifecycle": lifecycle,
+        "attempt": attempt,
         "other_user_id": other_user.as_str(),
         "is_self_verification": false,
         "op_id": op_id,
@@ -80,12 +82,15 @@ fn failed_event(
     category: VerificationFailureCategory,
     lifecycle: u64,
     op_id: u64,
+    attempt: u64,
 ) -> Value {
     json!({
         "type": "verification_failed",
         "flow_id": "",
         "lifecycle": lifecycle,
         "category": category.as_str(),
+        "attempt": attempt,
+        "we_started": true,
         "op_id": op_id,
         "target_user_id": target.as_str(),
         "flow_tag": OTHER_USER_FLOW_TAG,
@@ -98,6 +103,7 @@ struct StartOutcome {
     events: EventQueueRef,
     target: OwnedUserId,
     op_id: u64,
+    attempt: u64,
     finished: bool,
 }
 
@@ -110,7 +116,10 @@ impl StartOutcome {
         if self.timelines.lifecycle_current(self.lifecycle) {
             crate::enqueue(
                 &self.events,
-                failed_event(&self.target, category, self.lifecycle, self.op_id),
+                failed_event(
+                    &self.target, category, self.lifecycle, self.op_id,
+                    self.attempt,
+                ),
             );
         }
     }
@@ -158,6 +167,11 @@ pub(crate) fn start(
 
     let timelines = Arc::clone(&bridge.timelines);
     let events = Arc::clone(&bridge.events);
+    crate::enqueue(&bridge.events, json!({
+        "type": "verification_starting",
+        "lifecycle": lifecycle,
+        "attempt": attempt,
+    }));
     let request_slot = Arc::clone(&bridge.active_request);
     let sas_slot = Arc::clone(&bridge.active_sas);
     let qr_slot = Arc::clone(&bridge.active_qr);
@@ -169,6 +183,7 @@ pub(crate) fn start(
         events: Arc::clone(&events),
         target: target.clone(),
         op_id,
+        attempt,
         finished: false,
     };
     tasks.retain(|task| !task.is_finished());
@@ -267,7 +282,9 @@ pub(crate) fn start(
             &timelines,
             lifecycle,
             &events,
-            started_event(&target, &flow_id, &other_user, lifecycle, op_id),
+            started_event(
+                &target, &flow_id, &other_user, lifecycle, op_id, attempt,
+            ),
         ) {
             let _ = request.cancel().await;
             return;
@@ -318,7 +335,9 @@ pub(crate) fn start(
                     &timelines,
                     lifecycle,
                     &events,
-                    verification_cancelled_event(&flow_id, lifecycle, category),
+                    verification_cancelled_event(
+                        &flow_id, lifecycle, category, attempt, request.we_started(),
+                    ),
                 );
             }
             return;
@@ -333,6 +352,7 @@ pub(crate) fn start(
                 "type": "verification_ready",
                 "flow_id": flow_id.clone(),
                 "lifecycle": lifecycle,
+                "attempt": attempt,
                 "op_id": op_id,
                 "target_user_id": target.as_str(),
                 "flow_tag": OTHER_USER_FLOW_TAG,
