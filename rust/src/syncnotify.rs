@@ -153,11 +153,6 @@ impl PendingUtds {
         Some(backlog)
     }
 
-    fn contains(&self, room_id: &RoomId, event_id: &EventId) -> bool {
-        let key = (room_id.to_owned(), event_id.to_owned());
-        self.entries.contains_key(&key)
-    }
-
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.entries.len()
