@@ -12,6 +12,12 @@
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 
+#include <thread>
+
+#ifdef Q_OS_UNIX
+#include <unistd.h>
+#endif
+
 namespace {
 
 constexpr int kTimeoutMs = 5000;
@@ -197,8 +203,16 @@ private Q_SLOTS:
             QFile::remove(path);
     }
 
+    void aCancelledExportKeepsALabeledPartialAndAResumableJournal_data()
+    {
+        QTest::addColumn<bool>("replacePartial");
+        QTest::newRow("user-owned-partial") << false;
+        QTest::newRow("foreign-replacement") << true;
+    }
+
     void aCancelledExportKeepsALabeledPartialAndAResumableJournal()
     {
+        QFETCH(bool, replacePartial);
         JournalClient client;
         RoomExportController controller;
         controller.setClient(&client);
@@ -256,6 +270,22 @@ private Q_SLOTS:
                      && !mode.testFlag(QFileDevice::ReadOther),
                  "the export journal is not private to the user");
 
+        // The journal is not ownership evidence for a subsequently replaced
+        // path, and the published partial is now a user-owned export.
+        QByteArray retained;
+        {
+            QFile file(partial);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            retained = file.readAll();
+            QVERIFY(retained.contains("SECRET-BODY"));
+        }
+        if (replacePartial) {
+            QVERIFY(QFile::remove(partial));
+            QFile file(partial);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            retained = QByteArray("unrelated replacement");
+            QCOMPARE(file.write(retained), retained.size());
+        }
         // A restarted controller offers the interrupted job.
         RoomExportController restarted;
         restarted.setClient(&client);
@@ -278,8 +308,167 @@ private Q_SLOTS:
         QVERIFY(QFile::exists(target));
         QVERIFY2(!QFile::exists(journal),
                  "a completed export left a resumption record");
-        QVERIFY2(!QFile::exists(partial),
-                 "the superseded partial export was not cleaned up");
+        QFile kept(partial);
+        QVERIFY(kept.open(QIODevice::ReadOnly));
+        QCOMPARE(kept.readAll(), retained);
+    }
+
+    void aCancelledExportChoosesAnUnusedPartialAndPreservesLateFinal()
+    {
+        JournalClient client;
+        RoomExportController controller;
+        controller.setClient(&client);
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        const QString target = outDir.filePath(QStringLiteral("room.html"));
+        const QString partial = outDir.filePath(QStringLiteral("room.partial.html"));
+        const QString numbered = outDir.filePath(QStringLiteral("room.partial (1).html"));
+        QSignalSpy finished(&controller, &RoomExportController::finished);
+        QCOMPARE(controller.start(htmlJob(target)), QString());
+        client.emitPage({ imageRow(QStringLiteral("$m2"), QStringLiteral("$media")),
+                          textRow(QStringLiteral("$m1"), QStringLiteral("SECRET-BODY")) }, true);
+        QTRY_COMPARE(client.fetches(), 1);
+        // These paths appear only after private staging has begun.
+        for (const QString &path : {target, partial, numbered}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("foreign"), qint64(7));
+        }
+        controller.cancel();
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.first().at(0).toBool());
+        QVERIFY(!controller.busy());
+        const auto entries = journalEntries(journalFile());
+        QCOMPARE(entries.size(), 1);
+        const QString published = entries.first().toObject()
+                                      .value(QStringLiteral("partialPath")).toString();
+        QCOMPARE(published, outDir.filePath(QStringLiteral("room.partial (2).html")));
+        {
+            QFile file(published);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QVERIFY(file.readAll().contains("SECRET-BODY"));
+        }
+        controller.discardInterrupted();
+        QVERIFY(!QFile::exists(journalFile()));
+        QVERIFY(QFile::exists(published));
+        for (const QString &path : {target, partial, numbered}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(), QByteArray("foreign"));
+        }
+        QVERIFY(QDir(outDir.path()).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty());
+        controller.cancel();
+        QCOMPARE(finished.count(), 1);
+    }
+
+#ifdef Q_OS_UNIX
+    void failedPartialPublicationLeavesNoStagingOrFinalReplacement()
+    {
+        JournalClient client;
+        RoomExportController controller;
+        controller.setClient(&client);
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        const long nameMax = ::pathconf(QFile::encodeName(outDir.path()).constData(), _PC_NAME_MAX);
+        if (nameMax < 32 || nameMax > 4096)
+            QSKIP("Filesystem does not report a usable filename limit");
+        const QString target = outDir.filePath(QString(int(nameMax) - 5, QLatin1Char('x'))
+                                               + QStringLiteral(".html"));
+        QSignalSpy finished(&controller, &RoomExportController::finished);
+        QCOMPARE(controller.start(htmlJob(target)), QString());
+        client.emitPage({ imageRow(QStringLiteral("$m2"), QStringLiteral("$media")),
+                          textRow(QStringLiteral("$m1"), QStringLiteral("body")) }, true);
+        QTRY_COMPARE(client.fetches(), 1);
+        {
+            QFile file(target);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("foreign"), qint64(7));
+        }
+        // The extra .partial suffix exceeds NAME_MAX. Publication must fail
+        // without ever committing the staging file over the selected target.
+        controller.cancel();
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.first().at(0).toBool());
+        QFile file(target);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("foreign"));
+        QVERIFY(!QFile::exists(journalFile()));
+        QCOMPARE(QDir(outDir.path()).entryList(QDir::Files | QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot),
+                 QStringList{QFileInfo(target).fileName()});
+    }
+#endif
+
+    void queuedOldWalkPageCannotCompleteReplacementJob()
+    {
+        JournalClient oldClient, replacement;
+        RoomExportController controller;
+        controller.setClient(&oldClient);
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        const QString oldPath = outDir.filePath(QStringLiteral("old.html"));
+        const QString newPath = outDir.filePath(QStringLiteral("new.html"));
+        QSignalSpy finished(&controller, &RoomExportController::finished);
+        QCOMPARE(controller.start(htmlJob(oldPath)), QString());
+        const quint64 oldOp = oldClient.op();
+        std::thread([&] {
+            oldClient.emitPage({textRow(QStringLiteral("$old"), QStringLiteral("OLD-BODY"))}, true);
+        }).join();
+        controller.setClient(&replacement);
+        QCOMPARE(controller.start(htmlJob(newPath)), QString());
+        QCOMPARE(replacement.op(), oldOp);
+        QCoreApplication::processEvents();
+        QCOMPARE(finished.count(), 0);
+        QVERIFY(controller.busy());
+        replacement.emitPage({textRow(QStringLiteral("$new"), QStringLiteral("NEW-BODY"))}, true);
+        QTRY_COMPARE(finished.count(), 1);
+        QVERIFY(finished.first().at(0).toBool());
+        QVERIFY(!QFile::exists(oldPath));
+        QFile file(newPath);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        QVERIFY(bytes.contains("NEW-BODY"));
+        QVERIFY(!bytes.contains("OLD-BODY"));
+    }
+
+    void failedFinalPlacementAfterStagingDoesNotRemoveDestination_data()
+    {
+        QTest::addColumn<bool>("directory");
+        QTest::newRow("late-directory") << true;
+        QTest::newRow("late-file") << false;
+    }
+
+    void failedFinalPlacementAfterStagingDoesNotRemoveDestination()
+    {
+        QFETCH(bool, directory);
+        JournalClient client;
+        RoomExportController controller;
+        controller.setClient(&client);
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        const QString target = outDir.filePath(QStringLiteral("room.html"));
+        QSignalSpy finished(&controller, &RoomExportController::finished);
+        QCOMPARE(controller.start(htmlJob(target)), QString());
+        client.emitPage({ imageRow(QStringLiteral("$m2"), QStringLiteral("$media")),
+                          textRow(QStringLiteral("$m1"), QStringLiteral("body")) }, true);
+        QTRY_COMPARE(client.fetches(), 1);
+        if (directory) {
+            QVERIFY(QDir().mkdir(target));
+        } else {
+            QFile file(target);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("foreign"), qint64(7));
+        }
+        client.emitMediaFailed();
+        QTRY_COMPARE(finished.count(), 1);
+        QVERIFY(!finished.first().at(0).toBool());
+        QCOMPARE(QFileInfo(target).isDir(), directory);
+        if (!directory) {
+            QFile file(target);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(), QByteArray("foreign"));
+        }
+        QCOMPARE(QDir(outDir.path()).entryList(QDir::Files | QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot),
+                 QStringList{QStringLiteral("room.html")});
     }
 
     void aLogoutRetirementSettlesThePendingExportOnce()

@@ -216,7 +216,7 @@ Dialog {
                     color: AppTheme.text
                     font.family: AppTheme.uiFont
                     font.pixelSize: AppTheme.textMeta
-                    text: qsTr("An export of %1 did not finish. Resume it, or discard the partial result.")
+                    text: qsTr("An export of %1 did not finish. Resume it, or discard the saved progress. Any partial export file is kept.")
                               .arg(root.exporter ? root.exporter.resumableSummary : "")
                 }
                 AppButton {

@@ -31,6 +31,7 @@
 #include <functional>
 #include <memory>
 #include <utility>
+#include <thread>
 
 #ifdef Q_OS_UNIX
 #include <csignal>
@@ -3044,6 +3045,148 @@ private Q_SLOTS:
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("payload"));
+    }
+
+    void sameKeyQueuedGroupCancellationNeverStartsQueuedSaves()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setAdmissionLimits(1, 1, false);
+        QSignalSpy terminals(&bridge, &MediaBridge::saveRequestFinished);
+        QSignalSpy cancelled(&bridge, &MediaBridge::saveCancelled);
+        const QString key = QStringLiteral("$same");
+        for (int i = 0; i < 3; ++i)
+            bridge.saveAs(key, QUrl::fromLocalFile(dir.filePath(QString::number(i))));
+        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(bridge.queuedCountForTest(), 2);
+        bridge.cancelSave(key);
+        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(client.cancels.size(), 1);
+        QCOMPARE(terminals.count(), 3);
+        QCOMPARE(cancelled.count(), 3);
+        QCOMPARE(bridge.queuedCountForTest(), 0);
+        QVERIFY(bridge.savingKeys().isEmpty());
+        QSet<quint64> ids;
+        for (const auto &terminal : terminals) {
+            QVERIFY(terminal.at(2).toBool());
+            ids.insert(terminal.at(0).toULongLong());
+        }
+        QCOMPARE(ids.size(), 3);
+    }
+
+    void twoSameKeyFetchesAcknowledgeIndependently()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        client.acknowledgeCancels = false;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy terminals(&bridge, &MediaBridge::saveRequestFinished);
+        const QString key = QStringLiteral("$same");
+        const quint64 first = bridge.reserveSaveId();
+        const quint64 second = bridge.reserveSaveId();
+        bridge.saveAsTracked(first, key, QUrl::fromLocalFile(dir.filePath(QStringLiteral("a.bin"))));
+        bridge.saveAsTracked(second, key, QUrl::fromLocalFile(dir.filePath(QStringLiteral("b.bin"))));
+        QCOMPARE(client.fetches.size(), 2);
+        bridge.cancelSave(key);
+        QCOMPARE(terminals.count(), 0);
+        client.finishCancel(client.fetches.at(1).opId);
+        QCOMPARE(terminals.count(), 1);
+        QCOMPARE(terminals.first().at(0).toULongLong(), second);
+        QVERIFY(bridge.isSaving(first));
+        client.finishCancel(client.fetches.at(1).opId);
+        QCOMPARE(terminals.count(), 1);
+        client.finishCancel(client.fetches.at(0).opId);
+        QCOMPARE(terminals.count(), 2);
+        QCOMPARE(terminals.last().at(0).toULongLong(), first);
+        QVERIFY(bridge.savingKeys().isEmpty());
+        QVERIFY(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden).isEmpty());
+    }
+
+    void newSameKeySaveIsNotShieldedByOldCancel()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        client.acknowledgeCancels = false;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy terminals(&bridge, &MediaBridge::saveRequestFinished);
+        const QString key = QStringLiteral("$same");
+        const auto oldId = bridge.reserveSaveId();
+        bridge.saveAsTracked(oldId, key, QUrl::fromLocalFile(dir.filePath(QStringLiteral("a.bin"))));
+        const auto oldOp = client.fetches.first().opId;
+        bridge.cancelSave(key);
+        const auto newId = bridge.reserveSaveId();
+        bridge.saveAsTracked(newId, key, QUrl::fromLocalFile(dir.filePath(QStringLiteral("b.bin"))));
+        QCOMPARE(client.fetches.size(), 2);
+        bridge.setSaveTimeoutMsForTest(0);
+        bridge.checkInflightTimeouts();
+        QCOMPARE(terminals.count(), 1);
+        QCOMPARE(terminals.first().at(0).toULongLong(), newId);
+        QVERIFY(!terminals.first().at(2).toBool());
+        QVERIFY(bridge.isSaving(oldId));
+        client.finishCancel(oldOp);
+        QCOMPARE(terminals.count(), 2);
+        QCOMPARE(terminals.last().at(0).toULongLong(), oldId);
+        QVERIFY(terminals.last().at(2).toBool());
+        QVERIFY(bridge.savingKeys().isEmpty());
+    }
+
+    void localHeldLinkSaveCancelWaitsForPayloadRelease()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setLinkMediaResolver([](const QString &) {
+            return QVariantMap{{QStringLiteral("bytes"), QByteArray("payload")},
+                               {QStringLiteral("mime"), QStringLiteral("application/octet-stream")}};
+        });
+        QSignalSpy terminals(&bridge, &MediaBridge::saveRequestFinished);
+        const QString key = QStringLiteral("link:held");
+        const QString path = dir.filePath(QStringLiteral("local.bin"));
+        bridge.saveAs(key, QUrl::fromLocalFile(path));
+        bridge.cancelSave(key);
+        QCOMPARE(terminals.count(), 0);
+        QTRY_COMPARE(terminals.count(), 1);
+        QVERIFY(terminals.first().at(2).toBool());
+        QVERIFY(client.fetches.isEmpty());
+        QVERIFY(client.cancels.isEmpty());
+        QVERIFY(!QFile::exists(path));
+        QVERIFY(bridge.savingKeys().isEmpty());
+    }
+
+    void replacingClientRejectsQueuedOldAckForReusedOpId()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient oldClient, replacement;
+        oldClient.acknowledgeCancels = false;
+        MediaBridge bridge;
+        bridge.setClient(&oldClient);
+        QSignalSpy terminals(&bridge, &MediaBridge::saveRequestFinished);
+        const QString key = QStringLiteral("$same");
+        bridge.saveAs(key, QUrl::fromLocalFile(dir.filePath(QStringLiteral("old.bin"))));
+        const quint64 oldOp = oldClient.fetches.first().opId;
+        bridge.cancelSave(key);
+        std::thread([&] { oldClient.finishCancel(oldOp); }).join();
+        bridge.setClient(&replacement);
+        bridge.saveAs(key, QUrl::fromLocalFile(dir.filePath(QStringLiteral("new.bin"))));
+        QCOMPARE(replacement.fetches.first().opId, oldOp);
+        QCoreApplication::processEvents();
+        QCOMPARE(terminals.count(), 0);
+        QCOMPARE(bridge.savingKeys(), QStringList{key});
+        replacement.succeed(oldOp, "new");
+        QTRY_COMPARE(terminals.count(), 1);
+        QVERIFY(terminals.first().at(1).toBool());
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("old.bin"))));
+        QVERIFY(QFile::exists(dir.filePath(QStringLiteral("new.bin"))));
     }
 
     void clearingTheSessionDropsAPendingSaveCancelWithoutATerminal()
