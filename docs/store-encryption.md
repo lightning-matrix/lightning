@@ -457,48 +457,60 @@ the same single `libsqlite3-sys` crate with the SQLCipher feature set removed.
 
 ### 6.2 Measured resource and package gate (PJ-EHM-18)
 
-**Resource evidence is incomplete.** The numbers below are historical
-observations. The recorded query p95 takes the maximum of the cold-build and
-warm-rebuild phases separately for each mode, so it cannot establish that
-each keyed phase meets its matching plain baseline. Reopen p50 was not
-recorded, and the 30-second idle comparison mutated only the keyed dataset.
-The fixture now preserves both query distributions, records reopen p50 and
-runs the same deletion/write workload for both modes. The resource gate stays
-blocked until those missing paired measurements are recorded. The package
-byte comparison and the individual packaged smoke results remain evidence
-for their stated artifact.
-
-Source SHA `5dc8c404` (branch `oc/pj-ehm-18`),
-NixOS `saas-linux-2xlarge-amd64` runner, `cargo test -j32`. Fixture:
-100,000 messages, 100 rooms, six scripts, 100 trigram queries, room deletion,
-redaction, `prune()` under the cap, reopen and a concurrent reader/writer.
-Cold is the first build after the directory is created; warm is the rebuild in
-the same process. Raw values: `tests/fixtures/store-encryption/search-resource-gate-5dc8c404.json`.
+Source SHA `0694ee72` (branch `oc/pj-ehm-18`), pipeline `3148406023`,
+gitlab.com `saas-linux-2xlarge-amd64` runner (NixOS), jobs test-rust
+`18608981286` and test-nixos `18608981285`. Build:
+`cmake -S . -B build-test -G Ninja -DENABLE_RUST_SDK_BACKEND=ON
+-DCMAKE_CXX_FLAGS=-g0 -DCMAKE_C_FLAGS=-g0
+-DCMAKE_EXE_LINKER_FLAGS=-Wl,--strip-debug -DCMAKE_JOB_POOLS=lk=12
+-DCMAKE_JOB_POOL_LINK=lk`,
+`cargo test --manifest-path rust/Cargo.toml -j32 -- --ignored
+search_resource_gate --nocapture`, `CARGO_INCREMENTAL=0`, sccache/ccache and
+a pull-only cargo cache. Fixture: 100,000 messages, 100 rooms, six scripts,
+100 trigram queries per phase, room deletion, redaction, `prune()` under the
+cap, reopen, a concurrent reader/writer and 30 one-second idle samples per
+mode. Cold is the first build after the directory is created; warm is the same
+rows rebuilt in the same process after the directory is deleted and recreated;
+neither is an incremental update. All 100 queries and all 7 reopen samples are
+retained; none was excluded. Raw values:
+`tests/fixtures/store-encryption/search-resource-gate-0694ee72.json`.
 
 | Metric | Plain | SQLCipher | Ratio or delta |
 |---|---:|---:|---:|
-| Index creation, cold (wall) | 27,110 ms | 30,971 ms | 1.14× |
-| Index creation, warm (wall) | 26,427 ms | 28,162 ms | 1.07× |
-| Indexing CPU, cold | 25,810 ms | 27,390 ms | 1.06× |
-| Indexing CPU, warm | 25,850 ms | 27,480 ms | 1.06× |
-| Peak RSS, cold | 79,233,024 B | 83,230,720 B | +3.81 MiB (+5.0%) |
-| Historical query p50 / maximum phase p95 | 61.4 / 103.9 ms | 114.9 / 156.7 ms | p95 1.51×; phases not retained |
-| Reopen p95, 7 samples | 1.08 ms | 1.29 ms | 1.20× |
-| First search after reopen p95 | 104.6 ms | 157.8 ms | 1.51× |
+| Index creation, cold (wall, 1 sample) | 25,455 ms | 26,988 ms | 1.06× |
+| Index creation, warm (wall, 1 sample) | 25,607 ms | 27,004 ms | 1.05× |
+| Indexing CPU, cold (1 sample) | 24,790 ms | 26,340 ms | 1.06× |
+| Indexing CPU, warm (1 sample) | 25,020 ms | 26,360 ms | 1.05× |
+| Peak RSS, cold | 78,946,304 B | 82,616,320 B | +3.50 MiB (+4.6%) |
+| Peak RSS, warm | 86,650,880 B | 86,650,880 B | 0 |
+| Query cold p50 / p95, 100 samples | 60.2 / 102.1 ms | 111.1 / 151.4 ms | p50 1.84×, p95 1.48× |
+| Query warm p50 / p95, 100 samples | 59.8 / 100.8 ms | 111.2 / 152.2 ms | p50 1.86×, p95 1.51× |
+| Reopen p50, 7 samples | 1.064 ms | 1.265 ms | 1.19× |
+| Reopen p95, 7 samples | 1.109 ms | 1.297 ms | 1.17× |
+| First search after reopen p95 | 105.0 ms | 154.6 ms | 1.47× |
 | Database bytes | 57,106,432 | 61,251,584 | +4.15 MB (+7.3%) |
 | WAL bytes during bulk load | 57,511,112 | 61,680,552 | +4.17 MB |
+| Post-workload rows / WAL | 101,000 / 0 | 101,000 / 0 | equal after deletion and concurrent write |
+| Idle RSS, 30 s, 30 samples | +64 KiB | 0 | within 4 MiB |
 
-Gates from section 6, applied to those samples:
+Gates from section 6, applied to those paired samples:
 
 | Gate | Limit | Measured | Result |
 |---|---|---|---|
-| Query p95 | 1.5× matching plain phase + 20 ms | historical maximum 156.7 ms | not established per phase |
-| Reopen p95 | 1.5× plain + 20 ms (21.6 ms) | 1.29 ms | pass |
-| Indexing CPU | 1.5× plain (38.8 s) | 27.5 s | pass |
-| Peak RSS increase | max(32 MiB, 20%) (112.8 MB total) | +3.81 MiB (83.23 MB total) | pass |
-| Idle RSS, 30 s in-process | no growth over 4 MiB | +64 KiB plain, 0 keyed | historical unequal workloads |
+| Query p95, cold | 1.5× matching plain phase + 20 ms (173.2 ms) | 151.4 ms | pass |
+| Query p95, warm | 1.5× matching plain phase + 20 ms (171.2 ms) | 152.2 ms | pass |
+| Reopen p95 | 1.5× plain + 20 ms (21.66 ms) | 1.30 ms | pass |
+| Indexing CPU, cold | 1.5× plain (37.19 s) | 26.34 s | pass |
+| Indexing CPU, warm | 1.5× plain (37.53 s) | 26.36 s | pass |
+| Peak RSS increase, cold | max(32 MiB, 20%) (112.5 MB total) | +3.50 MiB (82.62 MB total) | pass |
+| Peak RSS increase, warm | max(32 MiB, 20%) (120.2 MB total) | 0 (86.65 MB total) | pass |
+| Idle RSS, 30 s in-process | no growth over 4 MiB | +64 KiB plain, 0 keyed | pass |
 | Idle RSS, packaged flatpak, 30 min | no growing allocation | 504,544 → 506,632 KiB (+2.04 MiB, 0.41%) | pass |
 | Native package delta | 15 MiB | +23,672 B (0.023 MiB) | pass |
+
+The historical `search-resource-gate-5dc8c404.json` is retained as a
+historical record. It is not used for this gate: it did not retain per-phase
+query samples or reopen p50, and its idle workloads differed.
 
 The flatpak gate compared two artifacts from the same lane: the default build
 at `1956c79d` (57,648,440 B) and a plain-provider build at `e66a4040`
@@ -740,7 +752,7 @@ assumed from another platform's result.
 | Gate | Owner | Status at this SHA | Blocks |
 |---|---|---|---|
 | SQLCipher-capable provider selection, single SQLite provider, FTS5 parity, package linkage and byte delta per platform | PJ-EHM-08 | Provider, FTS5 parity and Linux linkage proved (section 6.1); flatpak amd64 package delta and smoke proved (section 6.2); Windows/macOS and the other Linux formats remain blocked; Opus review pending | search encryption, migration, any package claim |
-| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | Historical measurements at `5dc8c404`; paired query phases, reopen p50 and equal idle workloads remain unproved (section 6.2); other lanes NOT TESTED | enabling SQLCipher search on Linux flatpak |
+| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | Measured pass at `0694ee72` (Linux test build); flatpak amd64 package delta and smoke at `1956c79d`/`e66a4040` (section 6.2); other lanes NOT TESTED | enabling SQLCipher search on Linux flatpak |
 | Preservation prerequisite: rel-2/rel-3 (or an equivalent account-scoped mode) must stop destructive legacy/key-mismatch/layout cleanup before preflight | rel-2, rel-3, migration cards | BASELINE BEHAVIOUR IS DESTRUCTIVE; not in force at `83f82652` | every existing-store migration card |
 | Upstream-compatible connection hook in the pinned SDK SQLite crate, with Opus-approved patch/licence/provenance and negative tests | PJ-EHM-09 | NOT STARTED / UNRESOLVED | every existing-store migration card |
 | `age` release pin, source/lock hashes, licence and KDF bounds for the passphrase vault | PJ-EHM-12 | NOT PINNED; no `age` in `rust/Cargo.lock` | keyringless protected path |
