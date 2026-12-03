@@ -194,43 +194,6 @@ private:
         return result;
     }
 
-    static QQuickItem *deepestItemAt(QQuickItem *item,
-                                     const QPointF &scenePoint)
-    {
-        if (!item || !item->isVisible())
-            return nullptr;
-        if (!item->contains(item->mapFromScene(scenePoint)))
-            return nullptr;
-        QQuickItem *hit = nullptr;
-        for (QQuickItem *child : item->childItems()) {
-            if (QQuickItem *found = deepestItemAt(child, scenePoint))
-                hit = found;
-        }
-        return hit ? hit : item;
-    }
-
-    static QString describeItemsAt(QQuickItem *item,
-                                   const QPointF &scenePoint)
-    {
-        QStringList out;
-        std::function<void(QQuickItem *)> walk = [&](QQuickItem *node) {
-            if (!node || !node->isVisible())
-                return;
-            if (!node->contains(node->mapFromScene(scenePoint)))
-                return;
-            const QString name = node->objectName().isEmpty()
-                ? QString::fromLatin1(node->metaObject()->className())
-                : QStringLiteral("%1(%2)").arg(
-                      node->objectName(),
-                      QString::fromLatin1(node->metaObject()->className()));
-            out.append(QStringLiteral("%1 z=%2").arg(name).arg(node->z()));
-            for (QQuickItem *child : node->childItems())
-                walk(child);
-        };
-        walk(item);
-        return out.join(QStringLiteral("; "));
-    }
-
     static int viewRowForSourceRow(QQuickItem *timeline, int sourceRow)
     {
         QVariant out;
@@ -1549,6 +1512,11 @@ private Q_SLOTS:
         QVERIFY2(observers.isEmpty(),
                  qPrintable(observers.join(QLatin1Char('\n'))));
         QCOMPARE(realWarnings(warnings), QStringList{});
+        // A pending download is restored by account into later cases; leave none.
+        controller.downloads()->clear();
+        controller.settings()->setAccountScopedValueFor(
+            controller.settings()->activeAccountUserId(),
+            DownloadsController::kPendingDownloadsKey, QString());
     }
 
     void viewportRowsIgnoreHiddenRoomActivity_data()
