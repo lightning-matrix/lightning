@@ -209,6 +209,28 @@ private:
         return hit ? hit : item;
     }
 
+    static QString describeItemsAt(QQuickItem *item,
+                                   const QPointF &scenePoint)
+    {
+        QStringList out;
+        std::function<void(QQuickItem *)> walk = [&](QQuickItem *node) {
+            if (!node || !node->isVisible())
+                return;
+            if (!node->contains(node->mapFromScene(scenePoint)))
+                return;
+            const QString name = node->objectName().isEmpty()
+                ? QString::fromLatin1(node->metaObject()->className())
+                : QStringLiteral("%1(%2)").arg(
+                      node->objectName(),
+                      QString::fromLatin1(node->metaObject()->className()));
+            out.append(QStringLiteral("%1 z=%2").arg(name).arg(node->z()));
+            for (QQuickItem *child : node->childItems())
+                walk(child);
+        };
+        walk(item);
+        return out.join(QStringLiteral("; "));
+    }
+
     static int viewRowForSourceRow(QQuickItem *timeline, int sourceRow)
     {
         QVariant out;
@@ -8560,10 +8582,12 @@ kFilteredPages + 6);
                              "transientInteractionOwner").toString())
                     .arg(hitName)
                     + QStringLiteral(" handlerEnabled=%1 rowSuspended=%2 "
-                                     "actionKey='%3'")
+                                     "actionKey='%3' stack=[%4]")
                           .arg(upperHover->property("enabled").toBool())
                           .arg(upper->property("rowHoverSuspended").toBool())
-                          .arg(upper->property("actionKey").toString())),
+                          .arg(upper->property("actionKey").toString())
+                          .arg(describeItemsAt(window.contentItem(),
+                                               QPointF(x, y))),
                 2000);
         }
 
