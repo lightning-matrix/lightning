@@ -80,6 +80,7 @@ public:
 
 private:
     GuardResult fail(UnavailableReason reason);
+    MacWorkerReply transact(const QByteArray &header, const QByteArray &payload);
     bool acceptsStart(const MacWorkerReply &reply, quint64 generation) const;
     enum class Watch { Ok, Exceeded, Unknown };
     Watch checkCeiling();
@@ -96,6 +97,7 @@ private:
     qint64 m_processId = 0;
     bool m_prepared = false;
     bool m_ready = false;
+    bool m_started = false;
     bool m_reaped = false;
     UnavailableReason m_failure = UnavailableReason::None;
 };

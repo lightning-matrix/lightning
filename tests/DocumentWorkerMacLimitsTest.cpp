@@ -127,8 +127,8 @@ int runFixture(const std::string &mode)
 
     if (mode == "wrong-protocol") {
         writeFrame(STDOUT_FILENO,
-                   "{\"v\":2,\"id\":0,\"generation\":0,\"kind\":\"state\","
-                   "\"state\":\"started\"}");
+                   "{\"v\":2,\"id\":0,\"generation\":0,\"kind\":\"error\","
+                   "\"reason\":\"wrong_protocol\"}");
         for (;;)
             ::pause();
     }
@@ -247,6 +247,24 @@ private slots:
         QCOMPARE(document.text, QStringLiteral("unchanged"));
     }
 
+    void refusesPayloadAfterPrepareUntilStartAcknowledged()
+    {
+        MacWorkerGuard guard(fixturePath(), MacWorkerBudget(),
+                             {QStringLiteral("--document-worker-fixture=echo")},
+                             {}, MacWorkerEnforcement::Proven);
+        QCOMPARE(guard.prepare().state, GuardState::Ready);
+        const qint64 pid = guard.processId();
+        const QByteArray header =
+            QByteArrayLiteral("{\"v\":1,\"id\":1,\"generation\":0,\"op\":\"apply_change\"}");
+        const QByteArray payload = QByteArrayLiteral("untrusted");
+        QVERIFY(!guard.exchange(header, payload).ok);
+        QVERIFY(startSucceeded(guard.start(0)));
+        QVERIFY(guard.exchange(header, payload).ok);
+        QVERIFY(!guard.start(0).ok);
+        QCOMPARE(guard.processId(), pid);
+        QVERIFY(guard.terminateAndReap());
+    }
+
     void missingHelperIsNotReady()
     {
         MacWorkerGuard guard(QStringLiteral("/nonexistent/lightning-doc-worker"));
@@ -279,10 +297,11 @@ private slots:
         // Darwin has no public hard memory limiter; without a measurement the
         // guard must refuse rather than claim a ceiling it cannot enforce.
         const MacWorkerMeter noMeter = [](qint64) { return MacWorkerMeasurement(); };
-        MacWorkerGuard guard(fixturePath(), MacWorkerBudget(), {}, noMeter,
-                             MacWorkerEnforcement::Proven);
+        MacWorkerGuard guard(fixturePath(), MacWorkerBudget(),
+                             {QStringLiteral("--document-worker-fixture=echo")},
+                             noMeter, MacWorkerEnforcement::Proven);
         const GuardResult result = guard.prepare();
-        QVERIFY(result.state != GuardState::Ready);
+        QCOMPARE(result.state, GuardState::Unsupported);
         QCOMPARE(result.reason, UnavailableReason::PlatformGuardUnsupported);
         QVERIFY(!guard.ready());
 
@@ -304,13 +323,13 @@ private slots:
 
         MacWorkerGuard guard(fixturePath(), MacWorkerBudget(), {}, meter);
         const GuardResult result = guard.prepare();
-        QVERIFY(result.state != GuardState::Ready);
+        QCOMPARE(result.state, GuardState::Unsupported);
         QCOMPARE(result.reason, UnavailableReason::PlatformGuardUnsupported);
         QVERIFY(!guard.ready());
         QCOMPARE(guard.processId(), qint64(0));
 
         const Admission admission = admitDocumentWorker(artifact, &guard);
-        QVERIFY(admission.state != GuardState::Ready);
+        QCOMPARE(admission.state, GuardState::Unsupported);
         QVERIFY(!admission.maySendStartFrame());
         QVERIFY(!admission.maySendDocumentPayload());
         QVERIFY(!guard.start(0).ok);
@@ -365,7 +384,8 @@ private slots:
 
     void prepareIsIdempotentAndMetered()
     {
-        MacWorkerGuard guard(fixturePath(), MacWorkerBudget(), {},
+        MacWorkerGuard guard(fixturePath(), MacWorkerBudget(),
+                             {QStringLiteral("--document-worker-fixture=echo")},
                              {}, MacWorkerEnforcement::Proven);
         QCOMPARE(guard.prepare().state, GuardState::Ready);
         const qint64 pid = guard.processId();
@@ -493,7 +513,8 @@ private slots:
         artifact.executable = true;
         artifact.protocolVersion = kProtocolVersion;
 
-        MacWorkerGuard guard(fixturePath(), MacWorkerBudget(), {},
+        MacWorkerGuard guard(fixturePath(), MacWorkerBudget(),
+                             {QStringLiteral("--document-worker-fixture=echo")},
                              {}, MacWorkerEnforcement::Proven);
         const Admission admission = admitDocumentWorker(artifact, &guard);
         QCOMPARE(admission.state, GuardState::Ready);
@@ -511,10 +532,11 @@ private slots:
         artifact.protocolVersion = kProtocolVersion;
 
         const MacWorkerMeter noMeter = [](qint64) { return MacWorkerMeasurement(); };
-        MacWorkerGuard guard(fixturePath(), MacWorkerBudget(), {}, noMeter,
-                             MacWorkerEnforcement::Proven);
+        MacWorkerGuard guard(fixturePath(), MacWorkerBudget(),
+                             {QStringLiteral("--document-worker-fixture=echo")},
+                             noMeter, MacWorkerEnforcement::Proven);
         const Admission admission = admitDocumentWorker(artifact, &guard);
-        QVERIFY(admission.state != GuardState::Ready);
+        QCOMPARE(admission.state, GuardState::Unsupported);
         QVERIFY(!admission.maySendStartFrame());
         QVERIFY(!admission.maySendDocumentPayload());
         QCOMPARE(admission.reason, UnavailableReason::PlatformGuardUnsupported);

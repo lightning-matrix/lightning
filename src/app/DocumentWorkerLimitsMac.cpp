@@ -131,7 +131,9 @@ GuardResult MacWorkerGuard::fail(UnavailableReason reason)
 {
     m_failure = reason;
     m_ready = false;
-    return GuardResult::failed(reason);
+    return reason == UnavailableReason::PlatformGuardUnsupported
+        ? GuardResult::unsupported(reason)
+        : GuardResult::failed(reason);
 }
 
 MacWorkerGuard::Watch MacWorkerGuard::checkCeiling()
@@ -153,7 +155,7 @@ MacWorkerGuard::Watch MacWorkerGuard::checkCeiling()
 GuardResult MacWorkerGuard::prepare()
 {
     if (m_prepared)
-        return m_ready ? GuardResult::ready() : GuardResult::failed(m_failure);
+        return m_ready ? GuardResult::ready() : fail(m_failure);
     m_prepared = true;
 
     const QFileInfo info(m_helperPath);
@@ -208,18 +210,28 @@ GuardResult MacWorkerGuard::prepare()
 
 MacWorkerReply MacWorkerGuard::start(quint64 generation)
 {
+    MacWorkerReply reply;
+    if (!m_ready || m_started) {
+        reply.reason = m_failure == UnavailableReason::None
+            ? UnavailableReason::PlatformGuardFailed
+            : m_failure;
+        return reply;
+    }
     const QByteArray header =
         "{\"v\":" + QByteArray::number(kProtocolVersion)
         + ",\"id\":0,\"generation\":" + QByteArray::number(generation)
         + ",\"op\":\"start\"}";
-    MacWorkerReply reply = exchange(header, QByteArray());
+    reply = transact(header, QByteArray());
     if (!reply.ok)
         return reply;
     if (!acceptsStart(reply, generation)) {
         reply.ok = false;
         reply.reason = UnavailableReason::PlatformGuardFailed;
+        m_failure = reply.reason;
         terminateAndReap();
+        return reply;
     }
+    m_started = true;
     return reply;
 }
 
@@ -248,12 +260,19 @@ MacWorkerReply MacWorkerGuard::exchange(const QByteArray &header,
                                         const QByteArray &payload)
 {
     MacWorkerReply reply;
-    if (!m_ready) {
+    if (!m_ready || !m_started) {
         reply.reason = m_failure == UnavailableReason::None
             ? UnavailableReason::PlatformGuardFailed
             : m_failure;
         return reply;
     }
+    return transact(header, payload);
+}
+
+MacWorkerReply MacWorkerGuard::transact(const QByteArray &header,
+                                        const QByteArray &payload)
+{
+    MacWorkerReply reply;
     if (header.size() > qsizetype(kMaxHeaderBytes)
         || payload.size() > qsizetype(kMaxPayloadBytes)) {
         reply.reason = UnavailableReason::PlatformGuardFailed;
@@ -269,6 +288,7 @@ MacWorkerReply MacWorkerGuard::exchange(const QByteArray &header,
     if (!writeAll(frame, m_budget.exchangeDeadlineMs)
         || !readFrame(m_budget.exchangeDeadlineMs, &reply.header, &reply.payload)) {
         reply.reason = UnavailableReason::PlatformGuardFailed;
+        m_failure = reply.reason;
         terminateAndReap();
         return reply;
     }
@@ -358,6 +378,7 @@ bool MacWorkerGuard::waitForFinished(int timeoutMs)
 bool MacWorkerGuard::terminateAndReap(int timeoutMs)
 {
     m_ready = false;
+    m_started = false;
     if (m_processId <= 0)
         return false;
     if (m_process.state() != QProcess::NotRunning) {
