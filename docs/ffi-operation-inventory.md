@@ -47,8 +47,8 @@ specification.
 
 ## Totals
 
-- Exported declarations: **331** (307 string/buffer-returning `char*`/`unsigned char*`, 24 handle/status/void/number returns).
-- Kinds: accepted 151, send 67, auth 35, sub 32, sync 26, control 11, job 9.
+- Exported declarations: **332** (308 string/buffer-returning `char*`/`unsigned char*`, 24 handle/status/void/number returns).
+- Kinds: accepted 151, send 67, auth 35, sub 32, sync 26, control 11, job 10.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **63**
   (43 legacy-contract, 21 fire-and-forget).
@@ -272,6 +272,7 @@ mx_rust_request_event_source	accepted	requestEventSource	op_id	IGNORED (legacy c
 mx_rust_room_widgets	accepted	roomWidgets	op_id	checked (error string)	room_widgets	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_room_bridges	accepted	roomBridges	op_id	IGNORED (legacy contract: room_bridges)	room_bridges	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_media_history_page	job	requestMediaHistoryPage	op_id	checked (error string)	media_history_page, media_history_failed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
+mx_rust_media_history_replay	job	requestMediaHistoryPage	op_id	checked (error string)	media_history_page, media_history_failed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_room_export_start	job	startRoomExport	op_id	checked (error string)	room_export_page, room_export_failed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_room_export_cancel	control	cancelRoomExport	op_id	n/a (no terminal)	n/a (cancel; no terminal)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_local_search	accepted	localSearch	op_id	IGNORED (legacy contract: local_search_result)	local_search_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.

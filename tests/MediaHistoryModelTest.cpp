@@ -93,6 +93,25 @@ private:
     QHash<quint64, int> starts;
 };
 
+class ReplayRefusingClient : public WalkingClient
+{
+public:
+    quint64 requestMediaHistoryPage(const QString &roomId, int limit,
+                                    bool restart,
+                                    quint64 replayOp = 0) override
+    {
+        if (replayOp != 0 && refusalsLeft > 0) {
+            --refusalsLeft;
+            ++refusedReplays;
+            return 0;
+        }
+        return WalkingClient::requestMediaHistoryPage(roomId, limit, restart,
+                                                      replayOp);
+    }
+    int refusalsLeft = 0;
+    int refusedReplays = 0;
+};
+
 class RefusingHistoryClient : public MockMatrixClient
 {
 public:
@@ -961,6 +980,68 @@ Item {
               keyedEntry(QStringLiteral("$b"), QStringLiteral("image")) },
             2, 2, 0, true, false);
         QCOMPARE(model.rowCount(), 1);
+    }
+
+    void aRefusedRetryKeepsTheReplayTicket()
+    {
+        ReplayRefusingClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+        model.setProperty("readDeadlineMs", 1);
+
+        // A walks page 1 and the view keeps that page.
+        model.loadMore();
+        const quint64 first = client.lastOp;
+        QCOMPARE(client.pageOf(first), 1);
+        Q_EMIT client.mediaHistoryPage(
+            first, room,
+            { keyedEntry(QStringLiteral("$p1"), QStringLiteral("image")) },
+            60, 60, 0, false, false);
+        QCOMPARE(model.rowCount(), 1);
+
+        // The next request advances the backend to page 3, but its answer is
+        // never seen.
+        model.loadMore();
+        const quint64 timedOut = client.lastOp;
+        QCOMPARE(client.pageOf(timedOut), 2);
+        QCOMPARE(client.cursorPage, 3);
+        QTRY_VERIFY_WITH_TIMEOUT(model.property("noAnswer").toBool(), 2000);
+
+        // The first retry is refused: no spinner, and the ticket survives.
+        client.refusalsLeft = 1;
+        const int requestedBefore = client.pagesRequested;
+        model.loadMore();
+        QCOMPARE(client.refusedReplays, 1);
+        QCOMPARE(client.pagesRequested, requestedBefore);
+        QCOMPARE(client.cursorPage, 3);
+        QVERIFY(!model.loading());
+        QVERIFY(model.property("noAnswer").toBool());
+
+        // The next retry still repeats page 2 rather than skipping to 3.
+        model.loadMore();
+        const quint64 retry = client.lastOp;
+        QCOMPARE(client.pageOf(retry), 2);
+        QCOMPARE(client.replayOps.last(), timedOut);
+        QVERIFY(model.loading());
+
+        const QVariantList page{ keyedEntry(QStringLiteral("$p2"),
+                                            QStringLiteral("image")) };
+        Q_EMIT client.mediaHistoryPage(timedOut, room, page, 60, 120, 0, false,
+                                       false);
+        QCOMPARE(model.rowCount(), 1);
+        QVERIFY(model.loading());
+        Q_EMIT client.mediaHistoryPage(retry, room, page, 60, 120, 0, false,
+                                       false);
+        QCOMPARE(model.rowCount(), 2);
+        QVERIFY(!model.loading());
+        QVERIFY(!model.property("noAnswer").toBool());
+
+        // The walk continues from page 2's successor, not over it.
+        model.loadMore();
+        QCOMPARE(client.pageOf(client.lastOp), 3);
     }
 
     void aTimeoutRetryReplaysTheUnobservedPageInEitherOrder_data()

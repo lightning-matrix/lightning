@@ -186,9 +186,7 @@ struct RustClient {
     index_shutdown: Arc<AtomicBool>,
     index_all: Arc<indexall::Control>,
     hierarchy_requests: Mutex<HashMap<u64, tokio::sync::oneshot::Sender<()>>>,
-    media_history: Arc<Mutex<HashMap<String, mediahistory::Cursor>>>,
-    // The cursor each room's latest page request started from, for retries.
-    media_history_starts: Arc<Mutex<HashMap<String, (u64, mediahistory::Cursor)>>>,
+    media_history: Arc<Mutex<HashMap<String, mediahistory::Walk>>>,
     session_file: Arc<Mutex<Option<PathBuf>>>,
     client: Arc<Mutex<Option<Client>>>,
     events: Arc<Mutex<VecDeque<String>>>,
@@ -299,7 +297,6 @@ impl RustClient {
             index_all,
             hierarchy_requests: Mutex::new(HashMap::new()),
             media_history: Arc::new(Mutex::new(HashMap::new())),
-            media_history_starts: Arc::new(Mutex::new(HashMap::new())),
             session_file: Arc::new(Mutex::new(None)),
             client: Arc::new(Mutex::new(None)),
             events: Arc::clone(&events),
@@ -8295,10 +8292,31 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
     room_id: *const c_char,
     limit: c_uint,
     restart: c_int,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| unsafe { media_history_page(ptr, room_id, limit, restart, 0, op_id) })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_media_history_replay(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    limit: c_uint,
+    restart: c_int,
     replay_op: u64,
     op_id: u64,
 ) -> *mut c_char {
-    ffi_string(|| {
+    ffi_string(|| unsafe { media_history_page(ptr, room_id, limit, restart, replay_op, op_id) })
+}
+
+unsafe fn media_history_page(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    limit: c_uint,
+    restart: c_int,
+    replay_op: u64,
+    op_id: u64,
+) -> Result<String, String> {
         let bridge = unsafe { bridge(ptr)? };
         let room_id = unsafe { cstr_arg(room_id) }?;
         let client = require_client_for_search(bridge)?;
@@ -8314,29 +8332,12 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
             0 => 50,
             n => std::cmp::min(u64::from(n), 200),
         };
-        if restart != 0 {
-            if let Ok(mut map) = cursors.lock() {
-                map.remove(&room_id);
-            }
-        }
-        let current = cursors
+        let mut admitted = cursors
             .lock()
-            .ok()
-            .and_then(|m| m.get(&room_id).cloned())
-            .unwrap_or_default();
-        let previous = bridge
-            .media_history_starts
-            .lock()
-            .ok()
-            .and_then(|m| m.get(&room_id).cloned());
-        let start = if restart != 0 {
-            current
-        } else {
-            mediahistory::start_cursor(current, previous, replay_op)
-        };
-        if let Ok(mut map) = bridge.media_history_starts.lock() {
-            map.insert(room_id.clone(), (op_id, start.clone()));
-        }
+            .map_err(|_| "media history state is unavailable".to_owned())?;
+        let walk = admitted.entry(room_id.clone()).or_default();
+        let before = walk.clone();
+        let start = walk.admit(op_id, lifecycle, restart != 0, replay_op)?;
         let action = async move {
             let cursor = start;
             if cursor.exhausted {
@@ -8443,9 +8444,13 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
                 return;
             }
             let (scanned_total, undecryptable_total) = (next.scanned_total, next.undecryptable_total);
-            if let Ok(mut map) = cursors.lock() {
-                map.insert(room_id.clone(), next);
-            }
+            // Ownership and the cursor write are one step: a superseded
+            // worker still settles its terminal, but cannot consume the page.
+            let _ = cursors.lock().map(|mut map| {
+                map.get_mut(&room_id)
+                    .map(|walk| walk.commit(op_id, lifecycle, next.clone()))
+                    .unwrap_or(false)
+            });
             enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "media_history_page",
                 "op_id": op_id,
@@ -8461,10 +8466,11 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
         };
         if !bridge.spawn_correlated_action(
             "media_history_page", opoutcome::Family::Media, op_id, action) {
+            *walk = before;
             return Err("the operation queue is busy".to_owned());
         }
+        drop(admitted);
         Ok(String::new())
-    })
 }
 
 #[no_mangle]
@@ -19686,7 +19692,7 @@ mod event_lookup_outcome_tests {
         let lang = CString::new("en").unwrap();
         unsafe {
             let err = take(super::mx_rust_media_history_page(
-                handle, room.as_ptr(), 10, 0, 0, 8101));
+                handle, room.as_ptr(), 10, 0, 8101));
             assert!(err.contains("no active Matrix session"), "{err}");
             let err = take(super::mx_rust_room_widgets(
                 handle, room.as_ptr(), theme.as_ptr(), lang.as_ptr(), 8102));
@@ -19721,7 +19727,7 @@ mod event_lookup_outcome_tests {
         unsafe {
             assert_eq!(
                 take(super::mx_rust_media_history_page(
-                    handle, bad.as_ptr(), 10, 0, 0, 8201)),
+                    handle, bad.as_ptr(), 10, 0, 8201)),
                 "error: invalid room id",
             );
             assert_eq!(
@@ -19767,7 +19773,7 @@ mod event_lookup_outcome_tests {
         let room = CString::new("!media:localhost").unwrap();
         unsafe {
             let err = take(super::mx_rust_media_history_page(
-                handle, room.as_ptr(), 10, 1, 0, 8301));
+                handle, room.as_ptr(), 10, 1, 8301));
             assert!(err.is_empty(), "media page refused: {err}");
             let (command, found) = wait_any(handle, "media page", |value| {
                 value["type"] == "media_history_page" && value["op_id"] == 8301
@@ -19794,7 +19800,7 @@ mod event_lookup_outcome_tests {
         let room = CString::new("!media-failed:localhost").unwrap();
         unsafe {
             let err = take(super::mx_rust_media_history_page(
-                handle, room.as_ptr(), 10, 1, 0, 8401));
+                handle, room.as_ptr(), 10, 1, 8401));
             assert!(err.is_empty(), "media page refused: {err}");
             let (command, found) = wait_any(handle, "media failure", |value| {
                 value["type"] == "media_history_failed" && value["op_id"] == 8401
@@ -19804,6 +19810,55 @@ mod event_lookup_outcome_tests {
             assert!(!found["message"].as_str().unwrap_or_default().is_empty());
             assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
             wait_settled(bridge, 8401, lifecycle);
+            drop(server);
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn media_history_unmatched_replay_is_refused_without_moving_the_walk() {
+        let (handle, dir) = bridge("ffi-media-replay-refused");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!replay:localhost"));
+        bridge.runtime.block_on(async {
+            server
+                .mock_room_messages()
+                .ok(RoomMessagesResponseTemplate::default())
+                .mount()
+                .await;
+        });
+        let room = CString::new("!replay:localhost").unwrap();
+        let snapshot = || {
+            let map = bridge.media_history.lock().expect("walk map");
+            let walk = map.get("!replay:localhost").expect("walk");
+            (
+                walk.owner,
+                walk.start.as_ref().map(|(op, cursor)| (*op, cursor.token.clone())),
+                walk.cursor.token.clone(),
+                walk.cursor.scanned_total,
+            )
+        };
+        unsafe {
+            let err = take(super::mx_rust_media_history_page(
+                handle, room.as_ptr(), 10, 1, 9001));
+            assert!(err.is_empty(), "media page refused: {err}");
+            wait_any(handle, "media page", |value| {
+                value["type"] == "media_history_page" && value["op_id"] == 9001
+            });
+            wait_settled(bridge, 9001, lifecycle);
+            let before = snapshot();
+            let err = take(super::mx_rust_media_history_replay(
+                handle, room.as_ptr(), 10, 0, 123_456, 9002));
+            assert!(err.contains("replay ticket"), "{err}");
+            assert_eq!(snapshot(), before, "a refused replay moved the walk");
+            assert_eq!(bridge.completions.reserved(), 0);
+            assert!(
+                drain(handle, true)
+                    .iter()
+                    .all(|value| value["op_id"] != 9002),
+                "a refused replay queued a terminal",
+            );
             drop(server);
             finish(handle, dir);
         }

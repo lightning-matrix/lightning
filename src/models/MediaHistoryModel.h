@@ -171,7 +171,7 @@ private:
     void rebuild();
     bool matches(const Entry &entry) const;
     void clearAll();
-    void startPage(bool restart, quint64 replayOp = 0);
+    bool startPage(bool restart, quint64 replayOp = 0);
     void checkPageDeadline();
     void retireReads(bool newBridge);
 

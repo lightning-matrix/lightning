@@ -286,40 +286,45 @@ void MediaHistoryModel::loadMore()
             || tracked == matrix::pending::State::Pending
             || tracked == matrix::pending::State::CancelRequested)
             return;
-        // A retry replays the page the timed-out request consumed.
+        // The replacement takes over only once the backend accepts it: a
+        // refused retry keeps this ticket so another retry repeats the page.
         const quint64 replay = m_pendingOp;
         m_readDeadline.stop();
-        m_reads.supersedeRead(m_pendingOp);
-        m_pendingOp = 0;
-        m_noAnswer = false;
-        m_lastError.clear();
-        startPage(m_restartNext, replay);
+        if (!startPage(m_restartNext, replay))
+            return;
+        m_reads.supersedeRead(replay);
         return;
     }
     m_lastError.clear();
     startPage(m_restartNext);
 }
 
-void MediaHistoryModel::startPage(bool restart, quint64 replayOp)
+bool MediaHistoryModel::startPage(bool restart, quint64 replayOp)
 {
     const quint64 op = m_client->requestMediaHistoryPage(
         m_roomId, kPageSize, restart, replayOp);
     if (op == 0)
-        return;
+        return false;
     const matrix::pending::Timing timing{ matrix::pending::Timing::Mode::Read,
                                           m_readDeadlineMs };
     const matrix::operations::Context context{
         QStringLiteral("media_history"), m_roomId
     };
-    if (m_reads.begin(op, m_lifecycle, timing, context)
-            != matrix::pending::Admission::Accepted
-        || !m_reads.accept(op))
-        return;
+    const matrix::pending::Admission admission =
+        m_reads.begin(op, m_lifecycle, timing, context);
+    if (admission != matrix::pending::Admission::Accepted
+        || !m_reads.accept(op)) {
+        if (admission == matrix::pending::Admission::Accepted)
+            m_reads.refuse(op);
+        return false;
+    }
     m_pendingOp = op;
     m_restartNext = false;
     m_noAnswer = false;
+    m_lastError.clear();
     m_readDeadline.start(m_readDeadlineMs + 1);
     Q_EMIT stateChanged();
+    return true;
 }
 
 void MediaHistoryModel::checkPageDeadline()
