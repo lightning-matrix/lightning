@@ -1449,7 +1449,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+9448"/>
+        <location filename="../src/app/AppController.cpp" line="+9553"/>
         <source>Room invitation</source>
         <translation>Invitación a una sala</translation>
     </message>
@@ -1572,7 +1572,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Llamada entrante</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-7023"/>
+        <location filename="../src/app/AppController.cpp" line="-7111"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>El cierre de sesión se canceló porque la cuenta cambió. No se restableció nada.</translation>
     </message>
@@ -1624,13 +1624,13 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+5494"/>
+        <location line="+5582"/>
         <location line="+1178"/>
         <source>Not connected</source>
         <translation>Sin conexión</translation>
     </message>
     <message>
-        <location line="-6713"/>
+        <location line="-6801"/>
         <source>Connecting…</source>
         <translation>Conectando…</translation>
     </message>
@@ -1675,7 +1675,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>%1 quiere verificar una sesión. Abre Lightning para revisarla.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+255"/>
+        <location filename="../src/app/AppController.cpp" line="+282"/>
         <source>Imported room keys applied to the open timeline.</source>
         <translation>Las claves de sala importadas se han aplicado a la conversación abierta.</translation>
     </message>
@@ -1701,25 +1701,25 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4088"/>
+        <location line="+4149"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning no pudo leer el archivo seleccionado.</translation>
     </message>
     <message>
-        <location line="-4094"/>
+        <location line="-4155"/>
         <location line="+14"/>
         <source>A room-key import is already in progress.</source>
         <translation>Ya hay una importación de claves de sala en curso.</translation>
     </message>
     <message>
         <location line="-11"/>
-        <location line="+5264"/>
+        <location line="+5325"/>
         <source>Not signed in.</source>
         <translation>No has iniciado sesión.</translation>
     </message>
     <message>
-        <location line="-5262"/>
+        <location line="-5323"/>
         <source>Room-key import failed.</source>
         <translation>Falló la importación de claves de sala.</translation>
     </message>
@@ -1784,7 +1784,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1291"/>
+        <location line="+1335"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>La imagen es demasiado grande: %1×%1 como máximo.</translation>
     </message>
@@ -1804,13 +1804,13 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Usa fechas reales en formato YYYY-MM-DD, con «Desde» no posterior a «Hasta».</translation>
     </message>
     <message>
-        <location line="-6314"/>
-        <location line="+3264"/>
+        <location line="-6385"/>
+        <location line="+3291"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3263"/>
+        <location line="-3290"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>Esta es una notificación de prueba. Si puedes leerla, las notificaciones de escritorio funcionan.</translation>
     </message>
@@ -1835,7 +1835,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Te uniste a %1</translation>
     </message>
     <message>
-        <location line="+2050"/>
+        <location line="+2077"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>Las llamadas no están disponibles mientras esta cuenta usa un proxy.</translation>
     </message>
@@ -1870,7 +1870,52 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>No se pudo iniciar tu cámara. La llamada continúa sin ella.</translation>
     </message>
     <message>
-        <location line="+293"/>
+        <location line="+276"/>
+        <source>The security check did not match, so nothing was verified. Someone may be intercepting the connection: do not trust it until you know why.</source>
+        <translation type="unfinished">La comprobación de seguridad no coincidió, así que no se verificó nada. Puede que alguien esté interceptando la conexión: no confíes en ella hasta saber por qué.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Verification timed out. Start it again to try once more.</source>
+        <translation type="unfinished">La verificación caducó. Vuelve a iniciarla para intentarlo otra vez.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The other session cancelled the verification. Start it again when both sessions are ready.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>You cancelled the verification. Start it again when both sessions are ready.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This verification method is not supported by one of the sessions. Try another session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This session has no cross-signing identity yet, so it cannot verify another session. Set up cross-signing, then try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Lightning could not reach the server to complete verification. Check your connection and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Verification cancelled.</source>
+        <translation type="unfinished">Verificación cancelada.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Verification failed. Start it again, or try another session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+38"/>
         <source>Modern room list</source>
         <translation>Lista de salas moderna</translation>
     </message>
@@ -1901,14 +1946,14 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2110"/>
+        <location line="+2127"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation>Esta compilación no incluye el backend del SDK de Rust.</translation>
     </message>
     <message>
-        <location line="-1942"/>
+        <location line="-1959"/>
         <source>Choose a local image file.</source>
         <translation>Elige un archivo de imagen local.</translation>
     </message>
@@ -1983,7 +2028,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>El portapapeles no está disponible.</translation>
     </message>
     <message>
-        <location line="+165"/>
+        <location line="+175"/>
         <source>Verification is only available on the Rust backend.</source>
         <translation>La verificación solo está disponible en el backend de Rust.</translation>
     </message>
@@ -1993,7 +2038,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Ya hay una verificación en curso.</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+68"/>
         <location line="+9"/>
         <source>Key requests are only available on the Rust backend.</source>
         <translation>Las solicitudes de claves solo están disponibles en el backend de Rust.</translation>
@@ -2105,8 +2150,8 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>El nombre visible no puede superar los %1 caracteres.</translation>
     </message>
     <message>
-        <location line="-5101"/>
-        <location line="+5259"/>
+        <location line="-5162"/>
+        <location line="+5320"/>
         <location line="+919"/>
         <source>That account is not signed in on this device.</source>
         <translation>Esa cuenta no tiene la sesión iniciada en este dispositivo.</translation>
@@ -26002,7 +26047,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
 <context>
     <name>RustSdkMatrixClient</name>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+660"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+671"/>
         <source>Lightning could not create its local storage directory for this account. Check filesystem permissions and free space.</source>
         <translation>Lightning no pudo crear su carpeta de almacenamiento local para esta cuenta. Comprueba los permisos del sistema de archivos y el espacio libre.</translation>
     </message>
@@ -26213,24 +26258,23 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <location line="+195"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+5976"/>
-        <location line="+69"/>
-        <location line="+13"/>
+        <location line="+5999"/>
+        <location line="+85"/>
         <location line="+47"/>
         <location line="+32"/>
         <source>Not signed in.</source>
         <translation>No has iniciado sesión.</translation>
     </message>
     <message>
-        <location line="-6332"/>
+        <location line="-6358"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6139"/>
+        <location line="+6165"/>
         <source>Unknown room: %1</source>
         <translation>Sala desconocida: %1</translation>
     </message>
     <message>
-        <location line="-6334"/>
+        <location line="-6360"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -26336,7 +26380,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>No se pudo completar la acción de la encuesta.</translation>
     </message>
     <message>
-        <location line="-7843"/>
+        <location line="-7844"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Los datos de esta cuenta siguen en uso por una sesión en segundo plano. Espera un momento e inténtalo de nuevo.</translation>
     </message>
@@ -26346,7 +26390,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Los datos de esta cuenta siguen en uso. Espera un momento e inténtalo de nuevo.</translation>
     </message>
     <message>
-        <location line="+256"/>
+        <location line="+257"/>
         <source>This account&apos;s network route could not be applied, so Lightning will not connect it directly. Check the proxy in Settings.</source>
         <translation>No se pudo aplicar la ruta de red de esta cuenta, así que Lightning no la conectará directamente. Revisa el proxy en Ajustes.</translation>
     </message>
@@ -26376,13 +26420,13 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>No se pudo abrir la cronología de la sala.</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+132"/>
         <location line="+11"/>
         <source>Room-key import failed.</source>
         <translation>No se pudieron importar las claves de la sala.</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+109"/>
         <source>Rust SDK sync failed.</source>
         <translation>Falló la sincronización del SDK de Rust.</translation>
     </message>
@@ -26419,7 +26463,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>No se pudo iniciar la recuperación: esta sesión no ha iniciado sesión.</translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+122"/>
         <source>No file selected.</source>
         <translation>No se ha seleccionado ningún archivo.</translation>
     </message>
@@ -43664,32 +43708,7 @@ Audiencia propuesta
         <translation>Verificación completada. Lightning está actualizando el estado de confianza y solicitando claves de cifrado.</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>The security check did not match, so nothing was verified. Someone may be intercepting the connection: do not trust it until you know why.</source>
-        <translation>La comprobación de seguridad no coincidió, así que no se verificó nada. Puede que alguien esté interceptando la conexión: no confíes en ella hasta saber por qué.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Verification timed out. Start it again to try once more.</source>
-        <translation>La verificación caducó. Vuelve a iniciarla para intentarlo otra vez.</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Verification cancelled.</source>
-        <translation>Verificación cancelada.</translation>
-    </message>
-    <message>
         <location line="+7"/>
-        <source>Verification failed: %1</source>
-        <translation>La verificación falló: %1</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Verification failed.</source>
-        <translation>La verificación falló.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
         <source>Waiting…</source>
         <translation>Esperando…</translation>
     </message>
