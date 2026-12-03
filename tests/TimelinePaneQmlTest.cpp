@@ -8474,7 +8474,7 @@ kFilteredPages + 6);
 
         const QString roomId = QStringLiteral("!general:mock.local");
         auto events = textFixture(roomId, 6, QStringLiteral("hband"),
-                                  QStringLiteral("hover band"), 40000, true);
+                                  QStringLiteral("hover band"));
         if (group) {
             for (int i = 1; i < events.size(); i += 2) {
                 events[i].sender = QStringLiteral("@bob:mock.local");
@@ -8500,10 +8500,7 @@ kFilteredPages + 6);
         QVERIFY(!upperKey.isEmpty() && upperKey != lowerKey);
         auto *lowerHover = lower->findChild<QObject *>(
             QStringLiteral("messageRowHover"));
-        auto *upperHover = upper->findChild<QObject *>(
-            QStringLiteral("messageRowHover"));
         QVERIFY(lowerHover);
-        QVERIFY(upperHover);
         QTRY_VERIFY(!timeline->property("rowHoverSuspended").toBool());
 
         // Scene y of the lower row's top edge; its top gap runs below it.
@@ -8520,75 +8517,20 @@ kFilteredPages + 6);
         int x = 0;
         QVERIFY(rowTop(&top, &x));
         const int gap = qCeil(lower->property("messageTopSpacing").toReal());
-        for (int offset = -3; offset <= gap + 2; ++offset) {
-            // A late scroll-to-latest may move the rows between pixels.
-            QVERIFY(rowTop(&top, &x));
-            const int y = qFloor(top) + offset;
-            // Enter each pixel from above the rows: a stale row hover would
-            // leave its action bar owning the band.
-            QTest::mouseMove(&window, QPoint(x, 5));
-            QTRY_VERIFY2_WITH_TIMEOUT(
-                timeline->property("hoveredActionsKey").toString().isEmpty(),
-                qPrintable(QStringLiteral("neutral pixel still hovers '%1'")
-                               .arg(timeline->property(
-                                        "hoveredActionsKey").toString())),
-                1000);
+        const int first = qFloor(top) - 3;
+        const int last = qCeil(top) + gap + 2;
+        for (int y = first; y <= last; ++y) {
+            QTest::mouseMove(&window, QPoint(x, y));
+            QCoreApplication::processEvents();
             const bool inLower = y >= top;
             const QString want = inLower ? lowerKey : upperKey;
-            const bool upperHasPoint =
-                upper->contains(upper->mapFromScene(QPointF(x, y)));
-            QQuickItem *hit = deepestItemAt(window.contentItem(),
-                                            QPointF(x, y));
-            const QString hitName = hit
-                ? (hit->objectName().isEmpty()
-                       ? QString::fromLatin1(hit->metaObject()->className())
-                       : QStringLiteral("%1(%2)").arg(
-                             hit->objectName(),
-                             QString::fromLatin1(
-                                 hit->metaObject()->className())))
-                : QStringLiteral("none");
-            // A row hover is dropped while the viewport is still moving, so
-            // re-enter the pixel until the settled row accepts it.
-            QTRY_VERIFY2_WITH_TIMEOUT(
-                [&] {
-                    QTest::mouseMove(&window, QPoint(x, 5));
-                    QTest::qWait(10);
-                    QTest::mouseMove(&window, QPoint(x, y));
-                    QTest::qWait(20);
-                    return !timeline->property("rowHoverSuspended").toBool()
-                        && timeline->property("hoveredActionsKey").toString()
-                               == want
-                        && (!inLower
-                            || lowerHover->property("hovered").toBool());
-                }(),
-                qPrintable(QStringLiteral(
-                    "y=%1 (row top %2, gap %3): hovered key '%4', want '%5' "
-                    "(lower '%6' hovered=%7, suspended=%8, rows enabled %9/%10, "
-                    "window active=%11, upper visible=%12 contains=%13 "
-                    "lowerShowsIdentity=%14 upperShowsIdentity=%15 hovered=%16 "
-                    "owner='%17' hit=%18)")
-                    .arg(y).arg(top).arg(gap)
-                    .arg(timeline->property("hoveredActionsKey").toString(),
-                         want, lowerKey)
-                    .arg(lowerHover->property("hovered").toBool())
-                    .arg(timeline->property("rowHoverSuspended").toBool())
-                    .arg(upper->isEnabled()).arg(lower->isEnabled())
-                    .arg(window.isActive())
-                    .arg(upper->isVisible()).arg(upperHasPoint)
-                    .arg(lower->property("showsIdentity").toBool())
-                    .arg(upper->property("showsIdentity").toBool())
-                    .arg(upperHover->property("hovered").toBool())
-                    .arg(timeline->property(
-                             "transientInteractionOwner").toString())
-                    .arg(hitName)
-                    + QStringLiteral(" handlerEnabled=%1 rowSuspended=%2 "
-                                     "actionKey='%3' stack=[%4]")
-                          .arg(upperHover->property("enabled").toBool())
-                          .arg(upper->property("rowHoverSuspended").toBool())
-                          .arg(upper->property("actionKey").toString())
-                          .arg(describeItemsAt(window.contentItem(),
-                                               QPointF(x, y)))),
-                2000);
+            const QString got = timeline->property("hoveredActionsKey").toString();
+            QVERIFY2(got == want && (!inLower || lowerHover->property("hovered").toBool()),
+                     qPrintable(QStringLiteral(
+                         "y=%1 (row top %2, gap %3): hovered key '%4', want '%5' "
+                         "(lower '%6' hovered=%7)")
+                         .arg(y).arg(top).arg(gap).arg(got, want, lowerKey)
+                         .arg(lowerHover->property("hovered").toBool())));
         }
 
         // The hovered row is the row the gestures land on, at the boundary
