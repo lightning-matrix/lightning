@@ -1870,6 +1870,10 @@ private Q_SLOTS:
             { QStringLiteral("op_id"), 301.0 },
             { QStringLiteral("family"), QStringLiteral("media") },
         };
+        QJsonObject foreign = ack;
+        foreign.insert(QStringLiteral("family"), QStringLiteral("export"));
+        deliver(client, foreign);
+        QCOMPARE(cancelled.count(), 0);
         deliver(client, ack);
         QCOMPARE(cancelled.count(), 1);
         deliver(client, late);

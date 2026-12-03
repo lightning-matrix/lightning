@@ -825,6 +825,25 @@ private Q_SLOTS:
         QVERIFY(!controller.busy());
     }
 
+    void synchronousCancellationDuringClientReplacementIsSilent()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient oldClient;
+        FakeClient replacement;
+        RoomExportController controller;
+        controller.setClient(&oldClient);
+        QSignalSpy finished(&controller, &RoomExportController::finished);
+        QCOMPARE(controller.start(htmlJob(dir.filePath(QStringLiteral("old.html")))),
+                 QString());
+        const quint64 op = oldClient.walkOp;
+        controller.setClient(&replacement);
+        QCOMPARE(oldClient.cancelledExports.count(op), 1);
+        QVERIFY(!controller.busy());
+        QCOMPARE(finished.count(), 0);
+        QVERIFY(controller.resultMessage().isEmpty());
+    }
+
     void aCompletedExportIsNotRelabelledByADelayedCancel()
     {
         QTemporaryDir dir;

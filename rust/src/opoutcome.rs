@@ -1618,6 +1618,21 @@ mod tests {
     }
 
     #[test]
+    fn correlated_spawn_release_keeps_an_already_routed_final() {
+        let mut delivery = Delivery::new(2);
+        assert_eq!(delivery.reserve(1), Reservation::Granted);
+        assert_eq!(delivery.route_final(1), Route::Final);
+        delivery.release_reserved(1);
+        assert_eq!(delivery.undelivered(), 1, "a routed final is not abandoned");
+        assert!(delivery.consumed(1));
+
+        assert_eq!(delivery.reserve(2), Reservation::Granted);
+        delivery.release_reserved(2);
+        assert_eq!(delivery.reserved(), 0);
+        assert!(!delivery.consumed(2));
+    }
+
+    #[test]
     fn delivery_terminal_outcomes_are_pollable_once_and_re_admitted_after_consume() {
         let capacity = DEFAULT_CAPACITY;
         let mut delivery = Delivery::new(capacity);

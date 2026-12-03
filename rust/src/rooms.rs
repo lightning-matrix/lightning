@@ -6439,12 +6439,13 @@ pub(crate) fn media_fetch(
         };
         let request = MediaRequestParameters { source, format };
         let kept = match kept_file.clone() {
-            Some((dir, uri)) => tokio::task::spawn_blocking(move || {
-                crate::mediafiles::read(&dir, &uri, cap)
-            })
-            .await
-            .ok()
-            .flatten(),
+            // The cancellable owner must not detach a disk task that still
+            // holds file or payload state when its future is dropped.
+            Some((dir, uri)) => tokio::task::block_in_place(|| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    crate::mediafiles::read(&dir, &uri, cap)
+                })).ok().flatten()
+            }),
             None => None,
         };
         let from_kept_file = kept.is_some();
@@ -6490,18 +6491,19 @@ pub(crate) fn media_fetch(
                     Some((dir, uri))
                         if !from_kept_file && size > MEDIA_STORE_MAX_FILE_BYTES =>
                     {
-                        let written = tokio::task::spawn_blocking(move || {
-                            if crate::mediafiles::write(&dir, &uri, &bytes).is_ok() {
-                                let _ = crate::mediafiles::trim(
-                                    &dir,
-                                    crate::mediafiles::MAX_TOTAL_BYTES,
-                                    crate::mediafiles::MAX_AGE,
-                                    std::time::SystemTime::now(),
-                                );
-                            }
-                            bytes
-                        })
-                        .await;
+                        let written = tokio::task::block_in_place(move || {
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                if crate::mediafiles::write(&dir, &uri, &bytes).is_ok() {
+                                    let _ = crate::mediafiles::trim(
+                                        &dir,
+                                        crate::mediafiles::MAX_TOTAL_BYTES,
+                                        crate::mediafiles::MAX_AGE,
+                                        std::time::SystemTime::now(),
+                                    );
+                                }
+                                bytes
+                            }))
+                        });
                         match written {
                             Ok(bytes) => bytes,
                             Err(_) => {

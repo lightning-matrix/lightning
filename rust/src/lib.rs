@@ -808,6 +808,9 @@ impl RustClient {
             if let Ok(mut payloads) = self.media_results.lock() {
                 payloads.remove(&op_id);
             }
+            if family == opoutcome::Family::Export {
+                self.timelines.release_export_media(&roomexport::handle_prefix(op_id));
+            }
             if guard.finish(opoutcome::Terminal::Panicked)
                 == opoutcome::Settlement::Won
             {
@@ -860,7 +863,9 @@ impl RustClient {
                     if let Ok(mut results) = results.lock() {
                         results.remove(&op_id);
                     }
-                    timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                    if family == opoutcome::Family::Export {
+                        timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                    }
                     if guard.finish_typed_as(opoutcome::Terminal::Cancelled)
                         == opoutcome::Settlement::Won
                     {
@@ -871,11 +876,12 @@ impl RustClient {
                                 "type": "operation_cancelled",
                                 "op_id": op_id,
                                 "lifecycle": key.lifecycle,
+                                "family": family.label(),
                             }),
                         );
                     }
                 }
-                Some(Ok(())) | Some(Err(())) if !pending => {
+                Some(Ok(())) | Some(Err(())) | None if !pending => {
                     if family == opoutcome::Family::Export && cancel_requested {
                         timelines.release_export_media(&roomexport::handle_prefix(op_id));
                     }
@@ -890,7 +896,9 @@ impl RustClient {
                     if let Ok(mut results) = results.lock() {
                         results.remove(&op_id);
                     }
-                    timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                    if family == opoutcome::Family::Export {
+                        timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                    }
                     if guard.finish(opoutcome::Terminal::Panicked)
                         == opoutcome::Settlement::Won
                     {
@@ -18290,10 +18298,8 @@ pub(crate) fn enqueue_terminal_routed(
     let key = terminal_delivery_key(&value);
     let pages = terminal_page_stream(queue);
     if labs::active() && bgsession::refuses_command(queue) {
-        if let (Some(lane), Some(key)) = (&lane, key) {
-            if let Ok(mut lane) = lane.lock() {
-                lane.abandon_key(key);
-            }
+        if let Some(key) = key {
+            abandon_terminal_key(queue, key);
         }
         if let Some(op) = event_op_id(&value) {
             for map in [media, personal].into_iter().flatten() {
@@ -18305,10 +18311,8 @@ pub(crate) fn enqueue_terminal_routed(
         return;
     }
     let Ok(mut guard) = queue.lock() else {
-        if let (Some(lane), Some(key)) = (&lane, key) {
-            if let Ok(mut lane) = lane.lock() {
-                lane.abandon_key(key);
-            }
+        if let Some(key) = key {
+            abandon_terminal_key(queue, key);
         }
         cleanup_owned_payload(&value, media, personal);
         return;
@@ -18345,6 +18349,16 @@ pub(crate) fn enqueue_terminal_routed(
                             if let Some(key) = key {
                                 lane.abandon_key(key);
                             }
+                        }
+                    }
+                }
+                if holds_reservation {
+                    if let Some(key) = key {
+                        if let Some(pages) = &pages {
+                            if let opoutcome::DeliveryKey::Request(op) = key {
+                                pages.finish_stream(op);
+                            }
+                            pages.notify();
                         }
                     }
                 }
@@ -18435,8 +18449,8 @@ fn try_enqueue_export_final(
 ) -> bool {
     let op = event_op_id(value);
     if labs::active() && bgsession::refuses_command(queue) {
-        if let (Some(op), Ok(mut lane)) = (op, lane.lock()) {
-            lane.abandon(op);
+        if let Some(op) = op {
+            abandon_terminal(queue, op);
         }
         if let Some(op) = op {
             if let Ok(mut results) = parked.lock() {
@@ -18496,26 +18510,26 @@ pub(crate) fn release_consumed_terminal(
         return None;
     }
     let value = serde_json::from_str::<serde_json::Value>(event).ok()?;
-    if let Some(pages) = terminal_page_stream(queue) {
-        if is_nonfinal_export_page(&value) {
-            if let Some(op) = event_op_id(&value) {
-                pages.release(op);
-            }
-        } else if let Some(opoutcome::DeliveryKey::Request(op)) = terminal_delivery_key(&value) {
+    let pages = terminal_page_stream(queue);
+    if is_nonfinal_export_page(&value) {
+        if let (Some(pages), Some(op)) = (&pages, event_op_id(&value)) {
+            pages.release(op);
+        }
+    }
+    let consumed = match (terminal_delivery(queue), terminal_delivery_key(&value)) {
+        (LaneLookup::Lane(lane), Some(key)) => {
+            let consumed = lane.lock().map(|mut lane| lane.consumed_key(key)).unwrap_or(false);
+            consumed.then_some(key)
+        }
+        _ => None,
+    };
+    if let Some(pages) = pages {
+        if let Some(opoutcome::DeliveryKey::Request(op)) = consumed {
             pages.finish_stream(op);
         }
         pages.notify();
     }
-    let LaneLookup::Lane(lane) = terminal_delivery(queue) else {
-        return None;
-    };
-    let key = terminal_delivery_key(&value)?;
-    if !lane.lock().ok()?.consumed_key(key) {
-        return None;
-    }
-    if let Some(pages) = terminal_page_stream(queue) {
-        pages.notify();
-    }
+    let key = consumed?;
     Some((key, value.get("lifecycle")?.as_u64()?))
 }
 
@@ -26517,15 +26531,19 @@ mod media_family_outcome_tests {
             let (resume_tx, resume_rx) = std::sync::mpsc::channel::<()>();
             assert!(bridge.spawn_correlated_media_fetch(
                 "media_fetch", family, op_id, async move {
-                    start_rx.recv_timeout(Duration::from_secs(5)).expect("start");
-                    aborts.lock().expect("aborts").remove(&op_id);
-                    ready_tx.send(()).expect("ready");
-                    resume_rx.recv_timeout(Duration::from_secs(5)).expect("resume");
-                    results.lock().expect("media results").insert(op_id, vec![1, 2, 3]);
+                    tokio::task::block_in_place(|| {
+                        start_rx.recv_timeout(Duration::from_secs(5)).expect("start");
+                        aborts.lock().expect("aborts").remove(&op_id);
+                        ready_tx.send(()).expect("ready");
+                        resume_rx.recv_timeout(Duration::from_secs(5)).expect("resume");
+                        results.lock().expect("media results").insert(op_id, vec![1, 2, 3]);
+                    });
                 }));
             start_tx.send(()).expect("start worker");
             ready_rx.recv_timeout(Duration::from_secs(5)).expect("worker ready");
             unsafe { super::mx_rust_media_cancel(handle, op_id) };
+            assert!(unsafe { drain(handle, true) }.is_empty(),
+                "cancellation was published while the blocking owner still ran");
             resume_tx.send(()).expect("finish worker");
             join_actions(bridge);
             assert!(bridge.media_results.lock().expect("media results").is_empty(),

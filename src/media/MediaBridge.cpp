@@ -1682,6 +1682,8 @@ void MediaBridge::checkInflightTimeouts()
     QList<quint64> expired;
     for (auto it = m_inflight.constBegin(); it != m_inflight.constEnd(); ++it) {
         const Pending &p = it.value();
+        if (p.saveRequest && m_cancelRequestedSaves.contains(p.mediaKey))
+            continue;
         const qint64 limit = (p.saveRequest || p.starRequest) ? m_saveTimeoutMs
                            : p.timeoutClass == 1 ? m_playableTimeoutMs
                                                  : m_inflightTimeoutMs;
@@ -2369,9 +2371,12 @@ void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination)
         Q_EMIT saveFinished(false, tr("No destination selected."), mediaKey);
         return;
     }
+    m_activeSaves.append({mediaKey,
+                          sanitizedFileName(destination.fileName())});
     const QByteArray cached = cachedBytes(fullContentCacheKey(mediaKey));
     if (!cached.isEmpty()) {
         writeSaveFile(destination, cached, mediaKey);
+        Q_EMIT activeSavesChanged();
         return;
     }
     Pending request;
@@ -2383,10 +2388,8 @@ void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination)
     request.saveDestination = destination;
     request.timeoutClass = 2;
     request.priority = 0;
-    m_activeSaves.append({mediaKey,
-                          sanitizedFileName(destination.fileName())});
-    Q_EMIT activeSavesChanged();
     dispatch(request);
+    Q_EMIT activeSavesChanged();
 }
 
 QVariantList MediaBridge::activeSaves() const
@@ -2464,7 +2467,6 @@ void MediaBridge::settleSaveCancel(const QString &mediaKey)
     }
     if (!m_cancelRequestedSaves.remove(mediaKey))
         return;
-    removeActiveSave(mediaKey);
     Q_EMIT saveCancelled(mediaKey);
     Q_EMIT saveFinished(false, tr("Download cancelled."), mediaKey);
 }
@@ -2728,15 +2730,16 @@ void MediaBridge::writeSaveFile(const QUrl &destination, const QByteArray &bytes
     m_saveWrites.insert(serial, {mediaKey, cancelled});
     QPointer<MediaBridge> self(this);
     QThreadPool::globalInstance()->start(
-        [self, folder, leaf, bytes, cancelled, serial,
+        [self, folder, leaf, payload = bytes, cancelled, serial,
          hook = m_saveWriteHook, publishHook = m_savePublishHook,
          forceRename = m_saveForceRenamePublish,
-         unavailable = m_savePublishUnavailable] {
+         unavailable = m_savePublishUnavailable]() mutable {
             if (hook)
                 hook();
             const SaveWriteResult result = writeSaveFileBlocking(
-                folder, leaf, bytes, publishHook, forceRename, unavailable,
+                folder, leaf, payload, publishHook, forceRename, unavailable,
                 *cancelled);
+            payload.clear();
             if (!self)
                 return;
             QMetaObject::invokeMethod(

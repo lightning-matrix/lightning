@@ -3414,10 +3414,16 @@ private Q_SLOTS:
         FakeClient client;
         MediaBridge bridge;
         bridge.setClient(&client);
-        auto writes = std::make_shared<std::atomic<int>>(0);
-        bridge.setSaveWriteHookForTest([writes] { ++*writes; });
+        auto gate = std::make_shared<QSemaphore>();
+        const auto openGate = qScopeGuard([gate] { gate->release(8); });
+        auto staged = std::make_shared<std::atomic<int>>(0);
+        bridge.setSavePublishHookForTest([gate, staged] {
+            ++*staged;
+            gate->acquire();
+        });
         QSignalSpy cancelled(&bridge, &MediaBridge::saveCancelled);
         QSignalSpy completed(&bridge, &MediaBridge::saveCompleted);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
         const QByteArray payload(64 * 1024 * 1024, 'c');
 
         bridge.saveInto(QStringLiteral("$big"), dir.path(),
@@ -3425,29 +3431,57 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.size(), 1);
         client.succeed(client.fetches.at(0).opId, payload,
                        QStringLiteral("application/octet-stream"));
+        QTRY_COMPARE(staged->load(), 1);
+        QVERIFY(!QDir(dir.path()).entryList(QDir::Files | QDir::Hidden).isEmpty());
         bridge.cancelSave(QStringLiteral("$big"));
-        QCOMPARE(cancelled.count(), 1);
-
-        QElapsedTimer start;
-        start.start();
-        while (writes->load() == 0 && start.elapsed() < 5000)
-            QCoreApplication::processEvents();
-        QCOMPARE(writes->load(), 1);
-
-        bool sawFinal = false;
-        QElapsedTimer clock;
-        clock.start();
-        while (clock.elapsed() < 1500) {
-            QCoreApplication::processEvents();
-            if (QFileInfo::exists(dir.filePath(QStringLiteral("big.bin"))))
-                sawFinal = true;
-        }
-        QVERIFY2(!sawFinal,
-                 "a cancelled save published a file under the destination name");
+        QCOMPARE(cancelled.count(), 0);
+        QCOMPARE(saved.count(), 0);
+        QVERIFY(bridge.savingKeys().contains(QStringLiteral("$big")));
+        gate->release();
+        QTRY_COMPARE(cancelled.count(), 1);
+        QCOMPARE(saved.count(), 1);
+        QVERIFY(!saved.at(0).at(0).toBool());
+        QVERIFY(bridge.savingKeys().isEmpty());
         QCOMPARE(completed.count(), 0);
         QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden
                                             | QDir::NoDotAndDotDot),
                  QStringList());
+    }
+
+    void cachedSaveCanBeCancelledBeforePublication()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.mediaSource(QStringLiteral("$cached"), QStringLiteral("full"));
+        QCOMPARE(client.fetches.size(), 1);
+        client.succeed(client.fetches.last().opId, QByteArray("pixels"));
+        QVERIFY(!bridge.cachedBytes(QStringLiteral("full:$cached")).isEmpty());
+
+        auto gate = std::make_shared<QSemaphore>();
+        const auto openGate = qScopeGuard([gate] { gate->release(8); });
+        auto staged = std::make_shared<std::atomic<int>>(0);
+        bridge.setSavePublishHookForTest([gate, staged] {
+            ++*staged;
+            gate->acquire();
+        });
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+        QSignalSpy cancelled(&bridge, &MediaBridge::saveCancelled);
+        bridge.saveAs(QStringLiteral("$cached"),
+                      QUrl::fromLocalFile(dir.filePath(QStringLiteral("cached.bin"))));
+        QCOMPARE(client.fetches.size(), 1);
+        QTRY_COMPARE(staged->load(), 1);
+        QVERIFY(bridge.savingKeys().contains(QStringLiteral("$cached")));
+        bridge.cancelSave(QStringLiteral("$cached"));
+        QCOMPARE(saved.count(), 0);
+        gate->release();
+        QTRY_COMPARE(cancelled.count(), 1);
+        QCOMPARE(saved.count(), 1);
+        QVERIFY(!saved.at(0).at(0).toBool());
+        QVERIFY(bridge.savingKeys().isEmpty());
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden), QStringList());
     }
 
     void saveNeverOverwritesUnrelatedFile()

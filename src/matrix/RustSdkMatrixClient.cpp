@@ -6680,11 +6680,18 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
 {
     if (type == QLatin1String("operation_cancelled")) {
         const qint64 opId = event.value(QStringLiteral("op_id")).toInteger();
-        if (opId > 0) {
-            const auto settled = m_operations.settleTyped(
-                quint64(opId), eventGeneration, matrix::operations::Outcome::Cancelled);
+        const QString label = event.value(QStringLiteral("family")).toString();
+        for (const auto family : {matrix::operations::Family::Media,
+                                  matrix::operations::Family::LinkMedia,
+                                  matrix::operations::Family::Export}) {
+            if (opId <= 0 || label != matrix::operations::familyLabel(family))
+                continue;
+            const auto settled = m_operations.settle(
+                quint64(opId), eventGeneration, family,
+                matrix::operations::Outcome::Cancelled);
             if (settled.verdict == matrix::operations::Settlement::Won)
                 handleRoomCommandEvent(type, event);
+            break;
         }
         return true;
     }

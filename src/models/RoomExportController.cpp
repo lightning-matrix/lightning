@@ -121,10 +121,11 @@ void RoomExportController::setClient(MatrixClient *client)
 {
     if (m_client == client)
         return;
+    const bool retiring = m_client && m_busy;
     if (m_client) {
-        if (m_busy)
-            retireForClientChange();
         disconnect(m_client, nullptr, this, nullptr);
+        if (retiring)
+            retireForClientChange();
     }
     m_client = client;
     if (m_client) {
@@ -155,6 +156,8 @@ void RoomExportController::setClient(MatrixClient *client)
         });
     }
     loadJournal();
+    if (retiring)
+        Q_EMIT stateChanged();
     Q_EMIT availabilityChanged();
 }
 
@@ -740,10 +743,7 @@ void RoomExportController::retireForClientChange()
 {
     if (!m_busy)
         return;
-    m_cancelPending = true;
-    // The old worker is asked to stop, but its confirmation cannot be awaited
-    // once the client is replaced. Detach without announcing a stopped worker.
-    requestBackendCancel();
+    // reset() asks the disconnected worker to stop; no old terminal is announced.
     finishCancel(false);
 }
 
@@ -783,12 +783,15 @@ void RoomExportController::finishCancel(bool announce)
     }
     reset();
     m_resultOk = false;
+    if (!announce) {
+        m_resultMessage.clear();
+        m_resultPath.clear();
+        return;
+    }
     m_resultMessage = partial.isEmpty()
         ? tr("Export cancelled. No file was written.")
         : tr("Export cancelled. The partial export was kept as %1.")
               .arg(QFileInfo(partial).fileName());
-    if (!announce)
-        return;
     Q_EMIT stateChanged();
     Q_EMIT finished(false, m_resultMessage);
 }
