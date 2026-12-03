@@ -3,7 +3,8 @@
 The Rust test `localsearch::search_resource_gate` builds the dataset in
 `docs/store-encryption.md` §6 twice: plain SQLite and SQLCipher with the same
 key discipline as `SearchIndex::open_with`. It is ignored in the normal suite
-and is run explicitly on the declared NixOS runner:
+and is run explicitly on the declared Linux/NixOS runner with readable procfs,
+a writable `/proc/self/clear_refs` and `getconf CLK_TCK`:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -- --ignored search_resource_gate --nocapture
@@ -25,7 +26,9 @@ runner; it is not a claim for other hardware or platforms.
 `search-resource-gate-0694ee72.json` is the complete paired record: separate
 cold and warm query distributions (100 retained samples each), reopen p50 and
 p95 (7 samples), the same deletion/prune/concurrent-write workload in both
-modes, post-workload row counts, and 30 one-second idle samples per mode.
+modes, post-workload row counts, and RSS extrema from 30 one-second idle samples
+per mode. Reopen and idle values are aggregates; their individual samples
+are not retained. These historical records do not certify the integrated port.
 `search-resource-gate-5dc8c404.json` is historical: it omits reopen p50 and
 separate warm query samples and its idle workloads differ. Keep it as a
 historical record; it does not establish the paired gate.

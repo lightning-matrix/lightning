@@ -122,47 +122,73 @@ fn files(dir: &Path) -> (u64, u64, u64) {
     (read(""), read("-wal"), read("-shm"))
 }
 
-fn cpu_time() -> Duration {
-    let stat = fs::read_to_string("/proc/self/stat").unwrap_or_default();
-    let tail = match stat.rfind(')') {
-        Some(pos) => &stat[pos + 1..],
-        None => return Duration::ZERO,
-    };
+fn cpu_ticks(stat: &str) -> Option<u64> {
+    let (_, tail) = stat.rsplit_once(')')?;
     let fields: Vec<&str> = tail.split_whitespace().collect();
-    let ticks: u64 = [11usize, 12]
-        .iter()
-        .filter_map(|index| fields.get(*index))
-        .filter_map(|value| value.parse::<u64>().ok())
-        .sum();
-    Duration::from_millis(ticks * 10)
+    let user = fields.get(11)?.parse::<u64>().ok()?;
+    let system = fields.get(12)?.parse::<u64>().ok()?;
+    user.checked_add(system)
+}
+
+fn cpu_clock_rate() -> u64 {
+    // Linux exposes these counters in USER_HZ, not necessarily 100 Hz.
+    let result = std::process::Command::new("getconf")
+        .arg("CLK_TCK")
+        .output()
+        .expect("getconf CLK_TCK");
+    assert!(result.status.success(), "getconf CLK_TCK failed");
+    let hz: u64 = std::str::from_utf8(&result.stdout)
+        .expect("CLK_TCK text")
+        .trim()
+        .parse()
+        .expect("numeric CLK_TCK");
+    assert!(hz > 0, "invalid CLK_TCK");
+    hz
+}
+
+fn cpu_time(hz: u64) -> Duration {
+    let stat = fs::read_to_string("/proc/self/stat").expect("read process CPU counters");
+    let ticks = cpu_ticks(&stat).expect("valid process CPU counters");
+    Duration::from_secs_f64(ticks as f64 / hz as f64)
 }
 
 fn reset_peak_rss() {
-    let _ = fs::write("/proc/self/clear_refs", "5");
+    fs::write("/proc/self/clear_refs", "5").expect("reset process peak RSS");
+}
+
+fn rss_bytes(status: &str, name: &str) -> Option<u64> {
+    let rest = status.lines().find_map(|line| line.strip_prefix(name))?;
+    let mut fields = rest.split_whitespace();
+    let kb = fields.next()?.parse::<u64>().ok()?;
+    if kb == 0 || fields.next()? != "kB" || fields.next().is_some() {
+        return None;
+    }
+    kb.checked_mul(1024)
+}
+
+fn measured_rss(name: &str) -> u64 {
+    let status = fs::read_to_string("/proc/self/status").expect("read process RSS counters");
+    rss_bytes(&status, name).expect("valid nonzero process RSS counter")
 }
 
 fn peak_rss_bytes() -> u64 {
-    let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
-    for line in status.lines() {
-        if let Some(rest) = line.strip_prefix("VmHWM:") {
-            if let Some(kb) = rest.split_whitespace().next() {
-                return kb.parse::<u64>().unwrap_or(0) * 1024;
-            }
-        }
-    }
-    0
+    measured_rss("VmHWM:")
 }
 
 fn current_rss_bytes() -> u64 {
-    let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
-    for line in status.lines() {
-        if let Some(rest) = line.strip_prefix("VmRSS:") {
-            if let Some(kb) = rest.split_whitespace().next() {
-                return kb.parse::<u64>().unwrap_or(0) * 1024;
-            }
-        }
+    measured_rss("VmRSS:")
+}
+
+#[test]
+fn invalid_process_counters_cannot_be_measured_as_zero() {
+    assert_eq!(cpu_ticks("1 (a ) name) S 0 0 0 0 0 0 0 0 0 0 12 3"), Some(15));
+    assert_eq!(cpu_ticks("1 (name) S 0 0 0 0 0 0 0 0 0 0 12 broken"), None);
+    assert_eq!(cpu_ticks("1 (name) S"), None);
+    assert_eq!(cpu_ticks(""), None);
+    assert_eq!(rss_bytes("VmHWM: 42 kB\nVmRSS: 21 kB", "VmHWM:"), Some(42 * 1024));
+    for invalid in ["", "VmRSS: 0 kB", "VmRSS: invalid kB", "VmRSS: 42 MB"] {
+        assert_eq!(rss_bytes(invalid, "VmRSS:"), None);
     }
-    0
 }
 
 struct Build {
@@ -175,19 +201,20 @@ struct Build {
     shm: u64,
 }
 
-fn build(dir: &Path, mode: Mode, rows: &[Row], fresh: bool) -> Build {
+fn build(dir: &Path, mode: Mode, rows: &[Row], fresh: bool, hz: u64) -> Build {
     if fresh {
         let _ = fs::remove_dir_all(dir);
         fs::create_dir_all(dir).unwrap();
     }
     reset_peak_rss();
-    let cpu = cpu_time();
+    let cpu = cpu_time(hz);
     let start = Instant::now();
     let ix = open(dir, mode).expect("index open");
     write_rows(&ix, rows);
-    let _ = ix.conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
+    ix.conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);").unwrap();
     let wall = start.elapsed();
-    let cpu = cpu_time().saturating_sub(cpu);
+    let cpu = cpu_time(hz).checked_sub(cpu).expect("monotonic CPU counters");
+    assert!(!cpu.is_zero(), "indexing CPU counter did not advance");
     let peak_rss = peak_rss_bytes();
     let count = ix.stats().unwrap().messages;
     let (db, wal, shm) = files(dir);
@@ -261,7 +288,7 @@ fn deletion(dir: &Path, mode: Mode) {
 
 fn idle(dir: &Path, mode: Mode) -> (u64, u64) {
     let ix = open(dir, mode).expect("idle open");
-    let _ = ix.search("quick", "", 20, 0);
+    assert!(!ix.search("quick", "", 20, 0).unwrap().is_empty());
     let mut low = u64::MAX;
     let mut high = 0;
     for _ in 0..IDLE_SECONDS {
@@ -366,13 +393,15 @@ fn a_slow_cold_baseline_cannot_hide_a_warm_regression() {
 #[ignore = "resource gate: run with --ignored search_resource_gate --nocapture"]
 fn paired_plain_and_keyed_workload_meets_resource_budgets() {
     assert!(cfg!(feature = "sqlcipher"), "the default build must provide SQLCipher");
+    assert!(cfg!(target_os = "linux"), "resource counters require Linux procfs");
+    let hz = cpu_clock_rate();
     let rows = dataset();
     let queries = queries();
     let plain_dir = scratch("plain");
     let keyed_dir = scratch("keyed");
 
-    let plain_cold = build(&plain_dir, Mode::Plain, &rows, false);
-    let keyed_cold = build(&keyed_dir, Mode::Keyed, &rows, false);
+    let plain_cold = build(&plain_dir, Mode::Plain, &rows, false, hz);
+    let keyed_cold = build(&keyed_dir, Mode::Keyed, &rows, false, hz);
     let (plain_cold_query, plain_query_p95, plain_queries) =
         search_samples(&plain_dir, Mode::Plain, &queries);
     let (keyed_cold_query, keyed_query_p95, keyed_queries) =
@@ -382,8 +411,8 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
     let (keyed_reopen_p50, keyed_reopen_p95, keyed_first_p95) =
         reopen_samples(&keyed_dir, Mode::Keyed, "quick");
 
-    let plain_warm = build(&plain_dir, Mode::Plain, &rows, true);
-    let keyed_warm = build(&keyed_dir, Mode::Keyed, &rows, true);
+    let plain_warm = build(&plain_dir, Mode::Plain, &rows, true, hz);
+    let keyed_warm = build(&keyed_dir, Mode::Keyed, &rows, true, hz);
     let (_, plain_warm_p95, plain_warm_queries) =
         search_samples(&plain_dir, Mode::Plain, &queries);
     let (_, keyed_warm_p95, keyed_warm_queries) =
@@ -391,8 +420,13 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
 
     for (mode, dir) in [(Mode::Plain, &plain_dir), (Mode::Keyed, &keyed_dir)] {
         let (db, wal, _) = files(dir);
-        let bytes = fs::read(dir.join(INDEX_FILE)).unwrap_or_default();
-        let wal_bytes = fs::read(dir.join(format!("{INDEX_FILE}-wal"))).unwrap_or_default();
+        let bytes = fs::read(dir.join(INDEX_FILE)).expect("read measured database");
+        assert!(!bytes.is_empty(), "measured database is empty");
+        let wal_bytes = match fs::read(dir.join(format!("{INDEX_FILE}-wal"))) {
+            Ok(bytes) => bytes,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(err) => panic!("cannot read measured WAL: {err}"),
+        };
         if mode == Mode::Keyed {
             assert!(
                 !bytes.starts_with(SQLITE_HEADER),
@@ -458,6 +492,7 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
             "rooms": ROOMS,
             "searches": SEARCH_SAMPLES,
             "reopens": REOPEN_SAMPLES,
+            "cpu_clock_hz": hz,
             "plain": {
                 "build_cold_ms": p95_ms(plain_cold.wall),
                 "build_warm_ms": p95_ms(plain_warm.wall),
