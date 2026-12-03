@@ -1132,30 +1132,49 @@ diagnostics (`SfuCallController::explainCallHealth`); no call exposes a
 user-triggered fresh publish or key resend, and the bridge's
 `publish_membership` has no fresh-session argument. Nothing sends a
 MatrixRTC key-request event or an `m.room_key_request` for call media keys,
-and nothing forces the public SDK's Olm session to reset. An undecryptable
-to-device envelope from a call peer is reported once per sender per 60 s
-(`rtc_key_discarded`) and dropped; the SDK does not expose the failure, so a
-retry or reset would be a guess.
+and nothing forces the public SDK's Olm session to reset. The SDK delivers an
+undecryptable to-device message as an encrypted envelope, not as the typed
+call-key event. The `rtc_key_discarded` diagnostic is paced per sender (60 s
+when a report mark is retained); the envelope may have carried a call key,
+but its contents and precise SDK decryption failure are unknown. The
+reported identity-key mismatch or addressed-to-this-device category is a
+clue, not proof of the cause. This handler neither retries nor relaxes trust.
 
-The recovery with live evidence is a fresh membership instance, and it is
-not the same as a refresh. A clean leave retracts the membership and
-forgets the in-process publish mark, and the next join omits `created_ts`; a
-matrix-js-sdk peer's `rolloutOutboundKey` then re-sends. The 60 s in-call
-refresh inherits `created_ts` by design, so it does not produce that re-send.
-Lightning's own sender keys a device by its SFU sid, so a peer that changes
-its membership instance while keeping its sid is not re-sent a key. The
-2026-09-16 clean-leave/rejoin and kill/rejoin record in
-`docs/live-validation.md` is the evidence; the 2026-11-02 and 2026-12-01
-items in `docs/open-items.md` record the unresolved half.
+The recovery with live evidence is a **leave and rejoin**, not an in-call
+repair. A clean leave retracts the membership and forgets the in-process
+publish mark, and the next join omits `created_ts`; a matrix-js-sdk peer's
+`rolloutOutboundKey` then re-sends. The 60 s in-call refresh inherits
+`created_ts` by design, so it does not produce that re-send. Lightning's own
+sender tracks a device's SFU sid; changing its membership instance alone
+while retaining the sid does not mark the device as newly joined. Existing
+failed-delivery backoff is a separate sender-side mechanism, not a
+receiver-triggered repair. The 2026-09-16 record in `docs/live-validation.md`
+shows clean-leave/rejoin and kill/rejoin against Element Web; it does not
+establish recovery on an unchanged SFU connection or for an Olm trust failure.
+The 2026-11-02 and 2026-12-01 items in `docs/open-items.md` record the
+unresolved half.
+
+For missing or undecryptable media, copy the call diagnostics. A clean leave
+and rejoin may restore media with a peer that resends on a new membership,
+but it interrupts the call and is not guaranteed to fix the underlying
+problem. If the problem persists, stop repeating the attempt. For a suspected
+identity or trust failure, check the peer's device identity and use the
+normal SDK-backed verification flow as appropriate; retain the diagnostics
+if the cause is unresolved. A rejoin cannot repair a stale recipient identity
+key on its own. Never bypass verification, force an Olm reset, delete the
+crypto store, or fall back to cleartext media to make a call work.
 
 Retaining an inbound ring while the SFU still lists the peer and the
 membership read is unresolved (`pruneDepartedInboundRings`) keeps a key that
 arrived; it cannot recreate one that never did. The approved bounded repair
--- at most once per 60 s and three attempts per call generation, with no
-automatic retry after an indeterminate send -- is not implemented here. No
-in-call repair has been measured, so there is no media-resumption or
-SFU-connection-continuity result for one; the 2026-09-16 rejoin is the only
-resumption evidence.
+-- one pending attempt, at most once per 60 s and three attempts per call
+generation, with no automatic retry after an indeterminate send -- is not
+implemented here. No in-call repair has been measured. Before documenting it
+as supported, the integrated verification must establish the actual fresh
+membership publication and oldest-focus safety, observed pacing and limits,
+authenticated media resumption on the same SFU connection, fail-closed trust
+failure, and isolation on peer leave or account switch. An accepted
+membership write alone is not evidence of recovered media.
 
 ## Packaging (lightning-deploy)
 

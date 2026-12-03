@@ -1,33 +1,44 @@
 # Open items and the NOT TESTED inventory
 
-## 2026-12-01 — CONTRACT: call media-key repair needs a fresh membership; no key request exists
+## 2026-12-01 — OPEN CONTRACT: call media-key repair needs a fresh membership; no key request exists
 
 - No explicit repair action exists. The per-peer row for an undecryptable peer
   offers only Copy diagnostics, and there is no user-triggered fresh publish or
   key resend; the FFI `publish_membership` has no fresh-session argument. The
   2026-11-02 entry below still stands.
 - No MatrixRTC key-request event and no `m.room_key_request` for call media
-  keys is sent; no public SDK Olm reset is forced. An undecryptable to-device
-  envelope from a call peer is reported as `rtc_key_discarded` once per sender
-  per 60 s and then dropped (`rust/src/rtc.rs`).
+  keys is sent; no public SDK Olm reset is forced. The SDK exposes an
+  undecryptable to-device envelope, not its contents or precise failure. The
+  `rtc_key_discarded` diagnostic is paced per sender (60 s when a report mark
+  is retained); it is not proof that the envelope carried a call key
+  (`rust/src/rtc.rs`). This handler does not trigger a retry.
 - A fresh membership is what can make a matrix-js-sdk peer resend: a clean
   leave retracts the membership and forgets the publish mark, and the next
   join omits `created_ts`; the 60 s refresh inherits it. The 2026-09-16 record
-  in `docs/live-validation.md` is the live evidence. Lightning's sender keys a
+  in `docs/live-validation.md` is live evidence of rejoining against Element
+  Web, not of repair on the same SFU connection. Lightning's sender keys a
   device by its SFU sid (`mediaKeyTargets`/`distributeKeyIfNeeded`), so a
-  membership change on the same sid does not resend.
+  membership change on the same sid does not itself trigger a new-join resend.
 - Retained rings (`pruneDepartedInboundRings`) and the 64-ring budget keep
   keys that arrived; they cannot recover a key that never did. At capacity a
   new sender is refused with `ring_capacity`.
 - Success is authenticated frames resuming (the received track decrypts,
   `dropped= 0`), never an accepted membership write. No in-call repair has
-  been measured, so no media-resumption or SFU-connection-continuity result
-  exists for one; the 2026-09-16 rejoin is the only resumption evidence.
-  Olm-level failures stay fail-closed: no plaintext fallback and no automatic
-  retry. The D17 pacing (once per 60 s, three per call) belongs to the
-  unlanded repair controller, not to this build; the only implemented cadences
-  near repair are the 60 s per-sender diagnostic and the 60 s membership
-  refresh, and neither repairs.
+  been measured; it is **NOT TESTED**. The D17 pacing (one pending attempt,
+  once per 60 s, three per call generation, no automatic retry after an
+  indeterminate send) belongs to the unlanded repair controller, not to this
+  build. The membership refresh and per-sender diagnostic do not repair.
+- For unresolved media loss, copy diagnostics; a clean leave/rejoin is a
+  possible fallback, not a guarantee or an in-call fix. For a suspected
+  identity/trust failure, check device identity and use the SDK-backed
+  verification flow as appropriate. Do not retry repeatedly, force an Olm
+  reset, delete the crypto store, or permit plaintext fallback.
+- The integrated live gate remains open: record actual membership refresh
+  and oldest-focus safety, observed cooldown and attempt limit, authenticated
+  media resumption and unchanged SFU connection, fail-closed trust failure,
+  and peer-leave/account-switch isolation. See the boundary section in
+  `docs/matrixrtc.md`. Do not replace historical rejoin evidence with an
+  unmeasured repair result.
 
 ## 2026-11-25 — KNOWN LIMIT: the catch-up card leaves out pin changes
 
