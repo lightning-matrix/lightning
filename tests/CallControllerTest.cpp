@@ -10190,6 +10190,129 @@ false);
                  static_cast<int>(CallController::EndReason::SendFailed));
     }
 
+    void anAnswerObserverCannotApplyTheOldAnswerToAReplacementCall_data()
+    {
+        QTest::addColumn<bool>("metadataObserver");
+        QTest::addColumn<bool>("cameraObserver");
+        QTest::newRow("connecting-state") << false << false;
+        QTest::newRow("remote-metadata") << true << false;
+        QTest::newRow("camera-downgrade") << false << true;
+    }
+
+    void anAnswerObserverCannotApplyTheOldAnswerToAReplacementCall()
+    {
+        QFETCH(bool, metadataObserver);
+        QFETCH(bool, cameraObserver);
+        RecordingCallClient client;
+        FakeMediaBackend media;
+        media.videoEngine = true;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QVERIFY(calls.placeCall(QStringLiteral("!r:x"), QString(),
+                                cameraObserver));
+        const QString firstCall = calls.activeCallId();
+        media.deliverOffer(firstCall, QStringLiteral("v=0 offer"));
+        const bool videoObserver = metadataObserver || cameraObserver;
+        bool replaced = false;
+        const auto replace = [&] {
+            if (replaced || calls.state() != (videoObserver
+                    ? CallController::State::Inviting
+                    : CallController::State::Connecting))
+                return;
+            replaced = true;
+            QVERIFY(calls.hangup());
+            QVERIFY(calls.placeCall(QStringLiteral("!r:x")));
+        };
+        const auto observer = connect(
+            &calls, videoObserver ? &CallController::videoStateChanged
+                                  : &CallController::stateChanged,
+            &calls, replace);
+        CallSignal answer = peerCallSignal(CallSignal::Kind::Answer,
+                                           firstCall, QStringLiteral("old-answer"));
+        answer.hasStreamMetadata = metadataObserver;
+        answer.hasDescription = cameraObserver;
+        client.storedDescriptions.insert(answer.eventId,
+                                         QStringLiteral("v=0 old answer"));
+        client.emitSignal(answer);
+        disconnect(observer);
+
+        QVERIFY(replaced);
+        const QString replacement = calls.activeCallId();
+        QVERIFY(!replacement.isEmpty());
+        QVERIFY(replacement != firstCall);
+        QCOMPARE(calls.state(), CallController::State::Inviting);
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(media.closed, QStringList{firstCall});
+        QCOMPARE(media.offerRequests, (QStringList{firstCall, replacement}));
+        QVERIFY(media.cameraRequests.isEmpty());
+        QVERIFY(media.remoteAnswers.isEmpty());
+
+        media.deliverOffer(replacement, QStringLiteral("v=0 new offer"));
+        answer = peerCallSignal(CallSignal::Kind::Answer, replacement,
+                                QStringLiteral("new-answer"));
+        client.storedDescriptions.insert(answer.eventId,
+                                         QStringLiteral("v=0 new answer"));
+        client.emitSignal(answer);
+        QCOMPARE(calls.state(), CallController::State::Connecting);
+        QCOMPARE(media.remoteAnswers, QStringList{replacement});
+        QCOMPARE(media.lastRemoteAnswer, QStringLiteral("v=0 new answer"));
+        media.deliverConnected(replacement);
+        QCOMPARE(calls.state(), CallController::State::Active);
+        QCOMPARE(terminal.count(), 1);
+    }
+
+    void aConnectedObserverCannotApplyAudioToAReplacementCall()
+    {
+        RecordingCallClient client;
+        MuteTrackingBackend media;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        qint64 now = 15000000;
+        calls.setDisconnectBudgetForTest(15000);
+        calls.setDisconnectClockForTest([&now] { return now; });
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QVERIFY(calls.placeCall(QStringLiteral("!r:x")));
+        const QString firstCall = calls.activeCallId();
+        media.deliverOffer(firstCall, QStringLiteral("v=0 offer"));
+        media.micCalls.clear();
+        media.outputCalls.clear();
+        client.emitSignal(peerCallSignal(CallSignal::Kind::Answer, firstCall,
+                                         QStringLiteral("answer")));
+        media.deliverTransportHealth(
+            firstCall, CallMediaBackend::TransportHealth::Disconnected);
+        now += 14999;
+        bool replaced = false;
+        const auto observer = connect(&calls, &CallController::stateChanged,
+                                      &calls, [&] {
+            if (replaced || calls.state() != CallController::State::Active)
+                return;
+            replaced = true;
+            QVERIFY(calls.hangup());
+            QVERIFY(calls.placeCall(QStringLiteral("!r:x")));
+        });
+        media.deliverConnected(firstCall);
+        disconnect(observer);
+
+        QVERIFY(replaced);
+        const QString replacement = calls.activeCallId();
+        QVERIFY(!replacement.isEmpty());
+        QVERIFY(replacement != firstCall);
+        QCOMPARE(calls.state(), CallController::State::Inviting);
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(media.closed, QStringList{firstCall});
+        QCOMPARE(media.micCalls, QStringList{replacement});
+        QCOMPARE(media.outputCalls, QStringList{replacement});
+        QVERIFY(!calls.mediaConnectionWarning());
+        now += 1;
+        QVERIFY(QMetaObject::invokeMethod(&calls, "onDisconnectDeadlineExpired",
+                                          Qt::DirectConnection));
+        QCOMPARE(calls.state(), CallController::State::Inviting);
+        QCOMPARE(terminal.count(), 1);
+    }
+
     void aReentrantHangupFromTheEndReasonDoesNotEndAgain()
     {
         RecordingCallClient client;

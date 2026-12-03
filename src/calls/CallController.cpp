@@ -318,16 +318,31 @@ bool CallController::setCameraOn(bool on)
     const bool up = m_state == State::Connecting || m_state == State::Active;
     if (!up && !(m_state == State::Inviting && m_session.video))
         return false;
+    const QPointer<CallMediaBackend> backend = m_mediaBackend;
+    const QString callId = m_session.callId;
+    const quint64 accountGeneration = m_accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
+    const auto currentSession = [this, backend, accountGeneration, callGeneration] {
+        return !backend.isNull() && m_mediaBackend == backend
+            && sessionLive() && m_accountGeneration == accountGeneration
+            && m_session.callGeneration == callGeneration;
+    };
     m_cameraOn = on;
     m_session.cameraOnAnswer = on;
     Q_EMIT videoStateChanged();
-    m_mediaBackend->setCameraEnabled(m_session.callId, on);
+    if (!currentSession())
+        return false;
+    backend->setCameraEnabled(callId, on);
+    if (!currentSession())
+        return false;
     if (m_cameraOn && !m_session.video) {
         m_session.video = true;
         Q_EMIT videoStateChanged();
+        if (!currentSession())
+            return false;
     }
     publishStreamMetadata();
-    return m_cameraOn == on;
+    return currentSession() && m_cameraOn == on;
 }
 
 void CallController::attachVideoSink(bool self, QObject *sink)
@@ -1252,29 +1267,46 @@ void CallController::handleAnswer(const CallSignal &signal)
     if (!fromExpectedPeer(signal))
         return;
     if (m_session.remotePartyId.isEmpty()) {
+        const quint64 accountGeneration = m_accountGeneration;
+        const quint64 callGeneration = m_session.callGeneration;
+        const QString callId = m_session.callId;
+        const auto currentSession = [this, accountGeneration, callGeneration] {
+            return sessionLive() && m_accountGeneration == accountGeneration
+                && m_session.callGeneration == callGeneration;
+        };
         m_session.remotePartyId = signal.partyId;
         m_session.remoteUserId = signal.sender;
         noteRemoteMetadata(signal);
+        if (!currentSession() || m_state != State::Inviting)
+            return;
         if (m_session.video && signal.hasDescription && !signal.hasVideo) {
             setCameraOn(false);
+            if (!currentSession() || m_state != State::Inviting)
+                return;
             m_session.video = false;
             Q_EMIT videoStateChanged();
+            if (!currentSession() || m_state != State::Inviting)
+                return;
         }
         if (m_client && !m_session.selectAnswerSent) {
             m_session.selectAnswerSent = true;
             trackOp(m_client->callSelectAnswer(
-                        m_session.roomId, m_session.callId,
+                        m_session.roomId, callId,
                         m_session.ourPartyId, signal.partyId),
-                    m_session.callId);
+                    callId);
         }
+        if (!currentSession() || m_state != State::Inviting)
+            return;
         armLifetimeTimer(m_mediaConnectionTimeoutMs);
         setState(State::Connecting);
+        if (!currentSession() || m_state != State::Connecting)
+            return;
         if (m_mediaBackend && m_client) {
             const QString remoteAnswer =
                 m_client->takeCallSessionDescription(signal.eventId);
-            if (!remoteAnswer.trimmed().isEmpty())
-                m_mediaBackend->setRemoteAnswer(m_session.callId,
-                                                remoteAnswer);
+            if (currentSession() && m_state == State::Connecting
+                && m_mediaBackend && !remoteAnswer.trimmed().isEmpty())
+                m_mediaBackend->setRemoteAnswer(callId, remoteAnswer);
         }
         return;
     }
@@ -1496,7 +1528,8 @@ void CallController::onMediaAnswerReady(const QString &callId,
 
 void CallController::onMediaConnected(const QString &callId)
 {
-    if (m_state != State::Connecting || callId != m_session.callId)
+    if (!sessionLive() || m_session.rtc || m_state != State::Connecting
+        || callId != m_session.callId)
         return;
     if (disconnectDeadlineReached()) {
         onMediaFailed(callId, QStringLiteral("media_connection"));
@@ -1513,6 +1546,10 @@ void CallController::onMediaConnected(const QString &callId)
         return;
     m_session.reachedActive = true;
     setState(State::Active);
+    if (!sessionLive() || m_state != State::Active
+        || m_session.accountGeneration != accountGeneration
+        || m_session.callGeneration != callGeneration)
+        return;
     applyAudioStateToBackend();
 }
 
