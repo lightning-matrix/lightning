@@ -547,7 +547,7 @@ private Q_SLOTS:
         QCOMPARE(app.verificationState(), QStringLiteral("waiting_for_other_session"));
         failVerification(rust, QStringLiteral("flow-current"), QStringLiteral("network"));
         QCOMPARE(app.verificationState(), QStringLiteral("failed"));
-        QVERIFY(app.verificationTerminalText().toString()
+        QVERIFY(app.verificationTerminalText()
                     .contains(QStringLiteral("connection")));
 #endif
     }
