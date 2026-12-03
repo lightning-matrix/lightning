@@ -34097,7 +34097,6 @@ mod verification_failure_categories {
     }
 }
 
-
 #[cfg(test)]
 mod search_key_ffi_tests {
     use super::*;
@@ -34167,6 +34166,24 @@ mod search_key_ffi_tests {
             !dir.join(localsearch::INDEX_FILE).exists(),
             "a locked search created a plaintext index"
         );
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_locked_local_search_refuses_without_a_second_outcome() {
+        let dir = scratch("locked-read");
+        let handle = create(&dir);
+        assert!(set_key(handle, None, 2).is_empty());
+        let query = CString::new("quarterly deployment").unwrap();
+        let room = CString::new("").unwrap();
+        let err = unsafe {
+            take(mx_rust_local_search(handle, query.as_ptr(), room.as_ptr(), 10, 0, 77))
+        };
+        assert!(err.contains("locked"), "unexpected result: {err}");
+        assert!(unsafe { take(mx_rust_poll_command_event(handle)) }.is_empty());
+        assert!(unsafe { take(mx_rust_poll_event(handle)) }.is_empty());
+        assert!(!dir.join(localsearch::INDEX_FILE).exists());
         unsafe { mx_rust_destroy(handle) };
         let _ = std::fs::remove_dir_all(&dir);
     }
