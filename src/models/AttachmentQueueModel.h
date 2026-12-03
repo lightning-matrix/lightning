@@ -9,6 +9,7 @@
 #include <QUrl>
 #include <QVariantList>
 
+#include "app/WorkPermits.h"
 #include "media/ImageSendPrep.h"
 #include "media/FolderArchive.h"
 
@@ -24,10 +25,15 @@ namespace lightning::svgraster {
 struct Result;
 }
 
+namespace lightning::logexport {
+struct ZipEntry;
+}
+
 class MatrixClient;
 class StagedImageStore;
 class VideoPosterExtractor;
 class AttachmentArtifactStore;
+
 
 class AttachmentQueueModel : public QAbstractListModel
 {
@@ -71,6 +77,8 @@ public:
         QString error;
         bool retryable = true;
         quint64 opId = 0;
+        // The SDK send queue's job id once it owns the payload; not delivery.
+        QString sdkTransactionId;
         bool committed = false;
         bool isVideo = false;
         bool isAudio = false;
@@ -125,6 +133,7 @@ public:
 
     void setClient(MatrixClient *client);
     void setStagedImages(StagedImageStore *store) { m_stagedImages = store; }
+    void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -189,6 +198,11 @@ public:
     QList<Entry> takeAll();
     void restoreEntries(const QList<Entry> &entries);
     void discardEntries(const QList<Entry> &entries);
+    // A dispatching entry's artifact may still be read by the SDK: holding it
+    // past removal keeps the file alive until the send is settled.
+    void finishOp(quint64 opId);
+    void abandonInFlight();
+    int failDispatching();
 
     static QString humanSize(qint64 bytes);
     // The name a path send goes out under: the edited entry name, else the
@@ -243,6 +257,13 @@ private:
     QString preparedSourcePath(const Entry &entry) const;
     void cancelPosterJob(const Entry &entry);
     void startStripJob(const Entry &entry);
+    void startFolderScan(const QString &path,
+                         const std::shared_ptr<std::atomic_bool> &flag,
+                         std::shared_ptr<lightning::WorkPermits::Permit> permit);
+    void startArchiveWrite(const QString &name,
+                           const QList<lightning::logexport::ZipEntry> &entries,
+                           const std::shared_ptr<std::atomic_bool> &flag,
+                           std::shared_ptr<lightning::WorkPermits::Permit> permit);
     void finishStrip(const QString &tag, const ImageSendPrep::Prepared &result);
     void dropStrip(Entry &entry);
     void applyImageEdit(int request, const QString &error, const QString &path,
@@ -269,6 +290,7 @@ private:
     TakenEntryLookup m_takenLookup;
     TakenArtifactLookup m_takenArtifactLookup;
     std::unique_ptr<AttachmentArtifactStore> m_artifacts;
+    QHash<quint64, QString> m_inflightArtifacts;
     Entry *entryForTag(const QString &tag, int *row);
     void notifyPrepared(int row);
     quint64 m_nextPosterTag = 1;
@@ -278,5 +300,10 @@ private:
     folderarchive::Review m_folderReview;
     bool m_buildingArchive = false;
     std::shared_ptr<std::atomic_bool> m_folderCancel;
+    std::shared_ptr<lightning::WorkPermits> m_workPermits;
+    quint64 m_folderPermitRequest = 0;
+    quint64 m_archivePermitRequest = 0;
+    QHash<QString, quint64> m_stripPermitRequests;
+    QHash<QString, std::shared_ptr<lightning::WorkPermits::Permit>> m_stripPermits;
     int m_nextEditRequest = 1;
 };

@@ -348,9 +348,33 @@ void AttachmentArtifactStore::enqueueJob(const QString &id, quint64 revision,
     job.expectedSize = expectedSize;
     job.generation = generation;
     m_liveTasks.insert(job.serial, id);
-    QMetaObject::invokeMethod(m_worker, [worker = m_worker, job] {
-        worker->copy(job);
-    });
+    if (!m_permits) {
+        QMetaObject::invokeMethod(m_worker, [worker = m_worker, job] {
+            worker->copy(job);
+        });
+        return;
+    }
+    const quint64 requestId = m_permits->request(
+        false, [this, job](lightning::WorkPermits::Permit permit) {
+            m_permitRequests.remove(job.serial);
+            if (!m_worker)
+                return;
+            m_jobPermits.insert(
+                job.serial,
+                std::make_shared<lightning::WorkPermits::Permit>(
+                    std::move(permit)));
+            QMetaObject::invokeMethod(m_worker, [worker = m_worker, job] {
+                worker->copy(job);
+            });
+        });
+    if (requestId != 0 && !m_jobPermits.contains(job.serial))
+        m_permitRequests.insert(job.serial, requestId);
+}
+
+void AttachmentArtifactStore::setWorkPermits(
+    std::shared_ptr<lightning::WorkPermits> permits)
+{
+    m_permits = std::move(permits);
 }
 
 QString AttachmentArtifactStore::destinationPath(const QString &id,
@@ -467,6 +491,15 @@ bool AttachmentArtifactStore::discardEntry(const QString &id)
                 m_control->cancelled.insert(task.key());
         }
     }
+    const auto tasks = m_liveTasks;
+    for (auto task = tasks.cbegin(); task != tasks.cend(); ++task) {
+        if (task.value() != id)
+            continue;
+        if (const quint64 request = m_permitRequests.take(task.key())) {
+            m_permits->cancel(request);
+            onJobRetired(task.key());
+        }
+    }
     it.value().released = true;
     for (auto revision = it.value().revisions.begin();
          revision != it.value().revisions.end();) {
@@ -488,8 +521,14 @@ void AttachmentArtifactStore::clearAccount()
     ++m_generation;
     {
         QMutexLocker locker(&m_control->mutex);
-        for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task)
+        for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task) {
             m_control->cancelled.insert(task.key());
+    }
+    const auto queued = m_permitRequests;
+    m_permitRequests.clear();
+    for (auto it = queued.cbegin(); it != queued.cend(); ++it) {
+        m_permits->cancel(it.value());
+        onJobRetired(it.key());
     }
     for (const Entry &entry : std::as_const(m_entries)) {
         for (const Revision &revision : entry.revisions)
@@ -575,6 +614,8 @@ void AttachmentArtifactStore::onJobRetired(quint64 serial)
         m_control->cancelled.remove(serial);
     }
     m_liveTasks.remove(serial);
+    m_permitRequests.remove(serial);
+    m_jobPermits.remove(serial);
 }
 
 AttachmentArtifactWorker::AttachmentArtifactWorker(

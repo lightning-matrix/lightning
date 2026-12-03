@@ -1095,10 +1095,19 @@ void MediaBridge::cancelPlayable(const QString &mediaKey)
     abortFetch(cacheKey);
 }
 
+void MediaBridge::setWorkPermits(
+    std::shared_ptr<lightning::WorkPermits> permits)
+{
+    m_workPermits = std::move(permits);
+    if (m_posterExtractor)
+        m_posterExtractor->setWorkPermits(m_workPermits);
+}
+
 VideoPosterExtractor *MediaBridge::ensurePosterExtractor()
 {
     if (!m_posterExtractor) {
         m_posterExtractor = new VideoPosterExtractor(this);
+        m_posterExtractor->setWorkPermits(m_workPermits);
         connect(m_posterExtractor, &VideoPosterExtractor::posterReady,
                 this, &MediaBridge::onPosterReady);
     }
@@ -1112,7 +1121,7 @@ void MediaBridge::startPosterExtraction(const QString &mediaKey,
         return;
     const QString job = QString::number(++m_nextPosterJob);
     m_posterExtracting.insert(mediaKey, job);
-    ensurePosterExtractor()->requestPoster(job, filePath);
+    ensurePosterExtractor()->requestPoster(job, filePath, false);
 }
 
 void MediaBridge::warmMultimediaBackend()

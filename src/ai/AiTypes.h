@@ -21,6 +21,7 @@ enum class Capability {
 
 QString capabilityId(Capability capability);
 std::optional<Capability> capabilityFromId(const QString &id);
+bool isSafePathComponent(const QString &value);
 
 // Assigned by the typed producer adapter that creates the job, never parsed
 // from QML, a model reply or another presentation string.

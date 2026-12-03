@@ -9179,6 +9179,10 @@ void RustSdkMatrixClient::emitDiffNotificationFacts(
                 Q_EMIT eventRedacted(roomId, eventId);
         } else if (outcome.becameDecrypted) {
             emitDecryptedOnce(roomId, forConsumers(outcome.items.first()));
+        } else if (matrix::rust_timeline::shouldEmitEventEdited(outcome)) {
+            // A role-only set update (receipts, reactions, votes) must not
+            // invalidate local AI results; only a content edit does.
+            Q_EMIT eventEdited(roomId, outcome.items.first().eventId);
         }
         break;
     default:
@@ -16329,7 +16333,9 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         Q_EMIT attachmentQueueFinished(
             opId(), event.value(QStringLiteral("room_id")).toString(),
             event.value(QStringLiteral("ok")).toBool(),
-            event.value(QStringLiteral("category")).toString());
+            event.value(QStringLiteral("category")).toString(),
+            event.value(QStringLiteral("accepted")).toBool(),
+            event.value(QStringLiteral("transaction_id")).toString());
         return true;
     }
 

@@ -475,6 +475,68 @@ Item {
         return model.mediaSpoiler === true && !SpoilerState.isRevealed(root.spoilerKey)
     }
     function revealSpoiler() { SpoilerState.reveal(root.spoilerKey) }
+    readonly property int localAiRevision:
+        (typeof app !== "undefined" && app && app.ai) ? app.ai.revision : -1
+    function localAiRoomId(eventId) {
+        if (!root.timelineModel)
+            return ""
+        var real = root.timelineModel.realRoomIdForEvent(eventId || "")
+        return real.length > 0 ? real : (root.timelineModel.roomId || "")
+    }
+    property var localAiBlockLoader: null
+    property var localAiBlockComponent: null
+    onLocalAiRevisionChanged: root.syncLocalAiBlocks()
+    function createLocalAiBlock() {
+        if (root.localAiBlockLoader || !root.localAiBlockComponent)
+            return
+        var target = root.bubbleContent ? root.bubbleContent : root
+        root.localAiBlockLoader = root.localAiBlockComponent.createObject(target)
+        if (!root.localAiBlockLoader)
+            return
+        root.localAiBlockLoader.roomId = Qt.binding(function() {
+            return root.localAiRoomId(model.eventId || "")
+        })
+        root.localAiBlockLoader.eventId = Qt.binding(function() {
+            return model.eventId || ""
+        })
+        root.localAiBlockLoader.mediaKey = Qt.binding(function() {
+            return model.mediaKey || ""
+        })
+    }
+    function syncLocalAiBlocks() {
+        if (typeof app === "undefined" || !app || !app.ai || !app.ai.enabled) {
+            if (root.localAiBlockLoader) {
+                root.localAiBlockLoader.destroy()
+                root.localAiBlockLoader = null
+            }
+            if (root.localAiBlockComponent) {
+                root.localAiBlockComponent.destroy()
+                root.localAiBlockComponent = null
+            }
+            return
+        }
+        if (root.localAiBlockLoader || root.localAiBlockComponent)
+            return
+        var component = Qt.createComponent(
+            Qt.resolvedUrl("LocalAiResultLoaders.qml"))
+        if (component.status === Component.Loading) {
+            component.statusChanged.connect(function() {
+                if (component.status === Component.Ready) {
+                    root.localAiBlockComponent = component
+                    root.createLocalAiBlock()
+                } else if (component.status === Component.Error) {
+                    component.destroy()
+                }
+            })
+            return
+        }
+        if (component.status !== Component.Ready) {
+            component.destroy()
+            return
+        }
+        root.localAiBlockComponent = component
+        root.createLocalAiBlock()
+    }
     Connections {
         target: (typeof app !== "undefined" && app) ? app.mediaVisibility : null
         function onHiddenChanged(key, hidden) {
@@ -1449,6 +1511,7 @@ Item {
         refreshPreview()
         refreshMediaHidden()
         refreshReactions()
+        syncLocalAiBlocks()
     }
     onActionKeyChanged: {
         refreshHeightSeed()
@@ -4565,6 +4628,50 @@ Item {
                 visible: root.replyCount > 0 && model.redacted !== true
                 enabled: visible
                 onTriggered: root.openReplies()
+            }
+            AppMenuItem {
+                id: localAiTranscribeMenuItem
+                objectName: "localAiTranscribeMenuItem"
+                iconName: "graphic_eq"
+                text: qsTr("Transcribe")
+                visible: app.ai && app.ai.revision >= 0
+                         && !root.spoilerHidden && !root.mediaHidden
+                         && !root.collapseEmbedsSetting
+                         && app.ai.canRun("transcription",
+                                          root.localAiRoomId(root.menuEventId),
+                                          root.menuEventId)
+                onTriggered: app.ai.runForEvent(
+                    "transcription", root.localAiRoomId(root.menuEventId),
+                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
+            }
+            AppMenuItem {
+                id: localAiExtractTextMenuItem
+                objectName: "localAiExtractTextMenuItem"
+                iconName: "description"
+                text: qsTr("Extract text")
+                visible: app.ai && app.ai.revision >= 0
+                         && !root.spoilerHidden && !root.mediaHidden
+                         && !root.collapseEmbedsSetting
+                         && app.ai.canRun("ocr",
+                                          root.localAiRoomId(root.menuEventId),
+                                          root.menuEventId)
+                onTriggered: app.ai.runForEvent(
+                    "ocr", root.localAiRoomId(root.menuEventId),
+                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
+            }
+            AppMenuItem {
+                id: localAiTranslateMenuItem
+                objectName: "localAiTranslateMenuItem"
+                iconName: "chat_bubble"
+                text: qsTr("Translate")
+                visible: app.ai && app.ai.revision >= 0
+                         && !root.spoilerHidden
+                         && app.ai.canRun("translation",
+                                          root.localAiRoomId(root.menuEventId),
+                                          root.menuEventId)
+                onTriggered: app.ai.runForEvent(
+                    "translation", root.localAiRoomId(root.menuEventId),
+                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
             }
             AppMenuItem {
                 iconName: "arrow_forward"

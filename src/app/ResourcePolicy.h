@@ -1,11 +1,14 @@
 #pragma once
 
 #include "ai/AiTypes.h"
+#include "app/WorkPermits.h"
 
 #include <QHash>
 #include <QObject>
 #include <QString>
 #include <QtGlobal>
+
+#include <memory>
 
 class QTimer;
 
@@ -125,6 +128,10 @@ public:
     quint32 indexHoldBits() const { return m_current.indexHoldBits; }
     int optionalPrepPermits() const { return m_current.optionalPrepPermits; }
 
+    // Shared admission tokens; callers reserve before dispatching optional
+    // preparation. Interactive work uses request(true, ..) and never queues.
+    std::shared_ptr<WorkPermits> workPermits() const { return m_workPermits; }
+
 Q_SIGNALS:
     void changed();
 
@@ -191,6 +198,8 @@ private:
     bool m_interacting = false;
     bool m_lowResourceMode = false;
     bool m_explicitUserWork = false;
+    std::shared_ptr<WorkPermits> m_workPermits =
+        std::make_shared<WorkPermits>();
     Limits m_current;
     Limits m_emitted;
     QTimer *m_coalesce = nullptr;

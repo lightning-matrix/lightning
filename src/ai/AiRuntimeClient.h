@@ -31,6 +31,11 @@ public:
     virtual quint64 hello() = 0;
     virtual quint64 probe(const QString &modelPath, Capability capability) = 0;
     virtual quint64 load(const QString &modelPath, Capability capability, int threads) = 0;
+    virtual quint64 loadModels(const QStringList &modelPaths, Capability capability,
+                               int threads)
+    {
+        return load(modelPaths.value(0), capability, threads);
+    }
     virtual void run(quint64 jobId, const JobRequest &request) = 0;
     virtual void cancel(quint64 jobId) = 0;
     virtual void shutdown() = 0;
@@ -55,6 +60,7 @@ public:
     virtual ~AiRuntimeFactory() = default;
     virtual AiRuntime *runtimeFor(const QString &engineId,
                                   const QString &executablePath) = 0;
+    virtual void shutdownEngine(const QString &engineId) { Q_UNUSED(engineId) }
 };
 
 class AiRuntimeClient final : public AiRuntime
@@ -68,6 +74,8 @@ public:
     quint64 hello() override;
     quint64 probe(const QString &modelPath, Capability capability) override;
     quint64 load(const QString &modelPath, Capability capability, int threads) override;
+    quint64 loadModels(const QStringList &modelPaths, Capability capability,
+                       int threads) override;
     void run(quint64 jobId, const JobRequest &request) override;
     void cancel(quint64 jobId) override;
     void shutdown() override;
@@ -193,6 +201,8 @@ public:
     explicit ProcessRuntimeFactory(QObject *parent = nullptr);
     ~ProcessRuntimeFactory() override;
     AiRuntime *runtimeFor(const QString &engineId, const QString &executablePath) override;
+    void shutdownAll();
+    void shutdownEngine(const QString &engineId) override;
 
 private:
     void retire(AiRuntimeClient *runtime);

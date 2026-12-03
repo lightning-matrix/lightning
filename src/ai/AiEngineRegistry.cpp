@@ -39,10 +39,20 @@ bool advertisedCapabilitiesMatchContract(const QString &engineId, const QJsonArr
     return true;
 }
 
+bool maySupport(const EngineInfo &info, Capability capability)
+{
+    if (info.verified)
+        return info.capabilities.contains(capability);
+    const std::optional<QList<Capability>> contract =
+        contractCapabilities(info.id);
+    return !contract || contract->contains(capability);
+}
+
 void applyHelloFields(EngineInfo &info, const QJsonObject &hello)
 {
     info.version = hello.value(QStringLiteral("engineVersion")).toString();
     info.installed = true;
+    info.verified = true;
 
     QList<Capability> capabilities;
     const QJsonArray caps = hello.value(QStringLiteral("capabilities")).toArray();
@@ -154,6 +164,16 @@ QList<EngineInfo> AiEngineRegistry::engines(Capability capability) const
     return result;
 }
 
+QList<EngineInfo> AiEngineRegistry::candidateEngines(Capability capability) const
+{
+    QList<EngineInfo> result;
+    for (const EngineInfo &info : m_engines) {
+        if (maySupport(info, capability))
+            result.append(info);
+    }
+    return result;
+}
+
 std::optional<EngineInfo> AiEngineRegistry::engine(const QString &id) const
 {
     auto it = m_engines.constFind(id);
@@ -209,6 +229,7 @@ void AiEngineRegistry::discardPublishedAnswer(const QString &engineId)
     if (!published)
         return;
     it->installed = false;
+    it->verified = false;
     it->version.clear();
     it->capabilities.clear();
     it->modelFormats.clear();
@@ -244,6 +265,7 @@ void AiEngineRegistry::startHello(const QString &engineId, bool retried)
         it->capabilities.clear();
         it->modelFormats.clear();
         it->installed = true;
+        it->verified = false;
     }
 
     const quint64 serial = ++m_helloSerial;
@@ -330,6 +352,7 @@ void AiEngineRegistry::finishHello(const QString &engineId, quint64 serial,
         applyHelloFields(*it, hello);
     } else {
         it->installed = false;
+        it->verified = false;
         it->version.clear();
         it->capabilities.clear();
         it->modelFormats.clear();

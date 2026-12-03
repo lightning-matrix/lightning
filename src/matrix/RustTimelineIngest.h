@@ -32,6 +32,9 @@ struct DiffOutcome {
     bool liveRemoteInsert = false;
     bool becameDecrypted = false;
     bool becameRedacted = false;
+    // Set op changed message content (body/formatted/media/type), not merely
+    // receipts or reactions.
+    bool sourceEdit = false;
 };
 
 TimelineEvent::Type rowTypeForMsgtype(const QString &msgtype);
@@ -62,6 +65,8 @@ TimelineEvent eventFromItemJson(const QJsonObject &item, const QString &roomId);
 QList<TimelineEvent> eventsFromItemArray(const QJsonArray &items,
                                          const QString &roomId);
 
+// The bridge's single decision for emitting eventEdited.
+bool shouldEmitEventEdited(const DiffOutcome &outcome);
 DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
                               const QJsonObject &diff,
                               const QString &roomId);

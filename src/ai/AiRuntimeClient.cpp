@@ -8,6 +8,8 @@
 #include <QJsonValue>
 #include <QLoggingCategory>
 
+#include <utility>
+
 #ifdef Q_OS_UNIX
 #include <sys/resource.h>
 #endif
@@ -378,6 +380,12 @@ quint64 AiRuntimeClient::probe(const QString &modelPath, Capability capability)
 
 quint64 AiRuntimeClient::load(const QString &modelPath, Capability capability, int threads)
 {
+    return loadModels({modelPath}, capability, threads);
+}
+
+quint64 AiRuntimeClient::loadModels(const QStringList &modelPaths, Capability capability, int threads)
+{
+    const QString modelPath = modelPaths.value(0);
     const quint64 id = m_nextRequestId++;
     if (m_executablePath.isEmpty()) {
         m_loadedModel.clear();
@@ -395,6 +403,7 @@ quint64 AiRuntimeClient::load(const QString &modelPath, Capability capability, i
     header.insert(QStringLiteral("op"), QStringLiteral("load"));
     header.insert(QStringLiteral("re"), QJsonValue(double(id)));
     header.insert(QStringLiteral("modelPath"), modelPath);
+    header.insert(QStringLiteral("models"), QJsonArray::fromStringList(modelPaths));
     header.insert(QStringLiteral("capability"), capabilityId(capability));
     header.insert(QStringLiteral("threads"), threads);
     queueFrame(runtime::encodeFrame(header), 0, id);
@@ -823,6 +832,7 @@ void AiRuntimeClient::onProcessStopped()
     m_stopHandled = true;
     m_inStopHandler = true;
     onStandardError();
+
     m_shuttingDown = false;
     stopIdle();
     drainStopped(m_generation);
@@ -900,6 +910,19 @@ void AiRuntimeClient::finishStop(int stoppedGeneration)
 
     m_inStopHandler = false;
     emit exited();
+}
+
+void ProcessRuntimeFactory::shutdownAll()
+{
+    for (AiRuntimeClient *runtime : std::as_const(m_runtimes))
+        runtime->shutdown();
+}
+
+void ProcessRuntimeFactory::shutdownEngine(const QString &engineId)
+{
+    const auto it = m_runtimes.constFind(engineId);
+    if (it != m_runtimes.constEnd())
+        it.value()->shutdown();
 }
 
 ProcessRuntimeFactory::ProcessRuntimeFactory(QObject *parent)

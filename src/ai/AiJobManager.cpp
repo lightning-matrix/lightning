@@ -1,16 +1,80 @@
 #include "ai/AiJobManager.h"
 
+#include <QJsonArray>
+#include <QJsonValue>
+#include <QTimer>
+
+#include <algorithm>
+#include <chrono>
+
 namespace lightning::ai {
 
+namespace {
+
+int originRank(WorkOrigin origin)
+{
+    switch (origin) {
+    case WorkOrigin::CallCaptions:
+        return 0;
+    case WorkOrigin::Dictation:
+        return 1;
+    case WorkOrigin::UserMessage:
+        return 2;
+    case WorkOrigin::DeferrableWork:
+        return 3;
+    case WorkOrigin::ModelDownload:
+        return 4;
+    }
+    return 5;
+}
+
+ErrorCode refusalFor(lightning::AiAdmissionReason reason)
+{
+    switch (reason) {
+    case lightning::AiAdmissionReason::FeatureDisabled:
+        return ErrorCode::FeatureDisabled;
+    case lightning::AiAdmissionReason::CallActive:
+        return ErrorCode::CallActive;
+    case lightning::AiAdmissionReason::InvalidSource:
+        return ErrorCode::SourceUnavailable;
+    case lightning::AiAdmissionReason::InvalidOrigin:
+    case lightning::AiAdmissionReason::InvalidRequest:
+        return ErrorCode::EngineFailed;
+    default:
+        return ErrorCode::Busy;
+    }
+}
+
+} // namespace
+
 AiJobManager::AiJobManager(AiRuntimeFactory *runtimes, SelectionResolver resolver,
-                           QObject *parent)
+                           lightning::ResourcePolicy *policy, QObject *parent)
     : QObject(parent)
     , m_runtimes(runtimes)
     , m_resolver(std::move(resolver))
+    , m_policy(policy)
+    , m_admissionTimer(new QTimer(this))
 {
+    m_admissionTimer->setSingleShot(true);
+    connect(m_admissionTimer, &QTimer::timeout, this,
+            [this] { recheckAdmissions(); });
 }
 
 AiJobManager::~AiJobManager() = default;
+
+quint64 AiJobManager::nowMs() const
+{
+    if (m_clock)
+        return m_clock();
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch())
+        .count();
+}
+
+void AiJobManager::setClockForTest(std::function<quint64()> clock)
+{
+    m_clock = std::move(clock);
+}
 
 quint64 AiJobManager::submit(JobRequest request)
 {
@@ -50,6 +114,12 @@ quint64 AiJobManager::submit(JobRequest request)
     job.request = std::move(request);
     job.engine = selection->first;
     job.modelPath = selection->second;
+    const QJsonArray models =
+        job.request.params.value(QStringLiteral("models")).toArray();
+    for (const QJsonValue &value : models)
+        job.modelPaths.append(value.toString());
+    if (job.modelPaths.isEmpty())
+        job.modelPaths.append(job.modelPath);
     job.runtime = runtime;
     m_jobs.insert(id, job);
     connectRuntime(runtime);
@@ -59,13 +129,18 @@ quint64 AiJobManager::submit(JobRequest request)
     return id;
 }
 
-void AiJobManager::refuse(quint64 jobId, const JobRequest &request, ErrorCode error)
+void AiJobManager::refuse(quint64 jobId, const JobRequest &request, ErrorCode error,
+                          const QString &admissionReason)
 {
     JobResult result;
     result.jobId = jobId;
     result.capability = request.capability;
     result.error = error;
     result.source = request.source;
+    if (!admissionReason.isEmpty()) {
+        result.extra.insert(QStringLiteral("admissionReason"), admissionReason);
+        result.extra.insert(QStringLiteral("requiresRetry"), true);
+    }
     emit jobFinished(result);
 }
 
@@ -77,34 +152,74 @@ void AiJobManager::connectRuntime(AiRuntime *runtime)
 
     connect(runtime, &AiRuntime::jobProgress, this,
             [this, runtime](quint64 jobId, double fraction) {
-                auto it = m_jobs.find(jobId);
-                if (it == m_jobs.end() || it->cancelled)
-                    return;
-                if (m_running.value(runtime) != jobId)
+                if (m_running.value(runtime) != jobId
+                    || !isAdmitted(jobId))
                     return;
                 emit jobProgress(jobId, fraction);
             });
     connect(runtime, &AiRuntime::jobPartial, this,
             [this, runtime](quint64 jobId, const QString &text) {
-                auto it = m_jobs.find(jobId);
-                if (it == m_jobs.end() || it->cancelled)
-                    return;
-                if (m_running.value(runtime) != jobId)
+                if (m_running.value(runtime) != jobId
+                    || !isAdmitted(jobId))
                     return;
                 emit jobPartial(jobId, text);
-            });
-    connect(runtime, &AiRuntime::loadFinished, this,
-            [this, runtime](quint64, bool ok, const QString &errorId) {
-                onLoadFinished(runtime, ok, errorId);
             });
     connect(runtime, &AiRuntime::jobFinished, this,
             [this, runtime](const JobResult &result) {
                 onRuntimeFinished(runtime, result);
             });
+    connect(runtime, &AiRuntime::loadFinished, this,
+            [this, runtime](quint64 requestId, bool ok, const QString &errorId) {
+                onLoadFinished(runtime, requestId, ok, errorId);
+            });
     connect(runtime, &AiRuntime::exited, this,
             [this, runtime] { onRuntimeExited(runtime); });
     connect(runtime, &QObject::destroyed, this,
-            [this, runtime](QObject *) { onRuntimeDestroyed(runtime); });
+            [this, runtime] { onRuntimeDestroyed(runtime); });
+}
+
+bool AiJobManager::authorize(Job &job)
+{
+    if (!m_policy)
+        return true;
+
+    const qint64 preparedBytes =
+        qMax<qint64>(0, job.request.payload.size());
+    AiWorkRequest request;
+    request.origin = job.request.origin;
+    request.accountId = job.request.source.accountId;
+    request.sessionGeneration = job.request.source.sessionGeneration;
+    request.jobId = job.id;
+    request.preparedBytes = preparedBytes;
+
+    const quint64 id = job.id;
+    const JobRequest refusedRequest = job.request;
+    const AiAdmission decision = m_policy->requestAiWork(request, nowMs());
+    job.admission = decision;
+    if (decision.state == AiAdmissionState::Admit)
+        return true;
+
+    if (decision.cancelJobId != 0)
+        cancelTarget(decision.cancelJobId);
+    if (decision.terminateJobId != 0)
+        terminateTarget(decision.terminateJobId);
+    if (decision.state == AiAdmissionState::Hold) {
+        if (decision.reason == AiAdmissionReason::CancellingLowerPriority
+            || decision.cancelJobId != 0 || decision.terminateJobId != 0) {
+            armAdmissionTimer();
+        }
+        return false;
+    }
+
+    auto current = m_jobs.find(id);
+    if (current == m_jobs.end())
+        return false;
+    release(current.value());
+    m_queue.removeOne(id);
+    m_jobs.erase(current);
+    refuse(id, refusedRequest, refusalFor(decision.reason),
+           aiAdmissionReasonId(decision.reason));
+    return false;
 }
 
 void AiJobManager::startJob(quint64 jobId)
@@ -112,45 +227,240 @@ void AiJobManager::startJob(quint64 jobId)
     auto it = m_jobs.find(jobId);
     if (it == m_jobs.end())
         return;
-    const Job job = it.value();
-    m_running.insert(job.runtime, jobId);
-    job.runtime->run(jobId, job.request);
+    AiRuntime *runtime = it->runtime;
+    const Capability capability = it->request.capability;
+    const QStringList paths = it->modelPaths.isEmpty()
+        ? QStringList{ it->modelPath } : it->modelPaths;
+    m_running.insert(runtime, jobId);
+    it->started = true;
+
+    const auto loaded = m_loaded.value(runtime);
+    if (loaded.first == capability && loaded.second == paths
+        && (!qobject_cast<AiRuntimeClient *>(runtime)
+            || runtime->loadedModel() == paths.first())) {
+        runJob(runtime, jobId);
+        return;
+    }
+
+    m_loaded.remove(runtime);
+    LoadState load;
+    load.jobId = jobId;
+    load.generation = m_processGeneration.value(runtime);
+    load.capability = capability;
+    load.paths = paths;
+    m_loads.insert(runtime, load);
+    const quint64 requestId = runtime->loadModels(paths, capability, 0);
+    auto pending = m_loads.find(runtime);
+    if (pending == m_loads.end() || pending->jobId != jobId
+        || pending->generation != load.generation)
+        return;
+    pending->requestId = requestId;
+    const auto early = pending->earlyReplies;
+    pending->earlyReplies.clear();
+    const auto reply = early.constFind(requestId);
+    if (reply != early.constEnd())
+        onLoadFinished(runtime, requestId, reply->first, reply->second);
 }
 
-void AiJobManager::onLoadFinished(AiRuntime *runtime, bool ok, const QString &errorId)
+void AiJobManager::runJob(AiRuntime *runtime, quint64 jobId)
 {
-    const quint64 jobId = m_loadingJob.take(runtime);
-    m_loading.remove(runtime);
-    if (jobId != 0 && !ok) {
-        auto it = m_jobs.find(jobId);
-        if (it != m_jobs.end()) {
-            const Job job = it.value();
-            m_queue.removeOne(jobId);
-            m_jobs.erase(it);
+    emit jobStarted(jobId);
+    auto it = m_jobs.find(jobId);
+    if (it == m_jobs.end() || it->runtime != runtime
+        || m_running.value(runtime) != jobId || it->cancelRequested)
+        return;
+    it->dispatched = true;
+    const JobRequest request = it->request;
+    runtime->run(jobId, request);
+}
 
-            JobResult result;
-            result.jobId = job.id;
-            result.capability = job.request.capability;
-            result.source = job.request.source;
-            result.error = errorFromId(errorId).value_or(ErrorCode::EngineFailed);
-            emit jobFinished(result);
-        }
+void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
+                                  bool ok, const QString &errorId)
+{
+    auto loadIt = m_loads.find(runtime);
+    if (loadIt == m_loads.end())
+        return;
+    LoadState load = loadIt.value();
+    if (load.generation != m_processGeneration.value(runtime))
+        return;
+    if (load.requestId == 0) {
+        loadIt->earlyReplies.insert(requestId, qMakePair(ok, errorId));
+        return;
+    }
+    if (requestId != load.requestId)
+        return;
+    m_loads.erase(loadIt);
+
+    auto it = m_jobs.find(load.jobId);
+    if (it == m_jobs.end()) {
+        schedule();
+        return;
+    }
+    Job &job = it.value();
+    if (m_running.value(runtime) != load.jobId) {
+        schedule();
+        return;
+    }
+    if (job.cancelRequested) {
+        deferScheduling(runtime);
+        release(job);
+        JobResult result;
+        result.jobId = job.id;
+        result.capability = job.request.capability;
+        result.error = ErrorCode::Cancelled;
+        result.source = job.request.source;
+        m_jobs.erase(it);
+        m_running.remove(runtime);
+        emit jobFinished(result);
+        schedule();
+        return;
+    }
+    if (!ok) {
+        deferScheduling(runtime);
+        release(job);
+        JobResult result;
+        result.jobId = job.id;
+        result.capability = job.request.capability;
+        result.error = errorFromId(errorId).value_or(ErrorCode::EngineFailed);
+        result.source = job.request.source;
+        result.extra.insert(QStringLiteral("loadError"), errorId);
+        m_jobs.erase(it);
+        m_running.remove(runtime);
+        emit jobFinished(result);
+        schedule();
+        return;
+    }
+    m_loaded.insert(runtime, qMakePair(load.capability, load.paths));
+    runJob(runtime, load.jobId);
+}
+
+void AiJobManager::onRuntimeExited(AiRuntime *runtime)
+{
+    // The client may already have dispatched deferred requests into a new process.
+    if (runtime->isRunning()) {
+        schedule();
+        return;
+    }
+    ++m_processGeneration[runtime];
+    m_loaded.remove(runtime);
+    m_loads.remove(runtime);
+    const quint64 id = m_running.value(runtime);
+    if (id != 0) {
+        JobResult result;
+        result.jobId = id;
+        result.error = ErrorCode::RuntimeCrashed;
+        onRuntimeFinished(runtime, result, true);
     }
     schedule();
 }
 
-void AiJobManager::onRuntimeFinished(AiRuntime *runtime, const JobResult &result)
+void AiJobManager::onRuntimeDestroyed(AiRuntime *runtime)
+{
+    m_connected.remove(runtime);
+    m_processGeneration.remove(runtime);
+    m_loaded.remove(runtime);
+    m_loads.remove(runtime);
+    m_running.remove(runtime);
+    const QList<quint64> ids = m_jobs.keys();
+    for (quint64 id : ids) {
+        auto it = m_jobs.find(id);
+        if (it == m_jobs.end() || it->runtime != runtime)
+            continue;
+        const Job job = it.value();
+        release(it.value());
+        m_jobs.erase(it);
+        m_queue.removeOne(id);
+        JobResult result;
+        result.jobId = id;
+        result.capability = job.request.capability;
+        result.source = job.request.source;
+        result.error = job.cancelRequested ? ErrorCode::Cancelled
+                                           : ErrorCode::RuntimeCrashed;
+        emit jobFinished(result);
+    }
+    schedule();
+}
+
+void AiJobManager::forgetLoadedModels()
+{
+    m_loaded.clear();
+}
+
+void AiJobManager::release(Job &job)
+{
+    if (!m_policy)
+        return;
+    job.granted = false;
+    m_policy->releaseAiWork(job.id, job.request.source.accountId,
+                            job.request.source.sessionGeneration, nowMs());
+    m_policy->retireAiWork(job.id, job.request.source.accountId,
+                           job.request.source.sessionGeneration);
+}
+
+void AiJobManager::cancelTarget(quint64 jobId)
+{
+    auto it = m_jobs.find(jobId);
+    if (it == m_jobs.end() || it->cancelRequested)
+        return;
+    if (it->runtime && m_running.value(it->runtime) == jobId)
+        cancelRunning(it->runtime, jobId);
+    armAdmissionTimer();
+}
+
+void AiJobManager::terminateTarget(quint64 jobId)
+{
+    auto it = m_jobs.find(jobId);
+    if (it == m_jobs.end() || it->terminateSent)
+        return;
+    it->terminateSent = true;
+    if (it->runtime)
+        it->runtime->shutdown();
+    armAdmissionTimer();
+}
+
+void AiJobManager::armAdmissionTimer()
+{
+    if (!m_policy || m_clock)
+        return;
+    if (!m_admissionTimer->isActive())
+        m_admissionTimer->start(int(lightning::ResourcePolicy::kAiStopGraceMs));
+}
+
+void AiJobManager::cancelRunning(AiRuntime *runtime, quint64 jobId)
+{
+    auto job = m_jobs.find(jobId);
+    if (job == m_jobs.end() || job->cancelRequested)
+        return;
+    job->cancelRequested = true;
+    const auto load = m_loads.constFind(runtime);
+    if (load != m_loads.constEnd() && load->jobId == jobId) {
+        m_loaded.remove(runtime);
+        runtime->shutdown();
+        return;
+    }
+    if (!job->dispatched) {
+        JobResult result;
+        result.jobId = jobId;
+        result.error = ErrorCode::Cancelled;
+        onRuntimeFinished(runtime, result);
+        return;
+    }
+    runtime->cancel(jobId);
+}
+
+void AiJobManager::onRuntimeFinished(AiRuntime *runtime, const JobResult &result,
+                                     bool processExited)
 {
     auto it = m_jobs.find(result.jobId);
-    if (it == m_jobs.end() || it->runtime != runtime)
+    if (it == m_jobs.end())
         return;
 
-    const Job job = it.value();
-    m_jobs.erase(it);
-    m_queue.removeOne(result.jobId);
-    if (m_running.value(runtime) == result.jobId)
-        m_running.remove(runtime);
-
+    Job &job = it.value();
+    if (job.runtime != runtime || m_running.value(runtime) != result.jobId)
+        return;
+    if (!processExited)
+        deferScheduling(runtime);
+    release(job);
     JobResult finished = result;
     finished.jobId = job.id;
     finished.capability = job.request.capability;
@@ -159,7 +469,7 @@ void AiJobManager::onRuntimeFinished(AiRuntime *runtime, const JobResult &result
         finished.engineId = job.engine.id;
     if (finished.engineVersion.isEmpty())
         finished.engineVersion = job.engine.version;
-    if (job.cancelled) {
+    if (job.cancelRequested) {
         finished.error = ErrorCode::Cancelled;
         finished.text.clear();
         finished.segments.clear();
@@ -167,108 +477,76 @@ void AiJobManager::onRuntimeFinished(AiRuntime *runtime, const JobResult &result
         finished.confidence = -1;
         finished.extra = {};
     }
+    m_jobs.erase(it);
+    if (m_running.value(runtime) == result.jobId)
+        m_running.remove(runtime);
+    m_queue.removeOne(result.jobId);
     emit jobFinished(finished);
     schedule();
 }
 
-void AiJobManager::onRuntimeExited(AiRuntime *runtime)
+void AiJobManager::deferScheduling(AiRuntime *runtime)
 {
-    if (runtime->isRunning()) {
-        schedule();
+    if ((!m_policy && !qobject_cast<AiRuntimeClient *>(runtime)) || m_scheduleDeferred)
         return;
-    }
-    m_loading.remove(runtime);
-    m_loadingJob.remove(runtime);
-
-    QList<quint64> lost;
-    for (auto it = m_jobs.constBegin(); it != m_jobs.constEnd(); ++it) {
-        if (it->runtime == runtime && m_running.value(runtime) != it->id)
-            lost.append(it->id);
-    }
-    for (const quint64 id : lost) {
-        auto it = m_jobs.find(id);
-        if (it == m_jobs.end())
-            continue;
-        const Job job = it.value();
-        m_queue.removeOne(id);
-        m_jobs.erase(it);
-
-        JobResult result;
-        result.jobId = job.id;
-        result.capability = job.request.capability;
-        result.source = job.request.source;
-        result.error = ErrorCode::RuntimeCrashed;
-        emit jobFinished(result);
-    }
-    schedule();
-}
-
-void AiJobManager::onRuntimeDestroyed(AiRuntime *runtime)
-{
-    m_connected.remove(runtime);
-    m_loading.remove(runtime);
-    m_loadingJob.remove(runtime);
-    m_running.remove(runtime);
-
-    QList<quint64> lost;
-    for (auto it = m_jobs.constBegin(); it != m_jobs.constEnd(); ++it) {
-        if (it->runtime == runtime)
-            lost.append(it->id);
-    }
-    for (const quint64 id : lost) {
-        auto it = m_jobs.find(id);
-        if (it == m_jobs.end())
-            continue;
-        const Job job = it.value();
-        m_queue.removeOne(id);
-        m_jobs.erase(it);
-
-        JobResult result;
-        result.jobId = job.id;
-        result.capability = job.request.capability;
-        result.source = job.request.source;
-        result.error = ErrorCode::RuntimeCrashed;
-        emit jobFinished(result);
-    }
-    schedule();
+    // A runtime can emit its terminal result before the process-exit signal.
+    m_scheduleDeferred = true;
+    QTimer::singleShot(0, this, [this] {
+        m_scheduleDeferred = false;
+        schedule();
+    });
 }
 
 void AiJobManager::schedule()
 {
-    while (true) {
-        int chosen = -1;
+    if (m_scheduleDeferred)
+        return;
+    if (m_scheduling) {
+        m_scheduleAgain = true;
+        return;
+    }
+    m_scheduling = true;
+    do {
+        m_scheduleAgain = false;
+        scheduleOnce();
+    } while (m_scheduleAgain && !m_scheduleDeferred);
+    m_scheduling = false;
+}
 
-        for (int pass = 0; pass < 2 && chosen < 0; ++pass) {
-            for (int i = 0; i < m_queue.size(); ++i) {
-                auto it = m_jobs.find(m_queue.at(i));
-                if (it == m_jobs.end()) {
-                    m_queue.removeAt(i);
-                    --i;
-                    continue;
-                }
-                if (pass == 0 && it->request.capability != Capability::Dictation)
-                    continue;
-                if (it->cancelled) {
-                    dropQueued(it->id);
-                    --i;
-                    continue;
-                }
-                if (m_running.contains(it->runtime) || m_loading.contains(it->runtime))
-                    continue;
-                if (it->runtime->loadedModel() != it->modelPath) {
-                    m_loading.insert(it->runtime);
-                    m_loadingJob.insert(it->runtime, it->id);
-                    it->runtime->load(it->modelPath, it->request.capability, 0);
-                    return;
-                }
-                chosen = i;
-                break;
-            }
-        }
-
-        if (chosen < 0)
+void AiJobManager::scheduleOnce()
+{
+    const auto rank = [this](const Job &job) {
+        if (!m_policy)
+            return job.request.capability == Capability::Dictation ? 0 : 1;
+        return originRank(job.request.origin);
+    };
+    QList<quint64> ordered = m_queue;
+    std::stable_sort(ordered.begin(), ordered.end(), [this, &rank](quint64 a, quint64 b) {
+        return rank(m_jobs.value(a)) < rank(m_jobs.value(b));
+    });
+    for (quint64 id : ordered) {
+        if (m_scheduleDeferred)
             return;
-        startJob(m_queue.takeAt(chosen));
+        auto it = m_jobs.find(id);
+        if (it == m_jobs.end() || it->started)
+            continue;
+        if (!m_policy && m_running.contains(it->runtime))
+            continue;
+        if (!authorize(it.value())) {
+            if (m_policy && m_jobs.contains(id))
+                return;
+            continue;
+        }
+        it = m_jobs.find(id);
+        if (it == m_jobs.end())
+            continue;
+        it->granted = m_policy != nullptr;
+        if (m_running.contains(it->runtime)) {
+            release(it.value());
+            continue;
+        }
+        m_queue.removeOne(id);
+        startJob(id);
     }
 }
 
@@ -279,30 +557,30 @@ void AiJobManager::dropQueued(quint64 jobId)
     auto it = m_jobs.find(jobId);
     if (it == m_jobs.end())
         return;
-    const Job job = it.value();
-    m_jobs.erase(it);
-
+    Job &job = it.value();
+    release(job);
     JobResult result;
     result.jobId = job.id;
     result.capability = job.request.capability;
     result.error = ErrorCode::Cancelled;
     result.source = job.request.source;
+    m_jobs.erase(it);
     emit jobFinished(result);
 }
 
 void AiJobManager::cancel(quint64 jobId)
 {
     auto it = m_jobs.find(jobId);
-    if (it == m_jobs.end() || it->cancelled)
+    if (it == m_jobs.end())
         return;
 
     if (m_queue.contains(jobId)) {
         dropQueued(jobId);
+        schedule();
         return;
     }
-    it->cancelled = true;
     if (it->runtime && m_running.value(it->runtime) == jobId)
-        it->runtime->cancel(jobId);
+        cancelRunning(it->runtime, jobId);
 }
 
 void AiJobManager::cancelAll()
@@ -313,11 +591,8 @@ void AiJobManager::cancelAll()
 
     const QHash<AiRuntime *, quint64> running = m_running;
     for (auto it = running.constBegin(); it != running.constEnd(); ++it) {
-        auto job = m_jobs.find(it.value());
-        if (job == m_jobs.end())
-            continue;
-        job->cancelled = true;
-        it.key()->cancel(it.value());
+        if (m_jobs.contains(it.value()))
+            cancelRunning(it.key(), it.value());
     }
 }
 
@@ -336,8 +611,7 @@ void AiJobManager::invalidateEvent(const QString &roomId, const QString &eventId
         auto job = m_jobs.find(it.value());
         if (job == m_jobs.end() || !matchesEvent(job.value(), roomId, eventId))
             continue;
-        job->cancelled = true;
-        it.key()->cancel(it.value());
+        cancelRunning(it.key(), it.value());
     }
 }
 
@@ -369,8 +643,7 @@ void AiJobManager::setCapabilityEnabled(Capability capability, bool enabled)
         auto job = m_jobs.find(it.value());
         if (job == m_jobs.end() || job->request.capability != capability)
             continue;
-        job->cancelled = true;
-        it.key()->cancel(it.value());
+        cancelRunning(it.key(), it.value());
     }
 }
 
@@ -387,11 +660,40 @@ int AiJobManager::queuedCount(Capability capability) const
 
 bool AiJobManager::isRunning(quint64 jobId) const
 {
-    for (auto it = m_running.constBegin(); it != m_running.constEnd(); ++it) {
-        if (it.value() == jobId)
-            return true;
+    return isAdmitted(jobId);
+}
+
+bool AiJobManager::isAdmitted(quint64 jobId) const
+{
+    const auto it = m_jobs.constFind(jobId);
+    return it != m_jobs.constEnd() && it->dispatched && !it->cancelRequested;
+}
+
+AiAdmission AiJobManager::admissionForJob(quint64 jobId) const
+{
+    const auto it = m_jobs.constFind(jobId);
+    return it == m_jobs.constEnd() ? AiAdmission{} : it->admission;
+}
+
+qint64 AiJobManager::queuedPreparedBytes() const
+{
+    qint64 bytes = 0;
+    for (const quint64 id : m_queue) {
+        const auto it = m_jobs.constFind(id);
+        if (it != m_jobs.constEnd())
+            bytes += qMax<qint64>(0, it->request.payload.size());
     }
-    return false;
+    return bytes;
+}
+
+void AiJobManager::terminate(quint64 jobId)
+{
+    terminateTarget(jobId);
+}
+
+void AiJobManager::recheckAdmissions()
+{
+    schedule();
 }
 
 } // namespace lightning::ai
