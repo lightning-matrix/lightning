@@ -11514,10 +11514,7 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         if (due && (lastSaid.size() < 256 || said != lastSaid.cend())) {
             lastSaid.insert(subject, now);
             qCWarning(lcRust)
-                << "call diagnosis: a media key from" << sender
-                << "was DISCARDED before it could be installed —" << reason
-                << ". Their audio and video will be dropped for want of a "
-                   "key until this is resolved.";
+                << "call diagnosis: to-device event discarded —" << reason;
         }
         return true;
     }

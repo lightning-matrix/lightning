@@ -5741,6 +5741,22 @@ Item {
                  "the idle flag outlives the state it belongs to");
     }
 
+    void aGenericToDeviceDiscardDoesNotClaimMediaIsBlocked()
+    {
+        const QString source = read(QStringLiteral(SRC_DIR "/matrix/RustSdkMatrixClient.cpp"));
+        const int begin = source.indexOf(QStringLiteral("if (type == QLatin1String(\"rtc_key_discarded\"))"));
+        QVERIFY(begin >= 0);
+        const int end = source.indexOf(QStringLiteral("if (type.startsWith(QLatin1String(\"sfu_\")))"), begin);
+        QVERIFY(end > begin);
+        const QString body = source.mid(begin, end - begin);
+        const int warning = body.indexOf(QStringLiteral("qCWarning(lcRust)"));
+        QVERIFY(warning >= 0);
+        const QString diagnostic = body.mid(warning);
+        QVERIFY(diagnostic.contains(QStringLiteral("to-device event discarded")));
+        QVERIFY(!diagnostic.contains(QStringLiteral("<< sender")));
+        QVERIFY(!diagnostic.contains(QStringLiteral("audio and video will be dropped")));
+    }
+
     void theUnidentifiedWarningIsIndependentOfOutboundEncryption()
     {
         const QString norm = normalized(read(QStringLiteral(QML_DIR "/CallStage.qml")));
