@@ -198,6 +198,8 @@ struct RustClient {
     /// A `std` mutex, not tokio's: every hold is a short synchronous query and
     /// must never span an `.await`.
     search_index: Arc<Mutex<Option<localsearch::SearchIndex>>>,
+    /// Delivered by `mx_rust_set_search_store_key` before the first search.
+    search_access: Mutex<localsearch::SearchAccess>,
     index_shutdown: Arc<AtomicBool>,
     index_all: Arc<indexall::Control>,
     /// Index-all job identity and the control requests that act on it.
@@ -326,6 +328,7 @@ impl RustClient {
             bridge_id: recovery::next_bridge_id(),
             recovery_operations: opoutcome::Ledger::new(opoutcome::DEFAULT_CAPACITY),
             search_index: Arc::new(Mutex::new(None)),
+            search_access: Mutex::new(localsearch::SearchAccess::default()),
             index_shutdown: Arc::new(AtomicBool::new(false)),
             index_all,
             index_jobs: Arc::new(Mutex::new(search::IndexJobs::new())),
@@ -10373,24 +10376,28 @@ pub unsafe extern "C" fn mx_rust_room_bridges(
 }
 
 fn ensure_search_index(bridge: &RustClient) -> Result<(), String> {
+    let mut guard = bridge.search_index.lock()
+        .map_err(|_| "search index unavailable".to_owned())?;
     if bridge.index_shutdown.load(Ordering::Relaxed) {
         return Err("the local index is closed for this session".to_owned());
     }
-    if let Ok(guard) = bridge.search_index.lock() {
-        if guard.is_some() {
-            return Ok(());
-        }
+    if guard.is_some() {
+        return Ok(());
     }
     if bridge.store_path.as_os_str().is_empty() {
         return Err("no store path for this session".to_owned());
     }
     std::fs::create_dir_all(&bridge.store_path)
         .map_err(|e| format!("cannot create the store directory: {e}"))?;
-    let index = localsearch::SearchIndex::open_in(&bridge.store_path)?;
+    let index = {
+        let access = bridge
+            .search_access
+            .lock()
+            .map_err(|_| "search index access unavailable".to_owned())?;
+        localsearch::SearchIndex::open_with(&bridge.store_path, &access)?
+    };
     restrict_store_permissions(&bridge.store_path);
-    if let Ok(mut guard) = bridge.search_index.lock() {
-        *guard = Some(index);
-    }
+    *guard = Some(index);
     Ok(())
 }
 
@@ -10550,17 +10557,18 @@ pub unsafe extern "C" fn mx_rust_search_index_stats(
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         ensure_search_index(bridge)?;
-        let stats = {
+        let (stats, protected, rebuilt) = {
             let guard = bridge.search_index.lock()
                 .map_err(|_| "search index unavailable".to_owned())?;
-            guard.as_ref()
-                .ok_or_else(|| "search index unavailable".to_owned())?
-                .stats()?
+            let index = guard.as_ref()
+                .ok_or_else(|| "search index unavailable".to_owned())?;
+            (index.stats()?, index.protected(), index.rebuilt())
         };
         let guard = admit_correlated_read(bridge, opoutcome::Family::Search, op_id)?;
         enqueue_terminal_routed(&bridge.command_events, None, None, json!({
             "type": "search_index_stats", "op_id": op_id,
             "messages": stats.messages, "rooms": stats.rooms,
+            "protected": protected, "rebuilt": rebuilt,
         }));
         drop(guard);
         Ok(String::new())
@@ -13013,6 +13021,60 @@ pub unsafe extern "C" fn mx_rust_media_take(
     result.unwrap_or(std::ptr::null_mut())
 }
 
+/// Releases the media keys an event owns and evicts their on-disk payloads
+/// through the SDK media store. A URI another media key still references is
+/// kept; local unsent attachments are never offered. Failed evictions are
+/// retried on the next release.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_forget_event_media(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    event_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let _room_id = unsafe { cstr_arg(room_id) }?;
+        let event_id = unsafe { cstr_arg(event_id) }?;
+        let (keys, uris) = bridge.timelines.take_event_media(&event_id);
+        if uris.is_empty() {
+            return Ok(json!({
+                "keys": keys, "removed": 0, "failed": 0,
+            })
+            .to_string());
+        }
+        let client = match rooms::require_client(bridge) {
+            Ok(client) => client,
+            Err(err) => {
+                bridge.timelines.retry_media_eviction(uris);
+                return Err(err);
+            }
+        };
+        let (removed, failed) = bridge.runtime.block_on(async {
+            let guard = match client.media_store().lock().await {
+                Ok(guard) => guard,
+                Err(_) => return (0usize, uris.clone()),
+            };
+            let mut removed = 0usize;
+            let mut failed: Vec<String> = Vec::new();
+            for uri in &uris {
+                let uri = matrix_sdk::ruma::OwnedMxcUri::from(uri.as_str());
+                match guard.remove_media_content_for_uri(&uri).await {
+                    Ok(()) => removed += 1,
+                    Err(_) => failed.push(uri.to_string()),
+                }
+            }
+            (removed, failed)
+        });
+        bridge.timelines.retry_media_eviction(failed.clone());
+        Ok(json!({
+            "keys": keys,
+            "removed": removed,
+            "failed": failed.len(),
+        })
+        .to_string())
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_media_free(data: *mut u8, len: usize) {
     if data.is_null() {
@@ -13498,6 +13560,49 @@ pub unsafe extern "C" fn mx_rust_set_store_key(
             Some(bytes)
         };
         mediastore::set_protection_key(ptr as usize, &bridge.store_path, kind, key);
+        Ok(String::new())
+    })
+}
+
+/// The search index's key and protection state for this handle, delivered
+/// before the first search. `state`: 0 unprotected (plaintext index), 1 keyed
+/// (`key_len` 32; anything else stays locked), 2 locked (a protected account
+/// whose key is unavailable). A locked or wrongly keyed index is never
+/// replaced with plaintext and no authoritative store is touched. SENSITIVE:
+/// the caller scrubs the key; this never logs it.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_set_search_store_key(
+    ptr: *mut c_void,
+    key: *const u8,
+    key_len: u64,
+    state: c_int,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let guard = bridge.search_index.lock()
+            .map_err(|_| "search index unavailable".to_owned())?;
+        if guard.is_some() {
+            return Err("the search index is already open".to_owned());
+        }
+        let (access, invalid_key) = match state {
+            0 => (localsearch::SearchAccess::Plain, false),
+            1 if !key.is_null() && key_len == 32 => {
+                let mut bytes = [0u8; 32];
+                unsafe { std::ptr::copy_nonoverlapping(key, bytes.as_mut_ptr(), 32) };
+                (localsearch::SearchAccess::Keyed(localsearch::SearchKey(bytes)), false)
+            }
+            1 => (localsearch::SearchAccess::Locked, true),
+            2 => (localsearch::SearchAccess::Locked, false),
+            _ => return Err("unknown search key state".to_owned()),
+        };
+        *bridge
+            .search_access
+            .lock()
+            .map_err(|_| "search index access unavailable".to_owned())? = access;
+        drop(guard);
+        if invalid_key {
+            return Err("the search key was not 32 bytes; search is locked".to_owned());
+        }
         Ok(String::new())
     })
 }
@@ -33989,5 +34094,129 @@ mod verification_failure_categories {
             .filter(|event| event["type"] == "verification_cancelled")
             .count();
         assert_eq!(cancellations, 0, "cancel reported two terminal results");
+    }
+}
+
+
+#[cfg(test)]
+mod search_key_ffi_tests {
+    use super::*;
+    use std::ffi::CString;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    unsafe fn take(ptr: *mut std::ffi::c_char) -> String {
+        if ptr.is_null() {
+            return String::new();
+        }
+        let text = unsafe { std::ffi::CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned();
+        unsafe { mx_rust_free_cstring(ptr) };
+        text
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-search-ffi-{tag}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn create(dir: &Path) -> *mut std::ffi::c_void {
+        let path = CString::new(dir.to_string_lossy().as_ref()).unwrap();
+        let handle = unsafe { mx_rust_create(path.as_ptr()) };
+        assert!(!handle.is_null(), "bridge");
+        handle
+    }
+
+    fn set_key(handle: *mut std::ffi::c_void, key: Option<&[u8]>, state: i32) -> String {
+        let (ptr, len) = match key {
+            Some(bytes) => (bytes.as_ptr(), bytes.len() as u64),
+            None => (std::ptr::null(), 0),
+        };
+        unsafe { take(mx_rust_set_search_store_key(handle, ptr, len, state)) }
+    }
+
+    fn search_files(dir: &Path) -> Vec<Vec<u8>> {
+        ["", "-wal", "-shm"]
+            .into_iter()
+            .filter_map(|suffix| {
+                std::fs::read(dir.join(format!("{}{suffix}", localsearch::INDEX_FILE))).ok()
+            })
+            .collect()
+    }
+
+    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack.windows(needle.len()).any(|window| window == needle)
+    }
+
+    #[test]
+    fn a_locked_search_key_reports_locked_and_writes_no_index() {
+        let dir = scratch("locked");
+        let handle = create(&dir);
+        assert!(set_key(handle, None, 2).is_empty());
+        let err = unsafe { take(mx_rust_search_index_stats(handle, 1)) };
+        assert!(err.contains("locked"), "unexpected result: {err}");
+        assert!(
+            !dir.join(localsearch::INDEX_FILE).exists(),
+            "a locked search created a plaintext index"
+        );
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_delivered_key_keeps_plaintext_out_of_the_db_and_wal() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let dir = scratch("keyed");
+        let durable = dir.join("matrix-sdk-state.sqlite3");
+        std::fs::write(&durable, b"authoritative store bytes").unwrap();
+        let sentinel = b"SEARCH-FFI-SENTINEL-9a";
+        let key = [0x42u8; 32];
+
+        let handle = create(&dir);
+        assert!(set_key(handle, Some(&key), 1).is_empty());
+        let err = unsafe { take(mx_rust_search_index_stats(handle, 1)) };
+        assert!(err.is_empty(), "keyed index: {err}");
+        {
+            let bridge = unsafe { &*(handle as *const RustClient) };
+            let mut guard = bridge.search_index.lock().unwrap();
+            guard
+                .as_mut()
+                .unwrap()
+                .upsert(
+                    "$sentinel",
+                    "!r:x",
+                    "@a:x",
+                    "Ann",
+                    "SEARCH-FFI-SENTINEL-9a",
+                    "m.text",
+                    1,
+                )
+                .unwrap();
+        }
+        for file in search_files(&dir) {
+            assert!(!file.starts_with(b"SQLite format 3\0"), "keyed index is plaintext");
+            assert!(!contains(&file, sentinel), "plaintext body in the keyed DB or WAL");
+        }
+        assert_eq!(std::fs::read(&durable).unwrap(), b"authoritative store bytes");
+        unsafe { mx_rust_destroy(handle) };
+
+        let before = search_files(&dir);
+        let handle = create(&dir);
+        assert!(set_key(handle, Some(&[0x43u8; 32]), 1).is_empty());
+        let err = unsafe { take(mx_rust_search_index_stats(handle, 2)) };
+        assert!(err.contains("could not be opened"), "wrong key: {err}");
+        assert_eq!(search_files(&dir), before, "a wrong key rewrote the index");
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1,0 +1,50 @@
+{
+  "source_sha": "1956c79df07624497cad61c7fe75702946a1aee3",
+  "format": "flatpak",
+  "arch": "amd64",
+  "runtime": "org.kde.Platform/x86_64/6.11",
+  "qt_version": "6.11.2",
+  "gstreamer_version": "1.26.11",
+  "new": {
+    "pipeline": "3139549354",
+    "build_job": "18542435731",
+    "validate_job": "18542435732",
+    "bundle": "lightning_0.10.7+git20261201.1956c79_amd64.flatpak",
+    "bundle_bytes": 57648440,
+    "sqlcipher_compiled": true
+  },
+  "plain_baseline": {
+    "source_sha": "e66a4040569eb372bca8a7fa7ab80c7b6c7e1be1",
+    "pipeline": "3139762392",
+    "build_job": "18544143945",
+    "validate_job": "18544143946",
+    "bundle": "lightning_0.10.7+git20261201.e66a404_amd64.flatpak",
+    "bundle_bytes": 57624768,
+    "sqlcipher_compiled": false,
+    "change": "rust/Cargo.toml default features without sqlcipher"
+  },
+  "delta": {
+    "bundle_bytes": 23672,
+    "bundle_mib": 0.0226,
+    "app_binary_bytes": 41344,
+    "gate_mib": 15,
+    "pass": true
+  },
+  "checks": {
+    "correct_key_open": {
+      "result": "PASS",
+      "evidence": "seeded searchStoreKey in a private Secret Service; first search rebuilt the plaintext index as SQLCipher; lightning-search.sqlite3 header is not 'SQLite format 3' and the search dialog returned to the Indexed tab"
+    },
+    "wrong_key_refusal": {
+      "result": "PASS",
+      "evidence": "after replacing the key, search showed 'The search could not be completed' and the log had SQLCipher hmac failures plus 'the search index could not be opened with its key (wrong key or unsupported format)'; main database sha256 stayed 9c7d850e7df73e15377feffdf491537a1ea02b08f8044d985c906c486bcfc451 and no WAL was created"
+    },
+    "unencrypted_account_restoration": {
+      "result": "PASS",
+      "evidence": "first launch signed in to the disposable localhs account and created plaintext SDK state/crypto/event-cache stores; a restart with the same profile restored the account and rooms without a login form"
+    },
+    "other_linux_formats": {"result": "NOT TESTED", "reason": "only the flatpak lane was built"},
+    "windows": {"result": "NOT TESTED", "reason": "no Windows builder available to this worker"},
+    "macos": {"result": "NOT TESTED", "reason": "no macOS builder available to this worker"}
+  }
+}

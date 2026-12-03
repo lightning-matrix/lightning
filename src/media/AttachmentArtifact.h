@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app/WorkPermits.h"
+
 #include <QByteArray>
 #include <QHash>
 #include <QMutex>
@@ -71,6 +73,8 @@ public:
     std::unique_ptr<QIODevice> openReader(const QString &id, quint64 revision);
     QString pathFor(const QString &id, quint64 revision) const;
 
+    void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
+
     bool release(const QString &id);
     void cancel(const QString &id);
     void clearAccount();
@@ -128,6 +132,9 @@ private:
 
     QHash<QString, Entry> m_entries;
     QHash<quint64, QString> m_liveTasks;
+    QHash<quint64, quint64> m_permitRequests;
+    QHash<quint64, std::shared_ptr<lightning::WorkPermits::Permit>> m_jobPermits;
+    std::shared_ptr<lightning::WorkPermits> m_permits;
     quint64 m_nextSerial = 1;
     quint64 m_generation = 0;
     std::unique_ptr<QTemporaryDir> m_dir;

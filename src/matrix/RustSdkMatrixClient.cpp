@@ -64,6 +64,11 @@
 #include <algorithm>
 #include <limits>
 
+void applySearchStoreKeyFor(void *handle, const QString &slug,
+                            SettingsManager *settings,
+                            const QString &storePathOverride,
+                            const QString &openingOwner = {});
+
 Q_LOGGING_CATEGORY(lcRust, "matrix.rust")
 Q_LOGGING_CATEGORY(lcRustSfu, "lightning.calls.group")
 Q_LOGGING_CATEGORY(lcTokenTrace, "lightning.auth.tokentrace")
@@ -733,6 +738,10 @@ bool RustSdkMatrixClient::ensureRustHandleForStorePath(const QString &storePath,
 
     applyStoreProtection(slug);
     applyMediaStoreKey(slug);
+    applySearchStoreKeyFor(m_rustHandle, slug, m_settings, m_storePathOverride,
+                           m_openingIdentity.isValid()
+                               && m_openingIdentity.effectiveStoreSlug() == slug
+                           ? m_openingIdentity.userId : QString());
     if (!applyNetworkRoute(slug)) {
         mx_rust_destroy(m_rustHandle);
         m_rustHandle = nullptr;
@@ -866,6 +875,63 @@ void RustSdkMatrixClient::applyStoreProtection(const QString &slug)
     qCInfo(lcRust) << "store protection" << "slug=" << slug << "plan=" << plan
                    << "requested=" << requested
                    << "keys=" << delivered.join(QLatin1Char(','));
+}
+
+void applySearchStoreKeyFor(void *handle, const QString &slug,
+                            SettingsManager *settings, const QString &storePathOverride,
+                            const QString &openingOwner)
+{
+    namespace stk = matrix::store_key;
+    if (!handle)
+        return;
+    QString owner = (storePathOverride.isEmpty() && settings)
+        ? settings->accountOwningStoreSlug(slug)
+        : QString();
+    if (owner.isEmpty() && storePathOverride.isEmpty())
+        owner = openingOwner;
+    SecretStore *store = settings ? settings->secretStore() : nullptr;
+    const stk::AccountBinding account{ slug, owner };
+    stk::Resolution search;
+    unsigned int state = 0;
+    if (account.isBound())
+        search = stk::read(store, account, stk::StoreKeyKind::Search);
+    if (search.state == stk::ResolutionState::Present) {
+        state = 1;
+    } else if (search.state != stk::ResolutionState::AbsentConfirmed) {
+        const QString plan = takeRustString(mx_rust_store_protection_plan(handle));
+        if (plan == QLatin1String("protected") || plan == QLatin1String("refused"))
+            state = 2;
+        // A failed or locked read is not proof that this account is
+        // unprotected. If another store key exists, search is protected too.
+        const stk::StoreKeyKind others[] = {
+            stk::StoreKeyKind::State,
+            stk::StoreKeyKind::EventCache,
+            stk::StoreKeyKind::Crypto,
+        };
+        for (const stk::StoreKeyKind kind : others) {
+            stk::Resolution other = stk::read(store, account, kind);
+            const bool present = other.state == stk::ResolutionState::Present;
+            other.key.fill('\0');
+            other.key.clear();
+            if (present) {
+                state = 2;
+                break;
+            }
+        }
+    }
+    const auto *bytes = search.key.isEmpty()
+        ? nullptr
+        : reinterpret_cast<const unsigned char *>(search.key.constData());
+    const QString result = takeRustString(mx_rust_set_search_store_key(
+        handle, bytes,
+        static_cast<unsigned long long>(search.key.size()), state));
+    search.key.fill('\0');
+    search.key.clear();
+    if (!result.isEmpty())
+        qCWarning(lcRust) << "search store key refused" << result;
+    else
+        qCInfo(lcRust) << "search store key" << "slug=" << slug
+                       << "state=" << state;
 }
 
 void RustSdkMatrixClient::applyMediaStoreKey(const QString &slug)
@@ -1317,6 +1383,7 @@ bool RustSdkMatrixClient::adoptLiveSession(
     m_handleGeneration = m_lifecycle.beginSession();
     retireOperationLifecycle(previousGeneration);
     applyMediaStoreKey(ticket.slug);
+    applySearchStoreKeyFor(m_rustHandle, ticket.slug, m_settings, m_storePathOverride);
     ensurePollTimer();
 
     const bool routed = m_settings && m_settings->networkRouteConfigured(ticket.userId);
@@ -8017,7 +8084,7 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("event_decrypted")) {
-        handleEventDecrypted(event);
+        handleEventDecrypted(event, eventGeneration);
         return;
     }
     if (type == QLatin1String("outbox_update")) {
@@ -8891,6 +8958,8 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
     const QString eventId = timelineEvent.eventId;
     if (roomId.isEmpty() || eventId.isEmpty())
         return;
+    if (m_redactedEvents.contains(eventId))
+        return;
     const bool isEdit = timelineEvent.isEdit;
 
     // History fetched for a skipped highlight: Activity, and a newer preview
@@ -9031,6 +9100,8 @@ void RustSdkMatrixClient::emitDecryptedOnce(const QString &roomId,
     bool wasBacklog = false;
     if (roomId.isEmpty() || !m_undecryptableSeen.take(event.eventId, &wasBacklog))
         return;
+    if (m_redactedEvents.contains(event.eventId))
+        return;
     event.roomId = roomId;
     event.backlog = event.backlog || wasBacklog;
     noteNotifiedEvent(roomId, event);
@@ -9041,8 +9112,11 @@ void RustSdkMatrixClient::emitDecryptedOnce(const QString &roomId,
     Q_EMIT eventDecrypted(roomId, event);
 }
 
-void RustSdkMatrixClient::handleEventDecrypted(const QJsonObject &event)
+void RustSdkMatrixClient::handleEventDecrypted(const QJsonObject &event,
+                                               quint64 accountGeneration)
 {
+    if (!m_lifecycle.acceptsActive(accountGeneration))
+        return;
     const QString roomId = event.value(QStringLiteral("room_id")).toString();
     TimelineEvent decrypted = matrix::rust_timeline::syncEventFromPayload(
         event.value(QStringLiteral("event")).toObject(), roomId);
@@ -9079,6 +9153,7 @@ bool RustSdkMatrixClient::emitRedactionSignal(quint64 accountGeneration,
         m_redactionGeneration = accountGeneration;
         m_recentRedactions.clear();
         m_recentRedactionsOrder.clear();
+        m_redactedEvents.clear();
     }
     const QString key = QString::number(accountGeneration) + QChar(0x1f)
         + roomId + QChar(0x1f) + eventId;
@@ -9097,6 +9172,7 @@ void RustSdkMatrixClient::clearRecentRedactions()
     m_recentRedactions.clear();
     m_recentRedactionsOrder.clear();
     m_pendingScheduledRedactions.clear();
+    m_redactedEvents.clear();
 }
 
 void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event,
@@ -9130,8 +9206,10 @@ void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event,
         if (!found)
             m_timelines.remove(roomId);
     }
-    if (emitRedactionSignal(accountGeneration, roomId, redacts))
+    if (emitRedactionSignal(accountGeneration, roomId, redacts)) {
+        m_redactedEvents.insert(redacts, false);
         Q_EMIT eventRedacted(roomId, redacts);
+    }
 }
 
 void RustSdkMatrixClient::emitDiffNotificationFacts(
@@ -9175,8 +9253,10 @@ void RustSdkMatrixClient::emitDiffNotificationFacts(
         if (outcome.becameRedacted) {
             const QString eventId = outcome.items.first().eventId;
             m_undecryptableSeen.take(eventId);
-            if (emitRedactionSignal(accountGeneration, roomId, eventId))
+            if (emitRedactionSignal(accountGeneration, roomId, eventId)) {
+                m_redactedEvents.insert(eventId, false);
                 Q_EMIT eventRedacted(roomId, eventId);
+            }
         } else if (outcome.becameDecrypted) {
             emitDecryptedOnce(roomId, forConsumers(outcome.items.first()));
         }
@@ -11286,6 +11366,30 @@ quint64 RustSdkMatrixClient::deepenSearchIndex(const QString &roomId)
         m_rustHandle, room.constData(),
         static_cast<unsigned long long>(opId)));
     return error.isEmpty() ? opId : 0;
+}
+
+MediaEvictionReport RustSdkMatrixClient::evictEventMedia(
+    const QString &roomId, const QString &eventId)
+{
+    MediaEvictionReport report;
+    if (!m_rustHandle || eventId.isEmpty())
+        return report;
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray id = eventId.toUtf8();
+    const QString result = takeRustString(mx_rust_forget_event_media(
+        m_rustHandle, room.constData(), id.constData()));
+    if (result.isEmpty())
+        return report;
+    if (!result.startsWith(QLatin1Char('{'))) {
+        qCWarning(lcRust) << "event media eviction rejected";
+        report.failures = 1;
+        return report;
+    }
+    const QJsonObject out = QJsonDocument::fromJson(result.toUtf8()).object();
+    report.keys = out.value(QStringLiteral("keys")).toInt();
+    report.blobs = out.value(QStringLiteral("removed")).toInt();
+    report.failures = out.value(QStringLiteral("failed")).toInt();
+    return report;
 }
 
 void RustSdkMatrixClient::forgetIndexedEvent(const QString &eventId)
@@ -16329,7 +16433,9 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         Q_EMIT attachmentQueueFinished(
             opId(), event.value(QStringLiteral("room_id")).toString(),
             event.value(QStringLiteral("ok")).toBool(),
-            event.value(QStringLiteral("category")).toString());
+            event.value(QStringLiteral("category")).toString(),
+            event.value(QStringLiteral("accepted")).toBool(),
+            event.value(QStringLiteral("transaction_id")).toString());
         return true;
     }
 

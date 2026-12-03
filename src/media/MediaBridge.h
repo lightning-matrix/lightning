@@ -26,6 +26,10 @@ class MatrixClient;
 class PlayableFileWriter;
 class VideoPosterExtractor;
 
+namespace lightning {
+class WorkPermits;
+}
+
 class MediaBridge : public QObject
 {
     Q_OBJECT
@@ -40,6 +44,7 @@ public:
     ~MediaBridge() override;
 
     void setClient(MatrixClient *client);
+    void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
     bool supported() const;
 
     using LinkMediaResolver = std::function<QVariantMap(const QString &)>;
@@ -181,6 +186,10 @@ public:
     QString cachedFullContentHash(const QString &mediaKey) const;
 
     Q_INVOKABLE void clear();
+    // Drops only the media this event owns (its own key, gallery items and
+    // edited-file keys) plus the viewer/player it feeds.
+    Q_INVOKABLE void invalidateEvent(const QString &roomId, const QString &eventId);
+    Q_INVOKABLE void retryMediaEviction();
     void retryAvatar(const QString &mxcUri);
 
     QByteArray cachedBytes(const QString &cacheKey) const;
@@ -212,6 +221,7 @@ Q_SIGNALS:
     void saveCompleted(const QString &mediaKey, const QString &path);
     void saveCancelled(const QString &mediaKey);
     void activeSavesChanged();
+    void eventMediaInvalidated(const QString &roomId, const QString &eventId);
     void mediaBytesForStar(const QString &mediaKey, bool ok,
                            const QByteArray &bytes, const QString &category);
     void videoDimensionsLearned(const QString &mediaKey, int width,
@@ -230,6 +240,8 @@ private Q_SLOTS:
 private:
     QByteArray cachedBytesForSource(const QString &source) const;
     void abortFetch(const QString &cacheKey);
+    static bool cacheKeyBelongsToEvent(const QString &cacheKey,
+                                       const QString &eventId);
     struct Pending {
         QString cacheKey;
         bool isMxc = false;
@@ -344,6 +356,8 @@ private:
         qint64 retryAfterMs = 0;
     };
     QHash<QString, FailureMark> m_failed;
+    struct FailedEviction { QString roomId; QString eventId; };
+    QList<FailedEviction> m_failedEvictions;
     QElapsedTimer m_failureClock;
     qint64 m_failureRetryMs = 60 * 1000;
 
@@ -417,6 +431,7 @@ private:
     QString requestVideoPoster(const QString &key, double size, double cap);
     bool hasPosterOwner(const QString &key) const;
     VideoPosterExtractor *m_posterExtractor = nullptr;
+    std::shared_ptr<lightning::WorkPermits> m_workPermits;
     bool m_multimediaWarmed = false;
     QHash<QString, int> m_pinnedPlayables;
     QString m_playableNameSalt;
