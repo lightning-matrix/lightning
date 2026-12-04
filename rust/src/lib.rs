@@ -12,7 +12,7 @@ use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicI32, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
         Arc, Mutex,
     },
 };
@@ -264,6 +264,12 @@ struct RustClient {
     // Admits and correlates start attempts; an older task may not claim or report.
     verification_start: Arc<VerificationStartGate>,
     import_active: Arc<AtomicBool>,
+    import_terminals: Arc<Mutex<VecDeque<(u64, String)>>>,
+    // The receipt survives this handle so a retired import can still be
+    // proven stopped after the join budget ran out.
+    import_receipt: Mutex<Option<Arc<keyimport::ImportReceipt>>>,
+    retired_import_receipt: AtomicU64,
+    pub(crate) export_active: Arc<AtomicBool>,
     // Parked media payloads for the take/free bridge, keyed by op id, between
     // `media_ready` and `mx_rust_media_take`. Cleared on shutdown so decrypted
     // media never outlives the session.
@@ -370,6 +376,10 @@ impl RustClient {
             verification_shutdown: Arc::new(AtomicBool::new(false)),
             verification_start: Arc::new(VerificationStartGate::default()),
             import_active: Arc::new(AtomicBool::new(false)),
+            import_terminals: Arc::new(Mutex::new(VecDeque::new())),
+            import_receipt: Mutex::new(None),
+            retired_import_receipt: AtomicU64::new(0),
+            export_active: Arc::new(AtomicBool::new(false)),
             media_results: Arc::new(Mutex::new(HashMap::new())),
             personal_background_results: Arc::new(Mutex::new(HashMap::new())),
             personal_switch_cache: Arc::new(tokio::sync::Mutex::new(None)),
@@ -622,6 +632,20 @@ impl RustClient {
                     .is_ok()
                 });
                 import_joined = joined;
+            }
+        }
+        // Joining (or having already taken) the async task does not prove that
+        // a detached blocking reader has stopped.
+        if let Some(receipt) = self
+            .import_receipt
+            .lock()
+            .ok()
+            .and_then(|guard| guard.clone())
+        {
+            if !receipt.ready() || !import_joined {
+                import_joined = false;
+                let token = keyimport::register_retired_receipt(&receipt);
+                self.retired_import_receipt.store(token, Ordering::SeqCst);
             }
         }
 
@@ -1553,7 +1577,44 @@ pub unsafe extern "C" fn mx_rust_destroy_and_report(ptr: *mut c_void) -> *mut c_
     })
 }
 
+/// Bounded retirement that also keeps the exact owner's probes for an
+/// unconfirmed close, so the caller can release its store-ownership record
+/// only after those stores are positively gone.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_destroy_and_report_owned(
+    ptr: *mut c_void,
+    close_token: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        if ptr.is_null() {
+            return Ok(String::new());
+        }
+        let retired = retire_bridge_tagged(
+            unsafe { Box::from_raw(ptr as *mut RustClient) },
+            Some(close_token),
+        );
+        Ok(retired.summary())
+    })
+}
+
+/// 1: every build for this owner token is gone; 0: still held; -1: no deferred
+/// record. Does not consult any export result, only the store probes.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_store_release_state(close_token: u64) -> c_int {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        storeclose::release_state(close_token)
+    }))
+    .unwrap_or(-1)
+}
+
 fn retire_bridge(bridge: Box<RustClient>) -> storeclose::Released {
+    retire_bridge_tagged(bridge, None)
+}
+
+fn retire_bridge_tagged(
+    bridge: Box<RustClient>,
+    close_token: Option<u64>,
+) -> storeclose::Released {
     if let Ok(mut jobs) = bridge.index_jobs.lock() {
         for guard in jobs.retire() {
             detach_index_guard(&bridge.command_events, guard);
@@ -1585,11 +1646,15 @@ fn retire_bridge(bridge: Box<RustClient>) -> storeclose::Released {
     if let Some((events, commands)) = background_queues {
         bgsession::unregister(&events, &commands);
     }
-    storeclose::wait_released(
+    let released = storeclose::wait_released(
         &probes,
         std::time::Duration::from_millis(RETIRE_STORE_RELEASE_WAIT_MS),
         shutdown,
-    )
+    );
+    if let (false, Some(token)) = (released.closed, close_token) {
+        storeclose::defer_release(token, probes);
+    }
+    released
 }
 
 #[no_mangle]
@@ -6323,82 +6388,44 @@ pub unsafe extern "C" fn mx_rust_request_missing_secrets(
     })
 }
 
-// One import may own a bridge. A later request is refused without touching the
-// active import's start/terminal, staging or processwide permit.
-fn spawn_room_key_import<T, E, F, Fut, D>(
-    bridge: &RustClient,
-    file_path: PathBuf,
-    lifecycle: u64,
-    still_current: impl Fn() -> bool + Send + 'static,
-    consume: F,
-    on_done: D,
-) -> bool
-where
-    T: Send + 'static,
-    E: Send + 'static,
-    F: FnOnce(PathBuf) -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = Result<T, E>> + Send,
-    D: FnOnce(Result<keyimport::ImportOutcome<T, E>, keyimport::ImportError>)
-        + Send
-        + 'static,
-{
-    let events = Arc::clone(&bridge.events);
-    if bridge
-        .import_active
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
-        enqueue(&events, json!({
-            "type": "room_key_import_refused",
-            "category": "already_running",
-            "message": "A room-key import is already in progress.",
-            "lifecycle": lifecycle,
-        }));
-        return false;
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_validate_room_key_export(
+    data: *const c_uchar,
+    len: usize,
+) -> *mut c_char {
+    ffi_string(|| {
+        if len == 0 || data.is_null() {
+            return Ok("invalid_file".to_owned());
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(data, len) };
+        match keyimport::validate_export(bytes) {
+            Ok(_) => Ok(String::new()),
+            Err(error) => Ok(error.category().to_owned()),
+        }
+    })
+}
+
+struct RoomKeyImportSlot(Arc<AtomicBool>);
+
+impl Drop for RoomKeyImportSlot {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
-    let Some(permit) = keyimport::try_acquire_import_permit() else {
-        bridge.import_active.store(false, Ordering::SeqCst);
-        enqueue(&events, json!({
-            "type": "room_key_import_refused",
-            "category": "already_running",
-            "message": "A room-key import is already in progress.",
-            "lifecycle": lifecycle,
-        }));
-        return false;
-    };
-    enqueue(&events, json!({
-        "type": "room_key_import_started",
-        "lifecycle": lifecycle,
-    }));
-    let import_flag = Arc::clone(&bridge.import_active);
-    let handle = keyimport::spawn_import_owner(
-        file_path,
-        permit,
-        still_current,
-        consume,
-        move |result| {
-            on_done(result);
-            import_flag.store(false, Ordering::SeqCst);
-        },
-    );
-    if let Ok(mut guard) = bridge.import_task.lock() {
-        *guard = Some(handle);
-    }
-    true
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn mx_rust_import_room_keys(
+pub unsafe extern "C" fn mx_rust_import_room_keys_op(
     ptr: *mut c_void,
     file_path: *const c_char,
     passphrase: *const c_char,
+    op_id: u64,
+    authenticate_only: c_int,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         let file_path = unsafe { cstr_arg(file_path) }?;
-        // matrix-sdk wraps the passphrase in Zeroizing before decrypting; this is
-        // the only other copy we keep.
         let passphrase = unsafe { cstr_arg(passphrase) }?;
+        let authenticate_only = authenticate_only != 0;
 
         let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
             return Ok("error: Rust SDK session is not logged in.".to_owned());
@@ -6410,84 +6437,158 @@ pub unsafe extern "C" fn mx_rust_import_room_keys(
         let events = Arc::clone(&bridge.events);
         let registry = Arc::clone(&bridge.timelines);
         let lifecycle = registry.lifecycle();
-        let current_registry = Arc::clone(&registry);
-        spawn_room_key_import(
-            bridge,
-            PathBuf::from(file_path),
-            lifecycle,
-            move || current_registry.lifecycle_current(lifecycle),
-            move |snapshot| async move {
-                client
-                    .encryption()
-                    .import_room_keys(snapshot, &passphrase)
-                    .await
-            },
-            move |result| {
-                match result {
-                    Err(error) => {
-                        enqueue(&events, json!({
-                            "type": "room_key_import_failed",
-                            "category": error.category(),
-                            "message": error.message(),
-                            "lifecycle": lifecycle,
-                        }));
-                    }
-                    Ok(keyimport::ImportOutcome::CancelledBeforeStart) => {
-                        enqueue(&events, json!({
-                            "type": "room_key_import_failed",
-                            "category": "cancelled",
-                            "message": "The room-key import was cancelled before any keys were imported.",
-                            "lifecycle": lifecycle,
-                        }));
-                    }
-                    Ok(keyimport::ImportOutcome::Indeterminate) => {
-                        enqueue(&events, json!({
-                            "type": "room_key_import_failed",
-                            "category": "indeterminate",
-                            "message": "The room-key import was interrupted after the SDK accepted it; its outcome is not known yet.",
-                            "lifecycle": lifecycle,
-                        }));
-                    }
-                    Ok(keyimport::ImportOutcome::Settled(Ok(import))) => {
-                        let mut room_ids: Vec<String> = Vec::new();
-                        for room in import.keys.keys() {
-                            room_ids.push(room.to_string());
+        let refuse = || {
+            enqueue(&events, json!({
+                "type": "room_key_import_refused",
+                "op_id": op_id,
+                "authenticate_only": authenticate_only,
+                "category": "already_running",
+                "message": "A room-key import is already in progress.",
+                "lifecycle": lifecycle,
+            }));
+        };
+        if bridge
+            .import_active
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            refuse();
+            return Ok(String::new());
+        }
+        let Some(permit) = keyimport::try_acquire_import_permit() else {
+            bridge.import_active.store(false, Ordering::SeqCst);
+            refuse();
+            return Ok(String::new());
+        };
+
+        let terminals = Arc::clone(&bridge.import_terminals);
+        let receipt = keyimport::ImportReceipt::new();
+        if let Ok(mut guard) = bridge.import_receipt.lock() {
+            *guard = Some(Arc::clone(&receipt));
+        }
+        // Release the permit before marking the receipt and bridge slot complete,
+        // including when the queued task is cancelled before its first poll.
+        let ownership = (
+            permit,
+            keyimport::AsyncReader::new(Arc::clone(&receipt)),
+            RoomKeyImportSlot(Arc::clone(&bridge.import_active)),
+        );
+        let handle = bridge.runtime.spawn(async move {
+            let ownership = ownership;
+            let (kind, started, failed, done) = if authenticate_only {
+                ("authenticate", "room_key_auth_started", "room_key_auth_failed", "room_key_auth_done")
+            } else {
+                ("import", "room_key_import_started", "room_key_import_failed", "room_key_import_done")
+            };
+            enqueue(&events, json!({"type": started, "op_id": op_id, "lifecycle": lifecycle}));
+
+            let failure = |category: &str, message: &str| json!({
+                "type": failed, "op_id": op_id, "ok": false, "kind": kind,
+                "category": category, "message": message, "lifecycle": lifecycle,
+            });
+            let cancelled = || failure(
+                "cancelled", "The room-key import was cancelled before any keys were imported.",
+            );
+            let result = if !registry.lifecycle_current(lifecycle) {
+                Err(cancelled())
+            } else {
+                match keyimport::with_snapshot_reader(
+                    Path::new(&file_path), &receipt, &ownership.0,
+                    move |snapshot| {
+                        let file = std::fs::File::open(snapshot).map_err(|err| err.to_string())?;
+                        matrix_sdk_base::crypto::decrypt_room_key_export(file, &passphrase)
+                            .map_err(|err| err.to_string())
+                    },
+                ).await {
+                    Ok(Ok(_)) if !registry.lifecycle_current(lifecycle) => Err(cancelled()),
+                    Ok(Ok(keys)) => Ok(keys),
+                    Ok(Err(message)) => Err(failure(classify_import_error(&message), &message)),
+                    Err(error) => Err(failure(error.category(), &error.message())),
+                }
+            };
+            let terminal = match result {
+                Err(event) => event,
+                Ok(_) if authenticate_only => json!({
+                    "type": done, "op_id": op_id, "ok": true, "kind": kind, "lifecycle": lifecycle,
+                }),
+                Ok(keys) => {
+                    let machine = client.olm_machine_for_testing().await;
+                    if !registry.lifecycle_current(lifecycle) {
+                        cancelled()
+                    } else if let Some(machine) = machine.as_ref() {
+                        match machine.store().import_exported_room_keys(keys, |_, _| {}).await {
+                            Ok(import) => {
+                                if registry.lifecycle_current(lifecycle) {
+                                    let sessions = timeline::sessions_by_room_from_import(&import.keys);
+                                    tokio::spawn(async move {
+                                        if registry.lifecycle_current(lifecycle) {
+                                            registry.retry_decryption_after_import(&sessions).await;
+                                        }
+                                    });
+                                    let backup_client = client.clone();
+                                    tokio::spawn(async move {
+                                        let backups = backup_client.encryption().backups();
+                                        let _ = tokio::time::timeout(
+                                            std::time::Duration::from_secs(30),
+                                            async { backups.wait_for_steady_state().await },
+                                        ).await;
+                                    });
+                                }
+                                let room_ids: Vec<_> = import.keys.keys().map(ToString::to_string).collect();
+                                enqueue(&events, json!({
+                                    "type": "room_key_import_progress", "op_id": op_id,
+                                    "imported": import.imported_count, "total": import.total_count,
+                                    "lifecycle": lifecycle,
+                                }));
+                                json!({
+                                    "type": done, "op_id": op_id, "ok": true, "kind": kind,
+                                    "imported": import.imported_count, "total": import.total_count,
+                                    "affected_rooms": room_ids.len(), "room_ids": room_ids,
+                                    "lifecycle": lifecycle,
+                                })
+                            }
+                            Err(error) => {
+                                let message = error.to_string();
+                                failure(classify_import_error(&message), &message)
+                            }
                         }
-                        enqueue(&events, json!({
-                            "type": "room_key_import_progress",
-                            "imported": import.imported_count,
-                            "total": import.total_count,
-                            "lifecycle": lifecycle,
-                        }));
-                        enqueue(&events, json!({
-                            "type": "room_key_import_done",
-                            "imported": import.imported_count,
-                            "total": import.total_count,
-                            "affected_rooms": room_ids.len(),
-                            "room_ids": room_ids,
-                            "lifecycle": lifecycle,
-                        }));
-                        let sessions_by_room =
-                            timeline::sessions_by_room_from_import(&import.keys);
-                        keyimport::spawn_detached(async move {
-                            registry
-                                .retry_decryption_after_import(&sessions_by_room)
-                                .await;
-                        });
-                    }
-                    Ok(keyimport::ImportOutcome::Settled(Err(err))) => {
-                        let display = err.to_string();
-                        let category = classify_import_error(&display);
-                        enqueue(&events, json!({
-                            "type": "room_key_import_failed",
-                            "category": category,
-                            "message": display,
-                            "lifecycle": lifecycle,
-                        }));
+                    } else {
+                        failure("import_failed", "The Rust SDK encryption store is not available.")
                     }
                 }
-            },
-        );
+            };
+            record_import_terminal(&terminals, op_id, &terminal);
+            enqueue(&events, terminal);
+            drop(ownership);
+        });
+        if let Ok(mut guard) = bridge.import_task.lock() {
+            *guard = Some(handle);
+        }
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_import_room_keys(
+    ptr: *mut c_void,
+    file_path: *const c_char,
+    passphrase: *const c_char,
+) -> *mut c_char {
+    unsafe { mx_rust_import_room_keys_op(ptr, file_path, passphrase, 0, 0) }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_import_room_key_terminal(
+    ptr: *mut c_void,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        if let Ok(guard) = bridge.import_terminals.lock() {
+            if let Some((_, raw)) = guard.iter().rev().find(|(id, _)| *id == op_id) {
+                return Ok(raw.clone());
+            }
+        }
         Ok(String::new())
     })
 }
@@ -6564,6 +6665,23 @@ fn start_identity_subscription(
     bridge
         .identities
         .attach(&room_id, generation, handle.abort_handle());
+}
+
+// Receipt from a retired handle's import. Both calls are keyed by the token in
+// mx_rust_shutdown_tasks' status string and outlive the destroyed handle.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_import_receipt_complete(token: u64) -> c_int {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if keyimport::retired_receipt_complete(token) { 1 } else { 0 }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_import_receipt_forget(token: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        keyimport::forget_retired_receipt(token);
+    }));
 }
 
 #[no_mangle]
@@ -13039,8 +13157,10 @@ pub unsafe extern "C" fn mx_rust_shutdown_tasks(ptr: *mut c_void) -> *mut c_char
         let (import_joined, sync_stopped, actions_missed, verifications_missed,
              actions_ms, verifications_ms, total_ms) =
             bridge.shutdown_managed_tasks();
+        let import_receipt = bridge.retired_import_receipt.load(Ordering::SeqCst);
         Ok(format!(
-            "import_joined={import_joined} sync_stopped={sync_stopped} \
+            "import_joined={import_joined} import_receipt={import_receipt} \
+             sync_stopped={sync_stopped} \
              actions_missed={actions_missed} verifications_missed={verifications_missed} \
              actions_ms={actions_ms} verifications_ms={verifications_ms} \
              total_ms={total_ms}"
@@ -18650,6 +18770,22 @@ pub(crate) mod switchtrace {
             assert!(first.since_start_sync_ms >= first.sync_service_build_ms, "{first:?}");
             assert!(!second_started, "a second Reset must not start a trace");
             assert_eq!(second, None);
+        }
+    }
+}
+
+fn record_import_terminal(
+    terminals: &Arc<Mutex<VecDeque<(u64, String)>>>,
+    op_id: u64,
+    value: &serde_json::Value,
+) {
+    let Ok(raw) = serde_json::to_string(value) else {
+        return;
+    };
+    if let Ok(mut guard) = terminals.lock() {
+        guard.push_back((op_id, raw));
+        while guard.len() > 8 {
+            guard.pop_front();
         }
     }
 }
@@ -33502,115 +33638,217 @@ mod keyimport_ffi_tests {
 
     #[test]
     fn a_held_worker_keeps_staging_and_permit_until_its_single_settlement() {
-        use std::sync::atomic::AtomicUsize;
-
         let _lock = IMPORT_TEST_LOCK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let scratch = Scratch::new("held");
         let bridge = RustClient::new(scratch.0.join("bridge")).expect("bridge");
+        let client = bridge.runtime.block_on(client_on_store(&scratch.0.join("store"), "DEVICE"));
+        *bridge.client.lock().unwrap() = Some(client);
         let file = scratch.0.join("keys.txt");
         std::fs::write(&file, export_with_rounds(500_000)).unwrap();
 
-        let (started_tx, started_rx) = tokio::sync::oneshot::channel::<PathBuf>();
-        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
-        let terminals = Arc::new(AtomicUsize::new(0));
-        let terminals_in = Arc::clone(&terminals);
-        let events_for_done = Arc::clone(&bridge.events);
-        let accepted = spawn_room_key_import(
-            &bridge,
-            file.clone(),
-            7,
-            || true,
-            move |snapshot| async move {
-                let staging = snapshot.parent().unwrap().to_path_buf();
-                let _ = started_tx.send(staging);
-                let _ = release_rx.await;
-                Ok::<(), ()>(())
-            },
-            move |outcome| {
-                assert!(matches!(
-                    outcome,
-                    Ok(keyimport::ImportOutcome::Settled(Ok(())))
-                ));
-                enqueue(&events_for_done, json!({
-                    "type": "room_key_import_done",
-                    "lifecycle": 7,
-                }));
-                terminals_in.fetch_add(1, Ordering::SeqCst);
-            },
-        );
-        assert!(accepted, "the first request must be admitted");
-
-        let staging = bridge
-            .runtime
-            .block_on(started_rx)
-            .expect("held worker started");
-        assert!(staging.exists());
-        let events = import_events(&bridge);
-        assert_eq!(events.len(), 1, "{events:?}");
-        assert_eq!(events[0]["type"], "room_key_import_started");
-
-        let competing_terminals = Arc::new(AtomicUsize::new(0));
-        let competing_in = Arc::clone(&competing_terminals);
-        let refused = spawn_room_key_import(
-            &bridge,
-            file.clone(),
-            8,
-            || true,
-            move |_| async move { Ok::<(), ()>(()) },
-            move |_| {
-                competing_in.fetch_add(1, Ordering::SeqCst);
-            },
-        );
-        assert!(!refused, "a second request must be refused");
-        let events = import_events(&bridge);
-        assert_eq!(events.len(), 2, "{events:?}");
-        assert_eq!(events[1]["type"], "room_key_import_refused");
-        assert!(
-            staging.exists(),
-            "a refusal must not delete the owning import's staging"
-        );
-        assert!(
-            keyimport::try_acquire_import_permit().is_none(),
-            "a refusal must not free the owning import's permit"
-        );
-        assert_eq!(terminals.load(Ordering::SeqCst), 0);
-        assert_eq!(competing_terminals.load(Ordering::SeqCst), 0);
-
-        release_tx.send(()).unwrap();
+        keyimport::test_reader_gate::enable();
+        dispatch_import(&bridge, &file);
+        let entered = keyimport::test_reader_gate::wait_entered(Duration::from_secs(10));
+        if !entered {
+            keyimport::test_reader_gate::reset();
+        }
+        assert!(entered, "the worker never reached the reader gate");
+        let staging = keyimport::test_reader_gate::entered_path().expect("held snapshot");
+        let started = import_events(&bridge);
+        dispatch_import(&bridge, &file);
+        let refused = import_events(&bridge);
+        let staging_held = staging.exists();
+        let permit_held = keyimport::try_acquire_import_permit().is_none();
+        keyimport::test_reader_gate::release();
+        let terminal = wait_for_terminal(&bridge).expect("import settled");
         let deadline = Instant::now() + Duration::from_secs(30);
-        while (terminals.load(Ordering::SeqCst) == 0
-            || bridge.import_active.load(Ordering::SeqCst))
-            && Instant::now() < deadline
-        {
+        while bridge.import_active.load(Ordering::SeqCst) && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(
-            terminals.load(Ordering::SeqCst),
-            1,
-            "the held worker settles exactly once"
-        );
-        assert_eq!(
-            competing_terminals.load(Ordering::SeqCst),
-            0,
-            "the refused request has no terminal"
-        );
+        keyimport::test_reader_gate::reset();
+        drop_client(&bridge);
+
+        assert_eq!(started.len(), 1, "{started:?}");
+        assert_eq!(started[0]["type"], "room_key_import_started");
+        assert_eq!(refused.len(), 2, "{refused:?}");
+        assert_eq!(refused[1]["type"], "room_key_import_refused");
+        assert!(staging_held, "a refusal must not delete the owning import's staging");
+        assert!(permit_held, "a refusal must not free the owning import's permit");
         assert!(!staging.exists(), "cleanup follows the actual worker exit");
-        let released = keyimport::try_acquire_import_permit()
-            .expect("permit released after the worker exits");
-        released.release();
+        keyimport::try_acquire_import_permit()
+            .expect("permit released after the worker exits")
+            .release();
         let events = import_events(&bridge);
         assert_eq!(events.len(), 3, "{events:?}");
-        assert_eq!(events[2]["type"], "room_key_import_done");
-        assert_eq!(
-            events
-                .iter()
-                .filter(|value| value["type"] == "room_key_import_done")
-                .count(),
-            1
-        );
+        assert_eq!(events[2], terminal, "the held worker settles exactly once");
     }
+
+    #[test]
+    fn an_import_cancelled_before_its_first_poll_completes_the_receipt() {
+        let _lock = IMPORT_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let scratch = Scratch::new("unpolled-import");
+        let mut bridge = RustClient::new(scratch.0.join("bridge")).expect("bridge");
+        bridge.runtime = Arc::new(
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap(),
+        );
+        let client = bridge.runtime.block_on(client_on_store(
+            &scratch.0.join("store"),
+            "DEVICE",
+        ));
+        *bridge.client.lock().unwrap() = Some(client);
+        let file = scratch.0.join("keys.txt");
+        std::fs::write(&file, export_with_rounds(500_000)).unwrap();
+        let path = CString::new(file.to_string_lossy().as_bytes()).unwrap();
+        let passphrase = CString::new("unpolled test passphrase").unwrap();
+        let ptr = &bridge as *const RustClient as *mut c_void;
+        let returned = unsafe {
+            take_cstring(mx_rust_import_room_keys_op(
+                ptr, path.as_ptr(), passphrase.as_ptr(), 43, 0,
+            ))
+        };
+        assert_eq!(returned, "");
+        let receipt = bridge.import_receipt.lock().unwrap().clone().unwrap();
+        let task = bridge.import_task.lock().unwrap().take().unwrap();
+        task.abort();
+        let cancelled = bridge.runtime.block_on(task).unwrap_err().is_cancelled();
+        let client = bridge.client.lock().unwrap().take();
+        bridge.runtime.block_on(async move { drop(client) });
+        assert!(cancelled);
+        assert!(receipt.ready(), "a never-polled task has no remaining reader");
+        assert!(!bridge.import_active.load(Ordering::SeqCst));
+        keyimport::try_acquire_import_permit().expect("permit released").release();
+        assert!(bridge.events.lock().unwrap().is_empty());
+    }
+
+    fn retired_reader_case(authenticate_only: c_int, op_id: u64, tag: &str) {
+        let _lock = IMPORT_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        keyimport::test_reader_gate::enable();
+        let scratch = Scratch::new(tag);
+        let bridge =
+            Box::new(RustClient::new(scratch.0.join("bridge")).expect("bridge"));
+        let client = bridge
+            .runtime
+            .block_on(client_on_store(&scratch.0.join("store"), "DEVICE"));
+        *bridge.client.lock().unwrap() = Some(client);
+        let ptr = Box::into_raw(bridge);
+
+        let file = scratch.0.join("keys.txt");
+        std::fs::write(&file, export_with_rounds(500_000)).unwrap();
+        let path = CString::new(file.to_string_lossy().as_bytes()).unwrap();
+        let passphrase = CString::new("blocked reader passphrase").unwrap();
+        let returned = unsafe {
+            mx_rust_import_room_keys_op(
+                ptr as *mut c_void,
+                path.as_ptr(),
+                passphrase.as_ptr(),
+                op_id,
+                authenticate_only,
+            )
+        };
+        assert!(!returned.is_null(), "dispatch must return a string");
+        unsafe { mx_rust_free_cstring(returned) };
+        assert!(
+            keyimport::test_reader_gate::wait_entered(Duration::from_secs(10)),
+            "the blocking reader never reached the gate"
+        );
+        let snapshot = keyimport::test_reader_gate::entered_path()
+            .expect("the gate must record the admitted snapshot");
+        assert!(
+            snapshot.exists(),
+            "the admitted snapshot must exist while the reader is blocked"
+        );
+
+        let status = unsafe { take_cstring(mx_rust_shutdown_tasks(ptr as *mut c_void)) };
+        assert!(
+            status.contains("import_joined=false"),
+            "a blocked reader must outlast the shutdown join budget: {status}"
+        );
+        let token: u64 = status
+            .split(' ')
+            .find_map(|field| field.strip_prefix("import_receipt="))
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
+        assert_ne!(token, 0, "a timed-out import must publish a receipt");
+        assert!(
+            status.contains(&format!("import_receipt={token}")),
+            "the retirement status must carry the receipt token: {status}"
+        );
+        if let Some(permit) = keyimport::try_acquire_import_permit() {
+            permit.release();
+            panic!("the KDF permit cleared while the reader was still blocked");
+        }
+
+        let repeated = unsafe { take_cstring(mx_rust_shutdown_tasks(ptr as *mut c_void)) };
+
+        // The handle is destroyed while the reader is still inside the gate.
+        let _ = unsafe { take_cstring(mx_rust_destroy_and_report(ptr as *mut c_void)) };
+        assert_eq!(
+            unsafe { mx_rust_import_receipt_complete(token) },
+            0,
+            "destroying the handle is not proof that the old reader stopped"
+        );
+        assert!(
+            snapshot.exists(),
+            "the snapshot must outlive the handle while its reader is blocked"
+        );
+        if let Some(permit) = keyimport::try_acquire_import_permit() {
+            permit.release();
+            panic!("the KDF permit cleared after the handle was destroyed");
+        }
+
+        keyimport::test_reader_gate::release();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while unsafe { mx_rust_import_receipt_complete(token) } == 0 {
+            assert!(
+                Instant::now() < deadline,
+                "the receipt never reported the stopped reader"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            !snapshot.exists(),
+            "the admitted snapshot must be removed once the reader stops"
+        );
+        unsafe { mx_rust_import_receipt_forget(token) };
+        assert_eq!(unsafe { mx_rust_import_receipt_complete(token) }, 0);
+        keyimport::try_acquire_import_permit()
+            .expect("the stopped reader must release the KDF permit")
+            .release();
+        keyimport::test_reader_gate::reset();
+        assert!(repeated.contains("import_joined=false"), "{repeated}");
+        assert!(repeated.contains(&format!("import_receipt={token}")), "{repeated}");
+    }
+
+    #[test]
+    fn a_retired_authenticate_receipt_outlives_the_handle_until_the_reader_stops() {
+        retired_reader_case(1, 41, "retired-receipt");
+    }
+
+    #[test]
+    fn a_retired_import_receipt_outlives_the_handle_until_the_sdk_reader_stops() {
+        retired_reader_case(0, 42, "retired-import-receipt");
+    }
+
+    unsafe fn take_cstring(ptr: *mut c_char) -> String {
+        if ptr.is_null() {
+            return String::new();
+        }
+        let value = unsafe { CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned();
+        unsafe { mx_rust_free_cstring(ptr) };
+        value
+    }
+
 }
 
 #[cfg(test)]
