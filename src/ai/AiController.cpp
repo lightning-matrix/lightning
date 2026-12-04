@@ -666,14 +666,16 @@ quint64 AiController::startForEvent(const QString &paneId,
     pending.eventId = eventId;
     pending.params = params;
     pending.capability = capability;
-    pending.attempt = ++m_nextAttempt;
+    const quint64 attempt = ++m_nextAttempt;
+    const quint64 generation = m_generation;
+    pending.attempt = attempt;
     pending.scope = scope;
     m_pending.insert(key, pending);
     bump();
     if (previousJob != 0)
         m_jobs->cancel(previousJob);
 
-    if (m_admissionBlocked || !pendingQueued(key, pending.attempt))
+    if (!attemptCurrent(key, attempt, generation) || !pendingQueued(key, attempt))
         return 0;
     if (sourceStale(scope)) {
         finishWithError(key, ErrorCode::SourceChanged);
@@ -681,7 +683,6 @@ quint64 AiController::startForEvent(const QString &paneId,
     }
     if (scope.isValid())
         Q_EMIT operationStarted(scope, eventId);
-    const quint64 generation = m_generation;
     const QString room = roomId;
     const QString event = eventId;
     preparer->prepareForSource(
@@ -715,7 +716,7 @@ quint64 AiController::startForEvent(const QString &paneId,
                 submitRequest(key, request, attempt, generation);
             });
         });
-    return pending.attempt;
+    return attempt;
 }
 
 void AiController::setSourceValidator(SourceValidator validator)
@@ -729,6 +730,13 @@ bool AiController::pendingMatches(const QString &key, quint64 attempt) const
         return false;
     const auto it = m_pending.constFind(key);
     return it != m_pending.constEnd() && it->attempt == attempt;
+}
+
+bool AiController::attemptCurrent(const QString &key, quint64 attempt,
+                                  quint64 generation) const
+{
+    return !m_admissionBlocked && generation == m_generation
+        && pendingMatches(key, attempt);
 }
 
 bool AiController::pendingQueued(const QString &key, quint64 attempt) const
@@ -891,20 +899,12 @@ bool AiController::resolveModels(const JobRequest &request, EngineInfo *engine,
     return true;
 }
 
-void AiController::submitRequest(const QString &key, quint64 pendingId,
-                                 JobRequest request)
+void AiController::submitRequest(const QString &key, JobRequest request,
+                                 quint64 attempt, quint64 generation)
 {
-    if (!pendingQueued(key, pendingId))
-        return;
-    if (m_admissionBlocked)
+    if (!attemptCurrent(key, attempt, generation) || !pendingQueued(key, attempt))
         return;
     auto pendingIt = m_pending.find(key);
-    if (pendingIt != m_pending.end() && sourceStale(pendingIt->scope)) {
-        finishWithError(key, ErrorCode::SourceChanged);
-        return;
-    }
-    if (pendingIt == m_pending.end())
-        return;
     if (sourceStale(pendingIt->scope)) {
         finishWithError(key, ErrorCode::SourceChanged);
         return;
@@ -978,6 +978,11 @@ void AiController::submitRequest(const QString &key, quint64 pendingId,
             const quint64 jobId = m_jobs->submit(request);
             disconnect(early);
             m_resolveOverride.remove(request.capability);
+            if (!attemptCurrent(key, attempt, generation)) {
+                m_earlyResults.remove(jobId);
+                m_jobs->cancel(jobId);
+                return;
+            }
 
             JobIdentity identity;
             identity.key = key;

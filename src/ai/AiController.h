@@ -259,6 +259,8 @@ private:
                           const QString &capability, const QString &roomId,
                           const QString &eventId, const QVariantMap &params,
                           const SourceScope *preset = nullptr);
+    bool attemptCurrent(const QString &key, quint64 attempt,
+                        quint64 generation) const;
     bool pendingMatches(const QString &key, quint64 attempt) const;
     bool pendingQueued(const QString &key, quint64 attempt) const;
     void onJobFinished(const JobResult &result);
