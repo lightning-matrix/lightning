@@ -1062,6 +1062,14 @@ set(APP_SOURCES
     src/crypto/BackupController.cpp
     src/crypto/RecoveryCenterModel.h
     src/crypto/RecoveryCenterModel.cpp
+    src/backup/BackupManifest.h
+    src/backup/BackupManifest.cpp
+    src/backup/BackupFile.h
+    src/backup/BackupFile.cpp
+    src/backup/PortableBackupController.h
+    src/backup/PortableBackupController.cpp
+    src/backup/RecoveryBundleExportController.h
+    src/backup/RecoveryBundleExportController.cpp
     src/crypto/SignOutKeyRisk.h
     src/crypto/SignOutKeyRisk.cpp
     src/privacy/AccountPrefs.h
@@ -1479,6 +1487,8 @@ set(APP_QML_FILES
     qml/ChatBackgroundEditor.qml
     qml/ChatBackgroundSettings.qml
     qml/SettingsBackupSection.qml
+    qml/SettingsRecoveryBundleCard.qml
+    qml/RecoveryBundleDialog.qml
     qml/MediaPreviewSettings.qml
     qml/LowBandwidthProfileCard.qml
     qml/StorageDashboardCard.qml
@@ -5984,6 +5994,18 @@ if(BUILD_TESTING)
     set_tests_properties(settings-backup-section-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Recovery-bundle export and restore UI: truthful scope copy, explicit
+    # preview/confirm, empty-selection refusal and separate restore outcomes.
+    qt_add_executable(recovery-bundle-qml-test
+        tests/RecoveryBundleQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(recovery-bundle-qml-test)
+    target_link_libraries(recovery-bundle-qml-test PRIVATE Qt6::Test)
+    add_test(NAME recovery-bundle-qml COMMAND recovery-bundle-qml-test)
+    set_tests_properties(recovery-bundle-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # The low-bandwidth media profile switch and the storage dashboard cards:
     # the switch applies and restores the bundled media choices; the dashboard
     # offers Clean only where deletion is safe.
@@ -9327,6 +9349,40 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME backup-file COMMAND backup-file-test)
     set_tests_properties(backup-file PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Recovery-bundle restore: whole-envelope preview, separate SDK key import
+    # and portable-settings outcomes, and account/generation/op isolation.
+    qt_add_executable(portable-backup-controller-test
+        tests/PortableBackupControllerTest.cpp
+        src/backup/PortableBackupController.h
+        src/backup/PortableBackupController.cpp
+        src/backup/BackupManifest.h
+        src/backup/BackupManifest.cpp
+        src/settings/SettingsPortable.h
+        src/settings/SettingsPortable.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/SecretStore.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+        src/update/Version.h
+        src/update/Version.cpp
+        src/app/LogExport.h
+        src/app/LogExport.cpp
+        src/app/AsyncLogSink.h
+        src/app/AsyncLogSink.cpp
+        src/app/SessionDiagnostics.h
+        src/app/SessionDiagnostics.cpp
+        src/crypto/E2eeDiagnostics.h
+        src/crypto/E2eeDiagnostics.cpp
+    )
+    target_include_directories(portable-backup-controller-test PRIVATE src)
+    target_link_libraries(portable-backup-controller-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME portable-backup-controller
+        COMMAND portable-backup-controller-test)
+    set_tests_properties(portable-backup-controller PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Labs settings: the switch and the warm slot, export-only portability, the

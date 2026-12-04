@@ -883,6 +883,11 @@ Item {
           section: "account", breadcrumb: qsTr("Account · Sync"),
           anchor: "settingsSyncCard" },
 
+        { title: qsTr("Back up this account"),
+          keywords: QT_TR_NOOP("recovery bundle room keys backup restore passphrase encrypted history"),
+          section: "privacy", breadcrumb: qsTr("Privacy & security · Recovery bundle"),
+          anchor: "recoveryBundleCard" },
+
         { title: qsTr("About"), keywords: QT_TR_NOOP("about version license"),
           section: "about", breadcrumb: qsTr("About"),
           anchor: "aboutAppLogo" },
@@ -12179,6 +12184,8 @@ Item {
                                 }
                             }
                         }
+
+                        SettingsRecoveryBundleCard {}
 
                         SettingsCard {
                             visible: app.backendName === "rust"

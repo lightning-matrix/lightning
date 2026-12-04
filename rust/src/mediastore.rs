@@ -3070,33 +3070,34 @@ mod tests {
     #[tokio::test]
     async fn both_event_cache_placements_are_ambiguous_and_preserved() {
         let store = Store::new("protected-ambiguous-cache");
-        let (config, probe) = open_in(&store.0, None).await.expect("plain seed");
-        drop((config, probe));
-        let placement = crate::cachelayout::placement_of(&store.0);
-        let source = placement
-            .event_cache
-            .join(crate::cachelayout::EVENT_CACHE_DB);
-        let other = if placement.event_cache == store.0 {
-            store.0.join(crate::cachelayout::CACHE_DIR)
-        } else {
-            store.0.clone()
-        };
-        fs::create_dir_all(&other).unwrap();
-        let copied = other.join(crate::cachelayout::EVENT_CACHE_DB);
-        fs::copy(&source, &copied).unwrap();
-        let source_before = fs::read(&source).unwrap();
-        let copied_before = fs::read(&copied).unwrap();
+        let nested = store.0.join(crate::cachelayout::CACHE_DIR);
+        fs::create_dir_all(&nested).unwrap();
+        let databases = [
+            store.0.join(crate::cachelayout::EVENT_CACHE_DB),
+            nested.join(crate::cachelayout::EVENT_CACHE_DB),
+        ];
+        let before: [_; 2] = std::array::from_fn(|index| {
+            let db = rusqlite::Connection::open(&databases[index]).unwrap();
+            db.execute("CREATE TABLE fixture (placement INTEGER)", [])
+                .unwrap();
+            db.execute("INSERT INTO fixture VALUES (?1)", [index as i64])
+                .unwrap();
+            db.close().unwrap();
+            fs::read(&databases[index]).unwrap()
+        });
         protect_store(757, &store.0);
 
         for requested in [true, false] {
             set_protection(757, &store.0, requested, "acct-protected");
             assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
-            open_in(&store.0, None)
+            let error = open_in(&store.0, None)
                 .await
                 .err()
                 .expect("both event-cache placements must refuse");
-            assert_eq!(fs::read(&source).unwrap(), source_before);
-            assert_eq!(fs::read(&copied).unwrap(), copied_before);
+            assert_eq!(error, protection_refusal("its store layout is ambiguous"));
+            for (path, expected) in databases.iter().zip(&before) {
+                assert!(fs::read(path).unwrap() == *expected, "{} changed", path.display());
+            }
             assert!(!marker_path(&store.0).exists());
         }
 
