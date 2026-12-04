@@ -98,22 +98,13 @@ class MessageDetailsDialogQmlTest : public QObject
         settle();
     }
 
-    void assertNoOverlapsAndAllInside()
+    void assertNoOverlapsAndAllReachable()
     {
         auto *content = dialog->property("contentItem").value<QQuickItem *>();
         QVERIFY(content);
         QList<Rect> texts;
         collectText(content, texts);
         QVERIFY2(texts.size() >= 12, "fewer label and value rows than expected");
-
-        const QRectF bounds(content->mapToScene(QPointF(0, 0)),
-                            QSizeF(content->width(), content->height()));
-        for (const Rect &t : texts)
-            QVERIFY2(bounds.adjusted(-0.5, -0.5, 0.5, 0.5).contains(t.r),
-                     qPrintable(QStringLiteral("text outside the dialog: %1 text=%2,%3 %4x%5 content=%6,%7 %8x%9")
-                                    .arg(t.text)
-                                    .arg(t.r.x()).arg(t.r.y()).arg(t.r.width()).arg(t.r.height())
-                                    .arg(bounds.x()).arg(bounds.y()).arg(bounds.width()).arg(bounds.height())));
 
         for (int i = 0; i < texts.size(); ++i)
             for (int j = i + 1; j < texts.size(); ++j) {
@@ -122,6 +113,21 @@ class MessageDetailsDialogQmlTest : public QObject
                          qPrintable(QStringLiteral("'%1' overlaps '%2'")
                                         .arg(texts[i].text, texts[j].text)));
             }
+
+        // The body scrolls: every row must fit the viewport horizontally and be reachable by scrolling.
+        const QRectF viewport(content->mapToScene(QPointF(0, 0)),
+                              QSizeF(content->width(), content->height()));
+        const qreal scrollY = content->property("contentY").toReal();
+        const qreal maxScrollY = content->property("contentHeight").toReal() - content->height();
+        for (const Rect &t : texts) {
+            QVERIFY2(t.r.left() >= viewport.left() - 0.5 && t.r.right() <= viewport.right() + 0.5,
+                     qPrintable(QStringLiteral("text outside the dialog width: %1").arg(t.text)));
+            const qreal rowTop = t.r.top() - viewport.top() + scrollY;
+            content->setProperty("contentY", qBound(0.0, rowTop, qMax(0.0, maxScrollY)));
+            const qreal shownTop = rowTop - content->property("contentY").toReal() + viewport.top();
+            QVERIFY2(shownTop >= viewport.top() - 0.5 && shownTop + t.r.height() <= viewport.bottom() + 0.5,
+                     qPrintable(QStringLiteral("text cannot be scrolled into the dialog: %1").arg(t.text)));
+        }
     }
 
 private Q_SLOTS:
@@ -130,7 +136,7 @@ private Q_SLOTS:
         setup();
         open();
         QVERIFY2(dialog->property("visible").toBool(), "the dialog never opened");
-        assertNoOverlapsAndAllInside();
+        assertNoOverlapsAndAllReachable();
     }
 
     void labelsAndValuesNeverOverlapAt200Percent()
@@ -139,7 +145,7 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(windowObj.get(), "setTextScale", Q_ARG(QVariant, 2.0));
         open();
         QVERIFY2(dialog->property("visible").toBool(), "the dialog never opened");
-        assertNoOverlapsAndAllInside();
+        assertNoOverlapsAndAllReachable();
     }
 };
 

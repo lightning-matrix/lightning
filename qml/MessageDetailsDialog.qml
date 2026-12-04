@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import MatrixClient
 
 // Labels and values come from the owner so their translations keep the owner's context.
@@ -36,35 +35,51 @@ AppDialog {
         }
     }
 
-    // Plain Column, not a Layout: a Layout's implicit height ignores wrapping, which clipped the rows.
-    contentItem: Column {
-        spacing: AppTheme.spacingS
-        Repeater {
-            model: root.labels.length
-            Item {
-                id: detailRow
-                required property int index
-                readonly property string value: root.values[index] || ""
-                visible: value !== ""
-                width: parent.width
-                height: Math.max(labelText.implicitHeight, valueText.implicitHeight)
-                Label {
-                    id: labelText
-                    font.pixelSize: AppTheme.textBody
-                    text: root.labels[detailRow.index]
-                    color: AppTheme.textMuted
-                    wrapMode: Text.WordWrap
-                    width: root.labelColumnWidth
-                }
-                Label {
-                    id: valueText
-                    x: root.labelColumnWidth + AppTheme.spacingS
-                    width: detailRow.width - x
-                    font.pixelSize: AppTheme.textBody
-                    text: detailRow.value
-                    color: AppTheme.text
-                    wrapMode: Text.WrapAnywhere
-                    textFormat: Text.PlainText
+    contentItem: Flickable {
+        id: bodyScroll
+        clip: true
+        contentWidth: width
+        contentHeight: rows.height
+        implicitHeight: Math.min(rows.height, root.parent ? root.parent.height * 0.7 : rows.height)
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: AppScrollBar {}
+
+        // Plain Column, not a Layout: a Layout's implicit height ignores wrapping, which clipped the rows.
+        Column {
+            id: rows
+            width: bodyScroll.width
+            spacing: AppTheme.spacingS
+            Repeater {
+                model: root.labels.length
+                Item {
+                    id: detailRow
+                    required property int index
+                    readonly property string value: root.values[index] || ""
+                    // A label wider than its column gets its own full-width line above the value.
+                    readonly property bool stacked: measure.itemAt(index).implicitWidth > root.labelColumnWidth
+                    visible: value !== ""
+                    width: parent.width
+                    height: stacked ? labelText.implicitHeight + AppTheme.spacingS + valueText.implicitHeight
+                                    : Math.max(labelText.implicitHeight, valueText.implicitHeight)
+                    Label {
+                        id: labelText
+                        font.pixelSize: AppTheme.textBody
+                        text: root.labels[detailRow.index]
+                        color: AppTheme.textMuted
+                        wrapMode: Text.WordWrap
+                        width: detailRow.stacked ? detailRow.width : root.labelColumnWidth
+                    }
+                    Label {
+                        id: valueText
+                        x: detailRow.stacked ? 0 : root.labelColumnWidth + AppTheme.spacingS
+                        y: detailRow.stacked ? labelText.implicitHeight + AppTheme.spacingS : 0
+                        width: detailRow.width - x
+                        font.pixelSize: AppTheme.textBody
+                        text: detailRow.value
+                        color: AppTheme.text
+                        wrapMode: Text.WrapAnywhere
+                        textFormat: Text.PlainText
+                    }
                 }
             }
         }
