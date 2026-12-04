@@ -107,11 +107,15 @@ private:
         }, kSignalTimeoutMs);
     }
 
-    bool createDelegate(AppController &controller, Delegate &out)
+    bool createDelegate(AppController &controller, Delegate &out,
+                        const QVariantList &segments = {})
     {
         out.engine = std::make_unique<QQmlApplicationEngine>();
         out.engine->rootContext()->setContextProperty("app", &controller);
-        out.engine->rootContext()->setContextProperty("model", fixture(controller));
+        QVariantMap roles = fixture(controller);
+        if (!segments.isEmpty())
+            roles.insert(QStringLiteral("messageSegments"), segments);
+        out.engine->rootContext()->setContextProperty("model", roles);
         QSignalSpy createdSpy(out.engine.get(),
                               &QQmlApplicationEngine::objectCreated);
         out.engine->loadFromModule(QStringLiteral("MatrixClient"),
@@ -341,6 +345,64 @@ private Q_SLOTS:
         QTRY_COMPARE(body->property("selectionEnd").toInt(), expected);
         QVERIFY(body->property("selectedText").toString()
                     .startsWith(QStringLiteral("hello ")));
+    }
+
+    void aSelectionAcrossACodeBlockCopiesTheCodeFenced()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(seedTimeline(controller));
+        const QString longLine = QStringLiteral("let v = ")
+                                 + QString(200, QLatin1Char('x'))
+                                 + QStringLiteral(";");
+        const QString code = QStringLiteral("int x = 1;\n    return x;\n") + longLine;
+        const QVariantList segments{
+            QVariantMap{{QStringLiteral("kind"), 0},
+                        {QStringLiteral("text"), QStringLiteral("Before the code")},
+                        {QStringLiteral("language"), QString()}},
+            QVariantMap{{QStringLiteral("kind"), 1},
+                        {QStringLiteral("text"), code},
+                        {QStringLiteral("language"), QStringLiteral("cpp")}},
+            QVariantMap{{QStringLiteral("kind"), 0},
+                        {QStringLiteral("text"), QStringLiteral("After")},
+                        {QStringLiteral("language"), QString()}}};
+        Delegate d;
+        QVERIFY(createDelegate(controller, d, segments));
+
+        QQuickItem *codeText = nullptr;
+        QTest::qWaitFor([&] {
+            codeText = d.root->findChild<QQuickItem *>(
+                QStringLiteral("codeBlockText"));
+            return codeText != nullptr;
+        }, kSignalTimeoutMs);
+        QVERIFY(codeText);
+        const auto prose = d.root->findChildren<QQuickItem *>(
+            QStringLiteral("messageSegmentText"));
+        QCOMPARE(int(prose.size()), 2);
+
+        for (QQuickItem *text : prose)
+            QVERIFY(QMetaObject::invokeMethod(text, "selectAll"));
+        QVERIFY(QMetaObject::invokeMethod(codeText, "selectAll"));
+        QCOMPARE(codeText->property("selectedText").toString(), code);
+
+        QString selected;
+        QVERIFY(QMetaObject::invokeMethod(d.root, "dragSelectedText",
+                                          Q_RETURN_ARG(QString, selected)));
+        const QString fenced = QStringLiteral("```cpp\n") + code
+                               + QStringLiteral("\n```");
+        QVERIFY2(selected.contains(fenced), qPrintable(selected));
+        const int before = selected.indexOf(QStringLiteral("Before the code"));
+        const int fence = selected.indexOf(fenced);
+        const int after = selected.indexOf(QStringLiteral("After"));
+        QVERIFY(before >= 0 && before < fence && fence < after);
+
+        for (QQuickItem *text : prose)
+            QVERIFY(QMetaObject::invokeMethod(text, "deselect"));
+        QVERIFY(QMetaObject::invokeMethod(codeText, "select", Q_ARG(int, 4),
+                                          Q_ARG(int, int(code.size()))));
+        QVERIFY(QMetaObject::invokeMethod(d.root, "dragSelectedText",
+                                          Q_RETURN_ARG(QString, selected)));
+        QCOMPARE(selected, QStringLiteral("```cpp\n") + code.mid(4)
+                               + QStringLiteral("\n```"));
     }
 };
 

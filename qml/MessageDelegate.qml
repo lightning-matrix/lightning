@@ -115,7 +115,8 @@ Item {
                 if (!child.visible)
                     continue
                 if (child.objectName === "messageBody"
-                        || child.objectName === "messageSegmentText") {
+                        || child.objectName === "messageSegmentText"
+                        || child.objectName === "codeBlockText") {
                     if (child.selectByMouse)
                         out.push(child)
                 } else {
@@ -171,9 +172,19 @@ Item {
     function dragSelectedText() {
         var parts = []
         var items = dragTextItems()
-        for (var i = 0; i < items.length; ++i)
-            if (items[i].selectedText !== "")
-                parts.push(items[i].selectedText)
+        for (var i = 0; i < items.length; ++i) {
+            var selected = items[i].selectedText
+            if (selected === "")
+                continue
+            if (items[i].objectName === "codeBlockText") {
+                var block = items[i].parent
+                while (block && block.code === undefined)
+                    block = block.parent
+                var lang = block ? block.safeLanguage : ""
+                selected = "```" + lang + "\n" + selected + "\n```"
+            }
+            parts.push(selected)
+        }
         return parts.join("\n")
     }
     property int textSelectionTick: 0
