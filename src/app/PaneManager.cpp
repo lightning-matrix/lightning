@@ -259,7 +259,7 @@ void PaneManager::syncThread(Entry &entry)
         return;
     ThreadController *thread = entry.pane->thread();
     if (!thread || !entry.visible) {
-        if (thread && thread->active())
+        if (thread && thread->active()) {
             thread->close();
             entry.pane->advanceThreadComposerGeneration();
         }
