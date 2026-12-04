@@ -80,6 +80,15 @@ public:
 
     static constexpr qint64 kServerRetireGraceMs = 60 * 1000;
     static constexpr int kMaxEntries = 64;
+    // Next wall-clock occurrence at or after nowMs. addDays keeps the local
+    // time across a DST change; missed occurrences are skipped, never replayed.
+    static qint64 nextOccurrence(qint64 sendAtMs, const QString &repeat,
+                                 qint64 nowMs, const QString &timeZone,
+                                 int utcOffsetSeconds);
+    Q_INVOKABLE QString localTimeZone() const;
+    Q_INVOKABLE qint64 nextOccurrenceFor(qint64 sendAtMs,
+                                         const QString &repeat,
+                                         const QString &timeZone) const;
     void setRetryPolicy(qint64 delayMs, int maxTransientFailures)
     {
         m_retryDelayMs = delayMs;
@@ -109,6 +118,10 @@ private:
         quint64 sendOp = 0;
         bool cancelRequested = false;
         bool resubmitAfterCancel = false;
+        QString repeat;
+        QString timeZone;
+        int utcOffsetSeconds = 0;
+        bool sendNowRequested = false;
         qint64 nextSendAtMs = -1;
         bool hasNextText = false;
         QString nextBody;
@@ -138,13 +151,15 @@ private:
     void submitServer(Entry &e);
     void beginServerCancel(Entry &e);
     void applyDeferredChanges(Entry &e);
+    bool advanceRepeat(Entry &e);
     void becomeLocal(Entry &e);
     void clearAll();
     QVariantMap bodySpecFor(const Entry &e) const;
     bool connected() const;
     QSet<QString> roomsSending() const;
     QHash<QString, qint64> roomHolds(qint64 now) const;
-    static qint64 dueAt(const Entry &e, const QHash<QString, qint64> &holds);
+    static qint64 dueAt(const Entry &e, const QHash<QString, qint64> &holds,
+                        qint64 now);
 
     MatrixClient *m_client = nullptr;
     SettingsManager *m_settings = nullptr;

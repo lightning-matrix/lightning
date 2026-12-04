@@ -533,8 +533,10 @@ void MediaHistoryModel::onRedacted(const QString &roomId,
     QVector<Entry> kept;
     kept.reserve(m_all.size());
     for (int i = 0; i < m_all.size(); ++i) {
-        if (m_all.at(i).eventId == eventId)
+        if (m_all.at(i).eventId == eventId) {
+            m_seen.remove(eventId + QChar(0x1F) + m_all.at(i).url);
             continue;
+        }
         remap[i] = int(kept.size());
         kept.append(m_all.at(i));
     }

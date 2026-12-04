@@ -1,0 +1,14 @@
+[package]
+name = "lightning-offline-contract"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+automerge = { version = "=0.12.0", default-features = false, features = ["utf16-indexing"] }
+
+[[test]]
+name = "automerge_contract"
+path = "automerge_contract.rs"

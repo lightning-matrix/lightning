@@ -180,7 +180,7 @@ void MessageSearchController::onSyncing()
 {
     if (!m_client || !m_client->supportsLocalSearch())
         return;
-    m_client->indexAllRooms(true);
+    trackIndexAllStart(m_client->indexAllRooms(true), true);
     if (!m_backgroundIndexSpent && backgroundIndexWanted()
         && !m_backgroundIndex.isActive())
         m_backgroundIndex.start();
@@ -193,7 +193,7 @@ void MessageSearchController::startBackgroundIndex()
         return;
     m_backgroundIndexSpent = true;
     if (!indexAllActive())
-        m_client->indexAllRoomsInBackground();
+        trackIndexAllStart(m_client->indexAllRoomsInBackground(), true);
 }
 
 namespace {
@@ -227,6 +227,9 @@ void MessageSearchController::setClient(MatrixClient *client)
     m_sweepOp = 0;
     m_deepOp = 0;
     m_failedRoom.clear();
+    m_indexAllJobOp = 0;
+    m_indexAllStartOp = 0;
+    m_indexAllStatusOp = 0;
     Q_EMIT roomCoverageChanged();
     Q_EMIT indexingChanged();
     m_backgroundIndex.stop();
@@ -518,6 +521,8 @@ bool MessageSearchController::clearIndex()
     Q_EMIT indexStatsChanged();
     m_backgroundIndex.stop();
     m_backgroundIndexSpent = true;
+    m_indexAllJobOp = 0;
+    m_indexAllStartOp = 0;
     refreshIndexAllStatus();
     if (effectiveSource() == QLatin1String("local"))
         clear();
@@ -542,7 +547,7 @@ void MessageSearchController::indexAllRooms()
 {
     if (!m_client || !m_client->supportsLocalSearch())
         return;
-    m_client->indexAllRooms(false);
+    trackIndexAllStart(m_client->indexAllRooms(false), false);
 }
 
 void MessageSearchController::pauseIndexAll()
@@ -560,13 +565,33 @@ void MessageSearchController::cancelIndexAll()
 void MessageSearchController::refreshIndexAllStatus()
 {
     if (m_client && m_client->supportsLocalSearch())
-        m_client->requestIndexAllStatus();
+        m_indexAllStatusOp = m_client->requestIndexAllStatus();
 }
 
 void MessageSearchController::resumeIndexAllIfPending()
 {
     if (m_client && m_client->supportsLocalSearch())
-        m_client->indexAllRooms(true);
+        trackIndexAllStart(m_client->indexAllRooms(true), true);
+}
+
+void MessageSearchController::trackIndexAllStart(quint64 op, bool mayResume)
+{
+    if (op == 0)
+        return;
+    m_indexAllStartOp = op;
+    m_indexAllStatusOp = 0;
+    if (m_indexAllJobOp == 0 && !indexAllActive()
+        && !indexAllResumable() && !mayResume)
+        m_indexAllJobOp = op;
+}
+
+bool MessageSearchController::acceptsIndexAllEvent(quint64 opId) const
+{
+    // Zero addresses no job (a control that found nothing to act on).
+    if (opId == 0)
+        return m_indexAllJobOp == 0;
+    return opId == m_indexAllJobOp || opId == m_indexAllStartOp
+        || opId == m_indexAllStatusOp;
 }
 
 void MessageSearchController::setIndexAllHold(unsigned reason, bool held)
@@ -587,10 +612,19 @@ void MessageSearchController::setIndexAllHolds(unsigned bits)
 void MessageSearchController::onIndexAllProgress(quint64 opId,
                                                  const QVariantMap &status)
 {
-    Q_UNUSED(opId);
+    if (!acceptsIndexAllEvent(opId))
+        return;
     const QString state = status.value(QStringLiteral("state")).toString();
     if (state.isEmpty())
         return;
+    // A resume reaches us on the job's identity, not on the control it started.
+    if (opId != 0 && opId == m_indexAllStartOp) {
+        m_indexAllJobOp = opId;
+        m_indexAllStartOp = 0;
+    }
+    if (opId == m_indexAllStatusOp
+        || (opId != 0 && opId == m_indexAllJobOp))
+        m_indexAllStatusOp = 0;
     const bool wasActive = indexAllActive();
     if (state != m_indexAllState)
         qCInfo(lcIndexAll) << "index-all state=" << state
@@ -625,6 +659,9 @@ void MessageSearchController::onIndexAllProgress(quint64 opId,
                        && elapsed > 0)
         ? elapsed / m_indexAllPosition * left : -1;
 
+    // Retire this job before observers can start its successor.
+    if (!indexAllActive() && !indexAllResumable())
+        m_indexAllJobOp = 0;
     if (status.contains(QStringLiteral("messages"))) {
         const qint64 messages =
             status.value(QStringLiteral("messages")).toLongLong();
@@ -660,6 +697,9 @@ void MessageSearchController::resetIndexAll()
     m_indexAllEtaMs = -1;
     m_indexAllRetryInMs = 0;
     m_indexAllFinishedMs = 0;
+    m_indexAllJobOp = 0;
+    m_indexAllStartOp = 0;
+    m_indexAllStatusOp = 0;
     Q_EMIT indexAllChanged();
     m_indexAllOfferUserId.clear();
     setIndexAllOffered(false);

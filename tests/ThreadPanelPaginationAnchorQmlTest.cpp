@@ -962,14 +962,18 @@ private Q_SLOTS:
     void wheelingUpStopsFollowingTheNewestReply_data()
     {
         QTest::addColumn<qreal>("stepPx");
+        QTest::addColumn<qreal>("pixelStep");
         // A hi-res or slowed wheel moves less than the follow slack per step.
-        QTest::newRow("small step") << qreal(4);
-        QTest::newRow("full notch") << qreal(0);
+        QTest::newRow("small step") << qreal(4) << qreal(0);
+        QTest::newRow("full notch") << qreal(0) << qreal(0);
+        // A touchpad reports pixel deltas; the same upward move must stop following.
+        QTest::newRow("touchpad pixel delta") << qreal(0) << qreal(24);
     }
 
     void wheelingUpStopsFollowingTheNewestReply()
     {
         QFETCH(qreal, stepPx);
+        QFETCH(qreal, pixelStep);
         AppController controller(AppController::MockBackend);
         QVERIFY(login(controller));
         auto *mock = controller.findChild<MockMatrixClient *>();
@@ -1037,12 +1041,25 @@ private Q_SLOTS:
         };
         const QPoint centre = replyList->mapToScene(
             QPointF(replyList->width() / 2, replyList->height() / 2)).toPoint();
-        const auto wheel = [&](int angle) {
-            QWheelEvent event(QPointF(centre),
-                              QPointF(window.mapToGlobal(centre)), QPoint(),
-                              QPoint(0, angle), Qt::NoButton, {},
-                              Qt::NoScrollPhase, false);
-            QCoreApplication::sendEvent(&window, &event);
+        const QPointingDevice touchpad(
+            QStringLiteral("thread touchpad"), 17,
+            QInputDevice::DeviceType::TouchPad,
+            QPointingDevice::PointerType::Generic,
+            QInputDevice::Capability::Scroll, 1, 3);
+        const auto wheel = [&](int angle, int pixels = 0) {
+            if (pixels != 0) {
+                QWheelEvent event(QPointF(centre),
+                                  QPointF(window.mapToGlobal(centre)), QPoint(0, pixels),
+                                  QPoint(), Qt::NoButton, {}, Qt::NoScrollPhase, false,
+                                  Qt::MouseEventNotSynthesized, &touchpad);
+                QCoreApplication::sendEvent(&window, &event);
+            } else {
+                QWheelEvent event(QPointF(centre),
+                                  QPointF(window.mapToGlobal(centre)), QPoint(),
+                                  QPoint(0, angle), Qt::NoButton, {},
+                                  Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(&window, &event);
+            }
             QTRY_VERIFY_WITH_TIMEOUT(!scroll->motionActive(), kSignalTimeoutMs);
         };
         QTRY_VERIFY_WITH_TIMEOUT(replyList->property("count").toInt() >= 40,
@@ -1054,7 +1071,10 @@ private Q_SLOTS:
 
         const qreal notch = scroll->notchDistance(replyList->height());
         QVERIFY(notch > stepPx * 2);
-        wheel(stepPx > 0 ? qRound(stepPx / notch * 120.0) : 120);
+        if (pixelStep > 0)
+            wheel(0, qRound(pixelStep));
+        else
+            wheel(stepPx > 0 ? qRound(stepPx / notch * 120.0) : 120);
         if (QTest::currentTestFailed())
             return;
         const qreal moved = distanceFromEnd() - atEnd;
@@ -1069,6 +1089,30 @@ private Q_SLOTS:
         QVERIFY2(qAbs(replyList->property("contentY").toReal() - before) < 0.5,
                  "a new reply pulled the reader back to the newest reply");
 
+        const auto visibleAnchor = [&] {
+            struct Anchor { QString id; qreal viewportY = 0; };
+            int row = -1;
+            QMetaObject::invokeMethod(
+                replyList, "indexAt", Q_RETURN_ARG(int, row),
+                Q_ARG(qreal, replyList->width() / 2),
+                Q_ARG(qreal, replyList->property("contentY").toReal()
+                             + replyList->property("topMargin").toReal() + 1));
+            QQuickItem *item = nullptr;
+            if (row >= 0)
+                QMetaObject::invokeMethod(
+                    replyList, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item),
+                    Q_ARG(int, row));
+            Anchor anchor;
+            if (item) {
+                anchor.id = controller.thread()->model()->stableIdAt(row);
+                anchor.viewportY =
+                    item->y() - replyList->property("contentY").toReal();
+            }
+            return anchor;
+        };
+        const auto anchorBeforePage = visibleAnchor();
+        QVERIFY(!anchorBeforePage.id.isEmpty());
+
         const int rowsBeforePage = controller.thread()->model()->rowCount();
         controller.thread()->model()->requestOlder();
         QTRY_VERIFY_WITH_TIMEOUT(
@@ -1077,6 +1121,20 @@ private Q_SLOTS:
         QTest::qWait(300);
         QVERIFY2(!following() && distanceFromEnd() > atEnd + 2,
                  "an older page pulled the reader back to the newest reply");
+        const int anchorRow = controller.thread()->model()->rowForStableId(
+            anchorBeforePage.id);
+        QVERIFY(anchorRow >= 0);
+        QQuickItem *anchorItem = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(
+            replyList, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, anchorItem),
+            Q_ARG(int, anchorRow)));
+        QVERIFY(anchorItem != nullptr);
+        const qreal anchorViewportY =
+            anchorItem->y() - replyList->property("contentY").toReal();
+        QVERIFY2(qAbs(anchorViewportY - anchorBeforePage.viewportY) < 1.0,
+                 qPrintable(QStringLiteral("an older page moved the visible anchor "
+                                           "by %1 px")
+                                .arg(anchorViewportY - anchorBeforePage.viewportY)));
 
         wheel(-1200);
         wheel(-1200);
@@ -1447,6 +1505,495 @@ private Q_SLOTS:
         QTest::mouseClick(&window, Qt::LeftButton, {}, centre.toPoint());
         QTRY_VERIFY(!controller.settings()->property("threadRootCollapsed").toBool());
         QTRY_VERIFY(body->isVisible());
+    }
+
+    void theThreadRootBodyAreaIsDraggableAndPersists()
+    {
+        QSettings().remove(QStringLiteral("timeline/threadRootBodyHeight"));
+        QSettings().remove(QStringLiteral("timeline/threadRootCollapsed"));
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        const auto restore = qScopeGuard([&] {
+            QSettings().remove(QStringLiteral("timeline/threadRootBodyHeight"));
+        });
+
+        const QString rootId = firstThreadRootId(*mock, kGeneral);
+        QVERIFY(!rootId.isEmpty());
+        const auto events = mock->timeline(kGeneral);
+        int rootIndex = -1;
+        for (int i = 0; i < events.size(); ++i)
+            if (events.at(i).eventId == rootId)
+                rootIndex = i;
+        QVERIFY(rootIndex >= 0);
+        TimelineEvent rootEvent = events.at(rootIndex);
+        QStringList lines;
+        for (int i = 1; i <= 60; ++i)
+            lines << QStringLiteral("line%1 of a very long root").arg(i);
+        rootEvent.body = lines.join(QLatin1Char('\n'));
+        mock->changeEventAtForTest(kGeneral, rootIndex, rootEvent);
+        controller.thread()->openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("ThreadPanel"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(kSignalTimeoutMs));
+        auto *root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(340, 700);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window, kSignalTimeoutMs));
+
+        auto *handle = root->findChild<QQuickItem *>(
+            QStringLiteral("threadRootResizeHandle"));
+        auto *scroll = root->findChild<QQuickItem *>(
+            QStringLiteral("threadRootBodyScroll"));
+        QVERIFY2(handle && scroll, "the thread root has no resize separator");
+        QTRY_VERIFY(handle->isVisible());
+        QCOMPARE(controller.settings()->property("threadRootBodyHeight").toInt(), 400);
+        const qreal startCap = root->property("rootBodyMaxHeight").toReal();
+        QTRY_COMPARE(scroll->height(), startCap);
+
+        auto *theme = engine.singletonInstance<QObject *>(
+            QStringLiteral("MatrixClient"), QStringLiteral("AppTheme"));
+        QVERIFY2(theme, "no AppTheme singleton — this case cannot reach the "
+                        "interface scale the bounds are computed at");
+        const qreal scale = theme->property("textScale").toReal()
+                            * theme->property("uiFontOptical").toReal();
+        const qreal replyBound = qMax(qreal(60) * scale, qreal(700) - 260 * scale);
+        const qreal panelHeight = root->height();
+        const auto storedShare = [&] {
+            return controller.settings()->property("threadRootBodyHeight").toInt();
+        };
+        const auto drawnShare = [&] {
+            return qRound(scroll->height() / panelHeight * 1000);
+        };
+        const auto shareFollowsDrawn = [&] {
+            return qAbs(storedShare() - drawnShare()) <= 1;
+        };
+        const auto dragBy = [&](int dy) {
+            const QPoint at = handle->mapToScene(
+                QPointF(handle->width() / 2, handle->height() / 2)).toPoint();
+            QTest::mouseMove(&window, at);
+            QTest::mousePress(&window, Qt::LeftButton, {}, at);
+            const int steps = qMax(1, qAbs(dy) / 8);
+            for (int i = 1; i <= steps; ++i)
+                QTest::mouseMove(&window, QPoint(at.x(), at.y() + dy * i / steps));
+            QTest::mouseRelease(&window, Qt::LeftButton, {},
+                                QPoint(at.x(), at.y() + dy));
+        };
+        const auto handleSceneY = [&] {
+            return handle->mapToScene(
+                QPointF(handle->width() / 2, handle->height() / 2)).y();
+        };
+
+        const qreal startHandleY = handleSceneY();
+        dragBy(120);
+        QTRY_VERIFY2(scroll->height() > startCap + 60,
+                     qPrintable(QStringLiteral("the downward drag grew the body "
+                                               "from %1 to %2 px")
+                                    .arg(startCap).arg(scroll->height())));
+        QTRY_VERIFY2(handleSceneY() > startHandleY + 60,
+                     qPrintable(QStringLiteral("the handle moved from %1 to %2 px")
+                                    .arg(startHandleY).arg(handleSceneY())));
+        QVERIFY2(qAbs((handleSceneY() - startHandleY)
+                      - (scroll->height() - startCap)) <= 2,
+                 qPrintable(QStringLiteral("the body grew %1 px but the handle "
+                                           "moved %2 px")
+                                .arg(scroll->height() - startCap)
+                                .arg(handleSceneY() - startHandleY)));
+        QVERIFY2(shareFollowsDrawn(),
+                 qPrintable(QStringLiteral("stored share %1, drawn share %2")
+                                .arg(storedShare()).arg(drawnShare())));
+
+        // Past the reply bound the stored share must stay the drawn share, not
+        // a larger number the layout silently clamps.
+        dragBy(320);
+        QTRY_VERIFY2(qAbs(scroll->height() - replyBound) <= 1.5,
+                     qPrintable(QStringLiteral("the body stopped at %1 px, not the "
+                                               "%2 px reply bound")
+                                    .arg(scroll->height()).arg(replyBound)));
+        QVERIFY2(shareFollowsDrawn(),
+                 qPrintable(QStringLiteral("stored share %1, drawn share %2")
+                                .arg(storedShare()).arg(drawnShare())));
+        QVERIFY2(storedShare() < 800,
+                 qPrintable(QStringLiteral("the stored share %1 is beyond the "
+                                           "drawn %2")
+                                .arg(storedShare()).arg(drawnShare())));
+
+        // Dragging up from the ceiling follows the pointer and shrinks the root.
+        const qreal atCeiling = scroll->height();
+        const qreal ceilingHandleY = handleSceneY();
+        dragBy(-60);
+        QTRY_VERIFY2(qAbs((atCeiling - scroll->height()) - 60) <= 14,
+                     qPrintable(QStringLiteral("a 60 px drag up moved the body %1 px")
+                                    .arg(atCeiling - scroll->height())));
+        QTRY_VERIFY2(ceilingHandleY - handleSceneY() > 30,
+                     qPrintable(QStringLiteral("the handle moved from %1 to %2 px")
+                                    .arg(ceilingHandleY).arg(handleSceneY())));
+        QVERIFY2(qAbs((ceilingHandleY - handleSceneY())
+                      - (atCeiling - scroll->height())) <= 2,
+                 qPrintable(QStringLiteral("the body shrank %1 px but the handle "
+                                           "moved %2 px")
+                                .arg(atCeiling - scroll->height())
+                                .arg(ceilingHandleY - handleSceneY())));
+        const qreal afterUp = scroll->height();
+        QVERIFY2(shareFollowsDrawn(),
+                 qPrintable(QStringLiteral("stored share %1, drawn share %2")
+                                .arg(storedShare()).arg(drawnShare())));
+
+        // A reopened panel draws the same share.
+        QQmlApplicationEngine engine2;
+        engine2.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy2(&engine2, &QQmlApplicationEngine::objectCreated);
+        engine2.loadFromModule(QStringLiteral("MatrixClient"),
+                               QStringLiteral("ThreadPanel"));
+        if (createdSpy2.isEmpty())
+            QVERIFY(createdSpy2.wait(kSignalTimeoutMs));
+        auto *root2 = qobject_cast<QQuickItem *>(
+            createdSpy2.at(0).at(0).value<QObject *>());
+        QVERIFY(root2 != nullptr);
+        root2->setParentItem(window.contentItem());
+        root2->setSize(QSizeF(window.width(), window.height()));
+        auto *scroll2 = root2->findChild<QQuickItem *>(
+            QStringLiteral("threadRootBodyScroll"));
+        QVERIFY(scroll2);
+        QTRY_VERIFY(scroll2->isVisible());
+        QTRY_COMPARE(qRound(scroll2->height()), qRound(afterUp));
+    }
+
+    void theThreadRootHeightRespondsToKeysAndDoubleClickReset()
+    {
+        QSettings().remove(QStringLiteral("timeline/threadRootBodyHeight"));
+        QSettings().remove(QStringLiteral("timeline/threadRootCollapsed"));
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        const auto restore = qScopeGuard([&] {
+            QSettings().remove(QStringLiteral("timeline/threadRootBodyHeight"));
+        });
+
+        const QString rootId = firstThreadRootId(*mock, kGeneral);
+        QVERIFY(!rootId.isEmpty());
+        const auto events = mock->timeline(kGeneral);
+        int rootIndex = -1;
+        for (int i = 0; i < events.size(); ++i)
+            if (events.at(i).eventId == rootId)
+                rootIndex = i;
+        QVERIFY(rootIndex >= 0);
+        TimelineEvent rootEvent = events.at(rootIndex);
+        QStringList lines;
+        for (int i = 1; i <= 60; ++i)
+            lines << QStringLiteral("line%1 of a very long root").arg(i);
+        rootEvent.body = lines.join(QLatin1Char('\n'));
+        mock->changeEventAtForTest(kGeneral, rootIndex, rootEvent);
+        controller.thread()->openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("ThreadPanel"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(kSignalTimeoutMs));
+        auto *root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(340, 700);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window, kSignalTimeoutMs));
+
+        auto *handle = root->findChild<QQuickItem *>(
+            QStringLiteral("threadRootResizeHandle"));
+        auto *scroll = root->findChild<QQuickItem *>(
+            QStringLiteral("threadRootBodyScroll"));
+        QVERIFY2(handle && scroll, "the thread root has no resize separator");
+        QTRY_VERIFY(handle->isVisible());
+        QCOMPARE(controller.settings()->property("threadRootBodyHeight").toInt(), 400);
+        const qreal startCap = root->property("rootBodyMaxHeight").toReal();
+
+        auto *theme = engine.singletonInstance<QObject *>(
+            QStringLiteral("MatrixClient"), QStringLiteral("AppTheme"));
+        QVERIFY2(theme, "no AppTheme singleton — this case cannot reach the "
+                        "interface scale the bounds are computed at");
+        const qreal scale = theme->property("textScale").toReal()
+                            * theme->property("uiFontOptical").toReal();
+        const qreal step = qRound(24 * scale);
+        const qreal replyBound = qMax(qreal(60) * scale, qreal(700) - 260 * scale);
+        const qreal panelHeight = root->height();
+        const auto storedShare = [&] {
+            return controller.settings()->property("threadRootBodyHeight").toInt();
+        };
+        const auto drawnShare = [&] {
+            return qRound(scroll->height() / panelHeight * 1000);
+        };
+        const auto shareFollowsDrawn = [&] {
+            return qAbs(storedShare() - drawnShare()) <= 1;
+        };
+        const auto handleSceneY = [&] {
+            return handle->mapToScene(
+                QPointF(handle->width() / 2, handle->height() / 2)).y();
+        };
+
+        handle->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(&window, Qt::Key_End);
+        QTRY_COMPARE(scroll->height(), root->property("rootBodyMaxHeight").toReal());
+        const qreal atEnd = scroll->height();
+        const qreal endHandleY = handleSceneY();
+        QVERIFY2(atEnd > startCap,
+                 qPrintable(QStringLiteral("Key_End left the body at %1 px, not over "
+                                           "the %2 px default")
+                                .arg(atEnd).arg(startCap)));
+        QVERIFY2(shareFollowsDrawn(),
+                 qPrintable(QStringLiteral("stored share %1, drawn share %2")
+                                .arg(storedShare()).arg(drawnShare())));
+
+        // Up moves the separator up and shrinks the root.
+        QTest::keyClick(&window, Qt::Key_Up);
+        QTRY_VERIFY2(qAbs((atEnd - scroll->height()) - step) <= 2,
+                     qPrintable(QStringLiteral("one Up step moved %1 px, not %2")
+                                    .arg(atEnd - scroll->height()).arg(step)));
+        QTRY_VERIFY2(endHandleY - handleSceneY() > step - 2,
+                     qPrintable(QStringLiteral("Up moved the separator from %1 to "
+                                               "%2 px")
+                                    .arg(endHandleY).arg(handleSceneY())));
+        const qreal afterUp = scroll->height();
+        const qreal upHandleY = handleSceneY();
+        QVERIFY2(shareFollowsDrawn(),
+                 qPrintable(QStringLiteral("stored share %1, drawn share %2")
+                                .arg(storedShare()).arg(drawnShare())));
+
+        // Down moves it back down and grows the root.
+        QTest::keyClick(&window, Qt::Key_Down);
+        QTRY_VERIFY2(qAbs((scroll->height() - afterUp) - step) <= 2,
+                     qPrintable(QStringLiteral("one Down step moved %1 px, not %2")
+                                    .arg(scroll->height() - afterUp).arg(step)));
+        QTRY_VERIFY2(handleSceneY() - upHandleY > step - 2,
+                     qPrintable(QStringLiteral("Down moved the separator from %1 to "
+                                               "%2 px")
+                                    .arg(upHandleY).arg(handleSceneY())));
+        QVERIFY2(shareFollowsDrawn(),
+                 qPrintable(QStringLiteral("stored share %1, drawn share %2")
+                                .arg(storedShare()).arg(drawnShare())));
+
+        QTest::keyClick(&window, Qt::Key_Home);
+        QTRY_COMPARE(qRound(scroll->height()), qRound(qMin(120 * scale, replyBound)));
+        QVERIFY2(scroll->height() < afterUp,
+                 "Key_Home did not shrink the root body to its floor");
+        QVERIFY2(shareFollowsDrawn(),
+                 qPrintable(QStringLiteral("stored share %1, drawn share %2")
+                                .arg(storedShare()).arg(drawnShare())));
+
+        const QPoint grab = handle->mapToScene(
+            QPointF(handle->width() / 2, handle->height() / 2)).toPoint();
+        QTest::mousePress(&window, Qt::LeftButton, {}, grab, 10);
+        QTest::mouseRelease(&window, Qt::LeftButton, {}, grab, 10);
+        QTest::mousePress(&window, Qt::LeftButton, {}, grab, 10);
+        QTest::mouseRelease(&window, Qt::LeftButton, {}, grab, 10);
+        QTRY_COMPARE(scroll->height(), startCap);
+        QCOMPARE(storedShare(), 400);
+        QVERIFY2(shareFollowsDrawn(),
+                 qPrintable(QStringLiteral("stored share %1, drawn share %2")
+                                .arg(storedShare()).arg(drawnShare())));
+    }
+
+    void anEnlargeOnAShortRootLeavesTheGlobalShareAlone()
+    {
+        QSettings().remove(QStringLiteral("timeline/threadRootBodyHeight"));
+        QSettings().remove(QStringLiteral("timeline/threadRootCollapsed"));
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        const auto restore = qScopeGuard([&] {
+            QSettings().remove(QStringLiteral("timeline/threadRootBodyHeight"));
+        });
+
+        const QString rootId = firstThreadRootId(*mock, kGeneral);
+        QVERIFY(!rootId.isEmpty());
+        const auto events = mock->timeline(kGeneral);
+        int rootIndex = -1;
+        for (int i = 0; i < events.size(); ++i)
+            if (events.at(i).eventId == rootId)
+                rootIndex = i;
+        QVERIFY(rootIndex >= 0);
+        TimelineEvent shortRoot = events.at(rootIndex);
+        shortRoot.body = QStringLiteral("one short line");
+        mock->changeEventAtForTest(kGeneral, rootIndex, shortRoot);
+        controller.settings()->setProperty("threadRootBodyHeight", 600);
+        controller.thread()->openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("ThreadPanel"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(kSignalTimeoutMs));
+        auto *root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(340, 700);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window, kSignalTimeoutMs));
+
+        auto *handle = root->findChild<QQuickItem *>(
+            QStringLiteral("threadRootResizeHandle"));
+        auto *scroll = root->findChild<QQuickItem *>(
+            QStringLiteral("threadRootBodyScroll"));
+        QVERIFY2(handle && scroll, "the thread root has no resize separator");
+        QTRY_VERIFY(handle->isVisible());
+        QCOMPARE(controller.settings()->property("threadRootBodyHeight").toInt(), 600);
+        const auto storedShare = [&] {
+            return controller.settings()->property("threadRootBodyHeight").toInt();
+        };
+        QTRY_VERIFY2(scroll->height() > 0
+                         && scroll->height()
+                            < root->property("rootBodyReplyBound").toReal(),
+                     qPrintable(QStringLiteral("the short root is drawn at %1 px")
+                                    .arg(scroll->height())));
+
+        handle->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(&window, Qt::Key_Down);
+        QTRY_VERIFY2(storedShare() >= 600,
+                     qPrintable(QStringLiteral("Key_Down on a short root stored %1")
+                                    .arg(storedShare())));
+        QTest::keyClick(&window, Qt::Key_End);
+        QTRY_VERIFY2(storedShare() >= 600,
+                     qPrintable(QStringLiteral("Key_End on a short root stored %1")
+                                    .arg(storedShare())));
+
+        const QPoint grab = handle->mapToScene(
+            QPointF(handle->width() / 2, handle->height() / 2)).toPoint();
+        QTest::mousePress(&window, Qt::LeftButton, {}, grab, 10);
+        QTest::mouseRelease(&window, Qt::LeftButton, {}, grab, 10);
+        QTest::mousePress(&window, Qt::LeftButton, {}, grab, 10);
+        QTest::mouseRelease(&window, Qt::LeftButton, {}, grab, 10);
+        QTRY_COMPARE(storedShare(), 400);
+
+        // The long root opened next gets the reset share, not the floor.
+        TimelineEvent longRoot = shortRoot;
+        QStringList lines;
+        for (int i = 1; i <= 60; ++i)
+            lines << QStringLiteral("line%1 of a very long root").arg(i);
+        longRoot.body = lines.join(QLatin1Char('\n'));
+        mock->changeEventAtForTest(kGeneral, rootIndex, longRoot);
+        controller.thread()->close();
+        controller.thread()->openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+        QTRY_VERIFY2(root->property("rootBodyContentHeight").toReal() > 500,
+                     qPrintable(QStringLiteral("the long root is only %1 px")
+                                    .arg(root->property("rootBodyContentHeight")
+                                             .toReal())));
+        auto *theme = engine.singletonInstance<QObject *>(
+            QStringLiteral("MatrixClient"), QStringLiteral("AppTheme"));
+        QVERIFY2(theme, "no AppTheme singleton — this case cannot reach the "
+                        "interface scale the bounds are computed at");
+        const qreal scale = theme->property("textScale").toReal()
+                            * theme->property("uiFontOptical").toReal();
+        const qreal shareCap = qRound(root->height() * 400 / 1000.0);
+        QTRY_COMPARE(qRound(scroll->height()), qRound(shareCap));
+        QVERIFY2(scroll->height() > 120 * scale,
+                 "the long root was drawn at the floor, not the 400 share");
+        QCOMPARE(storedShare(), 400);
+    }
+
+    void anEnlargeAtTheReplyBoundKeepsTheStoredShare()
+    {
+        QSettings().remove(QStringLiteral("timeline/threadRootBodyHeight"));
+        QSettings().remove(QStringLiteral("timeline/threadRootCollapsed"));
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        const auto restore = qScopeGuard([&] {
+            QSettings().remove(QStringLiteral("timeline/threadRootBodyHeight"));
+        });
+
+        const QString rootId = firstThreadRootId(*mock, kGeneral);
+        QVERIFY(!rootId.isEmpty());
+        const auto events = mock->timeline(kGeneral);
+        int rootIndex = -1;
+        for (int i = 0; i < events.size(); ++i)
+            if (events.at(i).eventId == rootId)
+                rootIndex = i;
+        QVERIFY(rootIndex >= 0);
+        TimelineEvent rootEvent = events.at(rootIndex);
+        QStringList lines;
+        for (int i = 1; i <= 60; ++i)
+            lines << QStringLiteral("line%1 of a very long root").arg(i);
+        rootEvent.body = lines.join(QLatin1Char('\n'));
+        mock->changeEventAtForTest(kGeneral, rootIndex, rootEvent);
+        controller.settings()->setProperty("threadRootBodyHeight", 800);
+        controller.thread()->openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("ThreadPanel"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(kSignalTimeoutMs));
+        auto *root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(340, 700);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window, kSignalTimeoutMs));
+
+        auto *handle = root->findChild<QQuickItem *>(
+            QStringLiteral("threadRootResizeHandle"));
+        auto *scroll = root->findChild<QQuickItem *>(
+            QStringLiteral("threadRootBodyScroll"));
+        QVERIFY2(handle && scroll, "the thread root has no resize separator");
+        QTRY_VERIFY(handle->isVisible());
+        auto *theme = engine.singletonInstance<QObject *>(
+            QStringLiteral("MatrixClient"), QStringLiteral("AppTheme"));
+        QVERIFY2(theme, "no AppTheme singleton — this case cannot reach the "
+                        "interface scale the bounds are computed at");
+        const qreal scale = theme->property("textScale").toReal()
+                            * theme->property("uiFontOptical").toReal();
+        const qreal replyBound = qMax(qreal(60) * scale, qreal(700) - 260 * scale);
+        QTRY_VERIFY2(qAbs(scroll->height() - replyBound) <= 1.5,
+                     qPrintable(QStringLiteral("the body is drawn at %1 px, not the "
+                                               "%2 px reply bound")
+                                    .arg(scroll->height()).arg(replyBound)));
+
+        // Key_Down at the reply bound cannot show growth, so the 800 share stays.
+        handle->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(&window, Qt::Key_Down);
+        QTRY_COMPARE(controller.settings()->property("threadRootBodyHeight").toInt(),
+                     800);
+        QVERIFY2(qAbs(scroll->height() - replyBound) <= 1.5,
+                 qPrintable(QStringLiteral("the body moved to %1 px from the %2 px bound")
+                                .arg(scroll->height()).arg(replyBound)));
     }
 
 private:

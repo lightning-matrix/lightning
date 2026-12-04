@@ -217,7 +217,7 @@ Dialog {
         title: qsTr("Choose a room picture")
         currentFolder: app.defaultFileDialogFolder()
         fileMode: "open"
-        nameFilters: [ qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)") ]
+        nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)")) ]
         onAccepted: avatarCrop.openFor(selectedFile)
     }
 

@@ -14,6 +14,18 @@ ColumnLayout {
     readonly property int featurePreviewCount: 6
     property bool versionCopied: false
     property Item resetOpener: null
+    property string tipQuery: ""
+
+    function filteredTips() {
+        const query = root.tipQuery.trim().toLowerCase()
+        const all = root.about ? root.about.featureTips : []
+        if (query.length === 0)
+            return all
+        return all.filter(function (tip) {
+            const haystack = (tip.title + " " + tip.body + " " + tip.where).toLowerCase()
+            return haystack.indexOf(query) >= 0
+        })
+    }
 
     // The version summary is "Label: value" per line, built in C++. In an RTL
     // language the value (commit hash, version, platform) is a left-to-right
@@ -107,6 +119,110 @@ ColumnLayout {
                 font.pixelSize: AppTheme.textMeta
                 text: qsTr("Paste the version into your report. Please leave out "
                            + "anything private.")
+            }
+        }
+    }
+
+    AboutCard {
+        objectName: "featureGuideCard"
+        ColumnLayout {
+            width: parent.width
+            spacing: AppTheme.spacing8
+            Label {
+                text: qsTr("Feature guide")
+                color: AppTheme.stormTextSecondary
+                font.pixelSize: AppTheme.textBody
+                font.weight: AppTheme.weightStrong
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                lineHeight: AppTheme.lineHeightBody
+                lineHeightMode: Text.ProportionalHeight
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.textMeta
+                text: qsTr("Useful features are listed here even before you meet "
+                           + "them. A tip is shown once while you work, never "
+                           + "while you type, and dismissing it keeps it away on "
+                           + "this account until you show it again.")
+            }
+            TextField {
+                id: featureGuideSearch
+                objectName: "featureGuideSearch"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Search the feature guide")
+                Accessible.name: placeholderText
+                onTextChanged: root.tipQuery = text
+            }
+            ListView {
+                objectName: "featureGuideList"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, 340)
+                clip: true
+                spacing: AppTheme.spacing8
+                model: root.filteredTips()
+                delegate: ColumnLayout {
+                    width: ListView.view.width
+                    spacing: 2
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        textFormat: Text.PlainText
+                        color: AppTheme.stormText
+                        font.pixelSize: AppTheme.textBody
+                        font.weight: AppTheme.weightStrong
+                        text: modelData.title
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        textFormat: Text.PlainText
+                        lineHeight: AppTheme.lineHeightBody
+                        lineHeightMode: Text.ProportionalHeight
+                        color: AppTheme.stormTextMuted
+                        font.pixelSize: AppTheme.textMeta
+                        text: modelData.body
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        textFormat: Text.PlainText
+                        color: AppTheme.stormTextMuted
+                        font.pixelSize: AppTheme.textMeta
+                        text: modelData.where
+                    }
+                    RowLayout {
+                        spacing: AppTheme.spacing8
+                        Label {
+                            visible: modelData.dismissed === true
+                            text: qsTr("Dismissed")
+                            color: AppTheme.stormTextMuted
+                            font.pixelSize: AppTheme.textMeta
+                        }
+                        AppButton {
+                            storm: true
+                            visible: modelData.dismissed !== true
+                            text: qsTr("Dismiss")
+                            Accessible.description: qsTr("Hide this tip on this account")
+                            onClicked: if (root.about)
+                                           root.about.dismissTip(modelData.id)
+                        }
+                    }
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: root.filteredTips().length === 0
+                wrapMode: Text.WordWrap
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.textMeta
+                text: qsTr("No tips match that search.")
+            }
+            AppButton {
+                storm: true
+                objectName: "featureGuideReset"
+                text: qsTr("Show dismissed tips again")
+                onClicked: if (root.about) root.about.resetTips()
             }
         }
     }
