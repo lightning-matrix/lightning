@@ -253,7 +253,7 @@ private slots:
         QCOMPARE(permits->optionalQueued(), 0);
     }
 
-    void aRemovedArtifactQueuedJobNeverRuns()
+    void cancelledOptionalRequestIsNeverGranted()
     {
         auto permits = std::make_shared<lightning::WorkPermits>();
         permits->setOptionalLimit(0);
@@ -267,7 +267,7 @@ private slots:
         QCOMPARE(permits->optionalQueued(), 0);
         permits->setOptionalLimit(1);
         QCoreApplication::processEvents();
-        QVERIFY2(!ran, "a cancelled artifact preparation still ran");
+        QVERIFY2(!ran, "a cancelled optional request was granted");
         QCOMPARE(permits->optionalActive(), 0);
     }
 

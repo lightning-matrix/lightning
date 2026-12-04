@@ -29,6 +29,7 @@ public:
 
     void requestPoster(const QString &tag, const QString &filePath,
                        bool interactive = false);
+    void prioritize(const QString &tag);
     void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
     // Drops a queued job, or stops the active one; its result is never emitted.
     void cancel(const QString &tag);
@@ -50,7 +51,6 @@ private:
     VideoPosterWorker *m_worker = nullptr;
     std::shared_ptr<lightning::WorkPermits> m_permits;
     QHash<QString, quint64> m_permitRequests;
-    QHash<QString, std::shared_ptr<lightning::WorkPermits::Permit>> m_heldPermits;
 };
 
 // The decoding half, living on the worker thread. Declared here only because
@@ -63,8 +63,10 @@ public:
     explicit VideoPosterWorker(QObject *parent = nullptr);
     ~VideoPosterWorker() override;
 
+    void enqueue(const QString &tag, const QString &filePath,
+                 std::shared_ptr<lightning::WorkPermits::Permit> permit = {});
+
 public Q_SLOTS:
-    void enqueue(const QString &tag, const QString &filePath);
     void cancel(const QString &tag);
     void warmUp();
 
@@ -87,10 +89,12 @@ private:
     struct Job {
         QString tag;
         QString path;
+        std::shared_ptr<lightning::WorkPermits::Permit> permit;
     };
     QList<Job> m_queue;
     bool m_active = false;
     QString m_activeTag;
+    std::shared_ptr<lightning::WorkPermits::Permit> m_activePermit;
     bool m_frameSeen = false;
     int m_skippedFrames = 0;
     QImage m_fallbackFrame;

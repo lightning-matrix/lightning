@@ -216,6 +216,25 @@ private Q_SLOTS:
         QCOMPARE(permits->optionalActive(), 0);
     }
 
+    void promotingAQueuedPosterDoesNotResumeOtherOptionalWork()
+    {
+        auto permits = std::make_shared<lightning::WorkPermits>();
+        permits->setOptionalLimit(0);
+        VideoPosterExtractor extractor;
+        extractor.setWorkPermits(permits);
+        QSignalSpy ready(&extractor, &VideoPosterExtractor::posterReady);
+
+        extractor.requestPoster(QStringLiteral("optional"), m_path);
+        extractor.requestPoster(QStringLiteral("send"), m_path);
+        QCOMPARE(permits->optionalQueued(), 2);
+        extractor.prioritize(QStringLiteral("send"));
+        QCOMPARE(permits->optionalQueued(), 1);
+        QVERIFY2(ready.wait(15000), "the promoted poster never ran");
+        QCOMPARE(ready.at(0).at(0).toString(), QStringLiteral("send"));
+        QCOMPARE(permits->interactiveActive(), 0);
+        QCOMPARE(permits->optionalQueued(), 1);
+    }
+
     void cancellingAQueuedPosterNeverStartsIt()
     {
         auto permits = std::make_shared<lightning::WorkPermits>();
