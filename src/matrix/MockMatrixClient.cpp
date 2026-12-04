@@ -73,6 +73,8 @@ void MockMatrixClient::login(const QString &homeserver,
 
 void MockMatrixClient::logout()
 {
+    indexAllJobOp = 0;
+    mockIndexAllPending = false;
     stopSync();
     closeThread();
     // As the Rust backend: the record is gone before loggedOut is delivered.
@@ -120,6 +122,8 @@ bool MockMatrixClient::restoreSession()
 
 bool MockMatrixClient::detachSession()
 {
+    indexAllJobOp = 0;
+    mockIndexAllPending = false;
     stopSync();
     closeThread();
     m_loggedIn = false;
@@ -547,6 +551,7 @@ void MockMatrixClient::sendThreadReplyTo(const QString &roomId,
 
 quint64 MockMatrixClient::requestRoomMembers(const QString &roomId)
 {
+    recordClientRequest("requestRoomMembers");
     const quint64 op = ++m_opCounter;
     QVariantList members;
     for (const auto &room : m_rooms) {
@@ -568,6 +573,10 @@ quint64 MockMatrixClient::requestRoomMembers(const QString &roomId)
     }
     QVariantMap snapshot;
     snapshot.insert(QStringLiteral("ok"), true);
+    snapshot.insert(QStringLiteral("partial"), false);
+    snapshot.insert(QStringLiteral("current"), true);
+    snapshot.insert(QStringLiteral("truncated"), false);
+    snapshot.insert(QStringLiteral("joinedCount"), members.size());
     snapshot.insert(QStringLiteral("members"), members);
     QTimer::singleShot(0, this, [this, op, roomId, snapshot] {
         Q_EMIT roomMembersReceived(op, roomId, snapshot);
@@ -579,6 +588,7 @@ quint64 MockMatrixClient::requestRoomOwnPermissions(const QString &roomId)
 {
     if (roomId.isEmpty())
         return 0;
+    recordClientRequest("requestRoomOwnPermissions");
     const quint64 op = ++m_opCounter;
     ++m_ownPermissionRequests;
     const QVariantMap facts = m_ownPermissionsForTest.value(roomId);
@@ -640,6 +650,7 @@ quint64 MockMatrixClient::requestPinnedMessages(const QString &roomId,
         }
     if (!known)
         return 0;
+    recordClientRequest("requestPinnedMessages");
     const quint64 op = ++m_opCounter;
     const QVariantMap snapshot = pinnedSnapshotFor(roomId);
     QTimer::singleShot(0, this, [this, op, roomId, snapshot] {
@@ -956,6 +967,7 @@ void MockMatrixClient::openThread(const QString &roomId,
 
 void MockMatrixClient::closeThread()
 {
+    recordClientRequest("closeThread");
     if (m_openThreadTimelineIds.isEmpty())
         return;
     for (const QString &timelineId : std::as_const(m_openThreadTimelineIds))
@@ -969,18 +981,14 @@ QAtomicInteger<quint64> mockIdentityGeneration;
 
 bool MockMatrixClient::openRoomView(const QString &roomId)
 {
+    ++m_roomViewOpens;
     if (roomId.isEmpty() || !m_timelines.contains(roomId))
         return false;
-    if (m_openRoomViews.contains(roomId)) {
-        ++m_openRoomViewRefs[roomId];
-        Q_EMIT roomViewOpened(roomId, quint64(1),
-                              m_openRoomViewGenerations.value(roomId));
+    if (m_openRoomViews.contains(roomId))
         return true;
-    }
     if (m_openRoomViews.size() >= maxRoomViews())
         return false;
     m_openRoomViews.append(roomId);
-    m_openRoomViewRefs.insert(roomId, 1);
     const quint64 generation =
         mockIdentityGeneration.fetchAndAddRelaxed(1) + 1;
     m_openRoomViewGenerations.insert(roomId, generation);
@@ -1002,14 +1010,9 @@ bool MockMatrixClient::openRoomView(const QString &roomId)
 
 void MockMatrixClient::closeRoomView(const QString &roomId)
 {
-    const auto refs = m_openRoomViewRefs.find(roomId);
-    if (refs != m_openRoomViewRefs.end() && *refs > 1) {
-        --*refs;
-        return;
-    }
-    m_openRoomViewRefs.remove(roomId);
-    m_openRoomViewGenerations.remove(roomId);
+    ++m_roomViewCloses;
     m_openRoomViews.removeAll(roomId);
+    m_openRoomViewGenerations.remove(roomId);
     const QStringList threadIds = openThreadViewsForTest();
     for (const QString &timelineId : threadIds) {
         if (threadTimelineRoomId(timelineId) != roomId)
@@ -1023,14 +1026,21 @@ void MockMatrixClient::closeRoomView(const QString &roomId)
 bool MockMatrixClient::openThreadView(const QString &roomId,
                                       const QString &rootEventId)
 {
-    if (!m_timelines.contains(roomId))
+    ++m_threadViewOpens;
+    if (!m_timelines.contains(roomId)) {
+        Q_EMIT threadTimelineFailed(roomId, rootEventId,
+                                    QStringLiteral("unknown_room"));
         return false;
+    }
     const auto &roomTimeline = m_timelines.value(roomId);
     const bool rootExists = std::any_of(
         roomTimeline.cbegin(), roomTimeline.cend(),
         [&](const TimelineEvent &e) { return e.eventId == rootEventId; });
-    if (!rootExists)
+    if (!rootExists) {
+        Q_EMIT threadTimelineFailed(roomId, rootEventId,
+                                    QStringLiteral("unknown_root"));
         return false;
+    }
     const QString timelineId = threadTimelineId(roomId, rootEventId);
     if (m_openThreadTimelineIds.contains(timelineId))
         return true;
@@ -1045,6 +1055,8 @@ bool MockMatrixClient::openThreadView(const QString &roomId,
 void MockMatrixClient::closeThreadView(const QString &roomId,
                                        const QString &rootEventId)
 {
+    recordClientRequest("closeThreadView");
+    ++m_threadViewCloses;
     const QString timelineId = threadTimelineId(roomId, rootEventId);
     if (!m_openThreadTimelineIds.contains(timelineId))
         return;
@@ -1110,6 +1122,7 @@ void MockMatrixClient::deliverHeldEventContext()
 
 void MockMatrixClient::closeEventContext()
 {
+    recordClientRequest("closeEventContext");
     if (m_openContextTimelineId.isEmpty())
         return;
     ++m_eventContextCloses;
@@ -1182,6 +1195,7 @@ void MockMatrixClient::openThreadList(const QString &roomId)
 
 void MockMatrixClient::closeThreadList()
 {
+    recordClientRequest("closeThreadList");
     m_openThreadListRoom.clear();
 }
 
@@ -1579,6 +1593,7 @@ void MockMatrixClient::seedMockData()
     dm.lastActivity       = now.addSecs(-3600);
     dm.isDirect           = true;
     dm.activeMemberCount  = 2;
+    dm.joinedMemberCount  = 2;
     dm.directUserId       = QStringLiteral("@bob:mock.local");
     dm.directUserIds      = { dm.directUserId };
     dm.members.insert(QStringLiteral("@bob:mock.local"),
@@ -2879,7 +2894,6 @@ void MockMatrixClient::loadDemoAccountIntoWorkingSet(const DemoAccount &acct)
     m_paginationRemaining = acct.paginationRemaining;
     m_openThreadTimelineIds.clear();
     m_openRoomViews.clear();
-    m_openRoomViewRefs.clear();
     m_openRoomViewGenerations.clear();
     m_openThreadListRoom.clear();
     m_paginating.clear();
@@ -3011,17 +3025,17 @@ quint64 MockMatrixClient::createPoll(const QString &roomId,
     return op;
 }
 
-void MockMatrixClient::sendPollResponse(const QString &roomId,
-                                        const QString &threadRootId,
-                                        const QString &pollStartEventId,
-                                        const QStringList &answerIds)
+quint64 MockMatrixClient::sendPollResponse(const QString &roomId,
+                                           const QString &threadRootId,
+                                           const QString &pollStartEventId,
+                                           const QStringList &answerIds)
 {
     Q_UNUSED(threadRootId);
     if (!m_screenshotDemoMode)
-        return;
+        return 0;
     auto it = m_timelines.find(roomId);
     if (it == m_timelines.end())
-        return;
+        return 0;
     for (int i = 0; i < it->size(); ++i) {
         TimelineEvent &e = (*it)[i];
         if (e.eventId != pollStartEventId || e.type != TimelineEvent::Poll)
@@ -3032,9 +3046,14 @@ void MockMatrixClient::sendPollResponse(const QString &roomId,
             else if (!nowSelected && a.byMe) { a.count = qMax(0, a.count - 1);
                                                a.byMe = false; }
         }
+        const quint64 op = ++m_mediaOpCounter;
         Q_EMIT eventChangedAt(roomId, i, e);
-        return;
+        QTimer::singleShot(0, this, [this, op, roomId] {
+            Q_EMIT roomSendFinished(op, roomId, true, QString());
+        });
+        return op;
     }
+    return 0;
 }
 
 void MockMatrixClient::acceptInvite(const QString &roomId)
@@ -3392,6 +3411,7 @@ quint64 MockMatrixClient::roomBridges(const QString &roomId,
 {
     if (roomId.isEmpty())
         return 0;
+    recordClientRequest("roomBridges");
     bridgeReads.append({ roomId, allowNetwork });
     const quint64 op = ++m_opCounter;
     const QVariantList rows = mockRoomBridges.value(roomId);
@@ -3497,6 +3517,92 @@ quint64 MockMatrixClient::sweepSearchIndex()
     ++indexSweeps;
     QTimer::singleShot(0, this, [this, op] {
         Q_EMIT searchIndexSwept(op, m_timelines.size(), 0, 0, 0);
+    });
+    return op;
+}
+
+void MockMatrixClient::setOutboxRowsForTest(const QVariantList &rows,
+                                            const QString &health)
+{
+    m_outboxRows = rows;
+    m_outboxHealth = health;
+}
+
+void MockMatrixClient::setOutboxHealthForTest(const QString &health)
+{
+    m_outboxHealth = health;
+}
+
+void MockMatrixClient::setOutboxRetryCategoryForTest(const QString &category)
+{
+    m_outboxRetryCategory = category;
+}
+
+void MockMatrixClient::setOutboxCancelCategoryForTest(const QString &category)
+{
+    m_outboxCancelCategory = category;
+}
+
+quint64 MockMatrixClient::requestOutboxSnapshot()
+{
+    ++m_outboxSnapshotRequests;
+    const quint64 op = ++m_opCounter;
+    const quint64 revision = ++m_outboxRevision;
+    const QVariantList rows = m_outboxRows;
+    const QString health = m_outboxHealth;
+    QTimer::singleShot(0, this, [this, revision, health, rows] {
+        Q_EMIT outboxSnapshot(revision, health, rows);
+    });
+    return op;
+}
+
+quint64 MockMatrixClient::retryOutboxItem(const QString &roomId,
+                                          const QString &transactionId)
+{
+    const quint64 op = ++m_opCounter;
+    m_outboxRetries.append({ roomId, transactionId });
+    const quint64 revision = ++m_outboxRevision;
+    const QVariantList rows = m_outboxRows;
+    const QString health = m_outboxHealth;
+    const QString category = m_outboxRetryCategory;
+    QTimer::singleShot(0, this, [this, op, revision, health, rows, category] {
+        Q_EMIT outboxUpdated(op, revision, health, rows);
+        Q_EMIT outboxActionResult(op, category);
+    });
+    return op;
+}
+
+quint64 MockMatrixClient::cancelOutboxItem(const QString &roomId,
+                                           const QString &transactionId)
+{
+    const quint64 op = ++m_opCounter;
+    m_outboxCancels.append({ roomId, transactionId });
+    const QString category = m_outboxCancelCategory;
+    QVariantList kept;
+    for (const QVariant &value : std::as_const(m_outboxRows)) {
+        QVariantMap row = value.toMap();
+        if (row.value(QStringLiteral("roomId")).toString() == roomId
+            && row.value(QStringLiteral("transactionId")).toString()
+                == transactionId) {
+            if (category == QLatin1String("removed"))
+                continue;
+            row.insert(QStringLiteral("state"),
+                       category == QLatin1String("too_late")
+                           ? QStringLiteral("sent")
+                           : QStringLiteral("unknown"));
+            row.insert(QStringLiteral("retryable"), false);
+            row.insert(QStringLiteral("cancelable"), false);
+            row.insert(QStringLiteral("errorCategory"), QString());
+        }
+        kept.append(row);
+    }
+    m_outboxRows = kept;
+    const quint64 revision = ++m_outboxRevision;
+    const QVariantList rows = m_outboxRows;
+    const QString health = m_outboxHealth;
+    QTimer::singleShot(0, this, [this, op, revision, health, rows, category] {
+        Q_EMIT outboxUpdated(op, revision, health, rows);
+        Q_EMIT outboxActionResult(op, category);
     });
     return op;
 }
@@ -3618,6 +3724,8 @@ quint64 MockMatrixClient::requestUserClients(const QString &userId)
 
 bool MockMatrixClient::clearSearchIndex()
 {
+    indexAllJobOp = 0;
+    mockIndexAllPending = false;
     indexCleared = true;
     forgottenIndexEvents.clear();
     forgottenIndexRooms.clear();
@@ -3628,7 +3736,12 @@ quint64 MockMatrixClient::clearStoredMedia()
 {
     ++mediaClears;
     const quint64 op = m_aboutOp++;
-    QTimer::singleShot(0, this, [this, op] { Q_EMIT storedMediaCleared(op, true, 0, 0); });
+    mediaClearOp = op;
+    if (!deferMediaClear) {
+        QTimer::singleShot(0, this, [this, op] {
+            Q_EMIT storedMediaCleared(op, true, 0, 0, QStringLiteral("cleaned"));
+        });
+    }
     return op;
 }
 
@@ -3650,14 +3763,17 @@ quint64 MockMatrixClient::indexAllRooms(bool resumeOnly)
     const quint64 op = ++m_opCounter;
     indexAllStarts.append(resumeOnly);
     const bool starts = !resumeOnly || mockIndexAllPending;
+    if (starts && indexAllJobOp == 0)
+        indexAllJobOp = op;
     if (starts)
         mockIndexAllPending = true;
+    const quint64 job = starts ? indexAllJobOp : 0;
     const qint64 total = qMax<qint64>(1, m_timelines.size());
-    QTimer::singleShot(0, this, [this, op, starts, total] {
+    QTimer::singleShot(0, this, [this, job, starts, total] {
         Q_EMIT searchIndexAllProgress(
-            op, mockIndexAllStatus(starts ? QStringLiteral("running")
-                                          : QStringLiteral("idle"),
-                                   starts ? total : 0));
+            job, mockIndexAllStatus(starts ? QStringLiteral("running")
+                                           : QStringLiteral("idle"),
+                                    starts ? total : 0));
     });
     return op;
 }
@@ -3667,15 +3783,18 @@ quint64 MockMatrixClient::indexAllRoomsInBackground()
     const quint64 op = ++m_opCounter;
     ++indexAllBackgroundStarts;
     const bool starts = mockIndexAllPending;
+    if (starts && indexAllJobOp == 0)
+        indexAllJobOp = op;
+    const quint64 job = starts ? indexAllJobOp : 0;
     const qint64 total = qMax<qint64>(1, m_timelines.size());
-    QTimer::singleShot(0, this, [this, op, starts, total] {
+    QTimer::singleShot(0, this, [this, job, starts, total] {
         QVariantMap status = mockIndexAllStatus(
             starts ? QStringLiteral("running") : QStringLiteral("idle"),
             starts ? total : 0);
         if (!starts)
             status.insert(QStringLiteral("finishedMs"),
                           QDateTime::currentMSecsSinceEpoch());
-        Q_EMIT searchIndexAllProgress(op, status);
+        Q_EMIT searchIndexAllProgress(job, status);
     });
     return op;
 }
@@ -3684,10 +3803,13 @@ quint64 MockMatrixClient::pauseIndexAll()
 {
     const quint64 op = ++m_opCounter;
     ++indexAllPauses;
+    const quint64 job = indexAllJobOp;
     const qint64 total = qMax<qint64>(1, m_timelines.size());
-    QTimer::singleShot(0, this, [this, op, total] {
+    QTimer::singleShot(0, this, [this, job, total] {
         Q_EMIT searchIndexAllProgress(
-            op, mockIndexAllStatus(QStringLiteral("paused"), total));
+            job, mockIndexAllStatus(job ? QStringLiteral("paused")
+                                        : QStringLiteral("idle"),
+                                    job ? total : 0));
     });
     return op;
 }
@@ -3696,10 +3818,14 @@ quint64 MockMatrixClient::cancelIndexAll()
 {
     const quint64 op = ++m_opCounter;
     ++indexAllCancels;
+    const quint64 job = indexAllJobOp;
+    indexAllJobOp = 0;
     mockIndexAllPending = false;
-    QTimer::singleShot(0, this, [this, op] {
+    QTimer::singleShot(0, this, [this, job] {
         Q_EMIT searchIndexAllProgress(
-            op, mockIndexAllStatus(QStringLiteral("cancelled"), 0));
+            job, mockIndexAllStatus(job ? QStringLiteral("cancelled")
+                                        : QStringLiteral("idle"),
+                                    0));
     });
     return op;
 }

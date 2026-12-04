@@ -69,6 +69,25 @@ public:
     quint64 nextOp = 100;
 };
 
+class DeferredMediaClient : public MockMatrixClient
+{
+public:
+    bool supportsMediaHistory() const override { return true; }
+    quint64 requestMediaHistoryPage(const QString &, int, bool) override
+    {
+        lastOp = ++nextOp;
+        return lastOp;
+    }
+    void answer(const QString &roomId, const QVariantList &rows,
+                qint64 scannedTotal, bool complete)
+    {
+        Q_EMIT mediaHistoryPage(lastOp, roomId, rows, scannedTotal,
+                                scannedTotal, 0, complete, false);
+    }
+    quint64 lastOp = 0;
+    quint64 nextOp = 500;
+};
+
 class NamedClient : public MockMatrixClient
 {
 public:
@@ -590,6 +609,85 @@ private Q_SLOTS:
         QCOMPARE(inserts.first().at(2).toInt(), 2);
         QCOMPARE(model.rowCount(), 3);
         QCOMPARE(model.entryAt(0).value(QStringLiteral("eventId")).toString(), firstId);
+    }
+
+    void aRedactionDropsTheRowAndALatePageCannotRestoreIt()
+    {
+        DeferredMediaClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+
+        const auto at = [](QVariantMap row, qint64 ms) {
+            row.insert(QStringLiteral("timestampMs"), ms);
+            return row;
+        };
+        model.loadMore();
+        client.answer(room,
+                      QVariantList{
+                          at(keyedEntry(QStringLiteral("$keep"),
+                                        QStringLiteral("image")), 2000),
+                          at(keyedEntry(QStringLiteral("$secret"),
+                                        QStringLiteral("image")), 3000) },
+                      2, false);
+        QCOMPARE(model.rowCount(), 2);
+        QCOMPARE(model.shownCount(), 2);
+
+        model.loadMore();
+        QVERIFY(model.loading());
+        QSignalSpy removed(&model, &QAbstractItemModel::rowsRemoved);
+        Q_EMIT client.eventRedacted(room, QStringLiteral("$secret"));
+        QCOMPARE(removed.size(), 1);
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.shownCount(), 1);
+        QCOMPARE(model.entryAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$keep"));
+
+        // Same event, different URL: only the redacted-id guard stops the late row.
+        client.answer(room,
+                      QVariantList{
+                          at(entry(QStringLiteral("$secret"),
+                                   QStringLiteral("link"),
+                                   QStringLiteral("@a:example.org"),
+                                   QStringLiteral("https://example.org/late")),
+                             3000),
+                          at(keyedEntry(QStringLiteral("$older"),
+                                        QStringLiteral("file")), 1000) },
+                      3, true);
+        QStringList ids;
+        for (int row = 0; row < model.rowCount(); ++row)
+            ids << model.entryAt(row).value(QStringLiteral("eventId")).toString();
+        QCOMPARE(ids, (QStringList{ "$keep", "$older" }));
+        QCOMPARE(model.shownCount(), 2);
+        QVERIFY(model.complete());
+    }
+
+    void aPendingPageAfterRedactionOverflowCannotRestoreARow()
+    {
+        DeferredMediaClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+        model.loadMore();
+        QVERIFY(model.loading());
+
+        const QString secret = QStringLiteral("$secret");
+        for (int i = 0; i < 5000; ++i) {
+            Q_EMIT client.eventRedacted(
+                room, i == 0 ? secret : QStringLiteral("$r%1").arg(i));
+        }
+        client.answer(room,
+                      QVariantList{ keyedEntry(secret, QStringLiteral("image")),
+                                    keyedEntry(QStringLiteral("$keep"),
+                                               QStringLiteral("image")) },
+                      2, true);
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.entryAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$keep"));
     }
 
     void aViewThatCannotScrollFillsItselfWithinABound()

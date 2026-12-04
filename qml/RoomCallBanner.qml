@@ -20,6 +20,11 @@ Rectangle {
         var _ = root.refreshTick;
         return roomId.length > 0 && app.rtc.ownUserInSession(roomId);
     }
+    readonly property bool ownDeviceElsewhere: {
+        var _ = root.refreshTick;
+        return roomId.length > 0
+                && app.rtc.ownOtherDeviceCandidates(roomId).length > 0;
+    }
     readonly property string blockReason: {
         var _ = root.refreshTick;
         return roomId.length > 0 ? app.rtc.joinBlockReason(roomId) : "unsupported";
@@ -138,11 +143,14 @@ Rectangle {
             active: root.participantCount > 0
             visible: active
             sourceComponent: Text {
+                objectName: "roomCallBannerTitle"
                 text: {
                     var _ = root.refreshTick;
                     var n = root.participantCount;
                     if (n <= 0)
                         return "";
+                    if (root.ownDeviceElsewhere)
+                        return qsTr("You're in this call on another device");
                     if (root.ownUserPresent && n === 1)
                         return qsTr("You are in a call");
                     return n === 1 ? qsTr("1 person in call") : qsTr("%1 people in call").arg(n);
