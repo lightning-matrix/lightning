@@ -21765,7 +21765,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RecoveryBundleExportController</name>
     <message>
-        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+329"/>
+        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+334"/>
         <source>Exporting room keys…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21810,7 +21810,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+60"/>
         <source>Recovery bundle saved. It holds your encrypted room keys%1. Message history and media are not in it; they come from your homeserver and are decrypted by the restored keys.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24140,12 +24140,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>विजेट</translation>
     </message>
     <message>
-        <location line="+2196"/>
+        <location line="+2203"/>
         <source>Open</source>
         <translation>खोलें</translation>
     </message>
     <message>
-        <location line="-1496"/>
+        <location line="-1503"/>
         <source>Export room…</source>
         <translation>रूम निर्यात करें…</translation>
     </message>
@@ -24307,7 +24307,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>चैट बैकग्राउंड</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+40"/>
         <source>Edit room</source>
         <translation>रूम संपादित करें</translation>
     </message>
@@ -25834,6 +25834,75 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+8"/>
         <source>Archived (%1)</source>
         <translation>आर्काइव (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>RoomPackCreateRow</name>
+    <message>
+        <location filename="../qml/RoomPackCreateRow.qml" line="+26"/>
+        <source>Shared sticker pack</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Every member of %1 can see and use this pack, and each change to it appears in the room&apos;s history. For a pack only you can use, add a sticker from the sticker picker instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>this room</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <location line="+1"/>
+        <source>New pack name</source>
+        <translation type="unfinished">नए पैक का नाम</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Emoji and stickers</source>
+        <translation type="unfinished">इमोजी और स्टिकर</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Emoji only</source>
+        <translation type="unfinished">सिर्फ़ इमोजी</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stickers only</source>
+        <translation type="unfinished">सिर्फ़ स्टिकर</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>What the pack is for</source>
+        <translation type="unfinished">पैक किस लिए है</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Create shared pack</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Pack created. Add images from the sticker picker or Manage in Settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>You do not have permission to add packs to this room.</source>
+        <translation type="unfinished">आपको इस रूम में पैक जोड़ने की अनुमति नहीं है।</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>A pack with that key already exists. Try again.</source>
+        <translation type="unfinished">उस कुंजी वाला पैक पहले से मौजूद है। फिर से कोशिश करें।</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The pack could not be created.</source>
+        <translation type="unfinished">पैक नहीं बन सका।</translation>
     </message>
 </context>
 <context>
@@ -39412,7 +39481,7 @@ Proposed audience
 <context>
     <name>StickerPacksSettings</name>
     <message>
-        <location filename="../qml/StickerPacksSettings.qml" line="+33"/>
+        <location filename="../qml/StickerPacksSettings.qml" line="+38"/>
         <source>Emoji and sticker packs</source>
         <translation>इमोजी और स्टिकर पैक</translation>
     </message>
@@ -39421,18 +39490,8 @@ Proposed audience
         <source>Packs are not available with this connection.</source>
         <translation>इस कनेक्शन के साथ पैक उपलब्ध नहीं हैं।</translation>
     </message>
-    <message>
-        <location line="+49"/>
-        <source>Room pack</source>
-        <translation>रूम का पैक</translation>
-    </message>
-    <message>
-        <location line="-2"/>
-        <source>Your pack</source>
-        <translation>आपका पैक</translation>
-    </message>
     <message numerus="yes">
-        <location line="+9"/>
+        <location line="+56"/>
         <source>%n sticker(s)</source>
         <translation>
             <numerusform>%n स्टिकर</numerusform>
@@ -39459,7 +39518,12 @@ Proposed audience
         <translation>हर जगह इस्तेमाल करें</translation>
     </message>
     <message>
-        <location line="-136"/>
+        <location line="-141"/>
+        <source>a room</source>
+        <translation type="unfinished">एक रूम</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>you are not in its room</source>
         <translation>आप इसके रूम में नहीं हैं</translation>
     </message>
@@ -39489,9 +39553,14 @@ Proposed audience
         <translation>पैक की छवियाँ सामान्य Matrix मीडिया के रूप में सहेजी जाती हैं और होस्ट करने वाला सर्वर उन्हें देख सकता है, एन्क्रिप्टेड चैट में उपयोग करने पर भी।</translation>
     </message>
     <message>
-        <location line="+60"/>
-        <source>Space pack</source>
-        <translation>स्पेस पैक</translation>
+        <location line="+59"/>
+        <source>Personal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Shared in %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
@@ -39529,38 +39598,7 @@ Proposed audience
         <translation>प्रबंधित करें</translation>
     </message>
     <message>
-        <location line="+32"/>
-        <location line="+1"/>
-        <source>New pack name</source>
-        <translation>नए पैक का नाम</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Emoji and stickers</source>
-        <translation>इमोजी और स्टिकर</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Emoji only</source>
-        <translation>सिर्फ़ इमोजी</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Stickers only</source>
-        <translation>सिर्फ़ स्टिकर</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>What the pack is for</source>
-        <translation>पैक किस लिए है</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Create pack</source>
-        <translation>पैक बनाएँ</translation>
-    </message>
-    <message>
-        <location line="+23"/>
+        <location line="+26"/>
         <source>No packs yet. Import one, or add a sticker from the sticker picker to start your own.</source>
         <translation>अभी कोई पैक नहीं। एक आयात करें, या अपना पैक शुरू करने के लिए स्टिकर पिकर से कोई स्टिकर जोड़ें।</translation>
     </message>
@@ -39593,26 +39631,6 @@ Proposed audience
         <location line="+2"/>
         <source>Saved. Older apps on your other devices may not see this change yet.</source>
         <translation>सहेजा गया। आपके दूसरे डिवाइस के पुराने ऐप शायद अभी यह बदलाव न देखें।</translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Pack created. Add images from the sticker picker or Manage.</source>
-        <translation>पैक बन गया। स्टिकर पिकर या प्रबंधन से छवियाँ जोड़ें।</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>You do not have permission to add packs to this room.</source>
-        <translation>आपको इस रूम में पैक जोड़ने की अनुमति नहीं है।</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>A pack with that key already exists. Try again.</source>
-        <translation>उस कुंजी वाला पैक पहले से मौजूद है। फिर से कोशिश करें।</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>The pack could not be created.</source>
-        <translation>पैक नहीं बन सका।</translation>
     </message>
 </context>
 <context>
@@ -42326,12 +42344,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5747"/>
+        <location line="+5748"/>
         <source>Space</source>
         <translation>स्पेस</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5746"/>
+        <location filename="../qml/TimelinePane.qml" line="-5747"/>
         <source>Home</source>
         <translation>होम</translation>
     </message>
@@ -42433,12 +42451,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4178"/>
+        <location line="+4179"/>
         <source>Room information</source>
         <translation>कक्ष जानकारी</translation>
     </message>
     <message>
-        <location line="-4167"/>
+        <location line="-4168"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>रूम की और कार्रवाइयाँ</translation>
@@ -42690,7 +42708,7 @@ Proposed audience
         <translation>खोज पूरी नहीं हो सकी।</translation>
     </message>
     <message>
-        <location line="+2907"/>
+        <location line="+2908"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
@@ -43080,8 +43098,8 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7139"/>
-        <location line="+7316"/>
+        <location filename="../qml/TimelinePane.qml" line="-7140"/>
+        <location line="+7317"/>
         <source>Room</source>
         <translation>कक्ष</translation>
     </message>
@@ -43148,13 +43166,13 @@ Proposed audience
         <translation>रद्द करें</translation>
     </message>
     <message>
-        <location line="-6346"/>
+        <location line="-6347"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>प्रोफ़ाइल देखें</translation>
     </message>
     <message>
-        <location line="+5566"/>
+        <location line="+5567"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>तस्वीरें (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -43231,7 +43249,7 @@ Proposed audience
         <translation>संलग्न करने के लिए फ़ाइलें छोड़ें</translation>
     </message>
     <message>
-        <location line="-5663"/>
+        <location line="-5664"/>
         <source>Join space</source>
         <translation>स्पेस में शामिल हों</translation>
     </message>

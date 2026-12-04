@@ -21857,7 +21857,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RecoveryBundleExportController</name>
     <message>
-        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+329"/>
+        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+334"/>
         <source>Exporting room keys…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21902,7 +21902,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+60"/>
         <source>Recovery bundle saved. It holds your encrypted room keys%1. Message history and media are not in it; they come from your homeserver and are decrypted by the restored keys.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24246,12 +24246,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Виджеты</translation>
     </message>
     <message>
-        <location line="+2196"/>
+        <location line="+2203"/>
         <source>Open</source>
         <translation>Открыть</translation>
     </message>
     <message>
-        <location line="-1496"/>
+        <location line="-1503"/>
         <source>Export room…</source>
         <translation>Экспорт комнаты…</translation>
     </message>
@@ -24415,7 +24415,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Фон чата</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+40"/>
         <source>Edit room</source>
         <translation>Изменить комнату</translation>
     </message>
@@ -25946,6 +25946,75 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+8"/>
         <source>Archived (%1)</source>
         <translation>Архив (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>RoomPackCreateRow</name>
+    <message>
+        <location filename="../qml/RoomPackCreateRow.qml" line="+26"/>
+        <source>Shared sticker pack</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Every member of %1 can see and use this pack, and each change to it appears in the room&apos;s history. For a pack only you can use, add a sticker from the sticker picker instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>this room</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <location line="+1"/>
+        <source>New pack name</source>
+        <translation type="unfinished">Название нового набора</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Emoji and stickers</source>
+        <translation type="unfinished">Эмодзи и стикеры</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Emoji only</source>
+        <translation type="unfinished">Только эмодзи</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stickers only</source>
+        <translation type="unfinished">Только стикеры</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>What the pack is for</source>
+        <translation type="unfinished">Для чего этот набор</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Create shared pack</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Pack created. Add images from the sticker picker or Manage in Settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>You do not have permission to add packs to this room.</source>
+        <translation type="unfinished">У вас нет прав добавлять наборы в эту комнату.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>A pack with that key already exists. Try again.</source>
+        <translation type="unfinished">Набор с таким ключом уже существует. Попробуйте ещё раз.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The pack could not be created.</source>
+        <translation type="unfinished">Не удалось создать набор.</translation>
     </message>
 </context>
 <context>
@@ -39586,7 +39655,7 @@ Proposed audience
 <context>
     <name>StickerPacksSettings</name>
     <message>
-        <location filename="../qml/StickerPacksSettings.qml" line="+33"/>
+        <location filename="../qml/StickerPacksSettings.qml" line="+38"/>
         <source>Emoji and sticker packs</source>
         <translation>Эмодзи и паки стикеров</translation>
     </message>
@@ -39595,18 +39664,8 @@ Proposed audience
         <source>Packs are not available with this connection.</source>
         <translation>Паки недоступны при этом подключении.</translation>
     </message>
-    <message>
-        <location line="+49"/>
-        <source>Room pack</source>
-        <translation>Пак комнаты</translation>
-    </message>
-    <message>
-        <location line="-2"/>
-        <source>Your pack</source>
-        <translation>Ваш пак</translation>
-    </message>
     <message numerus="yes">
-        <location line="+9"/>
+        <location line="+56"/>
         <source>%n sticker(s)</source>
         <translation>
             <numerusform>%n стикер</numerusform>
@@ -39635,7 +39694,12 @@ Proposed audience
         <translation>Использовать везде</translation>
     </message>
     <message>
-        <location line="-136"/>
+        <location line="-141"/>
+        <source>a room</source>
+        <translation type="unfinished">комната</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>you are not in its room</source>
         <translation>вы не в его комнате</translation>
     </message>
@@ -39665,9 +39729,14 @@ Proposed audience
         <translation>Изображения наборов хранятся как обычные медиафайлы Matrix и видны серверу, на котором размещены, даже если вы используете их в зашифрованных чатах.</translation>
     </message>
     <message>
-        <location line="+60"/>
-        <source>Space pack</source>
-        <translation>Набор пространства</translation>
+        <location line="+59"/>
+        <source>Personal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Shared in %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
@@ -39705,38 +39774,7 @@ Proposed audience
         <translation>Управлять</translation>
     </message>
     <message>
-        <location line="+32"/>
-        <location line="+1"/>
-        <source>New pack name</source>
-        <translation>Название нового набора</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Emoji and stickers</source>
-        <translation>Эмодзи и стикеры</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Emoji only</source>
-        <translation>Только эмодзи</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Stickers only</source>
-        <translation>Только стикеры</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>What the pack is for</source>
-        <translation>Для чего этот набор</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Create pack</source>
-        <translation>Создать набор</translation>
-    </message>
-    <message>
-        <location line="+23"/>
+        <location line="+26"/>
         <source>No packs yet. Import one, or add a sticker from the sticker picker to start your own.</source>
         <translation>Паков пока нет. Импортируйте пак или добавьте стикер из выбора стикеров, чтобы начать свой.</translation>
     </message>
@@ -39769,26 +39807,6 @@ Proposed audience
         <location line="+2"/>
         <source>Saved. Older apps on your other devices may not see this change yet.</source>
         <translation>Сохранено. Старые приложения на других устройствах могут пока не видеть это изменение.</translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Pack created. Add images from the sticker picker or Manage.</source>
-        <translation>Набор создан. Добавьте изображения через выбор стикеров или «Управление».</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>You do not have permission to add packs to this room.</source>
-        <translation>У вас нет прав добавлять наборы в эту комнату.</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>A pack with that key already exists. Try again.</source>
-        <translation>Набор с таким ключом уже существует. Попробуйте ещё раз.</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>The pack could not be created.</source>
-        <translation>Не удалось создать набор.</translation>
     </message>
 </context>
 <context>
@@ -42535,12 +42553,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5747"/>
+        <location line="+5748"/>
         <source>Space</source>
         <translation>Пространство</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5746"/>
+        <location filename="../qml/TimelinePane.qml" line="-5747"/>
         <source>Home</source>
         <translation>Главная</translation>
     </message>
@@ -42642,12 +42660,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4178"/>
+        <location line="+4179"/>
         <source>Room information</source>
         <translation>Сведения о комнате</translation>
     </message>
     <message>
-        <location line="-4167"/>
+        <location line="-4168"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Другие действия с комнатой</translation>
@@ -42899,7 +42917,7 @@ Proposed audience
         <translation>Не удалось выполнить поиск.</translation>
     </message>
     <message>
-        <location line="+2907"/>
+        <location line="+2908"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
@@ -43294,8 +43312,8 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7139"/>
-        <location line="+7316"/>
+        <location filename="../qml/TimelinePane.qml" line="-7140"/>
+        <location line="+7317"/>
         <source>Room</source>
         <translation>Комната</translation>
     </message>
@@ -43365,13 +43383,13 @@ Proposed audience
         <translation>Отмена</translation>
     </message>
     <message>
-        <location line="-6346"/>
+        <location line="-6347"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Посмотреть профиль</translation>
     </message>
     <message>
-        <location line="+5566"/>
+        <location line="+5567"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Изображения (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -43448,7 +43466,7 @@ Proposed audience
         <translation>Перетащите файлы, чтобы прикрепить</translation>
     </message>
     <message>
-        <location line="-5663"/>
+        <location line="-5664"/>
         <source>Join space</source>
         <translation>Присоединиться к пространству</translation>
     </message>

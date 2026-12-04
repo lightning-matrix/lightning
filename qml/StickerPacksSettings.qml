@@ -14,7 +14,12 @@ ColumnLayout {
 
     property string notice: ""
     property bool noticeIsError: false
-    property bool creating: false
+
+    function roomName(roomId) {
+        var room = typeof app !== "undefined" && app && app.roomList
+                   ? app.roomList.findRoom(roomId) : null
+        return room && room.name ? room.name : qsTr("a room")
+    }
 
     function unavailableText(reason) {
         if (reason === "not_joined")
@@ -89,7 +94,7 @@ ColumnLayout {
             required property bool available
             required property string unavailableReason
             required property bool legacySubscribed
-            required property bool fromSpace
+            required property string roomId
             required property bool hidden
 
             objectName: "stickerPackRow"
@@ -116,9 +121,9 @@ ColumnLayout {
                     font.pixelSize: AppTheme.textMeta
                     elide: Label.ElideRight
                     text: {
-                        var where = packRow.source !== "room" ? qsTr("Your pack")
-                                  : packRow.fromSpace ? qsTr("Space pack")
-                                  : qsTr("Room pack")
+                        var where = packRow.source !== "room" ? qsTr("Personal")
+                                  : qsTr("Shared in %1").arg(
+                                        section.roomName(packRow.roomId))
                         if (packRow.packNamespace === "legacy")
                             where += " · " + qsTr("older format")
                         if (!packRow.available)
@@ -187,52 +192,6 @@ ColumnLayout {
                     editor.openFor(packRow.packId, packRow.displayName,
                                    section.stickers.canManagePack(packRow.packId))
                 }
-            }
-        }
-    }
-
-    RowLayout {
-        id: createRow
-        objectName: "stickerPackCreateRow"
-        Layout.fillWidth: true
-        spacing: AppTheme.spacing8
-        readonly property string roomId: typeof app !== "undefined" && app
-                                         ? app.currentRoomId : ""
-        visible: section.available && createRow.roomId !== ""
-                 && section.stickers.revision >= 0
-                 && section.stickers.canCreateRoomPack(createRow.roomId)
-        AppTextField {
-            id: newPackName
-            objectName: "stickerPackNewName"
-            Layout.fillWidth: true
-            placeholderText: qsTr("New pack name")
-            Accessible.name: qsTr("New pack name")
-        }
-        AppComboBox {
-            id: newPackUsage
-            objectName: "stickerPackNewUsage"
-            storm: true
-            implicitWidth: 150
-            textRole: "label"
-            valueRole: "value"
-            model: [ { label: qsTr("Emoji and stickers"), value: "both" },
-                     { label: qsTr("Emoji only"), value: "emoticon" },
-                     { label: qsTr("Stickers only"), value: "sticker" } ]
-            Accessible.name: qsTr("What the pack is for")
-        }
-        AppButton {
-            objectName: "stickerPackCreateButton"
-            text: qsTr("Create pack")
-            kind: "primary"
-            size: "sm"
-            enabled: section.available && !section.stickers.editing
-                     && newPackName.text.trim().length > 0
-            onClicked: {
-                section.creating = true
-                section.stickers.createRoomPack(createRow.roomId,
-                                                newPackName.text,
-                                                newPackUsage.currentValue
-                                                    || "both")
             }
         }
     }
@@ -325,25 +284,7 @@ ColumnLayout {
                 section.notice = ""
         }
         function onEditFinished(ok, category, shortcode) {
-            if (!section.creating) {
-                section.notice = ""
-                return
-            }
-            section.creating = false
-            section.noticeIsError = !ok
-            if (ok) {
-                newPackName.text = ""
-                section.notice = qsTr("Pack created. Add images from the "
-                                      + "sticker picker or Manage.")
-            } else if (category === "forbidden") {
-                section.notice = qsTr("You do not have permission to add "
-                                      + "packs to this room.")
-            } else if (category === "pack_exists") {
-                section.notice = qsTr("A pack with that key already exists. "
-                                      + "Try again.")
-            } else {
-                section.notice = qsTr("The pack could not be created.")
-            }
+            section.notice = ""
         }
     }
 

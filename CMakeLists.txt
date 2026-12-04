@@ -1523,6 +1523,7 @@ set(APP_QML_FILES
     qml/ChangePasswordSection.qml
     qml/PhotoMetadataSetting.qml
     qml/StickerPacksSettings.qml
+    qml/RoomPackCreateRow.qml
     qml/RoomKeyExportSection.qml
     qml/ReportMessageDialog.qml
     qml/ForwardMessageDialog.qml

@@ -109,6 +109,7 @@ constexpr const char *kComponents[] = {
     "ChangePasswordSection",
     "PhotoMetadataSetting",
     "StickerPacksSettings",
+    "RoomPackCreateRow",
     "RoomKeyExportSection",
     "TopicText",
     "VoiceMiniPlayer",

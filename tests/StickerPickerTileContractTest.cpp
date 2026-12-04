@@ -163,13 +163,46 @@ private slots:
         QVERIFY(!settings.isEmpty());
         const int fn = settings.indexOf(QStringLiteral("function onEditFinished"));
         QVERIFY(fn >= 0);
-        const int guard = settings.indexOf(QStringLiteral("if (!section.creating)"), fn);
-        QVERIFY(guard >= 0);
-        const int creating = settings.indexOf(QStringLiteral("section.creating = false"), guard);
-        QVERIFY(creating > guard);
-        QVERIFY2(settings.mid(guard, creating - guard)
+        const int end = settings.indexOf(QStringLiteral("}"), fn);
+        QVERIFY(end > fn);
+        QVERIFY2(settings.mid(fn, end - fn)
                      .contains(QStringLiteral("section.notice = \"\"")),
-                 "an edit that is not a pack creation leaves the old notice up");
+                 "an edit leaves the old notice up");
+    }
+
+    void settingsNeverCreatesARoomPackInTheOpenRoom()
+    {
+        const QString settings = settingsQml();
+        QVERIFY(!settings.isEmpty());
+        QVERIFY2(!settings.contains(QStringLiteral("createRoomPack")),
+                 "Settings creates a room pack again");
+        QVERIFY2(!settings.contains(QStringLiteral("currentRoomId")),
+                 "Settings targets the open room again");
+    }
+
+    void thePackListLabelsPersonalAndSharedPacks()
+    {
+        const QString settings = settingsQml();
+        QVERIFY(!settings.isEmpty());
+        QVERIFY2(settings.contains(QStringLiteral("qsTr(\"Personal\")")),
+                 "a personal pack is not labelled Personal");
+        QVERIFY2(settings.contains(QStringLiteral("qsTr(\"Shared in %1\").arg(")),
+                 "a room pack does not name its room");
+    }
+
+    void aRoomPackIsCreatedOnlyFromAnExplicitRoomAndSaysWhoSeesIt()
+    {
+        const QString row = readFile(QStringLiteral(QML_DIR "/RoomPackCreateRow.qml"));
+        QVERIFY(!row.isEmpty());
+        QVERIFY2(row.contains(QStringLiteral("createRoomPack(root.roomId,")),
+                 "the room pack is not created in the room it was opened for");
+        QVERIFY2(!row.contains(QStringLiteral("currentRoomId")),
+                 "the room pack targets the open room implicitly");
+        QVERIFY2(row.contains(QStringLiteral("Every member of %1 can see")),
+                 "the shared pack does not say that every member sees it");
+        QVERIFY2(readFile(QStringLiteral(QML_DIR "/RoomInfoPanel.qml"))
+                     .contains(QStringLiteral("roomId: app.roomInfo.roomId")),
+                 "RoomInfoPanel does not hand the row its own room");
     }
 
     void theKeyboardPathsAreWired()
