@@ -16,8 +16,6 @@ build-nixos:
   rules:
     - if: $PACKAGE_LANE == "1"
       when: never
-    - if: $FOCUS == "1"
-      when: never
     - when: on_success
   variables:
     NIX_CONFIG: "experimental-features = nix-command flakes"
@@ -129,9 +127,8 @@ test-nixos:
     - $RUSTC_WRAPPER --show-stats | grep -E 'Cache hits|Cache misses|Non-cacheable' || true
     - mkdir -p out
     - !reference [.qt-test-env, script]
-    - R=(); if [ -n "${CTEST_REGEX:-}" ]; then R=(-R "$CTEST_REGEX"); fi
-    - nix develop -c ctest --test-dir build-test -N "${R[@]}" >out/ctest-registered.txt
-    - rc=0; nix develop -c dbus-run-session -- ctest --test-dir build-test "${R[@]}" -j8 --timeout 1500 --repeat until-pass:2 --output-junit $PWD/out/ctest.xml --output-on-failure >out/ctest.log 2>&1 || rc=$?
+    - nix develop -c ctest --test-dir build-test -N >out/ctest-registered.txt
+    - rc=0; nix develop -c dbus-run-session -- ctest --test-dir build-test -j8 --timeout 1500 --repeat until-pass:2 --output-junit $PWD/out/ctest.xml --output-on-failure >out/ctest.log 2>&1 || rc=$?
     - tail -40 out/ctest.log
     - CTEST_LOG=out/ctest.log CTEST_RC=$rc
     - !reference [.ctest-gate, script]
@@ -145,8 +142,6 @@ test-rust:
   tags: [saas-linux-2xlarge-amd64]
   timeout: 1h
   rules:
-    - if: $FOCUS == "1" && $RUST_TESTS != "1"
-      when: never
     - if: $RUN_TESTS == "1"
   variables:
     NIX_CONFIG: "experimental-features = nix-command flakes"
@@ -159,7 +154,7 @@ test-rust:
     - export CARGO_HOME=$PWD/.ci-cargo
     - mkdir -p out
     - nix develop -c cargo fetch --locked --manifest-path rust/Cargo.toml
-    - rc=0; nix develop -c cargo test --manifest-path rust/Cargo.toml -j32 -- ${RUST_FILTER:-} >out/cargo.log 2>&1 || rc=$?; echo "$rc" >out/cargo.rc
+    - rc=0; nix develop -c cargo test --manifest-path rust/Cargo.toml -j32 >out/cargo.log 2>&1 || rc=$?; echo "$rc" >out/cargo.rc
     - grep -E '^test result|FAILED|panicked|^error' out/cargo.log | head -40 || true
     - echo "cargo test exited $(cat out/cargo.rc)"; test "$(cat out/cargo.rc)" = 0
     - "grep -qE '^test result: ok\\. [1-9][0-9]* passed' out/cargo.log"
@@ -174,8 +169,6 @@ test-nonrust:
   timeout: 2h
   rules:
     - if: $PACKAGE_LANE == "1"
-      when: never
-    - if: $FOCUS == "1"
       when: never
     - if: $RUN_NONRUST == "1" || $RELEASE_CHECKS == "1"
   variables:

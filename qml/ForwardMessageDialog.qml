@@ -5,6 +5,8 @@ import MatrixClient
 
 Dialog {
     id: root
+    property bool lockPreserveDraft: false
+    property bool lockHidden: false
     objectName: "forwardMessageDialog"
     modal: true
     focus: true
@@ -21,6 +23,7 @@ Dialog {
     onSearchTextChanged: targetList.positionViewAtBeginning()
 
     readonly property bool active: app.forward.active
+    readonly property bool lockRequestActive: active
     readonly property var activeAccount:
         app.accounts && app.accounts.activeUserId
         && app.accounts.activeUserId.length > 0
@@ -36,14 +39,20 @@ Dialog {
     }
     onActiveChanged: {
         if (active) {
+            lockHidden = false
             root.searchText = ""
             open()
             Qt.callLater(function() { searchField.forceActiveFocus() })
+        } else if (lockHidden) {
+            lockHidden = false
+            root.searchText = ""
         } else if (opened) {
             close()
         }
     }
     onClosed: {
+        if (lockHidden)
+            return
         root.searchText = ""
         if (app.forward.active)
             app.forward.cancel()

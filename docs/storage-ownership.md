@@ -58,12 +58,24 @@ start, before any store opens, under the profile and store ownership lock. A
 failed rename leaves the old location authoritative and is retried at the next
 start; nothing is deleted.
 
-If both `lightning-media-store/` and `cache/lightning-media-store/` exist and
-the marker is not `durable-media-v2`, the layout is ambiguous: both copies are
-kept, neither is opened, and `mx_rust_media_store_state` reports
-`layout_blocked`. The state repeats until the copies are reconciled. A
-`durable-media-v2` marker makes the account-store copy authoritative and the
-cache copy is left untouched.
+If both `lightning-media-store/` and `cache/lightning-media-store/` exist,
+the layout is ambiguous: both copies are kept, neither is opened, and
+`mx_rust_media_store_state` reports `layout_blocked`. The state repeats until
+the copies are reconciled. A layout marker names a version; it is not proof
+that either directory owns this store, so even `durable-media-v2` does not
+break the tie.
+
+A marker this build does not understand, or one it cannot read, is also
+blocked: nothing is migrated or rewritten and the existing copies stay where
+they are. A cache directory or media path whose existence cannot be read is
+treated the same way: no competing store is created and neither location is
+moved or deleted. A media path that exists but is not a directory (a symlink,
+a file or another special file) is not used: both locations are preserved and
+the media store reports `layout_blocked`.
+
+A marker that is not exactly `durable-media-v2` or `split-cache-v1` (a partial
+write, or an unreadable file) is treated as no durable marker. If both media
+store locations exist, the layout stays blocked and neither copy is touched.
 
 An older binary does not know this layout. Its own migration moves
 `lightning-media-store/` back beneath `cache/` and rewrites the marker to
@@ -86,8 +98,17 @@ destructive path.
 | absent | none | any | `temporarily_unavailable` | memory | absent |
 | idle (no pinned row) | none | any | `temporarily_unavailable` | memory | removed |
 | absent / idle / damaged / sidecars | present | nothing or this key | `ready` | keyed store | idle removed; damaged/sidecars preserved |
-| absent / idle / damaged / sidecars | present | another key, or unmarked | `key_mismatch_preserved` | memory | idle removed; damaged/sidecars preserved |
-| absent / idle / damaged / sidecars | present | unreadable | `unreadable_preserved` | memory | idle removed; damaged/sidecars preserved |
+| absent / idle / damaged / sidecars | present | marked for another key | `key_mismatch_preserved` | memory | idle removed; damaged/sidecars preserved |
+| absent / idle / damaged / sidecars | present | unmarked, or unreadable | `unreadable_preserved` | memory | idle removed; damaged/sidecars preserved |
+
+A keyed store whose marker matches but which the SDK cannot open is kept
+unchanged and reported as `unreadable_preserved`; the session uses memory.
+The same applies to a readable key-ID marker that is not 32 hex digits (empty,
+truncated or malformed): it is not proof of another key, so the store is
+preserved and reported unreadable. Only a well-formed different id is
+`key_mismatch_preserved`. Opening an `Unknown` legacy path that the SDK cannot
+open likewise keeps the bytes and falls back to memory. A readable pinned store
+still opens as `migration_pending` so its upload can finish.
 
 The state strings `ready` (`encrypted_admits`/`encrypted`), `migration_pending`,
 `temporarily_unavailable`, `key_mismatch_preserved`, `unreadable_preserved` and
@@ -95,3 +116,74 @@ The state strings `ready` (`encrypted_admits`/`encrypted`), `migration_pending`,
 or key material.
 A preserved store stays in place for the key it belongs to: restoring that key
 makes it readable again. Until then media is kept in memory, not re-keyed.
+A legacy store whose state cannot be read (for example it is locked or its
+database path is not a file) is tried once; if it still cannot be opened, the
+bytes are preserved and the session reports `unreadable_preserved` rather than
+failing the account open.
+
+## Cache clearing and account removal
+
+`rooms::clear_kept_media` (and `mx_rust_media_cache_clear`) runs the SDK's own
+clean under a zero-size retention policy, then restores the normal policy. The
+SDK deletes only rows with `ignore_policy IS FALSE`; a row the send queue
+pinned for an upload survives, and the whole `lightning-media-store/`
+directory and its `lightning-key-id` are never deleted by cache clearing.
+Account removal is the only path that deletes the media store, together with
+the rest of the account store directory.
+
+## Memory sessions and durable enqueue
+
+`media_store_state` (`mx_rust_media_store_state`) reports a memory session as
+`memory`, `temporarily_unavailable`, `key_mismatch_preserved`,
+`unreadable_preserved` or `layout_blocked`, according to why no on-disk store
+can be used. All five have `Active::persists() == false`; consumers must not
+infer durability merely because the state is not `memory`. In these states
+nothing the SDK enqueues for media is durable: the session cannot promise an
+attachment survives quit or restart, and the state string never claims otherwise.
+The send-side refusal or "session only"
+labelling is the outbox task's decision; this contract only fixes that a
+memory session is reported as such, not as `encrypted` or `ready`, and that no
+plaintext store is created or deleted to make the state look durable.
+
+## Fault evidence
+
+In-process Rust fixtures (no subprocess, no real full disk):
+
+- legacy plaintext store with a pending upload, including a missing key:
+  `mediastore::tests::the_old_store_is_read_for_unsent_attachments`,
+  `a_locked_keyring_keeps_a_fresh_unsent_attachment_available`,
+  `an_unsent_attachment_survives_the_upgrade`;
+- pinned item older than the old seven-day window:
+  `mediastore::tests::stale_pinned_legacy_item_is_preserved`;
+- mismatched key id: `mediastore::tests::key_mismatch_preserves_old_store`;
+- missing key with an encrypted pending payload, then key recovery:
+  `mediastore::tests::without_a_key_nothing_is_written_and_nothing_is_deleted`;
+- unreadable or locked legacy store:
+  `mediastore::tests::rel_s05::an_unreadable_legacy_store_is_preserved_and_the_session_stays_in_memory`,
+  `mediastore::tests::rel_s05::a_locked_legacy_store_is_preserved_and_the_session_stays_in_memory`;
+- a legacy store is never reported as encrypted:
+  `mediastore::tests::rel_s05::a_pending_plaintext_store_is_never_reported_as_encrypted`;
+- partially written layout marker:
+  `cachelayout::tests::rel_s05::a_partially_written_layout_marker_preserves_both_media_stores`;
+- read-only/permission-denied media move through the existing rename-failure
+  hook, with payload readback and the session category before and after retry:
+  `cachelayout::tests::rel_s05::a_read_only_media_move_preserves_the_pending_payload_and_state`;
+- write error at the layout marker, then retry:
+  `cachelayout::tests::rel_s05::a_layout_marker_write_failure_keeps_every_store_and_is_retried`;
+- media store open while migration would run:
+  `cachelayout::tests::rel_s05::an_open_media_store_is_not_moved_out_of_the_cache`,
+  `cachelayout::tests::nothing_moves_under_a_store_this_process_holds`;
+- two accounts opening during migration:
+  `cachelayout::tests::rel_s05::two_accounts_opening_together_keep_their_own_store_and_key`;
+- healthy new install at the new location:
+  `cachelayout::tests::a_fresh_install_opens_its_caches_in_the_cache_directory`.
+
+NOT TESTED live: real Windows file locking, a real full disk, power loss
+during a rename, a tag-aware cleaner deleting `cache/` externally, and a
+migration of a real account profile. The marker-write fixture obstructs the
+temporary marker path so the atomic writer fails after moving the store.
+
+The added read-only-move fixture and strengthened missing-key/open-store
+assertions have been statically reviewed only; execution is deferred to CI.
+The permission-denied fixture injects the filesystem result and does not
+establish real platform permission or locking behaviour.

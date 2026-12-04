@@ -909,6 +909,42 @@ QtObject {
     ]
     readonly property color railNestSurface: railNestSurfaces[1]
 
+    // Warm and Moss hover sits under 1.10:1 from ground, so raise their alpha.
+    readonly property real spaceHeaderPlateAlpha: 0.07
+    readonly property var spaceHeaderPlateAlphas: ({
+        7: 0.09, 8: 0.09
+    })
+    readonly property color spaceHeaderPlate:
+        Qt.tint(roomList, Qt.rgba(text.r, text.g, text.b,
+            spaceHeaderPlateAlphas[effectiveTheme] !== undefined
+            ? spaceHeaderPlateAlphas[effectiveTheme] : spaceHeaderPlateAlpha))
+    // Stable keys keep a saved choice readable after a theme switch.
+    readonly property var spaceColourKeys: [
+        "accent", "success", "warning", "danger", "link", "neutral"
+    ]
+    readonly property var spaceColourAlphas: ({
+        accent: 0.35, success: 0.32, warning: 0.40,
+        danger: 0.32, link: 0.32, neutral: 0.32
+    })
+    function spaceColourInk(key) {
+        switch (key) {
+        case "accent": return accent
+        case "success": return success
+        case "warning": return warning
+        case "danger": return danger
+        case "link": return link
+        case "neutral": return textPrimary
+        }
+        return "transparent"
+    }
+    function spaceColourFor(key) {
+        var alpha = spaceColourAlphas[key]
+        if (alpha === undefined)
+            return "transparent"
+        var ink = spaceColourInk(key)
+        return Qt.tint(roomList, Qt.rgba(ink.r, ink.g, ink.b, alpha))
+    }
+
     readonly property color surface:             _p.surface
     readonly property color card:                surface
     readonly property color cardElevated:        _p.cardElevated
@@ -971,6 +1007,8 @@ QtObject {
     readonly property color inputBorder:         border
     readonly property color focusRing:           _p.focusRing !== undefined
                                                  ? _p.focusRing : _p.accent
+    // A low-vision user's keyboard cue: stronger under Increase contrast.
+    readonly property int focusRingWidth: highContrast ? 3 : 2
     readonly property color icon:                textMuted
     readonly property color shadow:              dark ? "#59000000"
                                                       : "#0A000000"

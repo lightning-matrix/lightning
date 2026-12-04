@@ -2,6 +2,7 @@
 
 #include "matrix/MatrixClient.h"
 
+#include <QSet>
 #include <utility>
 
 OutboxModel::OutboxModel(QObject *parent)
@@ -45,14 +46,13 @@ void OutboxModel::setClient(MatrixClient *client)
                         Q_EMIT countChanged();
                     } else if (category == QLatin1String("too_late")) {
                         setRowState(row, QStringLiteral("sent"));
-                    } else {
+                    } else if (m_rows.at(row).state != QLatin1String("sent")) {
                         setRowState(row, QStringLiteral("unknown"));
                     }
-                } else if (category == QLatin1String("retried")) {
-                    setRowState(row, QStringLiteral("queued"));
                 } else if (category == QLatin1String("too_late")) {
                     setRowState(row, QStringLiteral("sent"));
-                } else {
+                } else if (category != QLatin1String("retried")
+                           && m_rows.at(row).state != QLatin1String("sent")) {
                     setRowState(row, QStringLiteral("unknown"));
                 }
             });
@@ -191,6 +191,12 @@ void OutboxModel::replaceRows(const QVariantList &rows)
 {
     QVector<Row> fresh;
     fresh.reserve(rows.size());
+    QSet<QString> seen;
+    QSet<QString> cancelling;
+    for (const PendingAction &action : m_pendingActions) {
+        if (action.type == PendingAction::Cancel)
+            cancelling.insert(action.key);
+    }
     for (const QVariant &value : rows) {
         const QVariantMap map = value.toMap();
         Row row;
@@ -199,6 +205,10 @@ void OutboxModel::replaceRows(const QVariantList &rows)
             map.value(QStringLiteral("transactionId")).toString();
         if (row.roomId.isEmpty() || row.transactionId.isEmpty())
             continue;
+        const QString key = keyFor(row.roomId, row.transactionId);
+        if (seen.contains(key))
+            continue;
+        seen.insert(key);
         row.roomName = m_client ? m_client->roomInfo(row.roomId).name
                                 : QString();
         row.threadRoot = map.value(QStringLiteral("threadRoot")).toString();
@@ -210,6 +220,12 @@ void OutboxModel::replaceRows(const QVariantList &rows)
         row.cancelable = map.value(QStringLiteral("cancelable")).toBool();
         row.errorCategory =
             map.value(QStringLiteral("errorCategory")).toString();
+        if (cancelling.contains(key) && row.state != QLatin1String("sent")) {
+            row.state = QStringLiteral("cancelling");
+            row.retryable = false;
+            row.cancelable = false;
+            row.errorCategory.clear();
+        }
         fresh.append(row);
     }
     const int before = int(m_rows.size());
