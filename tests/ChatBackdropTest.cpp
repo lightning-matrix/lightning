@@ -649,6 +649,43 @@ private Q_SLOTS:
                  QStringLiteral("room"));
     }
 
+    void hideKeepsOnlyTheSharedPictureThisAccountSet()
+    {
+        SettingsManager settings;
+        const auto answer = [](const QString &sender) {
+            QVariantMap content = shared(QStringLiteral("mxc://e.org/r"));
+            content.insert(QStringLiteral("sender"), sender);
+            return content;
+        };
+        const auto sourceOf = [](ChatBackdropController &backdrops) {
+            return backdrops.backdropFor(kRoom).value(QStringLiteral("source")).toString();
+        };
+
+        FakeBackdropClient mine;
+        mine.roomList = { room(kRoom) };
+        ChatBackdropController ownBackdrops;
+        ownBackdrops.setSettings(&settings);
+        ownBackdrops.setClient(&mine);
+        ownBackdrops.requestRoom(kRoom);
+        Q_EMIT mine.roomBackgroundReceived(mine.opFor(kRoom), kRoom,
+                                           answer(QStringLiteral("@me:example.org")),
+                                           true, false);
+        ownBackdrops.setRoomHidden(kRoom, true);
+        QCOMPARE(sourceOf(ownBackdrops), QStringLiteral("room"));
+
+        FakeBackdropClient theirs;
+        theirs.roomList = { room(kRoom) };
+        ChatBackdropController otherBackdrops;
+        otherBackdrops.setSettings(&settings);
+        otherBackdrops.setClient(&theirs);
+        otherBackdrops.requestRoom(kRoom);
+        Q_EMIT theirs.roomBackgroundReceived(theirs.opFor(kRoom), kRoom,
+                                             answer(QStringLiteral("@other:example.org")),
+                                             false, false);
+        otherBackdrops.setRoomHidden(kRoom, true);
+        QCOMPARE(sourceOf(otherBackdrops), QStringLiteral("none"));
+    }
+
     void sharedWritesReuseThePictureAndClearSendsNothing()
     {
         FakeBackdropClient client;

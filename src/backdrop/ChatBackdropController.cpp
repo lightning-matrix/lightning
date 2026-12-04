@@ -497,8 +497,14 @@ QVariantMap ChatBackdropController::backdropFor(const QString &roomId) const
                         .contains(roomId);
     in.showShared = showShared();
     in.sharedRoom = m_shared.value(roomId).content;
-    for (const QString &space : spaceChainFor(roomId))
-        in.sharedSpaces.append(qMakePair(space, m_shared.value(space).content));
+    if (m_shared.value(roomId).mine)
+        in.ownScopes.append(roomId);
+    for (const QString &space : spaceChainFor(roomId)) {
+        const Shared shared = m_shared.value(space);
+        in.sharedSpaces.append(qMakePair(space, shared.content));
+        if (shared.mine)
+            in.ownScopes.append(space);
+    }
 
     const backdrop::Resolved resolved = backdrop::resolve(roomId, in);
     const bool shared = resolved.source == QLatin1String("room")
@@ -620,11 +626,14 @@ void ChatBackdropController::handleReceived(quint64 opId, const QString &roomId,
     }
     m_inFlight.erase(it);
 
+    QVariantMap wire = content;
+    const QString sender = wire.take(QStringLiteral("sender")).toString();
     Shared next;
-    const bool has = content.value(QStringLiteral("url")).toString()
+    const bool has = wire.value(QStringLiteral("url")).toString()
                          .startsWith(QLatin1String("mxc://"));
     if (has)
-        next.content = contentFromWire(content);
+        next.content = contentFromWire(wire);
+    next.mine = has && !sender.isEmpty() && m_client && sender == m_client->currentUserId();
     qCInfo(lcBackdrop) << "shared read op=" << opId << "scope=" << scopeTag(roomId)
                        << "background=" << has << "can_set=" << canSet
                        << "newer_schema=" << unsupportedVersion;
@@ -637,7 +646,8 @@ void ChatBackdropController::handleReceived(quint64 opId, const QString &roomId,
         refreshScope(roomId);
     if (previous.known && previous.content == next.content
         && previous.canSet == next.canSet
-        && previous.unsupported == next.unsupported)
+        && previous.unsupported == next.unsupported
+        && previous.mine == next.mine)
         return;
     bump();
 }
@@ -672,6 +682,7 @@ void ChatBackdropController::handleSet(quint64 opId, const QString &roomId,
                            .startsWith(QLatin1String("mxc://"))
                        ? contentFromWire(content)
                        : QVariantMap();
+    next.mine = !next.content.isEmpty();
     next.unsupported = false;
     next.known = true;
     m_shared.insert(roomId, next);

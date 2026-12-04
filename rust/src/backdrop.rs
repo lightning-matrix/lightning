@@ -250,12 +250,27 @@ pub(crate) fn compose_content(requested: &Value, url: &str) -> Option<Value> {
     }
 }
 
-fn answer_fields(parsed: &Parsed) -> (Value, i64) {
+fn answer_fields(parsed: &Parsed, sender: &str) -> (Value, i64) {
     match parsed {
-        Parsed::Background(content) => (content.clone(), 0),
+        Parsed::Background(content) => {
+            let mut content = content.clone();
+            if let Value::Object(map) = &mut content {
+                map.insert("sender".into(), json!(sender));
+            }
+            (content, 0)
+        }
         Parsed::UnsupportedVersion(version) => (Value::Null, *version),
         Parsed::None => (Value::Null, 0),
     }
+}
+
+/// The member who sent a background state event, or "" when it is absent.
+fn sender_of(event: &Value) -> String {
+    event
+        .get("sender")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 pub(crate) fn fetch_room_background(
@@ -273,11 +288,12 @@ pub(crate) fn fetch_room_background(
         let config = RequestConfig::new()
             .disable_retry()
             .timeout(BACKGROUND_REQUEST_TIMEOUT);
-        let request = get_state_event_for_key::v3::Request::new(
+        let mut request = get_state_event_for_key::v3::Request::new(
             room.room_id().to_owned(),
             StateEventType::from(ROOM_BACKGROUND_EVENT),
             String::new(),
         );
+        request.format = get_state_event_for_key::v3::StateEventFormat::Event;
         let stored = room
             .get_state_event(StateEventType::from(ROOM_BACKGROUND_EVENT), "")
             .await
@@ -288,29 +304,31 @@ pub(crate) fn fetch_room_background(
                     RawAnySyncOrStrippedState::Sync(ev) => ev.json().get().to_owned(),
                     RawAnySyncOrStrippedState::Stripped(ev) => ev.json().get().to_owned(),
                 };
-                serde_json::from_str::<Value>(&json).ok().map(|v| parse_content(&v))
+                serde_json::from_str::<Value>(&json)
+                    .ok()
+                    .map(|v| (parse_content(&v), sender_of(&v)))
             });
         let room_key = room.room_id().to_string();
-        let parsed = if stored.is_none()
+        let (parsed, sender) = if stored.is_none()
             && crate::optprobe::state_known_absent(&client, &room_key, ROOM_BACKGROUND_EVENT)
         {
-            Parsed::None
+            (Parsed::None, String::new())
         } else {
             crate::optprobe::state_pace(&client).await;
             match client.send(request).with_request_config(config).await {
                 Ok(response) => {
                     crate::optprobe::state_forget(&client, &room_key, ROOM_BACKGROUND_EVENT);
                     serde_json::from_str::<Value>(response.event_or_content.get())
-                        .map(|v| parse_content(&v))
-                        .unwrap_or(Parsed::None)
+                        .map(|v| (parse_content(&v), sender_of(&v)))
+                        .unwrap_or((Parsed::None, String::new()))
                 }
                 Err(err) => {
                     let text = err.to_string().to_ascii_lowercase();
                     if text.contains("m_not_found") || text.contains("404") {
                         crate::optprobe::state_mark_absent(&client, &room_key, ROOM_BACKGROUND_EVENT);
-                        Parsed::None
+                        (Parsed::None, String::new())
                     } else {
-                        stored.unwrap_or(Parsed::None)
+                        stored.unwrap_or((Parsed::None, String::new()))
                     }
                 }
             }
@@ -329,7 +347,7 @@ pub(crate) fn fetch_room_background(
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
-        let (content, newer_version) = answer_fields(&parsed);
+        let (content, newer_version) = answer_fields(&parsed, &sender);
         enqueue(
             &events,
             json!({
@@ -571,15 +589,34 @@ mod tests {
             parse_content(&json!({"version": 2, "url": "mxc://example.org/abc"})),
             Parsed::UnsupportedVersion(2)
         );
-        let (content, newer) =
-            answer_fields(&parse_content(&json!({"version": 3, "url": "mxc://e.org/a"})));
+        let (content, newer) = answer_fields(
+            &parse_content(&json!({"version": 3, "url": "mxc://e.org/a"})),
+            "@a:e.org",
+        );
         assert!(content.is_null());
         assert_eq!(newer, 3);
-        let (_, none) = answer_fields(&parse_content(&json!({"url": "mxc://e.org/a"})));
+        let (_, none) = answer_fields(&parse_content(&json!({"url": "mxc://e.org/a"})), "");
         assert_eq!(none, 0);
         assert_eq!(parse_content(&json!({"version": 0, "url": "mxc://e.org/a"})), Parsed::None);
         assert_eq!(parse_content(&json!({"version": "1", "url": "mxc://e.org/a"})), Parsed::None);
         assert_eq!(parse_content(&json!({"version": 1.5, "url": "mxc://e.org/a"})), Parsed::None);
+    }
+
+    #[test]
+    fn the_answer_names_who_set_the_picture() {
+        let event = json!({
+            "type": ROOM_BACKGROUND_EVENT,
+            "sender": "@me:example.org",
+            "content": {"url": "mxc://example.org/abc"},
+        });
+        let (content, _) = answer_fields(&parse_content(&event), &sender_of(&event));
+        assert_eq!(content["sender"], "@me:example.org");
+        assert_eq!(content["url"], "mxc://example.org/abc");
+        let unsigned = json!({
+            "type": ROOM_BACKGROUND_EVENT,
+            "content": {"url": "mxc://example.org/abc"},
+        });
+        assert_eq!(sender_of(&unsigned), "");
     }
 
     #[test]

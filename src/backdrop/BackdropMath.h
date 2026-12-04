@@ -84,6 +84,8 @@ struct ResolveInput
     QVariantMap personalDefault;
     bool showShared = true;
     bool roomHidden = false;
+    /// Scopes whose shared picture this account set; the hide toggle keeps them.
+    QStringList ownScopes;
 };
 
 struct Resolved

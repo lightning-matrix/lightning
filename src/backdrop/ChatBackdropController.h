@@ -166,6 +166,7 @@ private:
         bool canSet = false;
         bool unsupported = false;
         bool known = false;
+        bool mine = false;
     };
     struct Prepared {
         QByteArray bytes;
