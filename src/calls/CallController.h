@@ -5,6 +5,8 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 #include <QString>
 #include <QStringList>
@@ -139,6 +141,8 @@ public:
     }
     Q_INVOKABLE bool setCameraOn(bool on);
     Q_INVOKABLE bool toggleCamera() { return setCameraOn(!m_cameraOn); }
+    /// Attempt the current camera choice again under `serial` after a failure.
+    bool retryCameraSelection(quint64 serial);
     Q_INVOKABLE void attachVideoSink(bool self, QObject *sink);
 
     Q_INVOKABLE bool placeCall(const QString &roomId,
@@ -207,6 +211,12 @@ Q_SIGNALS:
     void sendFailed(const QString &category);
 
 private:
+    struct MembershipSnapshot {
+        bool valid = false;
+        int joinedCount = 0;
+        QSet<QString> joined;
+    };
+
     struct Session {
         QString roomId;
         QString callId;
@@ -256,6 +266,30 @@ private:
     void onLoggedOut();
 
     void handleInvite(const CallSignal &signal);
+    void acceptIncomingInvite(const CallSignal &signal, qint64 remainingMs);
+    void requestIncomingMembership(const CallSignal &signal,
+                                   qint64 remainingMs);
+    void onRoomMembersReceived(quint64 opId, const QString &roomId,
+                               const QVariantMap &snapshot);
+    void onMembershipRefreshTimeout();
+    enum class RosterAnswer { Failed, Incomplete, Complete };
+    RosterAnswer readRoster(const QVariantMap &snapshot,
+                            MembershipSnapshot &out) const;
+    bool rosterIsExactlyTwo(const QString &sender) const;
+    bool pendingInviteTerminal(const CallSignal &signal) const;
+    void cancelPendingInvite();
+    void invalidateMembership(const QString &roomId);
+    void invalidateRoomMembership(const QString &roomId);
+    void requestCallerMembershipCheck(const QString &roomId,
+                                      const QString &caller,
+                                      bool forAnswer = false);
+    void onRoomMemberCheckFinished(quint64 opId, const QString &roomId,
+                                   const QStringList &members,
+                                   const QStringList &absent);
+    bool membershipHasPair(const MembershipSnapshot &snapshot,
+                           const QString &sender) const;
+    void dispatchAnswer(const QString &sdp);
+    void beginAnswer(bool camera, const QString &offer);
     void handleAnswer(const CallSignal &signal);
     void handleHangup(const CallSignal &signal);
     void handleReject(const CallSignal &signal);
@@ -334,6 +368,34 @@ private:
     QTimer m_lifetimeTimer;
     QTimer m_turnWaitTimer;
     QTimer m_disconnectTimer;
+    QTimer m_membershipTimer;
+    struct PendingInvite {
+        bool active = false;
+        CallSignal signal;
+        qint64 deadlineMs = 0;
+        QVariantList earlyCandidates;
+    };
+    struct PendingAnswer {
+        bool active = false;
+        bool camera = false;
+        QString offer;
+    };
+    PendingInvite m_pendingInvite;
+    PendingAnswer m_pendingAnswer;
+    QString m_membershipRoom;
+    quint64 m_membershipOp = 0;
+    QString m_answerRoom;
+    QString m_answerCallId;
+    quint64 m_answerOp = 0;
+    QString m_checkRoom;
+    QString m_checkCaller;
+    quint64 m_checkOp = 0;
+    quint64 m_checkRevision = 0;
+    bool m_checkForAnswer = false;
+    bool m_answerMembershipStale = false;
+    quint64 m_membershipRevision = 0;
+    QString m_heldAnswerSdp;
+    MembershipSnapshot m_membership;
     int m_mediaConnectionTimeoutMs = 30000;
     int m_disconnectBudgetMs = 15000;
     QElapsedTimer m_monotonicClock;

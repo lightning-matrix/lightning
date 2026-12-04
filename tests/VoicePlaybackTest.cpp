@@ -655,6 +655,114 @@ private Q_SLOTS:
         vp->stop();
     }
 
+    void aFetchFailureSaysWhyAndAPermanentOneIsNotRetried()
+    {
+        AppController app(AppController::MockBackend);
+        FakeSecretStore secrets;
+        signIn(app, secrets);
+        auto *vp = app.voicePlayback();
+        auto *bridge = app.mediaBridge();
+        QVERIFY(vp && bridge);
+        installSources(vp);
+
+        vp->play(QStringLiteral("$missing"), kRoomA,
+                 QStringLiteral("mk-missing"),
+                 voiceMeta(QStringLiteral("Alice")));
+        QCOMPARE(vp->fetchState(), QStringLiteral("fetching"));
+        Q_EMIT bridge->mediaFetchFailed(QStringLiteral("full:mk-missing"),
+                                        QStringLiteral("not_found"));
+        QCOMPARE(vp->fetchState(), QStringLiteral("failed"));
+        QCOMPARE(vp->property("failureReason").toString(),
+                 QStringLiteral("unavailable"));
+        QCOMPARE(vp->property("failureRetryable").toBool(), false);
+        vp->togglePlayPause();
+        QCOMPARE(vp->fetchState(), QStringLiteral("failed"));
+
+        vp->play(QStringLiteral("$slow"), kRoomA, QStringLiteral("mk-slow"),
+                 voiceMeta(QStringLiteral("Alice")));
+        QCOMPARE(vp->fetchState(), QStringLiteral("fetching"));
+        Q_EMIT bridge->mediaFetchFailed(QStringLiteral("full:mk-slow"),
+                                        QStringLiteral("timeout"));
+        QCOMPARE(vp->property("failureReason").toString(),
+                 QStringLiteral("network"));
+        QCOMPARE(vp->property("failureRetryable").toBool(), true);
+        vp->togglePlayPause();
+        QCOMPARE(vp->fetchState(), QStringLiteral("fetching"));
+
+        vp->play(QStringLiteral("$gone"), kRoomA, QStringLiteral("mk-gone"),
+                 voiceMeta(QStringLiteral("Alice")));
+        QCOMPARE(vp->fetchState(), QStringLiteral("fetching"));
+        Q_EMIT bridge->mediaFetchFailed(QStringLiteral("full:mk-gone"),
+                                        QStringLiteral("unavailable"));
+        QCOMPARE(vp->property("failureReason").toString(),
+                 QStringLiteral("resource"));
+        QCOMPARE(vp->property("failureRetryable").toBool(), true);
+
+        // A category this build does not know must stay recoverable, not stuck.
+        vp->play(QStringLiteral("$unknown"), kRoomA,
+                 QStringLiteral("mk-unknown"), voiceMeta(QStringLiteral("Alice")));
+        QCOMPARE(vp->fetchState(), QStringLiteral("fetching"));
+        Q_EMIT bridge->mediaFetchFailed(QStringLiteral("full:mk-unknown"),
+                                        QStringLiteral("unknown"));
+        QCOMPARE(vp->property("failureReason").toString(),
+                 QStringLiteral("failed"));
+        QCOMPARE(vp->property("failureRetryable").toBool(), true);
+        vp->togglePlayPause();
+        QCOMPARE(vp->fetchState(), QStringLiteral("fetching"));
+
+        vp->play(QStringLiteral("$empty"), kRoomA,
+                 QStringLiteral("mk-empty"), voiceMeta(QStringLiteral("Alice")));
+        QCOMPARE(vp->fetchState(), QStringLiteral("fetching"));
+        Q_EMIT bridge->mediaFetchFailed(QStringLiteral("full:mk-empty"),
+                                        QString());
+        QCOMPARE(vp->property("failureReason").toString(),
+                 QStringLiteral("failed"));
+        QCOMPARE(vp->property("failureRetryable").toBool(), true);
+        vp->togglePlayPause();
+        QCOMPARE(vp->fetchState(), QStringLiteral("fetching"));
+
+        vp->play(QStringLiteral("$unrecognized"), kRoomA,
+                 QStringLiteral("mk-unrecognized"),
+                 voiceMeta(QStringLiteral("Alice")));
+        QCOMPARE(vp->fetchState(), QStringLiteral("fetching"));
+        Q_EMIT bridge->mediaFetchFailed(QStringLiteral("full:mk-unrecognized"),
+                                        QStringLiteral("unrecognized"));
+        QCOMPARE(vp->property("failureReason").toString(),
+                 QStringLiteral("network"));
+        QCOMPARE(vp->property("failureRetryable").toBool(), true);
+
+        vp->play(QStringLiteral("$refused"), kRoomA,
+                 QStringLiteral("mk-refused"), voiceMeta(QStringLiteral("Alice")));
+        QCOMPARE(vp->fetchState(), QStringLiteral("fetching"));
+        Q_EMIT bridge->mediaFetchFailed(QStringLiteral("full:mk-refused"),
+                                        QStringLiteral("rejected"));
+        QCOMPARE(vp->property("failureReason").toString(),
+                 QStringLiteral("refused"));
+        QCOMPARE(vp->property("failureRetryable").toBool(), false);
+    }
+
+    void aLocalDecodeFailureIsReportedAsAFormatProblem()
+    {
+        AppController app(AppController::MockBackend);
+        FakeSecretStore secrets;
+        signIn(app, secrets);
+        auto *vp = app.voicePlayback();
+        QVERIFY(vp);
+        installSources(vp);
+        app.setCurrentRoomId(kRoomA);
+
+        vp->play(QStringLiteral("$bad-format"), kRoomA,
+                 QStringLiteral("mk-one"), voiceMeta(QStringLiteral("Alice")));
+        QVERIFY(vp->active());
+        QVERIFY(vp->player());
+        Q_EMIT vp->player()->errorOccurred(QMediaPlayer::FormatError,
+                                           QStringLiteral("cannot decode"));
+        QCOMPARE(vp->fetchState(), QStringLiteral("failed"));
+        QCOMPARE(vp->property("failureReason").toString(), QStringLiteral("format"));
+        QCOMPARE(vp->property("failureRetryable").toBool(), false);
+        vp->stop();
+    }
+
     void onlyANaturalEndOfAVoiceMessageAdvances()
     {
         AppController app(AppController::MockBackend);

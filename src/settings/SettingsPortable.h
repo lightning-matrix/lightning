@@ -54,6 +54,18 @@ QVariantMap readProperties(const QObject *object, int flag);
 QStringList writeProperties(QObject *object, const QVariantMap &values);
 
 QStringList presentationKeys();
+
+// Device profiles carry the export-only preferences that describe THIS
+// machine's display and audio. Privacy restrictions stay out even though they
+// are exportable: a profile must not be able to loosen them.
+bool isPrivacyRestriction(const QString &name);
+bool isDeviceProfileField(const Field &field);
+QStringList deviceProfileFieldNames();
+bool isProfileNameValid(const QString &name);
+QString restartRequirement(const QString &name);
+QVariantMap sanitizeDeviceProfile(const QVariantMap &raw,
+                                  QStringList *ignored = nullptr);
+QString scopeFor(const QString &name);
 QVariantMap readSettings(const SettingsManager *settings, int flag);
 QStringList writeSettings(SettingsManager *settings, const QVariantMap &values);
 
@@ -147,10 +159,19 @@ State detectLocalChanges(const QVariantMap &local, State state, qint64 now);
 
 State absorbLocal(State state, const QVariantMap &local);
 
+struct LostChoice
+{
+    QString name;
+    QVariant local;
+    QVariant server;
+    qint64 serverTs = 0;
+};
+
 struct MergeResult
 {
     QVariantMap applyLocal;
     QStringList lostLocal;
+    QList<LostChoice> lostChoices;
     Blob toWrite;
     QJsonObject keep;
     bool needsWrite = false;

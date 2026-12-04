@@ -56,6 +56,17 @@ public:
     virtual void setCameraEnabled(const QString &callId, bool on)
     { Q_UNUSED(callId); Q_UNUSED(on); }
 
+    // A different camera was chosen while the call is live. A backend that
+    // can replace only its capture keeps the transport; serial names the
+    // request so a late completion cannot revive an old source.
+    virtual void cameraSelectionChanged(const QString &callId, quint64 serial)
+    { Q_UNUSED(callId); Q_UNUSED(serial); }
+
+    // The same choice is attempted again after a failed switch or a camera-off.
+    // Returns whether a capture was started for this serial.
+    virtual bool retryCameraSelection(const QString &callId, quint64 serial)
+    { Q_UNUSED(callId); Q_UNUSED(serial); return false; }
+
     virtual void applyNegotiation(const QString &callId, const QString &type,
                                   const QString &sdp)
     { Q_UNUSED(callId); Q_UNUSED(type); Q_UNUSED(sdp); }

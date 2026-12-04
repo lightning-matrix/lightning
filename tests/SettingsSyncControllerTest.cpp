@@ -316,6 +316,147 @@ private Q_SLOTS:
         QVERIFY(r.sync.conflicts().isEmpty());
     }
 
+    void aLostChoiceShowsBothValuesAndCanBePutBack()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 100 } });
+        r.settings.setTextScale(110);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 135 } }, kT0 + 5000), 1);
+        QCOMPARE(r.settings.textScale(), 135);
+        QCOMPARE(r.sync.conflicts().size(), 1);
+
+        const QVariantList details = r.sync.property("conflictDetails").toList();
+        QCOMPARE(details.size(), 1);
+        const QVariantMap row = details.first().toMap();
+        QCOMPARE(row.value("name").toString(), QStringLiteral("textScale"));
+        QCOMPARE(row.value("local").toInt(), 110);
+        QCOMPARE(row.value("server").toInt(), 135);
+        QCOMPARE(row.value("scope").toString(), QStringLiteral("account"));
+        QVERIFY(row.value("label").toString().contains(QStringLiteral("Text scale")));
+
+        r.sync.setClockForTesting(kT0 + 6000);
+        bool ok = false;
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "restoreConflict",
+                                          Q_RETURN_ARG(bool, ok),
+                                          Q_ARG(QString, QStringLiteral("textScale"))));
+        QVERIFY(ok);
+        QCOMPARE(r.settings.textScale(), 110);
+        QVERIFY(r.sync.property("conflictDetails").toList().isEmpty());
+        QVERIFY(r.sync.conflicts().isEmpty());
+
+        const int reads = r.client.reads.size();
+        QTRY_COMPARE(r.client.reads.size(), reads + 1);
+        r.answerRead("present", blobOf({ { "textScale", 135 } }, kT0 + 5000), 1);
+        const QList<Write> w = r.client.writesOf(0);
+        QCOMPARE(w.size(), 1);
+        QCOMPARE(settingsOf(w.first()).value("textScale").toObject().value("v").toInt(), 110);
+    }
+
+    void aLostChoiceSurvivesALaterServerUpdateAndCanStillBePutBack()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 100 } });
+        r.settings.setTextScale(110);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        const QString first = QStringLiteral(
+            "{\"version\":1,\"settings\":{\"textScale\":{\"v\":135,\"t\":%1},"
+            "\"futureField\":{\"v\":7,\"t\":%1}}}").arg(kT0 + 5000);
+        r.answerRead("present", first, 1);
+        QCOMPARE(r.settings.textScale(), 135);
+
+        QVariantList details = r.sync.property("conflictDetails").toList();
+        QCOMPARE(details.size(), 1);
+        QCOMPARE(details.first().toMap().value("local").toInt(), 110);
+        QCOMPARE(details.first().toMap().value("server").toInt(), 135);
+
+        // Another device changes the account value again while the lost
+        // choice is still on screen: the row must show the verified account
+        // value, not the stale one from the moment of the conflict.
+        const int beforeSecond = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsChanged();
+        QTRY_COMPARE(r.client.reads.size(), beforeSecond + 1);
+        const QString second = QStringLiteral(
+            "{\"version\":1,\"settings\":{\"textScale\":{\"v\":140,\"t\":%1},"
+            "\"futureField\":{\"v\":7,\"t\":%1}}}").arg(kT0 + 6000);
+        r.answerRead("present", second, 1);
+        QCOMPARE(r.settings.textScale(), 140);
+        details = r.sync.property("conflictDetails").toList();
+        QCOMPARE(details.size(), 1);
+        QCOMPARE(details.first().toMap().value("local").toInt(), 110);
+        QCOMPARE(details.first().toMap().value("server").toInt(), 140);
+        QCOMPARE(details.first().toMap().value("serverText").toString(),
+                 QStringLiteral("140"));
+
+        // The same account value confirmed again with a newer timestamp still
+        // refreshes the row's provenance.
+        const int beforeThird = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsChanged();
+        QTRY_COMPARE(r.client.reads.size(), beforeThird + 1);
+        const QString third = QStringLiteral(
+            "{\"version\":1,\"settings\":{\"textScale\":{\"v\":140,\"t\":%1},"
+            "\"futureField\":{\"v\":7,\"t\":%1}}}").arg(kT0 + 7000);
+        r.answerRead("present", third, 1);
+        QCOMPARE(r.settings.textScale(), 140);
+        details = r.sync.property("conflictDetails").toList();
+        QCOMPARE(details.size(), 1);
+        QCOMPARE(details.first().toMap().value("local").toInt(), 110);
+        QCOMPARE(details.first().toMap().value("server").toInt(), 140);
+        QCOMPARE(details.first().toMap().value("serverTs").toLongLong(), kT0 + 7000);
+
+        r.sync.setClockForTesting(kT0 + 8000);
+        bool ok = false;
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "restoreConflict",
+                                          Q_RETURN_ARG(bool, ok),
+                                          Q_ARG(QString, QStringLiteral("textScale"))));
+        QVERIFY(ok);
+        QCOMPARE(r.settings.textScale(), 110);
+        QVERIFY(r.sync.property("conflictDetails").toList().isEmpty());
+
+        const int reads = r.client.reads.size();
+        QTRY_COMPARE(r.client.reads.size(), reads + 1);
+        r.answerRead("present", third, 1);
+        const QList<Write> w = r.client.writesOf(0);
+        QCOMPARE(w.size(), 1);
+        QCOMPARE(settingsOf(w.first()).value("futureField").toObject().value("v").toInt(),
+                 7);
+        QCOMPARE(settingsOf(w.first()).value("textScale").toObject().value("v").toInt(),
+                 110);
+    }
+
+    void anExportOnlySettingCannotBeRestoredThroughSync()
+    {
+        Rig r;
+        r.settleOn({});
+        bool ok = true;
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "restoreConflict",
+                                          Q_RETURN_ARG(bool, ok),
+                                          Q_ARG(QString, QStringLiteral("strictDeviceTrust"))));
+        QVERIFY(!ok);
+        QCOMPARE(r.settings.strictDeviceTrust(), false);
+        QVERIFY(r.client.writesOf(0).isEmpty());
+    }
+
+    void aNewerSchemaRefusesALostChoiceRestore()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 100 } });
+        r.settings.setTextScale(110);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        const QString newer = QStringLiteral("{\"version\":2,\"settings\":{\"textScale\":{\"v\":135,\"t\":%1}}}")
+                                  .arg(kT0 + 5000);
+        r.answerRead("present", newer, 1);
+        QCOMPARE(r.settings.textScale(), 135);
+        QCOMPARE(r.sync.property("conflictDetails").toList().size(), 1);
+        bool ok = true;
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "restoreConflict",
+                                          Q_RETURN_ARG(bool, ok),
+                                          Q_ARG(QString, QStringLiteral("textScale"))));
+        QVERIFY(!ok);
+        QCOMPARE(r.settings.textScale(), 135);
+        QVERIFY(r.client.writesOf(0).isEmpty());
+    }
+
     void anotherDevicesChangeArrivesWithoutARestart()
     {
         Rig r;
@@ -353,6 +494,368 @@ private Q_SLOTS:
         r.answerWrite(false, QStringLiteral("sync_disabled"));
         QVERIFY(!r.sync.enabled());
         QCOMPARE(r.sync.state(), QStringLiteral("off"));
+        QCOMPARE(removalOf(r.sync), QString());
+    }
+
+    void aStalePutAfterTurnOffIsClearedWithoutTouchingConsent()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 130 } });
+        r.settings.setReducedMotion(true);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 130 } }, kT0 - 5000), 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+
+        r.answerWrite(false, QStringLiteral("sync_disabled_after_write"));
+        QVERIFY(!r.sync.enabled());
+        QVERIFY(r.sync.property("recovering").toBool());
+        QCOMPARE(removalOf(r.sync), QString());
+        QVERIFY(r.client.writesOf(1).isEmpty());
+        QCOMPARE(r.client.writesOf(2).size(), 1);
+        r.answerWrite();
+        QVERIFY(!r.sync.property("recovering").toBool());
+        QCOMPARE(removalOf(r.sync), QString());
+        QVERIFY(r.client.writesOf(1).isEmpty());
+    }
+
+    void aFailedStaleVerificationStaysPendingAndCanBeRetried()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 130 } });
+        r.settings.setReducedMotion(true);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 130 } }, kT0 - 5000), 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+
+        r.answerWrite(false, QStringLiteral("sync_disabled_after_write"));
+        QVERIFY(r.sync.property("recovering").toBool());
+        QCOMPARE(r.client.writesOf(2).size(), 1);
+
+        r.answerWrite(false, QStringLiteral("timeout"));
+        QVERIFY2(r.sync.property("recovering").toBool(),
+                 "a failed verification ended the stale cleanup");
+        QCOMPARE(r.sync.state(), QStringLiteral("recoveryError"));
+        QCOMPARE(removalOf(r.sync), QString());
+        QVERIFY(r.client.writesOf(1).isEmpty());
+
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "retry"));
+        QCOMPARE(r.client.writesOf(2).size(), 2);
+        QVERIFY(r.client.writesOf(1).isEmpty());
+        r.answerWrite();
+        QVERIFY(!r.sync.property("recovering").toBool());
+        QCOMPARE(removalOf(r.sync), QString());
+        QVERIFY(r.client.writesOf(1).isEmpty());
+    }
+
+    void anOffStateReadAfterAStalePutFinishesTheCleanup()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 130 } });
+        r.settings.setReducedMotion(true);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 130 } }, kT0 - 5000), 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+
+        // A read is already in flight when the stale PUT result lands.
+        const int reads = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsChanged();
+        QTRY_COMPARE(r.client.reads.size(), reads + 1);
+        r.answerWrite(false, QStringLiteral("sync_disabled_after_write"));
+        QVERIFY(r.sync.property("recovering").toBool());
+        QCOMPARE(r.client.writesOf(2).size(), 0);
+
+        // That read finds the switch off: the cleanup must start now.
+        r.answerRead("present", blobOf({ { "textScale", 130 } }, kT0 - 5000), 0);
+        QCOMPARE(r.client.writesOf(2).size(), 1);
+        QVERIFY(r.sync.property("recovering").toBool());
+        QVERIFY(r.client.writesOf(1).isEmpty());
+
+        r.answerWrite();
+        QVERIFY(!r.sync.property("recovering").toBool());
+        QVERIFY(r.client.writesOf(1).isEmpty());
+        QCOMPARE(removalOf(r.sync), QString());
+    }
+
+    void aStalePutAfterALocalDisableStillRunsTheCleanup()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 130 } });
+        r.settings.setReducedMotion(true);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 130 } }, kT0 - 5000), 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+        const Write put = r.client.writesOf(0).first();
+
+        // The user turns sync off while that PUT is still unanswered.
+        r.sync.setSyncEnabled(false);
+        QCOMPARE(r.client.writesOf(1).size(), 1);
+        r.answerWrite();
+        QVERIFY(!r.sync.enabled());
+        QVERIFY(!r.sync.property("recovering").toBool());
+        QCOMPARE(r.client.writesOf(2).size(), 0);
+
+        // Its late answer still belongs to this account and shows the write
+        // landed after the switch went off.
+        Q_EMIT r.client.syncedSettingsWritten(put.opId, 0, false,
+                                              QStringLiteral("sync_disabled_after_write"));
+        QVERIFY(r.sync.property("recovering").toBool());
+        QCOMPARE(r.client.writesOf(2).size(), 1);
+        QCOMPARE(r.client.writesOf(1).size(), 1);
+
+        r.answerWrite();
+        QVERIFY(!r.sync.property("recovering").toBool());
+        QCOMPARE(r.client.writesOf(1).size(), 1);
+        QCOMPARE(removalOf(r.sync), QString());
+    }
+
+    void aReadDuringAPutKeepsTheOlderPutInFlight()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 100 } });
+        r.settings.setReducedMotion(true);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 100 } }, kT0 - 5000), 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+        const Write first = r.client.writesOf(0).first();
+
+        const int reads = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsChanged();
+        QTRY_COMPARE(r.client.reads.size(), reads + 1);
+        r.answerRead("present", blobOf({ { "textScale", 100 } }, kT0 - 2000), 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+
+        const int beforeAnswer = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsWritten(first.opId, 0, true, QString());
+        QTRY_COMPARE(r.client.reads.size(), beforeAnswer + 1);
+        r.answerRead("present", blobOf({ { "textScale", 100 } }, kT0 - 2000), 1);
+        QTRY_COMPARE(r.client.writesOf(0).size(), 2);
+        QCOMPARE(settingsOf(r.client.writesOf(0).last())
+                     .value("reducedMotion").toObject().value("v").toBool(),
+                 true);
+    }
+
+    void aLatePutSuccessCannotOverwriteANewerBaseline()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 100 } });
+        r.settings.setReducedMotion(true);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 100 } }, kT0 - 5000), 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+        const Write first = r.client.writesOf(0).first();
+
+        r.sync.setSyncEnabled(false);
+        r.answerWrite();
+        QVERIFY(!r.sync.enabled());
+        const int beforeEnable = r.client.reads.size();
+        r.sync.setSyncEnabled(true);
+        r.answerWrite();
+        QVERIFY(r.sync.enabled());
+        QTRY_COMPARE(r.client.reads.size(), beforeEnable + 1);
+        r.answerRead("present", blobOf({ { "reducedMotion", true } }, kT0 + 6000), 1);
+        const qint64 baselineTs =
+            r.sync.stateForTesting().lastTs.value(QStringLiteral("reducedMotion"));
+        QCOMPARE(baselineTs, kT0 + 6000);
+
+        Q_EMIT r.client.syncedSettingsWritten(first.opId, 0, true, QString());
+        QCOMPARE(r.sync.stateForTesting().lastTs.value(QStringLiteral("reducedMotion")),
+                 baselineTs);
+        QVERIFY(r.sync.enabled());
+    }
+
+    void aStalePutAfterReEnableStillSignalsCleanup()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 100 } });
+        r.settings.setReducedMotion(true);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 100 } }, kT0 - 5000), 1);
+        const Write first = r.client.writesOf(0).first();
+
+        r.sync.setSyncEnabled(false);
+        r.answerWrite();
+        const int beforeEnable = r.client.reads.size();
+        r.sync.setSyncEnabled(true);
+        r.answerWrite();
+        QVERIFY(r.sync.enabled());
+        QTRY_COMPARE(r.client.reads.size(), beforeEnable + 1);
+        r.answerRead("present", blobOf({ { "reducedMotion", true } }, kT0 + 6000), 1);
+
+        Q_EMIT r.client.syncedSettingsWritten(first.opId, 0, false,
+                                              QStringLiteral("sync_disabled_after_write"));
+        QVERIFY(r.sync.property("recovering").toBool());
+        QCOMPARE(r.client.writesOf(2).size(), 1);
+        QCOMPARE(r.client.writesOf(1).size(), 2);
+    }
+
+    void removalWaitsForADisabledPutToSettle()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 100 } });
+        r.settings.setReducedMotion(true);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 100 } }, kT0 - 5000), 1);
+        const Write first = r.client.writesOf(0).first();
+
+        r.sync.setSyncEnabled(false);
+        r.answerWrite();
+        QVERIFY(!r.sync.enabled());
+        r.sync.removeFromServer();
+        QCOMPARE(removalOf(r.sync), QStringLiteral("pending"));
+        QCOMPARE(r.client.writesOf(1).size(), 1);
+
+        Q_EMIT r.client.syncedSettingsWritten(first.opId, 0, true, QString());
+        QTRY_COMPARE(r.client.writesOf(1).size(), 2);
+        QCOMPARE(removalOf(r.sync), QStringLiteral("pending"));
+        r.answerWrite();
+        QCOMPARE(r.client.writesOf(2).size(), 1);
+        r.answerWrite();
+        QCOMPARE(removalOf(r.sync), QStringLiteral("confirmed"));
+    }
+
+    void anOverlappingReadKeepsItsOpaqueEntryThroughTheOlderPut_data()
+    {
+        QTest::addColumn<bool>("remoteChangedKnownSetting");
+        QTest::newRow("opaque-only") << false;
+        QTest::newRow("different-known-keys") << true;
+    }
+
+    void anOverlappingReadKeepsItsOpaqueEntryThroughTheOlderPut()
+    {
+        QFETCH(bool, remoteChangedKnownSetting);
+        Rig r;
+        r.settleOn({ { "textScale", 100 }, { "reducedMotion", false } });
+        r.settings.setTextScale(110);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present",
+                     blobOf({ { "textScale", 100 }, { "reducedMotion", false } },
+                            kT0 - 5000), 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+        const Write first = r.client.writesOf(0).first();
+        QVERIFY(!settingsOf(first).contains(QStringLiteral("futureField")));
+
+        const int reads = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsChanged();
+        QTRY_COMPARE(r.client.reads.size(), reads + 1);
+        const QString overlapping = QStringLiteral(
+            "{\"version\":1,\"settings\":{"
+            "\"textScale\":{\"v\":100,\"t\":%1},"
+            "\"reducedMotion\":{\"v\":%2,\"t\":%3},"
+            "\"futureField\":{\"v\":7,\"t\":%4}}}")
+            .arg(kT0 - 5000)
+            .arg(remoteChangedKnownSetting ? QStringLiteral("true") : QStringLiteral("false"))
+            .arg(remoteChangedKnownSetting ? kT0 - 1000 : kT0 - 5000)
+            .arg(kT0 - 1000);
+        r.answerRead("present", overlapping, 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+
+        const int beforeAnswer = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsWritten(first.opId, 0, true, QString());
+        QTRY_COMPARE(r.client.reads.size(), beforeAnswer + 1);
+
+        r.answerRead("present", first.json, 1);
+        QCOMPARE(r.client.writesOf(0).size(), 2);
+        const QJsonObject merged = settingsOf(r.client.writesOf(0).last());
+        QCOMPARE(merged.value("textScale").toObject().value("v").toInt(), 110);
+        QCOMPARE(merged.value("reducedMotion").toObject().value("v").toBool(),
+                 remoteChangedKnownSetting);
+        QCOMPARE(merged.value("futureField").toObject().value("v").toInt(), 7);
+    }
+
+    void anOffStateReadInvalidatesAnOlderPutSuccess()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 100 } });
+        r.settings.setTextScale(110);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 100 } }, kT0 - 5000), 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+        const Write first = r.client.writesOf(0).first();
+
+        const int reads = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsChanged();
+        QTRY_COMPARE(r.client.reads.size(), reads + 1);
+        r.answerRead("present", blobOf({ { "textScale", 100 } }, kT0 - 5000), 0);
+        QVERIFY(!r.sync.enabled());
+        QCOMPARE(r.sync.state(), QStringLiteral("off"));
+        QVERIFY(r.sync.stateForTesting().lastSynced.isEmpty());
+
+        Q_EMIT r.client.syncedSettingsWritten(first.opId, 0, true, QString());
+        QVERIFY(!r.sync.enabled());
+        QCOMPARE(r.sync.state(), QStringLiteral("off"));
+        QVERIFY2(r.sync.stateForTesting().lastSynced.isEmpty(),
+                 "an off state resurrected the older PUT baseline");
+        QVERIFY(r.sync.stateForTesting().pending.isEmpty());
+
+        const int reReads = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsChanged();
+        QTRY_COMPARE(r.client.reads.size(), reReads + 1);
+        r.answerRead("present", blobOf({ { "textScale", 140 } }, kT0 + 5000), 1);
+        QCOMPARE(r.sync.state(), QStringLiteral("choice"));
+    }
+
+    void anOffStateReadInvalidatesASupersededPutSuccess()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 100 } });
+        r.settings.setTextScale(110);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 100 } }, kT0 - 5000), 1);
+        const Write first = r.client.writesOf(0).first();
+
+        const int reads = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsChanged();
+        QTRY_COMPARE(r.client.reads.size(), reads + 1);
+        r.answerRead("present", blobOf({ { "textScale", 100 } }, kT0 - 4000), 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+
+        const int offReads = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsChanged();
+        QTRY_COMPARE(r.client.reads.size(), offReads + 1);
+        r.answerRead("present", blobOf({ { "textScale", 100 } }, kT0 - 4000), 0);
+        QVERIFY(!r.sync.enabled());
+
+        Q_EMIT r.client.syncedSettingsWritten(first.opId, 0, true, QString());
+        QVERIFY(r.sync.stateForTesting().lastSynced.isEmpty());
+        QVERIFY(r.sync.stateForTesting().pending.isEmpty());
+
+        const int reReads = r.client.reads.size();
+        Q_EMIT r.client.syncedSettingsChanged();
+        QTRY_COMPARE(r.client.reads.size(), reReads + 1);
+        r.answerRead("present", blobOf({ { "textScale", 140 } }, kT0 + 5000), 1);
+        QCOMPARE(r.sync.state(), QStringLiteral("choice"));
+    }
+
+    void aStaleCleanupAfterReEnableNeverClearsTheNewUpload()
+    {
+        Rig r;
+        r.settleOn({ { "textScale", 130 } });
+        r.settings.setReducedMotion(true);
+        QTRY_VERIFY(r.client.reads.size() >= 2);
+        r.answerRead("present", blobOf({ { "textScale", 130 } }, kT0 - 5000), 1);
+        QCOMPARE(r.client.writesOf(0).size(), 1);
+
+        r.answerWrite(false, QStringLiteral("sync_disabled_after_write"));
+        QVERIFY(r.sync.property("recovering").toBool());
+        QCOMPARE(r.client.writesOf(2).size(), 1);
+        QVERIFY(r.client.writesOf(1).isEmpty());
+        QCOMPARE(removalOf(r.sync), QString());
+
+        // Another device turns sync back on and uploads before the stale
+        // cleanup's verification answer lands. Rust answers without clearing.
+        const int reads = r.client.reads.size();
+        r.answerWrite(false, QStringLiteral("sync_on"));
+        QVERIFY(!r.sync.property("recovering").toBool());
+        QVERIFY(r.sync.enabled());
+        QCOMPARE(r.client.writesOf(2).size(), 1);
+        QVERIFY(r.client.writesOf(1).isEmpty());
+        QCOMPARE(removalOf(r.sync), QString());
+
+        // Sync resumes from a read and still never issues a clear.
+        QTRY_VERIFY(r.client.reads.size() > reads);
+        r.answerRead("present", blobOf({ { "textScale", 140 } }, kT0 + 10000), 1);
+        QCOMPARE(r.client.writesOf(2).size(), 1);
+        QCOMPARE(removalOf(r.sync), QString());
     }
 
     void disablingKeepsLocalSettingsAndRemovingClearsTheServer()
@@ -498,6 +1001,113 @@ private Q_SLOTS:
         QVERIFY(settingsOf(w.last()).contains("reducedMotion"));
     }
 
+    void importPreviewNamesScopeRestartAndShortcutConflicts()
+    {
+        Rig r(false);
+        r.settings.setInterfaceZoom(100);
+        QVERIFY(r.shortcuts.setBinding(QStringLiteral("nav.messageSearch"),
+                                       QStringLiteral("Ctrl+Alt+S"))
+                    .isEmpty());
+        QTemporaryDir dir;
+        QFile f(dir.filePath("in.json"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{\"format\":\"lightning-settings\",\"version\":2,"
+                "\"settings\":{\"interfaceZoom\":125,\"theme\":2,"
+                "\"strictDeviceTrust\":true},"
+                "\"shortcuts\":{\"nav.savedMessages\":\"Ctrl+Alt+S\"}}");
+        f.close();
+        const QVariantMap p = r.sync.previewImport(QUrl::fromLocalFile(f.fileName()));
+        QVERIFY(p.value("ok").toBool());
+        const QVariantList changes = p.value("changes").toList();
+        QCOMPARE(changes.size(), 2);
+        bool sawZoom = false;
+        for (const QVariant &v : changes) {
+            const QVariantMap row = v.toMap();
+            if (row.value("name").toString() != QLatin1String("interfaceZoom"))
+                continue;
+            sawZoom = true;
+            QCOMPARE(row.value("scope").toString(), QStringLiteral("device"));
+            QCOMPARE(row.value("restart").toString(), QStringLiteral("restart"));
+        }
+        QVERIFY(sawZoom);
+        const QVariantList rejected = p.value("rejected").toList();
+        QCOMPARE(rejected.size(), 1);
+        QVERIFY(rejected.first().toMap().value("reason").toString()
+                    .contains(QStringLiteral("device")));
+        const QVariantList conflicts = p.value("shortcutConflicts").toList();
+        QCOMPARE(conflicts.size(), 1);
+        QVERIFY(!conflicts.first().toMap().value("reason").toString().isEmpty());
+        QVERIFY(r.sync.applyImport().value("ok").toBool());
+        QCOMPARE(r.settings.strictDeviceTrust(), false);
+    }
+
+    void aDeviceProfileAppliesOnlyThisDevicesSafeChoices()
+    {
+        Rig r(false);
+        r.settings.setInterfaceZoom(80);
+        r.settings.setSmoothScrolling(false);
+        r.settings.setStrictDeviceTrust(false);
+        r.settings.setLoadPreviewsInEncryptedRooms(false);
+        r.settings.setMessageLayout(3);
+        QString saveError;
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "saveDeviceProfile",
+                                          Q_RETURN_ARG(QString, saveError),
+                                          Q_ARG(QString, QStringLiteral("Work desk"))));
+        QCOMPARE(saveError, QString());
+        QCOMPARE(r.sync.property("deviceProfiles").toStringList(),
+                 QStringList{QStringLiteral("Work desk")});
+
+        r.settings.setInterfaceZoom(120);
+        r.settings.setSmoothScrolling(true);
+        r.settings.setStrictDeviceTrust(true);
+        r.settings.setLoadPreviewsInEncryptedRooms(true);
+        r.settings.setMessageLayout(0);
+
+        QVariantMap preview;
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "previewDeviceProfile",
+                                          Q_RETURN_ARG(QVariantMap, preview),
+                                          Q_ARG(QString, QStringLiteral("Work desk"))));
+        QVERIFY2(preview.value("ok").toBool(),
+                 qPrintable(preview.value("error").toString()));
+        bool sawZoom = false;
+        bool sawLayout = false;
+        bool sawPrivacy = false;
+        for (const QVariant &v : preview.value("changes").toList()) {
+            const QVariantMap row = v.toMap();
+            const QString name = row.value("name").toString();
+            if (name == QLatin1String("interfaceZoom")) {
+                sawZoom = true;
+                QCOMPARE(row.value("scope").toString(), QStringLiteral("device"));
+                QCOMPARE(row.value("restart").toString(), QStringLiteral("restart"));
+            }
+            if (name == QLatin1String("messageLayout"))
+                sawLayout = true;
+            if (name == QLatin1String("strictDeviceTrust")
+                || name == QLatin1String("loadPreviewsInEncryptedRooms"))
+                sawPrivacy = true;
+        }
+        QVERIFY(sawZoom);
+        QVERIFY(!sawLayout);
+        QVERIFY(!sawPrivacy);
+
+        QVariantMap applied;
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "applyDeviceProfile",
+                                          Q_RETURN_ARG(QVariantMap, applied),
+                                          Q_ARG(QString, QStringLiteral("Work desk"))));
+        QVERIFY2(applied.value("ok").toBool(),
+                 qPrintable(applied.value("error").toString()));
+        QCOMPARE(r.settings.interfaceZoom(), 80);
+        QCOMPARE(r.settings.smoothScrolling(), false);
+        QCOMPARE(r.settings.strictDeviceTrust(), true);
+        QCOMPARE(r.settings.loadPreviewsInEncryptedRooms(), true);
+        QCOMPARE(r.settings.messageLayout(), 0);
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "deleteDeviceProfile",
+                                          Q_RETURN_ARG(bool, sawZoom),
+                                          Q_ARG(QString, QStringLiteral("Work desk"))));
+        QVERIFY(sawZoom);
+        QVERIFY(r.sync.property("deviceProfiles").toStringList().isEmpty());
+    }
+
     void exportWritesAFileThatImportReadsBack()
     {
         Rig r(false);
@@ -619,6 +1229,86 @@ private Q_SLOTS:
         QVERIFY(p.value("ok").toBool());
         QVERIFY(p.contains("activeThemeDropped"));
         QVERIFY(!p.value("activeThemeDropped").toBool());
+    }
+
+    void importPreviewShowsScopeAndRestartAndUndoRestoresChoices()
+    {
+        Rig r(false);
+        r.settings.setTextScale(110);
+        r.settings.setInterfaceZoom(110);
+        r.settings.setNotificationSoundVolume(5);
+        QTemporaryDir dir;
+        QFile f(dir.filePath("in.json"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{\"format\":\"lightning-settings\",\"version\":1,\"settings\":"
+                "{\"textScale\":120,\"interfaceZoom\":130,\"notificationSoundVolume\":80}}");
+        f.close();
+        const QVariantMap p = r.sync.previewImport(QUrl::fromLocalFile(f.fileName()));
+        QVERIFY(p.value("ok").toBool());
+        QVariantMap textScaleRow;
+        QVariantMap zoomRow;
+        QVariantMap volumeRow;
+        const QVariantList changes = p.value("changes").toList();
+        for (const QVariant &v : changes) {
+            const QVariantMap row = v.toMap();
+            if (row.value("name").toString() == QLatin1String("textScale"))
+                textScaleRow = row;
+            else if (row.value("name").toString() == QLatin1String("interfaceZoom"))
+                zoomRow = row;
+            else if (row.value("name").toString() == QLatin1String("notificationSoundVolume"))
+                volumeRow = row;
+        }
+        QVERIFY(!textScaleRow.isEmpty());
+        QVERIFY(!zoomRow.isEmpty());
+        QVERIFY(!volumeRow.isEmpty());
+        QCOMPARE(textScaleRow.value("scope").toString(), QStringLiteral("account"));
+        QCOMPARE(zoomRow.value("scope").toString(), QStringLiteral("device"));
+        QCOMPARE(volumeRow.value("scope").toString(), QStringLiteral("device"));
+        QCOMPARE(textScaleRow.value("restarts").toBool(), false);
+        QCOMPARE(zoomRow.value("restarts").toBool(), true);
+
+        QVERIFY(r.sync.applyImport().value("ok").toBool());
+        QCOMPARE(r.settings.textScale(), 120);
+        QCOMPARE(r.settings.interfaceZoom(), 130);
+        QCOMPARE(r.settings.notificationSoundVolume(), 80);
+        QVERIFY(r.sync.property("canUndoImport").toBool());
+
+        bool undone = false;
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "undoLastImport",
+                                          Q_RETURN_ARG(bool, undone)));
+        QCOMPARE(undone, true);
+        QCOMPARE(r.settings.textScale(), 110);
+        QCOMPARE(r.settings.interfaceZoom(), 110);
+        QCOMPARE(r.settings.notificationSoundVolume(), 5);
+        QVERIFY(!r.sync.property("canUndoImport").toBool());
+        bool undoAgain = false;
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "undoLastImport",
+                                          Q_RETURN_ARG(bool, undoAgain)));
+        QVERIFY(!undoAgain);
+    }
+
+    void importUndoRestoresAChangedShortcut()
+    {
+        Rig r(false);
+        const QString action = QStringLiteral("nav.quickSwitcher");
+        const QString before = r.shortcuts.sequenceFor(action);
+        QTemporaryDir dir;
+        QFile f(dir.filePath("in.json"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{\"format\":\"lightning-settings\",\"version\":1,"
+                "\"settings\":{},\"shortcuts\":{\"nav.quickSwitcher\":\"Ctrl+Alt+K\"}}");
+        f.close();
+        QVERIFY(r.sync.previewImport(QUrl::fromLocalFile(f.fileName())).value("ok").toBool());
+        const QVariantMap applied = r.sync.applyImport();
+        QVERIFY2(applied.value("ok").toBool(), qPrintable(applied.value("error").toString()));
+        QCOMPARE(r.shortcuts.sequenceFor(action), QStringLiteral("Ctrl+Alt+K"));
+
+        bool undone = false;
+        QVERIFY(QMetaObject::invokeMethod(&r.sync, "undoLastImport",
+                                          Q_RETURN_ARG(bool, undone)));
+        QCOMPARE(undone, true);
+        QCOMPARE(r.shortcuts.sequenceFor(action), before);
+        QVERIFY(!r.sync.property("canUndoImport").toBool());
     }
 
     void importPreviewNamesChoicesAndIgnoresUnknownShortcuts()

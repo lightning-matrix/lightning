@@ -456,6 +456,7 @@ QVariantMap ChatBackdropController::prepared() const
     out.insert(QStringLiteral("statsKey"),
                QStringLiteral("prepared:") + m_prepared->hash);
     out.insert(QStringLiteral("animated"), m_prepared->animated);
+    out.insert(QStringLiteral("animationDropped"), m_prepared->animationDropped);
     return out;
 }
 
@@ -1374,7 +1375,8 @@ bool ChatBackdropController::encodePicture(const QByteArray &bytes,
     picture.stats = backdrop::measure(image);
 
     namespace sniff = lightning::animsniff;
-    if (bytes.size() <= kMaxAnimatedBytes && sniff::isAnimation(bytes)
+    const bool sourceAnimated = sniff::isAnimation(bytes);
+    if (bytes.size() <= kMaxAnimatedBytes && sourceAnimated
         && sniff::canvasWithin(bytes, sniff::kBannerMaxPixels)) {
         const QSize canvas = sniff::canvasSize(bytes);
         if (canvas.width() <= kMaxEdge && canvas.height() <= kMaxEdge) {
@@ -1385,22 +1387,26 @@ bool ChatBackdropController::encodePicture(const QByteArray &bytes,
                 const backdrop::ImageStats frames =
                     backdrop::measureFrames(sampled.frames);
                 if (frames.measured && sampled.stepped && !sampled.cutShort
-                    && !sniff::timingTooBusy(sniff::animationTiming(stripped))) {
-                    const bool gif = lightning::imagefmt::sniffRasterMime(stripped)
-                                     == QLatin1String("image/gif");
-                    picture.bytes = stripped;
-                    picture.mime = gif ? QStringLiteral("image/gif")
-                                       : QStringLiteral("image/webp");
-                    picture.suffix = gif ? QStringLiteral("gif")
-                                         : QStringLiteral("webp");
-                    picture.width = canvas.width();
-                    picture.height = canvas.height();
-                    picture.stats = frames;
-                    picture.animated = true;
+                    && sniff::backdropAnimationAllowed(stripped)) {
+                    const QString keptMime =
+                        lightning::imagefmt::sniffRasterMime(stripped);
+                    const QString keptSuffix = sniff::animationSuffix(stripped);
+                    if (!keptMime.isEmpty() && !keptSuffix.isEmpty()) {
+                        picture.bytes = stripped;
+                        picture.mime = keptMime;
+                        picture.suffix = keptSuffix;
+                        picture.width = canvas.width();
+                        picture.height = canvas.height();
+                        picture.stats = frames;
+                        picture.animated = true;
+                    }
                 }
             }
         }
     }
+    // The still is valid, but the user chose a moving picture: say it will be
+    // uploaded as a still before they apply it.
+    picture.animationDropped = sourceAnimated && !picture.animated;
     picture.hash = QString::fromLatin1(
         QCryptographicHash::hash(picture.bytes, QCryptographicHash::Sha256).toHex());
     return true;
