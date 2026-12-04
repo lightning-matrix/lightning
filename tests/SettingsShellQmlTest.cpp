@@ -622,9 +622,7 @@ private slots:
         QCOMPARE(checked, 6);
 
         // A completion for an account that is no longer active must not finish it.
-        const QString originalAccount = m_controller->accounts()->activeUserId();
         QVERIFY(!originalAccount.isEmpty());
-        const QString otherAccount = QStringLiteral("@bob:mock.local");
         m_controller->settings()->saveSession(
             QStringLiteral("https://mock.local"), otherAccount,
             QStringLiteral("BOBDEVICE"), QStringLiteral("bob-fixture-token"));
