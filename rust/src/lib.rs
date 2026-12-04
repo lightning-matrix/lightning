@@ -3121,7 +3121,7 @@ pub unsafe extern "C" fn mx_rust_send_read_receipt(
             }
             if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
                 eprintln!(
-                    "unread-trace receipt room={} event={} threaded={} moved={} ok={} row_refresh=none",
+                    "unread-trace receipt room={} event={} threaded={} moved={} ok={}",
                     redact_matrix_id(room_id.as_str()),
                     redact_matrix_id(&answered),
                     threaded,
@@ -3130,10 +3130,16 @@ pub unsafe extern "C" fn mx_rust_send_read_receipt(
                 );
             }
             match sent {
-                Ok(()) => enqueue(&events, json!({
-                    "type": "read_marker_advanced", "room_id": room_id,
-                    "event_id": answered
-                })),
+                Ok(()) => {
+                    enqueue(&events, json!({
+                        "type": "read_marker_advanced", "room_id": room_id,
+                        "event_id": answered
+                    }));
+                    // The SDK does not clear the room's unread counts on a receipt; the row must re-read them.
+                    enqueue(&events, json!({
+                        "type": "room_refreshed", "room": room_payload(&room).await
+                    }));
+                }
                 Err(error) => {
                     let mut event = roomaction::failure_event("read_receipt", &error, 1);
                     event["room_id"] = json!(room_id);
