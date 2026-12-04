@@ -148,6 +148,12 @@ Item {
                 sizes[paneSlot.index] = widths[j] / total
         }
         app.workspaces.setPaneSizes(sizes)
+        for (let i = 0; i < paneRepeater.count; ++i) {
+            const slot = paneRepeater.itemAt(i)
+            if (slot)
+                slot.SplitView.preferredWidth =
+                    Qt.binding(function() { return slot.preferredPaneWidth })
+        }
     }
 
     SplitView {
@@ -200,9 +206,10 @@ Item {
 
                 SplitView.fillWidth: slot.index === 0
                 SplitView.minimumWidth: AppTheme.scaled(320)
-                SplitView.preferredWidth:
-                    Math.max(AppTheme.scaled(320),
+                readonly property real preferredPaneWidth:
+                    Math.max(SplitView.minimumWidth,
                              size * Math.max(1, paneSplit.width))
+                SplitView.preferredWidth: preferredPaneWidth
                 visible: rendered
 
                 readonly property Item timeline: paneItem

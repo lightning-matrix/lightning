@@ -12266,6 +12266,8 @@ false);
 
         const auto ringInbound = [&] {
             CallSignal invite = freshInvite(QStringLiteral("call-1"));
+            if (scenario == QLatin1String("inbound-invite-timeout"))
+                invite.lifetimeMs = 5000;
             client.storedDescriptions.insert(invite.eventId,
                                              QStringLiteral("v=0 offer"));
             client.emitSignal(invite);
@@ -12370,8 +12372,7 @@ false);
         } else if (scenario == QLatin1String("inbound-invite-timeout")) {
             QVERIFY(ringInbound());
             inbound = true;
-            QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired",
-                                              Qt::DirectConnection));
+            QTRY_COMPARE_WITH_TIMEOUT(calls.state(), C::State::Ended, 8000);
             expectedReason = C::EndReason::InviteTimeout;
         } else if (scenario == QLatin1String("inbound-media-failure")) {
             QVERIFY(ringInbound());
@@ -13200,11 +13201,12 @@ false);
         QSignalSpy terminal(&calls, callEndedMethod());
         QSignalSpy incoming(&calls, &CallController::incomingCallEnded);
 
-        const CallSignal invite = freshInvite(QStringLiteral("missed-1"));
+        CallSignal invite = freshInvite(QStringLiteral("missed-1"));
+        invite.lifetimeMs = 5000;
         client.emitSignal(invite);
         QCOMPARE(calls.state(), CallController::State::Ringing);
-        QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired",
-                                          Qt::DirectConnection));
+        QTRY_COMPARE_WITH_TIMEOUT(calls.state(), CallController::State::Ended,
+                                  8000);
         QCOMPARE(calls.endReason(), CallController::EndReason::InviteTimeout);
         QCOMPARE(terminal.count(), 1);
         QCOMPARE(incoming.count(), 1);

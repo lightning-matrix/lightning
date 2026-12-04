@@ -160,8 +160,8 @@ Rectangle {
             var seq = app.shortcuts.sequenceFor("timeline.readerMode")
             return seq === "" ? [] : [seq]
         }
-        enabled: app.currentScreen === 1 && pane.roomId !== ""
-                 && !root.focusInOverlay
+        enabled: !app.appLock.locked && app.currentScreen === 1
+                 && pane.roomId !== "" && !root.focusInOverlay
         onActivated: root.openReaderMode()
     }
 
@@ -417,6 +417,13 @@ Rectangle {
                                               || pane.thread.listOpen
     readonly property bool threadInMainView:
         pane.thread.active && app.settings.threadPlacement === 1
+    property var threadReturnSnapshot: null
+    property int threadReturnEpoch: 0
+    function invalidateThreadReturn() {
+        ++root.threadReturnEpoch
+        root.threadReturnSnapshot = null
+        timeline.lastRoomSnapshot = null
+    }
     readonly property bool callStageOwnsColumn:
         app.groupCall.active && app.groupCall.roomId === pane.roomId
         && !(app.groupCall.stageState
@@ -517,6 +524,38 @@ Rectangle {
             searchOpen = false
         }
     }
+    onThreadInMainViewChanged: {
+        const returnEpoch = ++root.threadReturnEpoch
+        if (threadInMainView) {
+            var snapshot = timeline.roomPositionSnapshot()
+            if (!snapshot)
+                snapshot = timeline.lastRoomSnapshot
+            if (!snapshot || snapshot.roomId !== pane.roomId)
+                return
+            snapshot.fallbackEventIds = timeline.threadReturnFallbackIds(snapshot)
+            root.threadReturnSnapshot = snapshot
+            timeline.lastRoomSnapshot = snapshot
+            if (snapshot.followingLatest)
+                pane.pagination.saveFollowingLatest(snapshot.roomId)
+            else
+                pane.pagination.saveScrollAnchor(snapshot.roomId,
+                                                snapshot.eventId,
+                                                snapshot.pixelOffset, false)
+        } else if (root.threadReturnSnapshot) {
+            var snapshot = root.threadReturnSnapshot
+            root.threadReturnSnapshot = null
+            const navigationEpoch = timeline.navigationEpoch
+            Qt.callLater(function() {
+                if (snapshot.roomId === pane.roomId
+                        && returnEpoch === root.threadReturnEpoch
+                        && navigationEpoch === timeline.navigationEpoch
+                        && app.loggedIn && !app.accountSwitching
+                        && !root.focusedContextActive
+                        && !root.threadInMainView)
+                    timeline.restoreRoomPosition(snapshot)
+            })
+        }
+    }
     onInfoOpenChanged: {
         if (infoOpen) {
             closeThreadSurface()
@@ -541,8 +580,10 @@ Rectangle {
             eventId = pane.thread.rootEventId
         if (!eventId)
             return
-        if (threadSurfaceOpen && !sideSurface.threadBeside)
+        root.invalidateThreadReturn()
+        if (threadSurfaceOpen && !sideSurface.threadBeside) {
             closeThreadSurface()
+        }
         pane.pagination.jumpToEvent(eventId)
     }
 
@@ -583,6 +624,15 @@ Rectangle {
             return
         infoPanel.openForRoom(pane.roomId)
         infoPanel.section = "overview"
+        infoOpen = true
+        rememberMemberPanel()
+    }
+
+    function openWidgetStatus() {
+        if (!root.isFocusedPane || pane.roomId === "" || !app.widgets)
+            return
+        infoPanel.openForRoom(pane.roomId)
+        infoPanel.section = "widgets"
         infoOpen = true
         rememberMemberPanel()
     }
@@ -1103,6 +1153,7 @@ Rectangle {
     Connections {
         target: pane
         function onTargetChanged() {
+            root.invalidateThreadReturn()
             root.closeRowAnchoredSurfaces()
             messageDragSelection.clear()
         }
@@ -1111,6 +1162,7 @@ Rectangle {
         target: app
         function onAccountSwitchingChanged() {
             if (app.accountSwitching) {
+                root.invalidateThreadReturn()
                 imageViewer.close()
                 receiptListPopover.close()
                 root.stopAutoscroll()
@@ -1775,6 +1827,13 @@ Rectangle {
                             text: roomInfoButton.actionLabel
                             onTriggered: roomInfoButton.clicked()
                         }
+                        AppMenuItem {
+                            objectName: "overflowWidgetStatus"
+                            visible: app.widgets && !app.roomInfo.supported
+                            iconName: "info"
+                            text: roomInfoButton.actionLabel
+                            onTriggered: root.openWidgetStatus()
+                        }
                         AppMenuSeparator {
                             visible: roomHeaderActions.foldedActions.length > 0
                         }
@@ -1784,16 +1843,6 @@ Rectangle {
                             iconName: threadRepliesToggleButton.iconName
                             text: threadRepliesToggleButton.actionLabel
                             onTriggered: threadRepliesToggleButton.clicked()
-                        }
-                        AppMenuItem {
-                            objectName: "roomHeaderReportRoom"
-                            visible: app.currentRoomId !== ""
-                                     && app.moderation.roomReportSupported
-                            danger: true
-                            iconName: "flag"
-                            text: qsTr("Report room…")
-                            onTriggered: app.moderation.beginRoomReport(
-                                             app.currentRoomId)
                         }
                         AppMenuItem {
                             objectName: "roomHeaderChatBackground"
@@ -2038,13 +2087,10 @@ Rectangle {
                 var _media = app.calls.mediaBackendAvailable
                 var _video = app.calls.videoSupported
                 var _route = app.networkRoute ? app.networkRoute.route : null
-                // Redial follows the room's call-invite permission too.
-                var _permRoom = app.openRoomPermissions
-                    ? app.openRoomPermissions.roomId : null
-                var _permKnown = app.openRoomPermissions
-                    ? app.openRoomPermissions.callSendKnown : false
-                var _canSend = app.openRoomPermissions
-                    ? app.openRoomPermissions.canSendCallInvite : false
+                var permissions = pane.openRoomPermissions
+                var _permRoom = permissions ? permissions.roomId : null
+                var _permKnown = permissions ? permissions.callSendKnown : false
+                var _canSend = permissions ? permissions.canSendCallInvite : false
                 return shown && app.canRedialCall(pane.roomId)
             }
 
@@ -3861,25 +3907,84 @@ Rectangle {
                 property bool isDirectRoom: root.currentRoom.isDirect === true
                 property string roomJoinRule: root.currentRoom.joinRule || ""
                 property var expandedStateGroups: ({})
-                function saveRoomPosition() {
+                property var lastRoomSnapshot: null
+                function roomPositionSnapshot() {
                     if (pane.roomId === "" || root.focusedContextActive)
-                        return
+                        return null
                     if (stickToBottom) {
-                        pane.pagination.saveFollowingLatest(pane.roomId)
-                        return
+                        return { roomId: pane.roomId, eventId: "",
+                                 pixelOffset: 0, viewRow: 0,
+                                 followingLatest: true }
                     }
                     var row = viewRowAtPhysicalTop()
-                    if (row < 0) return
+                    if (row < 0) return null
                     var eventId = eventIdAtViewRow(row)
                     for (var probe = row; eventId === "" && probe >= 0; --probe)
                         eventId = eventIdAtViewRow(probe)
-                    if (eventId === "") return
+                    if (eventId === "") return null
                     var item = itemAtViewRow(viewRowForStableId(eventId))
+                    return { roomId: pane.roomId, eventId: eventId,
+                             pixelOffset: item
+                                 ? contentY - anchorPositionForItem(item) : 0,
+                             viewRow: row, followingLatest: false }
+                }
+                function saveRoomPosition() {
+                    if (root.threadInMainView)
+                        return
+                    var snapshot = roomPositionSnapshot()
+                    if (!snapshot) return
+                    lastRoomSnapshot = snapshot
+                    if (snapshot.followingLatest) {
+                        pane.pagination.saveFollowingLatest(pane.roomId)
+                        return
+                    }
                     pane.pagination.saveScrollAnchor(
-                                pane.roomId, eventId,
-                                item ? contentY
-                                       - anchorPositionForItem(item) : 0,
-                                false)
+                                snapshot.roomId, snapshot.eventId,
+                                snapshot.pixelOffset, false)
+                }
+                function threadReturnFallbackIds(snapshot) {
+                    var ids = []
+                    var row = snapshot.eventId !== ""
+                            ? pane.timeline.rowForStableId(snapshot.eventId) : -1
+                    if (row < 0)
+                        return ids
+                    for (var distance = 1; distance < pane.timeline.count; ++distance) {
+                        var older = row - distance
+                        var newer = row + distance
+                        var id = older >= 0 ? pane.timeline.eventIdAt(older) : ""
+                        if (id !== "")
+                            ids.push(id)
+                        id = newer < pane.timeline.count
+                                ? pane.timeline.eventIdAt(newer) : ""
+                        if (id !== "")
+                            ids.push(id)
+                    }
+                    return ids
+                }
+                // New arrivals shift row numbers; prefer the original neighbours by id.
+                function restoreRoomPosition(snapshot) {
+                    if (!snapshot || snapshot.roomId !== pane.roomId)
+                        return
+                    root.stopAutoscroll()
+                    cancelWheelMotion()
+                    if (snapshot.followingLatest) {
+                        settleAtLatest()
+                        return
+                    }
+                    var candidates = [snapshot.eventId].concat(snapshot.fallbackEventIds || [])
+                    var row = -1
+                    var eventId = ""
+                    for (var i = 0; row < 0 && i < candidates.length; ++i) {
+                        eventId = candidates[i]
+                        row = eventId !== "" ? pane.timeline.rowForStableId(eventId) : -1
+                    }
+                    if (pane.timeline.count === 0)
+                        return
+                    if (row < 0)
+                        row = Math.max(0, pane.timeline.count - 1 - snapshot.viewRow)
+                    eventId = pane.timeline.stableIdAt(row)
+                    releasePendingRows()
+                    beginNavigationLanding(row, snapshot.pixelOffset, false, eventId)
                 }
                 function stateGroupExpansionKey(groupId) {
                     return (pane.roomId || "") + "\u001f" + groupId

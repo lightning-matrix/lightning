@@ -1465,6 +1465,7 @@ private Q_SLOTS:
 
         engine.setCameraEnabled(callId, false);
         QVERIFY(!engine.cameraFrontLiveForTest());
+        QTRY_VERIFY_WITH_TIMEOUT(!engine.cameraReleasePendingForTest(), 5000);
 
         broken = true;
         QSignalSpy failed(&engine,

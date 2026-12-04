@@ -1199,12 +1199,6 @@ public:
                                   const QString &eventId,
                                   const QString &reason)
     { Q_UNUSED(roomId); Q_UNUSED(eventId); Q_UNUSED(reason); return 0; }
-    virtual bool supportsRoomReporting() const { return false; }
-    virtual quint64 reportRoom(const QString &roomId, const QString &reason)
-    { Q_UNUSED(roomId); Q_UNUSED(reason); return 0; }
-    virtual bool supportsUserReporting() const { return false; }
-    virtual quint64 reportUser(const QString &userId, const QString &reason)
-    { Q_UNUSED(userId); Q_UNUSED(reason); return 0; }
     // Voice-call signaling (MSC2746 m.call.* v1 plus
     // m.rtc.notification/decline). SDP strings are opaque inputs from the media
     // backend, never logged or echoed. Non-capable backends return 0.
@@ -1427,6 +1421,28 @@ public:
                                            const QStringList &roomIds)
     {
         Q_UNUSED(filePath); Q_UNUSED(passphrase); Q_UNUSED(roomIds); return 0;
+    }
+    // Backup output: the SDK writes only a private sibling and renames it, or
+    // fails; it never falls back to writing the destination directly.
+    virtual quint64 exportRoomKeysStrict(const QString &filePath,
+                                         const QString &stagingDir,
+                                         const QString &passphrase)
+    {
+        Q_UNUSED(filePath); Q_UNUSED(stagingDir); Q_UNUSED(passphrase); return 0;
+    }
+    virtual quint64 exportSelectedRoomKeysStrict(const QString &filePath,
+                                                 const QString &stagingDir,
+                                                 const QString &passphrase,
+                                                 const QStringList &roomIds)
+    {
+        Q_UNUSED(filePath); Q_UNUSED(stagingDir); Q_UNUSED(passphrase);
+        Q_UNUSED(roomIds); return 0;
+    }
+    // Durable terminal for a retired export; empty means its writer is still
+    // running. Removes the terminal once returned.
+    virtual QString takeRoomKeyExportTerminal(quint64 opId)
+    {
+        Q_UNUSED(opId); return {};
     }
     virtual bool supportsMessageSearch() const { return false; }
     virtual quint64 searchMessages(const QString &term, const QString &roomId,
@@ -2080,10 +2096,6 @@ Q_SIGNALS:
     void reportMessageFinished(quint64 opId, const QString &roomId,
                                const QString &eventId, bool ok,
                                const QString &category);
-    void reportRoomFinished(quint64 opId, const QString &roomId, bool ok,
-                            const QString &category);
-    void reportUserFinished(quint64 opId, const QString &userId, bool ok,
-                            const QString &category);
     void callSignalReceived(const CallSignal &signal);
     void callSendFinished(quint64 opId, bool ok, const QString &category,
                           const QString &callId, const QString &eventId);

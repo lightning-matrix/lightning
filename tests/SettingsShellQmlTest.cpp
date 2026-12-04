@@ -46,6 +46,7 @@
 #include "gif/GifSearchController.h"
 #include "gif/GifStarredStore.h"
 #include "models/TimelineModel.h"
+#include "storage/InMemorySecretStore.h"
 #include "threads/ThreadController.h"
 #include "support/SettledClick.h"
 
@@ -279,7 +280,10 @@ private slots:
             QStringLiteral("settings-shell-qml-test"));
         QSettings().clear();
 
-        m_controller = new AppController(AppController::MockBackend);
+        m_controller = new AppController(
+            AppController::MockBackend, false, [](QObject *parent) {
+                return std::make_unique<InMemorySecretStore>(parent);
+            });
         m_engine = new QQmlApplicationEngine;
         connect(m_engine, &QQmlEngine::warnings, this,
                 [this](const QList<QQmlError> &warnings) {
@@ -519,6 +523,27 @@ private slots:
     {
         auto *mock = m_controller->findChild<MockMatrixClient *>();
         QVERIFY(mock);
+        const QString originalAccount = mock->currentUserId();
+        const QString otherAccount = QStringLiteral("@bob:mock.local");
+        auto *settings = m_controller->settings();
+        const auto restoreScreen = qScopeGuard([&] {
+            mock->deferMediaClear = false;
+            if (auto *screen = item("settingsScreenRoot"))
+                screen->setProperty("storedMediaStatus", QString());
+            settings->clearSessionForAccount(otherAccount);
+            settings->clearSessionForAccount(originalAccount);
+            m_controller->showSettingsSection(QStringLiteral("appearance"));
+            QCoreApplication::processEvents();
+            m_controller->showMain();
+        });
+        QVERIFY(!originalAccount.isEmpty());
+        QVERIFY(settings->saveSession(
+            QStringLiteral("https://mock.local"), otherAccount,
+            QStringLiteral("BOBDEVICE"), QStringLiteral("bob-fixture-token")));
+        QVERIFY(settings->saveSession(
+            QStringLiteral("https://mock.local"), originalAccount,
+            QStringLiteral("ALICEDEVICE"), QStringLiteral("alice-fixture-token")));
+        QCOMPARE(m_controller->accounts()->activeUserId(), originalAccount);
         m_controller->showSettings();
         m_controller->showSettingsSection(QStringLiteral("privacy"));
         QCoreApplication::processEvents();
@@ -590,18 +615,13 @@ private slots:
         QCOMPARE(checked, 6);
 
         // A completion for an account that is no longer active must not finish it.
-        const QString originalAccount = m_controller->accounts()->activeUserId();
-        QVERIFY(!originalAccount.isEmpty());
-        const QString otherAccount = QStringLiteral("@bob:mock.local");
-        m_controller->settings()->saveSession(
-            QStringLiteral("https://mock.local"), otherAccount,
-            QStringLiteral("BOBDEVICE"), QStringLiteral("bob-fixture-token"));
+        QCOMPARE(m_controller->accounts()->activeUserId(), originalAccount);
         mock->mediaClearOp = 0;
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         const quint64 stale = mock->mediaClearOp;
         QVERIFY(stale != 0);
         m_controller->accounts()->setActiveUser(otherAccount);
-        QVERIFY(m_controller->accounts()->activeUserId() != originalAccount);
+        QCOMPARE(m_controller->accounts()->activeUserId(), otherAccount);
         // The pending clear must not leave the button stuck disabled.
         QTRY_COMPARE(button->property("enabled").toBool(), true);
         QCOMPARE(status->property("text").toString(), QString());
@@ -624,17 +644,6 @@ private slots:
         QTRY_VERIFY(status->property("text").toString().contains(
                         QStringLiteral("Kept media removed")));
         QTRY_COMPARE(button->property("enabled").toBool(), true);
-        m_controller->settings()->clearSessionForAccount(otherAccount);
-
-        mock->deferMediaClear = false;
-        if (auto *loader = m_window->findChild<QQuickItem *>(
-                QStringLiteral("settingsViewLoader"))) {
-            if (auto *screen = loader->property("item").value<QObject *>())
-                screen->setProperty("storedMediaStatus", QString());
-        }
-        m_controller->showSettingsSection(QStringLiteral("appearance"));
-        QCoreApplication::processEvents();
-        m_controller->showMain();
     }
 
     void settingsTakesOverTheFullContentArea()

@@ -1843,7 +1843,9 @@ private Q_SLOTS:
         QCOMPARE(registry.setBinding(QStringLiteral("pane.openInNew"),
                                      QStringLiteral("Ctrl+Meta+F6")), QString());
         QCOMPARE(registry.sequenceFor(QStringLiteral("pane.openInNew")),
-                 QStringLiteral("Ctrl+Meta+F6"));
+                 QKeySequence(QKeyCombination(Qt::ControlModifier | Qt::MetaModifier,
+                                              Qt::Key_F6))
+                     .toString(QKeySequence::PortableText));
         QCOMPARE(registry.conflictCount(), 0);
 
         registry.resetAll();

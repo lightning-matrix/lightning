@@ -287,6 +287,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.toggleScreenSharePause")]
         }
+        enabled: !app.appLock.locked
         onActivated: {
             if (app.groupCall.active && app.groupCall.screenSharing)
                 app.groupCall.toggleScreenSharePaused()
@@ -367,7 +368,8 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("pane.focusNext")]
         }
-        enabled: app.loggedIn && app.panes.count > 1 && !quickSwitcher.visible
+        enabled: !app.appLock.locked && app.loggedIn
+                 && app.panes.count > 1 && !quickSwitcher.visible
         onActivated: timelinePane.focusNextPane()
     }
     Shortcut {
@@ -375,7 +377,8 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("pane.focusPrevious")]
         }
-        enabled: app.loggedIn && app.panes.count > 1 && !quickSwitcher.visible
+        enabled: !app.appLock.locked && app.loggedIn
+                 && app.panes.count > 1 && !quickSwitcher.visible
         onActivated: timelinePane.focusPreviousPane()
     }
     Shortcut {
@@ -383,7 +386,8 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("pane.close")]
         }
-        enabled: app.loggedIn && app.panes.count > 1 && !quickSwitcher.visible
+        enabled: !app.appLock.locked && app.loggedIn
+                 && app.panes.count > 1 && !quickSwitcher.visible
         onActivated: app.workspaces.closePane(app.panes.focusedPaneId)
     }
     Shortcut {
@@ -391,7 +395,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("pane.openInNew")]
         }
-        enabled: app.loggedIn && app.workspaces.canOpenPane
+        enabled: !app.appLock.locked && app.loggedIn && app.workspaces.canOpenPane
                  && app.currentRoomId !== "" && !quickSwitcher.visible
         onActivated: app.workspaces.openInNewPane(app.currentRoomId, "")
     }
@@ -414,7 +418,8 @@ Item {
     }
     Shortcut {
         sequences: [shellRoot.closeThreadSequence]
-        enabled: app.loggedIn && app.currentScreen === 1 && app.thread.active
+        enabled: !app.appLock.locked && app.loggedIn
+                 && app.currentScreen === 1 && app.thread.active
                  && !quickSwitcher.visible && !shellRoot.closeThreadKeyCopies()
         onActivated: app.thread.close()
     }

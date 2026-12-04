@@ -31,6 +31,7 @@
 #include <QTemporaryDir>
 
 #include <QBuffer>
+#include <QFileInfo>
 #include <QImage>
 #include <QTranslator>
 #include <QXmlStreamReader>
@@ -1403,6 +1404,11 @@ private Q_SLOTS:
     {
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
+        const QString appName = QCoreApplication::applicationName();
+        const auto restoreName = qScopeGuard([appName] {
+            QCoreApplication::setApplicationName(appName);
+        });
+        QCoreApplication::setApplicationName(QFileInfo(folder.path()).fileName());
         AppController controller(AppController::MockBackend);
         const QString roomId = loginAndRoomIdAt(controller,0);
         QVERIFY(!roomId.isEmpty());
@@ -1489,6 +1495,7 @@ private Q_SLOTS:
             findVisualChildren(timeline, QStringLiteral("fileCard")).size(),
             qsizetype(2), 5000);
         const QString notice = QStringLiteral("attachmentDownloadNotice");
+        QVERIFY(controller.downloads()->items().isEmpty());
         QCOMPARE(findVisualChildren(timeline, notice).size(), qsizetype(0));
 
         controller.downloads()->download(key, QStringLiteral("probe.pdf"),
@@ -8649,6 +8656,7 @@ kFilteredPages + 6);
         const int gap = qCeil(lower->property("messageTopSpacing").toReal());
         const int first = qFloor(top) - 3;
         const int last = qCeil(top) + gap + 2;
+        QTest::mouseMove(&window, QPoint(1, 1));
         for (int y = first; y <= last; ++y) {
             QTest::mouseMove(&window, QPoint(x, y));
             const bool inLower = y >= top;

@@ -78,8 +78,6 @@ Popup {
     // False when opened outside a joined room (an invite's inviter): no
     // roster, role or moderation for whichever room happens to be current.
     property bool roomScoped: true
-    // Message context for an unsupported user report, when opened from a row.
-    property string sourceEventId: ""
     // MSC4278 invite_avatars off: a stranger's picture and banner stay unloaded.
     property bool withholdMedia: false
 
@@ -237,7 +235,6 @@ Popup {
         isOwn = member.isOwn === true
         roomScoped = member.roomScoped !== false
         withholdMedia = member.withholdMedia === true
-        sourceEventId = member.eventId || ""
         if (roomScoped)
             _fillFromRoster()
         _fillFromServer()
@@ -1293,25 +1290,6 @@ Popup {
                                     return
                                 }
                                 ignoreConfirm.open()
-                            }
-                        }
-                        AppMenuItem {
-                            objectName: "profileReportUserButton"
-                            visible: !root.isOwn
-                                     && app.moderation.userReportSupported
-                            enabled: !app.moderation.busy
-                            danger: true
-                            iconName: "flag"
-                            text: qsTr("Report user…")
-                            Accessible.description:
-                                qsTr("Report %1 to the administrators of your server")
-                                    .arg(root.visibleName)
-                            onTriggered: {
-                                const room = root.roomScoped ? app.currentRoomId : ""
-                                const event = root.roomScoped ? root.sourceEventId : ""
-                                root.close()
-                                app.moderation.beginUserReport(root.userId, room,
-                                                               event)
                             }
                         }
                         AppMenuItem {

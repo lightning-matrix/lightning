@@ -276,6 +276,10 @@ private slots:
         event.insert(QStringLiteral("ok"), true);
         event.insert(QStringLiteral("can_manage"), true);
         event.insert(QStringLiteral("widgets"), widgets);
+        QCOMPARE(client.admitOperationForTest(
+                     13, matrix::operations::Family::RoomWidgets,
+                     QStringLiteral("widget_read"), QStringLiteral("!r:example.org")),
+                 13ULL);
         client.handleRustEventForTest(event);
         QCOMPARE(spy.count(), 1);
         const QList<QVariant> args = spy.takeFirst();
@@ -641,6 +645,10 @@ private slots:
         event.insert(QStringLiteral("members"),
                      QJsonArray{self, peer});
         QSignalSpy spy(&rust, &MatrixClient::roomMembersReceived);
+        QCOMPARE(rust.admitOperationForTest(
+                     1, matrix::operations::Family::Rooms,
+                     QStringLiteral("room_members"), QStringLiteral("!bridge:example.org")),
+                 1ULL);
         rust.handleRustEventForTest(event);
         QCOMPARE(spy.count(), 1);
         const QVariantMap current = spy.takeFirst().at(2).toMap();

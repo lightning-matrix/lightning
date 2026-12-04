@@ -110,7 +110,7 @@ Item {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                 }
                 AppButton {
                     objectName: "roomListResetView"
@@ -146,7 +146,7 @@ Item {
                             text: modelData.label
                             textFormat: Text.PlainText
                             color: AppTheme.textSecondary
-                            font.pixelSize: AppTheme.scaled(AppTheme.textMeta - 1)
+                            font.pixelSize: AppTheme.textMeta - 1
                         }
                     }
                 }
@@ -168,7 +168,7 @@ Item {
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
                     color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                 }
                 AppButton {
                     objectName: "roomListRevealHiddenRoom"

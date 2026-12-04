@@ -42,6 +42,7 @@ public:
     { return m_receivedVideoPackets.load(); }
     int decodedVideoFramesForTest() const { return m_decodedVideoFrames.load(); }
     bool cameraFrontLiveForTest() const { return m_session.camFront != nullptr; }
+    bool cameraReleasePendingForTest() const { return m_session.cameraReleasingFront != 0; }
     int sentVideoFramesForTest() const { return m_sentVideoFrames->load(); }
     void setNegotiationTimeoutForTest(int ms) { m_negotiationTimeoutMs = ms; }
     void failVideoReceiveForTest();

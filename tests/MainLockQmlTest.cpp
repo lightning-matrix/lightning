@@ -55,9 +55,9 @@ CallSignal invite(const QString &callId)
 {
     CallSignal signal;
     signal.kind = CallSignal::Kind::Invite;
-    signal.roomId = QStringLiteral("!general:mock.local");
+    signal.roomId = QStringLiteral("!dm-bob:mock.local");
     signal.eventId = QStringLiteral("$invite-") + callId;
-    signal.sender = QStringLiteral("@peer:mock.local");
+    signal.sender = QStringLiteral("@bob:mock.local");
     signal.callId = callId;
     signal.partyId = QStringLiteral("peer-party");
     signal.lifetimeMs = 60000;
@@ -384,8 +384,12 @@ HandoffDialog { objectName: "lockHandoff" }
         QVERIFY(notifications);
         LockMediaBackend backend;
         m_controller->calls()->setMediaBackend(&backend);
+        const CallSignal signal = invite(QStringLiteral("call-locked"));
+        MemberInfo self;
+        self.userId = client->currentUserId();
+        client->setRoomMemberForTest(signal.roomId, self);
         lockNow();
-        client->emitCallSignalForTest(invite(QStringLiteral("call-locked")));
+        client->emitCallSignalForTest(signal);
         QTRY_COMPARE_WITH_TIMEOUT(m_controller->calls()->state(),
                                   CallController::State::Ringing, 3000);
         QTRY_COMPARE_WITH_TIMEOUT(

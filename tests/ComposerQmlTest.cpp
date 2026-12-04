@@ -706,7 +706,6 @@ private slots:
 
     void aSnippetInsertsPlainMultilinePlaceholderTextWithoutSending()
     {
-        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
         auto *composer = m_controller->composer();
         auto *settings = m_controller->settings();
         QVERIFY(settings);
@@ -730,6 +729,7 @@ private slots:
                               QStringLiteral("@alice:mock.local"),
                               QStringLiteral("DEVICE"),
                               QStringLiteral("token-fixture"));
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
         auto *snippets = qobject_cast<SnippetStore *>(m_controller->snippets());
         QVERIFY(snippets);
         const QString id = snippets->saveSnippet(

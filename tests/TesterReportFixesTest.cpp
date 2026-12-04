@@ -174,7 +174,11 @@ private Q_SLOTS:
         }
         QVERIFY2(outside.isEmpty(), qPrintable(outside.join(QLatin1Char('\n'))));
 
-        auto *dialog = m_root->findChild<QObject *>(
+        auto *personalize = row->parentItem();
+        while (personalize && personalize->objectName() != QLatin1String("homePane"))
+            personalize = personalize->parentItem();
+        QVERIFY(personalize);
+        auto *dialog = personalize->findChild<QObject *>(
             QStringLiteral("homeChatBackgroundDialog"));
         QVERIFY(dialog);
         auto *bgButton = item("homeChatBackgroundButton");

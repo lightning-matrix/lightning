@@ -9,6 +9,8 @@ Popup {
     objectName: "accountSwitcherPopover"
     modal: true
     width: 352
+    height: Math.min(implicitHeight, windowRoom)
+    margins: 0
     padding: AppTheme.spacing12
     // `CloseOnEscape` needs `focus: true`: QQuickPopup only handles Escape with
     // active focus, and a Popup's focus defaults to false. The same applies to
@@ -297,25 +299,30 @@ Popup {
         const ov = Overlay.overlay
         return (ov && ov.height > 0) ? ov.height : 100000
     }
-    readonly property real chromeHeight: {
-        let h = 0
-        let shown = 0
-        const kids = contentColumn.children
-        for (let i = 0; i < kids.length; i++) {
-            const k = kids[i]
-            if (k === cardList || !k.visible)
-                continue
-            h += k.implicitHeight
-            shown++
-        }
-        return h + shown * AppTheme.spacing10
-    }
-    readonly property real listRoom: Math.max(Math.round(root.rowH * 1.5),
-        root.windowRoom - root.topPadding - root.bottomPadding
-        - root.chromeHeight - AppTheme.spacing16)
+    contentItem: Item {
+        implicitHeight: contentColumn.implicitHeight + accountFooter.implicitHeight
+                        + AppTheme.spacing10
+        implicitWidth: Math.max(contentColumn.implicitWidth,
+                                accountFooter.implicitWidth)
 
-    contentItem: ColumnLayout {
+        Flickable {
+            id: menuScroll
+            anchors.fill: parent
+            anchors.bottomMargin: accountFooter.height + AppTheme.spacing10
+            clip: true
+            contentWidth: width
+            contentHeight: contentColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+        }
+    }
+
+    ColumnLayout {
         id: contentColumn
+        parent: menuScroll.contentItem
+        width: menuScroll.width
+        height: implicitHeight
         spacing: AppTheme.spacing10
 
         RowLayout {
@@ -344,10 +351,9 @@ Popup {
                 var n = cardList.count
                 if (n <= 0)
                     return 0
-                var natural = n <= root.maxVisibleRows
+                return n <= root.maxVisibleRows
                     ? n * root.rowH
                     : Math.round((root.maxVisibleRows + 0.5) * root.rowH)
-                return Math.min(natural, root.listRoom)
             }
             // At height 0 (before the layout runs) every row but the first is incubated late.
             height: Layout.preferredHeight
@@ -694,37 +700,43 @@ Popup {
             }
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
+    }
 
-            FooterAction {
-                objectName: "accountFooterAdd"
-                text: qsTr("Add")
-                iconName: "person_add"
-                enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
-                onClicked: {
-                    root.close()
-                    if (app.auth)
-                        app.auth.clearLastError()
-                    app.showLogin()
-                }
+    RowLayout {
+        id: accountFooter
+        parent: root.contentItem
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: implicitHeight
+        spacing: AppTheme.spacing8
+
+        FooterAction {
+            objectName: "accountFooterAdd"
+            text: qsTr("Add")
+            iconName: "person_add"
+            enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
+            onClicked: {
+                root.close()
+                if (app.auth)
+                    app.auth.clearLastError()
+                app.showLogin()
             }
-            FooterAction {
-                objectName: "accountFooterSettings"
-                text: qsTr("Settings")
-                iconName: "settings"
-                enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
-                onClicked: { root.close(); app.showSettingsSection("general") }
-            }
-            FooterAction {
-                objectName: "accountFooterSignOut"
-                text: qsTr("Sign out")
-                iconName: "logout"
-                dangerAction: true
-                enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
-                onClicked: { root.close(); signOutConfirm.open() }
-            }
+        }
+        FooterAction {
+            objectName: "accountFooterSettings"
+            text: qsTr("Settings")
+            iconName: "settings"
+            enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
+            onClicked: { root.close(); app.showSettingsSection("general") }
+        }
+        FooterAction {
+            objectName: "accountFooterSignOut"
+            text: qsTr("Sign out")
+            iconName: "logout"
+            dangerAction: true
+            enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
+            onClicked: { root.close(); signOutConfirm.open() }
         }
     }
 

@@ -1509,8 +1509,8 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.snippets")]
         }
-        enabled: app.currentScreen === 1 && pane.roomId !== ""
-                 && app.snippets !== null
+        enabled: !app.appLock.locked && app.currentScreen === 1
+                 && pane.roomId !== "" && app.snippets !== null
         onActivated: snippetPicker.openPicker()
     }
 
@@ -1962,7 +1962,7 @@ Item {
                     return where.arg(seconds)
                 }
                 color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 wrapMode: Text.WordWrap
                 Accessible.name: text
             }

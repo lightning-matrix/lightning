@@ -424,6 +424,8 @@ Rectangle {
             closeLabel: qsTr("Close thread")
             closeButton.objectName: "threadCloseButton"
             onCloseClicked: panel.closeRequested()
+            readonly property bool canOpenInNewPane: pane.thread.active
+                                                    && app.workspaces.canOpenPane
             // Every visible part at its own width, the room name at none.
             readonly property real inlineWidth: leadingInset
                 + AppTheme.headerActionGutter + AppTheme.headerActionSize
@@ -431,11 +433,11 @@ Rectangle {
                 + (backToListButton.visible ? backToListButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + threadGlyph.implicitWidth + threadTitle.implicitWidth
                 + 3 * AppTheme.headerActionSpacing
-                + (openInNewPaneButton.visible ? openInNewPaneButton.implicitWidth + AppTheme.headerActionSpacing : 0)
+                + (canOpenInNewPane ? openInNewPaneButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + (pane.thread.followSupported ? followButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + 2 * (AppTheme.headerActionSize + AppTheme.headerActionSpacing)
             readonly property bool foldActions: pane.thread.active
-                                                && width < inlineWidth
+                                                && panel.width < inlineWidth
             IconButton {
                 id: backToRoomButton
                 objectName: "threadBackToRoomButton"
@@ -487,8 +489,7 @@ Rectangle {
             IconButton {
                 id: openInNewPaneButton
                 objectName: "threadOpenInNewPaneButton"
-                visible: pane.thread.active && app.workspaces.canOpenPane
-                         && !threadHeader.foldActions
+                visible: threadHeader.canOpenInNewPane && !threadHeader.foldActions
                 iconName: "open_in_full"
                 iconSize: 18
                 Accessible.name: qsTr("Open in new pane")
@@ -1231,8 +1232,8 @@ Rectangle {
             Layout.preferredHeight: AppTheme.scaled(10)
             Layout.leftMargin: AppTheme.spacing12
             Layout.rightMargin: AppTheme.spacing12
-            visible: app.thread.active
-                     && app.thread.state === ThreadController.Ready
+            visible: pane.thread.active
+                     && pane.thread.state === ThreadController.Ready
                      && panel.rootData.loaded === true && !panel.rootCollapsed
             activeFocusOnTab: visible
             Accessible.role: Accessible.Separator

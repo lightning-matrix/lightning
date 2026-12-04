@@ -55,7 +55,11 @@ class MessageSelectionQmlTest : public QObject
 
     QQuickItem *item(const char *name) const
     {
-        return m_window->findChild<QQuickItem *>(QString::fromLatin1(name));
+        const QString objectName = QString::fromLatin1(name);
+        const auto matches = itemsNamed(objectName);
+        if (!matches.isEmpty())
+            return matches.first();
+        return m_window->findChild<QQuickItem *>(objectName);
     }
 
     static void collectItems(QQuickItem *root, const QString &name,

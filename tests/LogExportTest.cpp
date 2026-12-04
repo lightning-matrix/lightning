@@ -1208,9 +1208,8 @@ private Q_SLOTS:
                                         recoveryBundleLimits(), &stats, &ok);
             QVERIFY2(!ok, name);
             QVERIFY(out.isEmpty());
-            QCOMPARE(stats.entries, 2);
-            QCOMPARE(stats.inflatedBytes,
-                     qint64(manifest.contents.size() + keys.contents.size()));
+            QCOMPARE(stats.entries, 0);
+            QCOMPARE(stats.inflatedBytes, qint64(0));
         }
 
         TestZipEntry settings;
@@ -1257,7 +1256,8 @@ private Q_SLOTS:
         QVERIFY(!ok);
         QVERIFY(out.isEmpty());
         QCOMPARE(stats.entries, 1);
-        QCOMPARE(stats.inflatedBytes, qint64(manifest.contents.size()));
+        QCOMPARE(stats.inflatedBytes,
+                 qint64(manifest.contents.size() + keys.contents.size()));
     }
 
     void recoveryBundleWriterOutputStillParses()

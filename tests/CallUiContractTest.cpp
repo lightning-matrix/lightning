@@ -8385,13 +8385,7 @@ Item {
         if (!GstCallMediaBackend::runtimeAvailable(&whyNot))
             QSKIP(qPrintable(
                 QStringLiteral("webrtc runtime unavailable: ") + whyNot));
-        class SignallingMock : public MockMatrixClient
-        {
-        public:
-            using MockMatrixClient::MockMatrixClient;
-            bool supportsCallSignaling() const override { return true; }
-        };
-        SignallingMock client;
+        OutboundCallClient client;
         SettingsManager settings;
         CallDeviceController devices;
         devices.setSettings(&settings);
@@ -8464,6 +8458,7 @@ Item {
                  "the header still reads the camera as on after a refusal");
         QVERIFY(!backend.cameraFrontLiveForTest());
 
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.cameraReleasePendingForTest(), 5000);
         const int attemptsBeforeRetry = attempts;
         QSignalSpy retries(&devices,
                            SIGNAL(cameraSwitchRetryRequested(QString)));
@@ -8471,10 +8466,10 @@ Item {
         QCOMPARE(retries.count(), 1);
         QCOMPARE(retries.at(0).at(0).toString(),
                  QStringLiteral("camera-b"));
+        QTRY_VERIFY2_WITH_TIMEOUT(attempts > attemptsBeforeRetry,
+                                  "retry did not start a new capture attempt", 6000);
         QTRY_COMPARE_WITH_TIMEOUT(devices.cameraSwitchPhase(),
                                   QStringLiteral("failed"), 6000);
-        QVERIFY2(attempts > attemptsBeforeRetry,
-                 "retry did not start a new capture attempt");
         QVERIFY2(!calls.cameraOn(),
                  "a refused retry marked the camera on");
         QVERIFY(!backend.cameraFrontLiveForTest());
@@ -9908,9 +9903,14 @@ Item {
         invite.partyId = QStringLiteral("peer-party");
         invite.lifetimeMs = 60000;
         invite.originServerTs = QDateTime::currentMSecsSinceEpoch();
+        MemberInfo self;
+        self.userId = QStringLiteral("@alice:mock.local");
+        app.calls()->setOwnUserId(self.userId);
+        client.setRoomMemberForTest(invite.roomId, self);
         client.emitCallSignalForTest(invite);
-        QCOMPARE(app.calls()->state(), CallController::State::Ringing);
+        QTRY_COMPARE(app.calls()->state(), CallController::State::Ringing);
         QVERIFY(app.calls()->answer(false));
+        QTRY_COMPARE(app.calls()->state(), CallController::State::Connecting);
         media.markConnected(client.lastCallId);
         QCOMPARE(app.calls()->state(), CallController::State::Active);
 
@@ -10157,8 +10157,9 @@ Item {
                  "the notice does not read the room's call result");
         QVERIFY2(pane.contains(QStringLiteral("app.callResultRevision")),
                  "the notice cannot re-evaluate when a result changes");
-        QVERIFY2(pane.contains(QStringLiteral("app.openRoomPermissions")),
-                 "the Redial control does not follow the send permission");
+        QVERIFY2(pane.contains(QStringLiteral(
+                     "var permissions = pane.openRoomPermissions")),
+                 "the Redial control does not follow its pane's send permission");
         QVERIFY2(pane.contains(QStringLiteral("callSendKnown"))
                      && pane.contains(QStringLiteral("canSendCallInvite")),
                  "the Redial control cannot re-evaluate on a permission change");

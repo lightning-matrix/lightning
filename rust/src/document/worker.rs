@@ -38,6 +38,62 @@ const REPLAY_DEADLINE: Duration = Duration::from_secs(30);
 const REPLAY_MAX_CHANGES: usize = 20_000;
 const REPLAY_MAX_BYTES: usize = 4 * 1024 * 1024;
 
+#[cfg(target_os = "linux")]
+const PROCESS_ADDRESS_SPACE_LIMIT_BYTES: u64 = 256 * 1024 * 1024;
+#[cfg(target_os = "linux")]
+const PROCESS_CPU_LIMIT_SECONDS: u64 = 30;
+
+/// Applied in the child before exec, so no frame can reach an unconstrained
+/// helper.
+#[cfg(target_os = "linux")]
+fn apply_process_limits(command: &mut Command) {
+    use std::io;
+    use std::os::unix::process::CommandExt;
+
+    #[cfg(target_pointer_width = "64")]
+    type Rlim = u64;
+    #[cfg(target_pointer_width = "32")]
+    type Rlim = u32;
+
+    #[repr(C)]
+    struct RLimit {
+        cur: Rlim,
+        max: Rlim,
+    }
+
+    const RLIMIT_CPU: i32 = 0;
+    const RLIMIT_AS: i32 = 9;
+
+    extern "C" {
+        fn setrlimit(resource: i32, limit: *const RLimit) -> i32;
+    }
+
+    // SAFETY: pre_exec runs post-fork; setrlimit is async-signal-safe and the
+    // closure captures no pointers.
+    unsafe {
+        command.pre_exec(|| unsafe {
+            let address = RLimit {
+                cur: PROCESS_ADDRESS_SPACE_LIMIT_BYTES as Rlim,
+                max: PROCESS_ADDRESS_SPACE_LIMIT_BYTES as Rlim,
+            };
+            if setrlimit(RLIMIT_AS, &address) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let cpu = RLimit {
+                cur: PROCESS_CPU_LIMIT_SECONDS as Rlim,
+                max: PROCESS_CPU_LIMIT_SECONDS as Rlim,
+            };
+            if setrlimit(RLIMIT_CPU, &cpu) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn apply_process_limits(_command: &mut Command) {}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApplyOutcome {
     Applied,
@@ -789,14 +845,15 @@ impl ProcessTransport {
         if self.authorize.is_some() && !self.program.is_absolute() {
             return Err(WorkerError::SpawnFailed);
         }
-        let mut child = Command::new(&self.program)
+        let mut command = Command::new(&self.program);
+        command
             .args(&self.args)
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|_| WorkerError::SpawnFailed)?;
+            .stderr(Stdio::piped());
+        apply_process_limits(&mut command);
+        let mut child = command.spawn().map_err(|_| WorkerError::SpawnFailed)?;
         if let Some(authorize) = self.authorize.as_mut() {
             if let Err(error) = authorize(&child) {
                 let _ = child.kill();
@@ -1084,9 +1141,17 @@ impl DocumentWorker {
             op: "start".into(),
             ..RequestHeader::default()
         };
-        let (reply, payload) = self.send(&header, &[])?;
-        if reply.kind != "state" || reply.state.as_deref() != Some("started")
-            || reply.outcome.is_some() || !payload.is_empty()
+        let (reply, payload) = match self.send(&header, &[]) {
+            Ok(reply) => reply,
+            Err(error) if error.is_payload_rejection() => {
+                return Err(self.fail(WorkerError::MalformedReply));
+            }
+            Err(error) => return Err(error),
+        };
+        if reply.kind != "state"
+            || reply.state.as_deref() != Some("started")
+            || reply.outcome.is_some()
+            || !payload.is_empty()
         {
             return Err(self.fail(WorkerError::MalformedReply));
         }
@@ -1736,6 +1801,79 @@ mod tests {
             worker.open_init(&[], &creator, &creator),
             Err(WorkerError::StaleReply)
         );
+    }
+
+    #[test]
+    fn doc_worker_rejects_non_admitting_start_replies_before_payload() {
+        struct BadStartTransport {
+            kind: &'static str,
+            payload: Vec<u8>,
+            exchanges: Arc<AtomicU64>,
+            terminations: Arc<AtomicU64>,
+        }
+
+        impl Transport for BadStartTransport {
+            fn exchange(
+                &mut self,
+                _header: &[u8],
+                payload: &[u8],
+                _deadline: Duration,
+            ) -> Result<(Vec<u8>, Vec<u8>), WorkerError> {
+                assert!(
+                    payload.is_empty(),
+                    "document payload reached an unadmitted helper"
+                );
+                self.exchanges.fetch_add(1, Ordering::Relaxed);
+                let reply = ResponseHeader {
+                    v: PROTOCOL_VERSION,
+                    id: 0,
+                    generation: 1,
+                    kind: self.kind.into(),
+                    state: Some("started".into()),
+                    outcome: None,
+                    hash: None,
+                    reason: Some("malformed".into()),
+                };
+                Ok((serde_json::to_vec(&reply).unwrap(), self.payload.clone()))
+            }
+            fn terminate(&mut self) {
+                self.terminations.fetch_add(1, Ordering::Relaxed);
+            }
+            fn restart(&mut self) {}
+            fn stderr_bytes(&self) -> u64 {
+                0
+            }
+            fn spawn_count(&self) -> u32 {
+                1
+            }
+        }
+
+        for (kind, payload) in [
+            ("state", vec![1]),
+            ("patch", Vec::new()),
+            ("error", Vec::new()),
+        ] {
+            let exchanges = Arc::new(AtomicU64::new(0));
+            let terminations = Arc::new(AtomicU64::new(0));
+            let mut worker = worker(
+                Box::new(BadStartTransport {
+                    kind,
+                    payload,
+                    exchanges: Arc::clone(&exchanges),
+                    terminations: Arc::clone(&terminations),
+                }),
+                1,
+            );
+            let creator = actor("47");
+            for _ in 0..2 {
+                assert_eq!(
+                    worker.open_init(b"document", &creator, &creator),
+                    Err(WorkerError::MalformedReply)
+                );
+            }
+            assert_eq!(exchanges.load(Ordering::Relaxed), 1);
+            assert_eq!(terminations.load(Ordering::Relaxed), 1);
+        }
     }
 
     #[cfg(unix)]

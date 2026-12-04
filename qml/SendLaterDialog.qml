@@ -404,7 +404,7 @@ Dialog {
                             font.pixelSize: AppTheme.textMeta
                         }
                         Label {
-                            visible: !root.hasMessage && modelData.roomId !== app.currentRoomId
+                            visible: !root.hasMessage && modelData.roomId !== root.roomId
                             text: qsTr("in %1").arg(modelData.roomName || modelData.roomId)
                             color: AppTheme.stormTextMuted
                             font.pixelSize: AppTheme.textMeta

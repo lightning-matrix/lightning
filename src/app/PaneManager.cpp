@@ -424,10 +424,8 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
     }
     if (next.isEmpty())
         return;
-    if (!primaryUsed) {
+    if (!primaryUsed)
         next.first().pane = m_primary;
-        next.first().pane->setParent(this);
-    }
 
     QSet<ConversationPane *> kept;
     for (const Entry &entry : std::as_const(next))
@@ -517,6 +515,17 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
     if (oldFocusedPane != focusedPane() || oldFocus != m_focusedId
         || oldFocusedRoom != focusedRoom())
         Q_EMIT focusedPaneChanged();
+}
+
+void PaneManager::setPaneSizes(const QList<WorkspaceSet::PaneRecord> &panes)
+{
+    for (const WorkspaceSet::PaneRecord &pane : panes) {
+        const int row = indexOfEntry(pane.id);
+        if (row < 0 || qFuzzyCompare(m_entries.at(row).size, pane.size))
+            continue;
+        m_entries[row].size = pane.size;
+        Q_EMIT dataChanged(index(row), index(row), {SizeRole});
+    }
 }
 
 bool PaneManager::focusPane(const QString &paneId)

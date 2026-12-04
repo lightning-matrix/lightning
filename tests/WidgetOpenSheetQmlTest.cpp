@@ -473,7 +473,7 @@ public:
         settle();
         // Production navigation: the header overflow carries the widget
         // status when the backend cannot manage rooms.
-        QObject *menu = quick->findChild<QObject *>(
+        QObject *menu = pane->findChild<QObject *>(
             QStringLiteral("roomHeaderOverflowMenu"));
         if (!menu)
             return false;
