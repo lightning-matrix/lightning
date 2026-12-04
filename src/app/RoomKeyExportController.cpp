@@ -50,6 +50,34 @@ bool RoomKeyExportController::exportKeys(const QUrl &fileUrl,
                                          const QString &passphrase,
                                          const QString &confirmation)
 {
+    return startExport(fileUrl, passphrase, confirmation, QStringList());
+}
+
+bool RoomKeyExportController::exportSelectedKeys(const QUrl &fileUrl,
+                                                 const QString &passphrase,
+                                                 const QString &confirmation,
+                                                 const QStringList &roomIds)
+{
+    QStringList unique;
+    QSet<QString> seen;
+    for (const QString &roomId : roomIds) {
+        if (!seen.contains(roomId)) {
+            seen.insert(roomId);
+            unique.append(roomId);
+        }
+    }
+    if (unique.isEmpty()) {
+        setResult(false, describe(QStringLiteral("empty_selection"), 0));
+        return false;
+    }
+    return startExport(fileUrl, passphrase, confirmation, unique);
+}
+
+bool RoomKeyExportController::startExport(const QUrl &fileUrl,
+                                          const QString &passphrase,
+                                          const QString &confirmation,
+                                          const QStringList &roomIds)
+{
     if (!available()) {
         setResult(false, describe(QStringLiteral("unavailable"), 0));
         return false;
@@ -70,7 +98,9 @@ bool RoomKeyExportController::exportKeys(const QUrl &fileUrl,
         setResult(false, describe(QStringLiteral("invalid_path"), 0));
         return false;
     }
-    const quint64 opId = m_client->exportRoomKeys(path, passphrase);
+    const quint64 opId = roomIds.isEmpty()
+        ? m_client->exportRoomKeys(path, passphrase)
+        : m_client->exportSelectedRoomKeys(path, passphrase, roomIds);
     qCInfo(lcKeyExport) << "export sent=" << (opId != 0);
     if (opId == 0) {
         setResult(false, describe(QStringLiteral("not_signed_in"), 0));
@@ -242,6 +272,10 @@ QString RoomKeyExportController::describe(const QString &category,
     }
     if (category == QLatin1String("empty"))
         return tr("Enter a passphrase to protect the file.");
+    if (category == QLatin1String("empty_selection"))
+        return tr("Choose at least one room to export room keys from.");
+    if (category == QLatin1String("invalid_room_ids"))
+        return tr("The selected rooms are not valid. Choose the rooms again.");
     if (category == QLatin1String("mismatch"))
         return tr("The passphrases do not match.");
     if (category == QLatin1String("too_short"))

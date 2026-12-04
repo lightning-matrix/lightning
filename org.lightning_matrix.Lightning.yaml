@@ -19,6 +19,8 @@ finish-args:
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher
   - --filesystem=xdg-run/pipewire-0
+  # Watch the clock applet's config directory for atomic file replacement.
+  - --filesystem=xdg-config/cosmic/com.system76.CosmicAppletTime/v1:ro
 
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin

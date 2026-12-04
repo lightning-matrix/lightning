@@ -72,10 +72,10 @@ AuthManager::AuthManager(MatrixClient *client, QObject *parent)
             [this](const QString &homeserver, bool password, bool oauth, bool sso) {
         const bool haveDetails = std::exchange(m_detailsFor, QString()) == homeserver;
         const QVariantMap details = std::exchange(m_details, QVariantMap());
-        if (std::exchange(m_dropNextDiscovery, false))
+        // A reply may describe only the server the field names now; none may
+        // after the field was cleared or became invalid.
+        if (m_ignoreDiscoveryReplies)
             return;
-        // Only the pending probe may describe the server the field names: a
-        // late reply to an earlier probe must not enable its browser buttons.
         if (!m_probingHomeserver.isEmpty() && homeserver != m_probingHomeserver)
             return;
         m_discoveredHomeserver = homeserver;
@@ -367,10 +367,7 @@ void AuthManager::discoverAuthMethods(const QString &homeserver, bool force)
         && (m_discoveryState == QLatin1String("probing")
             || (m_discoveryState == QLatin1String("done") && !force)))
         return;
-    if (!hs.isEmpty())
-        m_dropNextDiscovery = false;
-    else if (m_discoveryState == QLatin1String("probing"))
-        m_dropNextDiscovery = true;
+    m_ignoreDiscoveryReplies = hs.isEmpty();
     if (hs != m_discoveredHomeserver)
         setLastError({});
     m_discoveredHomeserver = hs;

@@ -51,6 +51,17 @@ Item {
     property bool showRecoveryDiagnostics: false
     property bool storedMediaClearing: false
     property string storedMediaStatus: ""
+    property var storedMediaClearOp: 0
+    property string storedMediaClearAccount: ""
+    property string storedMediaClearSession: ""
+
+    function abandonStoredMediaClear() {
+        root.storedMediaClearOp = 0
+        root.storedMediaClearAccount = ""
+        root.storedMediaClearSession = ""
+        root.storedMediaClearing = false
+        root.storedMediaStatus = ""
+    }
 
     // FontManager, or null. `fonts` is a context property from main.cpp that
     // several suites do not install, and `visible: false` does not stop
@@ -65,7 +76,30 @@ Item {
         { label: qsTr("On hover"), value: 1 },
         { label: qsTr("Hide"), value: 2 }
     ]
-    readonly property var searchIndex: [
+    // One row per file in data/sounds; SoundRegistry resolves each to the
+    // user's converted copy or the bundled WAV.
+    readonly property var soundEventChoices: [
+        { event: "message", label: qsTr("Message notification") },
+        { event: "mention", label: qsTr("Mention") },
+        { event: "ring", label: qsTr("Incoming call ring") },
+        { event: "call-waiting", label: qsTr("Call waiting") },
+        { event: "ringback", label: qsTr("Outgoing call ringback") },
+        { event: "join", label: qsTr("Someone joined a call") },
+        { event: "leave", label: qsTr("Someone left a call") },
+        { event: "connected", label: qsTr("Call connected") },
+        { event: "disconnected", label: qsTr("Call disconnected") },
+        { event: "ended", label: qsTr("Call ended") },
+        { event: "mute", label: qsTr("Microphone muted") },
+        { event: "unmute", label: qsTr("Microphone unmuted") },
+        { event: "deafen", label: qsTr("Deafened") },
+        { event: "undeafen", label: qsTr("Undeafened") },
+        { event: "hand-raised", label: qsTr("Hand raised") },
+        { event: "share-start", label: qsTr("Screen share started") },
+        { event: "share-stop", label: qsTr("Screen share stopped") }
+    ]
+    property string soundImportError: ""
+    property int soundImportRequest: -1
+    readonly property var baseSearchIndex: [
         { title: qsTr("Account"), keywords: QT_TR_NOOP("account profile"),
           section: "account", breadcrumb: qsTr("Account"),
           anchor: "accountIdentityCard" },
@@ -101,6 +135,11 @@ Item {
                          + "one click"),
           section: "layout", breadcrumb: qsTr("Layout · Messages and threads"),
           anchor: "layoutPresetControl" },
+        { title: qsTr("Starter layouts"),
+          keywords: QT_TR_NOOP("starter layout goal preset compact chat community "
+                         + "focused reading calls get started new"),
+          section: "layout", breadcrumb: qsTr("Layout · Messages and threads"),
+          anchor: "starterLayoutsCard" },
         { title: qsTr("Message layout"),
           keywords: QT_TR_NOOP("message layout modern bubbles compact small avatars"),
           section: "layout", breadcrumb: qsTr("Layout · Messages and threads"),
@@ -280,6 +319,20 @@ Item {
           section: "appearance",
           breadcrumb: qsTr("Appearance · Accessibility"),
           anchor: "highContrastCheck" },
+        { title: qsTr("Low vision preset"),
+          keywords: QT_TR_NOOP("low vision accessibility large text scale contrast "
+                         + "underlined links focus ring grayscale colour blind"),
+          section: "appearance",
+          breadcrumb: qsTr("Appearance · Accessibility"),
+          control: "lowVision",
+          anchor: "lowVisionCheck" },
+        { title: qsTr("Focus mode"),
+          keywords: QT_TR_NOOP("focus mode calm distraction concentration one conversation "
+                         + "pause notifications reduce motion accessibility"),
+          section: "appearance",
+          breadcrumb: qsTr("Appearance · Accessibility"),
+          control: "focusMode",
+          anchor: "focusModeCheck" },
         { title: qsTr("Always underline links"),
           keywords: QT_TR_NOOP("underline links mentions accessibility colour blind"),
           section: "appearance",
@@ -354,6 +407,11 @@ Item {
           section: "chat", breadcrumb: qsTr("Chat · Message box"),
           control: "enterInsertsNewline",
           anchor: "enterInsertsNewlineCheck" },
+        { title: qsTr("Undo send delay"),
+          keywords: QT_TR_NOOP("undo send grace delay cancel take back recall "
+                               + "composer message box seconds"),
+          section: "chat", breadcrumb: qsTr("Chat · Message box"),
+          anchor: "undoSendCombo" },
         { title: qsTr("Vim-style editing in the composer"),
           keywords: QT_TR_NOOP("vim modal normal insert mode keys editor composer "
                          + "message box hjkl"),
@@ -425,6 +483,15 @@ Item {
           section: "shortcuts",
           breadcrumb: qsTr("Keyboard shortcuts · Message formatting"),
           anchor: "shortcutRow_composer.bold" },
+        { title: qsTr("Reserved keys"),
+          keywords: QT_TR_NOOP("esc escape reserved keys close thread find bar "
+                         + "room information settings"),
+          section: "shortcuts", breadcrumb: qsTr("Keyboard shortcuts"),
+          anchor: "shortcutReservedKeysHelp" },
+        { title: qsTr("Close the thread"),
+          keywords: QT_TR_NOOP("close thread panel side view shortcut"),
+          section: "shortcuts", breadcrumb: qsTr("Keyboard shortcuts"),
+          anchor: "shortcutRow_thread.close" },
 
         { title: qsTr("Microphone"),
           keywords: QT_TR_NOOP("microphone mic input device voice call audio sound"),
@@ -493,6 +560,12 @@ Item {
           section: "sound",
           breadcrumb: qsTr("Sound & video · Call sounds"),
           anchor: "callSoundsEnabledCheck" },
+        { title: qsTr("Custom sound files"),
+          keywords: QT_TR_NOOP("custom sound sounds replace file ringtone message mention "
+                         + "notification wav mp3 flac ogg opus m4a aiff"),
+          section: "sound",
+          breadcrumb: qsTr("Sound & video · Sounds"),
+          anchor: "soundEventList" },
         { title: qsTr("Ringer volume"),
           keywords: QT_TR_NOOP("ringer ringtone ring volume incoming call loud"),
           section: "sound",
@@ -584,6 +657,17 @@ Item {
           breadcrumb: qsTr("Notifications · Account notification rules"),
           anchor: "troubleshooterRunButton" },
 
+        { title: qsTr("App lock"),
+          keywords: QT_TR_NOOP("app lock passcode pin unlock idle timeout "
+                         + "screen privacy"),
+          section: "privacy",
+          breadcrumb: qsTr("Privacy & security · App lock"),
+          anchor: "appLockState" },
+        { title: qsTr("Lock now"),
+          keywords: QT_TR_NOOP("app lock passcode lock screen now"),
+          section: "privacy",
+          breadcrumb: qsTr("Privacy & security · App lock"),
+          anchor: "appLockState" },
         { title: qsTr("Only exchange messages with verified devices"),
           keywords: QT_TR_NOOP("invisible crypto msc4153 cross-signed verified "
                          + "device trust insecure exclude encryption"),
@@ -717,6 +801,11 @@ Item {
           keywords: QT_TR_NOOP("e2ee encryption status cross-signing backup"),
           section: "privacy", breadcrumb: qsTr("Privacy & security"),
           anchor: "cryptoHealthSummary" },
+        { title: qsTr("Recovery center"),
+          keywords: QT_TR_NOOP("recovery center backup verify verification "
+                         + "recovery key credentials keyring"),
+          section: "privacy", breadcrumb: qsTr("Privacy & security · Recovery"),
+          anchor: "recoveryCenterSection" },
         { title: qsTr("Recovery key or passphrase"),
           keywords: QT_TR_NOOP("recovery key passphrase backup restore"),
           section: "privacy", breadcrumb: qsTr("Privacy & security · Recovery"),
@@ -794,6 +883,11 @@ Item {
           section: "account", breadcrumb: qsTr("Account · Sync"),
           anchor: "settingsSyncCard" },
 
+        { title: qsTr("Back up this account"),
+          keywords: QT_TR_NOOP("recovery bundle room keys backup restore passphrase encrypted history"),
+          section: "privacy", breadcrumb: qsTr("Privacy & security · Recovery bundle"),
+          anchor: "recoveryBundleCard" },
+
         { title: qsTr("About"), keywords: QT_TR_NOOP("about version license"),
           section: "about", breadcrumb: qsTr("About"),
           anchor: "aboutAppLogo" },
@@ -823,9 +917,32 @@ Item {
           section: "appearance", breadcrumb: qsTr("Appearance"),
           anchor: "chooseAppIconButton" },
     ]
+    // Built from the registry so a rebind updates the indexed sequence in the
+    // same pass that repaints the rows.
+    readonly property var shortcutSearchIndex: {
+        var _rev = app.shortcuts ? app.shortcuts.bindingRevision : 0
+        if (!app.shortcuts)
+            return []
+        var rows = app.shortcuts.searchEntries()
+        var out = []
+        for (var i = 0; i < rows.length; ++i) {
+            var r = rows[i]
+            out.push({
+                title: r.description,
+                keywords: r.category + " " + r.id.replace(/[._]/g, " ")
+                          + " " + r.sequence,
+                section: "shortcuts",
+                breadcrumb: qsTr("Keyboard shortcuts") + " · " + r.category,
+                anchor: "shortcutRow_" + r.id
+            })
+        }
+        return out
+    }
+    readonly property var searchIndex:
+        root.baseSearchIndex.concat(root.shortcutSearchIndex)
     readonly property var matchedSearchResults: {
-        var words = root.settingsSearchQuery.trim().toLowerCase().split(/\s+/)
-                        .filter(function(w) { return w.length > 0 })
+        var words = app.foldForSearch(root.settingsSearchQuery)
+                        .split(/\s+/).filter(function(w) { return w.length > 0 })
         if (words.length === 0) return []
         return root.searchIndex.filter(function(e) {
             if (e.platform !== undefined && e.platform !== Qt.platform.os)
@@ -835,10 +952,16 @@ Item {
             // The keywords are marked, not translated, in the index: the
             // haystack carries the translation AND the English source, so an
             // English term still finds the entry in any language.
-            var hay = (e.title + " " + qsTr(e.keywords) + " " + e.keywords
-                       + " " + e.breadcrumb).toLowerCase()
+            var hay = app.foldForSearch(
+                e.title + " " + qsTr(e.keywords) + " " + e.keywords
+                + " " + e.breadcrumb)
             for (var i = 0; i < words.length; ++i) {
-                if (hay.indexOf(words[i]) === -1)
+                var word = words[i]
+                // A plural also finds its singular: "Threads" must reach
+                // "Move the current thread..." and "Reply in thread".
+                var plural = word.length > 2 && word.charAt(word.length - 1) === "s"
+                if (hay.indexOf(word) === -1
+                        && !(plural && hay.indexOf(word.slice(0, -1)) !== -1))
                     return false
             }
             return true
@@ -858,6 +981,20 @@ Item {
         case "Unknown": return qsTr("Unknown")
         default: return state
         }
+    }
+
+    function sessionFactText(fact, state) {
+        var groups = {
+            verification: { verified: qsTr("Verified"),
+                            unverified: qsTr("Not verified") },
+            crossSigning: { cross_signed: qsTr("Cross-signed"),
+                            not_cross_signed: qsTr("Not cross-signed") },
+            policy: { included: qsTr("Included"),
+                      excluded: qsTr("Not included"),
+                      not_required: qsTr("Not required") }
+        }
+        var group = groups[fact]
+        return (group && group[state]) ? group[state] : qsTr("Unknown")
     }
 
     function backupStateText(state) {
@@ -1013,6 +1150,8 @@ Item {
         "layout": [
             { label: qsTr("Messages and threads"),
               anchors: ["layoutPresetHeading", "layoutPresetControl"] },
+            { label: qsTr("Starter layouts"),
+              anchors: ["starterLayoutsHeading", "starterLayoutsCard"] },
             { label: qsTr("Room list and panels"),
               anchors: ["roomListLayoutHeading", "roomNavigationLayoutCards"] },
             { label: qsTr("System tray"), anchors: ["closeToTrayCheck"] },
@@ -1049,6 +1188,7 @@ Item {
               anchors: ["mediaVolumeSettingSlider", "pauseOnDeviceLossCheck",
                         "voiceSkipSilenceCheck", "voiceLevelVolumeCheck"] },
             { label: qsTr("Call sounds"), anchors: ["callSoundsEnabledCheck"] },
+            { label: qsTr("Sound files"), anchors: ["soundEventList"] },
         ],
         "privacy": [
             { label: qsTr("Device trust"), anchors: ["strictDeviceTrustCheck"] },
@@ -1062,6 +1202,8 @@ Item {
               anchors: ["keepMediaOnDeviceCheck"] },
             { label: qsTr("Storage on this device"),
               anchors: ["storageDashboardPane"] },
+            { label: qsTr("Recovery center"),
+              anchors: ["recoveryCenterSection"] },
             { label: qsTr("Encryption"),
               anchors: ["cryptoHealthSummary", "privacyStorageFactsCard"] },
             { label: qsTr("Recovery key"),
@@ -1203,6 +1345,88 @@ Item {
             }
         }
         return fallback
+    }
+
+    // Starter layouts: presentation-only goals applied through the ordinary
+    // setters, with the replaced values held here so Revert can restore them.
+    // The snapshot lives only in this session; it is not written to settings.
+    property var starterLayoutSnapshot: []
+    property string appliedStarterLayout: ""
+    readonly property var starterLayoutPlans: [
+        { key: "compactChat", label: qsTr("Compact chat"),
+          changes: qsTr("Message layout: Compact · Message spacing: Compact · "
+                        + "Collapse media and link embeds: on"),
+          keys: ["messageLayout", "messageSpacing", "collapseEmbeds"],
+          apply: function() {
+              app.settings.messageLayout = 2
+              app.settings.messageSpacing = 0
+              app.settings.collapseEmbeds = true
+          } },
+        { key: "community", label: qsTr("Community navigation"),
+          changes: qsTr("Conversation list: Channels · Spaces rail: shown · "
+                        + "Room list: shown"),
+          keys: ["roomNavigationLayout", "spacesRailVisible", "roomListVisible"],
+          apply: function() {
+              app.settings.roomNavigationLayout = 1
+              app.settings.spacesRailVisible = true
+              app.settings.roomListVisible = true
+          } },
+        { key: "reading", label: qsTr("Focused reading"),
+          changes: qsTr("Message spacing: Roomy · Collapse media and link "
+                        + "embeds: on · Room list: hidden"),
+          keys: ["messageSpacing", "collapseEmbeds", "roomListVisible"],
+          apply: function() {
+              app.settings.messageSpacing = 2
+              app.settings.collapseEmbeds = true
+              app.settings.roomListVisible = false
+          } },
+        { key: "calls", label: qsTr("Calls"),
+          changes: qsTr("Room list: hidden · Call picture-in-picture: on"),
+          keys: ["roomListVisible", "callPictureInPicture"],
+          apply: function() {
+              app.settings.roomListVisible = false
+              app.settings.callPictureInPicture = true
+          } },
+    ]
+    function setStarterLayoutKey(key, value) {
+        if (key === "messageLayout") app.settings.messageLayout = value
+        else if (key === "messageSpacing") app.settings.messageSpacing = value
+        else if (key === "collapseEmbeds") app.settings.collapseEmbeds = value
+        else if (key === "roomNavigationLayout")
+            app.settings.roomNavigationLayout = value
+        else if (key === "spacesRailVisible")
+            app.settings.spacesRailVisible = value
+        else if (key === "roomListVisible") app.settings.roomListVisible = value
+        else if (key === "callPictureInPicture")
+            app.settings.callPictureInPicture = value
+    }
+    function applyStarterLayout(plan) {
+        // One snapshot per applied-preset session: a key already recorded keeps
+        // the value it had before the first preset touched it.
+        var snapshot = root.starterLayoutSnapshot.slice()
+        for (var i = 0; i < plan.keys.length; ++i) {
+            var key = plan.keys[i]
+            var recorded = false
+            for (var j = 0; j < snapshot.length; ++j) {
+                if (snapshot[j].key === key) {
+                    recorded = true
+                    break
+                }
+            }
+            if (!recorded)
+                snapshot.push({ key: key, value: app.settings[key] })
+        }
+        plan.apply()
+        root.starterLayoutSnapshot = snapshot
+        root.appliedStarterLayout = plan.label
+    }
+    function revertStarterLayout() {
+        for (var i = 0; i < root.starterLayoutSnapshot.length; ++i) {
+            var entry = root.starterLayoutSnapshot[i]
+            root.setStarterLayoutKey(entry.key, entry.value)
+        }
+        root.starterLayoutSnapshot = []
+        root.appliedStarterLayout = ""
     }
     function indexEntryAtContentY(y) {
         var best = null
@@ -1699,6 +1923,7 @@ Item {
         settingsClipboardHelper.text = value
         settingsClipboardHelper.selectAll()
         settingsClipboardHelper.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         settingsClipboardHelper.text = ""
     }
     TextEdit {
@@ -1715,8 +1940,8 @@ Item {
         // is dead. `root.visible` is required: the screen is kept alive when
         // hidden, and a second enabled Escape in the window would make Qt fire
         // neither.
-        enabled: root.visible && !root.identityEditing
-                 && root.renamingSessionDeviceId === ""
+        enabled: (!app.appLock.locked) && (root.visible && !root.identityEditing
+                 && root.renamingSessionDeviceId === "")
         onActivated: root.dismissLayer()
     }
     function dismissLayer() {
@@ -1893,7 +2118,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("app.openSettings")]
         }
-        enabled: root.visible
+        enabled: (!app.appLock.locked) && (root.visible)
         onActivated: settingsSearchField.forceActiveFocus()
     }
 
@@ -2388,6 +2613,22 @@ Item {
                                         Accessible.name: qsTr("Reduce motion")
                                         onToggled: app.settings.reducedMotion =
                                             !app.settings.reducedMotion
+                                    }
+                                    AppSwitch {
+                                        objectName: "settingsSearchInlineFocusMode_" + resultRow.index
+                                        visible: resultRow.modelData.control === "focusMode"
+                                        checked: app.settings.focusMode
+                                        Accessible.name: qsTr("Focus mode")
+                                        onToggled: app.settings.focusMode =
+                                            !app.settings.focusMode
+                                    }
+                                    AppSwitch {
+                                        objectName: "settingsSearchInlineLowVision_" + resultRow.index
+                                        visible: resultRow.modelData.control === "lowVision"
+                                        checked: app.settings.lowVision
+                                        Accessible.name: qsTr("Low vision preset")
+                                        onToggled: app.settings.lowVision =
+                                            !app.settings.lowVision
                                     }
                                     AppSwitch {
                                         objectName: "settingsSearchInlineSmoothScrolling_" + resultRow.index
@@ -3945,7 +4186,7 @@ Item {
                                     title: qsTr("Choose an application icon image")
                                     fileMode: "open"
                                     nameFilters: [
-                                        qsTr("Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"),
+                                        ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)")),
                                         qsTr("All files (*)")
                                     ]
                                     onAccepted: customAppIconError.message =
@@ -4046,6 +4287,23 @@ Item {
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
+                                    objectName: "lowVisionCheck"
+                                    text: qsTr("Low vision preset")
+                                    checked: app.settings.lowVision
+                                    onToggled: app.settings.lowVision = checked
+                                    Accessible.description: qsTr(
+                                        "Largest message text, stronger "
+                                        + "contrast and underlined links in "
+                                        + "one switch")
+                                }
+                                SettingsHint {
+                                    text: qsTr("Sets the message text to its largest size, turns on "
+                                               + "Increase contrast and Always underline links, and "
+                                               + "makes the keyboard's focus ring thicker. Turning "
+                                               + "it off puts the three back the way they were.")
+                                }
+                                SettingsCheckBox {
+                                    palette.windowText: AppTheme.stormText
                                     objectName: "highContrastCheck"
                                     text: qsTr("Increase contrast")
                                     checked: app.settings.highContrast
@@ -4111,6 +4369,24 @@ Item {
                                     text: qsTr("Some clients let people colour their profile "
                                                + "card and name. When off, profiles use your "
                                                + "theme only.")
+                                }
+                                SettingsCheckBox {
+                                    palette.windowText: AppTheme.stormText
+                                    objectName: "focusModeCheck"
+                                    text: qsTr("Focus mode")
+                                    checked: app.settings.focusMode
+                                    onToggled: app.settings.focusMode = checked
+                                    Accessible.description: qsTr(
+                                        "Calm the window and pause message "
+                                        + "notifications while you work")
+                                }
+                                SettingsHint {
+                                    text: qsTr("Pauses message notifications until you turn "
+                                               + "this off (one summary then), hides the "
+                                               + "conversation list and the Spaces rail, and "
+                                               + "reduces motion. Calls and security prompts "
+                                               + "still come through. Your previous switches "
+                                               + "are restored.")
                                 }
                             }
                         }
@@ -4523,6 +4799,91 @@ Item {
                                     Accessible.description: qsTr(
                                         "Show the message a thread started from as one line "
                                         + "at the top of the thread")
+                                }
+                            }
+                        }
+
+                        SettingsGroupLabel {
+                            objectName: "starterLayoutsHeading"
+                            text: qsTr("Starter layouts")
+                        }
+                        SettingsCard {
+                            objectName: "starterLayoutsCard"
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing12
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("A starting point for a goal. Each one "
+                                               + "changes only the choices written under "
+                                               + "its button — never security, privacy, "
+                                               + "sync or anything else. Every control "
+                                               + "stays editable, and Revert puts back "
+                                               + "exactly what you had.")
+                                }
+                                GridLayout {
+                                    columns: root.width < 720 ? 1 : 2
+                                    columnSpacing: AppTheme.spacing16
+                                    rowSpacing: AppTheme.spacing12
+                                    Repeater {
+                                        model: root.starterLayoutPlans
+                                        delegate: ColumnLayout {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            spacing: AppTheme.spacing4
+                                            AppButton {
+                                                storm: true
+                                                objectName: "starterLayoutButton_"
+                                                            + modelData.key
+                                                text: modelData.label
+                                                Accessible.description: modelData.changes
+                                                onClicked: root.applyStarterLayout(
+                                                    modelData)
+                                            }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                wrapMode: Text.WordWrap
+                                                textFormat: Text.PlainText
+                                                lineHeight: AppTheme.lineHeightBody
+                                                lineHeightMode: Text.ProportionalHeight
+                                                color: AppTheme.stormTextMuted
+                                                font.pixelSize: AppTheme.settingsHintSize
+                                                text: modelData.changes
+                                            }
+                                        }
+                                    }
+                                }
+                                RowLayout {
+                                    visible: root.appliedStarterLayout.length > 0
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        objectName: "starterLayoutApplied"
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        textFormat: Text.PlainText
+                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeightMode: Text.ProportionalHeight
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsHintSize
+                                        text: qsTr("%1 applied. The controls above "
+                                                   + "still work.").arg(
+                                                  root.appliedStarterLayout)
+                                    }
+                                    AppButton {
+                                        storm: true
+                                        objectName: "starterLayoutRevertButton"
+                                        size: "sm"
+                                        text: qsTr("Revert")
+                                        Accessible.description: qsTr(
+                                            "Puts back the presentation choices this "
+                                            + "starter layout replaced")
+                                        onClicked: root.revertStarterLayout()
+                                    }
                                 }
                             }
                         }
@@ -5256,6 +5617,51 @@ Item {
                                         ? qsTr("Enter starts a new line; Ctrl+Enter sends.")
                                         : qsTr("Enter sends; Shift+Enter starts a new line.")
                                 }
+                                Label {
+                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.leftMargin: AppTheme.spacing4
+                                    text: qsTr("Undo send delay")
+                                    color: AppTheme.stormText
+                                    font.pixelSize: AppTheme.settingsOptionSize
+                                }
+                                AppComboBox {
+                                    id: undoSendCombo
+                                    objectName: "undoSendCombo"
+                                    storm: true
+                                    Layout.fillWidth: true
+                                    textRole: "label"
+                                    valueRole: "value"
+                                    model: [
+                                        { label: qsTr("Off"), value: 0 },
+                                        { label: qsTr("3 seconds"), value: 3 },
+                                        { label: qsTr("5 seconds"), value: 5 },
+                                        { label: qsTr("10 seconds"), value: 10 }
+                                    ]
+                                    function syncFromSetting() {
+                                        syncToValue(app.settings.undoSendSeconds)
+                                    }
+                                    Component.onCompleted: syncFromSetting()
+                                    Connections {
+                                        target: app.settings
+                                        function onUndoSendSecondsChanged() {
+                                            undoSendCombo.syncFromSetting()
+                                        }
+                                    }
+                                    onActivated: app.settings.undoSendSeconds = currentValue
+                                    Accessible.name: qsTr("Undo send delay")
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: AppTheme.spacing4
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("Holds a text message briefly so it can be "
+                                               + "taken back before it is sent. It cannot "
+                                               + "recall a message the server already has.")
+                                }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
                                     objectName: "vimComposerCheck"
@@ -5722,6 +6128,192 @@ Item {
                         }
 
                         SettingsCard {
+                            objectName: "shortcutPracticeCard"
+                            id: practiceCard
+                            // While practising every key is claimed through
+                            // ShortcutOverride and compared with the bindings
+                            // only: no shortcut action runs.
+                            property bool practicing: false
+                            property int practiceIndex: 0
+                            property string practiceOutcome: ""
+                            readonly property var practiceActions: [
+                                "app.openSettings", "app.shortcutsHelp",
+                                "nav.quickSwitcher", "nav.messageSearch",
+                                "nav.nextRoom", "nav.nextUnreadRoom",
+                                "room.markAllRead",
+                            ]
+                            readonly property string currentAction:
+                                practiceActions[practiceIndex]
+                            function start() {
+                                practicing = true
+                                practiceOutcome = ""
+                                Qt.callLater(function() {
+                                    practiceSink.forceActiveFocus()
+                                })
+                            }
+                            function stop() {
+                                practicing = false
+                                practiceOutcome = ""
+                            }
+                            function nextPractice() {
+                                practiceIndex =
+                                    (practiceIndex + 1) % practiceActions.length
+                                practiceOutcome = ""
+                            }
+                            function practicePress(key, modifiers) {
+                                if (!practicing)
+                                    return false
+                                if (key === Qt.Key_Escape) {
+                                    stop()
+                                    return true
+                                }
+                                const pressed =
+                                    app.shortcuts.sequenceFromKeyEvent(
+                                        key, modifiers)
+                                const expected =
+                                    app.shortcuts.normalize(
+                                        app.shortcuts.sequenceFor(currentAction))
+                                if (pressed.length > 0
+                                        && app.shortcuts.normalize(pressed)
+                                               === expected)
+                                    practiceOutcome = "correct"
+                                else
+                                    practiceOutcome =
+                                        pressed.length > 0 ? "wrong" : "none"
+                                return true
+                            }
+                            Item {
+                                id: practiceSink
+                                objectName: "shortcutPracticeSink"
+                                width: 0
+                                height: 0
+                                focus: false
+                                activeFocusOnTab: false
+                                Keys.onShortcutOverride: (event) => {
+                                    if (practiceCard.practicing)
+                                        event.accepted = true
+                                }
+                                Keys.onPressed: (event) => {
+                                    if (!practiceCard.practicing)
+                                        return
+                                    event.accepted = true
+                                    if (event.isAutoRepeat)
+                                        return
+                                    if (practiceCard.practicePress(
+                                            event.key, event.modifiers))
+                                        event.accepted = true
+                                }
+                                onActiveFocusChanged: {
+                                    if (!activeFocus && practiceCard.practicing)
+                                        practiceCard.stop()
+                                }
+                            }
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+                                SettingsCheckBox {
+                                    palette.windowText: AppTheme.stormText
+                                    objectName: "shortcutPracticeCheck"
+                                    text: qsTr("Practice shortcuts")
+                                    checked: practiceCard.practicing
+                                    onToggled: practiceCard.practicing
+                                        ? practiceCard.stop()
+                                        : practiceCard.start()
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: AppTheme.spacing4
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("Lightning asks for a shortcut and "
+                                               + "checks what you press against your "
+                                               + "own bindings. No action runs while "
+                                               + "you practise, so nothing is sent, "
+                                               + "changed or deleted.")
+                                }
+                                ColumnLayout {
+                                    visible: practiceCard.practicing
+                                    width: parent.width
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        objectName: "shortcutPracticePrompt"
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        textFormat: Text.PlainText
+                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeightMode: Text.ProportionalHeight
+                                        color: AppTheme.stormText
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        text: qsTr("Press: %1  (%2)").arg(
+                                                  app.shortcuts.descriptionFor(
+                                                      practiceCard.currentAction))
+                                              .arg(app.shortcuts.displayText(
+                                                       app.shortcuts.sequenceFor(
+                                                           practiceCard.currentAction)))
+                                    }
+                                    Label {
+                                        objectName: "shortcutPracticeResult"
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        textFormat: Text.PlainText
+                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeightMode: Text.ProportionalHeight
+                                        color: practiceCard.practiceOutcome
+                                               === "correct"
+                                                   ? AppTheme.stormTextSecondary
+                                                   : AppTheme.stormTextMuted
+                                        font.pixelSize: AppTheme.settingsHintSize
+                                        text: {
+                                            if (practiceCard.practiceOutcome
+                                                    === "correct")
+                                                return qsTr("Correct — that is %1.")
+                                                           .arg(
+                                                               app.shortcuts
+                                                                   .descriptionFor(
+                                                                   practiceCard
+                                                                       .currentAction))
+                                            if (practiceCard.practiceOutcome
+                                                    === "wrong")
+                                                return qsTr("That is not the "
+                                                            + "binding for %1. "
+                                                            + "Try again.").arg(
+                                                               app.shortcuts
+                                                                   .descriptionFor(
+                                                                   practiceCard
+                                                                       .currentAction))
+                                            if (practiceCard.practiceOutcome
+                                                    === "none")
+                                                return qsTr("That key alone is not "
+                                                            + "a shortcut here. "
+                                                            + "Try again.")
+                                            return ""
+                                        }
+                                    }
+                                    RowLayout {
+                                        spacing: AppTheme.spacing8
+                                        AppButton {
+                                            storm: true
+                                            objectName: "shortcutPracticeNextButton"
+                                            size: "sm"
+                                            text: qsTr("Try another")
+                                            onClicked: practiceCard.nextPractice()
+                                        }
+                                        AppButton {
+                                            storm: true
+                                            objectName: "shortcutPracticeStopButton"
+                                            size: "sm"
+                                            text: qsTr("Stop practising")
+                                            onClicked: practiceCard.stop()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        SettingsCard {
                             visible: Qt.platform.os === "linux"
                             ColumnLayout {
                                 width: parent.width
@@ -5847,6 +6439,7 @@ Item {
                         }
 
                         SettingsCard {
+                            objectName: "shortcutReservedKeysHelp"
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
@@ -6353,6 +6946,11 @@ Item {
                                                + "all your clients.")
                                 }
                             }
+                        }
+
+                        AppLockSettings {
+                            objectName: "appLockSettingsSection"
+                            Layout.fillWidth: true
                         }
 
                         // The local message index stores decrypted message text
@@ -7097,6 +7695,20 @@ Item {
                                                + "keeping media you open; Clear "
                                                + "removes what is already kept.")
                                 }
+                                Label {
+                                    objectName: "clearStoredMediaNote"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("Clearing removes media you have "
+                                               + "downloaded, so it downloads "
+                                               + "again when you open it. "
+                                               + "Attachments that have not "
+                                               + "been uploaded yet are kept.")
+                                }
                                 AppButton {
                                     objectName: "clearStoredMediaButton"
                                     storm: true
@@ -7105,8 +7717,14 @@ Item {
                                     enabled: !root.storedMediaClearing
                                     onClicked: {
                                         root.storedMediaStatus = ""
-                                        root.storedMediaClearing =
+                                        root.storedMediaClearAccount =
+                                            app.accounts.activeUserId
+                                        root.storedMediaClearSession =
+                                            app.sessionDeviceId
+                                        root.storedMediaClearOp =
                                             app.clearStoredMedia()
+                                        root.storedMediaClearing =
+                                            root.storedMediaClearOp !== 0
                                         if (!root.storedMediaClearing)
                                             root.storedMediaStatus = qsTr(
                                                 "Nothing was cleared: no account "
@@ -7124,23 +7742,83 @@ Item {
                                     font.pixelSize: AppTheme.settingsHintSize
                                     text: root.storedMediaStatus
                                 }
+                                Label {
+                                    objectName: "clearStoredMediaPendingNote"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("Protected pending data: "
+                                               + "attachments that have not been "
+                                               + "uploaded yet are kept. This "
+                                               + "screen cannot show how much "
+                                               + "space they use.")
+                                }
                                 Connections {
                                     target: app
-                                    function onStoredMediaCleared(ok, files, bytes) {
+                                    function onStoredMediaCleared(opId, ok, files, bytes, outcome) {
+                                        if (opId !== root.storedMediaClearOp)
+                                            return
+                                        if (root.storedMediaClearAccount
+                                                !== app.accounts.activeUserId
+                                                || root.storedMediaClearSession
+                                                !== app.sessionDeviceId) {
+                                            root.abandonStoredMediaClear()
+                                            return
+                                        }
+                                        root.storedMediaClearOp = 0
+                                        root.storedMediaClearAccount = ""
+                                        root.storedMediaClearSession = ""
                                         root.storedMediaClearing = false
-                                        if (!ok)
+                                        if (!ok || outcome === "clean_failed"
+                                                || outcome === "policy_restore_failed")
                                             root.storedMediaStatus = qsTr(
                                                 "Some kept media could not be "
-                                                + "removed. Try again.")
-                                        else if (files > 0)
+                                                + "removed. Try again. "
+                                                + "Attachments that have not been "
+                                                + "uploaded were kept.")
+                                        else if (outcome === "nothing_to_clean")
+                                            root.storedMediaStatus = qsTr(
+                                                "No kept media needed removing. "
+                                                + "Attachments that have not been "
+                                                + "uploaded were kept.")
+                                        else if (outcome === "cleaned" && files > 0)
                                             root.storedMediaStatus = qsTr(
                                                 "Kept media removed, including "
-                                                + "%1 of large files.")
+                                                + "%1 of large files. "
+                                                + "Attachments that have not been "
+                                                + "uploaded were kept.")
                                                 .arg(root.formatBytes(bytes))
-                                        else
+                                        else if (outcome === "cleaned")
                                             root.storedMediaStatus = qsTr(
                                                 "Kept media removed. It downloads "
-                                                + "again when you open it.")
+                                                + "again when you open it. "
+                                                + "Attachments that have not been "
+                                                + "uploaded were kept.")
+                                        else
+                                            root.storedMediaStatus = qsTr(
+                                                "Cleaning finished. This build "
+                                                + "cannot verify how much media "
+                                                + "was removed. Attachments that "
+                                                + "have not been uploaded were "
+                                                + "kept.")
+                                    }
+                                    function onSecurityStateChanged() {
+                                        if (root.storedMediaClearOp !== 0
+                                                && root.storedMediaClearSession
+                                                !== app.sessionDeviceId)
+                                            root.abandonStoredMediaClear()
+                                    }
+                                }
+                                Connections {
+                                    target: app.accounts
+                                    function onActiveUserIdChanged() {
+                                        if (root.storedMediaClearOp !== 0
+                                                && root.storedMediaClearAccount
+                                                !== app.accounts.activeUserId)
+                                            root.abandonStoredMediaClear()
                                     }
                                 }
 
@@ -8076,6 +8754,167 @@ Item {
                                 }
                             }
                         }
+
+                        Label {
+                            text: qsTr("Sounds")
+                            color: AppTheme.stormText
+                            font.pixelSize: AppTheme.settingsOptionSize
+                            font.weight: AppTheme.weightBold
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            lineHeight: AppTheme.lineHeightBody
+                            lineHeightMode: Text.ProportionalHeight
+                            color: AppTheme.stormTextMuted
+                            font.pixelSize: AppTheme.settingsHintSize
+                            text: qsTr("Replace any sound with a file of your "
+                                       + "own. Files are converted on this "
+                                       + "computer to the format Lightning "
+                                       + "plays, and only the copy in "
+                                       + "Lightning's own folder is used. A "
+                                       + "custom notification sound overrides "
+                                       + "the style picked under "
+                                       + "Notifications.")
+                        }
+                        SettingsCard {
+                            objectName: "soundEventList"
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+
+                                Repeater {
+                                    model: root.soundEventChoices
+                                    delegate: ColumnLayout {
+                                        objectName: "soundEventRow_"
+                                                    + modelData.event
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: AppTheme.spacing8
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: modelData.label
+                                                textFormat: Text.PlainText
+                                                color: AppTheme.stormText
+                                                font.pixelSize:
+                                                    AppTheme.settingsOptionSize
+                                                font.weight:
+                                                    AppTheme.weightMedium
+                                            }
+                                            Label {
+                                                visible: resetSoundButton.isCustom
+                                                text: qsTr("Custom file")
+                                                color: AppTheme.stormTextMuted
+                                                font.pixelSize:
+                                                    AppTheme.settingsHintSize
+                                            }
+                                        }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: AppTheme.spacing8
+                                            AppButton {
+                                                objectName: "soundPreview_"
+                                                            + modelData.event
+                                                storm: true
+                                                size: "sm"
+                                                text: qsTr("Play")
+                                                Accessible.name: qsTr(
+                                                    "Play the %1 sound")
+                                                    .arg(modelData.label)
+                                                onClicked:
+                                                    app.callSounds.preview(
+                                                        modelData.event)
+                                            }
+                                            AppButton {
+                                                objectName: "soundChoose_"
+                                                            + modelData.event
+                                                storm: true
+                                                size: "sm"
+                                                text: qsTr("Choose file…")
+                                                Accessible.name: qsTr(
+                                                    "Choose a file for the %1 "
+                                                    + "sound").arg(modelData.label)
+                                                onClicked: {
+                                                    soundFilePicker.targetEvent =
+                                                        modelData.event
+                                                    soundFilePicker.open()
+                                                }
+                                            }
+                                            AppButton {
+                                                id: resetSoundButton
+                                                objectName: "soundReset_"
+                                                            + modelData.event
+                                                storm: true
+                                                size: "sm"
+                                                text: qsTr("Reset to default")
+                                                Accessible.name: qsTr(
+                                                    "Reset the %1 sound to its "
+                                                    + "default").arg(modelData.label)
+                                                property bool isCustom:
+                                                    app.soundRegistry.revision >= 0
+                                                    && app.soundRegistry.hasCustom(
+                                                        modelData.event)
+                                                enabled: isCustom
+                                                onClicked:
+                                                    app.soundRegistry.resetSound(
+                                                        modelData.event)
+                                            }
+                                        }
+                                    }
+                                }
+                                Label {
+                                    objectName: "soundImportWaitingLabel"
+                                    visible: root.soundImportRequest >= 0
+                                    Layout.fillWidth: true
+                                    text: qsTr("Adding the sound…")
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                }
+                                Label {
+                                    objectName: "soundImportErrorLabel"
+                                    visible: root.soundImportError !== ""
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormDanger
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: root.soundImportError
+                                    textFormat: Text.PlainText
+                                }
+                            }
+                        }
+                        NativeFileDialog {
+                            id: soundFilePicker
+                            objectName: "soundFilePicker"
+                            property string targetEvent: ""
+                            purpose: "sound"
+                            fileMode: "open"
+                            title: qsTr("Choose a sound file")
+                            nameFilters: [
+                                qsTr("Audio files (*.wav *.mp3 *.flac *.ogg *.oga *.opus *.m4a *.aac *.aiff *.aif)")
+                            ]
+                            currentFolder: app.defaultFileDialogFolder()
+                            onAccepted: {
+                                root.soundImportError = ""
+                                root.soundImportRequest =
+                                    app.soundRegistry.importSound(
+                                        targetEvent, selectedFile)
+                            }
+                        }
+                        Connections {
+                            target: app.soundRegistry
+                            function onImportFinished(requestId, event,
+                                                      errorText) {
+                                if (requestId !== root.soundImportRequest)
+                                    return
+                                root.soundImportRequest = -1
+                                root.soundImportError = errorText
+                            }
+                        }
                         }
                     }
 
@@ -8630,7 +9469,7 @@ Item {
                                         purpose: "image"
                                         currentFolder: app.defaultFileDialogFolder()
                                         title: qsTr("Choose a profile picture")
-                                        nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.svg)")]
+                                        nameFilters: [ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.svg)"))]
                                         onAccepted: ownAvatarCrop.openFor(selectedFile)
                                     }
                                     ImageCropDialog {
@@ -8681,6 +9520,21 @@ Item {
                                             enabled: !!(app.bio && app.bio.supported
                                                      && !app.bio.busy)
                                             wrapMode: TextArea.Wrap
+                                            Keys.onPressed: (event) => {
+                                                if (!event.matches(StandardKey.Copy)
+                                                        && !event.matches(StandardKey.Cut))
+                                                    return
+                                                if (ownBioField.selectedText.length > 0) {
+                                                    if (event.matches(StandardKey.Cut))
+                                                        ownBioField.cut()
+                                                    else
+                                                        ownBioField.copy()
+                                                    if (typeof app !== "undefined"
+                                                            && typeof app.noteClipboardCopy === "function")
+                                                        app.noteClipboardCopy()
+                                                    event.accepted = true
+                                                }
+                                            }
                                             placeholderText: qsTr("Say something about yourself")
                                             placeholderTextColor: AppTheme.placeholderInk
                                             color: AppTheme.stormText
@@ -9101,7 +9955,7 @@ Item {
                                     purpose: "image"
                                     currentFolder: app.defaultFileDialogFolder()
                                     title: qsTr("Choose a banner image")
-                                    nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.svg)")]
+                                    nameFilters: [ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.svg)"))]
                                     onAccepted: ownBannerCrop.openFor(
                                         selectedFile)
                                 }
@@ -9200,6 +10054,434 @@ Item {
                         StorageDashboardCard {
                             objectName: "storageDashboardSection"
                             Layout.fillWidth: true
+                        }
+
+                        SettingsCard {
+                            objectName: "privacyEgressCard"
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+                                Label {
+                                    text: qsTr("What leaves this device")
+                                    color: AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    font.weight: AppTheme.weightStrong
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("A policy view of this client's "
+                                               + "network egress. It names the "
+                                               + "kind of recipient, never your "
+                                               + "rooms, accounts or links.")
+                                }
+                                Repeater {
+                                    model: app.privacyOverview
+                                           ? app.privacyOverview.flows : []
+                                    delegate: ColumnLayout {
+                                        required property var modelData
+                                        objectName: "privacyFlow_" + modelData.id
+                                        Layout.fillWidth: true
+                                        spacing: AppTheme.spacing2
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: modelData.title
+                                                textFormat: Text.PlainText
+                                                color: AppTheme.stormText
+                                                font.pixelSize: AppTheme.settingsOptionSize
+                                                font.weight: AppTheme.weightMedium
+                                                wrapMode: Text.WordWrap
+                                                lineHeight: AppTheme.lineHeightBody
+                                                lineHeightMode: Text.ProportionalHeight
+                                            }
+                                            Label {
+                                                objectName: "privacyFlowState_"
+                                                            + modelData.id
+                                                text: modelData.category === "local"
+                                                      ? qsTr("On this device")
+                                                      : modelData.enabled
+                                                        ? (modelData.userInitiated
+                                                           ? qsTr("On request")
+                                                           : qsTr("On"))
+                                                        : qsTr("Off")
+                                                color: modelData.category !== "local"
+                                                       && !modelData.enabled
+                                                       ? AppTheme.stormTextMuted
+                                                       : AppTheme.stormText
+                                                font.pixelSize: AppTheme.settingsHintSize
+                                            }
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.WordWrap
+                                            lineHeight: AppTheme.lineHeightBody
+                                            lineHeightMode: Text.ProportionalHeight
+                                            color: AppTheme.stormTextMuted
+                                            font.pixelSize: AppTheme.settingsHintSize
+                                            text: modelData.summary
+                                            textFormat: Text.PlainText
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.WordWrap
+                                            color: AppTheme.stormTextMuted
+                                            font.pixelSize: AppTheme.settingsHintSize
+                                            lineHeight: AppTheme.lineHeightBody
+                                            lineHeightMode: Text.ProportionalHeight
+                                            text: qsTr("Recipient: %1 · Control: %2")
+                                                  .arg(modelData.destination)
+                                                  .arg(modelData.control)
+                                            textFormat: Text.PlainText
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        SettingsCard {
+                            objectName: "trustOnboardingCard"
+                            visible: app.trustOnboarding
+                                     && app.trustOnboarding.step !== "unsupported"
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+                                Label {
+                                    text: qsTr("Get set up on this device")
+                                    color: AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    font.weight: AppTheme.weightStrong
+                                }
+                                Label {
+                                    objectName: "trustOnboardingRemaining"
+                                    Layout.fillWidth: true
+                                    text: app.trustOnboarding
+                                          ? app.trustOnboarding.remainingText : ""
+                                    textFormat: Text.PlainText
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                }
+                                Label {
+                                    objectName: "trustOnboardingStatus"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: app.trustOnboarding
+                                           && app.trustOnboarding.step === "done"
+                                           ? AppTheme.stormSuccess
+                                           : AppTheme.stormText
+                                    text: app.trustOnboarding
+                                          ? app.trustOnboarding.statusText : ""
+                                    textFormat: Text.PlainText
+                                }
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    AppButton {
+                                        objectName: "trustOnboardingVerifyButton"
+                                        storm: true
+                                        kind: "primary"
+                                        size: "sm"
+                                        visible: app.trustOnboarding
+                                                 && app.trustOnboarding.nextAction === "verify"
+                                        text: qsTr("Verify this session")
+                                        onClicked: app.startOwnVerification()
+                                    }
+                                    AppButton {
+                                        objectName: "trustOnboardingBackupButton"
+                                        storm: true
+                                        kind: "primary"
+                                        size: "sm"
+                                        visible: app.trustOnboarding
+                                                 && app.trustOnboarding.nextAction === "backup"
+                                        readonly property bool needsCrossSigning:
+                                            app.cryptoHealth.crossSigningSetup === "not_set_up"
+                                            || app.cryptoHealth.crossSigningSetup === "unconfirmed"
+                                        text: qsTr("Set up recovery and backup")
+                                        onClicked: {
+                                            if (app.cryptoHealth.keyBackupAvailable
+                                                    === CryptoHealthModel.No
+                                                && !app.cryptoHealth.secretStorageAvailable
+                                                && needsCrossSigning) {
+                                                root.revealSearchResult({
+                                                    section: "privacy",
+                                                    anchor: "crossSigningSetupCard" })
+                                            } else if (app.cryptoHealth.keyBackupAvailable
+                                                       === CryptoHealthModel.No) {
+                                                app.backup.runAction("create_backup")
+                                            } else {
+                                                root.revealSearchResult({
+                                                    section: "privacy",
+                                                    anchor: "recoveryInputField" })
+                                            }
+                                        }
+                                    }
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("Verifying this session and having a "
+                                               + "usable backup are separate. Neither "
+                                               + "step is marked done until the "
+                                               + "encryption state says so, and a "
+                                               + "finished screen is not trust.")
+                                }
+                            }
+                        }
+
+                        SettingsCard {
+                            objectName: "activityPauseCard"
+                            ColumnLayout {
+                                id: pauseCard
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+                                property bool wantPresence: true
+                                property bool wantTyping: true
+                                property bool wantActivity: true
+                                property bool wantReceipts: true
+                                Label {
+                                    text: qsTr("Pause activity sharing")
+                                    color: AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    font.weight: AppTheme.weightStrong
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("For a meeting or a screen share: "
+                                               + "stop the selected activity for a "
+                                               + "set time without changing your "
+                                               + "long-term preferences.")
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("Presence, typing, receipts and "
+                                               + "game/music are device settings, "
+                                               + "so a pause covers this device. "
+                                               + "A custom status is paused only "
+                                               + "for the account it was started "
+                                               + "on and comes back when you "
+                                               + "return to that account.")
+                                }
+                                Label {
+                                    objectName: "activityPauseState"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: app.activityPause
+                                           && app.activityPause.active
+                                           ? AppTheme.bolt : AppTheme.stormText
+                                    text: app.activityPause
+                                          && app.activityPause.active
+                                          ? app.activityPause.scopeText
+                                            + " "
+                                            + app.activityPause.remainingText
+                                          : qsTr("Nothing is paused.")
+                                    textFormat: Text.PlainText
+                                }
+                                RowLayout {
+                                    visible: !(app.activityPause
+                                               && app.activityPause.active)
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        objectName: "pausePresenceCheck"
+                                        text: qsTr("Online status")
+                                        checked: pauseCard.wantPresence
+                                        onToggled: pauseCard.wantPresence = checked
+                                    }
+                                    SettingsCheckBox {
+                                        objectName: "pauseTypingCheck"
+                                        text: qsTr("Typing")
+                                        checked: pauseCard.wantTyping
+                                        onToggled: pauseCard.wantTyping = checked
+                                    }
+                                    SettingsCheckBox {
+                                        objectName: "pauseActivityCheck"
+                                        text: qsTr("Game and music")
+                                        checked: pauseCard.wantActivity
+                                        onToggled: pauseCard.wantActivity = checked
+                                    }
+                                    SettingsCheckBox {
+                                        objectName: "pauseReceiptsCheck"
+                                        text: qsTr("Public receipts")
+                                        checked: pauseCard.wantReceipts
+                                        onToggled: pauseCard.wantReceipts = checked
+                                    }
+                                }
+                                RowLayout {
+                                    visible: !(app.activityPause
+                                               && app.activityPause.active)
+                                    spacing: AppTheme.spacing8
+                                    AppButton {
+                                        objectName: "pauseActivityButton"
+                                        storm: true
+                                        kind: "primary"
+                                        size: "sm"
+                                        text: qsTr("Pause for 1 hour")
+                                        onClicked: {
+                                            var scopes = []
+                                            if (pauseCard.wantPresence)
+                                                scopes.push("presence")
+                                            if (pauseCard.wantTyping)
+                                                scopes.push("typing")
+                                            if (pauseCard.wantActivity)
+                                                scopes.push("activity")
+                                            if (pauseCard.wantReceipts)
+                                                scopes.push("receipts")
+                                            app.activityPause.pauseFor(60, scopes)
+                                        }
+                                    }
+                                    AppButton {
+                                        objectName: "pauseActivity15Button"
+                                        storm: true
+                                        size: "sm"
+                                        text: qsTr("15 minutes")
+                                        onClicked: {
+                                            var scopes = []
+                                            if (pauseCard.wantPresence)
+                                                scopes.push("presence")
+                                            if (pauseCard.wantTyping)
+                                                scopes.push("typing")
+                                            if (pauseCard.wantActivity)
+                                                scopes.push("activity")
+                                            if (pauseCard.wantReceipts)
+                                                scopes.push("receipts")
+                                            app.activityPause.pauseFor(15, scopes)
+                                        }
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    AppButton {
+                                        objectName: "resumeActivityButton"
+                                        storm: true
+                                        kind: "danger"
+                                        size: "sm"
+                                        visible: app.activityPause
+                                                 && app.activityPause.active
+                                        text: qsTr("Resume now")
+                                        onClicked: app.activityPause.resumeNow()
+                                    }
+                                }
+                                Label {
+                                    objectName: "activityPauseAudience"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: app.activityPause
+                                          ? app.activityPause.audienceText : ""
+                                    textFormat: Text.PlainText
+                                }
+                            }
+                        }
+
+                        SettingsCard {
+                            objectName: "workspacePresetCard"
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+                                Label {
+                                    text: qsTr("Workspace label")
+                                    color: AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    font.weight: AppTheme.weightStrong
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("A local name and colour for this "
+                                               + "account's workspace, shown when "
+                                               + "you switch. It is a label, not "
+                                               + "another account: it does not "
+                                               + "isolate data and moves no "
+                                               + "secret or draft between "
+                                               + "accounts.")
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: AppTheme.spacing8
+                                    AppTextField {
+                                        id: workspaceNameField
+                                        objectName: "workspaceNameField"
+                                        Layout.fillWidth: true
+                                        placeholderText: qsTr("e.g. Work")
+                                        text: app.workspacePresets
+                                              ? app.workspacePresets.displayNameFor(
+                                                    app.settings.userId) : ""
+                                        onEditingFinished: app.workspacePresets.setPreset(
+                                            app.settings.userId, text,
+                                            workspaceAccentCombo.currentValue)
+                                    }
+                                    AppComboBox {
+                                        id: workspaceAccentCombo
+                                        objectName: "workspaceAccentCombo"
+                                        Layout.preferredWidth: 140
+                                        textRole: "label"
+                                        valueRole: "value"
+                                        model: [
+                                            { label: qsTr("No colour"), value: "" },
+                                            { label: qsTr("Bolt"), value: "bolt" },
+                                            { label: qsTr("Green"), value: "green" },
+                                            { label: qsTr("Violet"), value: "violet" },
+                                            { label: qsTr("Orange"), value: "orange" },
+                                            { label: qsTr("Red"), value: "red" },
+                                            { label: qsTr("Blue"), value: "blue" },
+                                        ]
+                                        Component.onCompleted: syncToValue(
+                                            app.workspacePresets
+                                            ? app.workspacePresets.accentFor(
+                                                  app.settings.userId) : "")
+                                        onActivated: app.workspacePresets.setPreset(
+                                            app.settings.userId,
+                                            workspaceNameField.text,
+                                            currentValue)
+                                    }
+                                    AppButton {
+                                        objectName: "workspaceClearButton"
+                                        storm: true
+                                        size: "sm"
+                                        text: qsTr("Clear")
+                                        onClicked: {
+                                            app.workspacePresets.clearPreset(
+                                                app.settings.userId)
+                                            workspaceNameField.text = ""
+                                            workspaceAccentCombo.syncToValue("")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        RecoveryCenterSection {
+                            Layout.fillWidth: true
+                            onNavigateRequested: function(sectionKey, anchor) {
+                                root.revealSearchResult({
+                                    section: sectionKey, anchor: anchor })
+                            }
                         }
 
                         SettingsCard {
@@ -9805,6 +11087,7 @@ Item {
                                             text: qsTr("Your new recovery key. Write it down now: Lightning does not keep it, and it will not be shown again once you leave this card.")
                                         }
                                         TextEdit {
+                                            id: backupRecoveryKeyText
                                             objectName: "backupRecoveryKeyText"
                                             Layout.fillWidth: true
                                             readOnly: true
@@ -9814,6 +11097,17 @@ Item {
                                             font.family: AppTheme.monoFont
                                             font.pixelSize: AppTheme.settingsOptionSize
                                             text: app.backup.recoveryKey
+                                            Keys.onPressed: (event) => {
+                                                if (!event.matches(StandardKey.Copy))
+                                                    return
+                                                if (backupRecoveryKeyText.selectedText.length > 0) {
+                                                    backupRecoveryKeyText.copy()
+                                                    if (typeof app !== "undefined"
+                                                            && typeof app.noteClipboardCopy === "function")
+                                                        app.noteClipboardCopy()
+                                                }
+                                                event.accepted = true
+                                            }
                                         }
                                         RowLayout {
                                             Item { Layout.fillWidth: true }
@@ -9822,7 +11116,7 @@ Item {
                                                 kind: "primary"
                                                 size: "sm"
                                                 text: qsTr("I have saved it")
-                                                onClicked: app.backup.dismissRecoveryKey()
+                                                onClicked: app.backup.acknowledgeSavedRecoveryKey()
                                             }
                                         }
                                     }
@@ -10291,6 +11585,43 @@ Item {
                                                             && modelData.lastSeenIp.length > 0)
                                                             parts.push(modelData.lastSeenIp)
                                                         return parts.join(" · ")
+                                                    }
+                                                }
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: AppTheme.spacing8
+                                                    Label {
+                                                        objectName: "sessionVerification_"
+                                                                    + modelData.deviceId
+                                                        Layout.fillWidth: true
+                                                        color: AppTheme.stormTextMuted
+                                                        font.pixelSize: AppTheme.settingsHintSize
+                                                        elide: Label.ElideRight
+                                                        text: qsTr("Verification: %1")
+                                                              .arg(root.sessionFactText("verification",
+                                                                                        modelData.verificationState))
+                                                    }
+                                                    Label {
+                                                        objectName: "sessionCrossSigning_"
+                                                                    + modelData.deviceId
+                                                        Layout.fillWidth: true
+                                                        color: AppTheme.stormTextMuted
+                                                        font.pixelSize: AppTheme.settingsHintSize
+                                                        elide: Label.ElideRight
+                                                        text: qsTr("Cross-signing: %1")
+                                                              .arg(root.sessionFactText("crossSigning",
+                                                                                        modelData.crossSigningState))
+                                                    }
+                                                    Label {
+                                                        objectName: "sessionPolicyInclusion_"
+                                                                    + modelData.deviceId
+                                                        Layout.fillWidth: true
+                                                        color: AppTheme.stormTextMuted
+                                                        font.pixelSize: AppTheme.settingsHintSize
+                                                        elide: Label.ElideRight
+                                                        text: qsTr("Strict trust: %1")
+                                                              .arg(root.sessionFactText("policy",
+                                                                                        modelData.policyInclusionState))
                                                     }
                                                 }
                                             }
@@ -10804,6 +12135,9 @@ Item {
                                             importPanel.running = true
                                             importPanel.statusText =
                                                 qsTr("Importing room keys…")
+                                            if (app.roomKeyImportLastMessage !== "")
+                                                importPanel.statusText += "\n"
+                                                    + app.roomKeyImportLastMessage
                                             importPanel.statusColor = AppTheme.stormTextMuted
                                         } else if (state === "done") {
                                             importPanel.running = false
@@ -10850,6 +12184,8 @@ Item {
                                 }
                             }
                         }
+
+                        SettingsRecoveryBundleCard {}
 
                         SettingsCard {
                             visible: app.backendName === "rust"
@@ -11051,6 +12387,21 @@ Item {
                             }
                         }
                         LabsConcurrentAccountsCard {}
+                        Label {
+                            objectName: "labsMemoryAdmissionReason"
+                            visible: typeof app !== "undefined" && app
+                                     && app.liveAccountsMemoryPressure === true
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            lineHeight: AppTheme.lineHeightBody
+                            lineHeightMode: Text.ProportionalHeight
+                            textFormat: Text.PlainText
+                            color: AppTheme.stormTextMuted
+                            font.pixelSize: AppTheme.settingsHintSize
+                            text: qsTr("New background accounts wait while memory is tight. Accounts already running keep working.")
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: text
+                        }
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
