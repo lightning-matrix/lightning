@@ -84,7 +84,7 @@ public:
     // The admission ceilings ResourcePolicy's idle defaults must match.
     static constexpr int maxConcurrent() { return kMaxConcurrent; }
     static constexpr int maxHeavyConcurrent() { return kMaxHeavyConcurrent; }
-    // Interactive work may use one slot beyond the ceiling while chrome holds it.
+    // Chrome and speculative work leave one total and heavy slot for interactive work.
     void setAdmissionLimits(int max, int heavy, bool prefetchAllowed);
     // fetchMxcThumbnail(mxc, 0, kMotionProbeHeight) asks Rust for the original
     // under the motion-probe size class (rust/src/rooms.rs mxc_fetch_cap).
@@ -145,6 +145,16 @@ public:
     void setPlayablePendingBudgetForTest(qint64 bytes) { m_playablePendingBudget = bytes; }
     // Runs on the save-writing thread before each write.
     void setSaveWriteHookForTest(std::function<void()> hook) { m_saveWriteHook = std::move(hook); }
+    // Runs on the save-writing thread after the staged bytes exist and before
+    // the destination is published.
+    void setSavePublishHookForTest(std::function<void()> hook)
+    { m_savePublishHook = std::move(hook); }
+    // Forces publication through the no-replace rename fallback, or reports
+    // that the platform offers no atomic primitive at all.
+    void setSaveForceRenamePublishForTest(bool force)
+    { m_saveForceRenamePublish = force; }
+    void setSavePublishUnavailableForTest(bool unavailable)
+    { m_savePublishUnavailable = unavailable; }
     qint64 pendingPlayableWriteBytes() const;
 
     Q_INVOKABLE void pinPlayable(const QString &mediaKey);
@@ -228,7 +238,6 @@ private:
         int size = 0;
         bool saveRequest = false;
         QUrl saveDestination;
-        bool saveUniquify = false;
         bool starRequest = false;
         bool speculative = false;
         int timeoutClass = 0;
@@ -255,7 +264,7 @@ private:
     void pump();
     bool canDispatch(const Pending &request) const;
     static bool isInteractiveRequest(const Pending &request);
-    int interactiveInflightCount() const;
+    void shedOptionalInflight();
     bool alreadyPending(const QString &cacheKey) const;
     void promoteQueuedRequest(const QString &cacheKey, int priority,
                               int timeoutClass);
@@ -269,13 +278,12 @@ public:
 private:
     static QString sanitizedFileName(const QString &name);
     void writeSaveFile(const QUrl &destination, const QByteArray &bytes,
-                       const QString &mediaKey, bool uniquify = false);
+                       const QString &mediaKey);
 public:
     enum class SaveWriteOutcome { Saved, FolderUnavailable, NotWritable, WriteFailed, Cancelled };
 private:
     void finishSaveWrite(quint64 serial, SaveWriteOutcome outcome, const QString &path);
-    void startSave(const QString &mediaKey, const QUrl &destination,
-                   bool uniquify);
+    void startSave(const QString &mediaKey, const QUrl &destination);
     QString writeAnimatedFile(const QString &cacheKey, const QByteArray &bytes);
     QString writeMotionFile(const QString &cacheKey, const QByteArray &bytes,
                             qint64 maxPixels);
@@ -427,6 +435,9 @@ private:
     QHash<quint64, SaveWrite> m_saveWrites;
     quint64 m_nextSaveWrite = 1;
     std::function<void()> m_saveWriteHook;
+    std::function<void()> m_savePublishHook;
+    bool m_saveForceRenamePublish = false;
+    bool m_savePublishUnavailable = false;
     void removeActiveSave(const QString &mediaKey);
 
     struct PendingPlayableWrite {

@@ -67,6 +67,15 @@ class MessageComposer : public QObject
                    WRITE setImageMetadataMode NOTIFY imageMetadataModeChanged)
     Q_PROPERTY(QVariantList mentionRanges READ mentionRanges
                    NOTIFY mentionRangesChanged)
+    // A local grace period before a plain text send leaves; Undo keeps the
+    // text, Send now dispatches it. This is not a recall of a delivered event.
+    Q_PROPERTY(int undoSendSeconds READ undoSendSeconds
+                   WRITE setUndoSendSeconds NOTIFY undoSendSecondsChanged)
+    Q_PROPERTY(bool undoPending READ undoPending NOTIFY undoStateChanged)
+    Q_PROPERTY(int undoRemainingMs READ undoRemainingMs
+                   NOTIFY undoCountdownChanged)
+    Q_PROPERTY(qint64 undoSendAtMs READ undoSendAtMs NOTIFY undoStateChanged)
+    Q_PROPERTY(QString undoRoomId READ undoRoomId NOTIFY undoStateChanged)
     Q_PROPERTY(QString commandError READ commandError
                    NOTIFY commandErrorChanged)
     Q_PROPERTY(bool commandErrorBypassable READ commandErrorBypassable
@@ -107,6 +116,15 @@ public:
     QString sendThreadRootId() const;
 
     bool canSend() const;
+
+    int undoSendSeconds() const { return m_undoSendSeconds; }
+    void setUndoSendSeconds(int seconds);
+    bool undoPending() const { return m_heldSend.valid; }
+    int undoRemainingMs() const;
+    qint64 undoSendAtMs() const { return m_undoSendAtMs; }
+    QString undoRoomId() const { return m_heldSend.roomId; }
+    Q_INVOKABLE void undoPendingSend();
+    Q_INVOKABLE void sendPendingNow();
 
     bool sendTextAsCaption() const { return m_sendTextAsCaption; }
     void setSendTextAsCaption(bool on);
@@ -199,6 +217,14 @@ public:
     void setEmojiAutoConvertEnabled(bool enabled);
     bool emojiAutoConvertEnabled() const { return m_emojiAutoConvert; }
     Q_INVOKABLE void clear();
+    // Re-reads the stored draft for the current target, after the draft shelf
+    // restored a version behind the composer.
+    Q_INVOKABLE void reloadDraft();
+    Q_INVOKABLE void preserveDraft();
+    // Restores a stored revision; the open composer is refreshed only when the
+    // key is its own target.
+    Q_INVOKABLE bool restoreDraftVersion(const QString &draftKey,
+                                         int versionIndex);
     Q_INVOKABLE void beginReply(const QString &eventId,
                                 const QString &sender,
                                 const QString &preview,
@@ -224,9 +250,11 @@ public:
                                   int tokenStart, int cursorPos);
 
     Q_INVOKABLE bool pollsSupported() const;
-    Q_INVOKABLE void votePoll(const QString &pollEventId,
-                              const QStringList &answerIds,
-                              const QString &threadRootId = QString());
+    // 0 when refused; pollVoteFinished reports queue admission ("queued") and
+    // then the definitive result for this op.
+    Q_INVOKABLE quint64 votePoll(const QString &pollEventId,
+                                 const QStringList &answerIds,
+                                 const QString &threadRootId = QString());
     Q_INVOKABLE void endPoll(const QString &pollEventId,
                              const QString &threadRootId = QString());
     // True once the backend took the request; pollCreateFinished then says
@@ -287,12 +315,17 @@ Q_SIGNALS:
     void attachmentsChanged();
     void sendTextAsCaptionChanged();
     void imageMetadataModeChanged();
+    void undoSendSecondsChanged();
+    void undoStateChanged();
+    void undoCountdownChanged();
     void editsRemoved(const QString &eventId, bool ok, int removed,
                       int failed, bool truncated);
     void attachmentRejected(const QString &reason);
     void droppedAttachmentsResolved();
     void ownMessageSent();
     void pollCreateFinished(bool ok);
+    void pollVoteFinished(quint64 opId, const QString &pollEventId, bool ok,
+                          const QString &category);
 
 public:
     void setTypingNotificationsEnabled(bool enabled);
@@ -311,6 +344,12 @@ private:
     void sendInternal(bool allowCommands);
     void sendComposed(const QString &body, const QStringList &mentionIds,
                       const QVariantMap &bodySpec);
+    void sendComposedTo(const QString &roomId, const QString &threadRootId,
+                        const QString &threadRoot,
+                        const QString &replyToEventId,
+                        const QString &body, const QStringList &mentionIds,
+                        const QVariantMap &bodySpec);
+    void prepareOutgoing(QString &body, QVariantMap &bodySpec);
     bool executeCommand(const SlashCommands::Parse &parsed,
                         const QStringList &mentionIds);
     QString convertUnicodeShortcodesForSend(const QString &text) const;
@@ -336,6 +375,7 @@ private:
     bool m_preparingForSchedule = false;
     quint64 m_slashJoinOp = 0;
     quint64 m_pendingPollOp = 0;
+    QHash<quint64, QString> m_pendingPollVotes;
     std::function<QString(const QString &)> m_emoticonResolver;
     std::function<void(const QVariantMap &)> m_customEmojiUseRecorder;
     std::function<QVariantList(const QString &, int)> m_emoticonSearch;
@@ -420,9 +460,42 @@ private:
     QTimer  m_typingRefresh;
 
     void saveDraftNow();
+    QVariantMap currentDraft() const;
     void restoreDraft();
+    void beginHeldSend(const QString &body, const QStringList &mentionIds,
+                       const QVariantMap &bodySpec, bool finalize);
+    void dispatchHeldSend();
+    void returnHeldSendToDraft();
+    void clearHeldSend();
     class DraftStore *m_drafts = nullptr;
     QTimer m_draftDebounce;
+    struct HeldSend {
+        bool valid = false;
+        QString roomId;
+        QString threadRootId;
+        QString threadRoot;
+        QString replyToEventId;
+        QString body;
+        QStringList mentionIds;
+        QVariantMap bodySpec;
+        QString accountId;
+        bool persistable = false;
+        QVariantMap draft;
+        QString draftKey;
+        QString text;
+        QList<mention::MentionRef> mentionRefs;
+        QList<EmoticonRef> emoticonRefs;
+        QString replySender;
+        QString replyPreview;
+        QString replyMediaKey;
+        QString replyThreadRootId;
+        QString threadPreview;
+        QString threadTargetRootId;
+    } m_heldSend;
+    int m_undoSendSeconds = 0;
+    qint64 m_undoSendAtMs = 0;
+    QTimer m_undoTimer;
+    QTimer m_undoTick;
     bool m_restoringDraft = false;
     bool m_seedingEdit = false;
     bool m_seedEchoSwallowed = false;

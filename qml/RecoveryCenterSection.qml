@@ -10,6 +10,7 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: AppTheme.spacing8
 
+    readonly property int minLabelColumn: AppTheme.scaled(160)
     readonly property var center: (typeof app !== "undefined" && app)
                                   ? app.recoveryCenter : null
     readonly property var readiness: root.center ? root.center.readiness : null
@@ -173,7 +174,8 @@ ColumnLayout {
             GridLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                columns: root.width < 480 ? 1 : 2
+                columns: width >= refreshButton.implicitWidth
+                              + root.minLabelColumn + AppTheme.spacing8 ? 2 : 1
                 columnSpacing: AppTheme.spacing8
                 rowSpacing: AppTheme.spacing4
                 Label {
@@ -193,9 +195,7 @@ ColumnLayout {
                     id: refreshButton
                     objectName: "recoveryCenterRefresh"
                     Layout.minimumWidth: Math.min(
-                        Math.max(AppTheme.buttonMinWidth,
-                                 Math.ceil(refreshMetrics.advanceWidth) + 1
-                                     + 2 * AppTheme.buttonPaddingHSm),
+                        refreshButton.implicitWidth,
                         parent ? parent.width : 1e9)
                     Layout.maximumWidth: parent ? parent.width : 1e9
                     Layout.alignment: Qt.AlignRight
@@ -208,13 +208,6 @@ ColumnLayout {
                           : qsTr("Check again")
                     Accessible.name: qsTr("Check the recovery state again")
                     onClicked: root.refresh()
-                    TextMetrics {
-                        id: refreshMetrics
-                        font.family: AppTheme.menuFont
-                        font.pixelSize: AppTheme.textMeta
-                        font.weight: AppTheme.weightStrong
-                        text: refreshButton.text
-                    }
                 }
             }
 
@@ -254,7 +247,8 @@ ColumnLayout {
                     GridLayout {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        columns: root.width < 480 ? 1 : 2
+                        columns: width >= chipControl.implicitWidth
+                                  + root.minLabelColumn + AppTheme.spacing8 ? 2 : 1
                         columnSpacing: AppTheme.spacing8
                         rowSpacing: AppTheme.spacing4
                         Label {
@@ -274,14 +268,10 @@ ColumnLayout {
                             Accessible.name: text
                         }
                         StatusChip {
+                            id: chipControl
                             objectName: "recoveryCenterIndicator_" + issueRow.issueId
                             Layout.minimumWidth: Math.min(
-                                Math.max(AppTheme.chipHeight,
-                                         Math.ceil(chipMetrics.advanceWidth) + 1
-                                             + (root.severityIcon(issueRow.severity).length > 0
-                                                ? AppTheme.textMicro + 1
-                                                    + AppTheme.spacing2 : 0)
-                                             + 2 * AppTheme.chipPaddingH),
+                                chipControl.implicitWidth,
                                 parent ? parent.width : 1e9)
                             Layout.maximumWidth: parent ? parent.width : 1e9
                             Layout.alignment: Qt.AlignRight
@@ -289,13 +279,6 @@ ColumnLayout {
                             label: root.knowledgeText(issueRow.knowledge)
                             iconName: root.severityIcon(issueRow.severity)
                             tone: root.severityTone(issueRow.severity)
-                            TextMetrics {
-                                id: chipMetrics
-                                font.family: AppTheme.uiFont
-                                font.pixelSize: AppTheme.textMicro
-                                font.weight: AppTheme.weightBold
-                                text: root.knowledgeText(issueRow.knowledge)
-                            }
                         }
                     }
                     Label {
@@ -315,7 +298,8 @@ ColumnLayout {
                     GridLayout {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        columns: root.width < 480 ? 1 : 2
+                        columns: width >= actionButton.implicitWidth
+                                  + root.minLabelColumn + AppTheme.spacing8 ? 2 : 1
                         columnSpacing: AppTheme.spacing8
                         rowSpacing: AppTheme.spacing4
                         Label {
@@ -332,11 +316,10 @@ ColumnLayout {
                             text: root.checkedText(issueRow.observedAt)
                         }
                         AppButton {
+                            id: actionButton
                             objectName: "recoveryCenterAction_" + issueRow.issueId
                             Layout.minimumWidth: Math.min(
-                                Math.max(AppTheme.buttonMinWidth,
-                                         Math.ceil(actionMetrics.advanceWidth) + 1
-                                             + 2 * AppTheme.buttonPaddingHSm),
+                                actionButton.implicitWidth,
                                 parent ? parent.width : 1e9)
                             Layout.maximumWidth: parent ? parent.width : 1e9
                             Layout.alignment: Qt.AlignRight
@@ -344,16 +327,9 @@ ColumnLayout {
                             size: "sm"
                             visible: issueRow.actionId.length > 0
                                      && root.actionAvailable(issueRow.actionId)
-                            text: actionMetrics.text
+                            text: root.actionText(issueRow.actionId)
                             Accessible.name: text
                             onClicked: root.activate(issueRow.actionId)
-                            TextMetrics {
-                                id: actionMetrics
-                                font.family: AppTheme.menuFont
-                                font.pixelSize: AppTheme.textMeta
-                                font.weight: AppTheme.weightStrong
-                                text: root.actionText(issueRow.actionId)
-                            }
                         }
                     }
                 }

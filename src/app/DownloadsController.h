@@ -79,10 +79,15 @@ public:
     /// failed and in-flight alike) must not be shown to the next one.
     /// MediaBridge::clear() drops the saves themselves.
     void clear();
+    /// After an account switch's cache clearing: restore the now-active
+    /// account's interrupted downloads without resurrecting a signed-out one.
+    void restoreForCurrentAccount();
     Q_INVOKABLE void chooseFolder();
     Q_INVOKABLE void resetFolder();
 
     QString pathForTest(int id) const;
+
+    static constexpr const char *kPendingDownloadsKey = "downloads/pending";
 
 Q_SIGNALS:
     void itemsChanged();
@@ -98,6 +103,7 @@ private:
         QString mime;
         bool asked = false;
         QString fileName;
+        QString accountKey;
         QString path;
         QString hostPath;
         State state = State::Saving;
@@ -123,6 +129,8 @@ private:
                         const QString &mediaKey);
     void onSaveCancelled(const QString &mediaKey);
     void trim();
+    void persistPending();
+    void restorePending();
     bool canOpen(const Item &item) const;
 
     QPointer<MediaBridge> m_bridge;
@@ -133,5 +141,8 @@ private:
     Sandbox m_sandbox;
     bool m_sandboxBlocks = false;
     QList<Item> m_items;
+    QString m_accountKey;
+    quint64 m_sessionGeneration = 0;
+    bool m_restored = false;
     int m_nextId = 1;
 };

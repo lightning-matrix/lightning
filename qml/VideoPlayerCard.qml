@@ -69,20 +69,39 @@ FocusScope {
         switch (category) {
         case "network": case "timeout": case "server_unreachable":
         case "server_error": case "rate_limited": case "request_failure":
+        case "unrecognized":
             return "network"
         case "not_found":
             return "unavailable"
         case "too_large":
             return "too_large"
-        case "rejected":
-        case "unsupported_mime": case "invalid": case "unrecognized":
+        case "rejected": case "blocked": case "forbidden": case "refused":
+            return "refused"
+        case "resource":
+        case "unavailable":
+            return "resource"
+        case "unsupported_mime": case "invalid": case "format":
             return "format"
         }
-        return ""
+        return "failed"
+    }
+    function localReasonForError(error) {
+        switch (error) {
+        case MediaPlayer.ResourceError:
+            return "resource"
+        case MediaPlayer.FormatError:
+            return "format"
+        case MediaPlayer.NetworkError:
+            return "network"
+        case MediaPlayer.AccessDeniedError:
+            return "refused"
+        }
+        // Qt has one bucket for an unsupported or undecodable container.
+        return "format"
     }
     readonly property bool failureRetryable:
         failureReason !== "unavailable" && failureReason !== "format"
-        && failureReason !== "too_large" && failureReason !== "noPicture"
+        && failureReason !== "too_large" && failureReason !== "noPicture" && failureReason !== "refused"
     readonly property bool failureOffersDownload:
         canSave && (failureReason === "format" || failureReason === "too_large"
                     || failureReason === "noPicture")
@@ -338,9 +357,9 @@ FocusScope {
             property bool userUnmuted: false
             volume: app.settings.mediaVolume
         }
-        onErrorOccurred: {
+        onErrorOccurred: function(error, errorString) {
             if (root.failureReason === "")
-                root.failureReason = "format"
+                root.failureReason = root.localReasonForError(error)
             root.fetchState = "failed"
         }
         onMediaStatusChanged: {
@@ -510,7 +529,11 @@ FocusScope {
                     case "too_large":
                         return qsTr("This video is too large to play here")
                     case "format":
-                        return qsTr("This video's format cannot be played on this device")
+                        return qsTr("This video's format could not be decoded on this device")
+                    case "refused":
+                        return qsTr("This video cannot be played here: the server or a safety check refused it")
+                    case "resource":
+                        return qsTr("This video could not be opened on this device. Check it is still there and try again.")
                     case "noPicture":
                         return qsTr("This video's picture cannot be shown. The sound still plays.")
                     }

@@ -206,7 +206,7 @@ AbstractButton {
         radius: root._radius
         color: "transparent"
         border.color: root._focusInk
-        border.width: 2
+        border.width: AppTheme.focusRingWidth
         visible: root.visualFocus
     }
 }

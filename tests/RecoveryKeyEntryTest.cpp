@@ -38,10 +38,19 @@ class FakeApp : public QObject
     Q_OBJECT
     Q_PROPERTY(QString sessionTrustState MEMBER trustState NOTIFY trustChanged)
     Q_PROPERTY(QObject *accounts READ accountsObject CONSTANT)
+    Q_PROPERTY(QString recoveryInterruptedState MEMBER interruptedState
+                   NOTIFY interruptedChanged)
+    Q_PROPERTY(bool recoveryInterruptedSessionVerified MEMBER interruptedVerified
+                   NOTIFY interruptedChanged)
+    Q_PROPERTY(bool recoveryInterruptedBackupUsable MEMBER interruptedBackupUsable
+                   NOTIFY interruptedChanged)
 public:
     FakeAccounts accountsFake;
     QObject *accountsObject() { return &accountsFake; }
     QString trustState = QStringLiteral("Not verified");
+    QString interruptedState;
+    bool interruptedVerified = false;
+    bool interruptedBackupUsable = false;
     QStringList keys;
     int healthRefreshes = 0;
     int trustRefreshes = 0;
@@ -55,6 +64,7 @@ public:
 
 Q_SIGNALS:
     void recoveryStateChanged(const QString &state, const QString &message);
+    void interruptedChanged();
     void trustChanged();
     void loggedInChanged();
 };
@@ -102,6 +112,11 @@ class RecoveryKeyEntryTest : public QObject
     QString statusOf(const QString &field) const
     {
         auto *l = find(field + QStringLiteral("Status"));
+        return l ? l->property("text").toString() : QStringLiteral("<missing>");
+    }
+    QString interruptedOf(const QString &field) const
+    {
+        auto *l = find(field + QStringLiteral("Interrupted"));
         return l ? l->property("text").toString() : QStringLiteral("<missing>");
     }
     void submit(const QString &field, const QString &text)
@@ -246,6 +261,56 @@ private slots:
                                         QStringLiteral("Not this time."));
         QCOMPARE(m_app.healthRefreshes, health + 1);
         QCOMPARE(m_app.trustRefreshes, trust + 1);
+    }
+
+    void anInterruptedRestoreReportsActualFactsAndOffersRetry()
+    {
+        auto *first = find(QStringLiteral("first"));
+        QVERIFY(first);
+        QMetaObject::invokeMethod(first, "clear");
+        auto *notice = find(QStringLiteral("firstFieldInterrupted"));
+        QVERIFY(notice);
+        QVERIFY(!notice->property("visible").toBool());
+
+        m_app.interruptedState = QStringLiteral("partly_applied");
+        m_app.interruptedVerified = true;
+        m_app.interruptedBackupUsable = false;
+        Q_EMIT m_app.interruptedChanged();
+        QVERIFY(notice->property("visible").toBool());
+        QString text = interruptedOf(QStringLiteral("firstField"));
+        QVERIFY2(text.contains(QStringLiteral("Session verified: yes")),
+                 qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("Key backup usable: no")),
+                 qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("not known to be complete")),
+                 qPrintable(text));
+        QCOMPARE(find(QStringLiteral("firstFieldSubmit"))->property("text").toString(),
+                 QStringLiteral("Retry restore"));
+        QCOMPARE(statusOf(QStringLiteral("firstField")), QString());
+
+        m_app.interruptedVerified = false;
+        m_app.interruptedBackupUsable = true;
+        Q_EMIT m_app.interruptedChanged();
+        text = interruptedOf(QStringLiteral("firstField"));
+        QVERIFY2(text.contains(QStringLiteral("Session verified: no")),
+                 qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("Key backup usable: yes")),
+                 qPrintable(text));
+
+        m_app.interruptedState = QStringLiteral("unknown");
+        Q_EMIT m_app.interruptedChanged();
+        text = interruptedOf(QStringLiteral("firstField"));
+        QVERIFY2(text.contains(QStringLiteral("could not read")), qPrintable(text));
+        QVERIFY2(!text.contains(QStringLiteral("Session verified:")),
+                 "unknown facts must not be invented");
+
+        m_app.interruptedState = QStringLiteral("reconciled");
+        m_app.interruptedVerified = false;
+        m_app.interruptedBackupUsable = false;
+        Q_EMIT m_app.interruptedChanged();
+        QVERIFY(!notice->property("visible").toBool());
+        QCOMPARE(find(QStringLiteral("firstFieldSubmit"))->property("text").toString(),
+                 QStringLiteral("Restore keys"));
     }
 
     void theComponentNeverLogsOrStoresTheKey()

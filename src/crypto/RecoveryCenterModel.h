@@ -132,7 +132,7 @@ private:
     quint64 m_generation = 0;
     int m_revision = 0;
     bool m_refreshing = false;
-    bool m_refreshFailed = false;
+    bool m_progressOutstanding = false;
     bool m_credentialsUnavailable = false;
     QString m_pendingAccountUserId;
     quint64 m_pendingGeneration = 0;

@@ -224,23 +224,59 @@ public:
     {
         const QString text = QString::fromUtf8(source);
         if (text == QLatin1String("Recovery center"))
-            return QStringLiteral("Recovery center for encrypted history");
+            return QStringLiteral("Recovery center for encrypted history and "
+                                  "key backup status");
         if (text == QLatin1String("Check again"))
-            return QStringLiteral("Check the recovery state again");
+            return QStringLiteral("Check the recovery state once more for "
+                                  "this session");
         if (text == QLatin1String("Checking…"))
-            return QStringLiteral("Checking the recovery state");
+            return QStringLiteral("Checking the recovery state for this session");
         if (text == QLatin1String("Verify this session"))
-            return QStringLiteral("Verify this session elsewhere");
+            return QStringLiteral("Verify this session with another verified "
+                                  "device");
         if (text == QLatin1String("Known"))
-            return QStringLiteral("Known from this session");
+            return QStringLiteral("Known from this session and its key backup "
+                                  "history");
         if (text == QLatin1String("Unknown"))
-            return QStringLiteral("Not yet known from this session");
+            return QStringLiteral("Not yet known from this session and its key "
+                                  "backup");
         if (text == QLatin1String("Unavailable"))
-            return QStringLiteral("Not available in this build");
+            return QStringLiteral("Not available in this build for this account");
         if (text == QLatin1String("How to test recovery"))
             return QStringLiteral("Test recovery on another device ").repeated(12);
         if (text == QLatin1String("Hide how to test recovery"))
             return QStringLiteral("Hide recovery test instructions ").repeated(12);
+        return text;
+    }
+};
+
+class VeryLongControlTranslator final : public QTranslator
+{
+public:
+    bool isEmpty() const override { return false; }
+    QString translate(const char *, const char *source, const char *, int) const override
+    {
+        const QString text = QString::fromUtf8(source);
+        if (text == QLatin1String("Recovery center"))
+            return QStringLiteral("Recovery center for encrypted history and "
+                                  "key backup status for this account and every "
+                                  "verified device");
+        if (text == QLatin1String("Check again"))
+            return QStringLiteral("Check the recovery state once more for this "
+                                  "session after unlocking the credential store "
+                                  "and completing cross-signing");
+        if (text == QLatin1String("Checking…"))
+            return QStringLiteral("Checking the recovery state for this session "
+                                  "and every verified device");
+        if (text == QLatin1String("Verify this session"))
+            return QStringLiteral("Verify this session with another verified "
+                                  "device before continuing to recover the "
+                                  "encrypted history of this account");
+        if (text == QLatin1String("Known"))
+            return QStringLiteral("Known from this session and from the key "
+                                  "backup history of this account and every "
+                                  "other verified device, including the ones "
+                                  "that have not synchronised yet");
         return text;
     }
 };
@@ -274,6 +310,36 @@ ApplicationWindow {
 }
 )QML").replace("%1", rtl ? "true" : "false");
 }
+
+const char *kControlScene = R"QML(
+import QtQuick
+import QtQuick.Controls
+import MatrixClient
+
+ApplicationWindow {
+    objectName: "controlHarnessWindow"
+    width: 800
+    height: 400
+    visible: true
+    Column {
+        spacing: 8
+        AppButton {
+            objectName: "naturalButton"
+            width: implicitWidth
+            text: "Check again"
+            Accessible.name: text
+        }
+        StatusChip {
+            objectName: "naturalChip"
+            width: implicitWidth
+            storm: true
+            label: "Known"
+            iconName: "warning"
+            tone: "warning"
+        }
+    }
+}
+)QML";
 
 const char *kSettingsScene = R"QML(
 import QtQuick
@@ -1165,8 +1231,8 @@ private slots:
         QVERIFY2(text.contains(QStringLiteral("10")), qPrintable(text));
         auto *usable = harness.find(
             QStringLiteral("recoveryCenterRow_backupUsable"));
-        QVERIFY(usable);
-        QVERIFY(usable->isVisible());
+        QVERIFY2(!usable || !usable->isVisible(),
+                 "a failed upload check must not report the backup as usable");
         QCOMPARE(harness.client.mutations(), 0);
     }
 
@@ -1882,8 +1948,95 @@ private slots:
         QVERIFY2(error.isEmpty(), qPrintable(error));
     }
 
+    void buttonsGrowNaturallyAndElideOnlyWhenCapped()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(QByteArray(kControlScene), QUrl());
+        std::unique_ptr<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(owner.get());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        auto *button = findItem(window->contentItem(),
+                                QStringLiteral("naturalButton"));
+        auto *chip = findItem(window->contentItem(),
+                              QStringLiteral("naturalChip"));
+        QVERIFY(button && chip);
+        auto *buttonLabel = button->findChild<QQuickItem *>(
+            QStringLiteral("buttonLabel"));
+        auto *chipLabel = chip->findChild<QQuickItem *>(
+            QStringLiteral("chipLabel"));
+        QVERIFY(buttonLabel && chipLabel);
+
+        const qreal buttonWidth = button->width();
+        const qreal chipWidth = chip->width();
+        QVERIFY(buttonWidth > 0);
+        QVERIFY(chipWidth > 0);
+        QVERIFY(!buttonLabel->property("truncated").toBool());
+        QVERIFY(!chipLabel->property("truncated").toBool());
+
+        const QString longButton =
+            QStringLiteral("Check the recovery state once more for this session");
+        const QString longChip =
+            QStringLiteral("Known from this session and its key backup history");
+        button->setProperty("text", longButton);
+        chip->setProperty("label", longChip);
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(button->width() > buttonWidth);
+        QTRY_VERIFY(chip->width() > chipWidth);
+        QVERIFY(!buttonLabel->property("truncated").toBool());
+        QVERIFY(!chipLabel->property("truncated").toBool());
+        const qreal textButtonWidth = button->width();
+        const qreal textChipWidth = chip->width();
+
+        setTextScale(window, 1.5);
+        QTRY_VERIFY(button->width() > textButtonWidth);
+        QTRY_VERIFY(chip->width() > textChipWidth);
+        QVERIFY(!buttonLabel->property("truncated").toBool());
+        QVERIFY(!chipLabel->property("truncated").toBool());
+        QCOMPARE(accessibleName(button), longButton);
+        QCOMPARE(accessibleName(chip), longChip);
+
+        button->setProperty("width", 100.0);
+        chip->setProperty("width", 100.0);
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(buttonLabel->width() < buttonLabel->implicitWidth());
+        QTRY_VERIFY(chipLabel->width() < chipLabel->implicitWidth());
+        QVERIFY2(buttonLabel->property("truncated").toBool(),
+                 qPrintable(QStringLiteral("button w=%1 label w=%2 implicit=%3 "
+                                           "content=%4 elide=%5")
+                                .arg(button->width())
+                                .arg(buttonLabel->width())
+                                .arg(buttonLabel->implicitWidth())
+                                .arg(buttonLabel->property("contentWidth").toReal())
+                                .arg(buttonLabel->property("elide").toInt())));
+        QVERIFY2(chipLabel->property("truncated").toBool(),
+                 qPrintable(QStringLiteral("chip w=%1 label w=%2 implicit=%3 "
+                                           "content=%4 elide=%5")
+                                .arg(chip->width())
+                                .arg(chipLabel->width())
+                                .arg(chipLabel->implicitWidth())
+                                .arg(chipLabel->property("contentWidth").toReal())
+                                .arg(chipLabel->property("elide").toInt())));
+        QVERIFY(sceneRect(button).adjusted(-1, -1, 1, 1)
+                    .contains(sceneRect(buttonLabel)));
+        QVERIFY(sceneRect(chip).adjusted(-1, -1, 1, 1)
+                    .contains(sceneRect(chipLabel)));
+        QCOMPARE(accessibleName(button), longButton);
+        QCOMPARE(accessibleName(chip), longChip);
+    }
+
     void longControlAndTitleTranslationsStayInsideTheCard()
     {
+        const QString refreshText = QStringLiteral(
+            "Check the recovery state once more for this session");
+        const QString actionText = QStringLiteral(
+            "Verify this session with another verified device");
+        const QString chipText = QStringLiteral(
+            "Known from this session and its key backup history");
+
         LongControlTranslator translator;
         QCoreApplication::installTranslator(&translator);
         const auto removeTranslator = qScopeGuard(
@@ -1914,14 +2067,12 @@ private slots:
 
         QVERIFY(heading->property("text").toString().contains(
             QStringLiteral("encrypted")));
-        QVERIFY(refresh->property("text").toString().contains(
-            QStringLiteral("recovery state")));
-        QVERIFY(rowLabel->property("text").toString().contains(
-            QStringLiteral("verification")));
-        QCOMPARE(chip->property("label").toString(),
-                 QStringLiteral("Known from this session"));
-        QCOMPARE(action->property("text").toString(),
-                 QStringLiteral("Verify this session elsewhere"));
+        QCOMPARE(refresh->property("text").toString(), refreshText);
+        QCOMPARE(rowLabel->property("text").toString(),
+                 QStringLiteral("This session still needs verification from "
+                                "another device"));
+        QCOMPARE(chip->property("label").toString(), chipText);
+        QCOMPARE(action->property("text").toString(), actionText);
 
         QTRY_VERIFY_WITH_TIMEOUT(
             recoveryCardContainmentError(harness, QStringLiteral("longText"))
@@ -1937,6 +2088,41 @@ private slots:
         auto *actionLabel = action->findChild<QQuickItem *>(
             QStringLiteral("buttonLabel"));
         QVERIFY(chipLabel && refreshLabel && actionLabel);
+
+        QVERIFY(refreshLabel->implicitWidth() > refresh->width());
+        QVERIFY(actionLabel->implicitWidth() > action->width());
+        QVERIFY(chipLabel->implicitWidth() > chip->width());
+        QVERIFY(refreshLabel->width() < refreshLabel->implicitWidth());
+        QVERIFY(actionLabel->width() < actionLabel->implicitWidth());
+        QVERIFY(chipLabel->width() < chipLabel->implicitWidth());
+        QVERIFY2(refreshLabel->property("truncated").toBool(),
+                 qPrintable(QStringLiteral("refresh w=%1 label w=%2 implicit=%3 "
+                                           "content=%4 elide=%5")
+                                .arg(refresh->width())
+                                .arg(refreshLabel->width())
+                                .arg(refreshLabel->implicitWidth())
+                                .arg(refreshLabel->property("contentWidth").toReal())
+                                .arg(refreshLabel->property("elide").toInt())));
+        QVERIFY2(actionLabel->property("truncated").toBool(),
+                 qPrintable(QStringLiteral("action w=%1 label w=%2 implicit=%3 "
+                                           "content=%4 elide=%5")
+                                .arg(action->width())
+                                .arg(actionLabel->width())
+                                .arg(actionLabel->implicitWidth())
+                                .arg(actionLabel->property("contentWidth").toReal())
+                                .arg(actionLabel->property("elide").toInt())));
+        QVERIFY2(chipLabel->property("truncated").toBool(),
+                 qPrintable(QStringLiteral("chip w=%1 label w=%2 implicit=%3 "
+                                           "content=%4 elide=%5")
+                                .arg(chip->width())
+                                .arg(chipLabel->width())
+                                .arg(chipLabel->implicitWidth())
+                                .arg(chipLabel->property("contentWidth").toReal())
+                                .arg(chipLabel->property("elide").toInt())));
+
+        QCOMPARE(accessibleName(action), actionText);
+        QCOMPARE(accessibleName(chip), chipText);
+        QVERIFY(!accessibleName(refresh).isEmpty());
 
         QVERIFY(textFits(heading));
         QVERIFY(textFits(rowLabel));
@@ -1963,9 +2149,13 @@ private slots:
             QStringLiteral("another device")));
         auto *guideLabel = guide->findChild<QQuickItem *>(
             QStringLiteral("buttonLabel"));
+        const auto guideAccessibleName = [guide] {
+            return QQmlProperty::read(guide, QStringLiteral("Accessible.name"),
+                                      qmlContext(guide)).toString();
+        };
         QVERIFY(guideLabel);
         QTRY_VERIFY(guideLabel->property("truncated").toBool());
-        QCOMPARE(accessibleName(guide), guide->property("text").toString());
+        QCOMPARE(guideAccessibleName(), guide->property("text").toString());
         QVERIFY(sceneRect(guide).adjusted(-1, -1, 1, 1)
                     .contains(sceneRect(guideLabel)));
 
@@ -1977,13 +2167,101 @@ private slots:
             QStringLiteral("buttonLabel"));
         QVERIFY(guideLabel);
         QTRY_VERIFY(guideLabel->property("truncated").toBool());
-        QCOMPARE(accessibleName(guide), guide->property("text").toString());
+        QCOMPARE(guideAccessibleName(), guide->property("text").toString());
         QVERIFY(sceneRect(guide).adjusted(-1, -1, 1, 1)
                     .contains(sceneRect(guideLabel)));
+        harness.window->resize(800, 1400);
+        QCoreApplication::processEvents();
         QTRY_VERIFY_WITH_TIMEOUT(
             recoveryCardContainmentError(harness, QStringLiteral("longText"))
                 .isEmpty(),
             2000);
+        QVERIFY2(sceneCenterX(refresh) > sceneCenterX(heading),
+                 "the heading and refresh button did not use two columns");
+        QVERIFY2(sceneCenterX(chip) > sceneCenterX(rowLabel),
+                 "the row title and chip did not use two columns");
+        QVERIFY2(sceneCenterX(action) > sceneCenterX(checked),
+                 "the checked time and action did not use two columns");
+        QVERIFY(heading->width() > 0);
+        QVERIFY(rowLabel->width() > 0);
+        QVERIFY(checked->width() > 0);
+        QVERIFY(sceneRect(refresh).width() < harness.section->width());
+        QVERIFY(sceneRect(chip).width() < harness.section->width());
+        QVERIFY(sceneRect(action).width() < harness.section->width());
+        QVERIFY(textFits(heading));
+        QVERIFY(textFits(rowLabel));
+        QVERIFY(textFits(chipLabel));
+        QVERIFY(textFits(refreshLabel));
+        QVERIFY(textFits(actionLabel));
+
+        QCoreApplication::removeTranslator(&translator);
+        VeryLongControlTranslator veryLongTranslator;
+        QCoreApplication::installTranslator(&veryLongTranslator);
+        const auto removeVeryLong = qScopeGuard(
+            [&veryLongTranslator] {
+                QCoreApplication::removeTranslator(&veryLongTranslator);
+            });
+        LongTextModel veryLongModel(
+            explanation,
+            QStringLiteral("This session still needs verification from another device"),
+            QStringLiteral("warning"), QStringLiteral("known"),
+            QStringLiteral("openVerification"));
+        SectionHarness veryLong(60000, &veryLongModel, false, 1.5);
+        QVERIFY2(veryLong.section, qPrintable(veryLong.loadError));
+        veryLong.window->resize(800, 1600);
+        QCoreApplication::processEvents();
+
+        auto *veryLongHeading = veryLong.find(
+            QStringLiteral("recoveryCenterHeading"));
+        auto *veryLongRefresh = veryLong.find(
+            QStringLiteral("recoveryCenterRefresh"));
+        auto *veryLongRowLabel = veryLong.find(
+            QStringLiteral("recoveryCenterLabel_longText"));
+        auto *veryLongChip = veryLong.find(
+            QStringLiteral("recoveryCenterIndicator_longText"));
+        auto *veryLongAction = veryLong.find(
+            QStringLiteral("recoveryCenterAction_longText"));
+        auto *veryLongChecked = veryLong.find(
+            QStringLiteral("recoveryCenterChecked_longText"));
+        QVERIFY(veryLongHeading && veryLongRefresh && veryLongRowLabel
+                && veryLongChip && veryLongAction && veryLongChecked);
+
+        QTRY_VERIFY_WITH_TIMEOUT(
+            recoveryCardContainmentError(veryLong,
+                                         QStringLiteral("longText"))
+                .isEmpty(),
+            2000);
+        auto *veryLongChipLabel = veryLongChip->findChild<QQuickItem *>(
+            QStringLiteral("chipLabel"));
+        auto *veryLongRefreshLabel = veryLongRefresh->findChild<QQuickItem *>(
+            QStringLiteral("buttonLabel"));
+        auto *veryLongActionLabel = veryLongAction->findChild<QQuickItem *>(
+            QStringLiteral("buttonLabel"));
+        QVERIFY(veryLongChipLabel && veryLongRefreshLabel
+                && veryLongActionLabel);
+        QVERIFY(veryLongRefreshLabel->implicitWidth()
+                > veryLongRefresh->width());
+        QVERIFY(veryLongActionLabel->implicitWidth()
+                > veryLongAction->width());
+        QVERIFY(veryLongChipLabel->implicitWidth() > veryLongChip->width());
+        QVERIFY(veryLongRefreshLabel->property("truncated").toBool());
+        QVERIFY(veryLongActionLabel->property("truncated").toBool());
+        QVERIFY(veryLongChipLabel->property("truncated").toBool());
+        QVERIFY(!veryLongHeading->property("truncated").toBool());
+        QVERIFY(!veryLongRowLabel->property("truncated").toBool());
+        QVERIFY(!veryLongChecked->property("truncated").toBool());
+        QVERIFY(veryLongHeading->width() > 0);
+        QVERIFY(veryLongRowLabel->width() > 0);
+        QVERIFY(veryLongChecked->width() > 0);
+        QVERIFY2(sceneRect(veryLongRefresh).top()
+                     >= sceneRect(veryLongHeading).bottom() - 1,
+                 "an over-wide refresh control did not stack");
+        QVERIFY2(sceneRect(veryLongChip).top()
+                     >= sceneRect(veryLongRowLabel).bottom() - 1,
+                 "an over-wide chip did not stack");
+        QVERIFY2(sceneRect(veryLongAction).top()
+                     >= sceneRect(veryLongChecked).bottom() - 1,
+                 "an over-wide action did not stack");
         const QString expandedContainment =
             recoveryCardContainmentError(harness, QStringLiteral("longText"));
         QVERIFY2(expandedContainment.isEmpty(),
