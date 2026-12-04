@@ -107,14 +107,63 @@ private:
         }, kSignalTimeoutMs);
     }
 
+    // The roleNames-loop fixture does not build the segmented path; this one does.
+    static QVariantMap segmentsFixture(const QVariantList &segments)
+    {
+        QVariantMap f;
+        f.insert(QStringLiteral("isVirtual"), false);
+        f.insert(QStringLiteral("isStateActivity"), false);
+        f.insert(QStringLiteral("isCallEvent"), false);
+        f.insert(QStringLiteral("stateGroupEntries"), QVariantList{});
+        f.insert(QStringLiteral("showSenderIdentity"), false);
+        f.insert(QStringLiteral("eventId"), kEvent);
+        f.insert(QStringLiteral("itemId"), QStringLiteral("uid-copysel"));
+        f.insert(QStringLiteral("sender"), QStringLiteral("@alice:mock.local"));
+        f.insert(QStringLiteral("senderDisplayName"), QStringLiteral("Alice"));
+        f.insert(QStringLiteral("senderInitials"), QStringLiteral("A"));
+        f.insert(QStringLiteral("body"), kBody);
+        f.insert(QStringLiteral("eventType"), 0);
+        f.insert(QStringLiteral("status"), 0);
+        f.insert(QStringLiteral("isOwn"), false);
+        f.insert(QStringLiteral("timestamp"), QDateTime::currentDateTimeUtc());
+        f.insert(QStringLiteral("redacted"), false);
+        f.insert(QStringLiteral("edited"), false);
+        f.insert(QStringLiteral("isEncrypted"), false);
+        f.insert(QStringLiteral("isDecrypted"), true);
+        f.insert(QStringLiteral("undecryptable"), false);
+        f.insert(QStringLiteral("errorKind"), QString{});
+        f.insert(QStringLiteral("isImage"), false);
+        f.insert(QStringLiteral("isFile"), false);
+        f.insert(QStringLiteral("isVideo"), false);
+        f.insert(QStringLiteral("isAudio"), false);
+        f.insert(QStringLiteral("isSticker"), false);
+        f.insert(QStringLiteral("mediaIsVoice"), false);
+        f.insert(QStringLiteral("mediaDurationMs"), 0);
+        f.insert(QStringLiteral("mediaWidth"), 0);
+        f.insert(QStringLiteral("mediaHeight"), 0);
+        f.insert(QStringLiteral("mediaSize"), 0);
+        f.insert(QStringLiteral("mediaSourceAvailable"), false);
+        f.insert(QStringLiteral("mediaMimetype"), QString{});
+        f.insert(QStringLiteral("reactions"), QVariantList{});
+        f.insert(QStringLiteral("replyToEventId"), QString{});
+        f.insert(QStringLiteral("isThreadRoot"), false);
+        f.insert(QStringLiteral("mentionsMe"), false);
+        f.insert(QStringLiteral("mentionsRoom"), false);
+        f.insert(QStringLiteral("isLocalEcho"), false);
+        f.insert(QStringLiteral("readReceipts"), QVariantList{});
+        f.insert(QStringLiteral("readReceiptsTotal"), 0);
+        f.insert(QStringLiteral("sentReceipt"), false);
+        f.insert(QStringLiteral("messageSegments"), segments);
+        return f;
+    }
+
     bool createDelegate(AppController &controller, Delegate &out,
                         const QVariantList &segments = {})
     {
         out.engine = std::make_unique<QQmlApplicationEngine>();
         out.engine->rootContext()->setContextProperty("app", &controller);
-        QVariantMap roles = fixture(controller);
-        if (!segments.isEmpty())
-            roles.insert(QStringLiteral("messageSegments"), segments);
+        const QVariantMap roles = segments.isEmpty()
+            ? fixture(controller) : segmentsFixture(segments);
         out.engine->rootContext()->setContextProperty("model", roles);
         QSignalSpy createdSpy(out.engine.get(),
                               &QQmlApplicationEngine::objectCreated);
