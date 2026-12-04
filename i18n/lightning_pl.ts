@@ -21861,7 +21861,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>RecoveryBundleExportController</name>
     <message>
-        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+329"/>
+        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+334"/>
         <source>Exporting room keys…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21906,7 +21906,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+60"/>
         <source>Recovery bundle saved. It holds your encrypted room keys%1. Message history and media are not in it; they come from your homeserver and are decrypted by the restored keys.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -42588,7 +42588,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7639"/>
+        <location filename="../qml/TimelinePane.qml" line="+7640"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -42632,8 +42632,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6239"/>
-        <location line="+5747"/>
+        <location filename="../qml/TimelinePane.qml" line="-6240"/>
+        <location line="+5748"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -42649,8 +42649,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6647"/>
-        <location line="+7316"/>
+        <location filename="../qml/TimelinePane.qml" line="-6648"/>
+        <location line="+7317"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -42707,7 +42707,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6852"/>
+        <location filename="../qml/TimelinePane.qml" line="-6853"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -42834,12 +42834,12 @@ Proponowani odbiorcy
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4178"/>
+        <location line="+4179"/>
         <source>Room information</source>
         <translation>Informacje o pokoju</translation>
     </message>
     <message>
-        <location line="-4167"/>
+        <location line="-4168"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Więcej działań w pokoju</translation>
@@ -43107,7 +43107,7 @@ Proponowani odbiorcy
         <translation>Nie udało się ukończyć wyszukiwania.</translation>
     </message>
     <message>
-        <location line="+2907"/>
+        <location line="+2908"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
