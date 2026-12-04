@@ -119,6 +119,10 @@ Popup {
         currentMxc.length > 0 ? ("mxc:0:" + currentMxc)
         : current !== null ? ("full:" + current.mediaKey) : ""
     property string bridgeSource: ""
+    // The row's thumbnail, shown until the full image is ready.
+    property string placeholderSource: ""
+    readonly property bool showingPlaceholder:
+        usesBridge && bridgeSource === "" && placeholderSource !== ""
     property string animatedSource: ""
     property bool bridgeFailed: false
     // Over the decode budget: never handed to the Image, so Download is what remains.
@@ -264,6 +268,7 @@ Popup {
         naturalWidth = 0
         naturalHeight = 0
         bridgeSource = ""
+        placeholderSource = ""
         animatedSource = ""
         bridgeFailed = false
     }
@@ -278,6 +283,7 @@ Popup {
         }
         if (maybeAnimated && animateGifs)
             animatedSource = app.mediaBridge.animatedSource(current.mediaKey, true)
+        placeholderSource = app.mediaBridge.mediaSource(current.mediaKey, "list_thumb")
         bridgeSource = app.mediaBridge.mediaSource(current.mediaKey, "full")
     }
 
@@ -307,12 +313,17 @@ Popup {
         if (w <= 0 || h <= 0) return
         naturalWidth = w
         naturalHeight = h
+        fitBase(w, h, false)
+    }
+    function fitBase(w, h, upscale) {
         var availW = viewer.width - 32
         var footer = toolbar.height + AppTheme.spacing16 + AppTheme.spacing8
                      + (viewer.entries.length > 1
                         ? thumbStrip.height + AppTheme.spacing12 : 0)
         var availH = Math.max(120, viewer.height - 2 * Math.max(60, footer))
-        var scale = Math.min(1.0, Math.min(availW / w, availH / h))
+        var scale = Math.min(availW / w, availH / h)
+        if (!upscale)
+            scale = Math.min(1.0, scale)
         baseWidth = w * scale
         baseHeight = h * scale
     }
@@ -384,6 +395,11 @@ Popup {
         function onMediaCached(cacheKey) {
             if (cacheKey === viewer.bridgeCacheKey)
                 viewer.bridgeSource = app.mediaBridge.cachedSource(cacheKey)
+            else if (viewer.placeholderSource === "" && viewer.current !== null
+                     && viewer.current.mediaKey.length > 0
+                     && cacheKey.endsWith(":" + viewer.current.mediaKey))
+                viewer.placeholderSource =
+                    app.mediaBridge.mediaSource(viewer.current.mediaKey, "list_thumb")
         }
         function onAnimatedMediaReady(cacheKey) {
             if (cacheKey === viewer.bridgeCacheKey && viewer.current !== null)
@@ -591,13 +607,21 @@ Popup {
                         asynchronous: true
                         cache: false
                         source: visible && !viewer.tooLarge
-                                ? (viewer.usesBridge ? viewer.bridgeSource
-                                                     : (viewer.current !== null
-                                                        ? viewer.current.httpUrl : ""))
+                                ? (viewer.usesBridge
+                                   ? (viewer.bridgeSource !== ""
+                                      ? viewer.bridgeSource : viewer.placeholderSource)
+                                   : (viewer.current !== null
+                                      ? viewer.current.httpUrl : ""))
                                 : ""
                         onStatusChanged: {
-                            if (status === Image.Ready && viewer.baseWidth === 0)
+                            if (status !== Image.Ready)
+                                return
+                            if (viewer.showingPlaceholder) {
+                                if (viewer.baseWidth === 0)
+                                    viewer.fitBase(implicitWidth, implicitHeight, true)
+                            } else if (viewer.naturalWidth === 0) {
                                 viewer.fitImage(implicitWidth, implicitHeight)
+                            }
                         }
                     }
                     AnimatedImage {

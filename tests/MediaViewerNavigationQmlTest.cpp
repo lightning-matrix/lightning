@@ -657,6 +657,25 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(spinner->isVisible(), 2000);
     }
 
+    void theViewerShowsTheRowThumbnailWhileTheFullImageLoads()
+    {
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setSupportsMediaBridgeForTest(true);
+        const auto restore = qScopeGuard([mock] { mock->setSupportsMediaBridgeForTest(false); });
+        const QVariantList timeline = m_controller->timeline()->imageEntries();
+        QVERIFY(!timeline.isEmpty());
+        const QVariantMap entry = timeline.first().toMap();
+        QVERIFY(!entry.value(QStringLiteral("mediaKey")).toString().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openAt", Q_ARG(QVariant, QVariant(QVariantList{entry})),
+            Q_ARG(QVariant, QVariant(0))));
+        QVERIFY(call("isOpen").toBool());
+        QQuickItem *image = m_window->findChild<QQuickItem *>(QStringLiteral("viewerStaticImage"));
+        QVERIFY(image);
+        QTRY_VERIFY(!image->property("source").toUrl().isEmpty());
+    }
+
     void homeEndAndPageKeysNavigate()
     {
         QVERIFY(QMetaObject::invokeMethod(
