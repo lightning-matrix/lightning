@@ -302,6 +302,7 @@ private Q_SLOTS:
     void clientSwitchDoesNotLeakSenderProfile();
     void messageActionsUseStableIdentityAndSafeMetadata();
     void staleAndInapplicableMessageActionsAreRejected();
+    void messageDetailValuesGoThroughTheTranslator();
     void moderatorsMayRemoveOthersMessagesButNeverEditThem();
     void anUndecryptableOwnMessageCannotBeEdited();
     void theWaveformRoleCarriesTheRawBuckets();
@@ -3431,6 +3432,42 @@ void TimelineModelDiffTest::messageActionsUseStableIdentityAndSafeMetadata()
     QVERIFY(!details.contains(QStringLiteral("body")));
     QVERIFY(!details.contains(QStringLiteral("mediaUrl")));
     QVERIFY(!details.contains(QStringLiteral("rawJson")));
+}
+
+void TimelineModelDiffTest::messageDetailValuesGoThroughTheTranslator()
+{
+    struct Stub : QTranslator {
+        QString translate(const char *ctx, const char *src, const char *,
+                          int) const override
+        {
+            if (QByteArray(ctx) != "TimelineModel")
+                return {};
+            return QStringLiteral("[xx]") + QString::fromUtf8(src);
+        }
+        bool isEmpty() const override { return false; }
+    } stub;
+    QCoreApplication::installTranslator(&stub);
+    QScopeGuard removeStub([&] { QCoreApplication::removeTranslator(&stub); });
+
+    auto own = makeEvent(QStringLiteral("$tr:example.org"),
+                         QStringLiteral("translated"));
+    own.sender = QStringLiteral("@me:example.org");
+    own.isEncrypted = true;
+    own.isDecrypted = true;
+    m_client->mirror = { own };
+    Q_EMIT m_client->loginSucceeded(QStringLiteral("@me:example.org"));
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    const QVariantMap details = m_model->messageDetails(own.eventId);
+    QCOMPARE(details.value(QStringLiteral("delivery")).toString(),
+             QStringLiteral("[xx]Sent"));
+    QCOMPARE(details.value(QStringLiteral("encryption")).toString(),
+             QStringLiteral("[xx]Encrypted"));
+    QCOMPARE(details.value(QStringLiteral("decryption")).toString(),
+             QStringLiteral("[xx]Decrypted"));
+    QVERIFY(!details.value(QStringLiteral("eventType")).toString()
+                 .startsWith(QStringLiteral("[xx]")));
+    QCOMPARE(details.value(QStringLiteral("eventId")).toString(), own.eventId);
 }
 
 void TimelineModelDiffTest::staleAndInapplicableMessageActionsAreRejected()

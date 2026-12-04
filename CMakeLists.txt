@@ -1373,6 +1373,7 @@ set(APP_QML_FILES
     qml/NavigationLayoutCard.qml
     qml/LayoutPresetPreview.qml
     qml/MessageDelegate.qml
+    qml/MessageDetailsDialog.qml
     # Element-style local image hiding: keeps the media box's exact geometry.
     qml/MediaHiddenPlaceholder.qml
     qml/SpoilerCover.qml
@@ -6526,6 +6527,18 @@ if(BUILD_TESTING)
     add_test(NAME attachment-rename-dialog-qml
              COMMAND attachment-rename-dialog-qml-test)
     set_tests_properties(attachment-rename-dialog-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The message details dialog: long translated labels wrap instead of
+    # running under their values, at 100% and 200% text scale.
+    qt_add_executable(message-details-dialog-qml-test
+        tests/MessageDetailsDialogQmlTest.cpp
+    )
+    lightning_configure_qml_test(message-details-dialog-qml-test)
+    target_include_directories(message-details-dialog-qml-test PRIVATE src)
+    add_test(NAME message-details-dialog-qml
+             COMMAND message-details-dialog-qml-test)
+    set_tests_properties(message-details-dialog-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Conversation-area UX (2026-10-07): the room-info background group and

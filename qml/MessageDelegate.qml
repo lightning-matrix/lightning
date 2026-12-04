@@ -5115,55 +5115,32 @@ Item {
     property var detailsDialogItem: null
     Component {
         id: detailsDialogComponent
-        AppDialog {
+        MessageDetailsDialog {
                 id: messageDetailsDialog
-                objectName: "messageDetailsDialog"
+                title: qsTr("Message details")
                 parent: Overlay.overlay
                 anchors.centerIn: parent
-                modal: true
-                title: qsTr("Message details")
-                standardButtons: Dialog.Ok
-                storm: false
-                property var details: ({})
-                width: Math.min(520, parent ? parent.width - 32 : 520)
-                contentItem: ColumnLayout {
-                    spacing: AppTheme.spacingS
-                    Repeater {
-                        model: [
-                            [qsTr("Sender"), messageDetailsDialog.details.senderName || ""],
-                            [qsTr("Sender ID"), messageDetailsDialog.details.senderId || ""],
-                            [qsTr("Timestamp"), messageDetailsDialog.details.timestamp || ""],
-                            [qsTr("Room ID"), messageDetailsDialog.details.roomId || ""],
-                            [qsTr("Event ID"), messageDetailsDialog.details.eventId || ""],
-                            [qsTr("Type"), messageDetailsDialog.details.eventType || ""],
-                            [qsTr("Delivery"), messageDetailsDialog.details.delivery || ""],
-                            [qsTr("Encryption"), messageDetailsDialog.details.encryption || ""],
-                            [qsTr("Decryption"), messageDetailsDialog.details.decryption || ""],
-                            [qsTr("Edited"), messageDetailsDialog.details.edited ? qsTr("Yes") : qsTr("No")],
-                            [qsTr("Redacted"), messageDetailsDialog.details.redacted ? qsTr("Yes") : qsTr("No")],
-                            [qsTr("Reply target"), messageDetailsDialog.details.replyTargetId || ""]
-                        ]
-                        RowLayout {
-                            visible: modelData[1] !== ""
-                            Layout.fillWidth: true
-                            Label {
-                                font.pixelSize: AppTheme.textBody
-                                text: modelData[0]
-                                color: AppTheme.textMuted
-                                Layout.preferredWidth: 110
-                            }
-                            Label {
-                                font.pixelSize: AppTheme.textBody
-                                text: modelData[1]
-                                color: AppTheme.text
-                                wrapMode: Text.WrapAnywhere
-                                textFormat: Text.PlainText
-                                Layout.fillWidth: true
-                            }
-                        }
-                    }
-                }
-            }
+                labels: [
+                    qsTr("Sender"), qsTr("Sender ID"), qsTr("Timestamp"),
+                    qsTr("Room ID"), qsTr("Event ID"), qsTr("Type"),
+                    qsTr("Delivery"), qsTr("Encryption"), qsTr("Decryption"),
+                    qsTr("Edited"), qsTr("Redacted"), qsTr("Reply target")
+                ]
+                values: [
+                    messageDetailsDialog.details.senderName || "",
+                    messageDetailsDialog.details.senderId || "",
+                    messageDetailsDialog.details.timestamp || "",
+                    messageDetailsDialog.details.roomId || "",
+                    messageDetailsDialog.details.eventId || "",
+                    messageDetailsDialog.details.eventType || "",
+                    messageDetailsDialog.details.delivery || "",
+                    messageDetailsDialog.details.encryption || "",
+                    messageDetailsDialog.details.decryption || "",
+                    messageDetailsDialog.details.edited ? qsTr("Yes") : qsTr("No"),
+                    messageDetailsDialog.details.redacted ? qsTr("Yes") : qsTr("No"),
+                    messageDetailsDialog.details.replyTargetId || ""
+                ]
+        }
     }
 
     Connections {
