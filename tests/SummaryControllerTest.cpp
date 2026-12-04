@@ -21,6 +21,7 @@
 using lightning::ai::AiController;
 using lightning::ai::AiRuntime;
 using lightning::ai::AiRuntimeFactory;
+using lightning::ai::Capability;
 using lightning::ai::ErrorCode;
 using lightning::ai::JobRequest;
 using lightning::ai::JobResult;
@@ -38,20 +39,22 @@ class FakeRuntime final : public AiRuntime
     Q_OBJECT
 
 public:
-    void hello() override
+    quint64 hello() override
     {
         QJsonArray capabilities;
         for (const char *id : { "transcription", "ocr", "translation", "dictation",
                                 "summarization" })
             capabilities.append(QString::fromLatin1(id));
-        QJsonObject helloValue{
+        const QJsonObject helloValue{
             { QStringLiteral("protocol"), 1 },
             { QStringLiteral("engine"), QStringLiteral("mock") },
             { QStringLiteral("engineVersion"), QStringLiteral("1.0.0") },
             { QStringLiteral("capabilities"), capabilities },
             { QStringLiteral("modelFormats"), QJsonArray{ QStringLiteral("mock") } },
         };
-        emit helloFinished(true, helloValue);
+        const quint64 request = ++m_requestId;
+        emit helloFinished(request, true, helloValue);
+        return request;
     }
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &, Capability, int) override { return 0; }
@@ -93,6 +96,9 @@ public:
     QHash<quint64, JobRequest> requests;
     QString text;
     bool finishOnCancel = false;
+
+private:
+    quint64 m_requestId = 0;
 };
 
 class FakeFactory final : public AiRuntimeFactory
@@ -278,6 +284,8 @@ private:
         m_ai->setCapabilityEnabled(QStringLiteral("summarization"), true);
         m_ai->setLabsVisible(true);
         m_ai->selectModel(QStringLiteral("summarization"), QStringLiteral("mock-s"));
+        QTRY_COMPARE(m_ai->availability(QStringLiteral("summarization")),
+                     QStringLiteral("ready"));
     }
 
     static SummaryEngine engineFor(AiController *ai)
