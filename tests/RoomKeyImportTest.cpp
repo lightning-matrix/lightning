@@ -77,7 +77,7 @@ private Q_SLOTS:
         client.handleRustEventForTest(terminal);
 
         QCOMPARE(failed.count(), 1);
-        QCOMPARE(failed.at(0).at(0).toString(),
+        QCOMPARE(failed.at(0).at(1).toString(),
                  QStringLiteral("bad_passphrase"));
         QCOMPARE(refused.count(), 0);
     }
