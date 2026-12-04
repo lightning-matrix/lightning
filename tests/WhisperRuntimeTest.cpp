@@ -282,10 +282,13 @@ class HeldRuntime final : public AiRuntime
 public:
     using AiRuntime::AiRuntime;
 
-    void hello() override
+    quint64 hello() override
     {
-        emit helloFinished(true, QJsonObject{{QStringLiteral("protocol"), 1}});
+        const quint64 id = ++nextHelloRequest;
+        Q_EMIT helloFinished(id, true, QJsonObject{{QStringLiteral("protocol"), 1}});
+        return id;
     }
+    quint64 nextHelloRequest = 0;
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &path, Capability capability, int threads) override
     {

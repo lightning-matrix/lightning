@@ -161,8 +161,9 @@ class FakeRuntime final : public lightning::ai::AiRuntime
     Q_OBJECT
 
 public:
-    void hello() override
+    quint64 hello() override
     {
+        const quint64 id = ++nextHelloRequest;
         QJsonArray capabilities;
         for (const char *id : { "transcription", "ocr", "translation",
                                 "dictation", "summarization" })
@@ -175,8 +176,10 @@ public:
             { QStringLiteral("modelFormats"),
               QJsonArray{ QStringLiteral("mock") } },
         };
-        emit helloFinished(true, helloValue);
+        Q_EMIT helloFinished(id, true, helloValue);
+        return id;
     }
+    quint64 nextHelloRequest = 0;
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &modelPath, Capability capability, int threads) override
     {
