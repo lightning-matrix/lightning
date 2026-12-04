@@ -53,6 +53,7 @@ AppDialog {
                     color: AppTheme.textMuted
                     wrapMode: Text.WordWrap
                     Layout.preferredWidth: root.labelColumnWidth
+                    Layout.minimumWidth: 0
                     Layout.alignment: Qt.AlignTop
                 }
                 Label {
@@ -62,6 +63,7 @@ AppDialog {
                     wrapMode: Text.WrapAnywhere
                     textFormat: Text.PlainText
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     Layout.alignment: Qt.AlignTop
                 }
             }
