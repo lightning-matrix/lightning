@@ -2,6 +2,7 @@
 
 #include <QElapsedTimer>
 #include <QQmlComponent>
+#include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
