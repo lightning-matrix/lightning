@@ -311,7 +311,8 @@ class FakeRuntime final : public AiRuntime
     Q_OBJECT
 
 public:
-    void hello() override
+    quint64 m_requestId = 0;
+    quint64 hello() override
     {
         QJsonArray capabilities;
         for (const char *id : { "transcription", "ocr", "translation", "dictation",
@@ -324,7 +325,9 @@ public:
             { QStringLiteral("capabilities"), capabilities },
             { QStringLiteral("modelFormats"), QJsonArray{ QStringLiteral("mock") } },
         };
-        emit helloFinished(true, helloValue);
+        const quint64 request = ++m_requestId;
+        emit helloFinished(request, true, helloValue);
+        return request;
     }
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &, Capability, int) override { return 0; }
