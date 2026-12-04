@@ -1172,8 +1172,9 @@ impl TimelineRegistry {
         let before = sources.entries.len();
         sources.entries.retain(|key, _| !owned(key));
         sources.order.retain(|(_, key)| !owned(key));
-        marks.keys.retain(|key| !owned(key));
-        marks.unpinned.retain(|key| !owned(key));
+        marks.pending.retain(|key, _| !owned(key));
+        marks.private.retain(|key| !owned(key));
+        marks.public.retain(|key| !owned(key));
         Ok(before - sources.entries.len())
     }
 
@@ -3096,10 +3097,6 @@ impl TimelineRegistry {
             if !registry.lifecycle_current(lifecycle) {
                 return;
             }
-            let was_accepted = accepted.is_some();
-            let transaction_id = accepted
-                .map(|txn| txn.to_string())
-                .unwrap_or_default();
             enqueue(
                 &events,
                 json!({
