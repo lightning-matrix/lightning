@@ -36,6 +36,15 @@ void  mx_rust_destroy(void *client);
  * Only this handle's own client builds are waited for. Names and counts only,
  * never a path. Free with mx_rust_free_cstring. */
 char *mx_rust_destroy_and_report(void *client);
+/* Same bounded retirement, plus: if the store did not close within the budget,
+ * keep this handle's own store probes under close_token so the caller can
+ * release its store-ownership record only after those exact probes are gone.
+ * The token is opaque to Rust. Free the report with mx_rust_free_cstring. */
+char *mx_rust_destroy_and_report_owned(void *client, unsigned long long close_token);
+/* 1 = every probe for this token is gone and the record is consumed;
+ * 0 = still held; -1 = no deferred record. Never derived from an export
+ * terminal or any other operation result. */
+int mx_rust_store_release_state(unsigned long long close_token);
 
 /*
  * Optional smoke-only MatrixSession sidecar. This lets
@@ -563,9 +572,36 @@ char *mx_rust_import_room_keys(void *client,
                                const char *file_path,
                                const char *passphrase);
 
+/* PJ-BAK-25 structural/work-factor preflight for an immutable key-export
+ * byte slice. Returns "" when admissible, otherwise the rejection category. */
+char *mx_rust_validate_room_key_export(const unsigned char *data, size_t len);
+
+/* Same import slot, with a caller-provided operation id included in every
+ * room_key_import_* event and in the durable terminal record. When
+ * authenticate_only is nonzero the SDK decrypts and authenticates the same
+ * bytes without importing them, emitting room_key_auth_* events instead. */
+char *mx_rust_import_room_keys_op(void *client,
+                                  const char *file_path,
+                                  const char *passphrase,
+                                  unsigned long long op_id,
+                                  int authenticate_only);
+
+/* Last terminal record for op_id as JSON, or an empty string. The bounded
+ * event queue may drop a terminal; this record is the reconciliation route. */
+char *mx_rust_import_room_key_terminal(void *client,
+                                       unsigned long long op_id);
+
 /* 0 = no import active, 1 = one in progress. Used by the C++ side to
  * gate sign-out and duplicate imports. Read-only. */
 int mx_rust_room_key_import_active(void *client);
+
+/* A retired handle's import that outlived mx_rust_shutdown_tasks' join budget
+ * leaves a receipt token in its status string. These calls take only the token
+ * and stay valid after the handle is destroyed: complete returns 1 once both
+ * the async import task and its blocking reader have stopped, 0 otherwise.
+ * forget releases the receipt after completion (or when its owner is gone). */
+int  mx_rust_import_receipt_complete(unsigned long long token);
+void mx_rust_import_receipt_forget(unsigned long long token);
 
 /*
  * Room-key export (keyexport.rs), the counterpart of the import above.
@@ -601,6 +637,27 @@ char *mx_rust_export_room_keys_scoped(void *client,
                                       const char *passphrase,
                                       const char *room_ids_json,
                                       unsigned long long op_id);
+
+/* Strict backup variants: the export is written only into a private sibling
+ * staging file and atomically renamed; a staging failure is reported and the
+ * destination is never opened directly. Correlation, scope and file format
+ * match the ordinary entry points. */
+char *mx_rust_export_room_keys_strict(void *client,
+                                      const char *file_path,
+                                      const char *staging_dir,
+                                      const char *passphrase,
+                                      unsigned long long op_id);
+char *mx_rust_export_room_keys_scoped_strict(void *client,
+                                             const char *file_path,
+                                             const char *staging_dir,
+                                             const char *passphrase,
+                                             const char *room_ids_json,
+                                             unsigned long long op_id);
+
+/* Durable terminal lookup for a retired export: removes and returns the JSON
+ * result ("type":"room_key_export_result",...) once the writer has stopped,
+ * independent of the GUI handle lifecycle. Empty means still running. */
+char *mx_rust_take_export_terminal(unsigned long long op_id);
 
 /*
  * Live SDK timeline (v0.5.7). Rust owns a persistent matrix-sdk-ui Timeline
@@ -2823,7 +2880,10 @@ char *mx_rust_fetch_upload_limit(void *client);
  * Deterministic shutdown of all managed async work: timeline subscriptions
  * are cancelled and joined, an in-flight room-key import is joined (bounded
  * last-resort timeout), the sync loop is stopped. Must be called before the
- * SDK store is deleted. Returns a short safe status string for logging.
+ * SDK store is deleted. Returns a short safe status string for logging:
+ * "import_joined=<bool> import_receipt=<token> ...", where a nonzero receipt
+ * means the import outlived the join budget and can be polled with the
+ * receipt calls above after the handle is destroyed.
  */
 char *mx_rust_shutdown_tasks(void *client);
 
