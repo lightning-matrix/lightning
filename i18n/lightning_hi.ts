@@ -23137,19 +23137,19 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RustSdkMatrixClient</name>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+610"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+605"/>
         <source>Lightning could not create its local storage directory for this account. Check filesystem permissions and free space.</source>
         <translation>Lightning इस खाते के लिए अपनी स्थानीय स्टोरेज डायरेक्टरी नहीं बना सका। फ़ाइल सिस्टम की अनुमतियाँ और खाली जगह जाँचें।</translation>
     </message>
     <message>
         <location line="+41"/>
-        <location line="+967"/>
+        <location line="+962"/>
         <source>Failed to create Rust SDK backend handle.</source>
         <translation>Rust SDK बैकएंड हैंडल नहीं बनाया जा सका।</translation>
     </message>
     <message>
-        <location line="-240"/>
-        <location line="+997"/>
+        <location line="-239"/>
+        <location line="+996"/>
         <source>This account&apos;s local storage name collides with a different account already saved on this device. Remove that account first if you want to sign in with this one.</source>
         <translation>इस खाते की स्थानीय स्टोरेज का नाम इस डिवाइस पर पहले से सहेजे गए किसी दूसरे खाते से टकरा रहा है। इसी खाते से साइन इन करना है तो पहले वह खाता हटाएँ।</translation>
     </message>
@@ -23159,8 +23159,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>इस खाते के अनुपयोगी स्थानीय स्टोर को अलग नहीं किया जा सका। फ़ाइल सिस्टम की अनुमतियाँ जाँचें और फिर कोशिश करें।</translation>
     </message>
     <message>
-        <location line="-1084"/>
-        <location line="+149"/>
+        <location line="-1083"/>
+        <location line="+148"/>
         <location line="+152"/>
         <location line="+936"/>
         <location line="+84"/>
@@ -23257,7 +23257,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>साइन-इन विफल रहा। अपना विवरण और सर्वर का पता जाँचें, फिर दोबारा कोशिश करें।</translation>
     </message>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-600"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-599"/>
         <source>Enter a server, for example matrix.org.</source>
         <translation>कोई सर्वर दर्ज करें, उदाहरण के लिए matrix.org।</translation>
     </message>
@@ -23267,7 +23267,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>यह सर्वर का पता नहीं है। matrix.org जैसा कोई पता दर्ज करें।</translation>
     </message>
     <message>
-        <location line="+1020"/>
+        <location line="+1019"/>
         <source>This sign-in belongs to another copy of Lightning on this computer. Sign in again.</source>
         <translation>यह साइन-इन इस कंप्यूटर पर Lightning की किसी दूसरी कॉपी का है। फिर से साइन इन करें।</translation>
     </message>
@@ -23322,20 +23322,20 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>आप साइन इन हो गए, लेकिन Lightning इस डिवाइस पर यह खाता खोल नहीं सका, और जो कुछ वह यहाँ सहेजने लगा था उसे पूरा हटा भी नहीं सका। फिर कोशिश करने से पहले लॉग जाँचें। (%1)</translation>
     </message>
     <message>
-        <location line="+366"/>
+        <location line="+365"/>
         <source>Enter a valid homeserver and Matrix user ID before resetting the local Lightning session.</source>
         <translation>स्थानीय Lightning सेशन रीसेट करने से पहले सही होमसर्वर और Matrix यूज़र आईडी डालें।</translation>
     </message>
     <message>
         <location line="+7"/>
         <location line="+10"/>
-        <location line="+51"/>
-        <location line="+2834"/>
+        <location line="+50"/>
+        <location line="+2833"/>
         <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
         <translation>Lightning इस खाते का स्थानीय सेशन पूरी तरह रीसेट नहीं कर सका। ऐप्लिकेशन लॉग और फ़ाइल सिस्टम की अनुमतियाँ जाँचें, फिर दोबारा कोशिश करें।</translation>
     </message>
     <message>
-        <location line="-2848"/>
+        <location line="-2847"/>
         <source>Local Lightning session rebuilt. The previous encryption store was moved aside, not deleted, and is still in this account&apos;s data directory. You can sign in again.</source>
         <translation>स्थानीय Lightning सेशन फिर से बना दिया गया। पिछला एन्क्रिप्शन स्टोर हटाया नहीं गया, सिर्फ़ अलग रख दिया गया है और अब भी इस खाते की डेटा डायरेक्टरी में है। आप दोबारा साइन इन कर सकते हैं।</translation>
     </message>
@@ -23345,10 +23345,10 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>उस खाते के लिए Lightning के पास कोई सहेजा हुआ सेशन या स्थानीय डेटा नहीं है, इसलिए रीसेट करने को कुछ नहीं था। Matrix यूज़र आईडी जाँचें और साइन इन करके देखें।</translation>
     </message>
     <message>
-        <location line="+192"/>
+        <location line="+191"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+4980"/>
+        <location line="+4811"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+47"/>
@@ -23357,15 +23357,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>साइन इन नहीं हैं।</translation>
     </message>
     <message>
-        <location line="-5336"/>
+        <location line="-5167"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+5143"/>
+        <location line="+4974"/>
         <source>Unknown room: %1</source>
         <translation>अज्ञात रूम: %1</translation>
     </message>
     <message>
-        <location line="-5338"/>
+        <location line="-5169"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -23373,13 +23373,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+817"/>
-        <location line="+2895"/>
+        <location line="+2726"/>
         <location line="+72"/>
         <source>The sticker could not be sent.</source>
         <translation>स्टीकर नहीं भेजा जा सका.</translation>
     </message>
     <message>
-        <location line="-1642"/>
+        <location line="-1473"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning अभी वह भेज नहीं सकता।</translation>
     </message>
@@ -23394,7 +23394,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>स्थानीय Lightning सेशन रीसेट कर दिया गया। आप दोबारा साइन इन कर सकते हैं।</translation>
     </message>
     <message>
-        <location line="+470"/>
+        <location line="+301"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 इस डिवाइस पर पहले से मौजूद है, इसलिए यह साइन इन सहेजा नहीं गया और सहेजे गए खाते में कोई बदलाव नहीं हुआ। खाता मेन्यू से उस खाते पर जाएँ या पूरी Matrix ID %1 से साइन इन करें। इस प्रयास से बना एक अप्रयुक्त सेशन अब सर्वर की सूची में है; आप सेशन अनुभाग से इसे साइन आउट कर सकते हैं।</translation>
     </message>
@@ -23471,7 +23471,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>पोल की कार्रवाई पूरी नहीं हो सकी।</translation>
     </message>
     <message>
-        <location line="-6870"/>
+        <location line="-6693"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>इस खाते का डेटा अभी किसी बैकग्राउंड सेशन में उपयोग में है। थोड़ी देर रुककर दोबारा कोशिश करें।</translation>
     </message>
@@ -23481,12 +23481,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>इस खाते का डेटा अभी उपयोग में है। थोड़ी देर रुककर दोबारा कोशिश करें।</translation>
     </message>
     <message>
-        <location line="+252"/>
+        <location line="+250"/>
         <source>This account&apos;s network route could not be applied, so Lightning will not connect it directly. Check the proxy in Settings.</source>
         <translation>इस खाते का नेटवर्क रूट लागू नहीं किया जा सका, इसलिए Lightning इसे सीधे कनेक्ट नहीं करेगा। सेटिंग्स में प्रॉक्सी जाँचें।</translation>
     </message>
     <message>
-        <location line="+596"/>
+        <location line="+594"/>
         <source>Enter your username.</source>
         <translation>अपना यूज़रनेम दर्ज करें।</translation>
     </message>
@@ -23501,7 +23501,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>अपना पासवर्ड दर्ज करें।</translation>
     </message>
     <message>
-        <location line="+5995"/>
+        <location line="+5822"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>संदेश भेजा नहीं जा सका। आप संदेश के “फिर कोशिश करें” विकल्प से दोबारा भेज सकते हैं।</translation>
     </message>
@@ -30459,7 +30459,7 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>SfuCallController</name>
     <message>
-        <location filename="../src/calls/SfuCallController.cpp" line="+650"/>
+        <location filename="../src/calls/SfuCallController.cpp" line="+648"/>
         <location line="+406"/>
         <location line="+165"/>
         <source>Screen sharing isn&apos;t available on this desktop.</source>
@@ -30528,12 +30528,12 @@ Note: importing keys does not verify this session.</source>
         <translation>कैमरा अनुमति अस्वीकार कर दी गई। अपने डेस्कटॉप की कैमरा निजता सेटिंग जाँचें, फिर कैमरा दोबारा चालू करें।</translation>
     </message>
     <message>
-        <location line="+410"/>
+        <location line="+409"/>
         <source>Calling isn&apos;t available on this homeserver.</source>
         <translation>इस होमसर्वर पर कॉलिंग उपलब्ध नहीं है.</translation>
     </message>
     <message>
-        <location line="-498"/>
+        <location line="-497"/>
         <source>Too many attempts. Try again in a moment.</source>
         <translation>बहुत अधिक प्रयास. थोड़ी देर में पुनः प्रयास करें.</translation>
     </message>
@@ -30649,13 +30649,13 @@ Note: importing keys does not verify this session.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+455"/>
+        <location line="+454"/>
         <location line="+366"/>
         <source>Couldn&apos;t connect to the call.</source>
         <translation>कॉल से कनेक्ट नहीं हो सका.</translation>
     </message>
     <message>
-        <location line="-819"/>
+        <location line="-818"/>
         <source>The calling service is having trouble.</source>
         <translation>कॉलिंग सेवा में दिक्कत आ रही है.</translation>
     </message>
@@ -30778,7 +30778,7 @@ Note: importing keys does not verify this session.</source>
         <translation>कॉलिंग अभी तैयार नहीं है.</translation>
     </message>
     <message>
-        <location line="+659"/>
+        <location line="+658"/>
         <source>You can share your screen once the call has reconnected.</source>
         <translation>कॉल के दोबारा कनेक्ट होने के बाद आप अपनी स्क्रीन साझा कर सकते हैं।</translation>
     </message>
@@ -30788,7 +30788,7 @@ Note: importing keys does not verify this session.</source>
         <translation>कॉल का ऑडियो रुक गया: इस कंप्यूटर का साउंड आउटपुट डिस्कनेक्ट हो गया। आउटपुट दोबारा उपलब्ध होने पर यह फिर शुरू होता है; न हो तो कॉल छोड़कर फिर शामिल हों।</translation>
     </message>
     <message>
-        <location line="+2187"/>
+        <location line="+2186"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>स्क्रीन शेयर की ध्वनि बंद है: इस पैकेज में आवश्यक ऑडियो कैप्चर प्लगइन नहीं हैं।</translation>
     </message>
@@ -30858,7 +30858,7 @@ Note: importing keys does not verify this session.</source>
         <translation>अभी कुछ भी सुनाई नहीं दे रहा।</translation>
     </message>
     <message>
-        <location line="+401"/>
+        <location line="+385"/>
         <source>The call was declined.</source>
         <translation>कॉल अस्वीकार कर दी गई।</translation>
     </message>
@@ -31032,12 +31032,12 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4894"/>
+        <location line="-4876"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>यह रूम एन्क्रिप्टेड है, और इस बिल्ड पर एन्क्रिप्टेड कॉल अभी तक उपलब्ध नहीं हैं।</translation>
     </message>
     <message>
-        <location line="+216"/>
+        <location line="+215"/>
         <source>Couldn&apos;t announce you in the call.</source>
         <translation>कॉल में आपकी घोषणा नहीं की जा सकी.</translation>
     </message>
