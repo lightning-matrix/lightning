@@ -1150,6 +1150,161 @@ private Q_SLOTS:
         QCOMPARE(h.controls.count(), 0);
     }
 
+    void localSeekWhilePlayingReanchorsTheClockAndEchoesNothing()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPlay());
+        h.controls.clear();
+        h.starts.clear();
+        h.now = 3'000;
+        QVERIFY(h.controller.publishSeek(9'000));
+        QCOMPARE(h.seeks.count(), 1);
+        QCOMPARE(h.seeks.takeFirst().at(0).toLongLong(), qint64(9'000));
+        QCOMPARE(h.starts.count(), 0);
+        QCOMPARE(h.pauses.count(), 0);
+        QCOMPARE(h.controls.count(), 1);
+        const QList<QVariant> seek = h.controls.takeFirst();
+        QCOMPARE(seek.at(5).toLongLong(), qint64(9'000));
+        QCOMPARE(seek.at(6).toBool(), true);
+
+        Harness remote;
+        remote.controller.setAccount(BOB, 2);
+        remote.joinReady();
+        remote.deliverControl(seek.at(3).toULongLong(), seek.at(4).toString(),
+                              ALICE, 9'000, true,
+                              QStringLiteral("$seek:example.org"));
+        QCOMPARE(remote.controls.count(), 0);
+
+        h.now = 8'000;
+        h.controller.tick(h.now);
+        QCOMPARE(h.samples.count(), 1);
+        const QList<QVariant> heartbeat = h.samples.takeFirst();
+        QCOMPARE(heartbeat.at(6).toLongLong(), qint64(14'000));
+        QCOMPARE(heartbeat.at(7).toBool(), true);
+        QCOMPARE(h.controls.count(), 0);
+    }
+
+    void pausedWinnerAnswersQueuedRequestsWithoutAHeartbeat()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPause());
+        h.controls.clear();
+        const QString localId = h.controller.localControlId();
+        const QString nonce =
+            QStringLiteral("%1").arg(7, 32, 10, QLatin1Char('0'));
+        h.deliver(QStringLiteral("$paused-request:example.org"), BOB,
+                  requestSample(1, localId, nonce));
+        h.now += 1'000;
+        h.controller.tick(h.now);
+        QCOMPARE(h.samples.count(), 1);
+        const QList<QVariant> reply = h.samples.takeFirst();
+        QCOMPARE(reply.at(7).toBool(), false);
+        const QVariantList replies = reply.at(8).toList();
+        QCOMPARE(replies.size(), 1);
+        QCOMPARE(replies.first().toMap().value(QStringLiteral("request_id"))
+                     .toString(),
+                 nonce);
+        h.now += 2 * SharedPlaybackController::kHeartbeatIntervalMs;
+        h.controller.tick(h.now);
+        QCOMPARE(h.samples.count(), 0);
+    }
+
+    void pausedWinnerLeasesAFollowerWithoutAStartRequest()
+    {
+        Harness leader;
+        leader.joinReady();
+        QVERIFY(leader.controller.publishPause());
+        const QString localId = leader.controller.localControlId();
+        const quint64 clock = leader.controls.takeFirst().at(3).toULongLong();
+
+        Harness follower;
+        follower.controller.setAccount(BOB, 2);
+        follower.joinReady();
+        follower.deliverControl(clock, localId, ALICE, 0, false,
+                                QStringLiteral("$leader-pause:example.org"));
+        QVERIFY(follower.controller.armFollow());
+        QCOMPARE(follower.requests.count(), 1);
+        const QString nonce = follower.requests.takeFirst().at(5).toString();
+
+        leader.deliver(QStringLiteral("$follower-request:example.org"), BOB,
+                       requestSample(clock, localId, nonce));
+        leader.now += 1'000;
+        leader.controller.tick(leader.now);
+        QCOMPARE(leader.samples.count(), 1);
+        const QList<QVariant> reply = leader.samples.takeFirst();
+
+        follower.deliverSample(clock, localId, reply.at(5).toULongLong(),
+                               ALICE, 0, false, reply.at(8).toList(),
+                               QStringLiteral("$leader-reply:example.org"));
+        QVERIFY(follower.controller.leaseLive());
+        QCOMPARE(follower.controller.stateName(),
+                 QStringLiteral("paused-locally"));
+        QCOMPARE(follower.starts.count(), 0);
+        QCOMPARE(follower.requests.count(), 0);
+    }
+
+    void aNewWinningStampDoesNotReopenTheSampleBudget()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPlay());
+        const QString firstId = h.controller.localControlId();
+        h.controls.clear();
+        const QString firstNonce =
+            QStringLiteral("%1").arg(1, 32, 10, QLatin1Char('0'));
+        h.deliver(QStringLiteral("$first-request:example.org"), BOB,
+                  requestSample(1, firstId, firstNonce));
+        h.now = 2'000;
+        h.controller.tick(h.now);
+        QCOMPARE(h.samples.count(), 1);
+        h.samples.clear();
+
+        h.deliverControl(2, MID_ID, BOB, 0, true,
+                         QStringLiteral("$remote-winner:example.org"));
+        h.now = 2'100;
+        QVERIFY(h.controller.publishPlay());
+        const QString secondId = h.controller.localControlId();
+        const QString secondNonce =
+            QStringLiteral("%1").arg(2, 32, 10, QLatin1Char('0'));
+        h.deliver(QStringLiteral("$second-request:example.org"), CAROL,
+                  requestSample(3, secondId, secondNonce));
+        h.now = 2'500;
+        h.controller.tick(h.now);
+        QCOMPARE(h.samples.count(), 0);
+        h.now = 3'000;
+        h.controller.tick(h.now);
+        QCOMPARE(h.samples.count(), 1);
+        const QVariantList replies = h.samples.takeFirst().at(8).toList();
+        QCOMPARE(replies.size(), 1);
+        QCOMPARE(replies.first().toMap().value(QStringLiteral("request_id"))
+                     .toString(),
+                 secondNonce);
+    }
+
+    void aReplyWhoseEncodingExceedsTheBudgetIsRefused()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPlay());
+        h.controls.clear();
+        const QString localId = h.controller.localControlId();
+        const QString quotes(247, QLatin1Char('"'));
+        const QString escaped = QStringLiteral("@%1:ex.org").arg(quotes);
+        QCOMPARE(escaped.toUtf8().size(), 255);
+        h.deliver(QStringLiteral("$escaped-request:example.org"), escaped,
+                  requestSample(1, localId,
+                                QStringLiteral("%1").arg(
+                                    9, 32, 10, QLatin1Char('0'))));
+        QCOMPARE(h.controller.pendingChallengeCount(), 0);
+        h.deliver(QStringLiteral("$plain-request:example.org"), BOB,
+                  requestSample(1, localId,
+                                QStringLiteral("%1").arg(
+                                    10, 32, 10, QLatin1Char('0'))));
+        QCOMPARE(h.controller.pendingChallengeCount(), 1);
+    }
+
     void duplicateAdmissionDoesNotExtendChallengeExpiry()
     {
         Harness h;

@@ -230,7 +230,7 @@ private:
                         qint64 nowMs);
     void expireChallenges(qint64 nowMs);
     void clearChallenges();
-    QVariantList takeReplyBatch(qint64 nowMs);
+    QVariantList takeReplyBatch(qint64 nowMs, const QVariantMap &base);
     void maybePublishSample(qint64 nowMs);
     bool admitInbound(const QString &senderId, qint64 nowMs);
     static int serializedSize(const QVariantMap &content);

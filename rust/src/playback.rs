@@ -294,6 +294,14 @@ impl ReplyBatcher {
         if requester.is_empty() || requester.len() > MAX_USER_ID_BYTES {
             return Err(PlaybackError::InvalidReplies);
         }
+        let reply_bytes = serde_json::to_vec(&json!({
+            "request_id": nonce,
+            "requester_user_id": requester,
+        }))
+        .map_err(|_| PlaybackError::InvalidReplies)?;
+        if reply_bytes.len() > MAX_REPLY_BYTES {
+            return Err(PlaybackError::InvalidReplies);
+        }
         if self.seen.contains(nonce) {
             return Ok(false);
         }
@@ -367,8 +375,13 @@ impl ReplyBatcher {
             .is_none_or(|last| now.saturating_sub(last) >= SAMPLE_INTERVAL_MS)
     }
 
-    /// Returns the replies due in this one-second slot, if any.
-    pub(crate) fn take_batch(&mut self, now: u64) -> Option<Vec<Reply>> {
+    /// Returns the replies due in this one-second slot, if any. A reply stays
+    /// queued unless `fits` accepts the batch that would carry it.
+    pub(crate) fn take_batch(
+        &mut self,
+        now: u64,
+        fits: impl Fn(&[Reply]) -> bool,
+    ) -> Option<Vec<Reply>> {
         self.expire(now);
         if self.queues.is_empty() {
             return None;
@@ -376,28 +389,38 @@ impl ReplyBatcher {
         if !self.can_emit(now) {
             return None;
         }
-        let mut replies = Vec::new();
+        let mut replies: Vec<Reply> = Vec::new();
         while replies.len() < MAX_REPLIES && !self.users.is_empty() {
             let user = self.users.pop_front().expect("checked not empty");
-            let Some(queue) = self.queues.get_mut(&user) else {
-                continue;
-            };
-            let Some(challenge) = queue.pop_front() else {
+            let next = self.queues.get(&user).and_then(|queue| queue.front()).map(|challenge| {
+                Reply {
+                    request_id: challenge.nonce.clone(),
+                    requester_user_id: challenge.requester.clone(),
+                }
+            });
+            let Some(reply) = next else {
                 self.queues.remove(&user);
                 continue;
             };
-            replies.push(Reply {
-                request_id: challenge.nonce,
-                requester_user_id: challenge.requester,
-            });
+            replies.push(reply);
+            if !fits(&replies) {
+                replies.pop();
+                self.users.push_front(user);
+                break;
+            }
+            let queue = self.queues.get_mut(&user).expect("front was present");
+            queue.pop_front();
             if queue.is_empty() {
                 self.queues.remove(&user);
             } else {
                 self.users.push_back(user);
             }
         }
+        if replies.is_empty() {
+            return None;
+        }
         self.last_emit = Some(now);
-        (!replies.is_empty()).then_some(replies)
+        Some(replies)
     }
 
     pub(crate) fn pending_count(&self) -> usize {
@@ -671,7 +694,7 @@ impl PlaybackReducer {
 
     pub(crate) fn due_sample(&mut self, now: u64) -> Option<Vec<Reply>> {
         self.tick(now);
-        self.batcher.take_batch(now)
+        self.batcher.take_batch(now, |_| true)
     }
 
     pub(crate) fn pending_replies(&self) -> usize {
@@ -680,39 +703,43 @@ impl PlaybackReducer {
 
     /// Emits one outgoing sample at most per second: queued replies first,
     /// otherwise a heartbeat only while this account owns the winning playing
-    /// control. A winner change resets both the sequence and the heartbeat.
+    /// control. A paused winner still answers queued requests. A winner change
+    /// resets the sequence and the heartbeat.
     pub(crate) fn due_local_sample(&mut self, now: u64, position_ms: u64) -> Option<Value> {
         self.tick(now);
         if self.session_expired {
             return None;
         }
         let winner = self.controls.values().next_back()?.clone();
-        if winner.end || !winner.playing || winner.stamp.sender != self.account {
+        if winner.end || winner.stamp.sender != self.account {
             return None;
         }
         if !self.batcher.can_emit(now) {
             return None;
         }
-        let replies = self.batcher.take_batch(now);
-        let heartbeat_due = match self.last_heartbeat_at {
-            Some(last) => now.saturating_sub(last) >= HEARTBEAT_INTERVAL_MS,
-            None => {
-                self.last_heartbeat_at = Some(now);
-                false
-            }
-        };
-        if replies.is_none() && !heartbeat_due {
+        let heartbeat_due = winner.playing
+            && match self.last_heartbeat_at {
+                Some(last) => now.saturating_sub(last) >= HEARTBEAT_INTERVAL_MS,
+                None => {
+                    self.last_heartbeat_at = Some(now);
+                    false
+                }
+            };
+        let seq = self.heartbeat_seq.wrapping_add(1);
+        let position = clamp_position(position_ms, self.session.max_duration_ms);
+        let base = sample_base(&self.session, &winner.stamp, seq, position, winner.playing);
+        if !sample_fits(&base, &[]) {
             return None;
         }
-        self.heartbeat_seq = self.heartbeat_seq.wrapping_add(1);
-        let value = bounded_sample(
-            &self.session,
-            &winner.stamp,
-            self.heartbeat_seq,
-            clamp_position(position_ms, self.session.max_duration_ms),
-            winner.playing,
-            replies.unwrap_or_default(),
-        )?;
+        let replies = self
+            .batcher
+            .take_batch(now, |batch| sample_fits(&base, batch))
+            .unwrap_or_default();
+        if replies.is_empty() && !heartbeat_due {
+            return None;
+        }
+        let value = sample_value(&base, &replies);
+        self.heartbeat_seq = seq;
         if self.batcher.last_emit().is_none_or(|last| last != now) {
             self.batcher.note_emit(now);
         }
@@ -1114,47 +1141,47 @@ fn sample_replies(content: &Value) -> Result<Vec<Reply>, PlaybackError> {
     Ok(replies)
 }
 
-fn bounded_sample(
+fn sample_base(
     session: &Session,
     stamp: &Stamp,
     sample_seq: u64,
     position_ms: u64,
     playing: bool,
-    mut replies: Vec<Reply>,
-) -> Option<Value> {
-    loop {
-        let mut value = json!({
-            "v": 1,
-            "kind": "sample",
-            "clock": stamp.clock,
-            "control_id": stamp.control_id,
-            "source_revision": session.source_revision,
-            "position_ms": position_ms,
-            "sample_seq": sample_seq,
-            "playing": playing,
-            "m.relates_to": { "rel_type": "m.reference", "event_id": session.session_id },
-        });
-        if !replies.is_empty() {
-            value["replies"] = Value::Array(
-                replies
-                    .iter()
-                    .map(|reply| {
-                        json!({
-                            "request_id": reply.request_id,
-                            "requester_user_id": reply.requester_user_id,
-                        })
+) -> Value {
+    json!({
+        "v": 1,
+        "kind": "sample",
+        "clock": stamp.clock,
+        "control_id": stamp.control_id,
+        "source_revision": session.source_revision,
+        "position_ms": position_ms,
+        "sample_seq": sample_seq,
+        "playing": playing,
+        "m.relates_to": { "rel_type": "m.reference", "event_id": session.session_id },
+    })
+}
+
+fn sample_value(base: &Value, replies: &[Reply]) -> Value {
+    let mut value = base.clone();
+    if !replies.is_empty() {
+        value["replies"] = Value::Array(
+            replies
+                .iter()
+                .map(|reply| {
+                    json!({
+                        "request_id": reply.request_id,
+                        "requester_user_id": reply.requester_user_id,
                     })
-                    .collect(),
-            );
-        }
-        let size = serde_json::to_vec(&value).ok()?.len();
-        if size <= MAX_SAMPLE_BYTES {
-            return Some(value);
-        }
-        if replies.pop().is_none() {
-            return None;
-        }
+                })
+                .collect(),
+        );
     }
+    value
+}
+
+fn sample_fits(base: &Value, replies: &[Reply]) -> bool {
+    serde_json::to_vec(&sample_value(base, replies))
+        .is_ok_and(|bytes| bytes.len() <= MAX_SAMPLE_BYTES)
 }
 
 fn is_lower_hex(value: &str, len: usize) -> bool {
@@ -1798,7 +1825,7 @@ mod tests {
         }
         let mut delivered = 0;
         for second in 0..5u64 {
-            let batch = batcher.take_batch(second * SAMPLE_INTERVAL_MS);
+            let batch = batcher.take_batch(second * SAMPLE_INTERVAL_MS, |_| true);
             if second == 0 {
                 let batch = batch.expect("first batch");
                 assert_eq!(batch.len(), MAX_REPLIES);
@@ -1820,7 +1847,58 @@ mod tests {
         }
         assert_eq!(delivered, MAX_CHALLENGES);
         assert_eq!(batcher.pending_count(), 0);
-        assert!(batcher.take_batch(5_000).is_none());
+        assert!(batcher.take_batch(5_000, |_| true).is_none());
+    }
+
+    #[test]
+    fn a_reply_that_does_not_fit_stays_queued_until_it_is_served() {
+        let mut batcher = ReplyBatcher::default();
+        let stamp = Stamp {
+            clock: 1,
+            sender: ALICE.to_owned(),
+            control_id: MID_ID.to_owned(),
+        };
+        batcher.set_stamp(Some(stamp.clone()));
+        assert_eq!(batcher.admit(&hex32(0), BOB, &stamp, 0), Ok(true));
+        assert_eq!(batcher.admit(&hex32(1), BOB, &stamp, 0), Ok(true));
+        assert_eq!(batcher.admit(&hex32(2), CAROL, &stamp, 0), Ok(true));
+
+        let first = batcher
+            .take_batch(0, |batch| batch.len() <= 2)
+            .expect("two replies fit");
+        assert_eq!(first.len(), 2);
+        let mut served: Vec<String> = first.iter().map(|r| r.request_id.clone()).collect();
+        assert_eq!(batcher.pending_count(), 1);
+
+        assert!(batcher.take_batch(1_000, |_| false).is_none());
+        assert_eq!(batcher.pending_count(), 1);
+
+        let rest = batcher
+            .take_batch(2_000, |_| true)
+            .expect("the held reply");
+        served.extend(rest.iter().map(|r| r.request_id.clone()));
+        served.sort();
+        assert_eq!(served, vec![hex32(0), hex32(1), hex32(2)]);
+        assert_eq!(batcher.pending_count(), 0);
+    }
+
+    #[test]
+    fn a_requester_whose_encoded_reply_exceeds_the_budget_is_refused() {
+        let mut batcher = ReplyBatcher::default();
+        let stamp = Stamp {
+            clock: 1,
+            sender: ALICE.to_owned(),
+            control_id: MID_ID.to_owned(),
+        };
+        batcher.set_stamp(Some(stamp.clone()));
+        let escaped = format!("@{}:localhost", "\"".repeat(244));
+        assert_eq!(escaped.len(), MAX_USER_ID_BYTES);
+        assert_eq!(
+            batcher.admit(&hex32(0), &escaped, &stamp, 0),
+            Err(PlaybackError::InvalidReplies)
+        );
+        assert_eq!(batcher.pending_count(), 0);
+        assert_eq!(batcher.admit(&hex32(1), BOB, &stamp, 0), Ok(true));
     }
 
     #[test]
@@ -1976,6 +2054,28 @@ mod tests {
         assert!(r
             .due_local_sample(10 * HEARTBEAT_INTERVAL_MS, 5_000)
             .is_none());
+    }
+
+    #[test]
+    fn a_paused_winner_answers_requests_but_sends_no_heartbeat() {
+        let mut r = reducer(ALICE);
+        let paused = r.local_control_content(MID_ID, 1_000, false).unwrap();
+        r.ingest(live(&paused, ALICE, "$local-paused:localhost"), 0)
+            .unwrap();
+        assert!(r.due_local_sample(HEARTBEAT_INTERVAL_MS, 1_000).is_none());
+        let nonce = hex32(71);
+        let request = request_json(1, MID_ID, &nonce);
+        assert!(
+            r.ingest(live(&request, BOB, "$request-paused:localhost"), 6_000)
+                .unwrap()
+                .applied
+        );
+        let sample = r
+            .due_local_sample(6_000, 1_000)
+            .expect("reply to a paused winner");
+        assert_eq!(sample["replies"][0]["request_id"], nonce.as_str());
+        assert_eq!(sample["playing"], false);
+        assert!(r.due_local_sample(12_000, 1_000).is_none());
     }
 
     #[test]

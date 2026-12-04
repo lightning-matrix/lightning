@@ -430,7 +430,14 @@ bool SharedPlaybackController::publishSeek(qint64 positionMs)
     }
     const Control *winner = winningControl();
     const bool playing = winner && !winner->end ? winner->playing : m_playing;
-    return publishControl(positionMs, playing, false);
+    const bool wasPlaying = m_playing;
+    if (!publishControl(positionMs, playing, false))
+        return false;
+    if (wasPlaying && playing) {
+        m_syncClock.setLocalPosition(m_positionMs, true, now());
+        Q_EMIT seekRequested(m_positionMs);
+    }
+    return true;
 }
 
 bool SharedPlaybackController::publishEnd()
@@ -600,6 +607,11 @@ bool SharedPlaybackController::admitChallenge(const QString &nonce,
     expireChallenges(nowMs);
     if (!isLowerHex(nonce, 32) || !validUser(requester))
         return false;
+    QVariantMap encodedReply;
+    encodedReply.insert(QStringLiteral("request_id"), nonce);
+    encodedReply.insert(QStringLiteral("requester_user_id"), requester);
+    if (serializedSize(encodedReply) > kMaxReplyBytes)
+        return false;
     if (m_challengeNonces.contains(nonce))
         return false;
     if (pendingChallengeCount() >= kMaxChallenges)
@@ -680,7 +692,8 @@ void SharedPlaybackController::clearChallenges()
     m_challengeNonceOrder.clear();
 }
 
-QVariantList SharedPlaybackController::takeReplyBatch(qint64 nowMs)
+QVariantList SharedPlaybackController::takeReplyBatch(qint64 nowMs,
+                                                    const QVariantMap &base)
 {
     expireChallenges(nowMs);
     QVariantList replies;
@@ -688,22 +701,32 @@ QVariantList SharedPlaybackController::takeReplyBatch(qint64 nowMs)
         return replies;
     const QStringList users = m_challengeUsers;
     const int count = int(users.size());
-    const int offset = count > 0 ? m_roundRobinCursor % count : 0;
+    const int offset = m_roundRobinCursor % count;
     bool progressed = true;
-    while (replies.size() < kMaxReplies && progressed) {
+    bool fits = true;
+    while (fits && replies.size() < kMaxReplies && progressed) {
         progressed = false;
-        for (int index = 0; index < count
-             && replies.size() < kMaxReplies; ++index) {
+        for (int index = 0; index < count && replies.size() < kMaxReplies;
+             ++index) {
             const QString &user = users.at((offset + index) % count);
             auto it = m_challenges.find(user);
             if (it == m_challenges.end() || it->isEmpty())
                 continue;
-            const Challenge challenge = it->takeFirst();
+            const Challenge &challenge = it->first();
             QVariantMap reply;
             reply.insert(QStringLiteral("request_id"), challenge.nonce);
             reply.insert(QStringLiteral("requester_user_id"),
                          challenge.requester);
-            replies.append(reply);
+            QVariantList candidate = replies;
+            candidate.append(reply);
+            QVariantMap probe = base;
+            probe.insert(QStringLiteral("replies"), candidate);
+            if (serializedSize(probe) > kMaxSampleBytes) {
+                fits = false;
+                break;
+            }
+            replies = candidate;
+            it->removeFirst();
             progressed = true;
         }
     }
@@ -727,24 +750,23 @@ QVariantList SharedPlaybackController::takeReplyBatch(qint64 nowMs)
 
 void SharedPlaybackController::maybePublishSample(qint64 nowMs)
 {
-    if (!localWinnerPlaying())
+    const Control *winner = winningControl();
+    if (!winner || winner->end || m_ended || m_localControlId.isEmpty()
+        || winner->stamp.sender != m_accountId
+        || winner->stamp.controlId != m_localControlId) {
         return;
+    }
     if (m_lastSampleAt >= 0
         && nowMs - m_lastSampleAt < kSampleIntervalMs) {
         return;
     }
     expireChallenges(nowMs);
-    QVariantList replies = takeReplyBatch(nowMs);
-    const bool heartbeatDue = m_lastHeartbeatAt < 0
-        || nowMs - m_lastHeartbeatAt >= kHeartbeatIntervalMs;
-    if (replies.isEmpty() && !heartbeatDue)
-        return;
-    const Control *winner = winningControl();
-    if (!winner)
-        return;
-    ++m_sampleSeq;
+    const bool heartbeatDue = winner->playing
+        && (m_lastHeartbeatAt < 0
+            || nowMs - m_lastHeartbeatAt >= kHeartbeatIntervalMs);
     const qint64 position = m_syncClock.clampPositionMs(
         m_playing ? m_syncClock.interpolatedPositionMs(nowMs) : m_positionMs);
+    const quint64 sampleSeq = m_sampleSeq + 1;
     QVariantMap content;
     content.insert(QStringLiteral("v"), 1);
     content.insert(QStringLiteral("kind"), QStringLiteral("sample"));
@@ -752,22 +774,22 @@ void SharedPlaybackController::maybePublishSample(qint64 nowMs)
     content.insert(QStringLiteral("control_id"), winner->stamp.controlId);
     content.insert(QStringLiteral("source_revision"), m_sourceRevision);
     content.insert(QStringLiteral("position_ms"), position);
-    content.insert(QStringLiteral("sample_seq"), m_sampleSeq);
+    content.insert(QStringLiteral("sample_seq"), sampleSeq);
     content.insert(QStringLiteral("playing"), winner->playing);
     QVariantMap relation;
     relation.insert(QStringLiteral("rel_type"), QStringLiteral("m.reference"));
     relation.insert(QStringLiteral("event_id"), m_sessionId);
     content.insert(QStringLiteral("m.relates_to"), relation);
-    while (!replies.isEmpty()) {
+    if (serializedSize(content) > kMaxBaseSampleBytes)
+        return;
+    const QVariantList replies = takeReplyBatch(nowMs, content);
+    if (replies.isEmpty() && !heartbeatDue)
+        return;
+    if (!replies.isEmpty())
         content.insert(QStringLiteral("replies"), replies);
-        if (serializedSize(content) <= kMaxSampleBytes)
-            break;
-        replies.removeLast();
-    }
-    if (replies.isEmpty())
-        content.remove(QStringLiteral("replies"));
     if (serializedSize(content) > kMaxSampleBytes)
         return;
+    m_sampleSeq = sampleSeq;
     m_lastSampleAt = nowMs;
     m_lastHeartbeatAt = nowMs;
     Q_EMIT samplePublished(m_roomId, m_sessionId, m_sourceRevision,
@@ -989,7 +1011,6 @@ void SharedPlaybackController::applyControl(const Stamp &stamp,
     m_lastSampleSeq.reset();
     m_lastSampleEvent.clear();
     m_sampleSeq = 0;
-    m_lastSampleAt = -1;
     m_lastHeartbeatAt = -1;
     m_positionMs = m_syncClock.clampPositionMs(after->positionMs);
     m_remotePlaying = after->playing;
