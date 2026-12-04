@@ -3,7 +3,7 @@ import MatrixClient
 
 QtObject {
     id: logic
-    property ConversationPane pane: app.focusedPane
+    property var pane: app.focusedPane
 
     readonly property var voice: app.voicePlayback
 

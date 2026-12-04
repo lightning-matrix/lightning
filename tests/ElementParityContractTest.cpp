@@ -151,7 +151,7 @@ private Q_SLOTS:
             "if (pointOnChevron(eventPoint)) return")));
         QVERIFY(!rail.contains(QStringLiteral("onDoubleTapped")));
         QVERIFY(rail.contains(QStringLiteral(
-            "if (spaceItem.isRealSpace) app.openSpaceHome(spaceItem.spaceId)")));
+            "if (app.spaces) app.openSpace(spaceItem.spaceId)")));
         QVERIFY(rail.contains(QStringLiteral("enabled: !root.dragging")));
     }
 

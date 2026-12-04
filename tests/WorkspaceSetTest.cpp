@@ -269,8 +269,9 @@ private Q_SLOTS:
         QCOMPARE(set.activeId(), copy);
         QCOMPARE(workspaceById(set, copy)->name, QStringLiteral("Default copy"));
         QCOMPARE(workspaceById(set, copy)->panes.size(), 1);
+        QCOMPARE(workspaceById(set, copy)->panes.first().id, QStringLiteral("p2"));
         QCOMPARE(workspaceById(set, copy)->panes.first().room, QStringLiteral("!a:x"));
-        QCOMPARE(workspaceById(set, copy)->focus, QStringLiteral("p1"));
+        QCOMPARE(workspaceById(set, copy)->focus, QStringLiteral("p2"));
 
         while (set.workspaces().size() < WorkspaceSet::kMaxWorkspaces)
             QVERIFY(!set.create(QStringLiteral("x")).isEmpty());
@@ -295,6 +296,20 @@ private Q_SLOTS:
         QCOMPARE(set.activeId(), QStringLiteral("w2"));
         QVERIFY(!set.activate(QStringLiteral("w999")));
         QCOMPARE(set.activeId(), QStringLiteral("w2"));
+
+        WorkspaceSet pair = WorkspaceSet::defaultFor(QStringLiteral("!a:x"));
+        QCOMPARE(pair.openInNewPane(QStringLiteral("!b:x")), QStringLiteral("p2"));
+        QCOMPARE(pair.activeWorkspace().focus, QStringLiteral("p2"));
+        const QString pairCopy = pair.duplicate(QStringLiteral("w1"));
+        QCOMPARE(pairCopy, QStringLiteral("w2"));
+        const auto *copied = workspaceById(pair, pairCopy);
+        QVERIFY(copied);
+        QCOMPARE(copied->panes.size(), 2);
+        QCOMPARE(copied->panes.at(0).id, QStringLiteral("p3"));
+        QCOMPARE(copied->panes.at(1).id, QStringLiteral("p4"));
+        QCOMPARE(copied->panes.at(0).room, QStringLiteral("!a:x"));
+        QCOMPARE(copied->panes.at(1).room, QStringLiteral("!b:x"));
+        QCOMPARE(copied->focus, QStringLiteral("p4"));
 
         WorkspaceSet single = WorkspaceSet::defaultFor(QStringLiteral("!a:x"));
         QVERIFY(!single.remove(QStringLiteral("w1")));
@@ -354,6 +369,55 @@ private Q_SLOTS:
         QVERIFY(std::abs(sum - 1.0) < 1e-9);
     }
 
+    void domainlessRoomIdsOpenRetargetLoadAndRoundTrip()
+    {
+        const QString domainless =
+            QStringLiteral("!Nhcu5BS-UMnFX7hBVfVSoXiD7OgH6iRT-xyIuqDnpYQ");
+        const QString other =
+            QStringLiteral("!8sQ1Ex3dBJbCgFm4eN0LkSUAtjbAEdZ8wVSA1dl1Ytk");
+        QVERIFY(WorkspaceSet::validRoomId(domainless));
+        QVERIFY(WorkspaceSet::validRoomId(QStringLiteral("!a:x")));
+        QVERIFY(!WorkspaceSet::validRoomId(QStringLiteral("!")));
+        QVERIFY(!WorkspaceSet::validRoomId(QStringLiteral("!")
+                                           + QString(42, QLatin1Char('a'))));
+        QVERIFY(!WorkspaceSet::validRoomId(QStringLiteral("!")
+                                           + QString(44, QLatin1Char('a'))));
+        QVERIFY(!WorkspaceSet::validRoomId(domainless + QLatin1Char(' ')));
+        QVERIFY(!WorkspaceSet::validRoomId(QStringLiteral("!") + QChar(0x1f)
+                                           + QString(42, QLatin1Char('a'))));
+
+        WorkspaceSet set = WorkspaceSet::defaultFor(domainless);
+        QCOMPARE(set.activeWorkspace().panes.first().room, domainless);
+
+        set = WorkspaceSet::defaultFor(QStringLiteral("!a:x"));
+        QCOMPARE(set.openInNewPane(domainless), QStringLiteral("p2"));
+        QCOMPARE(paneById(set.activeWorkspace(), QStringLiteral("p2"))->room,
+                 domainless);
+        QCOMPARE(set.retarget(QStringLiteral("p1"), other), QStringLiteral("p1"));
+        QCOMPARE(paneById(set.activeWorkspace(), QStringLiteral("p1"))->room,
+                 other);
+
+        const auto loaded = WorkspaceSet::fromJson(set.toJson(), QStringLiteral("!ignored:x"));
+        QVERIFY(loaded.usable);
+        QCOMPARE(loaded.set, set);
+        QCOMPARE(paneById(loaded.set.activeWorkspace(), QStringLiteral("p2"))->room,
+                 domainless);
+        QCOMPARE(paneById(loaded.set.activeWorkspace(), QStringLiteral("p1"))->room,
+                 other);
+
+        const QJsonObject root{
+            { QStringLiteral("v"), 1 },
+            { QStringLiteral("active"), QStringLiteral("w1") },
+            { QStringLiteral("workspaces"), QJsonArray{ workspaceJson(
+                  QStringLiteral("w1"), QStringLiteral("One"),
+                  QJsonArray{ paneJson(QStringLiteral("p1"), domainless) },
+                  QStringLiteral("p1")) } },
+        };
+        const auto fromDisk = WorkspaceSet::fromJson(jsonOf(root), QStringLiteral("!ignored:x"));
+        QVERIFY(fromDisk.usable);
+        QCOMPARE(fromDisk.set.activeWorkspace().panes.first().room, domainless);
+    }
+
     void compositeTimelineIdIsRejected()
     {
         const QString composite = QStringLiteral("$root") + QChar(0x1f);
@@ -410,6 +474,81 @@ private Q_SLOTS:
         QCOMPARE(workspace.focus, QStringLiteral("p1"));
     }
 
+    void panelTargetDoesNotReserveTheRoomTarget()
+    {
+        const QJsonArray panes{
+            paneJson(QStringLiteral("p1"), QStringLiteral("!a:x"), QStringLiteral("$r"), false, 0.3),
+            paneJson(QStringLiteral("p2"), QStringLiteral("!a:x"), QStringLiteral("$r"), true, 0.3),
+            paneJson(QStringLiteral("p3"), QStringLiteral("!a:x"), {}, false, 0.4),
+        };
+        const QJsonObject root{
+            { QStringLiteral("v"), 1 },
+            { QStringLiteral("active"), QStringLiteral("w1") },
+            { QStringLiteral("workspaces"), QJsonArray{ workspaceJson(
+                  QStringLiteral("w1"), QStringLiteral("One"), panes,
+                  QStringLiteral("p3")) } },
+        };
+        const auto loaded = WorkspaceSet::fromJson(jsonOf(root), QStringLiteral("!last:x"));
+        QVERIFY(loaded.usable);
+        const auto &workspace = loaded.set.workspaces().first();
+        QCOMPARE(workspace.panes.size(), 2);
+        QCOMPARE(workspace.panes.at(0).id, QStringLiteral("p1"));
+        QCOMPARE(workspace.panes.at(0).thread, QStringLiteral("$r"));
+        QVERIFY(!workspace.panes.at(0).threadPanel);
+        QCOMPARE(workspace.panes.at(1).id, QStringLiteral("p3"));
+        QVERIFY(workspace.panes.at(1).thread.isEmpty());
+        QVERIFY(!workspace.panes.at(1).threadPanel);
+        QCOMPARE(workspace.focus, QStringLiteral("p3"));
+    }
+
+    void threadPanelIsRefusedOnAnEmptyPane()
+    {
+        WorkspaceSet set = WorkspaceSet::defaultFor(QString());
+        const QByteArray before = set.toJson();
+        QVERIFY(!set.setThreadPanel(QStringLiteral("p1"), QStringLiteral("$root"), true));
+        QCOMPARE(set.toJson(), before);
+        const auto loaded = WorkspaceSet::fromJson(before, QString());
+        QVERIFY(loaded.usable);
+        QCOMPARE(loaded.set, set);
+    }
+
+    void extremeFiniteWeightsNormalise()
+    {
+        WorkspaceSet set = WorkspaceSet::defaultFor(QStringLiteral("!a:x"));
+        QCOMPARE(set.openInNewPane(QStringLiteral("!b:x")), QStringLiteral("p2"));
+        QVERIFY(set.setSizes({ 1e308, 1e308 }));
+        double sum = 0.0;
+        for (const auto &pane : set.activeWorkspace().panes) {
+            QVERIFY(std::isfinite(pane.size));
+            QVERIFY(pane.size >= WorkspaceSet::kMinPaneSize);
+            sum += pane.size;
+        }
+        QVERIFY(std::abs(sum - 1.0) < 1e-9);
+        QCOMPARE(set.activeWorkspace().panes.at(0).size, 0.5);
+        QCOMPARE(set.activeWorkspace().panes.at(1).size, 0.5);
+
+        const QJsonArray panes{
+            paneJson(QStringLiteral("p1"), QStringLiteral("!a:x"), {}, false, 1e308),
+            paneJson(QStringLiteral("p2"), QStringLiteral("!b:x"), {}, false, 1e308),
+        };
+        const QJsonObject root{
+            { QStringLiteral("v"), 1 },
+            { QStringLiteral("active"), QStringLiteral("w1") },
+            { QStringLiteral("workspaces"), QJsonArray{ workspaceJson(
+                  QStringLiteral("w1"), QStringLiteral("One"), panes,
+                  QStringLiteral("p1")) } },
+        };
+        const auto loaded = WorkspaceSet::fromJson(jsonOf(root), QStringLiteral("!last:x"));
+        QVERIFY(loaded.usable);
+        sum = 0.0;
+        for (const auto &pane : loaded.set.workspaces().first().panes) {
+            QVERIFY(std::isfinite(pane.size));
+            QVERIFY(pane.size >= WorkspaceSet::kMinPaneSize);
+            sum += pane.size;
+        }
+        QVERIFY(std::abs(sum - 1.0) < 1e-9);
+    }
+
     void unknownFieldsAreIgnored()
     {
         QJsonObject pane = paneJson(QStringLiteral("p1"), QStringLiteral("!a:x"), {}, false, 0.7);
@@ -435,12 +574,15 @@ private Q_SLOTS:
 
     void newerVersionIsUnusableAndFlaggedNewer()
     {
-        const QByteArray json = R"({"v":2,"active":"w1","workspaces":[]})";
-        const auto loaded = WorkspaceSet::fromJson(json, QStringLiteral("!a:x"));
-        QVERIFY(!loaded.usable);
-        QVERIFY(loaded.newer);
-        QVERIFY(!loaded.damaged);
-        QCOMPARE(loaded.set, WorkspaceSet::defaultFor(QStringLiteral("!a:x")));
+        for (const QByteArray &json :
+             { QByteArray(R"({"v":2,"active":"w1","workspaces":[]})"),
+               QByteArray(R"({"v":1.5,"active":"w1","workspaces":[]})") }) {
+            const auto loaded = WorkspaceSet::fromJson(json, QStringLiteral("!a:x"));
+            QVERIFY(!loaded.usable);
+            QVERIFY(loaded.newer);
+            QVERIFY(!loaded.damaged);
+            QCOMPARE(loaded.set, WorkspaceSet::defaultFor(QStringLiteral("!a:x")));
+        }
     }
 
     void garbageAndOversizeAreFlaggedDamaged()

@@ -15,6 +15,10 @@ Rectangle {
     readonly property bool paneLoading:
         pane.availability === ConversationPane.Loading
 
+    readonly property bool isFocusedPane: root.pane === app.focusedPane
+    readonly property bool focusedContextActive:
+        root.isFocusedPane && app.eventContext.active
+
     readonly property bool selectionCanRedactOthers:
         !!pane.openRoomPermissions
         && pane.openRoomPermissions.roomId === pane.roomId
@@ -133,7 +137,7 @@ Rectangle {
             return threadPanel.focusComposer()
         if (!root.composerFocusable)
             return false
-        if (app.eventContext.active)
+        if (root.focusedContextActive)
             app.eventContext.jumpToLatest()
         else if (pane.timeline && pane.timeline.count > 0)
             timeline.goToLatest()
@@ -152,7 +156,8 @@ Rectangle {
             var seq = app.shortcuts.sequenceFor("timeline.jumpToLatestAndCompose")
             return seq === "" ? [] : [seq]
         }
-        enabled: root.composerShortcutAvailable && !root.focusInOverlay
+        enabled: !app.appLock.locked && root.composerShortcutAvailable
+                 && !root.focusInOverlay
         onActivated: root.jumpToLatestAndCompose()
     }
 
@@ -162,73 +167,100 @@ Rectangle {
             var seq = app.shortcuts.sequenceFor("timeline.readerMode")
             return seq === "" ? [] : [seq]
         }
-        enabled: app.currentScreen === 1 && pane.roomId !== ""
-                 && !root.focusInOverlay
+        enabled: !app.appLock.locked && app.currentScreen === 1
+                 && pane.roomId !== "" && !root.focusInOverlay
         onActivated: root.openReaderMode()
     }
 
     function focusComposerForTyping() {
         if (!root.composerFocusable)
             return false
-        timeline.stopEntrySelection()
-        if (root.keyboardSelectedEventId !== "")
-            root.resumeSelectedEventId = root.keyboardSelectedEventId
-        root.keyboardSelectedEventId = ""
+        root.engageComposer()
         return messageComposer.focusForTyping()
     }
 
-    function leaveKeyboardSelection() {
+    function engageComposer(keepResume) {
+        if ((root.activeSelectionId !== "" || root.pendingReturnSelection !== "")
+                && app.settings.conversationReturnMode === 2
+                && (timeline.restoreHoldsGate || timeline.navigationPendingId !== "")
+                && !timeline.readerControlledSinceReset)
+            timeline.noteReaderTookControl()
+        root.leaveKeyboardSelection(keepResume)
+    }
+
+    function leaveKeyboardSelection(keepResume) {
         timeline.stopEntrySelection()
-        if (root.keyboardSelectedEventId === "")
+        var id = root.activeSelectionId
+        if (id === "" && root.pendingReturnSelection === ""
+                && (keepResume !== false || root.resumeSelectedEventId === ""))
             return
-        root.resumeSelectedEventId = root.keyboardSelectedEventId
+        if (keepResume === false)
+            root.resumeSelectedEventId = ""
+        else if (id !== "")
+            root.resumeSelectedEventId = id
         root.keyboardSelectedEventId = ""
+        root.restoredSelectionId = ""
+        root.pendingReturnSelection = ""
+        root.selectionAfterTrim = false
+        root.rangeAnchorEventId = ""
+        timeline.selectionDetached = false
+        if (!app.accountSwitching && root.selectionRoomId !== ""
+                && root.selectionRoomId === pane.roomId)
+            pane.pagination.saveSelection(root.selectionRoomId, "")
     }
     property string keyboardSelectedEventId: ""
+    // Resume within this visit is not a conversation-return target.
     property string resumeSelectedEventId: ""
+    property string restoredSelectionId: ""
+    readonly property string activeSelectionId: keyboardSelectedEventId !== ""
+                                               ? keyboardSelectedEventId
+                                               : restoredSelectionId
     property string selectionRoomId: ""
     property string pendingReturnSelection: ""
-    property bool restoredSelectionOutline: false
-    // The room switch reloads the timeline before currentRoomIdChanged fires,
-    // so the leave snapshot is taken while the old model is still in place.
     function rememberSelectionOnScreen() {
-        var id = root.keyboardSelectedEventId !== ""
-                 ? root.keyboardSelectedEventId : root.resumeSelectedEventId
-        if (id === "" || root.selectionRoomId === "")
+        var id = root.activeSelectionId
+        if (id === "" || root.selectionRoomId === "" || app.accountSwitching
+                || !pane.timeline || pane.timeline.roomId !== root.selectionRoomId
+                || !timeline.presentationReady
+                || timeline.restoreHoldsGate || timeline.navigationPendingId !== "")
             return
         pane.pagination.setSelectionOnScreen(root.selectionRoomId,
             timeline.messageIntersectsViewport(
                 timeline.viewRowForStableId(id)))
-    }
-    function rememberSelection() {
-        var id = root.keyboardSelectedEventId !== ""
-                 ? root.keyboardSelectedEventId : root.resumeSelectedEventId
-        if (id !== "" && root.selectionRoomId !== ""
-                && root.selectionRoomId === pane.roomId)
-            pane.pagination.saveSelection(root.selectionRoomId, id)
     }
     property string rangeAnchorEventId: ""
     property bool extendingRange: false
     onKeyboardSelectedEventIdChanged: {
         if (!extendingRange)
             rangeAnchorEventId = ""
-        if (keyboardSelectedEventId !== "")
-            timeline.focusedByClick = false
-        rememberSelection()
+        if (keyboardSelectedEventId === "")
+            return
+        timeline.focusedByClick = false
+        root.resumeSelectedEventId = ""
+        root.restoredSelectionId = ""
+        root.pendingReturnSelection = ""
+        if (!app.accountSwitching && root.selectionRoomId !== ""
+                && root.selectionRoomId === pane.roomId)
+            pane.pagination.saveSelection(root.selectionRoomId, keyboardSelectedEventId)
     }
-    onResumeSelectedEventIdChanged: rememberSelection()
     function applyReturnSelection() {
         var id = root.pendingReturnSelection
-        if (id === "" || !pane.timeline || pane.timeline.rowForStableId(id) < 0)
+        if (id === "" || !pane.timeline || pane.timeline.roomId !== pane.roomId)
+            return
+        if (pane.pagination.savedSelection(pane.roomId) !== id) {
+            root.pendingReturnSelection = ""
+            return
+        }
+        if (pane.timeline.rowForStableId(id) < 0)
             return
         root.pendingReturnSelection = ""
-        if (root.keyboardSelectedEventId !== ""
-                || root.resumeSelectedEventId !== "")
+        if (root.activeSelectionId !== "" || root.resumeSelectedEventId !== "")
             return
-        root.resumeSelectedEventId = id
-        if (app.settings.showSelectionOnReturn) {
+        if (app.settings.showSelectionOnReturn)
             root.keyboardSelectedEventId = id
-            root.restoredSelectionOutline = true
+        else {
+            root.restoredSelectionId = id
+            root.resumeSelectedEventId = id
         }
     }
 
@@ -248,7 +280,7 @@ Rectangle {
     readonly property bool timelineFocusable:
         app.currentScreen === 1 && app.loggedIn && !app.accountSwitching
         && currentRoom.membership === "joined" && currentRoom.isSpace !== true
-        && !app.eventContext.active && !pane.thread.active && !root.invitePreview
+        && !root.focusedContextActive && !pane.thread.active && !root.invitePreview
         && timeline.visible && timeline.enabled && pane.timeline.count > 0
 
     function focusTimeline() {
@@ -282,10 +314,13 @@ Rectangle {
     Connections {
         target: pane
         function onTargetChanged() {
+            // The pane announces its new room before its timeline reloads.
+            root.rememberSelectionOnScreen()
             root.selectionRoomId = ""
-            root.restoredSelectionOutline = false
             root.keyboardSelectedEventId = ""
             root.resumeSelectedEventId = ""
+            root.restoredSelectionId = ""
+            root.selectionAfterTrim = false
             timeline.selectionDetached = false
             timeline.stopEntrySelection()
             root.selectionRoomId = pane.roomId
@@ -300,7 +335,9 @@ Rectangle {
         function onIdleLiveHistoryTrimmed() {
             var saved = pane.roomId !== ""
                     ? pane.pagination.savedSelection(pane.roomId) : ""
-            if (saved !== "" && pane.timeline.rowForStableId(saved) < 0) {
+            if (saved === "")
+                return
+            if (pane.timeline.rowForStableId(saved) < 0) {
                 if (root.pendingReturnSelection === "")
                     root.pendingReturnSelection = saved
             } else {
@@ -311,20 +348,25 @@ Rectangle {
     property bool selectionAfterTrim: false
     Connections {
         target: pane.timeline
-        function onModelAboutToBeReset() {
-            root.rememberSelectionOnScreen()
-        }
         function onModelReset() {
-            if (!root.selectionAfterTrim)
-                return
-            root.selectionAfterTrim = false
-            if (pane.roomId !== "" && root.pendingReturnSelection === "")
-                root.pendingReturnSelection = pane.pagination.savedSelection(pane.roomId)
+            if (root.selectionAfterTrim) {
+                root.selectionAfterTrim = false
+                if (pane.roomId !== "" && root.pendingReturnSelection === "")
+                    root.pendingReturnSelection = pane.pagination.savedSelection(pane.roomId)
+            }
+            root.applyReturnSelection()
         }
         function onCountChanged() {
-            if (root.keyboardSelectedEventId !== ""
-                    && pane.timeline.rowForStableId(root.keyboardSelectedEventId) < 0)
-                root.keyboardSelectedEventId = ""
+            var id = root.activeSelectionId
+            if (id !== "" && pane.timeline.rowForStableId(id) < 0) {
+                if (root.selectionAfterTrim || root.pendingReturnSelection === id) {
+                    root.pendingReturnSelection = id
+                    root.keyboardSelectedEventId = ""
+                    root.restoredSelectionId = ""
+                } else {
+                    root.leaveKeyboardSelection(false)
+                }
+            }
             if (root.resumeSelectedEventId !== ""
                     && pane.timeline.rowForStableId(root.resumeSelectedEventId) < 0)
                 root.resumeSelectedEventId = ""
@@ -383,6 +425,13 @@ Rectangle {
     readonly property bool threadInMainView:
         pane.thread.active && (pane.threadRootId !== ""
                                || app.settings.threadPlacement === 1)
+    property var threadReturnSnapshot: null
+    property int threadReturnEpoch: 0
+    function invalidateThreadReturn() {
+        ++root.threadReturnEpoch
+        root.threadReturnSnapshot = null
+        timeline.lastRoomSnapshot = null
+    }
     readonly property bool callStageOwnsColumn:
         app.groupCall.active && app.groupCall.roomId === pane.roomId
         && !(app.groupCall.stageState
@@ -414,7 +463,10 @@ Rectangle {
                        Math.max(64, root.height * 0.6))
             : Math.min(220, Math.max(64, root.height * 0.45))
         var ceiling = Math.max(floor, root.height * 0.75)
-        var reserve = roomHeaderBand.height + timelineCallHeaderBar.height + 9
+        var reserve = roomHeaderBand.height + timelineCallHeaderBar.height
+                      + (otherRoomCallHeaderBar.visible
+                         ? otherRoomCallHeaderBar.height : 0)
+                      + 9
                       + (messageComposer.visible ? messageComposer.height : 0)
                       + 64
         var room = Math.max(64, root.height - reserve)
@@ -488,6 +540,38 @@ Rectangle {
             searchOpen = false
         }
     }
+    onThreadInMainViewChanged: {
+        const returnEpoch = ++root.threadReturnEpoch
+        if (threadInMainView) {
+            var snapshot = timeline.roomPositionSnapshot()
+            if (!snapshot)
+                snapshot = timeline.lastRoomSnapshot
+            if (!snapshot || snapshot.roomId !== pane.roomId)
+                return
+            snapshot.fallbackEventIds = timeline.threadReturnFallbackIds(snapshot)
+            root.threadReturnSnapshot = snapshot
+            timeline.lastRoomSnapshot = snapshot
+            if (snapshot.followingLatest)
+                pane.pagination.saveFollowingLatest(snapshot.roomId)
+            else
+                pane.pagination.saveScrollAnchor(snapshot.roomId,
+                                                snapshot.eventId,
+                                                snapshot.pixelOffset, false)
+        } else if (root.threadReturnSnapshot) {
+            var snapshot = root.threadReturnSnapshot
+            root.threadReturnSnapshot = null
+            const navigationEpoch = timeline.navigationEpoch
+            Qt.callLater(function() {
+                if (snapshot.roomId === pane.roomId
+                        && returnEpoch === root.threadReturnEpoch
+                        && navigationEpoch === timeline.navigationEpoch
+                        && app.loggedIn && !app.accountSwitching
+                        && !root.focusedContextActive
+                        && !root.threadInMainView)
+                    timeline.restoreRoomPosition(snapshot)
+            })
+        }
+    }
     onInfoOpenChanged: {
         if (infoOpen) {
             closeThreadSurface()
@@ -512,16 +596,22 @@ Rectangle {
             eventId = pane.thread.rootEventId
         if (!eventId)
             return
-        if (threadSurfaceOpen && !sideSurface.threadBeside)
+        root.invalidateThreadReturn()
+        if (threadSurfaceOpen && !sideSurface.threadBeside) {
             closeThreadSurface()
+        }
         pane.pagination.jumpToEvent(eventId)
     }
 
     function rememberMemberPanel() {
+        if (!root.isFocusedPane)
+            return
         app.settings.memberPanelOpen =
             root.infoOpen && infoPanel.section === "people"
     }
     function restoreMemberPanel() {
+        if (!root.isFocusedPane)
+            return
         if (!app.settings.memberPanelOpen || pane.roomId === ""
                 || !app.roomInfo.supported)
             return
@@ -533,7 +623,7 @@ Rectangle {
     }
 
     function toggleRoomInfo() {
-        if (pane.roomId === "" || !app.roomInfo.supported)
+        if (!root.isFocusedPane || pane.roomId === "" || !app.roomInfo.supported)
             return
         if (infoOpen) {
             infoOpen = false
@@ -546,7 +636,7 @@ Rectangle {
     }
 
     function openRoomOverview() {
-        if (pane.roomId === "" || !app.roomInfo.supported)
+        if (!root.isFocusedPane || pane.roomId === "" || !app.roomInfo.supported)
             return
         infoPanel.openForRoom(pane.roomId)
         infoPanel.section = "overview"
@@ -554,8 +644,17 @@ Rectangle {
         rememberMemberPanel()
     }
 
+    function openWidgetStatus() {
+        if (!root.isFocusedPane || pane.roomId === "" || !app.widgets)
+            return
+        infoPanel.openForRoom(pane.roomId)
+        infoPanel.section = "widgets"
+        infoOpen = true
+        rememberMemberPanel()
+    }
+
     function toggleSearchPanel() {
-        if (pane.roomId === "") return
+        if (!root.isFocusedPane || pane.roomId === "") return
         if (searchOpen) {
             searchOpen = false
             return
@@ -581,7 +680,7 @@ Rectangle {
     }
 
     function togglePinnedPanel() {
-        if (pane.roomId === "" || !app.roomInfo.supported)
+        if (!root.isFocusedPane || pane.roomId === "" || !app.roomInfo.supported)
             return
         if (infoOpen && infoPanel.section === "pinned") {
             infoOpen = false
@@ -594,7 +693,7 @@ Rectangle {
     }
 
     function toggleMemberPanel() {
-        if (pane.roomId === "" || !app.roomInfo.supported)
+        if (!root.isFocusedPane || pane.roomId === "" || !app.roomInfo.supported)
             return
         if (infoOpen && infoPanel.section === "people") {
             infoOpen = false
@@ -661,7 +760,7 @@ Rectangle {
         app.messageSearch.localAvailable || root.serverSearchAvailable
 
     function openFind() {
-        if (pane.roomId === "") return
+        if (!root.isFocusedPane || pane.roomId === "") return
         root.searchOpen = false
         root.findOpen = true
         root.findScrolledEventId = ""
@@ -690,7 +789,8 @@ Rectangle {
     function closeFind() {
         root.findOpen = false
         root.findHistoryMode = false
-        app.messageSearch.query = ""
+        if (root.isFocusedPane)
+            app.messageSearch.query = ""
         pane.timeline.endSearch()
         timeline.forceActiveFocus()
     }
@@ -724,7 +824,7 @@ Rectangle {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.find")]
         }
-        enabled: pane.roomId !== ""
+        enabled: !app.appLock.locked && pane.roomId !== ""
         onActivated: root.openFind()
     }
     Shortcut {
@@ -732,7 +832,7 @@ Rectangle {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.findNext")]
         }
-        enabled: app.currentScreen === 1 && pane.roomId !== ""
+        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
                  && pane.timeline.searchActive
         onActivated: { if (!root.findHistoryMode) root.stepFind(true) }
     }
@@ -741,7 +841,7 @@ Rectangle {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.findPrevious")]
         }
-        enabled: app.currentScreen === 1 && pane.roomId !== ""
+        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
                  && pane.timeline.searchActive
         onActivated: { if (!root.findHistoryMode) root.stepFind(false) }
     }
@@ -750,7 +850,7 @@ Rectangle {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.togglePeople")]
         }
-        enabled: app.currentScreen === 1 && pane.roomId !== ""
+        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
         onActivated: root.toggleMemberPanel()
     }
     Shortcut {
@@ -758,7 +858,7 @@ Rectangle {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.togglePinned")]
         }
-        enabled: app.currentScreen === 1 && pane.roomId !== ""
+        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
         onActivated: root.togglePinnedPanel()
     }
     Connections {
@@ -776,10 +876,10 @@ Rectangle {
         // neither, so exclude the owners explicitly: an active autoscroll and a
         // forward selection have their own Escape. Also gated to this screen,
         // since Settings keeps MainScreen loaded and Shortcuts match by window.
-        enabled: app.currentScreen === 1
+        enabled: !app.appLock.locked && app.currentScreen === 1
                  && !timeline.emojiPickerOpen && !middleClickScroller.active
                  && !app.forward.selecting
-                 && !app.eventContext.active
+                 && !root.focusedContextActive
                  && (root.findOpen || root.infoOpen || root.searchOpen
                      || root.threadSurfaceOpen
                      || timeline.pinnedActionsKey !== "")
@@ -812,6 +912,11 @@ Rectangle {
         function onRowsInserted() { refreshCurrentRoom() }
     }
     Component.onCompleted: {
+        if (root.selectionRoomId === "" && pane.roomId !== "") {
+            root.selectionRoomId = pane.roomId
+            root.pendingReturnSelection = pane.pagination.savedSelection(pane.roomId)
+            root.applyReturnSelection()
+        }
         refreshCurrentRoom()
         snapshotOpenedUnread()
         root.restoreMemberPanel()
@@ -1064,6 +1169,7 @@ Rectangle {
     Connections {
         target: pane
         function onTargetChanged() {
+            root.invalidateThreadReturn()
             root.closeRowAnchoredSurfaces()
             messageDragSelection.clear()
         }
@@ -1072,6 +1178,7 @@ Rectangle {
         target: app
         function onAccountSwitchingChanged() {
             if (app.accountSwitching) {
+                root.invalidateThreadReturn()
                 imageViewer.close()
                 receiptListPopover.close()
                 root.stopAutoscroll()
@@ -1162,9 +1269,25 @@ Rectangle {
         }
     }
 
-    RowLayout {
+    ColumnLayout {
         anchors.fill: parent
         spacing: 0
+
+        CallHeaderBar {
+            id: otherRoomCallHeaderBar
+            objectName: "otherRoomCallHeaderBar"
+            placement: "otherRoom"
+            compact: true
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
+        }
+
+        RowLayout {
+            id: timelineRow
+            objectName: "timelineRow"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
 
     ColumnLayout {
         id: roomColumn
@@ -1757,6 +1880,13 @@ Rectangle {
                             text: roomInfoButton.actionLabel
                             onTriggered: roomInfoButton.clicked()
                         }
+                        AppMenuItem {
+                            objectName: "overflowWidgetStatus"
+                            visible: app.widgets && !app.roomInfo.supported
+                            iconName: "info"
+                            text: roomInfoButton.actionLabel
+                            onTriggered: root.openWidgetStatus()
+                        }
                         AppMenuSeparator {
                             visible: roomHeaderActions.foldedActions.length > 0
                         }
@@ -1992,6 +2122,100 @@ Rectangle {
         }
 
         Rectangle {
+            id: callResultNotice
+            objectName: "timelineCallResultNotice"
+
+            readonly property var result: {
+                var _ = app.callResultRevision
+                return app.callResultNotice(pane.roomId)
+            }
+            readonly property bool shown: result
+                && result.text !== undefined
+                && String(result.text).length > 0
+            readonly property bool canRedial: {
+                var _ = app.callResultRevision
+                var _gate = app.callGateRevision
+                var _state = app.calls.state
+                var _group = app.groupCall.active
+                var _media = app.calls.mediaBackendAvailable
+                var _video = app.calls.videoSupported
+                var _route = app.networkRoute ? app.networkRoute.route : null
+                var permissions = pane.openRoomPermissions
+                var _permRoom = permissions ? permissions.roomId : null
+                var _permKnown = permissions ? permissions.callSendKnown : false
+                var _canSend = permissions ? permissions.canSendCallInvite : false
+                return shown && app.canRedialCall(pane.roomId)
+            }
+
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.spacing16
+            Layout.rightMargin: AppTheme.spacing16
+            Layout.topMargin: visible ? AppTheme.spacing8 : 0
+            Layout.bottomMargin: visible ? AppTheme.spacing8 : 0
+            visible: shown
+            implicitHeight: visible
+                ? callResultRow.implicitHeight + AppTheme.spacing12 * 2 : 0
+            radius: AppTheme.radiusLg
+            color: AppTheme.chipWarningFill
+            border.color: AppTheme.chipWarningBorder
+            border.width: 1
+
+            RowLayout {
+                id: callResultRow
+                anchors.fill: parent
+                anchors.margins: AppTheme.spacing12
+                spacing: AppTheme.spacingS
+
+                Icon {
+                    objectName: "callResultNoticeIcon"
+                    Layout.alignment: Qt.AlignVCenter
+                    name: "call"
+                    size: 18
+                    color: AppTheme.chipWarningInk
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: callResultNotice.result
+                        && callResultNotice.result.text
+                        ? callResultNotice.result.text : ""
+                }
+                Text {
+                    objectName: "callResultNoticeText"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    textFormat: Text.PlainText
+                    text: callResultNotice.result
+                        && callResultNotice.result.text
+                        ? callResultNotice.result.text : ""
+                    color: AppTheme.textPrimary
+                    font.pixelSize: AppTheme.textBody
+                    font.family: AppTheme.uiFont
+                    wrapMode: Text.WordWrap
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: text
+                }
+                AppButton {
+                    objectName: "callResultNoticeRedial"
+                    text: qsTr("Redial")
+                    kind: "primary"
+                    size: "sm"
+                    visible: callResultNotice.canRedial
+                    enabled: visible
+                    onClicked: app.redialCall(pane.roomId)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Redial")
+                }
+                AppButton {
+                    objectName: "callResultNoticeDismiss"
+                    text: qsTr("Dismiss")
+                    kind: "secondary"
+                    size: "sm"
+                    onClicked: app.dismissCallResultNotice(pane.roomId)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Dismiss this call notice")
+                }
+            }
+        }
+
+        Rectangle {
             id: roomUpgradeBanner
             objectName: "roomUpgradeBanner"
             Layout.fillWidth: true
@@ -2125,7 +2349,8 @@ Rectangle {
             }
             onSpaceIdChanged: joinError = ""
             function followRoom() {
-                if (pane.roomId !== "" && app.roomInfo.supported)
+                if (root.isFocusedPane && pane.roomId !== ""
+                        && app.roomInfo.supported)
                     app.roomInfo.roomId = pane.roomId
             }
             Component.onCompleted: followRoom()
@@ -2265,6 +2490,8 @@ Rectangle {
                     ]
                     current: root.findHistoryMode ? "history" : "loaded"
                     onActivated: (value) => {
+                        if (!root.isFocusedPane)
+                            return
                         var wantHistory = value === "history"
                         if (wantHistory === root.findHistoryMode)
                             return
@@ -2275,7 +2502,8 @@ Rectangle {
                                 app.messageSearch.localAvailable
                                 ? "local" : "server"
                             pane.timeline.endSearch()
-                            app.messageSearch.roomId = pane.roomId
+                            if (root.isFocusedPane)
+                                app.messageSearch.roomId = pane.roomId
                             app.messageSearch.filters = ({})
                             app.messageSearch.query = findField.text
                         } else {
@@ -2322,6 +2550,8 @@ Rectangle {
                         if (!root.findOpen)
                             return
                         if (root.findHistoryMode) {
+                            if (!root.isFocusedPane)
+                                return
                             app.messageSearch.roomId = pane.roomId
                             app.messageSearch.query = text
                         } else {
@@ -2331,6 +2561,8 @@ Rectangle {
                     }
                     Keys.onReturnPressed: (event) => {
                         if (root.findHistoryMode) {
+                            if (!root.isFocusedPane)
+                                return
                             app.messageSearch.roomId = pane.roomId
                             app.messageSearch.search()
                         } else {
@@ -2598,7 +2830,7 @@ Rectangle {
                 id: timeline
                 // Pointer handlers below an accepting item still get the event,
                 // so rows hidden under the context view would answer its clicks.
-                enabled: !root.invitePreview && !app.eventContext.active
+                enabled: !root.invitePreview && !root.focusedContextActive
                 property int mediaBandFirstRow: 0
                 property int mediaBandLastRow: 2147483647
                 property int mediaRetainFirstRow: 0
@@ -3110,9 +3342,7 @@ Rectangle {
                 }
 
                 property var timelineModel: pane.timeline
-                readonly property string keyboardSelectedEventId:
-                    activeFocus || root.restoredSelectionOutline
-                    ? root.keyboardSelectedEventId : ""
+                readonly property string keyboardSelectedEventId: root.keyboardSelectedEventId
 
                 property bool selectionDetached: false
 
@@ -3174,12 +3404,29 @@ Rectangle {
                         selectionDetached = false
                     })
                 }
+                function leaveTextSelection() {
+                    messageDragSelection.clear()
+                    root.leaveKeyboardSelection()
+                    root.focusComposerForTyping()
+                }
 
                 function messageIntersectsViewport(row) {
                     var item = row >= 0 ? itemAtViewRow(row) : null
                     return item && navigableEventAt(row) !== ""
                         && item.y < contentY + height
                         && item.y + item.height > contentY
+                }
+
+                function selectionAfterReaderScroll(towardsLatest) {
+                    var id = root.activeSelectionId !== ""
+                             ? root.activeSelectionId : root.resumeSelectedEventId
+                    if (id === "" && root.pendingReturnSelection === "")
+                        return
+                    if ((towardsLatest && atBottomEdge())
+                            || !messageIntersectsViewport(viewRowForStableId(id))) {
+                        root.leaveKeyboardSelection(false)
+                        selectionDetached = true
+                    }
                 }
 
                 function selectVisibleMessage(direction) {
@@ -3195,7 +3442,10 @@ Rectangle {
                                 break
                         }
                     }
-                    root.keyboardSelectedEventId = candidate
+                    if (candidate === "")
+                        root.leaveKeyboardSelection(false)
+                    else
+                        root.keyboardSelectedEventId = candidate
                     selectionDetached = false
                     return candidate !== ""
                 }
@@ -3254,10 +3504,14 @@ Rectangle {
                         extendRowWindowAtNewEnd()
                         target += contentY - beforeExtension
                     }
+                    // A newest-end extension rebases contentY without moving the reader.
+                    var before = contentY
                     setPositionY(Math.max(wheelMinY(), Math.min(wheelMaxY(), target)), "keyboard")
+                    var moved = Math.abs(contentY - before) > 0.5
                     updateStickAndPaginate()
                     captureViewAnchor()
                     scrollSettleTimer.restart()
+                    return moved
                 }
 
                 function ensureMessageVisible(row) {
@@ -3324,16 +3578,18 @@ Rectangle {
 
                 function pageTimeline(direction) {
                     stopEntrySelection()
-                    var before = contentY
-                    moveKeyboardViewport(contentY - direction * height * 0.5)
-                    if (Math.abs(contentY - before) > 0.5)
+                    var wasAtLatest = atBottomEdge()
+                    var moved = moveKeyboardViewport(contentY - direction * height * 0.5)
+                    if (moved || (!wasAtLatest && atBottomEdge())) {
+                        selectionAfterReaderScroll(direction > 0)
                         selectionDetached = true
+                    }
                 }
 
                 function runNavigationAction(action) {
                     switch (action) {
                     case "timeline.olderMessage":
-                        if (root.keyboardSelectedEventId === "")
+                        if (root.keyboardSelectedEventId === "" && !selectionDetached)
                             enterMessageNavigation()
                         else
                             stepSelectedMessage(1)
@@ -3721,25 +3977,84 @@ Rectangle {
                 property bool isDirectRoom: root.currentRoom.isDirect === true
                 property string roomJoinRule: root.currentRoom.joinRule || ""
                 property var expandedStateGroups: ({})
-                function saveRoomPosition() {
-                    if (pane.roomId === "" || app.eventContext.active)
-                        return
+                property var lastRoomSnapshot: null
+                function roomPositionSnapshot() {
+                    if (pane.roomId === "" || root.focusedContextActive)
+                        return null
                     if (stickToBottom) {
-                        pane.pagination.saveFollowingLatest(pane.roomId)
-                        return
+                        return { roomId: pane.roomId, eventId: "",
+                                 pixelOffset: 0, viewRow: 0,
+                                 followingLatest: true }
                     }
                     var row = viewRowAtPhysicalTop()
-                    if (row < 0) return
+                    if (row < 0) return null
                     var eventId = eventIdAtViewRow(row)
                     for (var probe = row; eventId === "" && probe >= 0; --probe)
                         eventId = eventIdAtViewRow(probe)
-                    if (eventId === "") return
+                    if (eventId === "") return null
                     var item = itemAtViewRow(viewRowForStableId(eventId))
+                    return { roomId: pane.roomId, eventId: eventId,
+                             pixelOffset: item
+                                 ? contentY - anchorPositionForItem(item) : 0,
+                             viewRow: row, followingLatest: false }
+                }
+                function saveRoomPosition() {
+                    if (root.threadInMainView)
+                        return
+                    var snapshot = roomPositionSnapshot()
+                    if (!snapshot) return
+                    lastRoomSnapshot = snapshot
+                    if (snapshot.followingLatest) {
+                        pane.pagination.saveFollowingLatest(pane.roomId)
+                        return
+                    }
                     pane.pagination.saveScrollAnchor(
-                                pane.roomId, eventId,
-                                item ? contentY
-                                       - anchorPositionForItem(item) : 0,
-                                false)
+                                snapshot.roomId, snapshot.eventId,
+                                snapshot.pixelOffset, false)
+                }
+                function threadReturnFallbackIds(snapshot) {
+                    var ids = []
+                    var row = snapshot.eventId !== ""
+                            ? pane.timeline.rowForStableId(snapshot.eventId) : -1
+                    if (row < 0)
+                        return ids
+                    for (var distance = 1; distance < pane.timeline.count; ++distance) {
+                        var older = row - distance
+                        var newer = row + distance
+                        var id = older >= 0 ? pane.timeline.eventIdAt(older) : ""
+                        if (id !== "")
+                            ids.push(id)
+                        id = newer < pane.timeline.count
+                                ? pane.timeline.eventIdAt(newer) : ""
+                        if (id !== "")
+                            ids.push(id)
+                    }
+                    return ids
+                }
+                // New arrivals shift row numbers; prefer the original neighbours by id.
+                function restoreRoomPosition(snapshot) {
+                    if (!snapshot || snapshot.roomId !== pane.roomId)
+                        return
+                    root.stopAutoscroll()
+                    cancelWheelMotion()
+                    if (snapshot.followingLatest) {
+                        settleAtLatest()
+                        return
+                    }
+                    var candidates = [snapshot.eventId].concat(snapshot.fallbackEventIds || [])
+                    var row = -1
+                    var eventId = ""
+                    for (var i = 0; row < 0 && i < candidates.length; ++i) {
+                        eventId = candidates[i]
+                        row = eventId !== "" ? pane.timeline.rowForStableId(eventId) : -1
+                    }
+                    if (pane.timeline.count === 0)
+                        return
+                    if (row < 0)
+                        row = Math.max(0, pane.timeline.count - 1 - snapshot.viewRow)
+                    eventId = pane.timeline.stableIdAt(row)
+                    releasePendingRows()
+                    beginNavigationLanding(row, snapshot.pixelOffset, false, eventId)
                 }
                 function stateGroupExpansionKey(groupId) {
                     return (pane.roomId || "") + "\u001f" + groupId
@@ -3835,7 +4150,7 @@ Rectangle {
                     var details = timelineModel.messageDetails(eventId)
                     var rootId = (details.threadRootId || "").length > 0
                                  ? details.threadRootId : eventId
-                    app.showThread(pane.roomId, rootId)
+                    pane.thread.openThread(pane.roomId, rootId)
                 }
                 property string downloadSurface: "main"
                 property var saveMedia: function(mediaKey, filename, mime, ask) {
@@ -4473,8 +4788,10 @@ Rectangle {
                     if (Math.abs(target - contentY) <= 0.5)
                         return false
                     cancelWheelMotion()
+                    var before = contentY
                     setPositionY(target, "keyboard")
                     updateStickAndPaginate()
+                    selectionAfterReaderScroll(contentY < before)
                     scrollSettleTimer.restart()
                     return true
                 }
@@ -4490,6 +4807,8 @@ Rectangle {
                     settleAtLatest()
                 }
                 function settleAtLatest(bounded) {
+                    root.leaveKeyboardSelection(false)
+                    selectionDetached = false
                     if (bounded === true && presentationReady
                             && !(pane.pagination && pane.pagination.busy)
                             && pane.timelineView
@@ -4536,8 +4855,11 @@ Rectangle {
                 function goToEarliestLoaded() {
                     root.stopAutoscroll()
                     cancelWheelMotion()
+                    noteReaderTookControl()
                     setPositionY(wheelMaxY(), "keyboard")
                     updateStickAndPaginate()
+                    selectionAfterReaderScroll(false)
+                    selectionDetached = false
                     scrollSettleTimer.restart()
                 }
                 property int firstUnreadPagesLeft: 0
@@ -4570,8 +4892,11 @@ Rectangle {
                     firstUnreadRetryTimer.restart()
                 }
                 function goToLatest() {
+                    root.leaveKeyboardSelection(false)
+                    selectionDetached = false
                     root.stopAutoscroll()
                     cancelWheelMotion()
+                    noteReaderTookControl()
                     diagNavigationShape("latest-before")
                     var lo = wheelMinY()
                     var distance = contentY - lo
@@ -4613,16 +4938,21 @@ Rectangle {
                     case "timeline.jumpToEnd":   goToLatest(); return true
                     case "timeline.olderMessage":
                     case "timeline.newerMessage":
-                        root.restoredSelectionOutline = true
                         return runNavigationAction(actionId)
                     }
                     return false
                 }
                 Keys.onShortcutOverride: (event) => {
-                    if (navigationAction(event.key, event.modifiers) !== ""
-                            || (messageDragSelection.active
-                                && (event.matches(StandardKey.Copy)
-                                    || event.key === Qt.Key_Escape)))
+                    var action = navigationAction(event.key, event.modifiers)
+                    // With nothing selected, Ctrl+C is not this view's copy
+                    // key: leave it for a window shortcut such as thread.close.
+                    if (action !== ""
+                            && !(action === "timeline.copyMessageText"
+                                 && root.keyboardSelectedEventId === ""))
+                        event.accepted = true
+                    else if (messageDragSelection.active
+                             && (event.matches(StandardKey.Copy)
+                                 || event.key === Qt.Key_Escape))
                         event.accepted = true
                 }
                 Keys.onPressed: (event) => {
@@ -4636,9 +4966,9 @@ Rectangle {
                         event.accepted = true
                         return
                     }
-                    if (event.key === Qt.Key_Escape && root.keyboardSelectedEventId !== ""
+                    if (event.key === Qt.Key_Escape && root.activeSelectionId !== ""
                             && event.modifiers === Qt.NoModifier) {
-                        root.leaveKeyboardSelection()
+                        root.engageComposer()
                         root.focusComposerForTyping()
                         event.accepted = true
                         return
@@ -4848,7 +5178,7 @@ Rectangle {
                     property: "idleTrimBlocked"
                     value: timeline.transientInteractionOwner !== ""
                            || app.playback.audibleOwner !== ""
-                           || app.eventContext.active
+                           || root.focusedContextActive
                            || app.forward.selecting
                            || Object.keys(timeline.expandedStateGroups).some(
                                   function(k) {
@@ -5009,6 +5339,7 @@ Rectangle {
                                 timeline.distanceFromTop()
                     }
                     function onTargetLocated(row, pixelOffset, highlight) {
+                        root.applyReturnSelection()
                         if (!highlight && timeline.readerControlledSinceReset) {
                             ++timeline.diagNavigationAbandoned
                             timeline.releaseRestoreHold()
@@ -5034,6 +5365,7 @@ Rectangle {
                         })
                     }
                     function onRestoreLatestRequested() {
+                        root.applyReturnSelection()
                         timeline.releaseRestoreHold()
                         timeline.cancelWheelMotion()
                         root.stopAutoscroll()
@@ -5048,10 +5380,11 @@ Rectangle {
                     // Emitted before the composer clears its reply, so a reply
                     // sent from up in history keeps the reader at that context.
                     function onOwnMessageSent() {
+                        root.engageComposer(false)
                         if (pane.composer.isReplying
                                 || !app.settings.jumpToNewestOnSend)
                             return
-                        if (app.eventContext.active)
+                        if (root.focusedContextActive)
                             app.eventContext.jumpToLatest()
                         else if (!timeline.stickToBottom)
                             timeline.goToLatest()
@@ -5131,6 +5464,16 @@ Rectangle {
                     } else {
                         boundClampFromY = -1
                     }
+                    var readerScroll = positionWriter === "wheel"
+                            || positionWriter === "pixel"
+                            || positionWriter === "bar-drag"
+                            || positionWriter === "bar-top-hold"
+                            || positionWriter === "drag-select"
+                            || (positionWriter === "" && (dragging || flicking
+                                || scrollBarHeld
+                                || (middleClickScroller && middleClickScroller.active)))
+                    if (readerScroll && contentY !== contentYSeen)
+                        selectionAfterReaderScroll(contentY < contentYSeen)
                     contentYSeen = contentY
                     if (pane.timelineScroll.scrollRecorderEnabled)
                         recordPositionWrite()
@@ -5946,7 +6289,7 @@ Rectangle {
             ContextView {
                 id: contextView
                 pane: root.pane
-                visible: app.eventContext.active && root.pane === app.focusedPane
+                visible: root.focusedContextActive
                 anchors.fill: parent
                 z: 100
                 currentRoom: root.currentRoom
@@ -6116,7 +6459,8 @@ Rectangle {
             }
             Shortcut {
                 sequence: "Escape"
-                enabled: app.forward.selecting === true
+                enabled: !app.appLock.locked
+                         && app.forward.selecting === true
                          && app.currentScreen === 1
                          && !middleClickScroller.active
                 onActivated: app.forward.cancelSelecting()
@@ -6131,13 +6475,17 @@ Rectangle {
             Layout.fillWidth: true
             visible: pane.roomId !== "" && !root.invitePreview
                      && !root.paneUnavailable && !root.paneLoading
-            onTimelineKeyRequested: (actionId) => app.eventContext.active
+            onEditorEngaged: root.engageComposer()
+            onMediaSendRequested: root.engageComposer(false)
+            onTimelineKeyRequested: (actionId) => root.focusedContextActive
                                     ? contextView.runKeyAction(actionId)
                                     : timeline.runKeyAction(actionId)
         }
         Connections {
             target: app.eventContext
             function onStateChanged() {
+                if (!root.isFocusedPane)
+                    return
                 if (!app.eventContext.active && pane.roomId !== "")
                     Qt.callLater(function() {
                         if (messageComposer)
@@ -6145,7 +6493,7 @@ Rectangle {
                     })
             }
             function onLatestRequested() {
-                if (pane.roomId !== "")
+                if (root.isFocusedPane && pane.roomId !== "")
                     contextLatestTimer.restart()
             }
         }
@@ -6154,7 +6502,8 @@ Rectangle {
             interval: 0
             repeat: false
             onTriggered: {
-                if (pane.roomId !== "" && !app.eventContext.active)
+                if (root.isFocusedPane && pane.roomId !== ""
+                        && !app.eventContext.active)
                     timeline.settleAtLatest()
             }
         }
@@ -6313,6 +6662,8 @@ Rectangle {
             root.openFind()
         }
         onJumpToEventRequested: (eventId) => {
+            if (!sideSurface.beside)
+                root.searchOpen = false
             if (eventId !== "")
                 pane.pagination.jumpToEvent(eventId)
         }
@@ -6726,7 +7077,7 @@ Rectangle {
                         title: qsTr("Choose a banner image")
                         currentFolder: app.defaultFileDialogFolder()
                         fileMode: "open"
-                        nameFilters: [ qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)") ]
+                        nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)")) ]
                         onAccepted: spaceBannerCrop.openFor(selectedFile)
                     }
                     ImageCropDialog {
@@ -7012,7 +7363,7 @@ Rectangle {
                             title: qsTr("Choose Space avatar")
                             currentFolder: app.defaultFileDialogFolder()
                             fileMode: "open"
-                            nameFilters: [ qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)") ]
+                            nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)")) ]
                             onAccepted: spaceAvatarCrop.openFor(selectedFile)
                         }
                         ImageCropDialog {
@@ -7591,6 +7942,7 @@ Rectangle {
             }
         }
     }
+    }
 
     readonly property bool voiceDockShown: app.voicePlayback.active
         && app.settings.voicePlayerDocked && roomColumn.visible
@@ -7658,17 +8010,20 @@ Rectangle {
         avoid: voiceCardProxy
     }
     readonly property rect chatSafeArea: {
-        if (!roomColumn.visible)
-            return Qt.rect(0, AppTheme.headerBandHeight, root.width,
-                           Math.max(0, root.height
-                                       - AppTheme.headerBandHeight - 96))
-        var top = roomColumn.y + roomHeaderBand.height + 1
+        if (!roomColumn.visible) {
+            var top = timelineRow.y + AppTheme.headerBandHeight
+            return Qt.rect(0, top, root.width,
+                           Math.max(0, root.height - top - 96))
+        }
+        var rowTop = timelineRow.y
+        var top = rowTop + roomColumn.y + roomHeaderBand.height + 1
             + (timelineCallHeaderBar.visible
                ? timelineCallHeaderBar.height : 0)
             + (legacyCallVideoHost.visible ? legacyCallVideoHost.height : 0)
             + (callStageHost.visible ? callStageHost.height : 0)
             + (voiceDock.visible ? voiceDock.height : 0)
-        var bottom = roomColumn.y + timelineArea.y + timelineArea.height
+        var bottom = rowTop + roomColumn.y + timelineArea.y
+                     + timelineArea.height
         if (saveResult.text.length > 0)
             bottom -= saveResult.implicitHeight + AppTheme.spacing8
         if (jumpToLatestButton.visible)

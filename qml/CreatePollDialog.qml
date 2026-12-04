@@ -11,6 +11,9 @@ Dialog {
     readonly property int maxAnswers: 20
     // pane.composer for the room, pane.thread for the open thread.
     property var target: pane.composer
+    property var targetAtOpen: null
+    property string openedRoomId: ""
+    property string openedAccountId: ""
     property var answerModel: ListModel {}
     property int answerRevision: 0
     function bumpAnswerRevision() { answerRevision = answerRevision + 1 }
@@ -27,9 +30,18 @@ Dialog {
     }
 
     function openDialog() {
+        targetAtOpen = target
+        openedRoomId = pane ? pane.roomId : ""
+        openedAccountId = app.accounts ? app.accounts.activeUserId : ""
         resetAll()
         open()
         questionField.forceActiveFocus()
+    }
+    function targetStillOpen() {
+        return !!root.targetAtOpen && root.target === root.targetAtOpen
+            && !!root.pane && root.pane.roomId === root.openedRoomId
+            && root.openedAccountId
+               === (app.accounts ? app.accounts.activeUserId : "")
     }
     function resetAll() {
         questionField.text = ""
@@ -61,7 +73,7 @@ Dialog {
     property bool sending: false
     property bool sendFailed: false
     function submit() {
-        if (!formValid || sending) return
+        if (!formValid || sending || !targetStillOpen()) return
         var answers = answerTexts()
         sendFailed = !root.target.createPoll(
             questionField.text.trim(), answers,

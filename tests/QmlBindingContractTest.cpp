@@ -160,6 +160,16 @@ private Q_SLOTS:
             "ToolTip.text: qsTr(\"Open room\")")));
     }
 
+    void savedMessageFiltersExplainThemselvesAndResetLocally()
+    {
+        const QString saved = read(QStringLiteral("SavedMessagesPanel.qml"));
+        QVERIFY(!saved.isEmpty());
+        QVERIFY(saved.contains(QStringLiteral("objectName: \"savedMessagesScope\"")));
+        QVERIFY(saved.contains(QStringLiteral("objectName: \"savedMessagesResetFilters\"")));
+        QVERIFY(saved.contains(QStringLiteral("root.saved.clearFilters()")));
+        QVERIFY(saved.contains(QStringLiteral("are hidden by them")));
+    }
+
     void savedPreviewsFollowTheViewportAndStopOnClose()
     {
         const QString saved = read(QStringLiteral("SavedMessagesPanel.qml"));
@@ -777,7 +787,7 @@ private Q_SLOTS:
         QVERIFY(delegate.contains(QStringLiteral(
             "onActivated: root.showThread(")));
         QVERIFY(delegate.contains(QStringLiteral(
-            "app.showThread(pane.roomId, rootId)")));
+            "pane.thread.openThread(pane.roomId, rootId)")));
         QVERIFY(!delegate.contains(QStringLiteral("reply(s) in thread")));
         QVERIFY(!delegate.contains(QStringLiteral("· in thread")));
 
@@ -906,6 +916,25 @@ private Q_SLOTS:
         for (const char *raw : { "modelData.verified", "d.verified",
                                  "modelData.crossSigned", "d.crossSigned" })
             QVERIFY2(!code.contains(QLatin1String(raw)), raw);
+        for (const char *fact : { "sessionFactText",
+                                  "modelData.verificationState",
+                                  "modelData.crossSigningState",
+                                  "modelData.policyInclusionState" })
+            QVERIFY2(code.contains(QLatin1String(fact)), fact);
+        for (const char *label : { "Verification: %1", "Cross-signing: %1",
+                                   "Strict trust: %1" })
+            QVERIFY2(settings.contains(QLatin1String(label)), label);
+        for (const char *state : { "unverified", "not_cross_signed",
+                                   "excluded" })
+            QVERIFY2(code.contains(QLatin1String(state)), state);
+        QVERIFY2(code.contains(
+                     QStringLiteral("not_required: qsTr(\"Not required\")")),
+                 "a relaxed policy must not be rendered as strict eligibility");
+        QVERIFY2(!code.contains(
+                     QStringLiteral("not_required: qsTr(\"Included\")")),
+                 "a relaxed policy must not be rendered as Included");
+        QVERIFY2(code.contains(QStringLiteral("? group[state] : qsTr(\"Unknown\")")),
+                 "a fact the SDK could not establish must read Unknown, not Yes/No");
         QVERIFY(code.contains(QStringLiteral("label: modelData.trusted === true")));
         QVERIFY(code.contains(QStringLiteral("d => d.trusted === true")));
         QVERIFY(!settings.contains(QStringLiteral("is not supported yet")));

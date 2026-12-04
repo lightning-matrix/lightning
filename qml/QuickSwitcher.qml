@@ -9,6 +9,8 @@ Popup {
     signal discoverRequested(string startMode)
     signal globalSearchRequested(string query)
     signal savedMessagesRequested()
+    signal automationRequested()
+    signal scratchpadRequested()
     signal threadsRequested()
     signal returnToRoomRequested()
     signal focusFallbackRequested()
@@ -136,9 +138,19 @@ Popup {
 
     function buildCommandActions() {
         var actions = []
+        // sequenceFor has no NOTIFY; rebinds move the rows through the revision.
+        var _rev = app.shortcuts ? app.shortcuts.bindingRevision : 0
+        function bound(id) {
+            return _rev >= 0 && app.shortcuts ? app.shortcuts.sequenceFor(id) : ""
+        }
+        function keys(id) {
+            var seq = bound(id)
+            return app.shortcuts ? app.shortcuts.displayText(seq) : seq
+        }
         actions.push({
             kind: "action", id: "open-settings",
             label: qsTr("Open Settings"), subtitle: qsTr("Application action"),
+            sequence: keys("app.openSettings"),
             iconName: "settings", keywords: "settings preferences",
             enabled: true, run: function() { app.showSettings() }
         })
@@ -147,16 +159,36 @@ Popup {
                 label: qsTr("Saved messages"),
                 subtitle: app.savedMessages ? qsTr("Open your saved message hub")
                                             : qsTr("Available after signing in"),
+                sequence: keys("nav.savedMessages"),
                 iconName: "bookmark",
                 keywords: "saved bookmark messages",
                 enabled: !!app.savedMessages,
                 run: function() { switcher.savedMessagesRequested() }
             })
         actions.push({
+                kind: "action", id: "automation-rules",
+                label: qsTr("Automation rules"),
+                subtitle: app.automation ? qsTr("Preview and manage local rules")
+                                         : qsTr("Available after signing in"),
+                iconName: "bolt",
+                keywords: "automation rules local follow up",
+                enabled: !!app.automation,
+                run: function() { switcher.automationRequested() }
+            }, {
+                kind: "action", id: "scratchpad",
+                label: qsTr("Private scratchpad"),
+                subtitle: qsTr("Your own notes, kept on this device"),
+                iconName: "draft",
+                keywords: "scratchpad notes private unsent draft",
+                enabled: app.loggedIn,
+                run: function() { switcher.scratchpadRequested() }
+            })
+        actions.push({
                 kind: "action", id: "threads-activity",
                 label: qsTr("Threads activity"),
                 subtitle: app.activity ? qsTr("Review threads across rooms")
                                        : qsTr("Available after signing in"),
+                sequence: keys("nav.threadsActivity"),
                 iconName: "forum",
                 keywords: "threads activity unread following",
                 enabled: !!app.activity,
@@ -180,6 +212,7 @@ Popup {
                    : qsTr("Move thread to main view"),
             subtitle: app.thread.active ? qsTr("Current thread")
                                         : qsTr("Open a thread first"),
+            sequence: keys("thread.togglePlacement"),
             iconName: "open_in_full", keywords: "thread move main side view",
             enabled: app.thread.active,
             run: function() {
@@ -200,6 +233,7 @@ Popup {
             label: qsTr("Open thread root in room"),
             subtitle: app.thread.active ? qsTr("Jump to the original message")
                                         : qsTr("Open a thread first"),
+            sequence: keys("thread.openRootInRoom"),
             iconName: "forum", keywords: "thread root context room original",
             enabled: app.thread.active && app.thread.rootEventId !== "",
             run: function() { app.pagination.jumpToEvent(app.thread.rootEventId) }
@@ -228,7 +262,8 @@ Popup {
             actions.push({
                 kind: "action", id: "search-messages",
                 label: qsTr("Search messages…"),
-                subtitle: qsTr("Server-side history search (Ctrl+Shift+F)"),
+                subtitle: qsTr("Server-side history search"),
+                sequence: keys("nav.messageSearch"),
                 iconName: "search",
                 keywords: "search messages history find global",
                 enabled: true,
@@ -542,11 +577,9 @@ Popup {
             if (!list[i].isActive) return true
         return false
     }
+    // The native textfold policy, shared with Settings search and the models.
     function foldForSearch(text) {
-        var t = String(text || "").toLowerCase()
-        if (typeof t.normalize === "function")
-            t = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-        return t.replace(/[\s.,:;!?&|\/\\()\[\]{}<>"'`´“”„‟‘’‚‹›«»…·•\-–—_+=*#@~^%$]+/g, " ").trim()
+        return app.foldForSearch(text)
     }
     function queryTokens(text) {
         var folded = foldForSearch(text)
@@ -624,6 +657,7 @@ Popup {
                 kind: r.kind || "", label: r.label || "",
                 actionId: r.kind === "action" ? (r.id || "") : "",
                 name: r.name || "", subtitle: r.subtitle || "",
+                sequence: r.sequence || "",
                 iconName: r.iconName || "", category: r.category || "",
                 roomId: r.roomId || "", avatarUrl: r.avatarUrl || "",
                 accountUserId: r.accountUserId || "",
@@ -930,6 +964,20 @@ Popup {
                         event.accepted = true
                 }
                 Keys.onPressed: (event) => {
+                    if (event.matches(StandardKey.Copy)
+                            || event.matches(StandardKey.Cut)) {
+                        if (queryField.selectedText.length > 0) {
+                            if (event.matches(StandardKey.Cut))
+                                queryField.cut()
+                            else
+                                queryField.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                            event.accepted = true
+                        }
+                        return
+                    }
                     if (switcher.handleDialogKey(event))
                         return
                     if (!switcher.commandMode && switcher.replacePaneId === ""
@@ -1410,6 +1458,12 @@ Popup {
                             mentionCount: activity.mentionCount
                             mentionsLowerBound: activity.mentionsLowerBound
                             hasUnread: activity.hasUnread
+                        }
+                        MenuKeycap {
+                            objectName: "commandRowKeys"
+                            visible: model.kind === "action"
+                                     && (model.sequence || "").length > 0
+                            keys: model.sequence || ""
                         }
                         MenuKeycap {
                             visible: cmdRow.highlighted

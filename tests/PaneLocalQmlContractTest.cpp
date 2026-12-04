@@ -45,9 +45,12 @@ private slots:
             const QString src = readQml(name);
             QVERIFY2(!src.isEmpty(), qPrintable(name + QStringLiteral(" is gone")));
             ++scanned;
-            QVERIFY2(src.contains(QStringLiteral(
-                         "property ConversationPane pane: app.focusedPane")),
-                     qPrintable(name + QStringLiteral(" has no typed pane property")));
+            const bool allowVar = name == QLatin1String("VoicePlayerLogic.qml");
+            const QString paneDefaultLine = allowVar
+                ? QStringLiteral("property var pane: app.focusedPane")
+                : QStringLiteral("property ConversationPane pane: app.focusedPane");
+            QVERIFY2(src.contains(paneDefaultLine),
+                     qPrintable(name + QStringLiteral(" has no pane property")));
             QVERIFY2(!wrongRoomProperty.match(src).hasMatch(),
                      qPrintable(name + QStringLiteral(
                          " reads pane.currentRoomId instead of pane.roomId")));
@@ -65,6 +68,39 @@ private slots:
             }
         }
         QCOMPARE(scanned, int(kPaneLocalFiles.size()));
+    }
+
+    void paneThreadActionsStayInThePane()
+    {
+        for (const char *name : { "TimelinePane.qml", "MessageDelegate.qml",
+                                  "ThreadPanel.qml" }) {
+            const QString src = readQml(QLatin1String(name));
+            QVERIFY2(!src.isEmpty(), name);
+            QVERIFY2(!src.contains(QStringLiteral("app.showThread(")),
+                     qPrintable(QLatin1String(name)
+                                + QStringLiteral(" routes a thread through the shell")));
+            QVERIFY2(src.contains(QStringLiteral("pane.thread.openThread(")),
+                     qPrintable(QLatin1String(name)
+                                + QStringLiteral(" has no pane-local thread open")));
+        }
+    }
+
+    void paneDialogsCaptureTheirOpener()
+    {
+        const QString later = readQml(QStringLiteral("SendLaterDialog.qml"));
+        QVERIFY(later.contains(QStringLiteral("openerPane")));
+        QVERIFY(later.contains(QStringLiteral("openedRoomId")));
+        QVERIFY(later.contains(QStringLiteral("openedAccountId")));
+        QVERIFY(later.contains(QStringLiteral("targetStillOpen()")));
+        const QString poll = readQml(QStringLiteral("CreatePollDialog.qml"));
+        QVERIFY(poll.contains(QStringLiteral("targetAtOpen")));
+        QVERIFY(poll.contains(QStringLiteral("openedRoomId")));
+        QVERIFY(poll.contains(QStringLiteral("targetStillOpen()")));
+        const QString review = readQml(
+            QStringLiteral("AttachmentReviewDialogs.qml"));
+        QVERIFY(review.contains(QStringLiteral("reviewPane")));
+        QVERIFY(review.contains(QStringLiteral("reviewRoomId")));
+        QVERIFY(review.contains(QStringLiteral("reviewAccountId")));
     }
 
     void timelinePanePassesItsPaneToEveryChild()

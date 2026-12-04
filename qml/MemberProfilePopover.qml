@@ -415,6 +415,7 @@ Popup {
         idClipboard.text = text
         idClipboard.selectAll()
         idClipboard.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         idClipboard.text = ""
         copiedNotice.text = notice
         copiedNotice.visible = true
@@ -1041,6 +1042,16 @@ Popup {
                             // The caret of a read-only edit is invisible, so
                             // unmodified paging keys scroll the view instead.
                             Keys.onPressed: (event) => {
+                                if (event.matches(StandardKey.Copy)) {
+                                    if (bioLabel.selectedText.length > 0) {
+                                        bioLabel.copy()
+                                        if (typeof app !== "undefined"
+                                                && typeof app.noteClipboardCopy === "function")
+                                            app.noteClipboardCopy()
+                                    }
+                                    event.accepted = true
+                                    return
+                                }
                                 if (event.modifiers !== Qt.NoModifier)
                                     return
                                 var line = bioMetrics.lineSpacing

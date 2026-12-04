@@ -139,6 +139,7 @@ void PaginationController::resetPerRoomState()
     m_continuationPending = false;
     m_batchStableIds.clear();
     m_deferredFill = false;
+    m_navigationAwaitingReady = false;
     m_completionPending = false;
     m_completionReachedStart = false;
     m_seenLoading = false;
@@ -417,18 +418,14 @@ void PaginationController::saveSelection(const QString &roomId,
 {
     if (roomId.isEmpty())
         return;
+    const QString key = navigationKey(roomId);
     if (eventId.isEmpty()) {
-        const QString key = navigationKey(roomId);
         m_savedSelections.remove(key);
-        m_selectionOnScreen.remove(key);
         return;
     }
-    const QString key = navigationKey(roomId);
     if (m_savedSelections.size() >= kMaxScrollAnchors
         && !m_savedSelections.contains(key))
         m_savedSelections.erase(m_savedSelections.begin());
-    if (m_savedSelections.value(key) != eventId)
-        m_selectionOnScreen.remove(key);
     m_savedSelections.insert(key, eventId);
 }
 
@@ -440,14 +437,8 @@ QString PaginationController::savedSelection(const QString &roomId) const
 void PaginationController::setSelectionOnScreen(const QString &roomId,
                                                 bool onScreen)
 {
-    if (roomId.isEmpty())
-        return;
-    m_selectionOnScreen.insert(navigationKey(roomId), onScreen);
-}
-
-bool PaginationController::selectionWasOnScreen(const QString &roomId) const
-{
-    return m_selectionOnScreen.value(navigationKey(roomId), true);
+    if (!onScreen)
+        saveSelection(roomId, {});
 }
 
 QString PaginationController::navigationKey(const QString &roomId) const
@@ -468,7 +459,6 @@ void PaginationController::forgetAccount(const QString &userId)
         }
     };
     drop(m_savedSelections);
-    drop(m_selectionOnScreen);
     m_anchorStore->forgetAccount(userId);
 }
 
@@ -477,8 +467,7 @@ bool PaginationController::hasHistoricalReturn(const QString &roomId,
 {
     if (mode == 1)
         return false;
-    if (mode == 2 && !m_savedSelections.value(navigationKey(roomId)).isEmpty()
-        && selectionWasOnScreen(roomId))
+    if (mode == 2 && !savedSelection(roomId).isEmpty())
         return true;
     return hasHistoricalScrollAnchor(roomId);
 }
@@ -492,12 +481,7 @@ void PaginationController::restoreConversation(const QString &roomId,
         Q_EMIT restoreLatestRequested();
         return;
     }
-    QString selection = mode == 2
-        ? m_savedSelections.value(navigationKey(roomId))
-                                        : QString{};
-    // A selection the reader had scrolled away from is not a return target.
-    if (!selection.isEmpty() && !selectionWasOnScreen(roomId))
-        selection.clear();
+    const QString selection = mode == 2 ? savedSelection(roomId) : QString{};
     if (selection.isEmpty()) {
         restoreScrollAnchor(roomId);
         return;
@@ -565,8 +549,14 @@ void PaginationController::request(Reason reason)
         if (reason == Reason::ViewportFill
             || reason == Reason::AutomaticRetry)
             m_deferredFill = true;
+        else if (reason == Reason::Navigation)
+            m_navigationAwaitingReady = true;
         return;
     }
+    // An explicit jump owns the next page; the viewport fill follows once the
+    // timeline's geometry asks for it.
+    if (reason == Reason::Navigation)
+        m_deferredFill = false;
     if (m_requestActive || m_client->paginating(m_roomId)
         || (m_autoRetryTimer.isActive()
             && reason != Reason::AutomaticRetry)) {
@@ -589,6 +579,8 @@ void PaginationController::request(Reason reason)
     }
     m_requestActive = true;
     m_activeReason = reason;
+    if (reason == Reason::Navigation)
+        m_navigationAwaitingReady = false;
     m_batchInserted = 0;
     m_batchStartRows = m_timelineModel ? m_timelineModel->eventCount() : 0;
     m_batchStableIds.clear();
@@ -685,6 +677,24 @@ void PaginationController::handlePaginationStateChanged(const QString &roomId)
         && !m_requestActive && !m_client->paginating(m_roomId)) {
         m_deferredFill = false;
         requestViewportFill();
+        return;
+    }
+
+    if (m_navigationAwaitingReady
+        && m_navigationPurpose == NavigationPurpose::Reply
+        && !m_navigationEventId.isEmpty()
+        && m_client->paginationReady(m_roomId)
+        && !m_requestActive && !m_client->paginating(m_roomId)) {
+        m_navigationAwaitingReady = false;
+        const int row = m_timelineModel
+            ? m_timelineModel->rowForStableId(m_navigationEventId) : -1;
+        if (row >= 0) {
+            locateNavigationTarget(row);
+            return;
+        }
+        request(Reason::Navigation);
+        if (!m_requestActive && !m_client->paginating(m_roomId))
+            failNavigation();
         return;
     }
 
@@ -895,11 +905,28 @@ void PaginationController::onTimelineReset(const QString &roomId)
 {
     if (roomId != m_roomId)
         return;
-    clearNavigation();
+    // The first snapshot of a room a search hit just opened is not stale: the
+    // jump must survive it and land in the rows it brings.
+    const bool keepReply = m_navigationPurpose == NavigationPurpose::Reply
+        && !m_navigationEventId.isEmpty();
+    if (!keepReply)
+        clearNavigation();
     resetPerRoomState();
     m_initialHistoryRequested = !m_roomId.isEmpty();
     m_deferredFill = m_initialHistoryRequested;
     emitStateChanged();
+    if (!keepReply)
+        return;
+    m_navigationBatches = 0;
+    const int row = m_timelineModel
+        ? m_timelineModel->rowForStableId(m_navigationEventId) : -1;
+    if (row >= 0) {
+        locateNavigationTarget(row);
+        return;
+    }
+    request(Reason::Navigation);
+    if (!m_requestActive && m_client && m_client->paginationReady(m_roomId))
+        failNavigation();
 }
 
 void PaginationController::onLoggedOut()
@@ -1010,6 +1037,8 @@ void PaginationController::failNavigation(bool tooFar)
 {
     const bool wasRestore = m_navigationPurpose == NavigationPurpose::Restore;
     const bool wasSelection = wasRestore && m_restoreIsSelection;
+    if (wasSelection && savedSelection(m_roomId) == m_navigationEventId)
+        saveSelection(m_roomId, {});
     clearNavigation(false);
     if (wasSelection) {
         qCInfo(lcPagination)
@@ -1038,6 +1067,7 @@ void PaginationController::clearNavigation(bool clearMessage)
     m_navigationPurpose = NavigationPurpose::None;
     m_restoreIsSelection = false;
     m_navigationEventId.clear();
+    m_navigationAwaitingReady = false;
     m_navigationBatches = 0;
     if (!m_highlightedEventId.isEmpty()) {
         m_highlightTimer.stop();

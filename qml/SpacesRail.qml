@@ -643,12 +643,8 @@ Rectangle {
                             spaceItem.entryId, !spaceItem.collapsed)
                         return
                     }
-                    if (spaceItem.isRealSpace)
-                        app.openSpaceHome(spaceItem.spaceId)
-                    else if (spaceItem.isHome && spaceItem.isActive)
-                        app.openSpaceHome("")
-                    else if (app.spaces)
-                        app.spaces.activeSpaceId = spaceItem.spaceId
+                    if (app.spaces)
+                        app.openSpace(spaceItem.spaceId)
                 }
                 function openContextMenu(x, y) {
                     railMenu.entryId = spaceItem.entryId
@@ -666,6 +662,11 @@ Rectangle {
                     railMenu.spaceUnread = spaceItem.hasUnread
                                            || spaceItem.mentionCount > 0
                                            || spaceItem.unreadTotal > 0
+                    railMenu.accountId =
+                        app.accounts ? app.accounts.activeUserId : ""
+                    railMenu.spaceHasColour =
+                        spaceItem.isRealSpace && app.settings
+                        && app.settings.spaceColour(spaceItem.spaceId).length > 0
                     var p = spaceItem.mapToItem(Overlay.overlay, x, y)
                     railMenu.popup(Overlay.overlay, p.x, p.y)
                 }
@@ -1624,8 +1625,10 @@ Rectangle {
         property bool hierarchyChild: false
         readonly property bool isRealSpace:
             !isFolder && spaceId.charAt(0) === "!"
+        property string accountId: ""
         property bool spaceMuted: false
         property bool spaceUnread: false
+        property bool spaceHasColour: false
         contextLabel: railMenu.isFolder
                       ? (railMenu.folderName.length > 0 ? railMenu.folderName
                                                         : qsTr("Folder"))
@@ -1729,6 +1732,26 @@ Rectangle {
                 spaceSettingsLoader.item.openFor(railMenu.spaceId)
             }
         }
+        AppMenuItem {
+            objectName: "railSpaceColour"
+            iconName: "palette"
+            text: qsTr("Set colour…")
+            visible: railMenu.isRealSpace
+            enabled: visible
+            onTriggered: spaceColourDialog.openFor(
+                             railMenu.accountId, railMenu.spaceId,
+                             app.settings.spaceColour(railMenu.spaceId))
+        }
+        AppMenuItem {
+            objectName: "railSpaceClearColour"
+            iconName: "close"
+            text: qsTr("Clear colour")
+            visible: railMenu.isRealSpace && railMenu.spaceHasColour
+            enabled: visible
+            onTriggered: if (app.spaceChannels)
+                app.spaceChannels.clearSpaceColour(
+                    railMenu.accountId, railMenu.spaceId)
+        }
 
         AppMenuSeparator { visible: railMenu.isRealSpace }
 
@@ -1819,6 +1842,7 @@ Rectangle {
         railLinkClipboard.text = link
         railLinkClipboard.selectAll()
         railLinkClipboard.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         railLinkClipboard.text = ""
         linkCopiedTip.show(qsTr("Link copied"))
     }
@@ -1843,6 +1867,11 @@ Rectangle {
         sourceComponent: SpaceSettingsDialog {
             onInviteRequested: (spaceId) => spaceInviteDialog.openFor(spaceId)
         }
+    }
+
+    SpaceColourDialog {
+        id: spaceColourDialog
+        parent: Overlay.overlay
     }
 
     AppDialog {
