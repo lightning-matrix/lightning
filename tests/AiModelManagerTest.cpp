@@ -38,7 +38,7 @@ class ProbeRuntime final : public AiRuntime
     Q_OBJECT
 
 public:
-    void hello() override
+    quint64 hello() override
     {
         QJsonObject hello{
             { QStringLiteral("protocol"), 1 },
@@ -50,7 +50,9 @@ public:
                           QStringLiteral("summarization") } },
             { QStringLiteral("modelFormats"), QJsonArray{ QStringLiteral("mock") } },
         };
-        emit helloFinished(true, hello);
+        const quint64 request = ++m_nextHelloRequest;
+        emit helloFinished(request, true, hello);
+        return request;
     }
     quint64 probe(const QString &modelPath, Capability) override
     {
@@ -75,6 +77,7 @@ public:
 
 private:
     quint64 m_next = 0;
+    quint64 m_nextHelloRequest = 0;
 };
 
 class ProbeFactory final : public AiRuntimeFactory

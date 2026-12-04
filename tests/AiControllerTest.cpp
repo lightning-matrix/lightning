@@ -33,7 +33,7 @@ class FakeRuntime final : public AiRuntime
     Q_OBJECT
 
 public:
-    void hello() override
+    quint64 hello() override
     {
         QJsonArray capabilities;
         for (const char *id : { "transcription", "ocr", "translation", "dictation",
@@ -46,7 +46,9 @@ public:
             { QStringLiteral("capabilities"), capabilities },
             { QStringLiteral("modelFormats"), QJsonArray{ QStringLiteral("mock") } },
         };
-        emit helloFinished(true, helloValue);
+        const quint64 request = ++m_nextHelloRequest;
+        emit helloFinished(request, true, helloValue);
+        return request;
     }
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &modelPath, Capability capability, int threads) override
@@ -58,9 +60,11 @@ public:
         ++loads;
         loadedSets.append(paths);
         const quint64 id = ++m_nextLoad;
+        m_loadedSet = loadOk ? paths : QStringList();
         emit loadFinished(id, loadOk, loadError);
         return id;
     }
+    QStringList loadedModels() const override { return m_loadedSet; }
     void run(quint64 jobId, const JobRequest &request) override
     {
         runs.append(request);
@@ -126,6 +130,8 @@ public:
     QString loadError;
     int loads = 0;
     quint64 m_nextLoad = 0;
+    quint64 m_nextHelloRequest = 0;
+    QStringList m_loadedSet;
 };
 
 class FakeFactory final : public AiRuntimeFactory
