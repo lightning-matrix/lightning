@@ -400,6 +400,7 @@ int cleanStaleTempDirs(const QDateTime &now)
         QStringLiteral("lightning-svg-*"),
         QStringLiteral("lightning-svgsend-*"),
         QStringLiteral("lightning-stripped-*"),
+        QStringLiteral("lightning-attachment-*"),
     };
     int removed = 0;
     QDir dir(root);

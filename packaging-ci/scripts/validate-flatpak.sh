@@ -65,6 +65,14 @@ timeout 60s flatpak run --user --command=sh "$APP_ID" -c \
 call_media_status=$?
 set -e
 assert_call_media_engine Flatpak dist/flatpak-call-media-status.txt "$call_media_status"
+
+set +e
+timeout 60s flatpak run --user --command=sh "$APP_ID" -c \
+    "cd /tmp && QT_QPA_PLATFORM=offscreen exec /app/bin/lightning-matrix --sound-formats-status" \
+    > dist/flatpak-sound-formats-status.txt 2>&1
+sound_formats_status=$?
+set -e
+assert_sound_formats Flatpak dist/flatpak-sound-formats-status.txt "$sound_formats_status"
 # The KDE runtime ships no ximagesrc; the manifest builds it (gst-ximagesrc).
 # Without it an X11 session with no ScreenCast portal cannot share at all.
 grep -qx 'X11 screen capture (ximagesrc): available' \

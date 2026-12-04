@@ -39,6 +39,8 @@ class AccountActivityModel : public QAbstractListModel
     QML_UNCREATABLE("AccountActivityModel is exposed via app.accountActivity")
     Q_PROPERTY(int otherAccountsWithActivity READ otherAccountsWithActivity
                    NOTIFY totalsChanged)
+    Q_PROPERTY(bool hasRunningBackgroundAccount READ hasRunningBackgroundAccount
+                   NOTIFY hasRunningBackgroundAccountChanged)
 
 public:
     enum LiveState {
@@ -107,6 +109,9 @@ public:
     bool isRemoved(const QString &uid) const { return m_removed.contains(uid); }
     void setActiveUserId(const QString &uid);
     QString activeUserId() const { return m_activeUserId; }
+    // A non-active account whose host reports Running (not Starting).
+    bool hasRunningBackgroundAccount() const
+    { return m_hasRunningBackgroundAccount; }
 
     Totals totalsExcluding(const QString &uid) const;
     int otherAccountsWithActivity() const;
@@ -121,6 +126,7 @@ Q_SIGNALS:
     void summaryChanged(const QString &userId);
     void liveStateChanged(const QString &userId);
     void totalsChanged();
+    void hasRunningBackgroundAccountChanged();
 
 private:
     struct Row {
@@ -137,6 +143,7 @@ private:
     static QVariantMap activityOf(const Row *row);
     void emitRowChanged(int row);
     void refreshTotals();
+    void refreshRunningBackgroundAccount();
     qint64 now() const;
 
     QVector<Row> m_rows;
@@ -144,5 +151,6 @@ private:
     QSet<QString> m_removed;
     QString m_activeUserId;
     Totals m_totals;
+    bool m_hasRunningBackgroundAccount = false;
     std::function<qint64()> m_clock;
 };

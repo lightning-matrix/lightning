@@ -556,16 +556,16 @@ private Q_SLOTS:
         QVERIFY2(next > grant, "the canRedactOthers binding has no end");
         const QString def = delegate.mid(grant, next - grant);
         QVERIFY2(def.contains(QStringLiteral(
-                     "app.openRoomPermissions.canRedactOthers === true")),
+                     "pane.openRoomPermissions.canRedactOthers === true")),
                  "the open room's answer is not read, strictly true");
         QVERIFY2(def.contains(QStringLiteral(
                      "app.roomInfo.canRedactOthers === true")),
                  "canRedactOthers is not the SDK's answer, strictly true");
         QVERIFY2(def.contains(QStringLiteral(
-                     "app.openRoomPermissions.roomId === app.currentRoomId")),
+                     "pane.openRoomPermissions.roomId === pane.roomId")),
                  "another room's open-room facts could offer Delete here");
         QVERIFY2(def.contains(QStringLiteral(
-                     "app.roomInfo.roomId === app.currentRoomId")),
+                     "app.roomInfo.roomId === pane.roomId")),
                  "another room's grant could offer Delete in the open room");
         QVERIFY2(!def.contains(QStringLiteral("powerLevel")),
                  "power levels are being computed in QML");

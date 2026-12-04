@@ -385,7 +385,7 @@ endif()
 # ---------------------------------------------------------------------------
 # `en` needs a catalog for its plural forms: without one Qt renders the "(s)"
 # of `%n room(s)` literally.
-set(LIGHTNING_LANGUAGE_CODES en zh_CN hi es ar fr bn pt ru id lt de)
+set(LIGHTNING_LANGUAGE_CODES en zh_CN hi es ar fr bn pt ru id lt de pl)
 set(LIGHTNING_TS_FILES "")
 foreach(_lang IN LISTS LIGHTNING_LANGUAGE_CODES)
     list(APPEND LIGHTNING_TS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/i18n/lightning_${_lang}.ts")
@@ -457,6 +457,10 @@ include(cmake/ThirdPartyRnnoise.cmake)
 # Vendored DeepFilterNet (third_party/deepfilternet): option, cargo feature
 # arguments, C++ wrapper. Must precede the Rust block and the noise block.
 include(cmake/ThirdPartyDeepFilterNet.cmake)
+
+# Experimental local AI: runtime protocol/SDK, the mock runtime and the
+# lightning_add_ai_runtime() helper feature cards use.
+include(cmake/LightningAiRuntimes.cmake)
 if(LIGHTNING_TEST_LOOPBACK_FOCI)
     list(APPEND LIGHTNING_CARGO_FEATURE_ARGS --features test-loopback-foci)
 endif()
@@ -547,6 +551,8 @@ set(APP_SOURCES
     src/app/AppController.h
     src/app/NotificationNotices.h
     src/app/AppController.cpp
+    src/app/ResourcePolicy.h
+    src/app/ResourcePolicy.cpp
     src/app/RoomHistory.h
     src/app/RoomHistory.cpp
     src/app/MouseNavigationFilter.h
@@ -578,6 +584,8 @@ set(APP_SOURCES
     src/accounts/BackgroundDrainer.cpp
     src/accounts/SessionScheduler.h
     src/accounts/SessionScheduler.cpp
+    src/accounts/WorkspacePresets.h
+    src/accounts/WorkspacePresets.cpp
     src/accounts/RetirementLatches.h
     src/accounts/RetirementLatches.cpp
     src/accounts/HostRetirementPool.h
@@ -592,6 +600,8 @@ set(APP_SOURCES
     src/models/AccountListModel.cpp
     src/app/ConversationController.h
     src/app/ConversationController.cpp
+    src/app/ConversationPane.h
+    src/app/ConversationPane.cpp
     src/app/CustomAppIcon.h
     src/app/CustomAppIcon.cpp
     src/app/CustomThemeStore.h
@@ -639,18 +649,32 @@ set(APP_SOURCES
     src/app/NotificationTroubleshooter.cpp
     src/app/RemindersController.h
     src/app/RemindersController.cpp
+    src/app/MessageExpiryPolicy.h
+    src/app/MessageExpiryPolicy.cpp
     src/app/FollowUpController.h
     src/app/FollowUpController.cpp
     src/app/MeetingNotesController.h
     src/app/MeetingNotesController.cpp
     src/app/RoomKnowledgeController.h
     src/app/RoomKnowledgeController.cpp
+    src/app/AutomationRules.h
+    src/app/AutomationRules.cpp
     src/app/ForwardController.h
     src/app/ForwardController.cpp
     src/app/BulkRedactionController.h
     src/app/BulkRedactionController.cpp
     src/app/DraftStore.h
     src/app/DraftStore.cpp
+    src/app/WorkspaceSet.h
+    src/app/WorkspaceSet.cpp
+    src/app/ScratchpadController.h
+    src/app/ScratchpadController.cpp
+    src/app/PaneManager.h
+    src/app/PaneManager.cpp
+    src/app/WorkspaceController.h
+    src/app/WorkspaceController.cpp
+    src/app/SnippetStore.h
+    src/app/SnippetStore.cpp
     src/app/RichComposerBridge.h
     src/app/RichComposerBridge.cpp
     src/app/SessionDiagnostics.h
@@ -697,8 +721,23 @@ set(APP_SOURCES
     src/calls/CallSoundRebuild.h
     src/calls/CallSoundPcm.h
     src/calls/CallSoundPcm.cpp
+    src/calls/CallSoundFallback.h
+    src/calls/CallSoundWav.h
+    src/calls/SoundSourceSnapshot.h
+    src/calls/SoundSourceSnapshot.cpp
+    src/calls/SoundEvents.h
+    src/calls/SoundRegistry.h
+    src/calls/SoundRegistry.cpp
     src/calls/CallSoundMixer.h
     src/calls/CallSoundMixer.cpp
+    src/calls/captions/CaptionTypes.h
+    src/calls/captions/CaptionRecognizer.h
+    src/calls/captions/CaptionAudioMixer.h
+    src/calls/captions/CaptionAudioMixer.cpp
+    src/calls/captions/CallCaptionModel.h
+    src/calls/captions/CallCaptionModel.cpp
+    src/calls/captions/CallCaptionController.h
+    src/calls/captions/CallCaptionController.cpp
     src/calls/CallDeviceController.h
     src/calls/CallDeviceController.cpp
     # Settings microphone/speaker test. Always built: without the media
@@ -714,6 +753,8 @@ set(APP_SOURCES
     # implementation exists in the tree (the media seam — tests use a fake).
     src/calls/CallMediaBackend.h
     src/calls/SdpStore.h
+    src/app/AppLockController.h
+    src/app/AppLockController.cpp
     src/app/SettingsManager.h
     src/app/SettingsManager.cpp
 
@@ -753,9 +794,15 @@ set(APP_SOURCES
     src/matrix/TimelineEvent.h
     src/summaries/SummarySource.h
     src/summaries/SummarySource.cpp
+    src/summaries/SummaryPrompt.h
+    src/summaries/SummaryPrompt.cpp
+    src/summaries/SummaryParser.h
+    src/summaries/SummaryParser.cpp
 
     src/storage/AppDataPaths.h
     src/storage/AppDataPaths.cpp
+    src/storage/MessageExpiryStore.h
+    src/storage/MessageExpiryStore.cpp
     src/storage/BridgeLabelStore.h
     src/storage/BridgeLabelStore.cpp
     src/matrix/RoomActionError.h
@@ -769,6 +816,8 @@ set(APP_SOURCES
     src/storage/CacheStore.cpp
     src/storage/SecretStore.h
     src/storage/SecretStore.cpp
+    src/storage/StoreKeyCustody.h
+    src/storage/StoreKeyCustody.cpp
     src/storage/TwoBackendSecretStore.h
     src/storage/PortableSecretStore.h
     src/storage/PortableSecretStore.cpp
@@ -827,6 +876,8 @@ set(APP_SOURCES
     src/models/EmojiCatalog.cpp
     src/models/AttachmentQueueModel.h
     src/models/AttachmentQueueModel.cpp
+    src/media/AttachmentArtifact.h
+    src/media/AttachmentArtifact.cpp
     src/models/UserSearchModel.h
     src/models/UserSearchModel.cpp
     src/models/RoomDirectorySearchModel.h
@@ -837,6 +888,8 @@ set(APP_SOURCES
     src/models/UserLookup.cpp
     src/models/PaginationController.h
     src/models/PaginationController.cpp
+    src/models/ScrollAnchorStore.h
+    src/models/ScrollAnchorStore.cpp
     src/models/RoomExport.cpp
     src/models/RoomExportHtml.h
     src/models/RoomExportHtml.cpp
@@ -851,6 +904,8 @@ set(APP_SOURCES
     src/models/LinkPreview.cpp
     src/models/LinkPreviewController.h
     src/models/LinkPreviewController.cpp
+    src/models/IssueContext.h
+    src/models/IssueContext.cpp
     src/gif/GifResponseParser.h
     src/gif/GifResponseParser.cpp
     src/gif/GifProvider.h
@@ -971,12 +1026,22 @@ set(APP_SOURCES
     src/backdrop/ChatBackdropController.cpp
     src/media/StagedImageStore.h
     src/media/StagedImageStore.cpp
+    src/media/AttachmentArtifact.h
+    src/media/AttachmentArtifact.cpp
     src/media/StagedImageProvider.h
     src/media/StagedImageProvider.cpp
     src/media/ImageCropper.h
     src/media/ImageCropper.cpp
+    src/media/ImageFormats.h
+    src/media/ImageFormats.cpp
     src/media/MediaPlaybackController.h
     src/media/MediaPlaybackController.cpp
+    src/media/SharedPlaybackClock.h
+    src/media/SharedPlaybackClock.cpp
+    src/media/SharedPlaybackController.h
+    src/media/SharedPlaybackController.cpp
+    src/media/SharedPlaybackPlayer.h
+    src/media/SharedPlaybackPlayer.cpp
     src/media/VideoPosterExtractor.h
     src/media/VideoPosterExtractor.cpp
     src/media/VoiceRecorder.h
@@ -991,18 +1056,34 @@ set(APP_SOURCES
     src/crypto/CryptoManager.cpp
     src/crypto/CryptoHealthModel.h
     src/crypto/CryptoHealthModel.cpp
+    src/crypto/TrustOnboarding.h
+    src/crypto/TrustOnboarding.cpp
     src/crypto/BackupController.h
     src/crypto/BackupController.cpp
+    src/crypto/RecoveryCenterModel.h
+    src/crypto/RecoveryCenterModel.cpp
+    src/backup/BackupManifest.h
+    src/backup/BackupManifest.cpp
+    src/backup/BackupFile.h
+    src/backup/BackupFile.cpp
+    src/backup/PortableBackupController.h
+    src/backup/PortableBackupController.cpp
+    src/backup/RecoveryBundleExportController.h
+    src/backup/RecoveryBundleExportController.cpp
     src/crypto/SignOutKeyRisk.h
     src/crypto/SignOutKeyRisk.cpp
     src/privacy/AccountPrefs.h
     src/privacy/AccountPrefs.cpp
     src/privacy/AccountPrefsController.h
     src/privacy/AccountPrefsController.cpp
+    src/privacy/PrivacyOverview.h
+    src/privacy/PrivacyOverview.cpp
     src/models/ScheduledSendController.h
     src/models/ScheduledSendController.cpp
     src/models/ActivityModel.h
     src/models/ActivityModel.cpp
+    src/models/OutboxModel.h
+    src/models/OutboxModel.cpp
     src/models/MediaHistoryModel.cpp
     src/crypto/CryptoBootstrapModel.h
     src/crypto/CryptoBootstrapModel.cpp
@@ -1038,6 +1119,8 @@ set(APP_SOURCES
     src/models/ContextController.cpp
     src/presence/PresenceManager.h
     src/presence/PresenceManager.cpp
+    src/presence/ActivityPause.h
+    src/presence/ActivityPause.cpp
     src/presence/GameDetection.h
     src/presence/GameDetection.cpp
     src/presence/GameActivity.h
@@ -1084,6 +1167,8 @@ endif()
 
 if(ENABLE_RUST_SDK_BACKEND)
     list(APPEND APP_SOURCES
+        src/matrix/OperationLedger.h
+        src/matrix/OperationLedger.cpp
         src/matrix/RustSdkMatrixClient.h
         src/matrix/RustSdkMatrixClient.cpp
         # The encrypted media store's per-account key, in the SecretStore.
@@ -1182,6 +1267,24 @@ if(HAVE_LIGHTNING_WEBRTC)
         ${LIGHTNING_NOISE_SOURCES})
 endif()
 
+if(LIGHTNING_ENABLE_LOCAL_AI)
+    list(APPEND APP_SOURCES
+        src/ai/AiTypes.h
+        src/ai/AiTypes.cpp
+        src/ai/AiLog.h
+        src/ai/runtime/AiFrame.h
+        src/ai/runtime/AiFrame.cpp
+        src/ai/AiRuntimeClient.h
+        src/ai/AiRuntimeClient.cpp
+        src/ai/AiEngineRegistry.h
+        src/ai/AiEngineRegistry.cpp
+        src/ai/AiJobManager.h
+        src/ai/AiJobManager.cpp
+        src/ai/AiResultStore.h
+        src/ai/AiResultStore.cpp
+    )
+endif()
+
 set(APP_LIB_SOURCES ${APP_SOURCES})
 list(REMOVE_ITEM APP_LIB_SOURCES src/main.cpp)
 
@@ -1212,6 +1315,8 @@ set(APP_QML_FILES
     qml/AppScrollBar.qml
     qml/LoginScreen.qml
     qml/SettingsScreen.qml
+    qml/AppLockSettings.qml
+    qml/LockScreen.qml
     qml/SmoothWheelArea.qml
     qml/MiddleClickScroller.qml
     qml/MessageDragSelection.qml
@@ -1242,6 +1347,8 @@ set(APP_QML_FILES
     # The one leave-room confirmation, shared by the room list and the info panel.
     qml/LeaveRoomConfirmDialog.qml
     qml/TimelinePane.qml
+    qml/WorkspacePanes.qml
+    qml/SplitHandleLine.qml
     qml/RoomDelegate.qml
     # The room row context menu, shared by both navigation layouts.
     qml/RoomActionsMenu.qml
@@ -1256,6 +1363,7 @@ set(APP_QML_FILES
     qml/ChannelNavRow.qml
     # A Space IS a Matrix room: this is the room-settings backend behind a
     # Space-shaped surface, reached from the rail's menu.
+    qml/SpaceColourDialog.qml
     qml/SpaceMemberActionDialog.qml
     qml/SpaceMemberChip.qml
     qml/SpaceSettingsDialog.qml
@@ -1297,16 +1405,21 @@ set(APP_QML_FILES
     qml/EventSourceDialog.qml
     qml/StatusDialog.qml
     qml/SendLaterDialog.qml
+    qml/SnippetPicker.qml
+    qml/DraftShelfDialog.qml
     qml/HandoffDialog.qml
     qml/ShareTargetDialog.qml
     qml/ActivityCenterPanel.qml
     qml/SavedMessagesPanel.qml
     qml/MessageBacklinksDialog.qml
+    qml/AutomationPanel.qml
+    qml/ScratchpadPanel.qml
     qml/AnchoredPopup.qml
     qml/PopupResizeGrip.qml
     qml/EmojiPicker.qml
     qml/CreatePollDialog.qml
     qml/VideoPlayerCard.qml
+    qml/SharedPlaybackVideo.qml
     qml/AudioPlayerCard.qml
     qml/CoverArtButton.qml
     qml/VoiceMiniPlayer.qml
@@ -1361,6 +1474,8 @@ set(APP_QML_FILES
     qml/AddWidgetDialog.qml
     qml/QrLoginDialog.qml
     qml/QuickSwitcher.qml
+    qml/WorkspaceNameDialog.qml
+    qml/WorkspaceDeleteDialog.qml
     qml/ImageViewerOverlay.qml
     qml/AccountMenu.qml
     qml/MemberProfilePopover.qml
@@ -1372,6 +1487,8 @@ set(APP_QML_FILES
     qml/ChatBackgroundEditor.qml
     qml/ChatBackgroundSettings.qml
     qml/SettingsBackupSection.qml
+    qml/SettingsRecoveryBundleCard.qml
+    qml/RecoveryBundleDialog.qml
     qml/MediaPreviewSettings.qml
     qml/LowBandwidthProfileCard.qml
     qml/StorageDashboardCard.qml
@@ -1438,6 +1555,7 @@ set(APP_QML_FILES
     qml/CallSpeakerBubbles.qml
     qml/StreamInfoOverlay.qml
     qml/CallStage.qml
+    qml/CallCaptions.qml
     qml/CallTileGrid.qml
     qml/CallShareTile.qml
     # Why a video surface outside the call is empty on the software renderer.
@@ -1462,6 +1580,7 @@ set(APP_QML_FILES
     qml/LabsConcurrentAccountsCard.qml
     qml/TrustCard.qml
     qml/RecoveryKeyEntry.qml
+    qml/RecoveryCenterSection.qml
     qml/CrossSigningSetupCard.qml
     qml/StormBand.qml
     qml/StormNode.qml
@@ -1622,7 +1741,7 @@ function(_lightning_configure_qml_module target _scope)
     endif()
     # qmltyperegistrar probes each QML_ELEMENT header as <HeaderName.h>, so
     # every directory holding a registered type must be on the include path.
-    target_include_directories(${target} ${_scope} src/models src/threads src/crypto src/gif src/update src/calls src/theme src/stickers src/privacy src/i18n)
+    target_include_directories(${target} ${_scope} src/app src/models src/threads src/crypto src/gif src/update src/calls src/theme src/stickers src/privacy src/i18n src/accounts src/presence src/media)
     # Build-only GIF key header (may be keyless); include path only, no values.
     target_include_directories(${target} ${_scope} "${LIGHTNING_GENERATED_DIR}")
 
@@ -1795,6 +1914,7 @@ endfunction()
 # and links it into the C++ executable. Kept off by default so a fresh
 # `cmake -B build` never requires the Rust toolchain.
 # ---------------------------------------------------------------------------
+include(cmake/LightningDocumentWorker.cmake)
 if(ENABLE_RUST_SDK_BACKEND)
     # No find_package(SQLite3): the Rust staticlib bundles SQLite (matrix-sdk
     # `bundled-sqlite`), and linking the system library too would put two
@@ -1819,13 +1939,15 @@ if(ENABLE_RUST_SDK_BACKEND)
     set(_rust_dir "${CMAKE_SOURCE_DIR}/rust")
     set(_rust_out_dir "${CMAKE_BINARY_DIR}/rust")
     set(_rust_staticlib "${_rust_out_dir}/${_cargo_profile}/libmatrix_client_rust.a")
+    lightning_document_worker_artifact_name(_document_worker_name)
+    set(_rust_document_worker "${_rust_out_dir}/${_cargo_profile}/${_document_worker_name}")
 
     # Glob the crate's sources so editing any of them re-runs cargo;
     # CONFIGURE_DEPENDS picks up added or removed files.
     file(GLOB_RECURSE _rust_sources CONFIGURE_DEPENDS "${_rust_dir}/src/*.rs")
 
     add_custom_command(
-        OUTPUT ${_rust_staticlib}
+        OUTPUT ${_rust_staticlib} "${_rust_document_worker}"
         COMMAND ${CMAKE_COMMAND} -E env
             CARGO_TARGET_DIR=${_rust_out_dir}
             ${CARGO_EXECUTABLE} build ${_cargo_profile_flag}
@@ -1841,7 +1963,8 @@ if(ENABLE_RUST_SDK_BACKEND)
         VERBATIM
     )
 
-    add_custom_target(matrix-client-rust-build DEPENDS ${_rust_staticlib})
+    add_custom_target(matrix-client-rust-build
+        DEPENDS ${_rust_staticlib} "${_rust_document_worker}")
 
     add_library(matrix-client-rust STATIC IMPORTED GLOBAL)
     set_target_properties(matrix-client-rust PROPERTIES
@@ -1853,6 +1976,10 @@ if(ENABLE_RUST_SDK_BACKEND)
 else()
     message(STATUS "Rust SDK backend disabled (use -DENABLE_RUST_SDK_BACKEND=ON to build it)")
 endif()
+
+# Document helper: built with the Rust backend, installed beside the app.
+lightning_document_worker_configure(
+    "${ENABLE_RUST_SDK_BACKEND}" "${CMAKE_BINARY_DIR}/rust" "${_cargo_profile}")
 
 # The shipped executable's sources. LIGHTNING_RUST_ONLY drops the HTTP and mock
 # backends (both .h and .cpp, so AUTOMOC skips them too); the shared lists keep
@@ -1871,6 +1998,8 @@ endif()
 # (Lightning.exe, Lightning.app). The persistent settings/store identity is a
 # separate literal in src/main.cpp and must not follow this name.
 qt_add_executable(lightning-matrix ${APP_MAIN_SOURCES})
+target_compile_definitions(lightning-matrix PRIVATE
+    LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION=${LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION})
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND LIGHTNING_LD_NOEXECSTACK)
     find_program(LIGHTNING_READELF readelf)
     if(LIGHTNING_READELF)
@@ -1901,6 +2030,22 @@ qt_add_resources(lightning-matrix "lightning_call_sounds"
         data/sounds/ring.wav data/sounds/call-waiting.wav
         data/sounds/ringback.wav
         data/sounds/message.wav data/sounds/mention.wav)
+# Tiny encoded fixtures for --sound-formats-status. App target only: the
+# command decodes them through the same importer custom files use, so a
+# package that lost a decoder fails its validator.
+qt_add_resources(lightning-matrix "lightning_sound_fixtures"
+    PREFIX "/sound-fixtures"
+    BASE "data/sound-fixtures"
+    FILES
+        data/sound-fixtures/tone.wav
+        data/sound-fixtures/tone.mp3
+        data/sound-fixtures/tone.flac
+        data/sound-fixtures/tone.ogg
+        data/sound-fixtures/tone.opus
+        data/sound-fixtures/tone.m4a
+        data/sound-fixtures/tone.aac
+        data/sound-fixtures/tone.aiff)
+
 # Per-target (never on the shared mock-based test targets): drive the C++
 # #ifdef guards in AppController and the --build-info self-report.
 if(LIGHTNING_RUST_ONLY)
@@ -1980,10 +2125,80 @@ if(BUILD_TESTING)
     qt_add_library(lightning-app-testlib STATIC ${APP_LIB_SOURCES})
     _lightning_configure_qml_module(lightning-app-testlib PUBLIC)
     target_link_libraries(lightning-app-testlib PUBLIC Qt6::Test)
+    if(ENABLE_RUST_SDK_BACKEND)
+        target_compile_definitions(lightning-app-testlib PUBLIC LIGHTNING_OPERATION_LEDGER_TEST=1)
+    endif()
 
     # Blanked so every `${APP_LIB_SOURCES}` in the test targets below expands
     # to nothing; they link lightning-app-testlib instead.
     set(APP_LIB_SOURCES "")
+
+    if(LIGHTNING_ENABLE_LOCAL_AI)
+        qt_add_executable(ai-frame-test tests/AiFrameTest.cpp)
+        target_include_directories(ai-frame-test PRIVATE src)
+        target_link_libraries(ai-frame-test PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-frame COMMAND ai-frame-test)
+        set_tests_properties(ai-frame PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-scripted-runtime tests/AiScriptedRuntime.cpp
+            src/ai/runtime/AiFrame.cpp)
+        target_include_directories(ai-scripted-runtime PRIVATE src)
+        target_link_libraries(ai-scripted-runtime PRIVATE Qt6::Core)
+
+        qt_add_executable(ai-runtime-client-test tests/AiRuntimeClientTest.cpp)
+        target_include_directories(ai-runtime-client-test PRIVATE src)
+        target_compile_definitions(ai-runtime-client-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>"
+            AI_SCRIPTED_RUNTIME="$<TARGET_FILE:ai-scripted-runtime>")
+        target_link_libraries(ai-runtime-client-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_dependencies(ai-runtime-client-test lightning-ai-mock ai-scripted-runtime)
+        add_test(NAME ai-runtime-client COMMAND ai-runtime-client-test)
+        set_tests_properties(ai-runtime-client PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-runtime-clock-test tests/AiRuntimeClockTest.cpp)
+        target_include_directories(ai-runtime-clock-test PRIVATE src)
+        target_compile_definitions(ai-runtime-clock-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(ai-runtime-clock-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_dependencies(ai-runtime-clock-test lightning-ai-mock)
+        add_test(NAME ai-runtime-clock COMMAND ai-runtime-clock-test)
+        set_tests_properties(ai-runtime-clock PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-job-manager-test tests/AiJobManagerTest.cpp)
+        target_include_directories(ai-job-manager-test PRIVATE src)
+        target_compile_definitions(ai-job-manager-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        add_dependencies(ai-job-manager-test lightning-ai-mock)
+        target_link_libraries(ai-job-manager-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-job-manager COMMAND ai-job-manager-test)
+        set_tests_properties(ai-job-manager PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-result-store-test tests/AiResultStoreTest.cpp)
+        target_include_directories(ai-result-store-test PRIVATE src)
+        target_link_libraries(ai-result-store-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-result-store COMMAND ai-result-store-test)
+        set_tests_properties(ai-result-store PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-engine-registry-test tests/AiEngineRegistryTest.cpp)
+        target_include_directories(ai-engine-registry-test PRIVATE src)
+        target_compile_definitions(ai-engine-registry-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        add_dependencies(ai-engine-registry-test lightning-ai-mock)
+        target_link_libraries(ai-engine-registry-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-engine-registry COMMAND ai-engine-registry-test)
+        set_tests_properties(ai-engine-registry PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
 
     # SignPath Foundation code-signing prerequisites kept in this repository
     # (policy documents, version consistency, no committed secrets).
@@ -1991,6 +2206,66 @@ if(BUILD_TESTING)
         COMMAND "${CMAKE_COMMAND}"
             "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/SignPathComplianceTest.cmake")
+
+    # Document helper admission: only a Ready platform guard admits the start
+    # frame or untrusted payload; absent/mismatched artifacts stay unavailable.
+    qt_add_executable(document-worker-admission-test
+        tests/DocumentWorkerLimitsTest.cpp
+    )
+    target_include_directories(document-worker-admission-test PRIVATE src)
+    target_compile_definitions(document-worker-admission-test PRIVATE
+        LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION=${LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION})
+    target_link_libraries(document-worker-admission-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME document-worker-admission COMMAND document-worker-admission-test)
+
+    # Package layout: the helper is a platform-named artifact installed beside
+    # the app, with the version the app was configured against.
+    set(_document_worker_generated FALSE)
+    if(ENABLE_RUST_SDK_BACKEND)
+        get_source_file_property(_document_worker_generated
+            "${LIGHTNING_DOCUMENT_WORKER_HELPER_PATH}" GENERATED)
+    endif()
+    get_property(_document_worker_configure_inputs DIRECTORY PROPERTY CMAKE_CONFIGURE_DEPENDS)
+    list(FIND _document_worker_configure_inputs
+        "${CMAKE_SOURCE_DIR}/rust/src/document/worker.rs" _document_worker_protocol_source_index)
+    add_test(NAME document-worker-layout
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
+            "-DBINARY_DIR=${CMAKE_BINARY_DIR}"
+            "-DMODULE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/LightningDocumentWorker.cmake"
+            "-DEXPECTED_PROTOCOL=${LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION}"
+            "-DRUST_ENABLED=${ENABLE_RUST_SDK_BACKEND}"
+            "-DARTIFACT_NAME=${LIGHTNING_DOCUMENT_WORKER_ARTIFACT_NAME}"
+            "-DHELPER_PATH=${LIGHTNING_DOCUMENT_WORKER_HELPER_PATH}"
+            "-DHELPER_GENERATED=${_document_worker_generated}"
+            "-DPROTOCOL_SOURCE_INDEX=${_document_worker_protocol_source_index}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/DocumentWorkerLayoutTest.cmake")
+
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # Linux platform guard: the helper runs under RLIMIT_AS/RLIMIT_CPU
+        # before the start frame; an over-budget fixture must not survive.
+        add_executable(document-worker-budget-fixture
+            tests/DocumentWorkerBudgetFixture.cpp)
+        qt_add_executable(document-worker-linux-limits-test
+            tests/DocumentWorkerLinuxLimitsTest.cpp
+            src/app/DocumentWorkerLimitsLinux.cpp)
+        target_include_directories(document-worker-linux-limits-test PRIVATE src)
+        target_compile_definitions(document-worker-linux-limits-test PRIVATE
+            LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION=${LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION}
+            DOCUMENT_WORKER_BUDGET_FIXTURE="$<TARGET_FILE:document-worker-budget-fixture>")
+        target_link_libraries(document-worker-linux-limits-test
+            PRIVATE Qt6::Core Qt6::Test)
+        add_dependencies(document-worker-linux-limits-test
+            document-worker-budget-fixture)
+        if(ENABLE_RUST_SDK_BACKEND)
+            target_compile_definitions(document-worker-linux-limits-test PRIVATE
+                DOCUMENT_WORKER_REAL_HELPER="${LIGHTNING_DOCUMENT_WORKER_HELPER_PATH}")
+            add_dependencies(document-worker-linux-limits-test
+                matrix-client-rust-build)
+        endif()
+        add_test(NAME document-worker-linux-limits
+            COMMAND document-worker-linux-limits-test)
+    endif()
 
     qt_add_executable(app-data-paths-test
         tests/AppDataPathsTest.cpp
@@ -2089,6 +2364,40 @@ if(BUILD_TESTING)
     target_include_directories(rust-session-lifecycle-test PRIVATE src)
     target_link_libraries(rust-session-lifecycle-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME rust-session-lifecycle COMMAND rust-session-lifecycle-test)
+
+    # Offline proof for the pinned Automerge source (rust/tests/offline/run.sh).
+    # Registered only where its tools and fixture exist; the script itself still
+    # runs the offline missing-source and changed-checksum negative checks.
+    if(ENABLE_RUST_SDK_BACKEND)
+        find_program(LIGHTNING_OFFLINE_CONTRACT_BASH bash)
+        find_program(LIGHTNING_OFFLINE_CONTRACT_RUSTC rustc)
+        set(_automerge_offline "${CMAKE_CURRENT_SOURCE_DIR}/rust/tests/offline")
+        set(_automerge_features "")
+        if(DEFINED LIGHTNING_CARGO_FEATURE_ARGS)
+            string(JOIN " " _automerge_features ${LIGHTNING_CARGO_FEATURE_ARGS})
+        endif()
+        get_filename_component(_automerge_report_dir "${CMAKE_BINARY_DIR}/automerge-offline-contract" ABSOLUTE)
+        # The default proof path uses only POSIX sed/awk/du/wc, so it stays
+        # registered on every supported test host; the opt-in size lane may
+        # use host build tools.
+        if(LIGHTNING_OFFLINE_CONTRACT_BASH
+           AND LIGHTNING_OFFLINE_CONTRACT_RUSTC
+           AND CARGO_EXECUTABLE
+           AND EXISTS "${_automerge_offline}/run.sh"
+           AND EXISTS "${_automerge_offline}/Cargo.toml"
+           AND EXISTS "${_automerge_offline}/Cargo.lock"
+           AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/rust/tests/automerge_contract.rs"
+           AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.lock")
+            add_test(NAME automerge-offline-contract
+                     COMMAND ${LIGHTNING_OFFLINE_CONTRACT_BASH} "${_automerge_offline}/run.sh")
+            set_tests_properties(automerge-offline-contract PROPERTIES
+                TIMEOUT 900
+                ENVIRONMENT
+"LIGHTNING_CONTRACT_FINAL_STATICLIB=${_rust_staticlib};LIGHTNING_CONTRACT_PROFILE=${_cargo_profile};LIGHTNING_CONTRACT_FEATURES=${_automerge_features};LIGHTNING_CONTRACT_CARGO=${CARGO_EXECUTABLE};LIGHTNING_CONTRACT_RUSTC=${LIGHTNING_OFFLINE_CONTRACT_RUSTC};LIGHTNING_CONTRACT_BUILD_DIR=${CMAKE_BINARY_DIR};LIGHTNING_CONTRACT_SOURCE_DIR=${CMAKE_SOURCE_DIR};LIGHTNING_CONTRACT_REPORT_DIR=${_automerge_report_dir}")
+        else()
+            message(STATUS "automerge-offline-contract not registered: cargo, bash, rustc or fixture missing")
+        endif()
+    endif()
 
     # Live accounts Phase 0 (record-only and behaviour-identical factorings):
     # store ownership keyed by file identity, the revocation classification,
@@ -2295,6 +2604,27 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
     add_test(NAME locale-follows-language COMMAND locale-follows-language-test)
 
+    # "Follow the system" takes the desktop's own clock preference (portal
+    # Settings, then COSMIC's cosmic-config) before LC_TIME. A fake portal on a
+    # private session bus proves both the initial read and SettingChanged.
+    if(TARGET Qt6::DBus AND NOT WIN32 AND NOT APPLE)
+        qt_add_executable(desktop-clock-test
+            tests/DesktopClockTest.cpp
+            src/app/SettingsManager.h
+            src/app/SettingsManager.cpp
+            src/storage/SecretStore.h
+            src/storage/AppDataPaths.cpp
+            src/storage/PortableMode.cpp
+        )
+        target_include_directories(desktop-clock-test PRIVATE src)
+        target_link_libraries(desktop-clock-test PRIVATE
+            Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+        target_compile_definitions(desktop-clock-test PRIVATE HAVE_QT_DBUS=1)
+        add_test(NAME desktop-clock COMMAND desktop-clock-test)
+        set_tests_properties(desktop-clock PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
+
     qt_add_executable(settings-session-test
         tests/SettingsSessionTest.cpp
         src/app/SettingsManager.h
@@ -2314,6 +2644,26 @@ if(BUILD_TESTING)
     target_compile_definitions(settings-session-test PRIVATE
         REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME settings-session COMMAND settings-session-test)
+
+    qt_add_executable(app-lock-test
+        tests/AppLockControllerTest.cpp
+        src/app/AppLockController.h
+        src/app/AppLockController.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/media/MediaVisibilityStore.h
+        src/media/MediaVisibilityStore.cpp
+        src/storage/SecretStore.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(app-lock-test PRIVATE src)
+    target_link_libraries(app-lock-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test OpenSSL::Crypto)
+    target_compile_definitions(app-lock-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME app-lock COMMAND app-lock-test)
+    set_tests_properties(app-lock PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Two installs on one Secret Service (the Flatpak and a .deb) keep their
     # own tokens; sessions saved before install scoping are copied, never taken
@@ -2340,6 +2690,8 @@ if(BUILD_TESTING)
         tests/MediaStoreKeyTest.cpp
         src/matrix/MediaStoreKey.h
         src/matrix/MediaStoreKey.cpp
+        src/storage/StoreKeyCustody.h
+        src/storage/StoreKeyCustody.cpp
         src/app/SettingsManager.h
         src/app/SettingsManager.cpp
         src/media/MediaVisibilityStore.h
@@ -2439,6 +2791,19 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Qml Qt6::Test)
     add_test(NAME account-activity-model COMMAND account-activity-model-test)
     set_tests_properties(account-activity-model PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The active account's SDK outbox: row identity by session generation and
+    # (room, transaction), the action result categories, and storage health
+    # that keeps the last known rows instead of claiming an empty queue.
+    qt_add_executable(outbox-model-test
+        tests/OutboxModelTest.cpp
+    )
+    target_include_directories(outbox-model-test PRIVATE src)
+    target_link_libraries(outbox-model-test PRIVATE
+        lightning-app-testlib Qt6::Test)
+    add_test(NAME outbox-model COMMAND outbox-model-test)
+    set_tests_properties(outbox-model PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Live accounts (Labs): the unified inbox rows, their account gate and
@@ -2544,6 +2909,33 @@ if(BUILD_TESTING)
     target_link_libraries(allocator-policy-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME allocator-policy COMMAND allocator-policy-test)
 
+    # Admission limits for optional work: idle defaults track MediaBridge's
+    # ceilings, call/interaction lower only deferrable work, holds overlap.
+    qt_add_executable(resource-policy-test
+        tests/ResourcePolicyTest.cpp
+        src/app/ResourcePolicy.h
+        src/app/ResourcePolicy.cpp
+    )
+    target_include_directories(resource-policy-test PRIVATE src)
+    target_link_libraries(resource-policy-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME resource-policy COMMAND resource-policy-test)
+    set_tests_properties(resource-policy PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(ai-admission-policy-test
+        tests/AiAdmissionPolicyTest.cpp
+        src/app/ResourcePolicy.h
+        src/app/ResourcePolicy.cpp
+        src/ai/AiTypes.h
+    )
+    target_include_directories(ai-admission-policy-test PRIVATE src)
+    target_link_libraries(ai-admission-policy-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME ai-admission-policy COMMAND ai-admission-policy-test)
+    set_tests_properties(ai-admission-policy PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     qt_add_executable(log-color-test
         tests/LogColorTest.cpp
     )
@@ -2604,6 +2996,17 @@ if(BUILD_TESTING)
         src/app/SessionDiagnostics.cpp
         src/crypto/E2eeDiagnostics.h
         src/crypto/E2eeDiagnostics.cpp
+        src/backup/BackupManifest.h
+        src/backup/BackupManifest.cpp
+        src/settings/SettingsPortable.h
+        src/settings/SettingsPortable.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/SecretStore.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+        src/update/Version.h
+        src/update/Version.cpp
     )
     target_include_directories(log-export-test PRIVATE src)
     target_link_libraries(log-export-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
@@ -3252,6 +3655,18 @@ if(BUILD_TESTING)
     set_tests_properties(forward-dialog-list-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Rich replies (`m.in_reply_to`, not `m.thread`): the chip and its
+    # loaded-only count, and the popover that jumps to each replying row.
+    qt_add_executable(message-replies-qml-test
+        tests/MessageRepliesQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(message-replies-qml-test)
+    target_link_libraries(message-replies-qml-test PRIVATE Qt6::Test)
+    add_test(NAME message-replies-qml COMMAND message-replies-qml-test)
+    set_tests_properties(message-replies-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     qt_add_executable(message-copy-selection-qml-test
         tests/MessageCopySelectionQmlTest.cpp
         ${APP_LIB_SOURCES}
@@ -3428,12 +3843,22 @@ if(BUILD_TESTING)
         add_test(NAME ${_name} COMMAND ${_name}-test)
     endforeach()
 
+    # The FFI operation inventory (docs/ffi-operation-inventory.md) must cover
+    # every exported declaration and every discarded string result.
+    qt_add_executable(ffi-wrapper-contract-test tests/FfiWrapperContractTest.cpp)
+    target_link_libraries(ffi-wrapper-contract-test PRIVATE Qt6::Core Qt6::Test)
+    target_compile_definitions(ffi-wrapper-contract-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME ffi-wrapper-contract COMMAND ffi-wrapper-contract-test)
+
     # Live accounts (Labs), Phase 1, WP1-A: app wiring on a real
     # AppController (mock backend + tests/support/LabsAppHarness.h's
     # scripted bridge), and flag-off parity against a golden captured on the
     # merge base.
     foreach(_t removal-order:RemovalOrderTest revocation:RevocationTest
                quit-parallel:QuitParallelTest cross-account-open:CrossAccountOpenTest
+               conversation-pane:ConversationPaneTest
+               pane-manager:PaneManagerTest
                flag-off-parity:FlagOffParityTest)
         string(REPLACE ":" ";" _p "${_t}")
         list(GET _p 0 _name)
@@ -3535,7 +3960,38 @@ if(BUILD_TESTING)
         add_test(NAME rust-retirement COMMAND rust-retirement-test)
         set_tests_properties(rust-retirement PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        # Qt terminal normalization: tentative starts, one completion per
+        # accepted operation, duplicate/stale/unknown rejection.
+        qt_add_executable(operation-ledger-test
+            tests/OperationLedgerTest.cpp
+        )
+        lightning_configure_qml_test(operation-ledger-test)
+        target_include_directories(operation-ledger-test PRIVATE src)
+        add_test(NAME operation-ledger COMMAND operation-ledger-test)
+        set_tests_properties(operation-ledger PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        # Typed product events: one terminal per accepted request, queued
+        # refusal, duplicate/late rejection and view-scoped delivery.
+        qt_add_executable(product-event-bridge-test
+            tests/ProductEventBridgeTest.cpp
+        )
+        lightning_configure_qml_test(product-event-bridge-test)
+        target_include_directories(product-event-bridge-test PRIVATE src)
+        add_test(NAME product-event-bridge COMMAND product-event-bridge-test)
+        set_tests_properties(product-event-bridge PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
+
+    # Pending-operation deadlines: timeout observation, late terminal
+    # reconciliation and lifecycle detach. Pure Qt, in both build trees.
+    qt_add_executable(pending-ops-test
+        tests/PendingOpsTest.cpp
+    )
+    target_include_directories(pending-ops-test PRIVATE src)
+    target_link_libraries(pending-ops-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME pending-ops COMMAND pending-ops-test)
 
     # Live-timeline diff translation and generation tracking. Pure Qt, so it
     # runs in both build trees.
@@ -3548,6 +4004,21 @@ if(BUILD_TESTING)
     target_include_directories(rust-timeline-ingest-test PRIVATE src)
     target_link_libraries(rust-timeline-ingest-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME rust-timeline-ingest COMMAND rust-timeline-ingest-test)
+
+    # Multi-view timelines: per-view generation trackers and the mock backend's
+    # 4-view / per-root thread-view bookkeeping. No network, both trees.
+    qt_add_executable(multi-view-client-test
+        tests/MultiViewClientTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(multi-view-client-test)
+    target_link_libraries(multi-view-client-test PRIVATE Qt6::Test)
+    target_include_directories(multi-view-client-test PRIVATE src tests)
+    target_compile_definitions(multi-view-client-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME multi-view-client COMMAND multi-view-client-test)
+    set_tests_properties(multi-view-client PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
 
     # TimelineModel diff application (insert/replace/remove/truncate/reset,
     # local-echo reconciliation, invalid-index self-heal).
@@ -3563,6 +4034,9 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        # Shared-playback revisions are fed by the Rust row ingest seam.
+        src/matrix/RustTimelineIngest.cpp
+        src/matrix/EventPreview.cpp
     )
     target_include_directories(timeline-model-diff-test PRIVATE src)
     target_link_libraries(timeline-model-diff-test PRIVATE Qt6::Core Qt6::Test)
@@ -3578,6 +4052,26 @@ if(BUILD_TESTING)
     target_link_libraries(summary-source-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME summary-source COMMAND summary-source-test)
     set_tests_properties(summary-source PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(summary-prompt-test
+        tests/SummaryPromptTest.cpp
+        src/summaries/SummaryPrompt.cpp
+    )
+    target_include_directories(summary-prompt-test PRIVATE src)
+    target_link_libraries(summary-prompt-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME summary-prompt COMMAND summary-prompt-test)
+    set_tests_properties(summary-prompt PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(summary-parser-test
+        tests/SummaryParserTest.cpp
+        src/summaries/SummaryParser.cpp
+    )
+    target_include_directories(summary-parser-test PRIVATE src)
+    target_link_libraries(summary-parser-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME summary-parser COMMAND summary-parser-test)
+    set_tests_properties(summary-parser PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Room-state and membership sentences worded in the UI language from the
@@ -3843,6 +4337,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The queue owns send-side video poster extraction; the suite installs
@@ -3889,6 +4385,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The queue owns send-side video poster extraction; the suite installs
@@ -3902,6 +4400,20 @@ if(BUILD_TESTING)
     target_link_libraries(attachment-order-test PRIVATE
         Qt6::Core Qt6::Gui Qt6::Multimedia Qt6::Test)
     add_test(NAME attachment-order COMMAND attachment-order-test)
+
+    # Immutable attachment artifacts: bounded worker copies, cancellation,
+    # revision lifetimes and per-account lookup.
+    qt_add_executable(attachment-artifact-test
+        tests/AttachmentArtifactTest.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(attachment-artifact-test PRIVATE src)
+    target_link_libraries(attachment-artifact-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME attachment-artifact COMMAND attachment-artifact-test)
+    set_tests_properties(attachment-artifact PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Poster extraction runs on its own thread: the first QVideoSink in a
     # process costs ~1 s of Qt Multimedia initialisation. This suite does
@@ -4025,12 +4537,29 @@ if(BUILD_TESTING)
         tests/SavedMessagesControllerTest.cpp
         src/app/SavedMessagesController.h
         src/app/SavedMessagesController.cpp
+        src/app/UrlLauncher.h
+        src/app/UrlLauncher.cpp
+        src/models/LinkPreview.h
+        src/models/LinkPreview.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
     )
     target_include_directories(saved-messages-test PRIVATE src)
-    target_link_libraries(saved-messages-test PRIVATE Qt6::Core Qt6::Test)
+    target_link_libraries(saved-messages-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME saved-messages COMMAND saved-messages-test)
+
+    # One search-normalization corpus for the shared textfold policy every
+    # surface uses, so multilingual queries behave the same everywhere.
+    qt_add_executable(search-normalization-corpus-test
+        tests/SearchNormalizationCorpusTest.cpp
+    )
+    target_include_directories(search-normalization-corpus-test PRIVATE src)
+    target_link_libraries(search-normalization-corpus-test
+        PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME search-normalization-corpus
+             COMMAND search-normalization-corpus-test)
+    set_tests_properties(search-normalization-corpus PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(reminders-controller-test
         tests/RemindersControllerTest.cpp
@@ -4042,6 +4571,34 @@ if(BUILD_TESTING)
     target_include_directories(reminders-controller-test PRIVATE src)
     target_link_libraries(reminders-controller-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME reminders-controller COMMAND reminders-controller-test)
+
+    # Remove later: pure eligibility policy and its limitation copy.
+    qt_add_executable(message-expiry-policy-test
+        tests/MessageExpiryPolicyTest.cpp
+        src/app/MessageExpiryPolicy.h
+        src/app/MessageExpiryPolicy.cpp
+    )
+    target_include_directories(message-expiry-policy-test PRIVATE src)
+    target_link_libraries(message-expiry-policy-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME message-expiry-policy COMMAND message-expiry-policy-test)
+    set_tests_properties(message-expiry-policy PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Remove later: metadata-only schedule store and its fault handling.
+    qt_add_executable(message-expiry-store-test
+        tests/MessageExpiryStoreTest.cpp
+        src/storage/MessageExpiryStore.h
+        src/storage/MessageExpiryStore.cpp
+        src/storage/AppDataPaths.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.h
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(message-expiry-store-test PRIVATE src)
+    target_link_libraries(message-expiry-store-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME message-expiry-store COMMAND message-expiry-store-test)
+    set_tests_properties(message-expiry-store PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(room-knowledge-controller-test
         tests/RoomKnowledgeControllerTest.cpp
@@ -4073,6 +4630,20 @@ if(BUILD_TESTING)
     target_include_directories(meeting-notes-controller-test PRIVATE src)
     target_link_libraries(meeting-notes-controller-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME meeting-notes-controller COMMAND meeting-notes-controller-test)
+
+    # Local automation rules: preview mutates nothing, only local follow-up
+    # marks are allowed, pause/room/enabled gates, deterministic no-replay,
+    # bounded rules and log, and no message text on disk.
+    qt_add_executable(automation-rules-test
+        tests/AutomationRulesTest.cpp
+        src/app/AutomationRules.h
+        src/app/AutomationRules.cpp
+        src/app/FollowUpController.h
+        src/app/FollowUpController.cpp
+    )
+    target_include_directories(automation-rules-test PRIVATE src)
+    target_link_libraries(automation-rules-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME automation-rules COMMAND automation-rules-test)
 
     qt_add_executable(quiet-hours-test
         tests/QuietHoursTest.cpp
@@ -4275,6 +4846,21 @@ if(BUILD_TESTING)
     target_link_libraries(room-export-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME room-export COMMAND room-export-test)
 
+    # The versioned adversarial event corpus is read by Rust projections and
+    # this C++ notification/preview projection from the same file.
+    qt_add_executable(derived-fixture-corpus-test
+        tests/DerivedFixtureCorpusTest.cpp
+        src/matrix/EventPreview.cpp
+        src/matrix/EventPreview.h
+        src/matrix/PreviewToken.h
+        src/matrix/PresentableName.h
+    )
+    target_include_directories(derived-fixture-corpus-test PRIVATE src)
+    target_compile_definitions(derived-fixture-corpus-test PRIVATE
+        SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(derived-fixture-corpus-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME derived-fixture-corpus COMMAND derived-fixture-corpus-test)
+
     # The HTML export: a self-contained page under a strict CSP, bodies through
     # the timeline's sanitizer, attachments embedded only when the bytes are a
     # recognised raster/AV format, SVG never, and the encrypted-room opt-in
@@ -4338,6 +4924,20 @@ if(BUILD_TESTING)
     target_link_libraries(widget-controller-test PRIVATE
         Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
     add_test(NAME widget-controller COMMAND widget-controller-test)
+
+    # Functional widget consent: the real WidgetOpenSheet and RoomInfoPanel
+    # widgets section against a real controller and the mock backend.
+    qt_add_executable(widget-open-sheet-qml-test
+        tests/WidgetOpenSheetQmlTest.cpp
+    )
+    lightning_configure_qml_test(widget-open-sheet-qml-test)
+    target_include_directories(widget-open-sheet-qml-test PRIVATE src tests)
+    target_compile_definitions(widget-open-sheet-qml-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME widget-open-sheet-qml COMMAND widget-open-sheet-qml-test)
+    set_tests_properties(widget-open-sheet-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LIGHTNING_DISABLE_MPRIS=1")
 
     # User-chosen name colours: caching and dedup (so colorFor() is safe in a
     # per-name binding) and validation of a profile value used as a colour.
@@ -4576,6 +5176,8 @@ if(BUILD_TESTING)
         src/app/JoinErrorText.cpp
         src/app/DraftStore.h
         src/app/DraftStore.cpp
+        src/app/ScratchpadController.h
+        src/app/ScratchpadController.cpp
         src/models/MessageComposer.h
         src/models/MessageComposer.cpp
         src/models/VimKeymap.h
@@ -4596,6 +5198,8 @@ if(BUILD_TESTING)
         src/models/SlashCommands.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         src/media/VideoPosterExtractor.h
@@ -4605,10 +5209,6 @@ if(BUILD_TESTING)
         src/threads/ForumView.cpp
         src/crypto/E2eeDiagnostics.h
         src/crypto/E2eeDiagnostics.cpp
-        src/media/ImageMetadata.h
-        src/media/ImageMetadata.cpp
-        src/media/ImageSendPrep.h
-        src/media/ImageSendPrep.cpp
         src/models/TimelineModel.h
         src/models/TimelineModel.cpp
         src/profile/UserProfileResolver.h
@@ -4634,6 +5234,47 @@ if(BUILD_TESTING)
     target_link_libraries(draft-store-test PRIVATE
         Qt6::Core Qt6::Gui Qt6::Multimedia Qt6::Qml Qt6::Test)
     add_test(NAME draft-store COMMAND draft-store-test)
+
+    # Workspaces: the pure pane layout model and its JSON form.
+    qt_add_executable(workspace-set-test
+        tests/WorkspaceSetTest.cpp
+        src/app/WorkspaceSet.h
+        src/app/WorkspaceSet.cpp
+    )
+    target_include_directories(workspace-set-test PRIVATE src)
+    target_link_libraries(workspace-set-test PRIVATE
+        Qt6::Core Qt6::Test)
+    add_test(NAME workspace-set COMMAND workspace-set-test)
+
+    # The scratchpad's editor is not the composer: Enter adds a newline and
+    # nothing there can send.
+    qt_add_executable(scratchpad-qml-test
+        tests/ScratchpadQmlTest.cpp
+    )
+    lightning_configure_qml_test(scratchpad-qml-test)
+    target_link_libraries(scratchpad-qml-test PRIVATE Qt6::Test)
+    add_test(NAME scratchpad-qml COMMAND scratchpad-qml-test)
+    set_tests_properties(scratchpad-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Local snippets: account scoping, bounded storage, placeholders and the
+    # literal-slash insertion rule.
+    qt_add_executable(snippet-store-test
+        tests/SnippetStoreTest.cpp
+        src/app/SnippetStore.h
+        src/app/SnippetStore.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+        # Header only: AUTOMOC supplies the SecretStore metaobject; the .cpp
+        # would pull in the real backends.
+        src/storage/SecretStore.h
+    )
+    target_include_directories(snippet-store-test PRIVATE src)
+    target_link_libraries(snippet-store-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME snippet-store COMMAND snippet-store-test)
 
     # Opt-in GUI stall heartbeat (LIGHTNING_GUI_STALL_TRACE).
     qt_add_executable(gui-stall-trace-test
@@ -4717,6 +5358,8 @@ if(BUILD_TESTING)
         src/calls/RtcController.cpp
         src/calls/SfuCallController.h
         src/calls/SfuCallController.cpp
+        src/crypto/E2eeDiagnostics.h
+        src/crypto/E2eeDiagnostics.cpp
         # SfuCallController.h calls wincap::available() inline, so every target
         # including it needs this file; off Windows it is a few stubs.
         src/calls/WindowCaptureSrc.h
@@ -4762,6 +5405,15 @@ if(BUILD_TESTING)
     target_compile_definitions(call-controller-test PRIVATE
         "SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
     add_test(NAME call-controller COMMAND call-controller-test)
+
+    # The handoff contract's states, transition handlers, bounds and test map.
+    qt_add_executable(call-handoff-contract-test
+        tests/CallHandoffDocTest.cpp
+    )
+    target_link_libraries(call-handoff-contract-test PRIVATE Qt6::Core Qt6::Test)
+    target_compile_definitions(call-handoff-contract-test PRIVATE
+        REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME call-handoff-contract COMMAND call-handoff-contract-test)
 
     # Ring policy on a full AppController: ignore/mute/backlog gates,
     # ringForCalls, missed classification, notification-decline routing.
@@ -4819,6 +5471,9 @@ if(BUILD_TESTING)
         src/calls/CallSoundPcm.cpp
         src/calls/CallSoundMixer.h
         src/calls/CallSoundMixer.cpp
+        src/calls/CallSoundWav.h
+        src/calls/SoundSourceSnapshot.h
+        src/calls/SoundSourceSnapshot.cpp
         src/app/AsyncLogSink.h
         src/app/AsyncLogSink.cpp
     )
@@ -4851,6 +5506,41 @@ if(BUILD_TESTING)
     target_link_libraries(call-sound-pcm-test PRIVATE
         Qt6::Core Qt6::Multimedia Qt6::Test)
     add_test(NAME call-sound-pcm COMMAND call-sound-pcm-test)
+
+    qt_add_executable(call-caption-controller-test
+        tests/CallCaptionControllerTest.cpp
+        tests/support/FakeCaptionRecognizer.h
+        src/calls/captions/CaptionTypes.h
+        src/calls/captions/CaptionRecognizer.h
+        src/calls/captions/CaptionAudioMixer.h
+        src/calls/captions/CaptionAudioMixer.cpp
+        src/calls/captions/CallCaptionModel.h
+        src/calls/captions/CallCaptionModel.cpp
+        src/calls/captions/CallCaptionController.h
+        src/calls/captions/CallCaptionController.cpp
+    )
+    target_include_directories(call-caption-controller-test PRIVATE src)
+    target_link_libraries(call-caption-controller-test PRIVATE
+        Qt6::Core Qt6::Test)
+    add_test(NAME call-caption-controller
+             COMMAND call-caption-controller-test)
+    set_tests_properties(call-caption-controller PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Custom sound files: resolution to the bundled WAV or the converted copy,
+    # import validation and conversion, reset, and settings persistence.
+    qt_add_executable(sound-registry-test
+        tests/SoundRegistryTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(sound-registry-test)
+    target_compile_definitions(sound-registry-test PRIVATE
+        SOUND_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/sounds"
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+        SRC_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src")
+    add_test(NAME sound-registry COMMAND sound-registry-test)
+    set_tests_properties(sound-registry PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Call sounds wired to AppController / SfuCallController / CallController
     # through a recording sink; never opens an audio device.
@@ -5031,6 +5721,88 @@ if(BUILD_TESTING)
     set_tests_properties(account-prefs PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # What leaves the device: the privacy overview's policy and an independent
+    # synthetic audit of the settings it claims to describe.
+    qt_add_executable(privacy-overview-test
+        tests/PrivacyOverviewTest.cpp
+        src/privacy/PrivacyOverview.h
+        src/privacy/PrivacyOverview.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(privacy-overview-test PRIVATE src)
+    target_link_libraries(privacy-overview-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
+    add_test(NAME privacy-overview COMMAND privacy-overview-test)
+    set_tests_properties(privacy-overview PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Guided trusted-device onboarding: health-derived claims, resumable steps,
+    # and never promoting a saved step to a verified session.
+    qt_add_executable(trust-onboarding-test
+        tests/TrustOnboardingTest.cpp
+        src/crypto/TrustOnboarding.h
+        src/crypto/TrustOnboarding.cpp
+        src/crypto/CryptoHealthModel.h
+        src/crypto/CryptoHealthModel.cpp
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(trust-onboarding-test PRIVATE src)
+    target_link_libraries(trust-onboarding-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
+    add_test(NAME trust-onboarding COMMAND trust-onboarding-test)
+
+    # Temporary activity-sharing pause: scoped settings changes, exact restore,
+    # restart expiry and no feature switched on by an expiry.
+    qt_add_executable(activity-pause-test
+        tests/ActivityPauseTest.cpp
+        src/presence/ActivityPause.h
+        src/presence/ActivityPause.cpp
+        src/presence/PresenceManager.h
+        src/presence/PresenceManager.cpp
+        src/presence/GameDetection.h
+        src/presence/GameDetection.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+        src/matrix/MockMatrixClient.h
+        src/matrix/MockMatrixClient.cpp
+        src/matrix/MediaHelpers.h
+        src/matrix/MediaHelpers.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(activity-pause-test PRIVATE src)
+    target_link_libraries(activity-pause-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
+    add_test(NAME activity-pause COMMAND activity-pause-test)
+    set_tests_properties(activity-pause PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Work/personal workspace labels: per-account isolation, persistence and
+    # that a cue never touches session or draft keys.
+    qt_add_executable(workspace-presets-test
+        tests/WorkspacePresetsTest.cpp
+        src/accounts/WorkspacePresets.h
+        src/accounts/WorkspacePresets.cpp
+        src/crypto/TrustOnboarding.h
+        src/crypto/TrustOnboarding.cpp
+        src/crypto/CryptoHealthModel.h
+        src/crypto/CryptoHealthModel.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(workspace-presets-test PRIVATE src)
+    target_link_libraries(workspace-presets-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
+    add_test(NAME workspace-presets COMMAND workspace-presets-test)
+
     # m.location (MSC3488) and live beacons (MSC3672).
     qt_add_executable(location-message-test
         tests/LocationMessageTest.cpp
@@ -5137,6 +5909,8 @@ if(BUILD_TESTING)
             message-search-ignored:MessageSearchIgnoredTest
             message-spoiler-selection-qml:MessageSpoilerSelectionQmlTest
             privacy-settings-qml:PrivacySettingsQmlTest
+            lock-screen-qml:LockScreenQmlTest
+            main-lock-qml:MainLockQmlTest
             quick-switcher-keyboard-qml:QuickSwitcherKeyboardQmlTest
             room-info-keyboard-qml:RoomInfoKeyboardQmlTest
             room-list-classic-qml:RoomListClassicQmlTest
@@ -5175,6 +5949,7 @@ if(BUILD_TESTING)
     # ...and the source contracts, which read QML/C++ as text.
     foreach(_t
             app-shell-contract:AppShellContractTest
+            pane-local-qml-contract:PaneLocalQmlContractTest
             discover-join-dialog-contract:DiscoverJoinDialogContractTest
             qr-login-dialog-contract:QrLoginDialogContractTest
             quick-switcher-keyboard-source:QuickSwitcherKeyboardSourceTest
@@ -5223,6 +5998,18 @@ if(BUILD_TESTING)
     target_link_libraries(settings-backup-section-qml-test PRIVATE Qt6::Test)
     add_test(NAME settings-backup-section-qml COMMAND settings-backup-section-qml-test)
     set_tests_properties(settings-backup-section-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Recovery-bundle export and restore UI: truthful scope copy, explicit
+    # preview/confirm, empty-selection refusal and separate restore outcomes.
+    qt_add_executable(recovery-bundle-qml-test
+        tests/RecoveryBundleQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(recovery-bundle-qml-test)
+    target_link_libraries(recovery-bundle-qml-test PRIVATE Qt6::Test)
+    add_test(NAME recovery-bundle-qml COMMAND recovery-bundle-qml-test)
+    set_tests_properties(recovery-bundle-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The low-bandwidth media profile switch and the storage dashboard cards:
@@ -5293,6 +6080,7 @@ if(BUILD_TESTING)
     # a ringing CallController.
     qt_add_executable(call-ui-contract-test
         tests/CallUiContractTest.cpp
+        tests/support/FakeCaptionRecognizer.h
         ${APP_LIB_SOURCES}
     )
     lightning_configure_qml_test(call-ui-contract-test)
@@ -5361,6 +6149,8 @@ if(BUILD_TESTING)
             src/calls/GstBootstrap.cpp
             src/calls/SfuMediaEngine.h
             src/calls/SfuMediaEngine.cpp
+            src/calls/captions/CaptionAudioMixer.h
+            src/calls/captions/CaptionAudioMixer.cpp
             src/calls/noise/EchoReference.cpp
             src/calls/WebrtcRetirer.h
             src/calls/WebrtcRetirer.cpp
@@ -5420,6 +6210,13 @@ if(BUILD_TESTING)
             COMMAND sfu-share-declaration-test)
         set_tests_properties(sfu-share-declaration PROPERTIES TIMEOUT 120)
 
+        # The finite two-peer driver; its self-test is registered below even
+        # without the opt-in peer.
+        qt_add_executable(legacy-call-live-scenario tests/LegacyCallLivePeer.cpp)
+        target_compile_definitions(legacy-call-live-scenario PRIVATE
+            LIGHTNING_LIVE_SCENARIO_MAIN)
+        target_link_libraries(legacy-call-live-scenario PRIVATE Qt6::Core)
+
         # Opt-in: one end of a live legacy call, driven by a scenario script.
         option(LIGHTNING_BUILD_LEGACY_CALL_PEER "Build the legacy call live peer" OFF)
         if(LIGHTNING_BUILD_LEGACY_CALL_PEER AND ENABLE_RUST_SDK_BACKEND)
@@ -5427,6 +6224,26 @@ if(BUILD_TESTING)
             lightning_configure_qml_test(legacy-call-live-peer)
             target_include_directories(legacy-call-live-peer PRIVATE src)
             target_compile_definitions(legacy-call-live-peer PRIVATE
+                HAVE_LIGHTNING_WEBRTC)
+            # argv[1] is the peer built above. Without LIGHTNING_LIVE_* it
+            # exits 77, so a default run is a SKIP.
+            add_test(NAME legacy-call-live-peer-scenario
+                COMMAND legacy-call-live-scenario $<TARGET_FILE:legacy-call-live-peer>)
+            set_tests_properties(legacy-call-live-peer-scenario PROPERTIES
+                LABELS live
+                SKIP_RETURN_CODE 77
+                TIMEOUT 240
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        endif()
+
+        # The opt-in peer's reporter is otherwise only compiled when the live
+        # test is enabled; keep that translation unit building in the test tree.
+        if(ENABLE_RUST_SDK_BACKEND)
+            add_library(legacy-call-live-peer-compile OBJECT
+                tests/LegacyCallLivePeer.cpp)
+            lightning_configure_qml_test(legacy-call-live-peer-compile)
+            target_include_directories(legacy-call-live-peer-compile PRIVATE src)
+            target_compile_definitions(legacy-call-live-peer-compile PRIVATE
                 HAVE_LIGHTNING_WEBRTC)
         endif()
 
@@ -5470,6 +6287,25 @@ if(BUILD_TESTING)
         set_tests_properties(call-media-loopback PROPERTIES TIMEOUT 120)
     endif()
 
+    # The fake-child self-test of the scenario driver; no homeserver,
+    # GStreamer or credentials.
+    qt_add_executable(legacy-call-live-harness-test
+        tests/LegacyCallLivePeer.cpp)
+    target_compile_definitions(legacy-call-live-harness-test PRIVATE
+        LIGHTNING_LIVE_HARNESS_TEST)
+    target_link_libraries(legacy-call-live-harness-test PRIVATE Qt6::Core)
+    foreach(_case IN ITEMS missing-env env-nonregular env-oversize env-replaced
+                          store-alias store-parent-alias store-nonempty
+                          store-overlap readiness-timeout malformed-output
+                          failed-call stuck-peer unclean-exit local-end
+                          exit-budget unrelated-call outbound-identity
+                          wrong-participant success)
+        add_test(NAME legacy-call-live-harness-${_case}
+            COMMAND legacy-call-live-harness-test --case ${_case})
+        set_tests_properties(legacy-call-live-harness-${_case} PROPERTIES
+            TIMEOUT 30)
+    endforeach()
+
     # SDK thread foundation: lifecycle, root/reply identity via the composite
     # timeline id, failure states, thread-only send path, encrypted threads.
     qt_add_executable(thread-controller-test
@@ -5503,6 +6339,8 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/StagedImageStore.h
         src/media/StagedImageStore.cpp
         # The poster hook keeps this suite free of a real media backend.
@@ -5546,6 +6384,8 @@ if(BUILD_TESTING)
         src/models/ContextController.cpp
         src/models/PaginationController.h
         src/models/PaginationController.cpp
+        src/models/ScrollAnchorStore.h
+        src/models/ScrollAnchorStore.cpp
         src/models/SlashCommands.h
         src/models/SlashCommands.cpp
         src/threads/ThreadManager.h
@@ -5562,6 +6402,8 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/models/AttachmentQueueModel.h
         src/models/AttachmentQueueModel.cpp
+        src/media/AttachmentArtifact.h
+        src/media/AttachmentArtifact.cpp
         src/media/ImageSendPrep.h
         src/media/ImageSendPrep.cpp
         src/media/ImageMetadata.h
@@ -5627,6 +6469,18 @@ if(BUILD_TESTING)
     target_link_libraries(crypto-bootstrap-model-test PRIVATE
         Qt6::Core Qt6::Qml Qt6::Test)
     add_test(NAME crypto-bootstrap-model COMMAND crypto-bootstrap-model-test)
+
+    # Unified recovery center: one row per observed dimension, unknown kept
+    # distinct from no, stale generations dropped and no secret-bearing role.
+    qt_add_executable(recovery-center-model-test
+        tests/RecoveryCenterModelTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(recovery-center-model-test)
+    target_link_libraries(recovery-center-model-test PRIVATE Qt6::Test)
+    add_test(NAME recovery-center-model COMMAND recovery-center-model-test)
+    set_tests_properties(recovery-center-model PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Verification UI state machine: sas_ready -> confirming (synchronous)
     # -> waiting_for_peer -> done, no-op guards, stale-flow rejection, and
@@ -5717,6 +6571,17 @@ if(BUILD_TESTING)
     set_tests_properties(convo-ux-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The message row's screen-reader reading: one predictable name (author,
+    # time, content, status) and an announcement on keyboard selection.
+    qt_add_executable(message-row-a11y-qml-test
+        tests/MessageRowA11yQmlTest.cpp
+    )
+    lightning_configure_qml_test(message-row-a11y-qml-test)
+    target_include_directories(message-row-a11y-qml-test PRIVATE src)
+    add_test(NAME message-row-a11y-qml COMMAND message-row-a11y-qml-test)
+    set_tests_properties(message-row-a11y-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Room information with hostile-sized room state (break-it s03 rerun).
     qt_add_executable(room-info-overflow-qml-test
         tests/RoomInfoOverflowQmlTest.cpp
@@ -5782,6 +6647,18 @@ if(BUILD_TESTING)
     target_include_directories(composer-focus-shortcut-qml-test PRIVATE src)
     add_test(NAME composer-focus-shortcut-qml COMMAND composer-focus-shortcut-qml-test)
     set_tests_properties(composer-focus-shortcut-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Runtime keyboard accessibility gate: compose, reply, edit, search,
+    # navigation, Settings and a call join/leave complete with key events
+    # alone on the real shell.
+    qt_add_executable(keyboard-journey-qml-test
+        tests/KeyboardJourneyQmlTest.cpp
+    )
+    lightning_configure_qml_test(keyboard-journey-qml-test)
+    target_include_directories(keyboard-journey-qml-test PRIVATE src)
+    add_test(NAME keyboard-journey-qml COMMAND keyboard-journey-qml-test)
+    set_tests_properties(keyboard-journey-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Vim-style composer editing: Esc order, Normal mode never types, edits
@@ -5935,6 +6812,17 @@ if(BUILD_TESTING)
         set_tests_properties(e2ee-bridge PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        # A refused room-key import is routed apart from the terminal of the
+        # import that already owns the bridge.
+        qt_add_executable(room-key-import-test
+            tests/RoomKeyImportTest.cpp
+        )
+        lightning_configure_qml_test(room-key-import-test)
+        target_include_directories(room-key-import-test PRIVATE src)
+        add_test(NAME room-key-import COMMAND room-key-import-test)
+        set_tests_properties(room-key-import PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         qt_add_executable(offline-restore-state-test
             tests/OfflineRestoreStateTest.cpp
         )
@@ -5987,6 +6875,28 @@ if(BUILD_TESTING)
         target_include_directories(notification-producer-test PRIVATE src)
         add_test(NAME notification-producer COMMAND notification-producer-test)
         set_tests_properties(notification-producer PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        # One redaction, one eventRedacted: direct and timeline-diff paths,
+        # duplicates, a signing-out session and a rejected request.
+        qt_add_executable(redaction-signal-test
+            tests/RedactionSignalTest.cpp
+        )
+        lightning_configure_qml_test(redaction-signal-test)
+        target_include_directories(redaction-signal-test PRIVATE src tests)
+        add_test(NAME redaction-signal COMMAND redaction-signal-test)
+        set_tests_properties(redaction-signal PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        # A scheduled own-event redaction's op id, lifecycle and refusal,
+        # through the real dispatcher. No FFI handle.
+        qt_add_executable(message-expiry-bridge-test
+            tests/MessageExpiryBridgeTest.cpp
+        )
+        lightning_configure_qml_test(message-expiry-bridge-test)
+        target_include_directories(message-expiry-bridge-test PRIVATE src)
+        add_test(NAME message-expiry-bridge COMMAND message-expiry-bridge-test)
+        set_tests_properties(message-expiry-bridge PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         # A call must never downgrade an encrypted room to cleartext on a stale
@@ -6212,6 +7122,30 @@ if(BUILD_TESTING)
     set_tests_properties(muted-sender-notification PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Cognitive focus mode: message cards held and summed on exit, calls and
+    # security notices still delivered, the user's own switches untouched.
+    qt_add_executable(focus-mode-test
+        tests/FocusModeTest.cpp
+    )
+    lightning_configure_qml_test(focus-mode-test)
+    target_include_directories(focus-mode-test PRIVATE src)
+    target_compile_definitions(focus-mode-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME focus-mode COMMAND focus-mode-test)
+    set_tests_properties(focus-mode PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The low-vision preset: applies and restores its three switches, a
+    # wider focus ring under Increase contrast, grayscale-safe presence.
+    qt_add_executable(low-vision-preset-test
+        tests/LowVisionPresetTest.cpp
+    )
+    lightning_configure_qml_test(low-vision-preset-test)
+    target_include_directories(low-vision-preset-test PRIVATE src)
+    add_test(NAME low-vision-preset COMMAND low-vision-preset-test)
+    set_tests_properties(low-vision-preset PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # The Activity Center panel: keyboard and accessible opening, the
     # bidi-isolated accessible name, custom-emoji reactions, and the keyword
     # editor's move to Settings.
@@ -6245,6 +7179,8 @@ if(BUILD_TESTING)
         src/models/LinkPreview.cpp
         src/models/LinkPreviewController.h
         src/models/LinkPreviewController.cpp
+        src/models/IssueContext.h
+        src/models/IssueContext.cpp
         # LinkPreviewController::linkifiedBody() is also the timeline body
         # renderer for plain messages and sizes emoji through
         # MessageHtml::markEmoji like sanitize() does. Qt6::Core only.
@@ -6262,6 +7198,17 @@ if(BUILD_TESTING)
     target_link_libraries(link-preview-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME link-preview COMMAND link-preview-test)
 
+    # Issue/PR links: public forge hosts only, no credentials, clean URL, and
+    # an unrecognised host left as an ordinary link.
+    qt_add_executable(issue-context-test
+        tests/IssueContextTest.cpp
+        src/models/IssueContext.h
+        src/models/IssueContext.cpp
+    )
+    target_include_directories(issue-context-test PRIVATE src)
+    target_link_libraries(issue-context-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME issue-context COMMAND issue-context-test)
+
     # A link's own media: the resolver gate (only a LOADED preview, only with
     # inline media on), MediaBridge's "link:" keys, the held-bytes budget and
     # the setting's default.
@@ -6271,6 +7218,8 @@ if(BUILD_TESTING)
         src/models/LinkPreview.cpp
         src/models/LinkPreviewController.h
         src/models/LinkPreviewController.cpp
+        src/models/IssueContext.h
+        src/models/IssueContext.cpp
         src/models/MessageHtml.h
         src/models/MessageHtml.cpp
         src/app/SettingsManager.h
@@ -6379,6 +7328,47 @@ if(BUILD_TESTING)
     add_test(NAME media-playback-controller
              COMMAND media-playback-controller-test)
 
+    # Explicit Join and Follow consent: no remote control starts playback
+    # without an arm, a current nonce-bound response and a live lease.
+    qt_add_executable(shared-playback-test
+        tests/SharedPlaybackControllerTest.cpp
+        src/media/SharedPlaybackClock.h
+        src/media/SharedPlaybackClock.cpp
+        src/media/SharedPlaybackController.h
+        src/media/SharedPlaybackController.cpp
+    )
+    target_include_directories(shared-playback-test PRIVATE src)
+    target_link_libraries(shared-playback-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME shared-playback COMMAND shared-playback-test)
+
+    # The app-owned shared player: a paused join loads only a validated local
+    # source, balances its fetch and pin, survives row unloads, and stops on
+    # leave, account switch or source invalidation.
+    qt_add_executable(shared-playback-player-test
+        tests/SharedPlaybackPlayerTest.cpp
+    )
+    lightning_configure_qml_test(shared-playback-player-test)
+    target_link_libraries(shared-playback-player-test
+        PRIVATE Qt6::Multimedia Qt6::Test)
+    add_test(NAME shared-playback-player COMMAND shared-playback-player-test)
+    set_tests_properties(shared-playback-player PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The shared video view and expanded overlay borrow the joined session's
+    # one player and audio output, attach/detach their sink without ending
+    # the session, and leave the owned sink in place when a view goes away.
+    qt_add_executable(shared-playback-video-qml-test
+        tests/SharedPlaybackVideoQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(shared-playback-video-qml-test)
+    target_link_libraries(shared-playback-video-qml-test
+        PRIVATE Qt6::Multimedia Qt6::Test)
+    add_test(NAME shared-playback-video-qml
+             COMMAND shared-playback-video-qml-test)
+    set_tests_properties(shared-playback-video-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # The app-owned voice/audio player: a clip survives a room switch with its
     # position, a second clip stops the first, sign-out and account switch
     # clear it, a redaction and a call stop or pause it.
@@ -6440,6 +7430,8 @@ if(BUILD_TESTING)
         tests/PaginationControllerTest.cpp
         src/models/PaginationController.h
         src/models/PaginationController.cpp
+        src/models/ScrollAnchorStore.h
+        src/models/ScrollAnchorStore.cpp
         src/models/TimelineModel.h
         src/models/TimelineModel.cpp
         src/profile/UserProfileResolver.h
@@ -6921,6 +7913,18 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME image-crop COMMAND image-crop-test)
 
+    # Image picker filters: avif/jxl appear only when this process can decode
+    # them, and every picker builds its filter through the helper.
+    qt_add_executable(image-name-filter-test
+        tests/ImageFilterTest.cpp
+    )
+    target_include_directories(image-name-filter-test PRIVATE src)
+    target_compile_definitions(image-name-filter-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(image-name-filter-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME image-name-filter COMMAND image-name-filter-test)
+
     # Crop wiring: one crop dialog, every display-image upload routed through
     # it, and chat attachments, Save-As and the local app icon left alone.
     qt_add_executable(image-crop-contract-test
@@ -7135,6 +8139,18 @@ if(BUILD_TESTING)
     add_test(NAME narrow-shell-layout COMMAND narrow-shell-layout-test)
     set_tests_properties(narrow-shell-layout PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Workspace pane row, focus, resize, reordering and the workspace controls
+    # on a real AppController (mock backend).
+    qt_add_executable(workspace-panes-qml-test
+        tests/WorkspacePanesQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(workspace-panes-qml-test)
+    target_link_libraries(workspace-panes-qml-test PRIVATE Qt6::Test)
+    add_test(NAME workspace-panes-qml COMMAND workspace-panes-qml-test)
+    set_tests_properties(workspace-panes-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
 
     # Small windows (a quarter of a screen): every Settings section and the
     # composer-anchored pickers stay inside the surface that holds them, on
@@ -7955,6 +8971,18 @@ if(BUILD_TESTING)
     set_tests_properties(recovery-key-entry PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The recovery center links to the existing controls; opening, refreshing
+    # and following its links must never mutate backup or recovery state.
+    qt_add_executable(recovery-center-qml-test
+        tests/RecoveryCenterQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(recovery-center-qml-test)
+    target_link_libraries(recovery-center-qml-test PRIVATE Qt6::Test)
+    add_test(NAME recovery-center-qml COMMAND recovery-center-qml-test)
+    set_tests_properties(recovery-center-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # C56: stale state of RecoveryKeyEntry and CrossSigningSetupCard after a
     # closed Settings page / sign-out.
     qt_add_executable(encryption-prompts-stale-state-test
@@ -8270,6 +9298,99 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME settings-portable COMMAND settings-portable-test)
 
+    # Recovery-bundle manifest v1: fixed members, allow-listed clear fields,
+    # size/digest checks, omissions and the portable-settings preview.
+    qt_add_executable(backup-manifest-test
+        tests/BackupManifestTest.cpp
+        src/backup/BackupManifest.h
+        src/backup/BackupManifest.cpp
+        src/settings/SettingsPortable.h
+        src/settings/SettingsPortable.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/SecretStore.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+        src/update/Version.h
+        src/update/Version.cpp
+    )
+    target_include_directories(backup-manifest-test PRIVATE src)
+    target_link_libraries(backup-manifest-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME backup-manifest COMMAND backup-manifest-test)
+
+    # Recovery-bundle writer: key export and settings are staged privately,
+    # the manifest is built from complete entries, and the ZIP replaces the
+    # destination only after the whole bundle has been checked.
+    qt_add_executable(backup-file-test
+        tests/BackupFileTest.cpp
+        src/backup/BackupFile.h
+        src/backup/BackupFile.cpp
+        src/backup/BackupManifest.h
+        src/backup/BackupManifest.cpp
+        src/settings/SettingsPortable.h
+        src/settings/SettingsPortable.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/SecretStore.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+        src/update/Version.h
+        src/update/Version.cpp
+        src/app/LogExport.h
+        src/app/LogExport.cpp
+        src/app/AsyncLogSink.h
+        src/app/AsyncLogSink.cpp
+        src/app/SessionDiagnostics.h
+        src/app/SessionDiagnostics.cpp
+        src/crypto/E2eeDiagnostics.h
+        src/crypto/E2eeDiagnostics.cpp
+    )
+    target_include_directories(backup-file-test PRIVATE src)
+    target_compile_definitions(backup-file-test PRIVATE LIGHTNING_BACKUP_TEST)
+    target_link_libraries(backup-file-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    if(WIN32)
+        target_link_libraries(backup-file-test PRIVATE advapi32)
+    endif()
+    add_test(NAME backup-file COMMAND backup-file-test)
+    set_tests_properties(backup-file PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Recovery-bundle restore: whole-envelope preview, separate SDK key import
+    # and portable-settings outcomes, and account/generation/op isolation.
+    qt_add_executable(portable-backup-controller-test
+        tests/PortableBackupControllerTest.cpp
+        src/backup/PortableBackupController.h
+        src/backup/PortableBackupController.cpp
+        src/backup/BackupManifest.h
+        src/backup/BackupManifest.cpp
+        src/settings/SettingsPortable.h
+        src/settings/SettingsPortable.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/SecretStore.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+        src/update/Version.h
+        src/update/Version.cpp
+        src/app/LogExport.h
+        src/app/LogExport.cpp
+        src/app/AsyncLogSink.h
+        src/app/AsyncLogSink.cpp
+        src/app/SessionDiagnostics.h
+        src/app/SessionDiagnostics.cpp
+        src/crypto/E2eeDiagnostics.h
+        src/crypto/E2eeDiagnostics.cpp
+    )
+    target_include_directories(portable-backup-controller-test PRIVATE src)
+    target_link_libraries(portable-backup-controller-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME portable-backup-controller
+        COMMAND portable-backup-controller-test)
+    set_tests_properties(portable-backup-controller PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Labs settings: the switch and the warm slot, export-only portability, the
     # per-account pin and last-live time, the local-rule set, what a host may
     # read, flag-off parity.
@@ -8534,6 +9655,8 @@ if(BUILD_TESTING)
         src/models/LinkPreview.cpp
         src/models/LinkPreviewController.h
         src/models/LinkPreviewController.cpp
+        src/models/IssueContext.h
+        src/models/IssueContext.cpp
         # linkifiedBody() pulls in MessageHtml (Qt6::Core only).
         src/models/MessageHtml.h
         src/models/MessageHtml.cpp
@@ -8828,4 +9951,42 @@ if(BUILD_TESTING)
     target_include_directories(community-tools-test PRIVATE src)
     target_link_libraries(community-tools-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME community-tools COMMAND community-tools-test)
+endif()
+
+if(BUILD_TESTING)
+    add_test(NAME ai-local-ai-off
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            "-DBUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}/ai-off-build"
+            "-DGENERATOR=${CMAKE_GENERATOR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AiLocalAiOffTest.cmake")
+    set_tests_properties(ai-local-ai-off PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
+if(BUILD_TESTING AND LIGHTNING_ENABLE_LOCAL_AI)
+    # Generated per target so the link inputs are the ones the selected
+    # configuration actually uses; a generator expression can hide a helper.
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/AiLinkSnapshot.cmake")
+    ai_write_link_snapshot("${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_BINARY_DIR}/ai-gui-link-inputs-$<CONFIG>.txt")
+    add_test(NAME ai-gui-link-inputs
+        COMMAND "${CMAKE_COMMAND}"
+            "-DLINK_FILE=${CMAKE_CURRENT_BINARY_DIR}/ai-gui-link-inputs-$<CONFIG>.txt"
+            "-DBUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+            "-DTARGET=lightning-matrix"
+            "-DTARGET_FILE=$<TARGET_FILE:lightning-matrix>"
+            "-DCONFIG=$<CONFIG>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AiGuiLinkInputsTest.cmake")
+    add_test(NAME ai-gui-link-inputs-fixture
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/ai-gui-link-inputs"
+            "-DBUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}/ai-gui-link-fixture"
+            "-DGENERATOR=${CMAKE_GENERATOR}"
+            "-DCONFIG=$<CONFIG>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AiGuiLinkInputsFixtureTest.cmake")
+    add_test(NAME ai-runtime-install
+        COMMAND "${CMAKE_COMMAND}"
+            "-DINSTALL_SCRIPT=${CMAKE_CURRENT_BINARY_DIR}/cmake_install.cmake"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AiRuntimeInstallTest.cmake")
 endif()

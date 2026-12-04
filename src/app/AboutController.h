@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QTimer>
 #include <QVariantList>
@@ -39,6 +40,11 @@ class AboutController : public QObject
 
     Q_PROPERTY(int userClientsRevision READ userClientsRevision
                    NOTIFY userClientsChanged)
+
+    Q_PROPERTY(QVariantList featureTips READ featureTips
+                   NOTIFY featureTipsChanged)
+    Q_PROPERTY(QStringList dismissedTips READ dismissedTips
+                   NOTIFY featureTipsChanged)
 
 public:
     static constexpr int kResetWaitMs = 60 * 1000;
@@ -87,8 +93,17 @@ public:
     int userClientsRevision() const { return m_clientsRevision; }
     void setUserClientsRefreshMs(qint64 ms) { m_clientsRefreshMs = ms; }
 
+    QVariantList featureTips();
+    QStringList dismissedTips();
+    Q_INVOKABLE QVariantMap tipForTask(const QString &task);
+    Q_INVOKABLE void dismissTip(const QString &id);
+    Q_INVOKABLE void resetTips();
+    Q_INVOKABLE void setFeatureStorePathForTesting(const QString &path);
+    Q_INVOKABLE void setFeatureAccountKeyForTesting(const QString &key);
+
 Q_SIGNALS:
     void versionSummaryChanged();
+    void clipboardCopied();
     void homeserverChanged();
     void resetChanged();
     /// The SDK's event cache was emptied (the clear step succeeded). Every
@@ -97,12 +112,13 @@ Q_SIGNALS:
     void eventCacheWasCleared();
     void accountDataChanged();
     void userClientsChanged();
+    void featureTipsChanged();
 
 private:
     void onHomeserverInfo(quint64 opId, const QVariantMap &info);
     void onAccountData(quint64 opId, const QVariantMap &listing);
     void onUserClients(quint64 opId, const QVariantMap &result);
-    void onMediaCleared(quint64 opId, bool ok);
+    void onMediaCleared(quint64 opId, bool ok, const QString &outcome);
     void onEventCacheCleared(quint64 opId, bool ok);
     void onCacheCompacted(quint64 opId, const QString &store,
                           const QString &outcome, qint64 bytesBefore,
@@ -111,6 +127,10 @@ private:
     void refreshSummary();
     void onLoggedOut();
     void stepFinished(const QString &what, bool ok);
+    QString featureAccountKey() const;
+    void ensureFeatureState();
+    QStringList loadDismissedTips() const;
+    void saveDismissedTips(const QStringList &ids);
     void finishReset(bool timedOut);
 
     MatrixClient *m_client = nullptr;
@@ -125,6 +145,7 @@ private:
     QString m_resetState = QStringLiteral("idle");
     QString m_resetSummary;
     quint64 m_mediaOp = 0;
+    QString m_mediaOutcome;
     quint64 m_eventCacheOp = 0;
     QStringList m_resetFailed;
     struct Compaction {
@@ -154,6 +175,11 @@ private:
 
     QHash<QString, QVariantMap> m_userClients;
     QHash<quint64, QString> m_userClientOps;
+    QString m_featureStorePath;
+    QString m_featureAccountKeyOverride;
+    QString m_loadedFeatureScope;
+    QStringList m_dismissedTips;
+    QSet<QString> m_shownTipsThisSession;
     QSet<quint64> m_userClientRefreshOps;
     QHash<QString, qint64> m_userClientAskedMs;
     qint64 m_clientsRefreshMs = 30000;
