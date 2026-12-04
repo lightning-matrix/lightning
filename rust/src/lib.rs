@@ -3045,6 +3045,7 @@ pub unsafe extern "C" fn mx_rust_send_read_receipt(
             let event_id = in_room_receipt_target(&room, event_id).await;
             let (receipt_type, thread, event_id) = automatic_receipt(event_id, mode, unthreaded);
             let moved = event_id.as_str() != answered;
+            let threaded = matches!(thread, matrix_sdk::ruma::events::receipt::ReceiptThread::Thread(_));
             let mut sent = room
                 .send_single_receipt(receipt_type.clone(), thread.clone(), event_id)
                 .await;
@@ -3052,6 +3053,16 @@ pub unsafe extern "C" fn mx_rust_send_read_receipt(
                 if let Ok(original) = EventId::parse(&answered) {
                     sent = room.send_single_receipt(receipt_type, thread, original).await;
                 }
+            }
+            if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
+                eprintln!(
+                    "unread-trace receipt room={} event={} threaded={} moved={} ok={} row_refresh=none",
+                    redact_matrix_id(room_id.as_str()),
+                    redact_matrix_id(&answered),
+                    threaded,
+                    moved,
+                    sent.is_ok(),
+                );
             }
             match sent {
                 Ok(()) => enqueue(&events, json!({
