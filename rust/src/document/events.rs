@@ -2141,6 +2141,103 @@ mod tests {
         assert_eq!(input.with_scope(|s| s.reducer.sink().invalidations), Some(1));
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn document_events_late_megolm_key_opens_fetched_root_once() {
+        use matrix_sdk::{
+            ruma::{device_id, serde::Raw},
+            test_utils::mocks::MatrixMockServer,
+        };
+        use matrix_sdk_base::crypto::{olm::EncryptionSettings, OlmMachine};
+        use std::time::Duration;
+
+        let server = MatrixMockServer::new().await;
+        server.mock_room_state_encryption().encrypted().mount().await;
+        let client = server.client_builder().build().await;
+        client.encryption().wait_for_e2ee_initialization_tasks().await;
+        client.event_cache().subscribe().unwrap();
+        let room_id = RoomId::parse(ROOM).unwrap();
+        let room = server.sync_joined_room(&client, &room_id).await;
+        let root_id = EventId::parse(ROOT_ID).unwrap();
+        let (root, _creator, _init) = root_payload();
+
+        let sender = OlmMachine::new(&UserId::parse(ALICE).unwrap(), device_id!("SENDER")).await;
+        sender
+            .share_room_key(&room_id, std::iter::empty(), EncryptionSettings::default())
+            .await
+            .unwrap();
+        let content = Raw::from_json_string(root.to_string()).unwrap();
+        let encrypted = sender
+            .encrypt_room_event_raw(&room_id, DOCUMENT, &content)
+            .await
+            .unwrap();
+        let encrypted_root = json!({
+            "event_id": ROOT_ID, "type": "m.room.encrypted", "sender": ALICE,
+            "room_id": ROOM, "origin_server_ts": 1,
+            "content": serde_json::from_str::<Value>(encrypted.content.json().get()).unwrap(),
+        });
+        server
+            .mock_room_event()
+            .room(room_id.clone())
+            .match_event_id()
+            .ok(encrypted_root)
+            .mount()
+            .await;
+
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(&room, root_id.clone(), 9, TestSink::default());
+        input.attach(tokio::spawn(input.clone().watch_room(room.clone())).abort_handle());
+        let (cache, _handles) = room.event_cache().await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while cache.find_event(&root_id).await.unwrap().is_none() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the undecryptable root must reach the SDK store");
+        assert_eq!(input.with_scope(|s| s.reducer.sink().opens), Some(0));
+
+        let receiver = client.olm_machine_for_testing().await;
+        let receiver = receiver.as_ref().unwrap();
+        let keys = sender.store().export_room_keys(|_| true).await.unwrap();
+        receiver
+            .store()
+            .import_exported_room_keys(keys, |_, _| {})
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while input.with_scope(|s| s.reducer.sink().opens) != Some(1) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the late Megolm key must open the fetched root through the SDK report");
+
+        let decrypted = room.load_or_fetch_event(&root_id, None).await.unwrap();
+        assert_eq!(
+            input.admit(&room, SdkSource::Fetched(&root_id), &decrypted),
+            Delivery::Duplicate
+        );
+        assert_eq!(input.with_scope(|s| s.reducer.sink().opens), Some(1));
+
+        let probe_opens = Arc::new(AtomicUsize::new(0));
+        let probe_applies = Arc::new(AtomicUsize::new(0));
+        let _replacement = scopes.activate(
+            &room,
+            root_id,
+            10,
+            ProbeSink {
+                opens: Arc::clone(&probe_opens),
+                applies: Arc::clone(&probe_applies),
+            },
+        );
+        assert_eq!(
+            input.admit(&room, SdkSource::LateDecrypt, &decrypted),
+            Delivery::StaleGeneration
+        );
+        assert_eq!(probe_opens.load(Ordering::SeqCst), 0);
+        assert_eq!(probe_applies.load(Ordering::SeqCst), 0);
+    }
+
     #[test]
     fn document_events_another_root_cannot_replace_or_invalidate_the_helper() {
         let mut reducer = reducer();
