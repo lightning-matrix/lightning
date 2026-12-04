@@ -663,12 +663,9 @@ private Q_SLOTS:
         QVERIFY(mock);
         mock->setSupportsMediaBridgeForTest(true);
         const auto restore = qScopeGuard([mock] { mock->setSupportsMediaBridgeForTest(false); });
-        const QVariantList timeline = m_controller->timeline()->imageEntries();
-        QVERIFY(!timeline.isEmpty());
-        const QVariantMap entry = timeline.first().toMap();
-        QVERIFY(!entry.value(QStringLiteral("mediaKey")).toString().isEmpty());
+        const QVariantList entries{historyEntry(QStringLiteral("$thumb"))};
         QVERIFY(QMetaObject::invokeMethod(
-            m_root, "openAt", Q_ARG(QVariant, QVariant(QVariantList{entry})),
+            m_root, "openAt", Q_ARG(QVariant, QVariant(entries)),
             Q_ARG(QVariant, QVariant(0))));
         QVERIFY(call("isOpen").toBool());
         QQuickItem *image = m_window->findChild<QQuickItem *>(QStringLiteral("viewerStaticImage"));
