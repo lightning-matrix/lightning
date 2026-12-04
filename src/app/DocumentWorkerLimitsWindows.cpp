@@ -23,9 +23,6 @@ namespace lightning::documentworker {
 
 namespace {
 
-constexpr quint32 kMaxHeaderBytes = 16 * 1024;
-constexpr quint32 kMaxPayloadBytes = 64 * 1024;
-
 quint32 readU32(const QByteArray &bytes, int offset)
 {
     return (quint32(quint8(bytes.at(offset))) << 24)
@@ -47,22 +44,12 @@ void appendU32(QByteArray &out, quint32 value)
 bool admitsStartReply(const QByteArray &header, const QByteArray &payload,
                       quint64 expectedId, quint64 expectedGeneration)
 {
-    if (!payload.isEmpty() || kProtocolVersion == 0)
+    // The start frame always carries id 0; the shared validator enforces that.
+    if (expectedId != 0 || kProtocolVersion == 0)
         return false;
-    QJsonParseError parseError {};
-    const QJsonDocument document = QJsonDocument::fromJson(header, &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isObject())
-        return false;
-    const QJsonObject reply = document.object();
-    return reply.value(QStringLiteral("v")).toInteger(-1)
-            == qint64(kProtocolVersion)
-        && reply.value(QStringLiteral("id")).toInteger(-1) == qint64(expectedId)
-        && reply.value(QStringLiteral("generation")).toInteger(-1)
-            == qint64(expectedGeneration)
-        && reply.value(QStringLiteral("kind")).toString()
-            == QStringLiteral("state")
-        && reply.value(QStringLiteral("state")).toString()
-            == QStringLiteral("started");
+    return validateStartReply(header, payload, kProtocolVersion,
+                              expectedGeneration)
+        .state == GuardState::Ready;
 }
 
 WindowsWorkerGuard::WindowsWorkerGuard(QString helperPath,
@@ -212,33 +199,48 @@ void WindowsWorkerGuard::closeKernelHandles()
 
 WindowsWorkerReply WindowsWorkerGuard::start(quint64 generation)
 {
+    m_startGeneration = generation;
+    const StartReply started = exchangeStart();
     WindowsWorkerReply reply;
-    if (!m_ready) {
-        reply.reason = m_failure == UnavailableReason::None
-            ? UnavailableReason::PlatformGuardFailed
-            : m_failure;
+    reply.ok = started.status == StartReply::Status::Received;
+    reply.header = started.header;
+    reply.payload = started.payload;
+    reply.reason = reply.ok ? UnavailableReason::None
+        : (m_failure == UnavailableReason::None
+               ? UnavailableReason::PlatformGuardFailed
+               : m_failure);
+    return reply;
+}
+
+StartReply WindowsWorkerGuard::exchangeStart()
+{
+    StartReply reply;
+    reply.generation = m_startGeneration;
+    if (!m_ready || m_started)
         return reply;
-    }
-    if (m_started) {
-        reply.reason = UnavailableReason::PlatformGuardFailed;
-        return reply;
-    }
 
     const QByteArray header =
         "{\"v\":" + QByteArray::number(kProtocolVersion)
-        + ",\"id\":0,\"generation\":" + QByteArray::number(generation)
+        + ",\"id\":0,\"generation\":" + QByteArray::number(m_startGeneration)
         + ",\"op\":\"start\"}";
-    reply = transact(header, QByteArray());
-    if (!reply.ok)
+    const WindowsWorkerReply exchanged = transact(header, QByteArray());
+    if (!exchanged.ok)
         return reply;
-    if (!admitsStartReply(reply.header, reply.payload, 0, generation)) {
-        reply.ok = false;
-        reply.reason = UnavailableReason::PlatformGuardFailed;
-        m_failure = reply.reason;
+
+    const HandshakeResult verdict =
+        validateStartReply(exchanged.header, exchanged.payload, kProtocolVersion,
+                           m_startGeneration);
+    if (verdict.state != GuardState::Ready) {
+        m_failure = verdict.reason == UnavailableReason::None
+            ? UnavailableReason::PlatformGuardFailed
+            : verdict.reason;
         terminateAndReap();
         return reply;
     }
     m_started = true;
+    reply.status = StartReply::Status::Received;
+    reply.header = exchanged.header;
+    reply.payload = exchanged.payload;
     return reply;
 }
 

@@ -41,7 +41,7 @@ bool admitsStartReply(const QByteArray &header, const QByteArray &payload,
 // carrying the memory/CPU ceilings and checks the kernel reported them; only a
 // Ready result may be followed by the start frame or document bytes. The helper
 // waits for the start frame, so no input is parsed before the assignment.
-class WindowsWorkerGuard final : public PlatformGuard
+class WindowsWorkerGuard final : public PlatformGuard, public HelperHandshake
 {
 public:
     explicit WindowsWorkerGuard(QString helperPath,
@@ -53,6 +53,8 @@ public:
     WindowsWorkerGuard &operator=(const WindowsWorkerGuard &) = delete;
 
     GuardResult prepare() override;
+    // Sends the payload-free start frame; m_started is set only on an acknowledged reply.
+    StartReply exchangeStart() override;
 
     bool ready() const { return m_ready; }
     bool started() const { return m_started; }
@@ -83,6 +85,7 @@ private:
     qint64 m_processId = 0;
     quint64 m_appliedProcessMemoryBytes = 0;
     quint32 m_appliedCpuSeconds = 0;
+    quint64 m_startGeneration = 0;
     // Job and process handles, kept as integers so this header stays
     // platform-neutral; the Windows translation unit casts them to HANDLE.
     quintptr m_job = 0;

@@ -70,7 +70,6 @@ HelperArtifact fixtureArtifact()
 {
     HelperArtifact artifact;
     artifact.path = fixturePath();
-    artifact.protocolVersion = kProtocolVersion;
     artifact.exists = !artifact.path.isEmpty();
     artifact.executable = artifact.exists;
     return artifact;
@@ -198,7 +197,7 @@ private slots:
         QVERIFY(!guard.ready());
 
         const Admission admission =
-            admitDocumentWorker(fixtureArtifact(), &guard);
+            admitDocumentWorker(fixtureArtifact(), &guard, &guard);
         QCOMPARE(admission.state, GuardState::Unsupported);
         QVERIFY(!admission.maySendStartFrame());
         QVERIFY(!admission.maySendDocumentPayload());
@@ -206,6 +205,16 @@ private slots:
         DocumentProbe document;
         document.apply(guard.start(1));
         QCOMPARE(document.text, QStringLiteral("unchanged"));
+    }
+
+    void admissionWithoutGuardOrHandshakeFailsClosed()
+    {
+        WindowsWorkerGuard guard(fixturePath());
+        QVERIFY(!admitDocumentWorker(fixtureArtifact(), nullptr, &guard)
+                     .maySendStartFrame());
+        QVERIFY(!admitDocumentWorker(fixtureArtifact(), &guard, nullptr)
+                     .maySendStartFrame());
+        QVERIFY(!guard.started());
     }
 #endif
 
