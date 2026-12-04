@@ -12646,7 +12646,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>LocalizationManager</name>
     <message>
-        <location filename="../src/i18n/LocalizationManager.cpp" line="+230"/>
+        <location filename="../src/i18n/LocalizationManager.cpp" line="+231"/>
         <location line="+1"/>
         <source>System default</source>
         <translation>الافتراضي للنظام</translation>
@@ -15440,12 +15440,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+126"/>
-        <location line="+6104"/>
+        <location line="+6110"/>
         <source>Go to message from %1</source>
         <translation>الانتقال إلى رسالة %1</translation>
     </message>
     <message>
-        <location line="-6103"/>
+        <location line="-6109"/>
         <source>Go to the original message</source>
         <translation>الانتقال إلى الرسالة الأصلية</translation>
     </message>
@@ -15559,12 +15559,12 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+14"/>
         <location line="+2701"/>
-        <location line="+1314"/>
+        <location line="+1320"/>
         <source>Retry</source>
         <translation>إعادة المحاولة</translation>
     </message>
     <message>
-        <location line="-3998"/>
+        <location line="-4004"/>
         <location line="+1361"/>
         <source>Cancel</source>
         <translation>إلغاء</translation>
@@ -15758,12 +15758,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+4486"/>
+        <location line="+4492"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4474"/>
+        <location line="-4480"/>
         <location line="+839"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -15980,7 +15980,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>يحمّله خادمك — وليس مباشرةً أبدًا</translation>
     </message>
     <message>
-        <location line="+1119"/>
+        <location line="+1123"/>
         <source>Remove from the GIF picker</source>
         <translation>إزالة من منتقي GIF</translation>
     </message>
@@ -15990,7 +15990,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>حفظ في منتقي GIF</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
+        <source>Image too large to preview — open it to view or save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Image unavailable</source>
         <translation>الصورة غير متاحة</translation>
     </message>
@@ -16101,7 +16106,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>لم يُستلم أي موقع بعد.</translation>
     </message>
     <message>
-        <location line="-4540"/>
+        <location line="-4546"/>
         <location line="+1262"/>
         <source>Edit</source>
         <translation>تحرير</translation>
@@ -16143,12 +16148,12 @@ Signing out and signing in again is the only fix.</source>
         <location line="+609"/>
         <location line="+4035"/>
         <location line="+468"/>
-        <location line="+799"/>
+        <location line="+803"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-5911"/>
+        <location line="-5915"/>
         <location line="+53"/>
         <location line="+555"/>
         <location line="+4928"/>
@@ -16465,20 +16470,20 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+644"/>
-        <location line="+1049"/>
+        <location line="+1055"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation>تنزيل %1</translation>
     </message>
     <message>
-        <location line="-1353"/>
-        <location line="+1049"/>
+        <location line="-1359"/>
+        <location line="+1055"/>
         <location line="+309"/>
         <source>Download</source>
         <translation>تنزيل</translation>
     </message>
     <message>
-        <location line="-889"/>
+        <location line="-891"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation>تعذّر الوصول إلى خادوم الوسائط — إعادة المحاولة خلال %1 د</translation>
     </message>
@@ -16488,17 +16493,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>فشل تحميل الصورة — انقر لإعادة المحاولة</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+166"/>
         <location line="+24"/>
         <source>Sticker failed to load — click to retry</source>
         <translation>فشل تحميل الملصق — انقر لإعادة المحاولة</translation>
     </message>
     <message>
-        <location line="-6328"/>
+        <location line="-6334"/>
         <location line="+57"/>
         <location line="+558"/>
         <location line="+4926"/>
-        <location line="+1066"/>
+        <location line="+1072"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>فيديو</translation>
@@ -16510,10 +16515,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>فيديو</translation>
     </message>
     <message>
-        <location line="-6711"/>
+        <location line="-6717"/>
         <location line="+611"/>
         <location line="+5029"/>
-        <location line="+1270"/>
+        <location line="+1276"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
@@ -16540,8 +16545,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>فشل الحفظ</translation>
     </message>
     <message>
-        <location line="-1297"/>
-        <location line="+1355"/>
+        <location line="-1303"/>
+        <location line="+1361"/>
         <source>file</source>
         <translation>ملف</translation>
     </message>
@@ -32574,7 +32579,7 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>SfuCallController</name>
     <message>
-        <location filename="../src/calls/SfuCallController.cpp" line="+660"/>
+        <location filename="../src/calls/SfuCallController.cpp" line="+654"/>
         <location line="+406"/>
         <location line="+188"/>
         <source>Screen sharing isn&apos;t available on this desktop.</source>
@@ -32643,12 +32648,12 @@ Note: importing keys does not verify this session.</source>
         <translation>رُفض إذن الكاميرا. تحقق من إعدادات خصوصية الكاميرا في سطح المكتب، ثم شغّل الكاميرا مرة أخرى.</translation>
     </message>
     <message>
-        <location line="+411"/>
+        <location line="+410"/>
         <source>Calling isn&apos;t available on this homeserver.</source>
         <translation>الاتصال غير متاح على هذا الخادم المنزلي.</translation>
     </message>
     <message>
-        <location line="-499"/>
+        <location line="-498"/>
         <source>Too many attempts. Try again in a moment.</source>
         <translation>محاولات كثيرة جدًا. حاول مرة أخرى بعد قليل.</translation>
     </message>
@@ -32764,13 +32769,13 @@ Note: importing keys does not verify this session.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+456"/>
+        <location line="+455"/>
         <location line="+366"/>
         <source>Couldn&apos;t connect to the call.</source>
         <translation>تعذر الاتصال بالمكالمة.</translation>
     </message>
     <message>
-        <location line="-820"/>
+        <location line="-819"/>
         <source>The calling service is having trouble.</source>
         <translation>تواجه خدمة الاتصال مشكلة.</translation>
     </message>
@@ -32893,7 +32898,7 @@ Note: importing keys does not verify this session.</source>
         <translation>المكالمة ليست جاهزة بعد.</translation>
     </message>
     <message>
-        <location line="+660"/>
+        <location line="+659"/>
         <source>You can share your screen once the call has reconnected.</source>
         <translation>يمكنك مشاركة شاشتك بعد أن تعيد المكالمة اتصالها.</translation>
     </message>
@@ -32903,7 +32908,7 @@ Note: importing keys does not verify this session.</source>
         <translation>توقف صوت المكالمة: انقطع جهاز إخراج الصوت في هذا الحاسوب. يُستأنف عندما يتوفر جهاز إخراج مجددًا؛ وإن لم يحدث ذلك، فغادر المكالمة وانضم إليها من جديد.</translation>
     </message>
     <message>
-        <location line="+2522"/>
+        <location line="+2239"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>صوت مشاركة الشاشة معطّل: تفتقر هذه الحزمة إلى إضافات التقاط الصوت المطلوبة.</translation>
     </message>
@@ -33147,12 +33152,12 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5286"/>
+        <location line="-5002"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>هذه الغرفة مشفرة، والمكالمات المشفرة غير متاحة بعد في هذا الإصدار.</translation>
     </message>
     <message>
-        <location line="+217"/>
+        <location line="+216"/>
         <source>Couldn&apos;t announce you in the call.</source>
         <translation>تعذر الإعلان عنك في المكالمة.</translation>
     </message>
@@ -40123,7 +40128,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+871"/>
+        <location filename="../qml/TimelinePane.qml" line="+872"/>
         <source>Seen by 1 person</source>
         <translation>قرأها شخص واحد</translation>
     </message>

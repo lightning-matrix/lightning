@@ -12499,7 +12499,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>LocalizationManager</name>
     <message>
-        <location filename="../src/i18n/LocalizationManager.cpp" line="+230"/>
+        <location filename="../src/i18n/LocalizationManager.cpp" line="+231"/>
         <location line="+1"/>
         <source>System default</source>
         <translation>Системная по умолчанию</translation>
@@ -15248,12 +15248,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+126"/>
-        <location line="+6104"/>
+        <location line="+6110"/>
         <source>Go to message from %1</source>
         <translation>Перейти к сообщению от %1</translation>
     </message>
     <message>
-        <location line="-6103"/>
+        <location line="-6109"/>
         <source>Go to the original message</source>
         <translation>Перейти к исходному сообщению</translation>
     </message>
@@ -15364,12 +15364,12 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+14"/>
         <location line="+2701"/>
-        <location line="+1314"/>
+        <location line="+1320"/>
         <source>Retry</source>
         <translation>Повторить</translation>
     </message>
     <message>
-        <location line="-3998"/>
+        <location line="-4004"/>
         <location line="+1361"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
@@ -15560,12 +15560,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+4486"/>
+        <location line="+4492"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4474"/>
+        <location line="-4480"/>
         <location line="+839"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -15782,7 +15782,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Ваш сервер загружает это — никогда напрямую</translation>
     </message>
     <message>
-        <location line="+1119"/>
+        <location line="+1123"/>
         <source>Remove from the GIF picker</source>
         <translation>Убрать из выбора GIF</translation>
     </message>
@@ -15792,7 +15792,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Сохранить в выбор GIF</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
+        <source>Image too large to preview — open it to view or save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Image unavailable</source>
         <translation>Изображение недоступно</translation>
     </message>
@@ -15903,7 +15908,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Местоположение ещё не получено.</translation>
     </message>
     <message>
-        <location line="-4540"/>
+        <location line="-4546"/>
         <location line="+1262"/>
         <source>Edit</source>
         <translation>Изменить</translation>
@@ -15945,12 +15950,12 @@ Signing out and signing in again is the only fix.</source>
         <location line="+609"/>
         <location line="+4035"/>
         <location line="+468"/>
-        <location line="+799"/>
+        <location line="+803"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-5911"/>
+        <location line="-5915"/>
         <location line="+53"/>
         <location line="+555"/>
         <location line="+4928"/>
@@ -16258,20 +16263,20 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+644"/>
-        <location line="+1049"/>
+        <location line="+1055"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation>Скачать %1</translation>
     </message>
     <message>
-        <location line="-1353"/>
-        <location line="+1049"/>
+        <location line="-1359"/>
+        <location line="+1055"/>
         <location line="+309"/>
         <source>Download</source>
         <translation>Скачать</translation>
     </message>
     <message>
-        <location line="-889"/>
+        <location line="-891"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation>Медиасервер недоступен — повтор через %1 мин</translation>
     </message>
@@ -16281,17 +16286,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>Не удалось загрузить изображение — нажмите, чтобы повторить</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+166"/>
         <location line="+24"/>
         <source>Sticker failed to load — click to retry</source>
         <translation>Не удалось загрузить стикер — нажмите, чтобы повторить</translation>
     </message>
     <message>
-        <location line="-6328"/>
+        <location line="-6334"/>
         <location line="+57"/>
         <location line="+558"/>
         <location line="+4926"/>
-        <location line="+1066"/>
+        <location line="+1072"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Видео</translation>
@@ -16303,10 +16308,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>видео</translation>
     </message>
     <message>
-        <location line="-6711"/>
+        <location line="-6717"/>
         <location line="+611"/>
         <location line="+5029"/>
-        <location line="+1270"/>
+        <location line="+1276"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
@@ -16333,8 +16338,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>Не удалось сохранить</translation>
     </message>
     <message>
-        <location line="-1297"/>
-        <location line="+1355"/>
+        <location line="-1303"/>
+        <location line="+1361"/>
         <source>file</source>
         <translation>файл</translation>
     </message>
@@ -32151,7 +32156,7 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>SfuCallController</name>
     <message>
-        <location filename="../src/calls/SfuCallController.cpp" line="+660"/>
+        <location filename="../src/calls/SfuCallController.cpp" line="+654"/>
         <location line="+406"/>
         <location line="+188"/>
         <source>Screen sharing isn&apos;t available on this desktop.</source>
@@ -32220,12 +32225,12 @@ Note: importing keys does not verify this session.</source>
         <translation>В разрешении на камеру отказано. Проверьте настройки конфиденциальности камеры рабочего стола и снова включите камеру.</translation>
     </message>
     <message>
-        <location line="+411"/>
+        <location line="+410"/>
         <source>Calling isn&apos;t available on this homeserver.</source>
         <translation>Вызовы недоступны на этом домашнем сервере.</translation>
     </message>
     <message>
-        <location line="-499"/>
+        <location line="-498"/>
         <source>Too many attempts. Try again in a moment.</source>
         <translation>Слишком много попыток. Повторите попытку через минуту.</translation>
     </message>
@@ -32341,13 +32346,13 @@ Note: importing keys does not verify this session.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+456"/>
+        <location line="+455"/>
         <location line="+366"/>
         <source>Couldn&apos;t connect to the call.</source>
         <translation>Не удалось подключиться к звонку.</translation>
     </message>
     <message>
-        <location line="-820"/>
+        <location line="-819"/>
         <source>The calling service is having trouble.</source>
         <translation>У службы вызовов возникли проблемы.</translation>
     </message>
@@ -32470,7 +32475,7 @@ Note: importing keys does not verify this session.</source>
         <translation>Звонок еще не готов.</translation>
     </message>
     <message>
-        <location line="+660"/>
+        <location line="+659"/>
         <source>You can share your screen once the call has reconnected.</source>
         <translation>Демонстрацию экрана можно начать, когда звонок переподключится.</translation>
     </message>
@@ -32480,7 +32485,7 @@ Note: importing keys does not verify this session.</source>
         <translation>Звук звонка остановлен: вывод звука на этом компьютере отключился. Он возобновится, когда вывод снова станет доступен; если нет — выйдите из звонка и присоединитесь снова.</translation>
     </message>
     <message>
-        <location line="+2522"/>
+        <location line="+2239"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>Звук демонстрации экрана отключён: в этом пакете отсутствуют необходимые плагины захвата звука.</translation>
     </message>
@@ -32724,12 +32729,12 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5286"/>
+        <location line="-5002"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>Эта комната зашифрована, и зашифрованные звонки в этой сборке пока недоступны.</translation>
     </message>
     <message>
-        <location line="+217"/>
+        <location line="+216"/>
         <source>Couldn&apos;t announce you in the call.</source>
         <translation>Не удалось объявить вас во время звонка.</translation>
     </message>
@@ -39523,7 +39528,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+871"/>
+        <location filename="../qml/TimelinePane.qml" line="+872"/>
         <source>Seen by 1 person</source>
         <translation>Прочитал 1 человек</translation>
     </message>

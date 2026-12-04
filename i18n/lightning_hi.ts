@@ -12450,7 +12450,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>LocalizationManager</name>
     <message>
-        <location filename="../src/i18n/LocalizationManager.cpp" line="+230"/>
+        <location filename="../src/i18n/LocalizationManager.cpp" line="+231"/>
         <location line="+1"/>
         <source>System default</source>
         <translation>सिस्टम डिफ़ॉल्ट</translation>
@@ -15184,12 +15184,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+126"/>
-        <location line="+6104"/>
+        <location line="+6110"/>
         <source>Go to message from %1</source>
         <translation>%1 के संदेश पर जाएं</translation>
     </message>
     <message>
-        <location line="-6103"/>
+        <location line="-6109"/>
         <source>Go to the original message</source>
         <translation>मूल संदेश पर जाएं</translation>
     </message>
@@ -15299,12 +15299,12 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+14"/>
         <location line="+2701"/>
-        <location line="+1314"/>
+        <location line="+1320"/>
         <source>Retry</source>
         <translation>फिर कोशिश करें</translation>
     </message>
     <message>
-        <location line="-3998"/>
+        <location line="-4004"/>
         <location line="+1361"/>
         <source>Cancel</source>
         <translation>रद्द करें</translation>
@@ -15494,12 +15494,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+4486"/>
+        <location line="+4492"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4474"/>
+        <location line="-4480"/>
         <location line="+839"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -15716,7 +15716,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>आपका सर्वर इसे लोड करता है — कभी सीधे नहीं</translation>
     </message>
     <message>
-        <location line="+1119"/>
+        <location line="+1123"/>
         <source>Remove from the GIF picker</source>
         <translation>GIF पिकर से हटाएँ</translation>
     </message>
@@ -15726,7 +15726,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>GIF पिकर में सहेजें</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
+        <source>Image too large to preview — open it to view or save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Image unavailable</source>
         <translation>तस्वीर उपलब्ध नहीं</translation>
     </message>
@@ -15837,7 +15842,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>अभी तक कोई स्थिति नहीं मिली।</translation>
     </message>
     <message>
-        <location line="-4540"/>
+        <location line="-4546"/>
         <location line="+1262"/>
         <source>Edit</source>
         <translation>संपादित करें</translation>
@@ -15879,12 +15884,12 @@ Signing out and signing in again is the only fix.</source>
         <location line="+609"/>
         <location line="+4035"/>
         <location line="+468"/>
-        <location line="+799"/>
+        <location line="+803"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-5911"/>
+        <location line="-5915"/>
         <location line="+53"/>
         <location line="+555"/>
         <location line="+4928"/>
@@ -16189,20 +16194,20 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+644"/>
-        <location line="+1049"/>
+        <location line="+1055"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation>%1 डाउनलोड करें</translation>
     </message>
     <message>
-        <location line="-1353"/>
-        <location line="+1049"/>
+        <location line="-1359"/>
+        <location line="+1055"/>
         <location line="+309"/>
         <source>Download</source>
         <translation>डाउनलोड करें</translation>
     </message>
     <message>
-        <location line="-889"/>
+        <location line="-891"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation>मीडिया सर्वर तक पहुँचा नहीं जा सकता — %1 मिनट में दोबारा कोशिश होगी</translation>
     </message>
@@ -16212,17 +16217,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>इमेज लोड नहीं हो सकी — फिर कोशिश करने के लिए क्लिक करें</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+166"/>
         <location line="+24"/>
         <source>Sticker failed to load — click to retry</source>
         <translation>स्टिकर लोड नहीं हो सका — फिर कोशिश करने के लिए क्लिक करें</translation>
     </message>
     <message>
-        <location line="-6328"/>
+        <location line="-6334"/>
         <location line="+57"/>
         <location line="+558"/>
         <location line="+4926"/>
-        <location line="+1066"/>
+        <location line="+1072"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>वीडियो</translation>
@@ -16234,10 +16239,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>वीडियो</translation>
     </message>
     <message>
-        <location line="-6711"/>
+        <location line="-6717"/>
         <location line="+611"/>
         <location line="+5029"/>
-        <location line="+1270"/>
+        <location line="+1276"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
@@ -16264,8 +16269,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>सहेजना विफल</translation>
     </message>
     <message>
-        <location line="-1297"/>
-        <location line="+1355"/>
+        <location line="-1303"/>
+        <location line="+1361"/>
         <source>file</source>
         <translation>फ़ाइल</translation>
     </message>
@@ -32010,7 +32015,7 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>SfuCallController</name>
     <message>
-        <location filename="../src/calls/SfuCallController.cpp" line="+660"/>
+        <location filename="../src/calls/SfuCallController.cpp" line="+654"/>
         <location line="+406"/>
         <location line="+188"/>
         <source>Screen sharing isn&apos;t available on this desktop.</source>
@@ -32079,12 +32084,12 @@ Note: importing keys does not verify this session.</source>
         <translation>कैमरा अनुमति अस्वीकार कर दी गई। अपने डेस्कटॉप की कैमरा निजता सेटिंग जाँचें, फिर कैमरा दोबारा चालू करें।</translation>
     </message>
     <message>
-        <location line="+411"/>
+        <location line="+410"/>
         <source>Calling isn&apos;t available on this homeserver.</source>
         <translation>इस होमसर्वर पर कॉलिंग उपलब्ध नहीं है.</translation>
     </message>
     <message>
-        <location line="-499"/>
+        <location line="-498"/>
         <source>Too many attempts. Try again in a moment.</source>
         <translation>बहुत अधिक प्रयास. थोड़ी देर में पुनः प्रयास करें.</translation>
     </message>
@@ -32200,13 +32205,13 @@ Note: importing keys does not verify this session.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+456"/>
+        <location line="+455"/>
         <location line="+366"/>
         <source>Couldn&apos;t connect to the call.</source>
         <translation>कॉल से कनेक्ट नहीं हो सका.</translation>
     </message>
     <message>
-        <location line="-820"/>
+        <location line="-819"/>
         <source>The calling service is having trouble.</source>
         <translation>कॉलिंग सेवा में दिक्कत आ रही है.</translation>
     </message>
@@ -32329,7 +32334,7 @@ Note: importing keys does not verify this session.</source>
         <translation>कॉलिंग अभी तैयार नहीं है.</translation>
     </message>
     <message>
-        <location line="+660"/>
+        <location line="+659"/>
         <source>You can share your screen once the call has reconnected.</source>
         <translation>कॉल के दोबारा कनेक्ट होने के बाद आप अपनी स्क्रीन साझा कर सकते हैं।</translation>
     </message>
@@ -32339,7 +32344,7 @@ Note: importing keys does not verify this session.</source>
         <translation>कॉल का ऑडियो रुक गया: इस कंप्यूटर का साउंड आउटपुट डिस्कनेक्ट हो गया। आउटपुट दोबारा उपलब्ध होने पर यह फिर शुरू होता है; न हो तो कॉल छोड़कर फिर शामिल हों।</translation>
     </message>
     <message>
-        <location line="+2522"/>
+        <location line="+2239"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>स्क्रीन शेयर की ध्वनि बंद है: इस पैकेज में आवश्यक ऑडियो कैप्चर प्लगइन नहीं हैं।</translation>
     </message>
@@ -32583,12 +32588,12 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5286"/>
+        <location line="-5002"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>यह रूम एन्क्रिप्टेड है, और इस बिल्ड पर एन्क्रिप्टेड कॉल अभी तक उपलब्ध नहीं हैं।</translation>
     </message>
     <message>
-        <location line="+217"/>
+        <location line="+216"/>
         <source>Couldn&apos;t announce you in the call.</source>
         <translation>कॉल में आपकी घोषणा नहीं की जा सकी.</translation>
     </message>
@@ -39323,7 +39328,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+871"/>
+        <location filename="../qml/TimelinePane.qml" line="+872"/>
         <source>Seen by 1 person</source>
         <translation>1 व्यक्ति ने देखा</translation>
     </message>

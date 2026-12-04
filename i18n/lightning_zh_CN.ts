@@ -12401,7 +12401,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>LocalizationManager</name>
     <message>
-        <location filename="../src/i18n/LocalizationManager.cpp" line="+230"/>
+        <location filename="../src/i18n/LocalizationManager.cpp" line="+231"/>
         <location line="+1"/>
         <source>System default</source>
         <translation>跟随系统</translation>
@@ -15120,12 +15120,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+126"/>
-        <location line="+6104"/>
+        <location line="+6110"/>
         <source>Go to message from %1</source>
         <translation>跳转到 %1 的消息</translation>
     </message>
     <message>
-        <location line="-6103"/>
+        <location line="-6109"/>
         <source>Go to the original message</source>
         <translation>跳转到原消息</translation>
     </message>
@@ -15234,12 +15234,12 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+14"/>
         <location line="+2701"/>
-        <location line="+1314"/>
+        <location line="+1320"/>
         <source>Retry</source>
         <translation>重试</translation>
     </message>
     <message>
-        <location line="-3998"/>
+        <location line="-4004"/>
         <location line="+1361"/>
         <source>Cancel</source>
         <translation>取消</translation>
@@ -15428,12 +15428,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+4486"/>
+        <location line="+4492"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4474"/>
+        <location line="-4480"/>
         <location line="+839"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -15650,7 +15650,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>由你的服务器加载——绝不直连</translation>
     </message>
     <message>
-        <location line="+1119"/>
+        <location line="+1123"/>
         <source>Remove from the GIF picker</source>
         <translation>从 GIF 选择器中移除</translation>
     </message>
@@ -15660,7 +15660,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>保存到 GIF 选择器</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
+        <source>Image too large to preview — open it to view or save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Image unavailable</source>
         <translation>图片不可用</translation>
     </message>
@@ -15771,7 +15776,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>尚未收到位置。</translation>
     </message>
     <message>
-        <location line="-4540"/>
+        <location line="-4546"/>
         <location line="+1262"/>
         <source>Edit</source>
         <translation>编辑</translation>
@@ -15813,12 +15818,12 @@ Signing out and signing in again is the only fix.</source>
         <location line="+609"/>
         <location line="+4035"/>
         <location line="+468"/>
-        <location line="+799"/>
+        <location line="+803"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-5911"/>
+        <location line="-5915"/>
         <location line="+53"/>
         <location line="+555"/>
         <location line="+4928"/>
@@ -16120,20 +16125,20 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+644"/>
-        <location line="+1049"/>
+        <location line="+1055"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation>下载 %1</translation>
     </message>
     <message>
-        <location line="-1353"/>
-        <location line="+1049"/>
+        <location line="-1359"/>
+        <location line="+1055"/>
         <location line="+309"/>
         <source>Download</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location line="-889"/>
+        <location line="-891"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation>媒体服务器无法连接 — %1 分钟后重试</translation>
     </message>
@@ -16143,17 +16148,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>图片加载失败 — 点击重试</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+166"/>
         <location line="+24"/>
         <source>Sticker failed to load — click to retry</source>
         <translation>贴纸加载失败 — 点击重试</translation>
     </message>
     <message>
-        <location line="-6328"/>
+        <location line="-6334"/>
         <location line="+57"/>
         <location line="+558"/>
         <location line="+4926"/>
-        <location line="+1066"/>
+        <location line="+1072"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>视频</translation>
@@ -16165,10 +16170,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>视频</translation>
     </message>
     <message>
-        <location line="-6711"/>
+        <location line="-6717"/>
         <location line="+611"/>
         <location line="+5029"/>
-        <location line="+1270"/>
+        <location line="+1276"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
@@ -16195,8 +16200,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>保存失败</translation>
     </message>
     <message>
-        <location line="-1297"/>
-        <location line="+1355"/>
+        <location line="-1303"/>
+        <location line="+1361"/>
         <source>file</source>
         <translation>文件</translation>
     </message>
@@ -31869,7 +31874,7 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>SfuCallController</name>
     <message>
-        <location filename="../src/calls/SfuCallController.cpp" line="+660"/>
+        <location filename="../src/calls/SfuCallController.cpp" line="+654"/>
         <location line="+406"/>
         <location line="+188"/>
         <source>Screen sharing isn&apos;t available on this desktop.</source>
@@ -31938,12 +31943,12 @@ Note: importing keys does not verify this session.</source>
         <translation>摄像头权限被拒绝。请检查桌面的摄像头隐私设置，然后重新打开摄像头。</translation>
     </message>
     <message>
-        <location line="+411"/>
+        <location line="+410"/>
         <source>Calling isn&apos;t available on this homeserver.</source>
         <translation>此家庭服务器上无法进行呼叫。</translation>
     </message>
     <message>
-        <location line="-499"/>
+        <location line="-498"/>
         <source>Too many attempts. Try again in a moment.</source>
         <translation>尝试次数太多。稍后再试一次。</translation>
     </message>
@@ -32059,13 +32064,13 @@ Note: importing keys does not verify this session.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+456"/>
+        <location line="+455"/>
         <location line="+366"/>
         <source>Couldn&apos;t connect to the call.</source>
         <translation>无法接通通话。</translation>
     </message>
     <message>
-        <location line="-820"/>
+        <location line="-819"/>
         <source>The calling service is having trouble.</source>
         <translation>呼叫服务出现问题。</translation>
     </message>
@@ -32188,7 +32193,7 @@ Note: importing keys does not verify this session.</source>
         <translation>呼叫尚未准备好。</translation>
     </message>
     <message>
-        <location line="+660"/>
+        <location line="+659"/>
         <source>You can share your screen once the call has reconnected.</source>
         <translation>通话重新连接后，你即可共享屏幕。</translation>
     </message>
@@ -32198,7 +32203,7 @@ Note: importing keys does not verify this session.</source>
         <translation>通话声音已停止：此电脑的声音输出已断开。当有可用输出时将恢复；如果没有恢复，请离开并重新加入通话。</translation>
     </message>
     <message>
-        <location line="+2522"/>
+        <location line="+2239"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>屏幕共享声音已关闭：此软件包缺少所需的音频捕获插件。</translation>
     </message>
@@ -32442,12 +32447,12 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5286"/>
+        <location line="-5002"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>该房间已加密，并且在此版本中尚不支持加密呼叫。</translation>
     </message>
     <message>
-        <location line="+217"/>
+        <location line="+216"/>
         <source>Couldn&apos;t announce you in the call.</source>
         <translation>无法在通话中通知您。</translation>
     </message>
@@ -39123,7 +39128,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+871"/>
+        <location filename="../qml/TimelinePane.qml" line="+872"/>
         <source>Seen by 1 person</source>
         <translation>1 人已读</translation>
     </message>

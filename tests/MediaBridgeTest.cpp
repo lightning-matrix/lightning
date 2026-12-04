@@ -1466,6 +1466,26 @@ private Q_SLOTS:
         }
     }
 
+    void aRefusedPreviewDecodeLogsItsCategoryAndNoKey()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        MediaImageProvider provider(&bridge);
+        const QString eventId = QStringLiteral("$refused-decode");
+        bridge.mediaSource(eventId, QStringLiteral("full"));
+        client.succeed(client.fetches.last().opId, pngfixture::blackRgb(7680, 4320));
+        const QString url = bridge.cachedSource(QStringLiteral("full:") + eventId);
+        QVERIFY(!url.isEmpty());
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(
+            QStringLiteral("image decode too_large")));
+        QSize size;
+        const QImage image = provider.requestImage(
+            url.mid(QStringLiteral("image://lightning-media/").size()), &size, QSize());
+        QVERIFY(image.isNull());
+    }
+
     void aPngOverThePreviewBudgetIsTooLargeAndSavesItsOriginalBytes()
     {
         QTemporaryDir dir;

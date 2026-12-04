@@ -2,6 +2,7 @@
 
 #include "app/GuiStallTracer.h"
 
+#include "crypto/E2eeDiagnostics.h"
 #include "media/ImageFormatSupport.h"
 #include "media/ImageMetadataSize.h"
 #include "media/MediaBridge.h"
@@ -9,6 +10,7 @@
 #include <QBuffer>
 #include <QElapsedTimer>
 #include <QImageReader>
+#include <QLoggingCategory>
 #include <QPainter>
 #include <QPainterPath>
 #include <QUrl>
@@ -16,9 +18,19 @@
 
 #include <atomic>
 
+Q_LOGGING_CATEGORY(lcImageDecode, "lightning.media.decode")
+
 namespace {
 // Hard decode bound: no attachment may decode above this edge length.
 constexpr int kMaxDecodeEdge = 4096;
+
+// One line per refused or failed decode: a category and a redacted key, never the URL or bytes.
+void logDecodeRefusal(const QString &cacheKey, const char *category, int readerError = -1)
+{
+    qCWarning(lcImageDecode).noquote()
+        << "image decode" << category << matrix::e2ee::redactId(cacheKey)
+        << (readerError >= 0 ? QStringLiteral("qtError=%1").arg(readerError) : QString());
+}
 
 QImage roundedMasked(const QImage &src, bool circle, qreal radiusRatio)
 {
@@ -187,12 +199,16 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
         target.scale(kMaxDecodeEdge, kMaxDecodeEdge, Qt::KeepAspectRatio);
     target = imagemeta::decodeSizeWithinBudget(
         reader, target, imagemeta::kPreviewDecodeBudgetBytes);
-    if (!imagemeta::decodeFitsBudget(reader, target, imagemeta::kPreviewDecodeBudgetBytes))
+    if (!imagemeta::decodeFitsBudget(reader, target, imagemeta::kPreviewDecodeBudgetBytes)) {
+        logDecodeRefusal(cacheKey, "too_large");
         return {};
+    }
     if (target.isValid() && natural.isValid() && target != natural)
         reader.setScaledSize(target);
 
     QImage image = reader.read();
+    if (image.isNull())
+        logDecodeRefusal(cacheKey, "decode_failed", int(reader.error()));
     if (!image.isNull() && (maskCircle || maskRatio > 0.0))
         image = roundedMasked(image, maskCircle, maskRatio);
     else if (!image.isNull() && roundRatio > 0.0)
