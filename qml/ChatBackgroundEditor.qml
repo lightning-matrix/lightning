@@ -30,10 +30,28 @@ ColumnLayout {
         var _dep = app.backdrops.revision
         return app.backdrops.canSetShared(editor.scopeId)
     }
+    readonly property bool personalPicture: {
+        if (!editor.available || scopeKind !== "room")
+            return false
+        var _dep = app.backdrops.revision
+        var own = app.backdrops.personalFor(editor.scopeId)
+        return !!(own && own.imageUrl)
+    }
+    readonly property bool sharedPicture: {
+        if (!editor.available || !editor.sharedPossible)
+            return false
+        var _dep = app.backdrops.revision
+        var shared = app.backdrops.sharedFor(editor.scopeId)
+        return !!(shared && shared.url)
+    }
+    // Without the right to set a shared picture, the preview still shows the
+    // room's picture that this account sees, not an empty personal slot.
     readonly property string effectiveAudience:
         scopeKind === "space" ? "shared"
         : (scopeKind === "default" || !sharedPossible ? "personal"
-           : (audience !== "" ? audience : (canShare ? "shared" : "personal")))
+           : (audience !== "" ? audience
+              : (canShare ? "shared"
+                 : (!personalPicture && sharedPicture ? "shared" : "personal"))))
     readonly property string personalKey: scopeKind === "default" ? "" : scopeId
 
     readonly property var current: {
