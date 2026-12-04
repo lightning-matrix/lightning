@@ -2059,6 +2059,8 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         if (target && !target->redacted && target->type == TimelineEvent::Audio
             && target->mediaIsVoice)
             return replyPreviewForEvent(e.replyToEventId);
+        if (target && !target->redacted && target->type == TimelineEvent::Poll)
+            return replyPreviewForEvent(e.replyToEventId);
         if (target && target->formattedBody.contains(QLatin1String("data-mx-spoiler"),
                                                      Qt::CaseInsensitive))
             return replyPreviewForEvent(e.replyToEventId);
@@ -3577,6 +3579,12 @@ QString TimelineModel::replyPreviewForEvent(const QString &eventId) const
     if (event && !event->redacted && event->type == TimelineEvent::Audio
         && event->mediaIsVoice)
         return QCoreApplication::translate("EventPreview", "Voice message");
+    if (event && !event->redacted && event->type == TimelineEvent::Poll) {
+        return event->pollQuestion.isEmpty()
+            ? QCoreApplication::translate("EventPreview", "Poll")
+            : QCoreApplication::translate("EventPreview", "Poll: %1")
+                  .arg(event->pollQuestion);
+    }
     if (event && !event->redacted
         && event->formattedBody.contains(QLatin1String("data-mx-spoiler"),
                                          Qt::CaseInsensitive)) {
@@ -3985,6 +3993,7 @@ QVariantMap TimelineModel::messageDetails(const QString &eventId) const
     case TimelineEvent::Video:       type = QStringLiteral("m.room.message (video)"); break;
     case TimelineEvent::Audio:       type = QStringLiteral("m.room.message (audio)"); break;
     case TimelineEvent::Sticker:     type = QStringLiteral("m.sticker"); break;
+    case TimelineEvent::Poll:        type = QStringLiteral("m.poll.start"); break;
     case TimelineEvent::Unknown:     type = QStringLiteral("Unknown message"); break;
     default:                         return {};
     }

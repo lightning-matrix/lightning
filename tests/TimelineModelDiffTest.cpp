@@ -307,6 +307,7 @@ private Q_SLOTS:
     void theWaveformRoleCarriesTheRawBuckets();
     void aSenderNameEqualToTheMxidFallsThroughToARealName();
     void pollRolesExposeOutcomeAndEndPermission();
+    void aPollCanBeRepliedToAndQuotedByItsQuestion();
     void readReceiptsRoleResolvesExcludesSelfAndSortsNewestFirst();
     void reactorsUseSeenNamesAndResolveProfilesWithRepaint();
     void aRowShowsItsSendersRosterNameNotTheOneItCarries();
@@ -1784,6 +1785,34 @@ void TimelineModelDiffTest::pollRolesExposeOutcomeAndEndPermission()
              QByteArrayLiteral("pollAnswers"));
     QCOMPARE(names.value(TimelineModel::CanEndPollRole),
              QByteArrayLiteral("canEndPoll"));
+}
+
+void TimelineModelDiffTest::aPollCanBeRepliedToAndQuotedByItsQuestion()
+{
+    TimelineEvent poll = makeEvent(QStringLiteral("$poll"),
+                                   QStringLiteral("Favourite colour?\n0. Blue\n1. Green"));
+    poll.type = TimelineEvent::Poll;
+    poll.pollQuestion = QStringLiteral("Favourite colour?");
+    auto quote = makeEvent(QStringLiteral("$quote"), QStringLiteral("I pick blue"));
+    quote.replyToEventId = poll.eventId;
+    m_client->mirror = { poll, quote };
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    const QVariantMap details = m_model->messageDetails(poll.eventId);
+    QCOMPARE(details.value(QStringLiteral("eventId")).toString(), poll.eventId);
+    QCOMPARE(details.value(QStringLiteral("eventType")).toString(),
+             QStringLiteral("m.poll.start"));
+    QCOMPARE(m_model->replyPreviewForEvent(poll.eventId),
+             QStringLiteral("Poll: Favourite colour?"));
+    int row = -1;
+    for (int i = 0; i < m_model->rowCount(); ++i) {
+        if (m_model->eventIdAt(i) == quote.eventId)
+            row = i;
+    }
+    QVERIFY(row >= 0);
+    QCOMPARE(m_model->data(m_model->index(row),
+                           TimelineModel::ReplyToPreviewRole).toString(),
+             QStringLiteral("Poll: Favourite colour?"));
 }
 
 void TimelineModelDiffTest::readReceiptsRoleResolvesExcludesSelfAndSortsNewestFirst()
