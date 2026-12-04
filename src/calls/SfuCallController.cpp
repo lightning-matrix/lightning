@@ -426,6 +426,10 @@ void SfuCallController::setMediaEngine(SfuMediaEngine *engine)
 #ifdef HAVE_LIGHTNING_WEBRTC
     // The assignment is inside the guard: assigning a QPointer<T> needs T
     // complete, and without WebRTC SfuMediaEngine is only forward-declared.
+    if (m_engine && m_engine != engine) {
+        m_engine->setCaptionTapEnabled(false);
+        m_engine->setCaptionMixer(nullptr);
+    }
     m_engine = engine;
     if (!m_engine)
         return;
@@ -3871,6 +3875,7 @@ void SfuCallController::attachSubscriberEngineForTest(int connectionId,
 #ifdef HAVE_LIGHTNING_WEBRTC
     m_subscriberEngines.insert(connectionId, engine);
     engine->setReceiveNamespace(QStringLiteral("c%1:").arg(connectionId));
+    applyCaptionTap(engine);
     replayInboundKeys(engine);
 #else
     Q_UNUSED(connectionId);

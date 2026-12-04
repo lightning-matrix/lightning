@@ -787,6 +787,7 @@ private Q_SLOTS:
         AiCaptionRecognizer recognizer(
             &controller, [] { return QStringLiteral("!call:test"); });
         QSignalSpy segments(&recognizer, &CaptionRecognizer::segment);
+        QSignalSpy results(&controller, &AiController::jobResult);
         const CaptionStreamId id{ 1, 1, 1 };
         recognizer.start(id, QStringLiteral("auto"));
         recognizer.feed(CaptionPcmChunk{ id, burst(), 0, false });
@@ -795,6 +796,10 @@ private Q_SLOTS:
         QCOMPARE(finalSegments(segments).first().text,
                  QStringLiteral("mock transcript"));
         QVERIFY(controller.spawnCountForTest() >= 1);
+        QCOMPARE(results.size(), 1);
+        const auto result = results.first().at(0).value<JobResult>();
+        QVERIFY(result.jobId != 0);
+        QVERIFY(!controller.submitResult(result.jobId).has_value());
         recognizer.stop();
         QTest::qWait(50);
 
@@ -996,12 +1001,17 @@ private Q_SLOTS:
         QVERIFY(captions->active());
         QTRY_VERIFY(engine->captionTapEnabled());
         QVERIFY(engine->captionStreamIdForTest() == captions->streamId());
+        auto *subscriber = new SfuMediaEngine(app->groupCall());
+        app->groupCall()->attachSubscriberEngineForTest(1, subscriber);
+        QVERIFY(subscriber->captionTapEnabled());
+        QVERIFY(subscriber->captionStreamIdForTest() == captions->streamId());
 
         // Ending the call detaches the tap; rejoining is a new generation and
         // does not resume the earlier opt-in.
         app->groupCall()->setCallStateForTest(SfuCallController::State::Ended);
         Q_EMIT app->groupCall()->stateChanged();
         QTRY_VERIFY(!engine->captionTapEnabled());
+        QVERIFY(!subscriber->captionTapEnabled());
         QVERIFY(!captions->wantsAudio());
         app->groupCall()->setCallStateForTest(
             SfuCallController::State::Connected);
@@ -1026,6 +1036,19 @@ private Q_SLOTS:
         ai->removeModel(QStringLiteral("mock-transcription"));
         QTRY_COMPARE(captions->state(), QStringLiteral("model_missing"));
         QVERIFY(!engine->captionTapEnabled());
+
+        writeModel(*ai, QStringLiteral("mock-transcription"));
+        ai->modelManager()->rescan();
+        QTRY_VERIFY(captions->wantsAudio());
+        const auto stream = captions->streamId();
+        const QVector<qint16> samples(320, qint16(1200));
+        captions->mixer()->push(stream, QStringLiteral("peer"), 1,
+                                samples.constData(), samples.size(), 0);
+        QVERIFY(captions->mixer()->pendingUs() > 0);
+        app->prepareForShutdown();
+        QVERIFY(!captions->wantsAudio());
+        QVERIFY(!engine->captionTapEnabled());
+        QCOMPARE(captions->mixer()->pendingUs(), quint64(0));
 #else
         Q_UNUSED(ai);
         QVERIFY(app->callCaptions());

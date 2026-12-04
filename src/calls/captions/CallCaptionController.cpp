@@ -74,6 +74,11 @@ QString CallCaptionController::stateText() const
     return tr("Captions are off.");
 }
 
+QString CallCaptionController::availabilityDetail() const
+{
+    return m_recognizer ? m_recognizer->availabilityText() : QString();
+}
+
 bool CallCaptionController::wantsAudio() const
 {
     return m_state == QStringLiteral("loading")
@@ -107,6 +112,7 @@ void CallCaptionController::setRecognizer(CaptionRecognizer *recognizer)
                 &CallCaptionController::onFailed);
     }
     updateIdleState();
+    Q_EMIT availabilityDetailChanged();
 }
 
 void CallCaptionController::setCallContext(quint64 accountEpoch,
@@ -302,6 +308,7 @@ CaptionStreamId CallCaptionController::streamId() const
 
 void CallCaptionController::onAvailabilityChanged()
 {
+    Q_EMIT availabilityDetailChanged();
     if (!m_recognizer)
         return;
     if (m_recognizer->availability() != QStringLiteral("ready")) {
@@ -396,6 +403,7 @@ void CallCaptionController::onRecognizerDestroyed()
     m_model.clear();
     setGap(false);
     setState(QStringLiteral("unavailable"));
+    Q_EMIT availabilityDetailChanged();
 }
 
 QString CallCaptionController::sanitize(const QString &text)

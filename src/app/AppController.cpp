@@ -4731,6 +4731,12 @@ void AppController::prepareForShutdown()
     if (m_shuttingDown)
         return;
     m_shuttingDown = true;
+    if (m_callCaptions)
+        m_callCaptions->setEnabledForCall(false);
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_ai)
+        m_ai->clearAll();
+#endif
     m_bridgeSaveTimer.stop();
     m_bridgeLabels.flush();
     if (m_workspaces)

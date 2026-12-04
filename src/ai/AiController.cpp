@@ -303,8 +303,8 @@ QString AiController::availabilityFor(Capability capability) const
     if (!m_settings->enabled() || !m_settings->capabilityEnabled(capability))
         return QStringLiteral("disabled");
     if (!m_registryScanned) {
-        m_registry->refresh();
         m_registryScanned = true;
+        m_registry->refresh();
     }
     if (!hasEngineFor(capability))
         return QStringLiteral("runtime_missing");

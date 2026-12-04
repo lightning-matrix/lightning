@@ -45,8 +45,10 @@ QString AiCaptionRecognizer::availability() const
 
 QString AiCaptionRecognizer::availabilityText() const
 {
-    return m_ai ? m_ai->availabilityText(QStringLiteral("transcription"))
-                : QString();
+    const QString transcription = QStringLiteral("transcription");
+    if (m_ai && m_ai->availability(transcription) == QLatin1String("runtime_missing"))
+        return m_ai->availabilityText(transcription);
+    return {};
 }
 
 void AiCaptionRecognizer::start(const CaptionStreamId &id,

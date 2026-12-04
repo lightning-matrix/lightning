@@ -16,6 +16,7 @@ class CallCaptionController : public QObject
     Q_OBJECT
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString stateText READ stateText NOTIFY stateChanged)
+    Q_PROPERTY(QString availabilityDetail READ availabilityDetail NOTIFY availabilityDetailChanged)
     Q_PROPERTY(bool active READ active NOTIFY stateChanged)
     Q_PROPERTY(bool gap READ gap NOTIFY gapChanged)
     Q_PROPERTY(QObject *segments READ segments CONSTANT)
@@ -27,6 +28,7 @@ public:
 
     QString state() const { return m_state; }
     QString stateText() const;
+    QString availabilityDetail() const;
     bool active() const { return wantsAudio(); }
     bool gap() const { return m_gap; }
     QObject *segments() { return &m_model; }
@@ -48,6 +50,7 @@ public:
 
 Q_SIGNALS:
     void stateChanged();
+    void availabilityDetailChanged();
     void gapChanged();
     void languageChanged();
     void announcementStreamReset();

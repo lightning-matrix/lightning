@@ -304,4 +304,3 @@ private:
 };
 
 } // namespace lightning::ai
-
