@@ -1461,21 +1461,21 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     <name>AppController</name>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="+8423"/>
+        <location filename="../src/app/AppController.cpp" line="+8450"/>
         <location line="+25"/>
-        <location line="+726"/>
+        <location line="+728"/>
         <location line="+478"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning nie może teraz odczytać zapisanych logowań tego urządzenia — systemowy pęk kluczy jest zablokowany lub niedostępny. Odblokuj go i spróbuj ponownie.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-8609"/>
-        <location line="+3284"/>
+        <location filename="../src/app/AppController.cpp" line="-8627"/>
+        <location line="+3286"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3283"/>
+        <location line="-3285"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>To jest powiadomienie testowe. Jeśli je widzisz, powiadomienia na pulpicie działają.</translation>
     </message>
@@ -1485,7 +1485,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Nowe wzmianki</translation>
     </message>
     <message>
-        <location line="+772"/>
+        <location line="+774"/>
         <source>Call started</source>
         <translation>Rozpoczęto połączenie</translation>
     </message>
@@ -1542,13 +1542,13 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+5525"/>
+        <location line="+5541"/>
         <location line="+1178"/>
         <source>Not connected</source>
         <translation>Brak połączenia</translation>
     </message>
     <message>
-        <location line="-6744"/>
+        <location line="-6760"/>
         <source>Connecting…</source>
         <translation>Łączenie…</translation>
     </message>
@@ -1614,27 +1614,27 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4102"/>
+        <location line="+4116"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning nie może odczytać wybranego pliku.</translation>
     </message>
     <message>
-        <location line="-4108"/>
+        <location line="-4122"/>
         <location line="+23"/>
-        <location line="+4100"/>
+        <location line="+4114"/>
         <source>A room-key import is already in progress.</source>
         <translation>Import kluczy pokojów już trwa.</translation>
     </message>
     <message>
-        <location line="-4120"/>
-        <location line="+4121"/>
-        <location line="+1168"/>
+        <location line="-4134"/>
+        <location line="+4135"/>
+        <location line="+1170"/>
         <source>Not signed in.</source>
         <translation>Nie zalogowano.</translation>
     </message>
     <message>
-        <location line="-5287"/>
+        <location line="-5303"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1644,7 +1644,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Import kluczy pokojów nie powiódł się.</translation>
     </message>
     <message>
-        <location line="+1367"/>
+        <location line="+1374"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>Połączenia są niedostępne, gdy to konto korzysta z proxy.</translation>
     </message>
@@ -1710,14 +1710,14 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2123"/>
+        <location line="+2130"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation>Ta kompilacja nie zawiera backendu Rust SDK.</translation>
     </message>
     <message>
-        <location line="-1955"/>
+        <location line="-1959"/>
         <source>Choose a local image file.</source>
         <translation>Wybierz lokalny plik obrazu.</translation>
     </message>
@@ -1766,7 +1766,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Nie jesteś już w tym pokoju, więc nie można go otworzyć.</translation>
     </message>
     <message>
-        <location line="+316"/>
+        <location line="+320"/>
         <location line="+48"/>
         <source>No room is open.</source>
         <translation>Żaden pokój nie jest otwarty.</translation>
@@ -1900,7 +1900,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Opisy profilu</translation>
     </message>
     <message>
-        <location line="+542"/>
+        <location line="+544"/>
         <location line="+1157"/>
         <location line="+896"/>
         <location line="+20"/>
@@ -1939,14 +1939,14 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Zaproszenie do pokoju</translation>
     </message>
     <message>
-        <location line="-5221"/>
-        <location line="+5271"/>
+        <location line="-5237"/>
+        <location line="+5287"/>
         <location line="+919"/>
         <source>That account is not signed in on this device.</source>
         <translation>To konto nie jest zalogowane na tym urządzeniu.</translation>
     </message>
     <message>
-        <location line="-6204"/>
+        <location line="-6220"/>
         <source>That notification&apos;s account is not available, so nothing was sent. Open that account and try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1956,7 +1956,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+885"/>
+        <location line="+892"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2006,7 +2006,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4385"/>
+        <location line="+4394"/>
         <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
         <translation>Logowanie tego konta wygasło. Zaloguj się do niego ponownie.</translation>
     </message>
@@ -14423,7 +14423,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Zmień rozmiar listy pokojów</translation>
     </message>
     <message>
-        <location line="+209"/>
+        <location line="+213"/>
         <source>Signing out…</source>
         <translation>Wylogowywanie…</translation>
     </message>
@@ -17671,18 +17671,18 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="+33"/>
         <location line="+28"/>
         <location line="+46"/>
-        <location line="+913"/>
+        <location line="+922"/>
         <location line="+26"/>
         <source>Unknown room: %1</source>
         <translation>Nieznany pokój: %1</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-208"/>
         <source>Cannot edit: original message not found.</source>
         <translation>Nie można edytować: nie znaleziono oryginalnej wiadomości.</translation>
     </message>
     <message>
-        <location line="+182"/>
+        <location line="+191"/>
         <source>Image</source>
         <translation>Obraz</translation>
     </message>
@@ -19617,7 +19617,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>PaneManager</name>
     <message>
-        <location filename="../src/app/PaneManager.cpp" line="+747"/>
+        <location filename="../src/app/PaneManager.cpp" line="+884"/>
         <source>Side-by-side panes need the Matrix SDK backend.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19629,6 +19629,49 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
             <numerusform></numerusform>
             <numerusform></numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>PaneUnavailable</name>
+    <message>
+        <location filename="../qml/PaneUnavailable.qml" line="+27"/>
+        <source>You left this room.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>You were banned from this room.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>You have an invitation to this room; join it first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This thread could not be loaded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This room is not known to this account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>This conversation is not available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <source>Choose another conversation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Remove pane</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -20993,7 +21036,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>QuickSwitcher</name>
     <message>
-        <location filename="../qml/QuickSwitcher.qml" line="+118"/>
+        <location filename="../qml/QuickSwitcher.qml" line="+152"/>
         <source>Open Settings</source>
         <translation>Otwórz Ustawienia</translation>
     </message>
@@ -21861,7 +21904,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>RecoveryBundleExportController</name>
     <message>
-        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+329"/>
+        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+334"/>
         <source>Exporting room keys…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21906,7 +21949,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+60"/>
         <source>Recovery bundle saved. It holds your encrypted room keys%1. Message history and media are not in it; they come from your homeserver and are decrypted by the restored keys.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25743,7 +25786,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
 <context>
     <name>RoomListModel</name>
     <message>
-        <location filename="../src/models/RoomListModel.cpp" line="+214"/>
+        <location filename="../src/models/RoomListModel.cpp" line="+215"/>
         <source>%1 contact</source>
         <extracomment>A bridged chat partner with no usable name yet; %1 is the network, e.g. &quot;WhatsApp contact&quot;.</extracomment>
         <translation>Kontakt %1</translation>
@@ -26060,7 +26103,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
 <context>
     <name>RoomUpgradeController</name>
     <message>
-        <location filename="../src/app/RoomUpgradeController.cpp" line="+195"/>
+        <location filename="../src/app/RoomUpgradeController.cpp" line="+196"/>
         <source>You are not a member of the new room, and it cannot be joined from here.</source>
         <translation>Nie jesteś członkiem nowego pokoju i nie można do niego dołączyć stąd.</translation>
     </message>
@@ -42533,7 +42576,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7639"/>
+        <location filename="../qml/TimelinePane.qml" line="+7725"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -42577,8 +42620,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6239"/>
-        <location line="+5747"/>
+        <location filename="../qml/TimelinePane.qml" line="-6309"/>
+        <location line="+5817"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -42594,8 +42637,9 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6647"/>
-        <location line="+7316"/>
+        <location filename="../qml/TimelinePane.qml" line="-6725"/>
+        <location line="+5"/>
+        <location line="+7389"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -42652,7 +42696,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6852"/>
+        <location filename="../qml/TimelinePane.qml" line="-6922"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -42677,7 +42721,8 @@ Proponowani odbiorcy
         <translation>Pokaż profil</translation>
     </message>
     <message>
-        <location line="-27"/>
+        <location line="-933"/>
+        <location line="+906"/>
         <source>Home</source>
         <translation>Start</translation>
     </message>
@@ -42697,7 +42742,7 @@ Proponowani odbiorcy
         <translation>Pokój publiczny</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+124"/>
         <location line="+2"/>
         <source>Start a voice call</source>
         <translation>Rozpocznij połączenie głosowe</translation>
@@ -42779,12 +42824,12 @@ Proponowani odbiorcy
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4178"/>
+        <location line="+4210"/>
         <source>Room information</source>
         <translation>Informacje o pokoju</translation>
     </message>
     <message>
-        <location line="-4167"/>
+        <location line="-4199"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Więcej działań w pokoju</translation>
@@ -42901,7 +42946,17 @@ Proponowani odbiorcy
         <translation>Odrzuć</translation>
     </message>
     <message>
-        <location line="-529"/>
+        <location line="-918"/>
+        <source>Pane %1 of %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Pane %1 of %2, %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+382"/>
         <source>Close pane</source>
         <translation type="unfinished"></translation>
     </message>
@@ -43052,7 +43107,7 @@ Proponowani odbiorcy
         <translation>Nie udało się ukończyć wyszukiwania.</translation>
     </message>
     <message>
-        <location line="+2907"/>
+        <location line="+2939"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
@@ -43136,13 +43191,13 @@ Proponowani odbiorcy
     <message>
         <location line="+81"/>
         <location line="+211"/>
-        <location line="+1285"/>
+        <location line="+1286"/>
         <location line="+77"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message numerus="yes">
-        <location line="-1378"/>
+        <location line="-1379"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>Zaznaczono %n wiadomość</numerusform>
@@ -43166,7 +43221,7 @@ Proponowani odbiorcy
         <translation>Przekaż…</translation>
     </message>
     <message>
-        <location line="+465"/>
+        <location line="+466"/>
         <source>Room added — waiting for the server to confirm.</source>
         <translation>Dodano pokój — oczekiwanie na potwierdzenie serwera.</translation>
     </message>
@@ -45186,7 +45241,7 @@ Proponowani odbiorcy
 <context>
     <name>WorkspacePanes</name>
     <message>
-        <location filename="../qml/WorkspacePanes.qml" line="+169"/>
+        <location filename="../qml/WorkspacePanes.qml" line="+201"/>
         <source>Resize panes</source>
         <translation type="unfinished"></translation>
     </message>
@@ -45196,7 +45251,7 @@ Proponowani odbiorcy
         <translation type="unfinished">Pokój</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+10"/>
         <source>%1, pane %2 of %3</source>
         <translation type="unfinished"></translation>
     </message>
