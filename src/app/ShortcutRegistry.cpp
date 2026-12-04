@@ -8,6 +8,7 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QScopedValueRollback>
+#include <QVariantMap>
 #include <QWindow>
 
 #if defined(LIGHTNING_HAVE_QPA_KEYMAPPER)
@@ -205,12 +206,18 @@ QString ShortcutRegistry::blockingReservedOwner(const QString &portable,
             || portable == QStringLiteral("E")
             || portable == QStringLiteral("Ctrl+C")))
         return {};
-    if (context == DialogContext
-        && actionId == QStringLiteral("dialog.close")
-        && portable == QStringLiteral("Ctrl+C"))
-        return {};
-    if (context == MessageMenuContext && portable == QStringLiteral("Ctrl+C"))
-        return {};
+    if (portable == QStringLiteral("Ctrl+C")) {
+        if (context == DialogContext && actionId == QStringLiteral("dialog.close"))
+            return {};
+        // The menu exists only while its popup is open, which blocks window
+        // shortcuts, so only app-wide ones conflict.
+        if (context == MessageMenuContext && actionId == QStringLiteral("menu.copyText"))
+            return {};
+        // Enabled only on the main screen with a thread open, and the menu's
+        // popup blocks this window shortcut while it is up.
+        if (context == GlobalContext && actionId == QStringLiteral("thread.close"))
+            return {};
+    }
     if (const Action *action = find(actionId); action && popupReserved(portable, *action))
         return {};
     return owner;
@@ -472,6 +479,7 @@ void ShortcutRegistry::buildTables()
     const QString appCat = tr("Application");
     const QString navCat = tr("Navigation");
     const QString viewCat = tr("View");
+    const QString paneCat = tr("Panes");
     const QString roomCat = tr("Conversation");
     const QString composerCat = tr("Message box");
     const QString composeCat = tr("Message formatting");
@@ -501,6 +509,8 @@ void ShortcutRegistry::buildTables()
     m_actions = {
         { QStringLiteral("app.quit"), appCat,
           tr("Quit Lightning"), QStringLiteral("Ctrl+Q"), GlobalContext, true },
+        { QStringLiteral("app.lock"), appCat,
+          tr("Lock Lightning"), QStringLiteral("Ctrl+Alt+L"), GlobalContext },
         { QStringLiteral("app.openSettings"), appCat,
           tr("Open Settings, or focus its search field"),
           QStringLiteral("Ctrl+,"), GlobalContext },
@@ -561,6 +571,20 @@ void ShortcutRegistry::buildTables()
           {}, GlobalContext },
         { QStringLiteral("thread.openRootInRoom"), navCat,
           tr("Open the current thread root in its room"), {}, GlobalContext },
+        { QStringLiteral("thread.close"), navCat,
+          tr("Close the thread"), {}, GlobalContext },
+
+        { QStringLiteral("pane.focusNext"), paneCat,
+          tr("Focus the next pane"), QStringLiteral("Ctrl+F6"),
+          GlobalContext },
+        { QStringLiteral("pane.focusPrevious"), paneCat,
+          tr("Focus the previous pane"), QStringLiteral("Ctrl+Shift+F6"),
+          GlobalContext },
+        { QStringLiteral("pane.close"), paneCat,
+          tr("Close the focused pane"), {}, GlobalContext },
+        { QStringLiteral("pane.openInNew"), paneCat,
+          tr("Open the current conversation in a new pane"), {},
+          GlobalContext },
 
         { QStringLiteral("dialog.previousItem"), dialogCat,
           tr("Select the previous item or Settings section"),
@@ -745,6 +769,9 @@ void ShortcutRegistry::buildTables()
           GlobalContext },
         { QStringLiteral("composer.attach"), composerCat,
           tr("Attach files"), QStringLiteral("Ctrl+Shift+O"), GlobalContext },
+        { QStringLiteral("composer.snippets"), composerCat,
+          tr("Insert a saved snippet"), QStringLiteral("Ctrl+Shift+F10"),
+          GlobalContext },
 
         { QStringLiteral("composer.focus"), composerCat,
           tr("Focus the message box"), QStringLiteral("Ctrl+L"), GlobalContext },
@@ -944,6 +971,18 @@ QString ShortcutRegistry::sequenceFor(const QString &actionId) const
     for (int i = 0; i < m_actions.size(); ++i) {
         if (m_actions.at(i).id == actionId)
             return m_resolved.at(i);
+    }
+    return {};
+}
+
+QString ShortcutRegistry::actionForSequence(const QString &sequence) const
+{
+    const QString portable = normalize(sequence);
+    if (portable.isEmpty())
+        return {};
+    for (int i = 0; i < m_actions.size(); ++i) {
+        if (m_resolved.at(i) == portable)
+            return m_actions.at(i).id;
     }
     return {};
 }
@@ -1218,6 +1257,22 @@ QStringList ShortcutRegistry::categories() const
     for (const Action &a : m_actions) {
         if (!out.contains(a.category))
             out.append(a.category);
+    }
+    return out;
+}
+
+QVariantList ShortcutRegistry::searchEntries() const
+{
+    QVariantList out;
+    out.reserve(m_actions.size());
+    for (qsizetype i = 0; i < m_actions.size(); ++i) {
+        const Action &a = m_actions.at(i);
+        out.append(QVariantMap{
+            { QStringLiteral("id"), a.id },
+            { QStringLiteral("category"), a.category },
+            { QStringLiteral("description"), a.description },
+            { QStringLiteral("sequence"), m_resolved.at(i) },
+        });
     }
     return out;
 }

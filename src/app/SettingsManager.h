@@ -21,6 +21,7 @@
 #include <utility>
 
 class SecretStore;
+class DesktopClockSource;
 
 class SettingsManager : public QObject
 {
@@ -333,6 +334,9 @@ class SettingsManager : public QObject
                    WRITE setHideThreadReplies NOTIFY hideThreadRepliesChanged)
     Q_PROPERTY(bool threadRootCollapsed READ threadRootCollapsed
                    WRITE setThreadRootCollapsed NOTIFY threadRootCollapsedChanged)
+    Q_PROPERTY(int threadRootBodyHeight READ threadRootBodyHeight
+                   WRITE setThreadRootBodyHeight NOTIFY threadRootBodyHeightChanged)
+    Q_PROPERTY(int threadRootBodyHeightDefault READ threadRootBodyHeightDefault CONSTANT)
 
     Q_PROPERTY(int conversationReturnMode READ conversationReturnMode
                    WRITE setConversationReturnMode
@@ -361,6 +365,8 @@ class SettingsManager : public QObject
     Q_PROPERTY(bool enterInsertsNewline READ enterInsertsNewline
                    WRITE setEnterInsertsNewline
                    NOTIFY enterInsertsNewlineChanged)
+    Q_PROPERTY(int undoSendSeconds READ undoSendSeconds
+                   WRITE setUndoSendSeconds NOTIFY undoSendSecondsChanged)
     Q_PROPERTY(bool vimComposer READ vimComposer WRITE setVimComposer
                    NOTIFY vimComposerChanged)
     Q_PROPERTY(QString composerMode READ composerMode WRITE setComposerMode
@@ -558,6 +564,11 @@ public:
     void setNotificationSoundSource(int source);
     int notificationSoundVolume() const;
     void setNotificationSoundVolume(int percent);
+    // The sound file name the user chose for an event, kept in the install's
+    // sounds directory; empty means the built-in sound.
+    QString customSoundFile(const QString &event) const;
+    void setCustomSoundFile(const QString &event, const QString &fileName);
+    void clearCustomSoundFile(const QString &event);
     static constexpr int kDefaultQuietHoursStart = 22 * 60;
     static constexpr int kDefaultQuietHoursEnd = 8 * 60;
     bool quietHoursEnabled() const;
@@ -652,6 +663,14 @@ public:
 
     QVariantMap roomDraft(const QString &draftKey) const;
     void setRoomDraft(const QString &draftKey, const QVariantMap &draft);
+    // Saved room/thread drafts for the active account, in last-saved order.
+    QVariantList roomDrafts() const;
+    // Hashed draft entries, so legacy drafts without key metadata can be matched
+    // against known room/thread routes.
+    QVariantList roomDraftEntries() const;
+    static QString draftKeyHash(const QString &draftKey);
+    QVariantList localSnippets() const;
+    void setLocalSnippets(const QVariantList &snippets);
 
     // The scratchpad's plain text, scoped to the active account like a room
     // draft and refused (never stored) without one.
@@ -772,6 +791,21 @@ public:
     static constexpr int sidePanelMaxWidth() { return kSidePanelMaxWidth; }
     bool verificationWarningDismissed() const;
     void setVerificationWarningDismissed(bool v);
+    // Local app-lock material. The passcode itself is never stored.
+    QString appLockVerifier() const;
+    void setAppLockVerifier(const QString &verifier);
+    int appLockFailures() const;
+    void setAppLockFailures(int failures);
+    qint64 appLockRetryAfterMs() const;
+    void setAppLockRetryAfterMs(qint64 epochMs);
+    int appLockTimeoutMinutes() const;
+    void setAppLockTimeoutMinutes(int minutes);
+    bool appLockWhenHidden() const;
+    void setAppLockWhenHidden(bool on);
+    bool appLockClearClipboard() const;
+    void setAppLockClearClipboard(bool on);
+    QStringList appLockPendingCleanup() const;
+    void setAppLockPendingCleanup(const QStringList &userIds);
     QStringList dismissedSpaceBanners() const;
     Q_INVOKABLE void dismissSpaceBanner(const QString &spaceId);
     Q_INVOKABLE QString spaceColour(const QString &spaceId) const;
@@ -873,6 +907,15 @@ public:
     void setHideThreadReplies(bool hide);
     bool threadRootCollapsed() const;
     void setThreadRootCollapsed(bool collapsed);
+    // Per-mille of the thread panel's height the root body may take.
+    static constexpr int kThreadRootBodyHeightDefault = 400;
+    static constexpr int kThreadRootBodyHeightMin = 100;
+    static constexpr int kThreadRootBodyHeightMax = 800;
+    int threadRootBodyHeight() const;
+    void setThreadRootBodyHeight(int perMille);
+    static constexpr int threadRootBodyHeightDefault() {
+        return kThreadRootBodyHeightDefault;
+    }
     bool smoothScrolling() const;
     void setSmoothScrolling(bool v);
     static constexpr int kReturnPrevious = 0;
@@ -934,6 +977,9 @@ public:
 
     bool enterInsertsNewline() const;
     void setEnterInsertsNewline(bool v);
+    // 0 turns the local undo grace period off.
+    int undoSendSeconds() const;
+    void setUndoSendSeconds(int seconds);
     bool vimComposer() const;
     void setVimComposer(bool enabled);
     QString composerMode() const;
@@ -1061,6 +1107,12 @@ public:
                               matrix::app_data::AccountIdentity *out) const;
     QString activeAccountUserId() const;
     void setActiveAccountUserId(const QString &userId);
+    // Account-scoped values for a named saved account, not whatever is active
+    // when the write happens; an unknown user falls back to the global key.
+    QVariant accountScopedValueFor(const QString &userId, const char *globalKey,
+                                   const QVariant &fallback) const;
+    void setAccountScopedValueFor(const QString &userId, const char *globalKey,
+                                  const QVariant &value);
     void updateAccountProfile(const QString &userId,
                               const QString &displayName,
                               const QString &avatarUrl);
@@ -1108,16 +1160,33 @@ public:
 
     bool clearSessionForAccount(const QString &userId);
     bool clearSessionForAccount(const QString &userId, bool *matchedRecord);
+    // `keyringBackend` is the backend recorded with the removal itself; it
+    // still addresses the secret after the account record is gone.
+    bool clearSessionForAccount(const QString &userId, bool *matchedRecord,
+                                const QString &keyringBackend);
 
     // A sign-out that began and has not yet deleted its store (B044). Written
     // (and flushed) before the server logout, cleared once the store is gone,
     // so a quit, crash or kill in between leaves a record the next start
     // finishes. It names the store the session opened, never a secret. A new
     // sign-in of the account (saveSession) supersedes it.
-    void recordPendingSignOut(const matrix::app_data::AccountIdentity &identity);
+    void recordPendingSignOut(
+        const matrix::app_data::AccountIdentity &identity,
+        const QString &keyringBackend = QString(),
+        bool removeAccountRoot = false);
+    bool hasPendingSignOut(const QString &userId) const;
     void clearPendingSignOut(const QString &userId);
     QList<matrix::app_data::AccountIdentity> pendingSignOuts();
-
+    QString pendingSignOutBackend(const QString &userId) const;
+    bool pendingSignOutRemovesAccountRoot(const QString &userId) const;
+    // The identity a confirmed lock reset must still clean up. Kept apart
+    // from pendingSignOut because the Rust client may finish that record
+    // before the lock has reconciled the outcome.
+    void recordAppLockCleanupIdentity(
+        const matrix::app_data::AccountIdentity &identity);
+    void clearAppLockCleanupIdentity(const QString &userId);
+    QString appLockCleanupBackend(const QString &userId) const;
+    QList<matrix::app_data::AccountIdentity> appLockCleanupIdentities();
     // A fresh sign-in whose store the SDK is about to create, before the
     // server has accepted the password (R6). Written and flushed before the
     // store exists, under the identity as TYPED (a bare username's stand-in,
@@ -1168,6 +1237,7 @@ Q_SIGNALS:
     void notificationSoundChanged();
     void notificationSoundSourceChanged();
     void notificationSoundVolumeChanged();
+    void customSoundsChanged();
     void quietHoursChanged();
     void ringForCallsChanged();
     void mutedSendersChanged();
@@ -1243,6 +1313,7 @@ Q_SIGNALS:
     void callFormatChanged();
     void hideThreadRepliesChanged();
     void threadRootCollapsedChanged();
+    void threadRootBodyHeightChanged();
     void smoothScrollingChanged();
     void conversationReturnModeChanged();
     void showSelectionOnReturnChanged();
@@ -1256,6 +1327,7 @@ Q_SIGNALS:
     void callShareVolumeChanged(const QString &userId, int percent);
     void clockFormatChanged();
     void enterInsertsNewlineChanged();
+    void undoSendSecondsChanged();
     void vimComposerChanged();
     void composerModeChanged();
     void spellCheckEnabledChanged();
@@ -1369,6 +1441,7 @@ private:
                              const QString &deviceId);
 
     std::unique_ptr<QSettings> m_store;
+    DesktopClockSource *m_desktopClock = nullptr;
     QTimer m_flushTimer;
     QTimer m_holdTimer;
     bool m_writesHeld = false;

@@ -19,8 +19,10 @@
 #include <QTimer>
 #include <QVariantList>
 
+#include "calls/CallFrameCryptor.h"
 #include "calls/ReceiveVideoCodecs.h"
 #include "calls/StreamInfoStats.h"
+#include "calls/captions/CaptionTypes.h"
 #include "calls/CaptureDeviceSelection.h"
 #include "calls/ShareAudioSources.h"
 #include "calls/ShareCaptureRetry.h"
@@ -39,6 +41,7 @@ typedef struct _GstWebRTCRTPTransceiver GstWebRTCRTPTransceiver;
 
 namespace calls::noise { class EchoReference; }
 class CallFrameCryptor;
+class CaptionAudioMixer;
 class SfuVideoRouter;
 namespace lightning::calls {
 struct CaptureClockHold;
@@ -71,6 +74,12 @@ public:
     DeviceChoice cameraChoice() const;
     DeviceChoice microphoneChoice() const;
     DeviceChoice speakerChoice() const;
+    /// A camera publication that has reached the point of holding a capture
+    /// (or waiting for one); a pick that never got here needs no release.
+    bool cameraCaptureRegistered(const QString &cid) const
+    {
+        return m_cameraPublishCids.contains(cid);
+    }
 
     static QString shareLimitsCaps(int maxHeight, int fps,
                                    bool glMemory = false);
@@ -230,6 +239,27 @@ public:
     void setTestSourceMode(bool on) { m_testSources = on; }
     bool testSourceMode() const { return m_testSources; }
 
+    /// Caption audio is decoded remote audio only, and only while the tap is
+    /// enabled; the mixer is owned by the caller and shared across the call.
+    void setCaptionMixer(std::shared_ptr<CaptionAudioMixer> mixer);
+    void setCaptionTapEnabled(bool enabled);
+    bool captionTapEnabled() const;
+    /// The controller's current recognition stream. The tap tags every sample
+    /// with the stream it was admitted under, so a restarted recognizer
+    /// rejects audio captured for the previous request.
+    void setCaptionStreamId(const CaptionStreamId &id);
+    /// A live publication from the participant list; returns its
+    /// connection-scoped generation for a later retireCaptionTrack().
+    quint64 admitCaptionTrack(const QString &trackKey);
+    /// A remote track's mute is authoritative from the SFU; a muted track is
+    /// fenced off its current mixer generation until it is unmuted.
+    void setRemoteTrackMuted(const QString &trackKey, bool muted);
+    /// A publication removed from the participant's track list: fence its
+    /// generation and forget any mute bookkeeping, before the pad retires.
+    /// A retirement carrying an older generation than the current publication
+    /// is ignored, so a late signal cannot fence a replacement.
+    void retireCaptionTrack(const QString &trackKey, quint64 generation = 0);
+
     /// Start a session. Tears down any previous one; the generation bump
     /// invalidates in-flight callbacks. Media keys are kept: they belong to
     /// the call, and a peer's key can arrive while we are still joining
@@ -324,13 +354,19 @@ public:
                                        bool testSink, QString *error,
                                        const QString &pulseClientName = QString(),
                                        const OutputSink *speaker = nullptr,
-                                       const QString &videoCodec = QString());
+                                       const QString &videoCodec = QString(),
+                                       bool captionTap = false,
+                                       bool failCaptionBranch = false);
     /// What this runtime can decode, VP8 first. VP9 is answered only on an
     /// encrypted call: livekit-client publishes a VP8 backup by default when
     /// it does not encrypt, and that backup is what an unencrypted call should get.
     /// `encoding` empty or unknown in receivableVideoCodec() means VP8.
     static QList<lightning::calls::ReceiveVideoCodec> receivableVideoCodecs(
         bool encrypted = true);
+    /// The chains the factories provide without the VP8-only policy filter.
+    /// Used only to explain an unsupported offer, never to negotiate.
+    static QList<lightning::calls::ReceiveVideoCodec>
+    receivableVideoCodecsForReason(bool encrypted = true);
     static void splitVp9SpatialLayers(GstPad *depaySink);
     static lightning::calls::ReceiveVideoCodec receivableVideoCodec(
         const QString &encoding);
@@ -441,6 +477,36 @@ public:
         }
         return nullptr;
     }
+    quint64 captionSamplesForTest() const
+    {
+        return m_captionCounters->samples.load();
+    }
+    quint64 captionSamplesAfterDisableForTest() const
+    {
+        return m_captionCounters->late.load();
+    }
+    int captionTrackRemovalsForTest() const
+    {
+        return m_captionTrackRemovals.load();
+    }
+    quint64 captionPublicationGenerationForTest(const QString &trackKey) const
+    {
+        QMutexLocker lock(&m_captionMutex);
+        return m_captionPublications.value(trackKey).generation;
+    }
+    bool captionPublicationRetiredForTest(const QString &trackKey) const
+    {
+        QMutexLocker lock(&m_captionMutex);
+        return m_captionPublications.value(trackKey).retired;
+    }
+    void setCaptionReconcileDelayForTest(int ms)
+    {
+        m_captionReconcileDelayMs.store(ms);
+    }
+    bool captionReconcileSleepingForTest() const
+    {
+        return m_captionReconcileSleeping.load() != 0;
+    }
     static bool audioLevelExtensionAvailable();
     static constexpr int kAudioLevelExtId = 1;
     static void disableAudioLevelExtensionForTest(bool disabled);
@@ -499,6 +565,18 @@ public:
     int retireAllReceiveBinsForTest();
     int receiveVolumeElementsForTest() const;
     void setReceiveRebuildDelayForTest(int ms) { m_rebuildBaseDelayMs = ms; }
+    void setFailCaptionBranchForTest(bool on)
+    {
+        m_failCaptionBranchForTest = on;
+    }
+    void setInitialAttachDelayForTest(int ms)
+    {
+        m_initialAttachDelayMs.store(ms);
+    }
+    bool initialAttachSleepingForTest() const
+    {
+        return m_initialAttachSleeping.load() != 0;
+    }
     void failReceiveRebuildsForTest(bool fail) { m_failReceiveRebuilds = fail; }
     void setFreshRebuildRunAfterForTest(int ms) { m_freshRebuildRunAfterMs = ms; }
     void rebuiltReceiveChainsNeverRenderForTest(bool never)
@@ -614,6 +692,12 @@ public:
     void setRetireBoundForTest(int ms) { m_retirer.setBoundForTest(ms); }
 
     void noteTeardownComplete(const QString &cid, quint64 generation);
+    void noteAbandonedStartFinished(const QString &cid);
+    void holdCameraCaptureReleaseForTest(bool hold)
+    {
+        m_holdCameraCaptureReleaseForTest = hold;
+    }
+    void releaseHeldCameraCaptureForTest();
 
     void noteMicrophoneStarted(const QString &cid, quint64 generation,
                                bool ok, qint64 tookMs);
@@ -683,6 +767,11 @@ public:
     /// LiveKit key indices are per participant.
     void setInboundKey(const QString &senderName, int index,
                        const QByteArray &rawKey);
+    /// Protocol-explicit receive path for the policy boundary. Production
+    /// still uses the union overload until the bridge carries the protocol.
+    bool setInboundKeyForProtocol(const QString &senderName, int index,
+                                  const QByteArray &rawKey,
+                                  CallFrameCryptor::MediaKeyProtocol protocol);
     void noteParticipantIdentity(const QString &streamId,
                                  const QString &senderName);
     std::shared_ptr<CallFrameCryptor> recvCryptorFor(const QString &name);
@@ -715,7 +804,11 @@ public:
 Q_SIGNALS:
     void shareTrackReady(const QString &cid, const QString &backupCid);
     void cameraPortalReleased(const QString &cid);
+    void cameraCaptureReleased(const QString &cid);
     void cameraCaptureReady(const QString &cid);
+    /// The camera preference changed while this session is active. The lane
+    /// decides whether a capture is wanted; the engine only reports it.
+    void cameraChoiceChanged();
     void localDescription(int target, const QString &kind, const QString &sdp);
     void localCandidate(int target, const QString &candidateInit);
     void remoteTrackAdded(const QString &identity, const QString &mid,
@@ -743,6 +836,10 @@ Q_SIGNALS:
 
 private:
     friend class SfuMediaEngineTest;
+    void emitCameraCaptureReleased(const QString &cid);
+    bool installInboundKey(const QString &senderName, int index,
+                           const QByteArray &rawKey,
+                           std::optional<CallFrameCryptor::MediaKeyProtocol> protocol);
     bool publishShareBackup(const QString &cid, GstElement *primary, bool glMemory);
     static QString offerForSfu(const QString &sdp, bool multiCodec);
     static QString offerIdentity(const QString &sdp);
@@ -910,6 +1007,54 @@ private:
     void requestScreenShareKeyframe(GstElement *bin);
     std::shared_ptr<calls::noise::EchoReference> echoReference() const;
     std::shared_ptr<calls::noise::EchoReference> m_echoReference;
+    struct CaptionTapCounters {
+        std::atomic<quint64> samples{0};
+        std::atomic<quint64> late{0};
+    };
+    struct CaptionTapState {
+        // The callback owns everything it touches through this state, so a
+        // sample in flight across teardown never dereferences the engine.
+        std::atomic<bool> live{true};
+        std::atomic<bool> muted{false};
+        std::atomic<bool> retired{false};
+        quint64 generation = 0;
+        QString trackKey;
+        CaptionStreamId streamId;
+        qint64 firstArrivalUs = -1;
+        qint64 nextArrivalUs = -1;
+        qint64 lastArrivalUs = -1;
+        std::shared_ptr<CaptionAudioMixer> mixer;
+        std::shared_ptr<CaptionTapCounters> counters;
+        std::atomic<bool> holdForTest{false};
+        std::atomic<bool> heldForTest{false};
+        // Shared by the callback and detach, so no sample outlives its track.
+        QMutex mutex;
+    };
+    struct CaptionPublication {
+        quint64 generation = 0;
+        bool retired = false;
+    };
+    mutable QMutex m_captionMutex;
+    std::shared_ptr<CaptionAudioMixer> m_captionMixer;
+    bool m_captionTapEnabled = false;
+    CaptionStreamId m_captionStreamId;
+    /// Generations are connection-scoped: the high half is unique to this
+    /// engine, so two engines sharing a mixer cannot fence each other's keys.
+    const quint64 m_captionGenerationBase;
+    quint64 m_captionLocalGeneration = 0;
+    std::shared_ptr<CaptionTapCounters> m_captionCounters =
+        std::make_shared<CaptionTapCounters>();
+    std::atomic<quint64> m_captionTrackRemovals{0};
+    QHash<GstElement *, std::shared_ptr<CaptionTapState>> m_captionTaps;
+    QHash<QString, CaptionPublication> m_captionPublications;
+    QSet<QString> m_remoteMutedTracks;
+    bool m_failCaptionBranchForTest = false;
+    std::atomic<int> m_initialAttachDelayMs{0};
+    std::atomic<int> m_initialAttachSleeping{0};
+    std::atomic<int> m_captionReconcileDelayMs{0};
+    std::atomic<int> m_captionReconcileSleeping{0};
+    quint64 nextCaptionGeneration();
+    bool captionPublicationLive(const QString &trackKey) const;
     std::atomic<bool> m_echoCancel{false};
     bool m_micEchoAfterStart = false;
     bool m_echoGivenUp = false;
@@ -941,6 +1086,7 @@ private:
     QString m_lastDspFollowUp;
     QHash<QString, GstElement *> m_publishedBins;
     QHash<QString, int> m_publishedFds;
+    QSet<QString> m_cameraPublishCids;
     struct AsyncStart {
         std::shared_ptr<ProbeGate> gate;
         std::shared_ptr<std::atomic<bool>> pending;
@@ -1033,10 +1179,13 @@ private:
     /// written on the Qt thread, read on a GStreamer thread.
     std::atomic<int> m_publishedMedia{0};
     bool m_publisherEverPublished = false;
+    bool m_cameraEverLive = false;
     std::shared_ptr<std::atomic<int>> m_pendingTeardowns
         = std::make_shared<std::atomic<int>>(0);
     bool m_failNextPublishLink = false;
     bool m_failNextShareBackup = false;
+    bool m_holdCameraCaptureReleaseForTest = false;
+    QStringList m_heldCameraCaptureReleases;
     int m_offersDropped = 0;
     mutable QMutex m_receiveBinMutex;
     struct ReceiveBin {
@@ -1055,6 +1204,9 @@ private:
         bool givenUp = false;
         bool rearmOnGiveUp = false;
         bool rearmed = false;
+        bool captionTapChange = false;
+        bool captionRetried = false;
+        bool captionFallback = false;
     };
     QHash<GstPad *, ReceiveBin> m_receiveBins;
     /// Retire the receive bins fed by these transceivers, except the one on
@@ -1070,17 +1222,26 @@ private:
     static int subscriberJitterbufferCount(GstElement *webrtc);
     int receiveBinCount() const;
     void teardownReceiveBin(const ReceiveBin &entry, bool announce = true);
+    bool captionTapActive() const;
+    void attachCaptionTap(GstElement *bin, const QString &trackKey);
+    void detachCaptionTap(GstElement *bin, const QString &trackKey);
+    void detachAllCaptionTaps();
+    void rebuildAudioBinsForCaptionTap();
+    void reconcileCaptionTapForPad(GstPad *pad, quint64 generation);
     bool attachReceiveChain(GstElement *pipeline, GstPad *srcPad,
                             const QString &streamId, const QString &trackKey,
                             const QString &mediaKind, GstElement **binOut,
                             QString *why,
                             const QString &pulseClientName = QString(),
-                            const QString &videoCodec = QString());
+                            const QString &videoCodec = QString(),
+                            bool *captionDropped = nullptr);
     bool prepareReceiveChain(GstElement *pipeline, const QString &streamId,
                              const QString &trackKey, const QString &mediaKind,
                              GstElement **binOut, QString *why,
                              const QString &pulseClientName = QString(),
-                             const QString &videoCodec = QString());
+                             const QString &videoCodec = QString(),
+                             std::optional<bool> captionTap = std::nullopt,
+                             bool *captionDropped = nullptr);
     /// The other half: start the bin and link it. May block on the device;
     /// touches no engine state.
     static bool startReceiveChain(GstPad *srcPad, GstElement *bin,
@@ -1095,7 +1256,9 @@ private:
         std::make_shared<std::atomic<bool>>(true);
     std::atomic<int> m_receiveSinkEpoch{0};
     void scheduleReceiveRebuild(GstPad *pad, quint64 generation);
-    void rebuildReceiveBin(GstPad *pad, quint64 generation);
+    void rebuildReceiveBin(GstPad *pad, quint64 generation,
+                           bool captionTapChange = false,
+                           bool suppressCaptionTap = false);
     static void runRebuildJob(GstElement *pipeline, void *data);
     static constexpr int kMaxReceiveRebuilds = 5;
     void rearmReceiveChains();

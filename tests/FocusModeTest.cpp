@@ -48,9 +48,9 @@ class FocusModeTest : public QObject
     {
         CallSignal s;
         s.kind = CallSignal::Kind::Invite;
-        s.roomId = kRoom;
+        s.roomId = QStringLiteral("!dm-bob:mock.local");
         s.eventId = QStringLiteral("$invite-") + callId;
-        s.sender = kPeer;
+        s.sender = QStringLiteral("@bob:mock.local");
         s.callId = callId;
         s.partyId = QStringLiteral("peer-party");
         s.lifetimeMs = 60000;
@@ -135,8 +135,12 @@ private slots:
         QVERIFY(notices);
         controller.settings()->setFocusMode(true);
 
-        client->emitCallSignalForTest(invite(QStringLiteral("call-focus")));
-        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
+        const CallSignal signal = invite(QStringLiteral("call-focus"));
+        MemberInfo self;
+        self.userId = client->currentUserId();
+        client->setRoomMemberForTest(signal.roomId, self);
+        client->emitCallSignalForTest(signal);
+        QTRY_COMPARE(controller.calls()->state(), CallController::State::Ringing);
 
         const int before = notices->genericNoticeCountForTest();
         notices->showGeneric(QStringLiteral("Verify this session"),

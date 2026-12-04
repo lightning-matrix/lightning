@@ -1589,7 +1589,8 @@ QString TimelineModel::visibleBodyFor(const TimelineEvent &e) const
     return e.body;
 }
 
-bool TimelineModel::dividerIntroducesVisibleContent(int dividerRow) const
+bool TimelineModel::dividerIntroducesVisibleContentIgnoringChronology(
+    int dividerRow) const
 {
     // The SDK keeps its read marker when the row after it is removed (a UTD
     // that decrypts to a thread reply), so it can end up introducing nothing.
@@ -1615,6 +1616,80 @@ bool TimelineModel::dividerIntroducesVisibleContent(int dividerRow) const
         }
     }
     return false;
+}
+
+// The SDK's divider carries its day, but the content it introduces is the
+// truth when a test or a stale page hands over a mismatched timestamp.
+QDate TimelineModel::dividerDay(int dividerRow) const
+{
+    QDate day = m_events.at(dividerRow).timestamp.toLocalTime().date();
+    bool stateRunChecked = false;
+    for (int row = dividerRow + 1; row < m_events.size(); ++row) {
+        const auto &e = m_events.at(row);
+        if (e.type == TimelineEvent::DateDivider)
+            break;
+        if (e.isVirtual() || isOmittedRedaction(e))
+            continue;
+        if (isCallEventRow(e) || e.type != TimelineEvent::StateChange) {
+            const QDate contentDay = e.timestamp.toLocalTime().date();
+            if (contentDay.isValid()
+                && (!day.isValid() || contentDay > day))
+                day = contentDay;
+            break;
+        }
+        if (!stateRunChecked) {
+            stateRunChecked = true;
+            if (!stateGroupEntriesFrom(row).isEmpty()) {
+                const QDate contentDay = e.timestamp.toLocalTime().date();
+                if (contentDay.isValid()
+                    && (!day.isValid() || contentDay > day))
+                    day = contentDay;
+                break;
+            }
+        }
+    }
+    return day;
+}
+
+void TimelineModel::ensureDividerChronology() const
+{
+    if (!m_dividerChronologyDirty)
+        return;
+    m_dividerChronologyDirty = false;
+    m_latestShownDividerDates.clear();
+    m_latestShownDividerDates.reserve(m_events.size());
+    QDate latest;
+    for (int row = 0; row < m_events.size(); ++row) {
+        m_latestShownDividerDates.append(latest);
+        const auto &e = m_events.at(row);
+        if (e.type != TimelineEvent::DateDivider
+            || !dividerIntroducesVisibleContentIgnoringChronology(row))
+            continue;
+        const QDate day = dividerDay(row);
+        if (day.isValid() && (!latest.isValid() || day > latest))
+            latest = day;
+    }
+}
+
+QDate TimelineModel::latestShownDividerDateBefore(int row) const
+{
+    ensureDividerChronology();
+    if (row < 0 || row >= m_latestShownDividerDates.size())
+        return {};
+    return m_latestShownDividerDates.at(row);
+}
+
+bool TimelineModel::dividerIntroducesVisibleContent(int dividerRow) const
+{
+    if (dividerRow < 0 || dividerRow >= m_events.size()
+        || !dividerIntroducesVisibleContentIgnoringChronology(dividerRow))
+        return false;
+    const auto &e = m_events.at(dividerRow);
+    if (e.type != TimelineEvent::DateDivider || m_roomId != m_realRoomId)
+        return true;
+    const QDate latest = latestShownDividerDateBefore(dividerRow);
+    const QDate day = dividerDay(dividerRow);
+    return day.isValid() && (!latest.isValid() || day > latest);
 }
 
 bool TimelineModel::activityKindVisible(const QString &stateKind) const
@@ -1669,6 +1744,7 @@ void TimelineModel::setShowRedactions(bool show)
     if (m_showRedactions == show)
         return;
     m_showRedactions = show;
+    m_dividerChronologyDirty = true;
     refreshImageGrid();
     if (rowCount() > 0)
         Q_EMIT dataChanged(index(0), index(rowCount() - 1));
@@ -1685,6 +1761,7 @@ void TimelineModel::refreshActivityPresentation()
 
 void TimelineModel::emitPresentationGroupingChanged(int first, int last)
 {
+    m_dividerChronologyDirty = true;
     refreshImageGrid();
     const int exposed = rowCount();
     if (exposed == 0)
@@ -1709,7 +1786,13 @@ void TimelineModel::emitPresentationGroupingChanged(int first, int last)
                          SameSenderAsPreviousRole,
                          BeginsSenderGroupRole, ContinuesSenderGroupRole,
                          EndsSenderGroupRole, ShowSenderIdentityRole,
-                         DividerIntroducesVisibleContentRole });
+                         DividerIntroducesVisibleContentRole,
+                         TimestampRole,
+                         TimestampIncludesDateRole });
+    if (last + 1 < exposed && m_roomId == m_realRoomId)
+        Q_EMIT dataChanged(index(last + 1), index(exposed - 1),
+                           { DividerIntroducesVisibleContentRole,
+                             TimestampIncludesDateRole });
 }
 
 void TimelineModel::rebuildThreadReplyIndex()
@@ -1898,7 +1981,21 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         }
         return out;
     }
-    case TimestampRole:          return e.timestamp;
+    case TimestampRole: {
+        if (e.type == TimelineEvent::DateDivider && m_roomId == m_realRoomId) {
+            const QDate day = dividerDay(raw);
+            if (day.isValid() && day != e.timestamp.toLocalTime().date())
+                return day.startOfDay();
+        }
+        return e.timestamp;
+    }
+    case TimestampIncludesDateRole: {
+        if (m_roomId != m_realRoomId || e.isVirtual() || !e.timestamp.isValid())
+            return false;
+        const QDate latest = latestShownDividerDateBefore(raw);
+        return latest.isValid()
+            && e.timestamp.toLocalTime().date() < latest;
+    }
     case TypeRole:               return static_cast<int>(e.type);
     case StatusRole:             return static_cast<int>(e.status);
     case IsOwnRole:              return e.sender == m_selfUserId;
@@ -2367,6 +2464,7 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         { ImageGridIndexRole,       "imageGridIndex" },
         { ImageGridItemsRole,       "imageGridItems" },
         { RepliesCountRole,         "repliesCount" },
+        { TimestampIncludesDateRole, "timestampIncludesDate" },
     };
 }
 

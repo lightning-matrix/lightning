@@ -18,6 +18,12 @@ Item {
         onArchiveStaged: root.focusStagedAttachmentSend()
     }
     focus: false
+    signal editorEngaged()
+    signal mediaSendRequested()
+    TapHandler {
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onPressedChanged: if (pressed) root.editorEngaged()
+    }
     property bool composerExpanded: false
     function toggleComposerHeight() { composerExpanded = !composerExpanded }
     readonly property int editorCornerReserve: 26
@@ -305,6 +311,8 @@ Item {
         id: sendLaterDialog
         pane: root.pane
     }
+    SnippetPicker { id: snippetPicker; composer: root }
+    DraftShelfDialog { id: draftShelfDialog }
     function openScheduledList() {
         sendLaterDialog.openFor({})
     }
@@ -367,7 +375,7 @@ Item {
             mentionPopup.tokenActive = false
             mentionPopup.close()
             commandPopup.close()
-            Qt.callLater(function () { root.focusEditor() })
+            Qt.callLater(function () { root.activeEditor().forceActiveFocus() })
         }
         refreshFormatState()
     }
@@ -527,6 +535,7 @@ Item {
         return root.richMode ? richInput : input
     }
     function focusEditor() {
+        root.editorEngaged()
         activeEditor().forceActiveFocus()
     }
     function _backspaceRemovesAttachment(editor, event) {
@@ -550,6 +559,15 @@ Item {
         if (!editor || !editor.visible || !editor.enabled || editor.readOnly)
             return false
         editor.forceActiveFocus()
+        return true
+    }
+    function insertSnippetText(text) {
+        if (!root.focusForTyping())
+            return false
+        const editor = activeEditor()
+        if (editor.selectionStart !== editor.selectionEnd)
+            editor.remove(editor.selectionStart, editor.selectionEnd)
+        editor.insert(editor.cursorPosition, text)
         return true
     }
     function typeForward(text) {
@@ -1147,6 +1165,7 @@ Item {
                                       waveform: waveform }
                 return
             }
+            root.mediaSendRequested()
             pane.composer.sendVoiceMessage(filePath, mime, durationMs,
                                           waveform)
         }
@@ -1186,6 +1205,7 @@ Item {
             return
         var v = root.pendingVoice
         root.pendingVoice = null
+        root.mediaSendRequested()
         pane.composer.sendVoiceMessage(v.filePath, v.mime, v.durationMs,
                                       v.waveform)
     }
@@ -1271,6 +1291,7 @@ Item {
     }
 
     function onStickerPicked(image) {
+        root.mediaSendRequested()
         var threadRoot = pane.composer.sendThreadRootId || ""
         if (threadRoot.length > 0)
             app.stickers.sendToThread(pane.roomId, threadRoot, image)
@@ -1279,6 +1300,7 @@ Item {
     }
 
     function onGifPicked(result) {
+        root.mediaSendRequested()
         var threadRoot = pane.composer.sendThreadRootId || ""
         if (threadRoot.length > 0) {
             var replyTo = pane.composer.replyingToEventId === threadRoot
@@ -1334,7 +1356,7 @@ Item {
         purpose: "attach"
         title: qsTr("Send image")
         currentFolder: app.defaultFileDialogFolder()
-        nameFilters: [ qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp)"),
+        nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp)")),
                        qsTr("All files (*)") ]
         onAccepted: app.media.sendPickedImage(pane.roomId, selectedFile)
     }
@@ -1457,7 +1479,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.emojiPicker")]
         }
-        enabled: app.currentScreen === 1 && pane.roomId !== ""
+        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
         onActivated: root.openEmojiPicker(false)
     }
     Shortcut {
@@ -1465,7 +1487,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.gifPicker")]
         }
-        enabled: app.currentScreen === 1 && pane.roomId !== ""
+        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
                  && !pane.timeline.searchActive
                  && (app.gif.available || app.stickers.available)
         onActivated: {
@@ -1479,8 +1501,17 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.attach")]
         }
-        enabled: app.currentScreen === 1 && pane.roomId !== ""
+        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
         onActivated: root.openAttachFiles()
+    }
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("composer.snippets")]
+        }
+        enabled: !app.appLock.locked && app.currentScreen === 1
+                 && pane.roomId !== "" && app.snippets !== null
+        onActivated: snippetPicker.openPicker()
     }
 
     readonly property int editLastMessageScanRows: 200
@@ -1907,6 +1938,51 @@ Item {
                         }
                     }
                 }
+            }
+        }
+
+        RowLayout {
+            objectName: "composerUndoSend"
+            // A missing app would leave visible at its default and grow the composer.
+            visible: typeof app !== "undefined" && pane.composer !== null
+                     && pane.composer.undoPending
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.spacing4
+            Layout.rightMargin: AppTheme.spacing4
+            spacing: AppTheme.spacing8
+            Label {
+                Layout.fillWidth: true
+                text: {
+                    var seconds = Math.max(1,
+                        Math.ceil(pane.composer.undoRemainingMs / 1000))
+                    var where = pane.composer.undoRoomId !== ""
+                                && pane.composer.undoRoomId !== pane.roomId
+                                ? qsTr("Sending to another conversation in %1 s.")
+                                : qsTr("Sending in %1 s.")
+                    return where.arg(seconds)
+                }
+                color: AppTheme.stormTextSecondary
+                font.pixelSize: AppTheme.textMeta
+                wrapMode: Text.WordWrap
+                Accessible.name: text
+            }
+            AppButton {
+                objectName: "composerUndoButton"
+                storm: true
+                kind: "secondary"
+                size: "sm"
+                text: qsTr("Undo")
+                Accessible.name: qsTr("Undo sending this message")
+                onClicked: pane.composer.undoPendingSend()
+            }
+            AppButton {
+                objectName: "composerSendNowButton"
+                storm: true
+                kind: "ghost"
+                size: "sm"
+                text: qsTr("Send now")
+                Accessible.name: qsTr("Send this message now")
+                onClicked: pane.composer.sendPendingNow()
             }
         }
 
@@ -2448,6 +2524,17 @@ Item {
                         TextArea.flickable: TextArea {
                             id: richInput
                             objectName: "composerRichInput"
+                            // Observe presses on the editor even when it already owns focus.
+                            PointHandler {
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onActiveChanged: if (active) root.editorEngaged()
+                            }
+                            onActiveFocusChanged: {
+                                if (activeFocus && (focusReason === Qt.MouseFocusReason
+                                        || focusReason === Qt.TabFocusReason
+                                        || focusReason === Qt.BacktabFocusReason))
+                                    root.editorEngaged()
+                            }
                             readOnly: root.vimNormal
                             cursorDelegate: richIdleCaret.delegate
                             IdleCaret { id: richIdleCaret; block: root.vimNormal; field: richInput }
@@ -2629,6 +2716,19 @@ Item {
                             Keys.onPressed: (event) => {
                                 if (root._vimKey(event, richInput))
                                     return
+                                if (event.matches(StandardKey.Copy)
+                                        || event.matches(StandardKey.Cut)) {
+                                    if (richInput.selectedText.length > 0) {
+                                        if (event.matches(StandardKey.Cut))
+                                            richInput.cut()
+                                        else
+                                            richInput.copy()
+                                        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                                            app.noteClipboardCopy()
+                                        event.accepted = true
+                                    }
+                                    return
+                                }
                                 if (event.key === Qt.Key_F10
                                         && (event.modifiers & Qt.ShiftModifier)) {
                                     event.accepted = true
@@ -2645,6 +2745,10 @@ Item {
                                     event.accepted = true
                                     return
                                 }
+                                if ((event.text.length > 0 && event.text.charCodeAt(0) >= 0x20)
+                                        || event.matches(StandardKey.Paste)
+                                        || event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete)
+                                    root.editorEngaged()
                                 if (event.matches(StandardKey.Paste)
                                         && pane.composer.pasteFromClipboard()) {
                                     event.accepted = true
@@ -2709,6 +2813,16 @@ Item {
                         TextArea.flickable: TextArea {
                         id: input
                         objectName: "composerInput"
+                        PointHandler {
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onActiveChanged: if (active) root.editorEngaged()
+                        }
+                        onActiveFocusChanged: {
+                            if (activeFocus && (focusReason === Qt.MouseFocusReason
+                                    || focusReason === Qt.TabFocusReason
+                                    || focusReason === Qt.BacktabFocusReason))
+                                root.editorEngaged()
+                        }
                         readOnly: root.vimNormal
                         cursorDelegate: idleCaret.delegate
                         IdleCaret { id: idleCaret; block: root.vimNormal; field: input }
@@ -2935,12 +3049,20 @@ Item {
                             AppMenuItem {
                                 text: qsTr("Cut")
                                 enabled: root.activeEditor().selectedText.length > 0
-                                onTriggered: root.activeEditor().cut()
+                                onTriggered: {
+                                    root.activeEditor().cut()
+                                    if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                                        app.noteClipboardCopy()
+                                }
                             }
                             AppMenuItem {
                                 text: qsTr("Copy")
                                 enabled: root.activeEditor().selectedText.length > 0
-                                onTriggered: root.activeEditor().copy()
+                                onTriggered: {
+                                    root.activeEditor().copy()
+                                    if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                                        app.noteClipboardCopy()
+                                }
                             }
                             AppMenuItem {
                                 objectName: "composerPasteItem"
@@ -2960,6 +3082,19 @@ Item {
                         Keys.onPressed: (event) => {
                             if (root._vimKey(event, input))
                                 return
+                            if (event.matches(StandardKey.Copy)
+                                    || event.matches(StandardKey.Cut)) {
+                                if (input.selectedText.length > 0) {
+                                    if (event.matches(StandardKey.Cut))
+                                        input.cut()
+                                    else
+                                        input.copy()
+                                    if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                                        app.noteClipboardCopy()
+                                    event.accepted = true
+                                }
+                                return
+                            }
                             if (event.key === Qt.Key_F10
                                     && (event.modifiers & Qt.ShiftModifier)) {
                                 event.accepted = true
@@ -2987,6 +3122,10 @@ Item {
                                 event.accepted = true
                                 return
                             }
+                            if ((event.text.length > 0 && event.text.charCodeAt(0) >= 0x20)
+                                    || event.matches(StandardKey.Paste)
+                                    || event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete)
+                                root.editorEngaged()
                             if (event.matches(StandardKey.Paste)
                                     && pane.composer.pasteFromClipboard()) {
                                 event.accepted = true
@@ -3435,6 +3574,20 @@ Item {
             text: qsTr("Send later…")
             enabled: pane.composer.canSend
             onTriggered: root.openSendLater()
+        }
+        AppMenuItem {
+            objectName: "composerDraftShelfMenuItem"
+            iconName: "description"
+            text: qsTr("Draft shelf…")
+            enabled: pane.roomId !== "" && app.drafts !== null
+            onTriggered: draftShelfDialog.openShelf()
+        }
+        AppMenuItem {
+            objectName: "composerSnippetsMenuItem"
+            iconName: "bookmark"
+            text: qsTr("Insert snippet…")
+            enabled: pane.roomId !== "" && app.snippets !== null
+            onTriggered: snippetPicker.openPicker()
         }
         AppMenuItem {
             objectName: "composerScheduledListMenuItem"

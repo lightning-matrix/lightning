@@ -441,16 +441,22 @@ void RtcController::refresh(const QString &roomId)
     m_roomsBeingRead.insert(roomId);
 }
 
+qint64 RtcController::serverReadCooldownFor(const QString &roomId) const
+{
+    const int streak = m_serverReadStreak.value(roomId);
+    qint64 cooldown = m_serverReadCooldownMs;
+    for (int i = 0; i < streak && cooldown < m_serverReadCooldownMaxMs; ++i)
+        cooldown *= 2;
+    return qMin<qint64>(cooldown, m_serverReadCooldownMaxMs);
+}
+
 void RtcController::refreshFromServer(const QString &roomId)
 {
     if (roomId.isEmpty() || !supported())
         return;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const int streak = m_serverReadStreak.value(roomId);
-    qint64 cooldown = m_serverReadCooldownMs;
-    for (int i = 0; i < streak && cooldown < m_serverReadCooldownMaxMs; ++i)
-        cooldown *= 2;
-    cooldown = qMin<qint64>(cooldown, m_serverReadCooldownMaxMs);
+    const qint64 cooldown = serverReadCooldownFor(roomId);
     const auto last = m_lastServerReadMs.constFind(roomId);
     if (last != m_lastServerReadMs.cend() && now - *last < cooldown)
         return;
@@ -470,6 +476,18 @@ void RtcController::refreshFromServer(const QString &roomId)
         return;
     }
     refresh(roomId);
+}
+
+qint64 RtcController::serverReadCooldownRemainingMs(
+    const QString &roomId) const
+{
+    const auto last = m_lastServerReadMs.constFind(roomId);
+    if (last == m_lastServerReadMs.cend())
+        return 0;
+    const qint64 cooldown = serverReadCooldownFor(roomId);
+    const qint64 elapsed =
+        QDateTime::currentMSecsSinceEpoch() - *last;
+    return elapsed < cooldown ? cooldown - elapsed : 0;
 }
 
 void RtcController::discover(const QString &roomId)
@@ -656,6 +674,24 @@ int RtcController::authoritativeParticipantCount(const QString &roomId) const
     return it->slotClosed ? 0 : int(it->participants.size());
 }
 
+bool RtcController::membershipViewComplete(const QString &roomId) const
+{
+    const auto it = m_sessions.constFind(roomId);
+    if (it == m_sessions.cend())
+        return false;
+    if (it->source != QLatin1String("store")
+        && it->source != QLatin1String("server")
+        && it->source != QLatin1String("server-none"))
+        return false;
+    if (it->slotClosed)
+        return true;
+    // Rust truncates the read and the aggregated member list at these caps;
+    // at either cap a missing member cannot be told apart from truncation.
+    return !it->rawMembershipCapped
+        && it->rawMembershipEvents < kMembershipRawEventCap
+        && it->participants.size() < kMembershipMemberCap;
+}
+
 bool RtcController::hasLiveSession(const QString &roomId) const
 {
     const auto it = m_sessions.constFind(roomId);
@@ -780,6 +816,26 @@ QString RtcController::rtcIdentityFor(const QString &roomId,
     return {};
 }
 
+bool RtcController::hasMembershipDevice(const QString &roomId,
+                                        const QString &userId,
+                                        const QString &deviceId) const
+{
+    const auto it = m_sessions.constFind(roomId);
+    if (it == m_sessions.cend() || it->slotClosed)
+        return false;
+    if (userId.isEmpty() || deviceId.isEmpty())
+        return false;
+    for (const RtcParticipant &participant : it->participants) {
+        if (participant.userId != userId)
+            continue;
+        if (participant.deviceId == deviceId
+            || participant.deviceId.isEmpty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 QVariantMap RtcController::participantForIdentity(
     const QString &roomId, const QString &identity) const
 {
@@ -822,6 +878,11 @@ QVariantMap RtcController::participantForIdentity(
         out.insert(QStringLiteral("ownUser"), matched->ownUser);
         out.insert(QStringLiteral("ownDevice"), matched->ownDevice);
         out.insert(QStringLiteral("focusServiceUrl"), matched->focusServiceUrl);
+        out.insert(QStringLiteral("joinedAtMs"), matched->joinedAtMs);
+        out.insert(QStringLiteral("wireFormat"), matched->wireFormat);
+        out.insert(QStringLiteral("rtcIdentity"), matched->rtcIdentity);
+        out.insert(QStringLiteral("hashedRtcIdentity"),
+                   matched->hashedRtcIdentity);
         return out;
     }
     noteUnresolvedIdentity(identity,

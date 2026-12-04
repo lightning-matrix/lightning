@@ -55,9 +55,20 @@ class KeyboardJourneyQmlTest : public QObject
     QQmlApplicationEngine *m_engine = nullptr;
     QQuickWindow *m_window = nullptr;
 
+    static QQuickItem *findItem(QQuickItem *parent, QLatin1String name)
+    {
+        if (parent->objectName() == name)
+            return parent;
+        for (QQuickItem *child : parent->childItems()) {
+            if (auto *match = findItem(child, name))
+                return match;
+        }
+        return nullptr;
+    }
+
     QQuickItem *item(const char *name) const
     {
-        return m_window->findChild<QQuickItem *>(QString::fromLatin1(name));
+        return findItem(m_window->contentItem(), QLatin1String(name));
     }
 
     QObject *switcher() const
@@ -71,20 +82,9 @@ class KeyboardJourneyQmlTest : public QObject
         return nullptr;
     }
 
-    QQuickItem *timelinePane() const
-    {
-        const auto items = m_window->findChildren<QQuickItem *>();
-        for (QQuickItem *it : items) {
-            if (QByteArray(it->metaObject()->className())
-                    .startsWith("TimelinePane"))
-                return it;
-        }
-        return nullptr;
-    }
-
     QString keyboardSelection() const
     {
-        QQuickItem *pane = timelinePane();
+        QQuickItem *pane = item("timelinePane");
         return pane ? pane->property("keyboardSelectedEventId").toString()
                     : QString();
     }

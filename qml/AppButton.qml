@@ -43,8 +43,28 @@ AbstractButton {
         return storm ? AppTheme.bolt : AppTheme.focusRing
     }
 
+    readonly property int _busySize: size === "sm" ? 13 : 15
+    readonly property int _iconSize: size === "sm" ? 15 : 17
+    readonly property int _leadingWidth: busy ? _busySize
+        : (iconName.length > 0 ? _iconSize : 0)
+    readonly property int _contentGap: (busy || iconName.length > 0)
+        && text.length > 0 ? AppTheme.buttonIconGap : 0
+
+    TextMetrics {
+        id: naturalLabel
+        text: root.text
+        font.family: root.storm ? AppTheme.menuFont : AppTheme.uiFont
+        font.pixelSize: root.size === "sm" ? AppTheme.textMeta : AppTheme.textBody
+        font.weight: AppTheme.weightStrong
+    }
+
+    readonly property int _naturalLabelWidth:
+        Math.ceil(naturalLabel.advanceWidth) + (root.text.length > 0 ? 1 : 0)
+    readonly property int _naturalContentWidth:
+        _leadingWidth + _contentGap + _naturalLabelWidth
+
     implicitWidth: Math.max(minWidth,
-                            contentRow.implicitWidth + leftPadding + rightPadding)
+                            _naturalContentWidth + leftPadding + rightPadding)
     implicitHeight: _height
     leftPadding: _padH
     rightPadding: _padH
@@ -92,6 +112,7 @@ AbstractButton {
 
         Row {
             id: contentRow
+            width: Math.min(root._naturalContentWidth, contentBox.width)
             anchors.centerIn: parent
             spacing: (root.iconName.length > 0 || root.busy)
                      ? AppTheme.buttonIconGap : 0
@@ -131,6 +152,8 @@ AbstractButton {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 elide: Label.ElideRight
+                width: Math.max(0, Math.min(implicitWidth,
+                    contentRow.width - root._leadingWidth - root._contentGap))
                 anchors.verticalCenter: parent.verticalCenter
             }
         }

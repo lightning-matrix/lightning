@@ -67,6 +67,7 @@ struct RtcSessionData {
 
     QString source;
     int rawMembershipEvents = 0;
+    bool rawMembershipCapped = false;
 
     bool live() const { return !participants.isEmpty() && !slotClosed; }
 };

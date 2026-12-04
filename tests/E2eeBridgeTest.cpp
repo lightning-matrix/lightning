@@ -322,6 +322,134 @@ private Q_SLOTS:
         QVERIFY(!crypto.isOwnDeviceHandoffEligible(QStringLiteral("CROSS")));
     }
 
+    void userClientTrustFactsSurviveTheBridge()
+    {
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy listed(&client, &RustSdkMatrixClient::userClientsListed);
+        client.handleRustEventForTest(QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("user_clients") },
+            { QStringLiteral("ok"), true },
+            { QStringLiteral("user_id"), QStringLiteral("@alice:example.org") },
+            { QStringLiteral("account_user_id"), QStringLiteral("@me:example.org") },
+            { QStringLiteral("is_own_user"), false },
+            { QStringLiteral("identity_query"), QStringLiteral("ready") },
+            { QStringLiteral("identity"), QJsonObject{
+                  { QStringLiteral("known"), true },
+                  { QStringLiteral("verified"), true },
+                  { QStringLiteral("previously_verified"), false },
+                  { QStringLiteral("verification_violation"), true },
+              } },
+            { QStringLiteral("devices"), QJsonArray{
+                  QJsonObject{
+                      { QStringLiteral("device_id"), QStringLiteral("CURRENT") },
+                      { QStringLiteral("name"), QStringLiteral("This one") },
+                      { QStringLiteral("known"), true },
+                      { QStringLiteral("is_current"), true },
+                      { QStringLiteral("verified"), true },
+                      { QStringLiteral("locally_trusted"), true },
+                      { QStringLiteral("cross_signed"), false },
+                      { QStringLiteral("verified_with_cross_signing"), false },
+                  },
+                  QJsonObject{
+                      { QStringLiteral("device_id"), QStringLiteral("LOCALONLY") },
+                      { QStringLiteral("name"), QStringLiteral("Phone") },
+                      { QStringLiteral("known"), true },
+                      { QStringLiteral("is_current"), false },
+                      { QStringLiteral("verified"), true },
+                      { QStringLiteral("locally_trusted"), true },
+                      { QStringLiteral("cross_signed"), false },
+                      { QStringLiteral("verified_with_cross_signing"), false },
+                  },
+                  QJsonObject{
+                      { QStringLiteral("device_id"), QStringLiteral("SIGNEDONLY") },
+                      { QStringLiteral("name"), QStringLiteral("Laptop") },
+                      { QStringLiteral("known"), true },
+                      { QStringLiteral("is_current"), false },
+                      { QStringLiteral("verified"), false },
+                      { QStringLiteral("locally_trusted"), false },
+                      { QStringLiteral("cross_signed"), true },
+                      { QStringLiteral("verified_with_cross_signing"), false },
+                  },
+                  QJsonObject{
+                      { QStringLiteral("device_id"), QStringLiteral("PARTIAL") },
+                      { QStringLiteral("name"), QStringLiteral("Old event") },
+                  },
+              } },
+        });
+        QCOMPARE(listed.count(), 1);
+        const QVariantMap result = listed.first().at(1).toMap();
+        QCOMPARE(result.value(QStringLiteral("userId")).toString(),
+                 QStringLiteral("@alice:example.org"));
+        QCOMPARE(result.value(QStringLiteral("accountUserId")).toString(),
+                 QStringLiteral("@me:example.org"));
+        QCOMPARE(result.value(QStringLiteral("isOwnUser")).toBool(), false);
+        QCOMPARE(result.value(QStringLiteral("identityQuery")).toString(),
+                 QStringLiteral("ready"));
+        const QVariantMap identity = result.value(QStringLiteral("identity")).toMap();
+        QCOMPARE(identity.value(QStringLiteral("known")).toBool(), true);
+        QCOMPARE(identity.value(QStringLiteral("verified")).toBool(), true);
+        QCOMPARE(identity.value(QStringLiteral("verificationViolation")).toBool(),
+                 true);
+
+        QHash<QString, QVariantMap> byId;
+        for (const QVariant &v : result.value(QStringLiteral("devices")).toList())
+            byId.insert(v.toMap().value(QStringLiteral("deviceId")).toString(),
+                        v.toMap());
+        QCOMPARE(byId.size(), 4);
+
+        const QVariantMap current = byId.value(QStringLiteral("CURRENT"));
+        QCOMPARE(current.value(QStringLiteral("isCurrent")).toBool(), true);
+        QCOMPARE(current.value(QStringLiteral("verified")).toBool(), true);
+        QCOMPARE(current.value(QStringLiteral("locallyTrusted")).toBool(), true);
+        QCOMPARE(current.value(QStringLiteral("crossSigned")).toBool(), false);
+        QCOMPARE(current.value(QStringLiteral("verifiedWithCrossSigning")).toBool(),
+                 false);
+
+        const QVariantMap localOnly = byId.value(QStringLiteral("LOCALONLY"));
+        const QVariantMap signedOnly = byId.value(QStringLiteral("SIGNEDONLY"));
+        QCOMPARE(localOnly.value(QStringLiteral("isCurrent")).toBool(), false);
+        QCOMPARE(signedOnly.value(QStringLiteral("isCurrent")).toBool(), false);
+        // Same cross-signing verdict, different local trust.
+        QCOMPARE(localOnly.value(QStringLiteral("verifiedWithCrossSigning")).toBool(),
+                 false);
+        QCOMPARE(signedOnly.value(QStringLiteral("verifiedWithCrossSigning")).toBool(),
+                 false);
+        QCOMPARE(localOnly.value(QStringLiteral("locallyTrusted")).toBool(), true);
+        QCOMPARE(signedOnly.value(QStringLiteral("locallyTrusted")).toBool(), false);
+        // The overall verdict and owner signing stay separate facts.
+        QCOMPARE(localOnly.value(QStringLiteral("verified")).toBool(), true);
+        QCOMPARE(signedOnly.value(QStringLiteral("verified")).toBool(), false);
+        QCOMPARE(localOnly.value(QStringLiteral("crossSigned")).toBool(), false);
+        QCOMPARE(signedOnly.value(QStringLiteral("crossSigned")).toBool(), true);
+
+        const QVariantMap partial = byId.value(QStringLiteral("PARTIAL"));
+        QVERIFY2(!partial.contains(QStringLiteral("locallyTrusted"))
+                     && !partial.contains(QStringLiteral("verified"))
+                     && !partial.contains(QStringLiteral("crossSigned"))
+                     && !partial.contains(QStringLiteral("isCurrent")),
+                 "missing trust data must stay absent, not become false");
+
+        client.handleRustEventForTest(QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("user_clients") },
+            { QStringLiteral("ok"), true },
+            { QStringLiteral("user_id"), QStringLiteral("@ghost:example.org") },
+            { QStringLiteral("identity_query"), QStringLiteral("ready") },
+            { QStringLiteral("identity"), QJsonObject{
+                  { QStringLiteral("known"), false },
+              } },
+            { QStringLiteral("devices"), QJsonArray{} },
+        });
+        QCOMPARE(listed.count(), 2);
+        const QVariantMap unknown =
+            listed.last().at(1).toMap().value(QStringLiteral("identity")).toMap();
+        QCOMPARE(unknown.value(QStringLiteral("known")).toBool(), false);
+        QVERIFY2(!unknown.contains(QStringLiteral("verified"))
+                     && !unknown.contains(QStringLiteral("previouslyVerified"))
+                     && !unknown.contains(QStringLiteral("verificationViolation")),
+                 "an absent identity must not be reported as unverified");
+    }
+
     void aWrongRecoveryKeyIsReportedInOurWordsNotTheSdks()
     {
         SettingsManager settings;
@@ -400,7 +528,7 @@ private Q_SLOTS:
             QVERIFY(!admit());
         };
 
-        client.m_timelineTracker.request(room);
+        client.m_timelineTrackers[room].request(room);
         exhaust();
         QTRY_COMPARE_WITH_TIMEOUT(reopened, 1, 2000);
         QTest::qWait(120);
@@ -408,13 +536,16 @@ private Q_SLOTS:
         QCOMPARE(asked, 1);
 
         client.m_recoveryReopens.clear();
+        client.closeRoomView(room);
         exhaust();
-        client.m_timelineTracker.request(QStringLiteral("!other:example.org"));
+        client.m_timelineTrackers.remove(room);
+        client.m_timelineTrackers[QStringLiteral("!other:example.org")].request(
+            QStringLiteral("!other:example.org"));
         QTRY_COMPARE_WITH_TIMEOUT(asked, 2, 2000);
         QTest::qWait(120);
         QCOMPARE(reopened, 1);
 
-        client.m_timelineTracker.request(room);
+        client.m_timelineTrackers[room].request(room);
         client.m_recoveryReopens.clear();
         exhaust();
         client.m_recoveryReopens.clear();

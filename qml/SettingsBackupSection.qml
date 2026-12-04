@@ -355,7 +355,10 @@ ColumnLayout {
             ColumnLayout {
                 objectName: "settingsSyncConflicts"
                 Layout.fillWidth: true
-                visible: !!backup.sync && backup.sync.conflicts.length > 0
+                readonly property var details: backup.sync
+                    ? (backup.sync.conflictDetails || []) : []
+                visible: !!backup.sync
+                         && (backup.sync.conflicts.length > 0 || details.length > 0)
                 spacing: AppTheme.spacing4
                 Label {
                     Layout.fillWidth: true
@@ -363,17 +366,82 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     color: AppTheme.stormText
                     font.pixelSize: AppTheme.textMeta
-                    text: backup.sync
+                    text: backup.sync && backup.sync.conflicts.length > 0
                           ? qsTr("Changed on another device since you edited them here, "
                                  + "so the newer value was kept: %1.")
                             .arg(backup.sync.conflicts.join(", "))
                           : ""
+                }
+                Repeater {
+                    model: backup.sync ? (backup.sync.conflictDetails || []) : []
+                    delegate: ColumnLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label {
+                            objectName: "settingsSyncConflictRow"
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
+                            color: AppTheme.stormText
+                            font.pixelSize: AppTheme.textMeta
+                            text: qsTr("%1 — this device: %2; account: %3; account value saved %4")
+                                  .arg(modelData.label)
+                                  .arg(modelData.localText)
+                                  .arg(modelData.serverText)
+                                  .arg(new Date(modelData.serverTs)
+                                       .toLocaleString(Qt.locale(AppLocale.name),
+                                                       Locale.ShortFormat))
+                        }
+                        AppButton {
+                            objectName: "settingsSyncRestoreConflict"
+                            storm: true
+                            kind: "secondary"
+                            size: "sm"
+                            text: qsTr("Use this device's value")
+                            onClicked: backup.sync.restoreConflict(modelData.name)
+                        }
+                    }
                 }
                 AppButton {
                     storm: true
                     objectName: "settingsSyncConflictsOk"
                     text: qsTr("OK")
                     onClicked: backup.sync.acknowledgeConflicts()
+                }
+            }
+
+            RowLayout {
+                objectName: "settingsSyncRecovery"
+                Layout.fillWidth: true
+                spacing: AppTheme.spacing8
+                visible: !!backup.sync && backup.sync.recovering
+                Label {
+                    objectName: "settingsSyncRecoveryStatus"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
+                    font.pixelSize: AppTheme.textMeta
+                    color: backup.sync && backup.sync.state === "recoveryError"
+                           ? AppTheme.stormDanger : AppTheme.stormTextMuted
+                    text: {
+                        if (!backup.sync) return ""
+                        return backup.sync.state === "recoveryError"
+                            ? qsTr("Could not confirm the leftover settings write was "
+                                   + "cleaned up (%1). Retrying shortly.")
+                              .arg(backup.sync.error)
+                            : qsTr("Cleaning up a settings write that landed after "
+                                   + "another device turned sync off…")
+                    }
+                }
+                AppButton {
+                    storm: true
+                    kind: "secondary"
+                    size: "sm"
+                    objectName: "settingsSyncRecoveryRetry"
+                    visible: !!backup.sync && backup.sync.state === "recoveryError"
+                    text: qsTr("Retry")
+                    onClicked: backup.sync.retry()
                 }
             }
 

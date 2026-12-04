@@ -4,6 +4,7 @@
 #include "matrix/MatrixClient.h"
 #include "matrix/TimelineEvent.h"
 #include "models/LinkPreview.h"
+#include "models/TextFold.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -907,12 +908,21 @@ bool SavedMessagesController::shown(const Ref &ref, const QString &roomName) con
             || ref.kind == QLatin1String("m.emote"))) return false;
     if (m_typeFilter == QLatin1String("links") && ref.linkUrl.isEmpty())
         return false;
-    return m_query.isEmpty()
-        || roomName.contains(m_query, Qt::CaseInsensitive)
-        || ref.preview.contains(m_query, Qt::CaseInsensitive)
-        || ref.sender.contains(m_query, Qt::CaseInsensitive)
-        || m_meta.value(metaKey(ref.roomId, ref.eventId))
-                .note.contains(m_query, Qt::CaseInsensitive);
+    if (m_query.isEmpty())
+        return true;
+    // The shared human-readable policy: the fold plus word tokens, every token
+    // present in the room name, preview, sender or note. Identifiers never fold here.
+    const QStringList tokens = textfold::searchTokens(m_query);
+    if (tokens.isEmpty())
+        return true;
+    const QString hay = textfold::foldForSearch(
+        roomName + QLatin1Char(' ') + ref.preview + QLatin1Char(' ')
+        + ref.sender + QLatin1Char(' ')
+        + m_meta.value(metaKey(ref.roomId, ref.eventId)).note);
+    for (const QString &token : tokens)
+        if (!hay.contains(token))
+            return false;
+    return true;
 }
 
 int SavedMessagesController::unsearchedCount() const

@@ -95,6 +95,10 @@ public:
 };
 
 namespace {
+QString ucs4(uint codePoint)
+{
+    return QString::fromUcs4(&codePoint, 1);
+}
 QVariantMap savedRef(const QString &room, const QString &event, qint64 at)
 {
     return {{QStringLiteral("room_id"), room}, {QStringLiteral("event_id"), event},
@@ -744,6 +748,82 @@ private Q_SLOTS:
         QCOMPARE(saved.entries().size(), 0);
         QVERIFY(QMetaObject::invokeMethod(&saved, "clearFilters"));
         QCOMPARE(saved.entries().size(), 1);
+    }
+
+    void aFoldedQueryFindsAccentedAndMarkedPreviews()
+    {
+        SavedFakeClient client;
+        client.useOps = true;
+        SavedMessagesController saved;
+        saved.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        Q_EMIT client.accountPrefRead(client.lastType, true,
+                                      savedList({savedRef(room, QStringLiteral("$1"), 9)}));
+        saved.resolveVisible();
+        client.answer(QStringLiteral("$1"), client.opFor.value(QStringLiteral("$1")),
+                      QStringLiteral("Café Zürich"));
+        saved.resolveVisible();
+        client.answer(QStringLiteral("$1"), client.opFor.value(QStringLiteral("$1")),
+                      QString::fromUtf8("\xd8\xb3\xd9\x8e\xd9\x84\xd8\xa7\xd9\x85"));
+
+        saved.setQuery(QStringLiteral("cafe"));
+        QCOMPARE(saved.entries().size(), 1);
+        saved.setQuery(QStringLiteral("zurich"));
+        QCOMPARE(saved.entries().size(), 1);
+        // Word tokens in any order, and punctuation never has to be typed.
+        saved.setQuery(QStringLiteral("zurich cafe"));
+        QCOMPARE(saved.entries().size(), 1);
+        // The preview keeps the exact text; the fold is matching only.
+        QCOMPARE(entryFor(saved, QStringLiteral("$1"))
+                     .value(QStringLiteral("preview")).toString(),
+                 QStringLiteral("Caf\u00e9 Z\u00fcrich"));
+        saved.setQuery(QStringLiteral("cafe:zurich!"));
+        QCOMPARE(saved.entries().size(), 1);
+        saved.setQuery(QStringLiteral("zurich rome"));
+        QCOMPARE(saved.entries().size(), 0);
+
+        Q_EMIT client.eventEdited(room, QStringLiteral("$1"));
+        client.answer(QStringLiteral("$1"), client.opFor.value(QStringLiteral("$1")),
+                      QString::fromUtf8("\xd8\xb3\xd9\x8e\xd9\x84\xd8\xa7\xd9\x85"));
+        saved.setQuery(QString::fromUtf8("\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85"));
+        QCOMPARE(saved.entries().size(), 1);
+        saved.setQuery(QStringLiteral("salah"));
+        QCOMPARE(saved.entries().size(), 0);
+    }
+
+    void aSupplementaryLetterQueryMatchesOnlyItsRow()
+    {
+        SavedFakeClient client;
+        client.useOps = true;
+        SavedMessagesController saved;
+        saved.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        Q_EMIT client.accountPrefRead(client.lastType, true,
+                                      savedList({savedRef(room, QStringLiteral("$1"), 9),
+                                                 savedRef(room, QStringLiteral("$2"), 8)}));
+        saved.resolveVisible();
+        // Deseret long I, outside the BMP: one row has it, one does not.
+        client.answer(QStringLiteral("$1"), client.opFor.value(QStringLiteral("$1")),
+                      ucs4(0x10400) + QStringLiteral(" note"));
+        client.answer(QStringLiteral("$2"), client.opFor.value(QStringLiteral("$2")),
+                      QStringLiteral("plain note"));
+
+        saved.setQuery(ucs4(0x10400));
+        QCOMPARE(saved.entries().size(), 1);
+        QCOMPARE(saved.entries().first().toMap()
+                     .value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$1"));
+        // The same letter typed in its other case still finds it.
+        saved.setQuery(ucs4(0x10428));
+        QCOMPARE(saved.entries().size(), 1);
+        QCOMPARE(saved.entries().first().toMap()
+                     .value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$1"));
+        saved.setQuery(QStringLiteral("plain"));
+        QCOMPARE(saved.entries().size(), 1);
+        QCOMPARE(saved.entries().first().toMap()
+                     .value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$2"));
     }
 
     void anEditReplacesTheResolvedPreviewAndItsFilterMatch()

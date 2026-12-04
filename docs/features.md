@@ -7,8 +7,10 @@ that file and the source win.
 
 **Messaging.** Live SDK timelines with replies, edits, reactions, redactions,
 mentions, typing indicators and read receipts, shown as clickable avatar chips.
-Pinned messages, polls (MSC3381), drafts that survive a room switch, and
-`@room` where your power level allows. A private scratchpad keeps unsent
+Pinned messages, polls (MSC3381), drafts that survive a room switch (with a
+draft shelf and a bounded history of replaced text), and `@room` where your
+power level allows. An optional short undo delay holds a text message before
+it is sent and can take it back. A private scratchpad keeps unsent
 notes on your device for the account; moving a note makes it that room's
 draft, which you review before sending. Forward several messages to several
 rooms at once and be told which copies failed. Search prefers a local index
@@ -53,7 +55,9 @@ posters and waveforms; encrypted attachments throughout; voice messages
 (MSC3245); a two-provider GIF browser (GIPHY and KLIPY) that sends only your
 search term; emoji picker; MSC2545 sticker packs with editing; custom emoji
 with `:shortcode` completion; a media browser that walks a room's full history
-and reports how much it has read; JPEG XL; drag-and-drop. Images open in a
+and reports how much it has read; saved snippets with `{{placeholder}}`
+fields; send later with an account-wide list and an opt-in daily or weekly
+repeat in Lightning's own queue; JPEG XL; drag-and-drop. Images open in a
 viewer with click-to-zoom, wheel-pan and wrapping navigation, and long media
 or link embeds can collapse to a single line. Link previews are
 off by default; Lightning asks your homeserver first and, if it has no

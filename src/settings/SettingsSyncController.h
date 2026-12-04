@@ -29,8 +29,12 @@ class SettingsSyncController : public QObject
     Q_PROPERTY(QStringList conflicts READ conflicts NOTIFY changed)
     Q_PROPERTY(bool canUndoImport READ canUndoImport NOTIFY changed)
     Q_PROPERTY(QStringList deviceProfiles READ deviceProfiles NOTIFY changed)
+    Q_PROPERTY(QVariantList conflictDetails READ conflictDetails NOTIFY changed)
     // "" until "Turn off and remove" is used, then "pending", "confirmed" or "failed".
     Q_PROPERTY(QString removal READ removal NOTIFY changed)
+    // A stale blob write is being verified and cleared; this never touches the
+    // account switch and is not an explicit removal.
+    Q_PROPERTY(bool recovering READ recovering NOTIFY changed)
 
 public:
     explicit SettingsSyncController(QObject *parent = nullptr);
@@ -54,13 +58,17 @@ public:
     {
         return !m_undoSettings.isEmpty() || !m_undoShortcuts.isEmpty();
     }
+    QVariantList conflictDetails() const { return m_conflictDetails; }
+    bool recovering() const { return m_recovery != Recovery::None; }
 
     Q_INVOKABLE void setSyncEnabled(bool on);
     Q_INVOKABLE void chooseAdoptServer();
     Q_INVOKABLE void chooseUploadMine();
     Q_INVOKABLE void removeFromServer();
+    Q_INVOKABLE void retry();
     Q_INVOKABLE void acknowledgeConflicts();
     Q_INVOKABLE bool undoLastImport();
+    Q_INVOKABLE bool restoreConflict(const QString &name);
 
     Q_INVOKABLE QString exportSettings(const QUrl &file);
     Q_INVOKABLE QVariantMap previewImport(const QUrl &file);
@@ -89,12 +97,12 @@ private Q_SLOTS:
                 const QString &blobState, const QString &blobJson,
                 int switchState);
     void onWritten(quint64 opId, int kind, bool ok, const QString &category);
-    void retry();
 
 private:
     enum class Force { None, Adopt, Upload };
     enum class AfterSwitch { None, Enable, Clear };
     enum class Removal { None, Pending, Confirmed, Failed };
+    enum class Recovery { None, StaleWrite };
 
     void connectSettings();
     void requestRead(Force force = Force::None);
@@ -103,6 +111,9 @@ private:
     void failWith(const QString &category);
     void tryRemove();
     void setRemoval(Removal removal);
+    void requestStaleRecovery();
+    void setStaleRecovery(bool pending);
+    void discardWrittenKeep();
     void resetForAccount();
     void loadState();
     void persistState();
@@ -132,6 +143,7 @@ private:
     QString m_error;
     qint64 m_lastSyncedMs = 0;
     QStringList m_conflicts;
+    QVariantList m_conflictDetails;
     QString m_userKey;
 
     // In-flight work. A generation bump (account change, sign-out, switch
@@ -149,7 +161,15 @@ private:
     bool m_switchTarget = false;
     Removal m_removal = Removal::None;
     int m_removalAttempts = 0;
+    Recovery m_recovery = Recovery::None;
     bool m_rereadWanted = false;
+    quint64 m_abandonedPutOp = 0;
+    settingsport::State m_abandonedAfterWrite;
+    bool m_abandonedObsolete = false;
+    bool m_writeSuperseded = false;
+    bool m_writeOutcomeInvalid = false;
+    QJsonObject m_pendingKeep;
+    QJsonObject m_keepInFlight;
     settingsport::State m_afterWrite;
     bool m_afterWriteBaseline = false;
 

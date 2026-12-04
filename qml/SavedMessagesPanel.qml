@@ -18,6 +18,30 @@ Dialog {
     padding: AppTheme.spacing16
 
     readonly property var saved: app.savedMessages
+    readonly property bool hasFilters: !!saved
+        && (saved.query !== "" || saved.roomFilter !== "" || saved.typeFilter !== "" || saved.collectionFilter !== "")
+    readonly property string scopeText: {
+        if (!saved)
+            return ""
+        var parts = []
+        if (saved.roomFilter !== "") {
+            var rooms = saved.rooms || []
+            var roomName = ""
+            for (var i = 0; i < rooms.length; ++i)
+                if (rooms[i].roomId === saved.roomFilter)
+                    roomName = rooms[i].name
+            parts.push(qsTr("Room: %1").arg(roomName || saved.roomFilter))
+        }
+        if (saved.typeFilter === "text")
+            parts.push(qsTr("Text only"))
+        else if (saved.typeFilter === "media")
+            parts.push(qsTr("Media only"))
+        if (saved.collectionFilter !== "")
+            parts.push(saved.collectionFilter)
+        if (saved.query !== "")
+            parts.push(qsTr("Search: %1").arg(saved.query))
+        return parts.join(" \u2192 ")
+    }
     function openPanel() {
         root.open()
     }
@@ -108,6 +132,21 @@ Dialog {
             placeholderText: qsTr("Filter saved messages")
             text: root.saved ? root.saved.query : ""
             onTextEdited: if (root.saved) root.saved.query = text
+            Keys.onPressed: (event) => {
+                if (!event.matches(StandardKey.Copy)
+                        && !event.matches(StandardKey.Cut))
+                    return
+                if (searchField.selectedText.length > 0) {
+                    if (event.matches(StandardKey.Cut))
+                        searchField.cut()
+                    else
+                        searchField.copy()
+                    if (typeof app !== "undefined"
+                            && typeof app.noteClipboardCopy === "function")
+                        app.noteClipboardCopy()
+                    event.accepted = true
+                }
+            }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -164,6 +203,28 @@ Dialog {
                         ? "" : textAt(currentIndex)
             }
         }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: AppTheme.spacing8
+            visible: root.hasFilters
+            Label {
+                objectName: "savedMessagesScope"
+                Layout.fillWidth: true
+                text: root.scopeText
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.textMeta
+            }
+            AppButton {
+                objectName: "savedMessagesResetFilters"
+                storm: true
+                kind: "ghost"
+                size: "sm"
+                text: qsTr("Reset filters")
+                onClicked: if (root.saved) root.saved.clearFilters()
+            }
+        }
         Label {
             objectName: "savedMessagesError"
             visible: root.saved && root.saved.error !== ""
@@ -209,7 +270,10 @@ Dialog {
             color: AppTheme.stormTextMuted
             wrapMode: Text.WordWrap
             text: root.saved && root.saved.count > 0
-                  ? qsTr("No saved messages match these filters.")
+                  ? (root.hasFilters
+                     ? qsTr("No saved messages match these filters. %n saved message(s) are hidden by them.", "",
+                            root.saved.count)
+                     : qsTr("No saved messages match these filters."))
                   : qsTr("No saved messages yet. Use Save message on a message to add one.")
         }
         RowLayout {

@@ -9,6 +9,8 @@ Popup {
     objectName: "accountSwitcherPopover"
     modal: true
     width: 352
+    height: Math.min(implicitHeight, windowRoom)
+    margins: 0
     padding: AppTheme.spacing12
     // `CloseOnEscape` needs `focus: true`: QQuickPopup only handles Escape with
     // active focus, and a Popup's focus defaults to false. The same applies to
@@ -49,8 +51,8 @@ Popup {
     readonly property string healthyConnectionText: qsTr("Connected")
     function activeMetaText() {
         var parts = []
-        if (app.workspaces && app.settings && app.settings.userId) {
-            var workspace = app.workspaces.displayNameFor(app.settings.userId)
+        if (app.workspacePresets && app.settings && app.settings.userId) {
+            var workspace = app.workspacePresets.displayNameFor(app.settings.userId)
             if (workspace.length > 0)
                 parts.push(workspace)
         }
@@ -102,6 +104,9 @@ Popup {
         // Rows set while closed are otherwise built a frame after opening.
         cardList.forceLayout()
         cardList.positionViewAtBeginning()
+        workspaceList.currentIndex = root.activeWorkspaceIndex()
+        workspaceList.positionViewAtIndex(workspaceList.currentIndex,
+                                          ListView.Contain)
     }
     onClosed: root.syncRowIds(true)
     Connections {
@@ -151,6 +156,26 @@ Popup {
         const it = cardList.itemAtIndex(i)
         if (it)
             it.forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    function workspaceRows() {
+        return app.workspaces ? app.workspaces.workspaces : []
+    }
+    function activeWorkspaceIndex() {
+        const rows = root.workspaceRows()
+        const active = app.workspaces ? app.workspaces.activeWorkspaceId : ""
+        for (let i = 0; i < rows.length; ++i) {
+            if (rows[i].id === active)
+                return i
+        }
+        return 0
+    }
+    function activateWorkspace(index) {
+        const rows = root.workspaceRows()
+        if (index < 0 || index >= rows.length)
+            return
+        root.close()
+        app.workspaces.switchWorkspace(rows[index].id)
     }
 
     background: Item {
@@ -274,25 +299,30 @@ Popup {
         const ov = Overlay.overlay
         return (ov && ov.height > 0) ? ov.height : 100000
     }
-    readonly property real chromeHeight: {
-        let h = 0
-        let shown = 0
-        const kids = contentColumn.children
-        for (let i = 0; i < kids.length; i++) {
-            const k = kids[i]
-            if (k === cardList || !k.visible)
-                continue
-            h += k.implicitHeight
-            shown++
-        }
-        return h + shown * AppTheme.spacing10
-    }
-    readonly property real listRoom: Math.max(Math.round(root.rowH * 1.5),
-        root.windowRoom - root.topPadding - root.bottomPadding
-        - root.chromeHeight - AppTheme.spacing16)
+    contentItem: Item {
+        implicitHeight: contentColumn.implicitHeight + accountFooter.implicitHeight
+                        + AppTheme.spacing10
+        implicitWidth: Math.max(contentColumn.implicitWidth,
+                                accountFooter.implicitWidth)
 
-    contentItem: ColumnLayout {
+        Flickable {
+            id: menuScroll
+            anchors.fill: parent
+            anchors.bottomMargin: accountFooter.height + AppTheme.spacing10
+            clip: true
+            contentWidth: width
+            contentHeight: contentColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+        }
+    }
+
+    ColumnLayout {
         id: contentColumn
+        parent: menuScroll.contentItem
+        width: menuScroll.width
+        height: implicitHeight
         spacing: AppTheme.spacing10
 
         RowLayout {
@@ -321,10 +351,9 @@ Popup {
                 var n = cardList.count
                 if (n <= 0)
                     return 0
-                var natural = n <= root.maxVisibleRows
+                return n <= root.maxVisibleRows
                     ? n * root.rowH
                     : Math.round((root.maxVisibleRows + 0.5) * root.rowH)
-                return Math.min(natural, root.listRoom)
             }
             // At height 0 (before the layout runs) every row but the first is incubated late.
             height: Layout.preferredHeight
@@ -509,6 +538,130 @@ Popup {
             visible: root.hasActiveAccount
         }
 
+        ColumnLayout {
+            id: workspaceSection
+            objectName: "accountWorkspaceSection"
+            Layout.fillWidth: true
+            spacing: 0
+            visible: root.hasActiveAccount && !!app.workspaces
+
+            MenuSectionLabel {
+                Layout.fillWidth: true
+                text: qsTr("Workspaces")
+            }
+            ListView {
+                id: workspaceList
+                objectName: "accountWorkspaceList"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(
+                    workspaceList.count * AppTheme.menuItemHeight,
+                    3 * AppTheme.menuItemHeight)
+                height: Layout.preferredHeight
+                clip: true
+                model: app.workspaces ? app.workspaces.workspaces : []
+                activeFocusOnTab: true
+                currentIndex: 0
+                Keys.onPressed: (event) => {
+                    var to = -1
+                    if (event.key === Qt.Key_Down)
+                        to = Math.min(workspaceList.count - 1,
+                                      workspaceList.currentIndex + 1)
+                    else if (event.key === Qt.Key_Up)
+                        to = Math.max(0, workspaceList.currentIndex - 1)
+                    else if (event.key === Qt.Key_Home)
+                        to = 0
+                    else if (event.key === Qt.Key_End)
+                        to = workspaceList.count - 1
+                    if (to >= 0) {
+                        workspaceList.currentIndex = to
+                        workspaceList.positionViewAtIndex(to, ListView.Contain)
+                        event.accepted = true
+                    } else if (event.key === Qt.Key_Return
+                               || event.key === Qt.Key_Enter) {
+                        root.activateWorkspace(workspaceList.currentIndex)
+                        event.accepted = true
+                    }
+                }
+                ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+
+                delegate: AppMenuItem {
+                    required property var modelData
+                    required property int index
+                    objectName: "accountWorkspaceRow_" + modelData.id
+                    width: workspaceList.width
+                    height: AppTheme.menuItemHeight
+                    text: modelData.name
+                    checkable: true
+                    checked: modelData.active
+                    onTriggered: {
+                        root.close()
+                        app.workspaces.switchWorkspace(modelData.id)
+                    }
+                }
+            }
+            AppMenuSeparator { Layout.fillWidth: true }
+            AppMenuItem {
+                objectName: "accountWorkspaceNew"
+                Layout.fillWidth: true
+                iconName: "add"
+                text: qsTr("New workspace")
+                onTriggered: {
+                    root.close()
+                    app.workspaces.createWorkspace("")
+                }
+            }
+            AppMenuItem {
+                objectName: "accountWorkspaceRename"
+                Layout.fillWidth: true
+                iconName: "edit_square"
+                text: qsTr("Rename workspace…")
+                onTriggered: {
+                    const id = app.workspaces.activeWorkspaceId
+                    const list = app.workspaces.workspaces
+                    let name = ""
+                    for (let i = 0; i < list.length; ++i) {
+                        if (list[i].id === id) {
+                            name = list[i].name
+                            break
+                        }
+                    }
+                    root.close()
+                    workspaceNameDialog.openFor(id, name)
+                }
+            }
+            AppMenuItem {
+                objectName: "accountWorkspaceDuplicate"
+                Layout.fillWidth: true
+                iconName: "content_copy"
+                text: qsTr("Duplicate workspace")
+                onTriggered: {
+                    root.close()
+                    app.workspaces.duplicateWorkspace(
+                        app.workspaces.activeWorkspaceId)
+                }
+            }
+            AppMenuItem {
+                objectName: "accountWorkspaceDelete"
+                Layout.fillWidth: true
+                enabled: app.workspaces && app.workspaces.workspaces.length > 1
+                iconName: "delete"
+                text: qsTr("Delete workspace…")
+                onTriggered: {
+                    const id = app.workspaces.activeWorkspaceId
+                    const list = app.workspaces.workspaces
+                    let name = ""
+                    for (let i = 0; i < list.length; ++i) {
+                        if (list[i].id === id) {
+                            name = list[i].name
+                            break
+                        }
+                    }
+                    root.close()
+                    workspaceDeleteDialog.openFor(id, name)
+                }
+            }
+        }
+
         // The look of the app needs no account, so its row stays when none is
         // attached (seen on the mock, 2026-10-07: the menu was header, Add,
         // Settings, Sign out and nothing else). The account's own rows need one.
@@ -547,41 +700,57 @@ Popup {
             }
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
+    }
 
-            FooterAction {
-                objectName: "accountFooterAdd"
-                text: qsTr("Add")
-                iconName: "person_add"
-                enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
-                onClicked: {
-                    root.close()
-                    if (app.auth)
-                        app.auth.clearLastError()
-                    app.showLogin()
-                }
+    RowLayout {
+        id: accountFooter
+        parent: root.contentItem
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: implicitHeight
+        spacing: AppTheme.spacing8
+
+        FooterAction {
+            objectName: "accountFooterAdd"
+            text: qsTr("Add")
+            iconName: "person_add"
+            enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
+            onClicked: {
+                root.close()
+                if (app.auth)
+                    app.auth.clearLastError()
+                app.showLogin()
             }
-            FooterAction {
-                objectName: "accountFooterSettings"
-                text: qsTr("Settings")
-                iconName: "settings"
-                enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
-                onClicked: { root.close(); app.showSettingsSection("general") }
-            }
-            FooterAction {
-                objectName: "accountFooterSignOut"
-                text: qsTr("Sign out")
-                iconName: "logout"
-                dangerAction: true
-                enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
-                onClicked: { root.close(); signOutConfirm.open() }
-            }
+        }
+        FooterAction {
+            objectName: "accountFooterSettings"
+            text: qsTr("Settings")
+            iconName: "settings"
+            enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
+            onClicked: { root.close(); app.showSettingsSection("general") }
+        }
+        FooterAction {
+            objectName: "accountFooterSignOut"
+            text: qsTr("Sign out")
+            iconName: "logout"
+            dangerAction: true
+            enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
+            onClicked: { root.close(); signOutConfirm.open() }
         }
     }
 
     StatusDialog { id: statusDialog }
+    WorkspaceNameDialog {
+        id: workspaceNameDialog
+        objectName: "workspaceNameDialog"
+        parent: Overlay.overlay
+    }
+    WorkspaceDeleteDialog {
+        id: workspaceDeleteDialog
+        objectName: "workspaceDeleteDialog"
+        parent: Overlay.overlay
+    }
 
     Dialog {
         id: removeConfirm

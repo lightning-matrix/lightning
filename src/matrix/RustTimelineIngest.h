@@ -75,21 +75,33 @@ QHash<QString, MemberInfo> membersFromPayload(const QJsonArray &rows);
 class TimelineGenerationTracker
 {
 public:
+    void seedLastGeneration(quint64 generation)
+    {
+        if (generation > m_lastGeneration)
+            m_lastGeneration = generation;
+    }
+
     void request(const QString &roomId)
     {
         m_requestedRoom = roomId;
         m_activeRoom.clear();
         m_generation = 0;
+        m_reopening = m_lastGeneration != 0;
+        ++m_requestSerial;
     }
 
     bool adoptReset(const QString &roomId, quint64 generation)
     {
         if (roomId.isEmpty() || roomId != m_requestedRoom || generation == 0)
             return false;
-        if (roomId == m_activeRoom && generation <= m_generation)
+        // Rust mints a fresh generation for every request, so anything at or
+        // below the last seen generation predates this request.
+        if (generation <= m_lastGeneration)
             return false;
         m_activeRoom = roomId;
         m_generation = generation;
+        m_lastGeneration = generation;
+        m_reopening = false;
         return true;
     }
 
@@ -104,11 +116,17 @@ public:
         m_requestedRoom.clear();
         m_activeRoom.clear();
         m_generation = 0;
+        m_lastGeneration = 0;
+        m_reopening = false;
+        m_requestSerial = 0;
     }
 
     QString activeRoom() const { return m_activeRoom; }
     QString requestedRoom() const { return m_requestedRoom; }
     quint64 generation() const { return m_generation; }
+    quint64 lastGeneration() const { return m_lastGeneration; }
+    bool isReopening() const { return m_reopening; }
+    quint64 requestSerial() const { return m_requestSerial; }
     bool hasActiveTimeline() const { return !m_activeRoom.isEmpty(); }
     bool readyForPagination(const QString &roomId) const
     {
@@ -120,6 +138,9 @@ private:
     QString m_requestedRoom;
     QString m_activeRoom;
     quint64 m_generation = 0;
+    quint64 m_lastGeneration = 0;
+    bool m_reopening = false;
+    quint64 m_requestSerial = 0;
 };
 
 }

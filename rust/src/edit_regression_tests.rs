@@ -443,16 +443,7 @@ async fn a_shown_reply_in_the_open_thread_refreshes_the_root_preview_immediately
 
     let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
-    let room_gen = registry.room_gen.fetch_add(1, Ordering::SeqCst) + 1;
-    let lifecycle = registry.lifecycle_gen.load(Ordering::SeqCst);
-    *registry.active.lock().unwrap() = Some(ActiveTimeline {
-        room_id: ROOM.to_owned(),
-        room_gen,
-        timeline: None,
-        task: None,
-        pagination_busy: Arc::new(AtomicBool::new(false)),
-        reached_start: Arc::new(AtomicBool::new(false)),
-    });
+    let (room_gen, lifecycle) = registry.reserve_room_view(ROOM).unwrap().unwrap();
     let room_task = tokio::spawn(open_room_task(
         Arc::clone(&registry),
         client.clone(),
@@ -484,23 +475,13 @@ async fn a_shown_reply_in_the_open_thread_refreshes_the_root_preview_immediately
     .await
     .unwrap();
 
-    registry.thread_gen.store(1, Ordering::SeqCst);
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
-        room_id: ROOM.to_owned(),
-        root_event_id: "$sroot".to_owned(),
-        thread_gen: 1,
-        timeline: None,
-        task: None,
-        pagination_busy: Arc::new(AtomicBool::new(false)),
-        reached_start: Arc::new(AtomicBool::new(false)),
-        clear_epoch: Arc::new(AtomicU64::new(0)),
-    });
+    let (thread_gen, _) = registry.reserve_thread_view(ROOM, "$sroot").unwrap().unwrap();
     let thread_task = tokio::spawn(open_thread_task(
         Arc::clone(&registry),
         client.clone(),
         ROOM.to_owned(),
         "$sroot".to_owned(),
-        1,
+        thread_gen,
         lifecycle,
         Arc::clone(&events),
     ));
@@ -589,16 +570,7 @@ async fn a_resolved_root_preview_is_not_reread_for_every_thread_diff() {
 
     let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
-    let room_gen = registry.room_gen.fetch_add(1, Ordering::SeqCst) + 1;
-    let lifecycle = registry.lifecycle_gen.load(Ordering::SeqCst);
-    *registry.active.lock().unwrap() = Some(ActiveTimeline {
-        room_id: ROOM.to_owned(),
-        room_gen,
-        timeline: None,
-        task: None,
-        pagination_busy: Arc::new(AtomicBool::new(false)),
-        reached_start: Arc::new(AtomicBool::new(false)),
-    });
+    let (room_gen, lifecycle) = registry.reserve_room_view(ROOM).unwrap().unwrap();
     let room_task = tokio::spawn(open_room_task(
         Arc::clone(&registry),
         client.clone(),
@@ -611,23 +583,13 @@ async fn a_resolved_root_preview_is_not_reread_for_every_thread_diff() {
     ));
     next_event(&events, |v| v["type"] == "timeline_reset").await;
 
-    registry.thread_gen.store(1, Ordering::SeqCst);
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
-        room_id: ROOM.to_owned(),
-        root_event_id: "$nroot".to_owned(),
-        thread_gen: 1,
-        timeline: None,
-        task: None,
-        pagination_busy: Arc::new(AtomicBool::new(false)),
-        reached_start: Arc::new(AtomicBool::new(false)),
-        clear_epoch: Arc::new(AtomicU64::new(0)),
-    });
+    let (thread_gen, _) = registry.reserve_thread_view(ROOM, "$nroot").unwrap().unwrap();
     let thread_task = tokio::spawn(open_thread_task(
         Arc::clone(&registry),
         client.clone(),
         ROOM.to_owned(),
         "$nroot".to_owned(),
-        1,
+        thread_gen,
         lifecycle,
         Arc::clone(&events),
     ));
@@ -1076,7 +1038,7 @@ async fn an_open_thread_refills_after_its_room_cache_is_cleared() {
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.thread_gen.store(1, Ordering::SeqCst);
     let reached = Arc::new(AtomicBool::new(true));
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
+    registry.thread_views.lock().unwrap().insert((ROOM.to_owned(), "$root".to_owned()), ActiveThread {
         room_id: ROOM.to_owned(),
         root_event_id: "$root".to_owned(),
         thread_gen: 1,
@@ -1108,8 +1070,10 @@ async fn an_open_thread_refills_after_its_room_cache_is_cleared() {
 
     // A pagination that began before a clear must not mark the new thread as started.
     let (timeline, epoch, busy) = {
-        let guard = registry.active_thread.lock().unwrap();
-        let thread = guard.as_ref().unwrap();
+        let guard = registry.thread_views.lock().unwrap();
+        let thread = guard
+            .get(&(ROOM.to_owned(), "$root".to_owned()))
+            .unwrap();
         (thread.timeline.clone().unwrap(), Arc::clone(&thread.clear_epoch),
          Arc::clone(&thread.pagination_busy))
     };
@@ -1269,7 +1233,7 @@ async fn a_stable_poll_thread_root_in_the_panel_gets_its_tally_live() {
     let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.thread_gen.store(1, Ordering::SeqCst);
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
+    registry.thread_views.lock().unwrap().insert((ROOM.to_owned(), "$root".to_owned()), ActiveThread {
         room_id: ROOM.to_owned(),
         root_event_id: "$root".to_owned(),
         thread_gen: 1,
@@ -1347,7 +1311,7 @@ async fn open_thread_over(
     let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.thread_gen.store(1, Ordering::SeqCst);
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
+    registry.thread_views.lock().unwrap().insert((ROOM.to_owned(), "$root".to_owned()), ActiveThread {
         room_id: ROOM.to_owned(),
         root_event_id: "$root".to_owned(),
         thread_gen: 1,
@@ -1694,11 +1658,38 @@ fn media_keys_outlive_a_room_switch_and_keep_their_privacy() {
         declared_size: None,
     };
     let registry = Arc::new(TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new()))));
-    registry.open_room(&runtime, client.clone(), "!plain:localhost".to_owned());
-    registry.remember_media("$public".to_owned(), stored("public"));
-    registry.open_room(&runtime, client.clone(), "!unknown:localhost".to_owned());
-    registry.remember_media("$secret".to_owned(), stored("secret"));
-    registry.open_room(&runtime, client.clone(), "!plain:localhost".to_owned());
+    let view = |room: &str, generation: u64| ActiveTimeline {
+        hidden_reply_refresh: Vec::new(),
+        hidden_reply_notify: Arc::new(tokio::sync::Notify::new()),
+        room_id: room.to_owned(),
+        room_gen: generation,
+        timeline: None,
+        task: None,
+        pagination_busy: Arc::new(AtomicBool::new(false)),
+        reached_start: Arc::new(AtomicBool::new(false)),
+    };
+    registry
+        .views
+        .lock()
+        .unwrap()
+        .insert("!plain:localhost".to_owned(), view("!plain:localhost", 1));
+    registry
+        .views
+        .lock()
+        .unwrap()
+        .insert("!unknown:localhost".to_owned(), view("!unknown:localhost", 2));
+    registry.remember_media(
+        "!plain:localhost",
+        "$public".to_owned(),
+        stored("public"),
+    );
+    registry.remember_media(
+        "!unknown:localhost",
+        "$secret".to_owned(),
+        stored("secret"),
+    );
+    registry.close_room_view(Some(&client), "!plain:localhost");
+    registry.close_room_view(Some(&client), "!unknown:localhost");
 
     assert!(registry.media_source("$public", false).is_some());
     assert!(registry.media_source("$secret", false).is_some());

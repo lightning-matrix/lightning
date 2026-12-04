@@ -54,6 +54,16 @@ QVariantMap prepare(WidgetController &model, int row)
     return out;
 }
 
+QVariantMap preview(WidgetController &model)
+{
+    QVariantMap out;
+    if (!QMetaObject::invokeMethod(&model, "previewOpen",
+                                   Qt::DirectConnection,
+                                   Q_RETURN_ARG(QVariantMap, out)))
+        return {};
+    return out;
+}
+
 QVariantMap reprepare(WidgetController &model)
 {
     QVariantMap out;
@@ -1028,6 +1038,51 @@ private Q_SLOTS:
         QCOMPARE(confirm(model, second), QStringLiteral("opened"));
         QCOMPARE(opened.size(), 1);
         QCOMPARE(opened.first(), QUrl(QStringLiteral("https://new.example/x")));
+    }
+
+    void aChangedRefusedReplacementPreviewsWithoutTickets()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        client.mockWidgets = {
+            widget(QStringLiteral("w1"),
+                   QStringLiteral("https://ok.example/a")),
+        };
+        WidgetController model;
+        model.setClient(&client);
+        model.setRoomId(QStringLiteral("!r:mock.local"));
+        QVERIFY(reload(model, 1, QStringLiteral("w1")));
+        QList<QUrl> opened;
+        installOpener(model, [&](const QUrl &url) {
+            opened.append(url);
+            return true;
+        }, 0);
+        const QString ticket =
+            prepare(model, 0).value(QStringLiteral("ticket")).toString();
+        QVERIFY(!ticket.isEmpty());
+
+        client.mockWidgets = {
+            widget(QStringLiteral("w1"),
+                   QStringLiteral("https://element.example/widgets/jitsi.html"
+                                  "#conferenceId=room"),
+                   QStringLiteral("jitsi_wrapper_unsupported")),
+        };
+        QVERIFY(reload(model, 1, QStringLiteral("w1")));
+        QCOMPARE(confirm(model, ticket), QStringLiteral("changed"));
+
+        const QVariantMap before = preview(model);
+        QVERIFY(!before.isEmpty());
+        QVERIFY(before.value(QStringLiteral("ticket")).toString().isEmpty());
+        QCOMPARE(before.value(QStringLiteral("refusal")).toString(),
+                 QStringLiteral("jitsi_wrapper_unsupported"));
+        QCOMPARE(before.value(QStringLiteral("openable")).toBool(), false);
+
+        const QVariantMap again = reprepare(model);
+        QVERIFY(!again.isEmpty());
+        QVERIFY(again.value(QStringLiteral("ticket")).toString().isEmpty());
+        QCOMPARE(again.value(QStringLiteral("refusal")).toString(),
+                 QStringLiteral("jitsi_wrapper_unsupported"));
+        QCOMPARE(opened.size(), 0);
     }
 
     void aNewStateKeyUnderTheSameBoundedIdIsGone()
