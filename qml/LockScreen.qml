@@ -176,7 +176,7 @@ Item {
                     font.pixelSize: AppTheme.textTitle
                     echoMode: TextInput.Password
                     passwordCharacter: "●"
-                    inputMethodHints: Qt.ImhDigitsOnly | Qt.ImhSensitiveData
+                    inputMethodHints: Qt.ImhSensitiveData
                     maximumLength: 128
                     focus: root.visible && !root.forgotMode
                     onAccepted: root.tryUnlock()

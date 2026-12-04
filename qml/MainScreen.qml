@@ -54,7 +54,8 @@ Item {
     }
     function focusRegion(region) {
         if (!region || !region.visible) return false
-        if (region === timelinePane && timelinePane.focusComposer())
+        if (typeof region.focusComposer === "function"
+                && region.focusComposer())
             return true
         var target = shellRoot._firstTabStop(region)
         if (!target) return false
@@ -76,8 +77,11 @@ Item {
         function onRegionCycleRequested(backward) { shellRoot.cycleRegions(backward) }
     }
     function cycleRegions(backward) {
-        var regions = [spacesRail, roomsPanel, timelinePane,
-                       shellRoot._promptRegion()].filter(
+        var paneRegions = timelinePane.paneRegions
+        if (paneRegions === undefined)
+            paneRegions = [timelinePane]
+        var regions = [spacesRail, roomsPanel].concat(paneRegions)
+            .concat([shellRoot._promptRegion()]).filter(
             r => r && r.visible && r.width > 0)
         if (regions.length === 0) return false
         var focused = Window.activeFocusItem
@@ -106,6 +110,20 @@ Item {
             if (it.objectName === "messageComposer")
                 return true
         }
+        return false
+    }
+    readonly property string closeThreadSequence: {
+        var _rev = app.shortcuts.bindingRevision
+        return app.shortcuts.sequenceFor("thread.close")
+    }
+    // Copy owns Ctrl+C in a text field; in a read-only body only with a
+    // selection, since with nothing selected the key closes the thread.
+    function closeThreadKeyCopies() {
+        if (shellRoot.closeThreadSequence !== "Ctrl+C")
+            return false
+        var focused = Window.activeFocusItem
+        if (focused instanceof TextInput || focused instanceof TextEdit)
+            return !focused.readOnly || focused.selectedText !== ""
         return false
     }
 
@@ -264,6 +282,17 @@ Item {
                 app.groupCall.requestScreenShare()
         }
     }
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("call.toggleScreenSharePause")]
+        }
+        enabled: !app.appLock.locked
+        onActivated: {
+            if (app.groupCall.active && app.groupCall.screenSharing)
+                app.groupCall.toggleScreenSharePaused()
+        }
+    }
 
     Shortcut {
         enabled: !app.appLock.locked
@@ -283,9 +312,12 @@ Item {
     }
     QuickSwitcher {
         id: quickSwitcher
+        objectName: "quickSwitcher"
         onDiscoverRequested: (startMode) => roomsPanel.openDiscover(startMode)
         onGlobalSearchRequested: (query) => messageSearchDialog.openDialog(query)
         onSavedMessagesRequested: savedMessagesPanel.openPanel()
+        onAutomationRequested: automationPanel.openPanel()
+        onScratchpadRequested: scratchpadPanel.openPanel()
         onThreadsRequested: roomsPanel.openThreadsActivity()
         onReturnToRoomRequested: {
             app.thread.close()
@@ -300,6 +332,12 @@ Item {
     }
     SavedMessagesPanel {
         id: savedMessagesPanel
+    }
+    AutomationPanel {
+        id: automationPanel
+    }
+    ScratchpadPanel {
+        id: scratchpadPanel
     }
     Shortcut {
         sequences: {
@@ -328,6 +366,42 @@ Item {
     Shortcut {
         sequences: {
             var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("pane.focusNext")]
+        }
+        enabled: !app.appLock.locked && app.loggedIn
+                 && app.panes.count > 1 && !quickSwitcher.visible
+        onActivated: timelinePane.focusNextPane()
+    }
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("pane.focusPrevious")]
+        }
+        enabled: !app.appLock.locked && app.loggedIn
+                 && app.panes.count > 1 && !quickSwitcher.visible
+        onActivated: timelinePane.focusPreviousPane()
+    }
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("pane.close")]
+        }
+        enabled: !app.appLock.locked && app.loggedIn
+                 && app.panes.count > 1 && !quickSwitcher.visible
+        onActivated: app.workspaces.closePane(app.panes.focusedPaneId)
+    }
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("pane.openInNew")]
+        }
+        enabled: !app.appLock.locked && app.loggedIn && app.workspaces.canOpenPane
+                 && app.currentRoomId !== "" && !quickSwitcher.visible
+        onActivated: app.workspaces.openInNewPane(app.currentRoomId, "")
+    }
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("thread.togglePlacement")]
         }
         enabled: (!app.appLock.locked) && (app.loggedIn && app.thread.active && !quickSwitcher.visible)
@@ -341,6 +415,13 @@ Item {
         enabled: (!app.appLock.locked) && (app.loggedIn && app.thread.active
                  && app.thread.rootEventId !== "" && !quickSwitcher.visible)
         onActivated: timelinePane.openThreadRootInRoom(app.thread.rootEventId)
+    }
+    Shortcut {
+        sequences: [shellRoot.closeThreadSequence]
+        enabled: !app.appLock.locked && app.loggedIn
+                 && app.currentScreen === 1 && app.thread.active
+                 && !quickSwitcher.visible && !shellRoot.closeThreadKeyCopies()
+        onActivated: app.thread.close()
     }
 
     Shortcut {
@@ -714,20 +795,12 @@ Item {
                 height: splitHandle.height
             }
 
-            Rectangle {
+            SplitHandleLine {
                 anchors.fill: parent
-                color: splitHandle.SplitHandle.pressed ? AppTheme.accent
-                     : splitHandle.SplitHandle.hovered ? AppTheme.borderStrong
-                                                       : AppTheme.border
-                Behavior on color { ColorAnimation { duration: 90 } }
-            }
-            Rectangle {
-                objectName: "roomListDividerFocusRing"
-                visible: splitHandle.activeFocus
-                x: -1
-                width: 3
-                height: parent.height
-                color: AppTheme.focusRing
+                pressed: splitHandle.SplitHandle.pressed
+                hovered: splitHandle.SplitHandle.hovered
+                focused: splitHandle.activeFocus
+                focusRingObjectName: "roomListDividerFocusRing"
             }
         }
 
@@ -823,10 +896,9 @@ Item {
             }
         }
 
-        TimelinePane {
+        WorkspacePanes {
             id: timelinePane
-            objectName: "timelinePane"
-            SplitView.fillWidth:  true
+            SplitView.fillWidth: true
             SplitView.minimumWidth: 320
             onNewConversationRequested:
                 (mode, options) => roomsPanel.startConversation(mode, options)

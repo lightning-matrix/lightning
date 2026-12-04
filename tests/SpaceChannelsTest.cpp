@@ -7,7 +7,9 @@
 #include "matrix/MatrixClient.h"
 #include "spaces/RailLayoutStore.h"
 #include "spaces/SpaceManager.h"
+#include "storage/AppDataPaths.h"
 
+#include <QMetaObject>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -25,8 +27,8 @@ public:
     void logout() override { Q_EMIT loggedOut(); }
     bool restoreSession() override { return false; }
     bool isLoggedIn() const override { return true; }
-    QString currentUserId() const override
-    { return QStringLiteral("@me:example.org"); }
+    QString currentUserId() const override { return currentUser; }
+    QString currentUser = QStringLiteral("@me:example.org");
     QString homeserverUrl() const override { return {}; }
     void startSync() override {}
     void stopSync() override {}
@@ -158,6 +160,50 @@ QStringList kindsOf(const SpaceChannelModel &model)
 int rowOfName(const SpaceChannelModel &model, const QString &name)
 {
     return namesOf(model).indexOf(name);
+}
+
+bool setSpaceColourVia(SettingsManager &settings, const QString &spaceId,
+                       const QString &colour)
+{
+    return QMetaObject::invokeMethod(&settings, "setSpaceColour",
+                                     Q_ARG(QString, spaceId),
+                                     Q_ARG(QString, colour));
+}
+
+QString spaceColourVia(SettingsManager &settings, const QString &spaceId,
+                       bool *ok = nullptr)
+{
+    QString colour;
+    const bool called = QMetaObject::invokeMethod(
+        &settings, "spaceColour", Q_RETURN_ARG(QString, colour),
+        Q_ARG(QString, spaceId));
+    if (ok)
+        *ok = called;
+    return colour;
+}
+
+bool setSpaceColourAction(SpaceChannelModel &model, const QString &accountId,
+                          const QString &spaceId, const QString &key)
+{
+    bool result = false;
+    QMetaObject::invokeMethod(&model, "setSpaceColour",
+                              Q_RETURN_ARG(bool, result),
+                              Q_ARG(QString, accountId),
+                              Q_ARG(QString, spaceId),
+                              Q_ARG(QString, key));
+    return result;
+}
+
+bool clearSpaceColourAction(SpaceChannelModel &model,
+                            const QString &accountId,
+                            const QString &spaceId)
+{
+    bool result = false;
+    QMetaObject::invokeMethod(&model, "clearSpaceColour",
+                              Q_RETURN_ARG(bool, result),
+                              Q_ARG(QString, accountId),
+                              Q_ARG(QString, spaceId));
+    return result;
 }
 
 int railUnreadTotal(const SpaceManager &spaces, const QString &spaceId)
@@ -1020,6 +1066,205 @@ private Q_SLOTS:
         QVERIFY(!f.model.keepImportantRoomsVisible());
         f.settings.setActiveAccountUserId(alice);
         QVERIFY(f.model.keepImportantRoomsVisible());
+    }
+
+    void aSpaceRowCarriesItsColourButRoomsAndUnknownIdsDoNot()
+    {
+        Fixture f;
+        const QString account = QStringLiteral("@alice:example.org");
+        f.settings.saveSession(QStringLiteral("https://example.org"), account,
+                               QStringLiteral("Alice"),
+                               QStringLiteral("test-token-a"));
+        f.settings.setActiveAccountUserId(account);
+        f.client.currentUser = account;
+        f.build(workspace());
+        f.selectSpace(QStringLiteral("!work:x"));
+
+        const int colourRole = f.model.roleNames().key("spaceColour", -1);
+        QVERIFY2(colourRole >= 0,
+                 "SpaceChannelModel exposes no spaceColour role");
+        const auto colourAt = [&](int row) {
+            return f.model.data(f.model.index(row, 0), colourRole).toString();
+        };
+        QVERIFY2(setSpaceColourAction(f.model, account, QStringLiteral("!work:x"),
+                                      QStringLiteral("accent")),
+                 "the Space colour action rejected a known joined Space");
+        const int spaceRow = rowOfName(f.model, QStringLiteral("Work"));
+        QVERIFY(spaceRow >= 0);
+        QCOMPARE(colourAt(spaceRow), QStringLiteral("accent"));
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!work:x")),
+                 QStringLiteral("accent"));
+
+        QVERIFY(!setSpaceColourAction(f.model, account,
+                                      QStringLiteral("!unknown:x"),
+                                      QStringLiteral("danger")));
+        QVERIFY(!setSpaceColourAction(f.model, account,
+                                      QStringLiteral("!general:x"),
+                                      QStringLiteral("danger")));
+        QVERIFY(!setSpaceColourAction(f.model, account,
+                                      QStringLiteral("!removed:x"),
+                                      QStringLiteral("link")));
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!unknown:x")),
+                 QString());
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!general:x")),
+                 QString());
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!removed:x")),
+                 QString());
+        QVERIFY(!clearSpaceColourAction(f.model, account,
+                                        QStringLiteral("!unknown:x")));
+        QVERIFY(!clearSpaceColourAction(f.model, account,
+                                        QStringLiteral("!general:x")));
+
+        QVERIFY(setSpaceColourAction(f.model, account, QStringLiteral("!eng:x"),
+                                     QStringLiteral("link")));
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!eng:x")),
+                 QStringLiteral("link"));
+        const QList<RoomInfo> rooms = f.client.roomList;
+        QList<RoomInfo> withoutEng;
+        for (const RoomInfo &room : rooms) {
+            if (room.id != QStringLiteral("!eng:x"))
+                withoutEng.append(room);
+        }
+        f.client.roomList = withoutEng;
+        f.client.announce();
+        QCoreApplication::processEvents();
+        QVERIFY(!setSpaceColourAction(f.model, account,
+                                      QStringLiteral("!eng:x"),
+                                      QStringLiteral("danger")));
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!eng:x")),
+                 QStringLiteral("link"));
+
+        SettingsManager fresh;
+        fresh.setActiveAccountUserId(account);
+        bool ok = false;
+        QCOMPARE(spaceColourVia(fresh, QStringLiteral("!work:x"), &ok),
+                 QStringLiteral("accent"));
+        QVERIFY(ok);
+
+        const QString hexAccount = QStringLiteral("@hex:example.org");
+        QVERIFY(f.settings.saveSession(QStringLiteral("https://example.org"),
+                                       hexAccount, QStringLiteral("Hex"),
+                                       QStringLiteral("test-token-hex")));
+        const QString hexSlug = matrix::app_data::safeUserSlug(hexAccount);
+        {
+            QSettings raw;
+            raw.setValue(QStringLiteral("accounts/%1/spaces/colours")
+                             .arg(hexSlug),
+                         QVariantMap{ { QStringLiteral("!work:x"),
+                                        QStringLiteral("#3A6EA5") } });
+            raw.sync();
+        }
+        SettingsManager oldHex;
+        oldHex.setActiveAccountUserId(hexAccount);
+        QCOMPARE(spaceColourVia(oldHex, QStringLiteral("!work:x")), QString());
+        f.settings.setActiveAccountUserId(account);
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!work:x")),
+                 QStringLiteral("accent"));
+
+        f.settings.setActiveAccountUserId(QString());
+        QVERIFY(setSpaceColourVia(f.settings, QStringLiteral("!seed:x"),
+                                  QStringLiteral("success")));
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!seed:x")),
+                 QString());
+        const QString newAccount = QStringLiteral("@new:example.org");
+        QVERIFY(f.settings.saveSession(QStringLiteral("https://example.org"),
+                                       newAccount, QStringLiteral("New"),
+                                       QStringLiteral("test-token-new")));
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!seed:x")),
+                 QString());
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!work:x")),
+                 QString());
+        f.settings.setActiveAccountUserId(account);
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!work:x")),
+                 QStringLiteral("accent"));
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!seed:x")),
+                 QString());
+
+        QVERIFY2(clearSpaceColourAction(f.model, account,
+                                        QStringLiteral("!work:x")),
+                 "the Space colour action rejected a known joined Space");
+        QCOMPARE(colourAt(spaceRow), QString());
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!work:x")),
+                 QString());
+    }
+
+    void spaceColourActionRejectsAStaleAccount()
+    {
+        Fixture f;
+        const QString alice = QStringLiteral("@alice:example.org");
+        const QString bob = QStringLiteral("@bob:example.org");
+        f.settings.saveSession(QStringLiteral("https://example.org"), alice,
+                               QStringLiteral("Alice"),
+                               QStringLiteral("test-token-a"));
+        f.settings.saveSession(QStringLiteral("https://example.org"), bob,
+                               QStringLiteral("Bob"),
+                               QStringLiteral("test-token-b"));
+        f.settings.setActiveAccountUserId(alice);
+        f.client.currentUser = alice;
+        const QList<RoomInfo> aliceRooms = workspace();
+        f.build(aliceRooms);
+        f.selectSpace(QStringLiteral("!work:x"));
+
+        const QList<RoomInfo> bobRooms = {
+            space(QStringLiteral("!bob-space:x"), QStringLiteral("Bob Space"),
+                  { QStringLiteral("!bob-room:x") }),
+            room(QStringLiteral("!bob-room:x"), QStringLiteral("bob room")),
+        };
+
+        // Chooser opened under Alice, account switches to Bob before submit.
+        f.settings.setActiveAccountUserId(bob);
+        f.client.currentUser = bob;
+        f.client.roomList = bobRooms;
+        f.client.announce();
+        QCoreApplication::processEvents();
+        QVERIFY(!setSpaceColourAction(f.model, alice,
+                                      QStringLiteral("!work:x"),
+                                      QStringLiteral("accent")));
+        f.settings.setActiveAccountUserId(alice);
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!work:x")),
+                 QString());
+        f.settings.setActiveAccountUserId(bob);
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!work:x")),
+                 QString());
+
+        // Bob cannot write a Space that exists only in Alice's workspace.
+        QVERIFY(!setSpaceColourAction(f.model, bob, QStringLiteral("!work:x"),
+                                      QStringLiteral("accent")));
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!work:x")),
+                 QString());
+        QVERIFY(setSpaceColourAction(f.model, bob,
+                                     QStringLiteral("!bob-space:x"),
+                                     QStringLiteral("success")));
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!bob-space:x")),
+                 QStringLiteral("success"));
+
+        // Chooser opened under Bob, account switches to Alice before submit.
+        f.settings.setActiveAccountUserId(alice);
+        f.client.currentUser = alice;
+        f.client.roomList = aliceRooms;
+        f.client.announce();
+        QCoreApplication::processEvents();
+        QVERIFY(!setSpaceColourAction(f.model, bob,
+                                      QStringLiteral("!bob-space:x"),
+                                      QStringLiteral("danger")));
+        QVERIFY(!clearSpaceColourAction(f.model, bob,
+                                        QStringLiteral("!bob-space:x")));
+        f.settings.setActiveAccountUserId(bob);
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!bob-space:x")),
+                 QStringLiteral("success"));
+        f.settings.setActiveAccountUserId(alice);
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!bob-space:x")),
+                 QString());
+
+        f.settings.setActiveAccountUserId(bob);
+        f.client.currentUser = bob;
+        f.client.roomList = bobRooms;
+        f.client.announce();
+        QCoreApplication::processEvents();
+        QVERIFY(clearSpaceColourAction(f.model, bob,
+                                       QStringLiteral("!bob-space:x")));
+        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!bob-space:x")),
+                 QString());
     }
 
     void theAttentionLocatorFindsUnreadRoomsAndCollapsedFolders()

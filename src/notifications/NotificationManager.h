@@ -154,6 +154,12 @@ public:
     bool playOwnSoundForTest(bool mention) const
     { return m_ownSound && m_ownSound(mention); }
     void setOwnSoundPlayer(std::function<bool(bool mention)> player);
+    /// True when the user chose a file for message or mention: it overrides
+    /// the "System default" source for as long as it is set.
+    void setOwnSoundOverride(std::function<bool(bool mention)> check)
+    {
+        m_ownSoundOverride = std::move(check);
+    }
     /// The call-state policy for any notification sound, Lightning's or the
     /// desktop's: false while a call or a share that captures the output mix
     /// must stay quiet. Consulted before either source plays. Once installed,
@@ -268,6 +274,7 @@ public:
     bool callRingActiveForTest() const { return m_callRingTimer.isActive(); }
     bool callSoundActiveForTest() const { return m_activeCallSound; }
     bool callAcceptOfferedForTest() const { return m_activeCallAcceptOffered; }
+    QStringList lastCallActionsForTest() const { return m_lastCallActions; }
     bool callSilenceOfferedForTest() const
     { return m_activeCallSilenceOffered; }
     QString activeCallIdForTest() const { return m_activeCallId; }
@@ -570,6 +577,7 @@ private:
     bool m_mentionSoundPlayed = false;
     SoundSource m_soundSource = SourceLightning;
     std::function<bool(bool)> m_ownSound;
+    std::function<bool(bool)> m_ownSoundOverride;
     std::function<bool()> m_soundAllowed;
     bool m_daemonInhibited = false;
     bool m_bannersOff = false;
@@ -626,6 +634,7 @@ private:
     QString m_activeCallBody;
     bool m_activeCallSound = false;
     bool m_activeCallAcceptOffered = false;
+    QStringList m_lastCallActions;
     bool m_activeCallRtcLane = false;
     bool m_activeCallSilenceOffered = false;
     quint32 m_activeCallNotificationId = 0;

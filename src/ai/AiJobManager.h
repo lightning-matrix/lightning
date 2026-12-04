@@ -47,6 +47,7 @@ private:
         EngineInfo engine;
         QString modelPath;
         AiRuntime *runtime = nullptr;
+        bool cancelled = false;
     };
 
     static constexpr int kMaxQueuedPerCapability = 4;
@@ -55,7 +56,10 @@ private:
     void startJob(quint64 jobId);
     void schedule();
     void connectRuntime(AiRuntime *runtime);
+    void onLoadFinished(AiRuntime *runtime, bool ok, const QString &errorId);
     void onRuntimeFinished(AiRuntime *runtime, const JobResult &result);
+    void onRuntimeExited(AiRuntime *runtime);
+    void onRuntimeDestroyed(AiRuntime *runtime);
     void dropQueued(quint64 jobId);
     static bool matchesEvent(const Job &job, const QString &roomId,
                              const QString &eventId);
@@ -65,6 +69,8 @@ private:
     QHash<quint64, Job> m_jobs;
     QList<quint64> m_queue;
     QHash<AiRuntime *, quint64> m_running;
+    QHash<AiRuntime *, quint64> m_loadingJob;
+    QSet<AiRuntime *> m_loading;
     QSet<AiRuntime *> m_connected;
     QSet<Capability> m_enabled;
     quint64 m_nextJobId = 0;

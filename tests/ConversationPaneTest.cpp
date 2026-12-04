@@ -7,6 +7,7 @@
 #include "models/ScrollAnchorStore.h"
 
 #include <QSettings>
+#include <QtNumeric>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -113,19 +114,57 @@ private Q_SLOTS:
         QCOMPARE(app.openRoomPermissions()->roomId(), kRoomA);
     }
 
-    void roomSwitchCallOrderIsUnchanged()
+    void backendLogoutClearsThePaneRoom()
     {
         AppController app(AppController::MockBackend, false, inMemoryKeyring());
         auto *mock = app.findChild<MockMatrixClient *>();
         QVERIFY(mock);
         app.setCurrentRoomId(kRoomA);
+        QCOMPARE(app.currentRoomId(), kRoomA);
+        QCOMPARE(app.primaryPane()->roomId(), kRoomA);
+
+        mock->logout();
+        QCOMPARE(app.currentRoomId(), QString());
+        QCOMPARE(app.primaryPane()->roomId(), QString());
+    }
+
+    void roomSwitchCallOrderIsUnchanged()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setEventContextEnabled(true);
+        app.setCurrentRoomId(kRoomA);
+
+        QString threadRoot;
+        QString contextEvent;
+        for (const TimelineEvent &event : mock->timeline(kRoomA)) {
+            if (threadRoot.isEmpty() && !event.threadRootId.isEmpty())
+                threadRoot = event.threadRootId;
+            if (contextEvent.isEmpty() && event.threadRootId.isEmpty())
+                contextEvent = event.eventId;
+        }
+        QVERIFY(!threadRoot.isEmpty());
+        QVERIFY(!contextEvent.isEmpty());
+
+        app.showThread(kRoomA, threadRoot);
+        app.thread()->openList(kRoomA);
+        QVERIFY(app.eventContext()->open(kRoomA, contextEvent, qQNaN()));
+        QVERIFY(app.thread()->active());
+        QVERIFY(app.thread()->listOpen());
+        QVERIFY(app.eventContext()->active());
+
         mock->clearClientRequestLogForTest();
         app.setCurrentRoomId(kRoomB);
-        // Recorded on the base: the same room-scoped requests, in this order.
-        const QStringList expected{ QStringLiteral("requestRoomOwnPermissions"),
+        QCOMPARE(app.primaryPane()->roomId(), kRoomB);
+        const QStringList expected{ QStringLiteral("closeThreadList"),
+                                    QStringLiteral("closeThreadView"),
+                                    QStringLiteral("requestRoomOwnPermissions"),
+                                    QStringLiteral("closeEventContext"),
                                     QStringLiteral("requestRoomMembers"),
                                     QStringLiteral("roomBridges") };
-        QCOMPARE(mock->clientRequestLogForTest(), expected);
+        QCOMPARE(mock->clientRequestLogForTest().join(QLatin1Char(' ')),
+                 expected.join(QLatin1Char(' ')));
     }
 
     void anchorStoreIsSharedAcrossControllers()

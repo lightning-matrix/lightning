@@ -21,12 +21,16 @@ Dialog {
     padding: AppTheme.spacing16
 
     readonly property bool promptActive: app.moderation.reportPromptActive
+    readonly property bool lockRequestActive: promptActive
     onPromptActiveChanged: {
         if (promptActive) {
             lockHidden = false
             reasonField.text = ""
             open()
             Qt.callLater(function() { reasonField.forceActiveFocus() })
+        } else if (lockHidden) {
+            lockHidden = false
+            reasonField.text = ""
         } else if (opened) {
             close()
         }

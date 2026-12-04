@@ -4,6 +4,7 @@
 
 #include <QAbstractListModel>
 #include <QHash>
+#include <QSet>
 #include <QStringList>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -24,6 +25,7 @@ struct PaneSourceRef {
     QString roomId;
     QString threadRootId;
     quint64 composerGeneration = 0;
+    bool threadSource = false; // composerGeneration belongs to the thread
 };
 
 // Owns the panes of the active workspace: their order, focus, visibility and
@@ -71,28 +73,37 @@ public:
     ConversationPane *paneForId(const QString &paneId) const;
     ConversationPane *paneForRoom(const QString &roomId) const;
     QString paneIdForRoom(const QString &roomId) const;
+    Q_INVOKABLE int paneIndex(const QString &paneId) const;
+    Q_INVOKABLE QString paneIdAt(int index) const;
     QList<ConversationPane *> panes() const;
     bool isPaneVisible(const QString &paneId) const;
     bool isRendered(const QString &paneId) const;
     bool paneAtLatest(const QString &paneId) const;
+    bool paneHydrating(const QString &paneId) const;
     int visiblePaneCount() const;
+    QStringList openRoomViewsForTest() const;
     QStringList targetRoomIds() const;
     QStringList visibleRoomsAtLatest() const;
 
     void applyWorkspace(const WorkspaceSet::Workspace &workspace);
-    bool focusPane(const QString &paneId);
+    void setPaneSizes(const QList<WorkspaceSet::PaneRecord> &panes);
+    Q_INVOKABLE bool focusPane(const QString &paneId);
+    Q_INVOKABLE bool focusNextPane();
+    Q_INVOKABLE bool focusPreviousPane();
     void setPaneTarget(const QString &paneId, const QString &room,
                        const QString &threadRoot);
     void setThreadPanel(const QString &paneId, const QString &root, bool open);
-    void setRenderedPanes(const QStringList &paneIds);
+    Q_INVOKABLE void setRenderedPanes(const QStringList &paneIds);
     void setMainScreenShown(bool shown);
     void setPaneAtLatest(const QString &paneId, bool atLatest);
+    void setPaneHydrating(const QString &paneId, bool hydrating);
 
     OpenLimit openLimit() const;
     bool canOpenPane() const;
     QString paneLimitReason() const;
 
     PaneSourceRef captureSource(const QString &paneId) const;
+    PaneSourceRef captureThreadSource(const QString &paneId) const;
     ConversationPane *paneForSource(const PaneSourceRef &source) const;
     bool isCurrent(const PaneSourceRef &source) const;
 
@@ -110,6 +121,7 @@ private:
         bool rendered = true;
         bool visible = false;
         bool atLatest = false;
+        bool hydrating = false;
         QString threadRoot;
     };
 
@@ -132,6 +144,9 @@ private:
     std::function<quint64()> m_accountGeneration;
     QString m_focusedId;
     QHash<QString, int> m_roomRefs;
-    bool m_multiView = false;
+    QSet<QString> m_openRooms;
+    QString m_pendingSingleOpen;
+    int m_lastVisibleCount = 0;
+    bool m_everVisible = false;
     bool m_mainScreenShown = true;
 };

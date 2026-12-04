@@ -19,7 +19,9 @@ namespace {
 
 const QRegularExpression &roomPattern()
 {
-    static const QRegularExpression re(QStringLiteral("^![^:\\s]+:\\S+$"));
+    // v12 room IDs are the create event ID: 43 unpadded base64url characters.
+    static const QRegularExpression re(
+        QStringLiteral("^(?:![^:\\s]+:\\S+|![A-Za-z0-9_-]{43})$"));
     return re;
 }
 
@@ -134,27 +136,38 @@ bool WorkspaceSet::normaliseSizes(QList<PaneRecord> &panes)
     QList<bool> fixed(n, false);
     for (qsizetype guard = 0; guard <= n; ++guard) {
         double fixedSum = 0.0;
-        double freeSum = 0.0;
+        double maxFree = 0.0;
         qsizetype freeCount = 0;
         for (qsizetype i = 0; i < n; ++i) {
-            if (fixed.at(i)) {
+            if (fixed.at(i))
                 fixedSum += values.at(i);
-            } else {
-                freeSum += values.at(i);
+            else
+                maxFree = qMax(maxFree, values.at(i));
+        }
+        for (qsizetype i = 0; i < n; ++i) {
+            if (!fixed.at(i))
                 ++freeCount;
-            }
         }
         if (freeCount == 0)
             break;
         const double remaining = 1.0 - fixedSum;
+        double weightSum = 0.0;
+        if (maxFree > 0.0) {
+            for (qsizetype i = 0; i < n; ++i) {
+                if (!fixed.at(i))
+                    weightSum += values.at(i) / maxFree;
+            }
+        }
+        const auto fraction = [&](qsizetype i) {
+            if (maxFree > 0.0 && weightSum > 0.0)
+                return (values.at(i) / maxFree) / weightSum;
+            return 1.0 / double(freeCount);
+        };
         bool changed = false;
         for (qsizetype i = 0; i < n; ++i) {
             if (fixed.at(i))
                 continue;
-            const double scaled =
-                freeSum > 0.0 ? values.at(i) * remaining / freeSum
-                              : remaining / double(freeCount);
-            if (scaled < kMinPaneSize) {
+            if (fraction(i) * remaining < kMinPaneSize) {
                 values[i] = kMinPaneSize;
                 fixed[i] = true;
                 changed = true;
@@ -163,11 +176,8 @@ bool WorkspaceSet::normaliseSizes(QList<PaneRecord> &panes)
         if (changed)
             continue;
         for (qsizetype i = 0; i < n; ++i) {
-            if (fixed.at(i))
-                continue;
-            values[i] = freeSum > 0.0
-                ? values.at(i) * remaining / freeSum
-                : remaining / double(freeCount);
+            if (!fixed.at(i))
+                values[i] = fraction(i) * remaining;
         }
         break;
     }
@@ -238,7 +248,7 @@ WorkspaceSet::LoadResult WorkspaceSet::fromJson(const QByteArray &json,
     if (!versionValue.isDouble())
         return fallback(false, true);
     const double version = versionValue.toDouble();
-    if (version >= 2.0)
+    if (version > 1.0)
         return fallback(true, false);
     if (version != 1.0)
         return fallback(false, true);
@@ -302,26 +312,26 @@ WorkspaceSet::LoadResult WorkspaceSet::fromJson(const QByteArray &json,
             if (room.isEmpty() && (!thread.isEmpty() || threadPanel))
                 continue;
 
-            bool duplicate = false;
+            QList<QPair<QString, QString>> keys;
             if (thread.isEmpty() || threadPanel) {
-                const QPair<QString, QString> key(QStringLiteral("r"), room);
-                if (targets.contains(key)) {
-                    duplicate = true;
-                } else {
-                    targets.append(key);
-                }
+                keys.append(QPair<QString, QString>(QStringLiteral("r"),
+                                                    room));
             }
-            if (!duplicate && !thread.isEmpty()) {
-                const QPair<QString, QString> key(
-                    room, QStringLiteral("t%1").arg(thread));
+            if (!thread.isEmpty()) {
+                keys.append(QPair<QString, QString>(
+                    room, QStringLiteral("t%1").arg(thread)));
+            }
+            bool duplicate = false;
+            for (const auto &key : std::as_const(keys)) {
                 if (targets.contains(key)) {
                     duplicate = true;
-                } else {
-                    targets.append(key);
+                    break;
                 }
             }
             if (duplicate)
                 continue;
+            for (const auto &key : std::as_const(keys))
+                targets.append(key);
 
             double size = paneObject.value(QStringLiteral("size")).toDouble(0.0);
             if (!std::isfinite(size))
@@ -531,6 +541,8 @@ QString WorkspaceSet::duplicate(const QString &id)
         copy.name = fallbackName(names);
 
     QStringList paneIds;
+    for (const PaneRecord &pane : source.panes)
+        paneIds.append(pane.id);
     QHash<QString, QString> idMap;
     for (const PaneRecord &pane : source.panes) {
         PaneRecord fresh = pane;
@@ -741,7 +753,7 @@ bool WorkspaceSet::setThreadPanel(const QString &paneId, const QString &root,
         return false;
     PaneRecord &pane = workspace.panes[index];
     if (open) {
-        if (!validEventId(root))
+        if (!validEventId(root) || pane.room.isEmpty())
             return false;
         if (!pane.thread.isEmpty() && !pane.threadPanel)
             return false;

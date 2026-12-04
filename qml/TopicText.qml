@@ -23,6 +23,18 @@ TextEdit {
     Accessible.role: Accessible.StaticText
     Accessible.name: root.plainText
 
+    Keys.onPressed: (event) => {
+        if (!event.matches(StandardKey.Copy))
+            return
+        if (root.selectedText.length > 0) {
+            root.copy()
+            if (typeof app !== "undefined"
+                    && typeof app.noteClipboardCopy === "function")
+                app.noteClipboardCopy()
+        }
+        event.accepted = true
+    }
+
     function openLink(link) {
         var lower = link.toLowerCase()
         var isMatrixLink = link.indexOf("matrix.to/#/") !== -1
