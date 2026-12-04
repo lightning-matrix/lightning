@@ -1803,6 +1803,7 @@ endfunction()
 # and links it into the C++ executable. Kept off by default so a fresh
 # `cmake -B build` never requires the Rust toolchain.
 # ---------------------------------------------------------------------------
+include(cmake/LightningDocumentWorker.cmake)
 if(ENABLE_RUST_SDK_BACKEND)
     # No find_package(SQLite3): the Rust staticlib bundles SQLite (matrix-sdk
     # `bundled-sqlite`), and linking the system library too would put two
@@ -1827,13 +1828,15 @@ if(ENABLE_RUST_SDK_BACKEND)
     set(_rust_dir "${CMAKE_SOURCE_DIR}/rust")
     set(_rust_out_dir "${CMAKE_BINARY_DIR}/rust")
     set(_rust_staticlib "${_rust_out_dir}/${_cargo_profile}/libmatrix_client_rust.a")
+    lightning_document_worker_artifact_name(_document_worker_name)
+    set(_rust_document_worker "${_rust_out_dir}/${_cargo_profile}/${_document_worker_name}")
 
     # Glob the crate's sources so editing any of them re-runs cargo;
     # CONFIGURE_DEPENDS picks up added or removed files.
     file(GLOB_RECURSE _rust_sources CONFIGURE_DEPENDS "${_rust_dir}/src/*.rs")
 
     add_custom_command(
-        OUTPUT ${_rust_staticlib}
+        OUTPUT ${_rust_staticlib} "${_rust_document_worker}"
         COMMAND ${CMAKE_COMMAND} -E env
             CARGO_TARGET_DIR=${_rust_out_dir}
             ${CARGO_EXECUTABLE} build ${_cargo_profile_flag}
@@ -1849,7 +1852,8 @@ if(ENABLE_RUST_SDK_BACKEND)
         VERBATIM
     )
 
-    add_custom_target(matrix-client-rust-build DEPENDS ${_rust_staticlib})
+    add_custom_target(matrix-client-rust-build
+        DEPENDS ${_rust_staticlib} "${_rust_document_worker}")
 
     add_library(matrix-client-rust STATIC IMPORTED GLOBAL)
     set_target_properties(matrix-client-rust PROPERTIES
@@ -1863,7 +1867,6 @@ else()
 endif()
 
 # Document helper: built with the Rust backend, installed beside the app.
-include(cmake/LightningDocumentWorker.cmake)
 lightning_document_worker_configure(
     "${ENABLE_RUST_SDK_BACKEND}" "${CMAKE_BINARY_DIR}/rust" "${_cargo_profile}")
 
@@ -1994,6 +1997,14 @@ if(BUILD_TESTING)
 
     # Package layout: the helper is a platform-named artifact installed beside
     # the app, with the version the app was configured against.
+    set(_document_worker_generated FALSE)
+    if(ENABLE_RUST_SDK_BACKEND)
+        get_source_file_property(_document_worker_generated
+            "${LIGHTNING_DOCUMENT_WORKER_HELPER_PATH}" GENERATED)
+    endif()
+    get_property(_document_worker_configure_inputs DIRECTORY PROPERTY CMAKE_CONFIGURE_DEPENDS)
+    list(FIND _document_worker_configure_inputs
+        "${CMAKE_SOURCE_DIR}/rust/src/document/worker.rs" _document_worker_protocol_source_index)
     add_test(NAME document-worker-layout
         COMMAND "${CMAKE_COMMAND}"
             "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
@@ -2003,6 +2014,8 @@ if(BUILD_TESTING)
             "-DRUST_ENABLED=${ENABLE_RUST_SDK_BACKEND}"
             "-DARTIFACT_NAME=${LIGHTNING_DOCUMENT_WORKER_ARTIFACT_NAME}"
             "-DHELPER_PATH=${LIGHTNING_DOCUMENT_WORKER_HELPER_PATH}"
+            "-DHELPER_GENERATED=${_document_worker_generated}"
+            "-DPROTOCOL_SOURCE_INDEX=${_document_worker_protocol_source_index}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/DocumentWorkerLayoutTest.cmake")
 
     # Windows platform guard: a helper that exceeds the 256 MiB process-memory
