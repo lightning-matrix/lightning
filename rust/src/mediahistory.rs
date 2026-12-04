@@ -253,6 +253,15 @@ pub(crate) fn classify(value: &Value) -> Scanned {
 /// `encrypted`: whether this event arrived encrypted.
 pub(crate) fn classify_with_edits(value: &Value, encrypted: bool, edits: &mut PendingEdits) -> Scanned {
     let mut out = Scanned::default();
+    // The marker, not empty content: a server that redacts without stripping
+    // the body is still serving a deleted message.
+    if value
+        .get("unsigned")
+        .and_then(|unsigned| unsigned.get("redacted_because"))
+        .is_some()
+    {
+        return out;
+    }
     let type_str = value.get("type").and_then(|v| v.as_str()).unwrap_or("");
     if type_str == "m.room.encrypted" {
         out.undecryptable = true;
@@ -337,11 +346,15 @@ pub(crate) fn classify_with_edits(value: &Value, encrypted: bool, edits: &mut Pe
             .and_then(|v| v.as_str())
             .unwrap_or("m.text")
     };
-    let body = content
+    let raw_body = content
         .get("body")
         .and_then(|v| v.as_str())
-        .unwrap_or_default()
-        .to_owned();
+        .unwrap_or_default();
+    let body = if matches!(msgtype, "m.text" | "m.notice" | "m.emote") {
+        crate::timeline::strip_reply_fallback(raw_body).to_owned()
+    } else {
+        raw_body.to_owned()
+    };
 
     if let Some(kind) = media_kind(msgtype, content) {
         let info = content.get("info");
@@ -493,6 +506,33 @@ mod tests {
     }
 
     #[test]
+    fn pagination_fixtures_match_the_media_history_scan() {
+        use crate::derived_fixtures::pagination;
+        use crate::roomexport::{PageEnd, Pager};
+
+        for case in pagination() {
+            let mut pager = Pager::default();
+            let mut edits = PendingEdits::default();
+            let mut from: Option<String> = None;
+            let mut ids = Vec::new();
+            let mut last = PageEnd::More;
+            for page in &case.pages {
+                for event in &page.events {
+                    let found = classify_with_edits(event, false, &mut edits);
+                    ids.extend(found.entries.into_iter().map(|entry| entry.event_id));
+                }
+                last = pager.after_page(from.as_deref(), page.end.as_deref(), page.events.len());
+                from = page.end.clone();
+                if last != PageEnd::More {
+                    break;
+                }
+            }
+            assert_eq!(last.as_str(), case.expected.pager.as_str(), "{}", case.name);
+            assert_eq!(ids, case.expected.media_rows, "{}", case.name);
+        }
+    }
+
+    #[test]
     fn a_spoiler_attachment_carries_the_marker_and_an_edit_cannot_drop_it() {
         let mut event = image_event(false);
         assert!(!classify(&event).entries[0].spoiler);
@@ -558,6 +598,47 @@ mod tests {
         }));
         assert!(scanned.entries.is_empty());
         assert!(!scanned.undecryptable);
+    }
+
+    #[test]
+    fn a_redaction_marker_hides_a_body_a_server_left_in_place() {
+        let mut image = image_event(false);
+        image["unsigned"] = json!({"redacted_because": {
+            "type": "m.room.redaction", "event_id": "$r", "sender": "@a:example.org",
+            "origin_server_ts": 2, "content": {"redacts": "$1"},
+        }});
+        let scanned = classify(&image);
+        assert!(scanned.entries.is_empty());
+        assert_eq!(scanned.attachment, None);
+
+        let mut text = image_event(false);
+        text["content"] = json!({"msgtype": "m.text", "body": "see https://fixture.invalid/leak"});
+        text["unsigned"] = image["unsigned"].clone();
+        assert!(classify(&text).entries.is_empty());
+    }
+
+    #[test]
+    fn a_reply_fallback_does_not_add_quoted_links_to_media_history() {
+        let event = json!({
+            "type": "m.room.message",
+            "event_id": "$reply",
+            "sender": "@a:example.org",
+            "origin_server_ts": 3,
+            "content": {
+                "msgtype": "m.text",
+                "body": "> <@ann:example.org> quoted https://fixture.invalid/quoted\n\nanswer https://fixture.invalid/actual",
+                "m.relates_to": {"m.in_reply_to": {"event_id": "$parent"}},
+            },
+        });
+        let scanned = classify(&event);
+        assert_eq!(scanned.entries.len(), 1);
+        assert_eq!(scanned.entries[0].url, "https://fixture.invalid/actual");
+        assert_eq!(scanned.entries[0].body, "answer https://fixture.invalid/actual");
+
+        let mut quote_only = event;
+        quote_only["content"]["body"] =
+            json!("> <@ann:example.org> only https://fixture.invalid/quoted\n\n");
+        assert!(classify(&quote_only).entries.is_empty());
     }
 
     fn edit_event(id: &str, target: &str, sender: &str, new_body: &str) -> Value {

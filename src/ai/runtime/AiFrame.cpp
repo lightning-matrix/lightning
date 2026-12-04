@@ -53,6 +53,12 @@ std::optional<Frame> FrameReader::next()
     return m_ready.takeFirst();
 }
 
+bool FrameReader::atFrameBoundary() const
+{
+    return !m_failed && m_state == State::HeaderLength && m_pending.isEmpty()
+        && m_headerBuffer.isEmpty() && m_payloadBuffer.isEmpty();
+}
+
 qsizetype FrameReader::bufferedBytes() const
 {
     return m_pending.size() + m_headerBuffer.size() + m_payloadBuffer.size();

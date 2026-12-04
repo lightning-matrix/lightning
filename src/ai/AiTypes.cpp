@@ -20,15 +20,15 @@ QString engineName(Capability capability)
     switch (capability) {
     case Capability::Transcription:
     case Capability::Dictation:
-        return translated("speech");
+        return translated(QT_TRANSLATE_NOOP("Ai", "speech"));
     case Capability::Ocr:
-        return translated("image text");
+        return translated(QT_TRANSLATE_NOOP("Ai", "image text"));
     case Capability::Translation:
-        return translated("translation");
+        return translated(QT_TRANSLATE_NOOP("Ai", "translation"));
     case Capability::Summarization:
-        return translated("summarization");
+        return translated(QT_TRANSLATE_NOOP("Ai", "summarization"));
     }
-    return translated("local AI");
+    return translated(QT_TRANSLATE_NOOP("Ai", "local AI"));
 }
 
 } // namespace
@@ -155,46 +155,64 @@ QString errorText(ErrorCode error, Capability capability)
     case ErrorCode::None:
         return {};
     case ErrorCode::FeatureDisabled:
-        return translated("Local AI is off. Turn it on in Settings › Labs › Local AI.");
+        return translated(QT_TRANSLATE_NOOP(
+            "Ai", "Local AI is off. Turn it on in Settings › Labs › Local AI."));
     case ErrorCode::RuntimeMissing:
-        return translated("This build of Lightning does not include the %1 engine.")
+        return translated(QT_TRANSLATE_NOOP(
+                   "Ai",
+                   "This build of Lightning does not include the %1 engine."))
             .arg(engineName(capability));
     case ErrorCode::ModelMissing:
-        return translated("Download or import a model in Settings › Labs › Local AI.");
+        return translated(QT_TRANSLATE_NOOP(
+            "Ai", "Download or import a model in Settings › Labs › Local AI."));
     case ErrorCode::ModelIncompatible:
-        return translated("This model does not work with the installed engine. "
-                          "Choose another model in Settings › Labs › Local AI.");
+        return translated(QT_TRANSLATE_NOOP(
+                   "Ai",
+                   "This model does not work with the installed engine. "
+                   "Choose another model in Settings › Labs › Local AI."));
     case ErrorCode::UnsupportedFormat:
-        return translated("This file format is not supported.");
+        return translated(
+            QT_TRANSLATE_NOOP("Ai", "This file format is not supported."));
     case ErrorCode::UnsupportedLanguage:
-        return translated("The selected model does not support this language.");
+        return translated(QT_TRANSLATE_NOOP(
+            "Ai", "The selected model does not support this language."));
     case ErrorCode::InputTooLarge:
-        return translated("This is too large to process locally.");
+        return translated(
+            QT_TRANSLATE_NOOP("Ai", "This is too large to process locally."));
     case ErrorCode::SourceUnavailable:
-        return translated("The message or media is no longer available.");
+        return translated(
+            QT_TRANSLATE_NOOP("Ai", "The message or media is no longer available."));
     case ErrorCode::SourceChanged:
-        return translated("The message changed. Run again.");
+        return translated(
+            QT_TRANSLATE_NOOP("Ai", "The message changed. Run again."));
     case ErrorCode::Busy:
-        return translated("Local AI is busy. Try again in a moment.");
+        return translated(QT_TRANSLATE_NOOP(
+            "Ai", "Local AI is busy. Try again in a moment."));
     case ErrorCode::Cancelled:
-        return translated("Cancelled.");
+        return translated(QT_TRANSLATE_NOOP("Ai", "Cancelled."));
     case ErrorCode::Timeout:
-        return translated("The %1 engine took too long and was stopped.")
+        return translated(QT_TRANSLATE_NOOP(
+                   "Ai", "The %1 engine took too long and was stopped."))
             .arg(engineName(capability));
     case ErrorCode::RuntimeCrashed:
-        return translated("The %1 engine stopped unexpectedly.")
+        return translated(QT_TRANSLATE_NOOP(
+                   "Ai", "The %1 engine stopped unexpectedly."))
             .arg(engineName(capability));
     case ErrorCode::EngineFailed:
-        return translated("The %1 engine could not process this.")
+        return translated(QT_TRANSLATE_NOOP(
+                   "Ai", "The %1 engine could not process this."))
             .arg(engineName(capability));
     case ErrorCode::MicrophoneUnavailable:
-        return translated("No microphone is available.");
+        return translated(QT_TRANSLATE_NOOP("Ai", "No microphone is available."));
     case ErrorCode::MicrophoneBusy:
-        return translated("Another app or a call is using the microphone.");
+        return translated(QT_TRANSLATE_NOOP(
+            "Ai", "Another app or a call is using the microphone."));
     case ErrorCode::CallActive:
-        return translated("Local AI is not available during a call.");
+        return translated(
+            QT_TRANSLATE_NOOP("Ai", "Local AI is not available during a call."));
     }
-    return translated("The %1 engine could not process this.")
+    return translated(QT_TRANSLATE_NOOP(
+               "Ai", "The %1 engine could not process this."))
         .arg(engineName(capability));
 }
 

@@ -163,6 +163,25 @@ private Q_SLOTS:
                  qUtf8Printable(r.out));
     }
 
+    void callMediaStatusWithoutACompiledEngineReportsBothLanes()
+    {
+        const Run r = run({ QStringLiteral("--call-media-status") });
+        QVERIFY(r.started);
+        if (r.out.contains(QStringLiteral("call media engine built in: yes")))
+            QSKIP("this build compiles the call media engine in");
+        QVERIFY2(r.out.contains(QStringLiteral(
+                     "1:1 call engine: not built into this binary")),
+                 qUtf8Printable(r.out));
+        QVERIFY2(r.out.contains(QStringLiteral(
+                     "group call (SFU) engine: not built into this binary")),
+                 qUtf8Printable(r.out));
+        QVERIFY2(r.out.contains(QStringLiteral("STATUS PROBE: no call was placed")),
+                 qUtf8Printable(r.out));
+        QVERIFY2(r.out.contains(QStringLiteral("Runtime probes skipped")),
+                 qUtf8Printable(r.out));
+        QCOMPARE(r.exitCode, 1);
+    }
+
     void aLogFileBeforeATerminatingFlagStillWorks()
     {
         QTemporaryDir dir;

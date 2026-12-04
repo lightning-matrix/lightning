@@ -296,6 +296,12 @@ Rectangle {
                     font.pixelSize: AppTheme.fontMono
                     Accessible.role: Accessible.EditableText
                     Accessible.name: qsTr("Code")
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy))
+                            return
+                        root.copyCode()
+                        event.accepted = true
+                    }
 
                     onCursorPositionChanged: Qt.callLater(root.ensureCaretVisible)
 

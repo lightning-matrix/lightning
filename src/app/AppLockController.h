@@ -41,6 +41,7 @@ public:
         QString accountUserId;
         QString roomId;
         QString eventId;
+        QString threadRootId;
         bool valid() const
         { return !accountUserId.isEmpty() && !roomId.isEmpty(); }
     };
@@ -84,6 +85,8 @@ public:
     Q_INVOKABLE void lockNow();
     Q_INVOKABLE void unlock(const QString &passcode);
     Q_INVOKABLE void resetForForgottenPasscode(const QString &confirmation);
+    Q_INVOKABLE void accountRemovalFinished(const QString &userId, bool ok,
+                                            bool cleanupIncomplete = false);
     Q_INVOKABLE void noteActivity();
 
     void setTimeoutMinutes(int minutes);
@@ -92,14 +95,19 @@ public:
     Q_INVOKABLE void setWindowHidden(bool hidden);
     void setAccountSource(std::function<QStringList()> source);
     void setAccountRemover(std::function<void(const QString &)> remover);
+    void setCleanupRetrier(
+        std::function<bool(const QString &)> retrier);
     void refreshAccountCount();
+    bool hasPendingCleanup(const QString &userId) const
+    { return m_pendingCleanup.contains(userId); }
     void setShortcutAllowedCheck(std::function<bool(const QString &)> check)
     { m_shortcutAllowed = std::move(check); }
     void rememberClipboardHash(const QByteArray &hash);
     bool shouldClearClipboard(const QByteArray &hash) const;
     void forgetClipboardHashes();
     void setPendingActivation(const QString &accountUserId,
-                              const QString &roomId, const QString &eventId);
+                              const QString &roomId, const QString &eventId,
+                              const QString &threadRootId = QString());
     bool hasPendingActivation() const { return m_pending.valid(); }
     PendingActivation takePendingActivation();
 
@@ -109,6 +117,7 @@ public:
     void setResetTimeoutMsForTest(int ms) { m_resetTimeoutMs = ms; }
     void setKdfDelayMsForTest(int ms) { m_kdfDelayMs = ms; }
     void setNowMsForTest(qint64 epochMs) { m_testNowMs = epochMs; }
+    void invalidatePendingOperationForTest();
 
 Q_SIGNALS:
     void stateChanged();
@@ -162,6 +171,7 @@ private:
     void advanceReset();
     void finishReset();
     void failReset();
+    void persistPendingCleanup();
 
     SettingsManager *m_settings = nullptr;
     bool m_locked = false;
@@ -183,11 +193,14 @@ private:
     QTimer m_retryTimer;
     std::function<QStringList()> m_accountSource;
     std::function<void(const QString &)> m_accountRemover;
+    std::function<bool(const QString &)> m_cleanupRetrier;
     std::function<bool(const QString &)> m_shortcutAllowed;
     QList<QByteArray> m_clipboardHashes;
     PendingActivation m_pending;
 
     bool m_resetInProgress = false;
+    bool m_resetCleanupIncomplete = false;
+    QStringList m_pendingCleanup;
     QString m_resetError;
     QString m_resetPendingId;
     int m_resetRemoved = 0;

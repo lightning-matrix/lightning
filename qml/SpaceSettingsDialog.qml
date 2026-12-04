@@ -465,7 +465,7 @@ AppDialog {
                             title: qsTr("Choose space avatar")
                             currentFolder: app.defaultFileDialogFolder()
                             fileMode: "open"
-                            nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)")]
+                            nameFilters: [ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)"))]
                             onAccepted: spaceAvatarCrop.openFor(selectedFile)
                         }
                         ImageCropDialog {
@@ -481,7 +481,7 @@ AppDialog {
                             title: qsTr("Choose a banner image")
                             currentFolder: app.defaultFileDialogFolder()
                             fileMode: "open"
-                            nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)")]
+                            nameFilters: [ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)"))]
                             onAccepted: spaceBannerCrop.openFor(selectedFile)
                         }
                         ImageCropDialog {

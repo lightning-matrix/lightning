@@ -162,6 +162,17 @@ Dialog {
                     }
                     selectByMouse: true
                     selectByKeyboard: true
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy))
+                            return
+                        if (sourceText.selectedText.length > 0) {
+                            sourceText.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                        }
+                        event.accepted = true
+                    }
                     textFormat: TextEdit.PlainText
                     color: AppTheme.stormText
                     font.family: AppTheme.monoFont

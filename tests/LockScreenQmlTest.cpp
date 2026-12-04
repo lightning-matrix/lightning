@@ -68,7 +68,8 @@ QtObject {
         function unlock(p) {
             unlockCalls += 1
             verifying = true
-            if (p === "secret1" || p === "1234") {
+            if (p === "secret1" || p === "1234"
+                    || p === "letter-pass") {
                 locked = false
                 verifying = false
                 lastError = ""
@@ -228,6 +229,18 @@ ApplicationWindow {
         QVERIFY(hint->isVisible());
         QCOMPARE(hint->property("text").toString(),
                  QStringLiteral("Unlock to answer"));
+    }
+
+    void thePasscodeFieldAcceptsLetters()
+    {
+        auto *field = item("lockPasscodeField");
+        QVERIFY(field);
+        QCOMPARE(field->property("inputMethodHints").toInt()
+                     & int(Qt::ImhDigitsOnly), 0);
+        field->setProperty("text", QStringLiteral("letter-pass"));
+        click(item("lockUnlockButton"));
+        settle();
+        QVERIFY(!m_lock->property("visible").toBool());
     }
 
     void anUnlockWhileVerifyingStartsNothing()

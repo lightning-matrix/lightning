@@ -52,6 +52,7 @@ bool mayBeHandled(const QString &raw)
         QLatin1String("\"timeline_event\""),
         QLatin1String("\"event_decrypted\""),
         QLatin1String("\"event_redacted\""),
+        QLatin1String("\"event_utd_expired\""),
         QLatin1String("\"reaction_event\""),
         QLatin1String("\"verification_request_received\""),
         QLatin1String("\"verification_cancelled\""),
@@ -422,7 +423,23 @@ void BackgroundSessionHost::handleQueued(const QString &raw)
         if (!redacts.isEmpty() && m_deps.notifications)
             m_deps.notifications->withdrawEvent(redacts);
         if (!redacts.isEmpty() && m_deps.inbox)
-            m_deps.inbox->dropEvent(m_identity.userId, redacts);
+            m_deps.inbox->dropEvent(m_identity.userId, redacts, true,
+                                    isPendingDecryption(redacts));
+        return;
+    }
+    if (type == QLatin1String("event_utd_expired")) {
+        const QString eventId = event.value(QStringLiteral("event_id")).toString();
+        if (!eventId.isEmpty()) {
+            forgetPendingDecryption(eventId);
+            m_forwardedUtds.remove(eventId);
+            if (m_deps.inbox) {
+                if (event.value(QStringLiteral("reason")).toString() == QLatin1String("gated"))
+                    m_deps.inbox->dropRoomPlaceholder(
+                        m_identity.userId, event.value(QStringLiteral("room_id")).toString(),
+                        eventId);
+                m_deps.inbox->pendingDecryptionRetired(m_identity.userId, eventId);
+            }
+        }
         return;
     }
     if (type == QLatin1String("reaction_event")) {
@@ -489,13 +506,17 @@ void BackgroundSessionHost::handleTimelineEvent(const QJsonObject &event, bool d
     }
     bool lateForwarded = false;
     if (decrypted) {
+        forgetPendingDecryption(timelineEvent.eventId);
         lateForwarded = m_forwardedUtds.remove(timelineEvent.eventId) == 0;
     } else if (timelineEvent.undecryptable) {
         rememberForwardedUtd(timelineEvent.eventId);
+        rememberPendingDecryption(timelineEvent.eventId);
     }
     const NotificationManager::Context context = contextFor(roomId, bg, timelineEvent);
     m_lastContext = context;
-    feedInbox(timelineEvent, context);
+    feedInbox(timelineEvent, context, decrypted);
+    if (decrypted && m_deps.inbox)
+        m_deps.inbox->decryptionConsumed(m_identity.userId, timelineEvent.eventId);
     ++m_notifyEvents;
     if (lateForwarded)
         ++m_lateDecryptedEvents;
@@ -508,7 +529,8 @@ void BackgroundSessionHost::handleTimelineEvent(const QJsonObject &event, bool d
 }
 
 void BackgroundSessionHost::feedInbox(const TimelineEvent &event,
-                                      const NotificationManager::Context &context)
+                                      const NotificationManager::Context &context,
+                                      bool isDecryption)
 {
     if (!m_deps.inbox)
         return;
@@ -526,8 +548,12 @@ void BackgroundSessionHost::feedInbox(const TimelineEvent &event,
     if (event.isEdit)
         m_deps.inbox->dropRoomPlaceholder(m_identity.userId, event.roomId, event.eventId);
     if (!decision.notify || (event.isEdit && !decision.mention)) {
-        if (!event.isEdit)
-            m_deps.inbox->dropEvent(m_identity.userId, event.eventId);
+        if (!event.isEdit) {
+            if (isDecryption)
+                m_deps.inbox->dropDecryptedEvent(m_identity.userId, event.eventId);
+            else
+                m_deps.inbox->dropEvent(m_identity.userId, event.eventId);
+        }
         return;
     }
     // Catch-up replays each room's latest event whether or not it was read.
@@ -547,7 +573,26 @@ void BackgroundSessionHost::feedInbox(const TimelineEvent &event,
     entry.highlight = decision.mention;
     entry.undecryptable = event.undecryptable;
     entry.backlog = event.backlog;
-    m_deps.inbox->add(m_epoch, entry, event.replacesEventId);
+    m_deps.inbox->add(m_epoch, entry, event.replacesEventId, isDecryption);
+}
+
+void BackgroundSessionHost::rememberPendingDecryption(const QString &eventId)
+{
+    if (eventId.isEmpty() || m_pendingDecryption.contains(eventId))
+        return;
+    m_pendingDecryption.insert(eventId);
+    if (m_deps.inbox)
+        m_deps.inbox->pendingDecryptionArrived(m_identity.userId, eventId);
+}
+
+void BackgroundSessionHost::forgetPendingDecryption(const QString &eventId)
+{
+    m_pendingDecryption.remove(eventId);
+}
+
+bool BackgroundSessionHost::isPendingDecryption(const QString &eventId) const
+{
+    return m_pendingDecryption.contains(eventId);
 }
 
 void BackgroundSessionHost::rememberForwardedUtd(const QString &eventId)

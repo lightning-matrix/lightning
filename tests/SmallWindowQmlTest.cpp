@@ -360,7 +360,7 @@ private Q_SLOTS:
         else
             QVERIFY(QMetaObject::invokeMethod(composer, opener.toLatin1()));
         QTest::qWait(400);
-        QObject *popup = m_window->findChild<QObject *>(popupName);
+        QObject *popup = composer->findChild<QObject *>(popupName);
         QVERIFY2(popup, qPrintable(popupName + QLatin1String(" not found")));
         QTRY_VERIFY2(popup->property("opened").toBool(), "picker did not open");
         auto *panel = popup->property("contentItem").value<QQuickItem *>();
@@ -576,8 +576,9 @@ private Q_SLOTS:
         m_controller->setCurrentRoomId(dm);
         m_window->resize(640, 360);
         QTest::qWait(150);
-        QObject *button = m_window->findChild<QObject *>(
-            QStringLiteral("startVoiceCallButton"));
+        QQuickItem *pane = item("timelinePane");
+        QVERIFY(pane);
+        QObject *button = findItem(pane, QStringLiteral("startVoiceCallButton"));
         QVERIFY(button);
         QVERIFY2(button->property("available").toBool(),
                  "this room offers no call, so nothing can fold");
@@ -585,7 +586,7 @@ private Q_SLOTS:
                  "the floor did not fold the call button: nothing measured");
         QQuickItem *overflow = item("roomHeaderOverflowButton");
         QVERIFY(overflow);
-        QObject *menu = m_window->findChild<QObject *>(
+        QObject *menu = pane->findChild<QObject *>(
             QStringLiteral("roomHeaderOverflowMenu"));
         QVERIFY(menu);
         QMetaObject::invokeMethod(menu, "open");
@@ -596,7 +597,7 @@ private Q_SLOTS:
         QVERIFY(row->property("visible").toBool());
         QMetaObject::invokeMethod(row, "triggered");
         QMetaObject::invokeMethod(menu, "close");
-        QObject *format = m_window->findChild<QObject *>(
+        QObject *format = pane->findChild<QObject *>(
             QStringLiteral("callFormatMenu"));
         QVERIFY(format);
         QTRY_VERIFY(format->property("opened").toBool());
@@ -734,7 +735,9 @@ private Q_SLOTS:
         m_window->resize(640, 360);
         QCoreApplication::processEvents();
         QTest::qWait(150);
-        QObject *viewer = m_window->findChild<QObject *>(
+        QQuickItem *pane = item("timelinePane");
+        QVERIFY(pane);
+        QObject *viewer = pane->findChild<QObject *>(
             QStringLiteral("imageViewerOverlay"));
         QVERIFY2(viewer, "image viewer not found");
         QVariantList entries;
@@ -1184,7 +1187,7 @@ private Q_SLOTS:
             }
         }
         int reachable = 0;
-        QObject *more = m_window->findChild<QObject *>(
+        QObject *more = panel->findChild<QObject *>(
             QStringLiteral("threadHeaderOverflowMenu"));
         if (more) {
             QMetaObject::invokeMethod(more, "open");

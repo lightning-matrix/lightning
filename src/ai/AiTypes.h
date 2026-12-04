@@ -22,6 +22,73 @@ enum class Capability {
 QString capabilityId(Capability capability);
 std::optional<Capability> capabilityFromId(const QString &id);
 
+// Assigned by the typed producer adapter that creates the job, never parsed
+// from QML, a model reply or another presentation string.
+enum class WorkOrigin {
+    UserMessage,
+    Dictation,
+    CallCaptions,
+    DeferrableWork,
+    ModelDownload,
+};
+
+constexpr bool isValidWorkOrigin(WorkOrigin origin)
+{
+    switch (origin) {
+    case WorkOrigin::UserMessage:
+    case WorkOrigin::Dictation:
+    case WorkOrigin::CallCaptions:
+    case WorkOrigin::DeferrableWork:
+    case WorkOrigin::ModelDownload:
+        return true;
+    }
+    return false;
+}
+
+constexpr bool workOriginIsInteractive(WorkOrigin origin)
+{
+    switch (origin) {
+    case WorkOrigin::UserMessage:
+    case WorkOrigin::Dictation:
+    case WorkOrigin::CallCaptions:
+        return true;
+    case WorkOrigin::DeferrableWork:
+    case WorkOrigin::ModelDownload:
+        return false;
+    }
+    return false;
+}
+
+constexpr bool workOriginUsesHeavySlot(WorkOrigin origin)
+{
+    switch (origin) {
+    case WorkOrigin::UserMessage:
+    case WorkOrigin::Dictation:
+    case WorkOrigin::CallCaptions:
+    case WorkOrigin::DeferrableWork:
+        return true;
+    case WorkOrigin::ModelDownload:
+        return false;
+    }
+    return false;
+}
+
+constexpr bool workOriginIsInterruptibleReadOnly(WorkOrigin origin)
+{
+    return origin == WorkOrigin::UserMessage
+        || origin == WorkOrigin::DeferrableWork;
+}
+
+constexpr bool workOriginCanPreempt(WorkOrigin requester, WorkOrigin holder)
+{
+    if (!workOriginIsInteractive(requester)
+        || !workOriginIsInterruptibleReadOnly(holder)) {
+        return false;
+    }
+    return requester == WorkOrigin::CallCaptions
+        || holder == WorkOrigin::DeferrableWork;
+}
+
 enum class ErrorCode {
     None,
     FeatureDisabled,
@@ -72,6 +139,7 @@ struct JobSource {
 
 struct JobRequest {
     Capability capability = Capability::Transcription;
+    WorkOrigin origin = WorkOrigin::DeferrableWork;
     JobSource source;
     QJsonObject params;
     QByteArray payload;

@@ -7,6 +7,7 @@
 #include <QString>
 #include <QStringList>
 #include <QPair>
+#include <QVariantList>
 #include <QVector>
 
 #include <functional>
@@ -142,6 +143,10 @@ public:
     Q_INVOKABLE void reload();
 
     Q_INVOKABLE QStringList categories() const;
+
+    /// One map per action for the Settings search index, in the same order as
+    /// the model rows. Unlike the roles this is readable from JavaScript.
+    Q_INVOKABLE QVariantList searchEntries() const;
 
     /// How the windowing system numbers physical keys: xkb keycodes (X11 and
     /// Wayland), Windows set-1 scan codes, or macOS virtual key codes.
