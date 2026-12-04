@@ -718,7 +718,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
 <context>
     <name>ActivityCenterPanel</name>
     <message>
-        <location filename="../qml/ActivityCenterPanel.qml" line="+178"/>
+        <location filename="../qml/ActivityCenterPanel.qml" line="+209"/>
         <source>custom emoji</source>
         <translation>pasirinktinis jaustukas</translation>
     </message>
@@ -779,12 +779,12 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     </message>
     <message>
         <location line="+47"/>
-        <location line="+375"/>
+        <location line="+399"/>
         <source>Activity</source>
         <translation>Veikla</translation>
     </message>
     <message numerus="yes">
-        <location line="-365"/>
+        <location line="-389"/>
         <source>%n new</source>
         <translation>
             <numerusform>%n nauja</numerusform>
@@ -793,12 +793,12 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         </translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Mark all seen</source>
         <translation>Pažymėti viską kaip matytą</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Activity options</source>
         <translation>Veiklos parinktys</translation>
     </message>
@@ -867,14 +867,24 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     </message>
     <message>
         <location line="+3"/>
-        <location line="+35"/>
+        <location line="+50"/>
         <source>To do</source>
         <translation>Reikia atlikti</translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-49"/>
         <source>Messages you marked as needing a reply or waiting</source>
         <translation>Pranešimai, kuriuos pažymėjote „Reikia atsakyti“ arba „Laukiama atsakymo“</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unsent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Messages and files that have not reached the server yet</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
@@ -892,7 +902,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Raktažodžiai</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+38"/>
         <source>Unread</source>
         <translation>Neskaityta</translation>
     </message>
@@ -908,12 +918,12 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     </message>
     <message>
         <location line="+1"/>
-        <location line="+533"/>
+        <location line="+540"/>
         <source>Following</source>
         <translation>Toliau</translation>
     </message>
     <message>
-        <location line="-531"/>
+        <location line="-538"/>
         <source>Threads you marked, saved or set a reminder in</source>
         <translation>Gijos, kuriose ką nors pažymėjote, išsaugojote arba nustatėte priminimą</translation>
     </message>
@@ -928,7 +938,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Gijos, rastos per veiklą šioje paskyroje. Gali trūkti senesnių ir nesusijusių gijų. Nutildyti kambariai paslėpti. Atidarius šį sąrašą gijos nepažymėtos perskaitytos.</translation>
     </message>
     <message>
-        <location line="+94"/>
+        <location line="+96"/>
         <source>Unseen only</source>
         <translation>Tik nematyta</translation>
     </message>
@@ -943,7 +953,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Rodyti tik nematytą veiklą</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Favourites only</source>
         <translation>Tik mėgstamiausi</translation>
     </message>
@@ -958,12 +968,12 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Rodyti tik mėgstamiausių kambarių veiklą</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+33"/>
         <source>Older activity is not available from this server.</source>
         <translation>Šiame serveryje ankstesnė veikla nepasiekiama.</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>Nothing to do. Mark a message as needing a reply from its menu and it stays here until you mark it done.</source>
         <translation>Nėra ką atlikti. Pažymėkite pranešimą „Reikia atsakyti“ jo meniu, ir jis liks čia, kol pažymėsite jį kaip atliktą.</translation>
     </message>
@@ -1043,7 +1053,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Kol kas nieko nėra. Paminėjimai, atsakymai ir reakcijos į jus bus rodomi čia, kai tik atsiras.</translation>
     </message>
     <message>
-        <location line="+321"/>
+        <location line="+322"/>
         <source>Needs reply</source>
         <translation>Reikia atsakyti</translation>
     </message>
@@ -1063,12 +1073,12 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Priminimas: %1</translation>
     </message>
     <message>
-        <location line="-481"/>
+        <location line="-486"/>
         <source>Search loaded activity</source>
         <translation>Ieškoti įkeltoje veikloje</translation>
     </message>
     <message>
-        <location line="+369"/>
+        <location line="+374"/>
         <source>Threads activity</source>
         <translation>Gijų veikla</translation>
     </message>
@@ -1116,12 +1126,12 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Paminėjimas</translation>
     </message>
     <message>
-        <location line="-750"/>
+        <location line="-774"/>
         <source>encrypted message</source>
         <translation>šifruota žinutė</translation>
     </message>
     <message>
-        <location line="+244"/>
+        <location line="+262"/>
         <source>Keywords are managed in Settings, under Notifications.</source>
         <translation>Raktažodžiai tvarkomi nustatymų skiltyje „Pranešimai“.</translation>
     </message>
@@ -1131,12 +1141,12 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Atidaryti raktažodžių nustatymus</translation>
     </message>
     <message>
-        <location line="+175"/>
+        <location line="+180"/>
         <source>No keywords are set. Add some in Settings, under Notifications.</source>
         <translation>Raktažodžių nenustatyta. Pridėkite jų nustatymų skiltyje „Pranešimai“.</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+184"/>
         <location line="+83"/>
         <location line="+35"/>
         <source>Encrypted message</source>
@@ -2659,21 +2669,22 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     </message>
     <message>
         <location line="-416"/>
-        <location line="+638"/>
+        <location line="+681"/>
         <source>The attachment is no longer available.</source>
         <translation>Priedas nebepasiekiamas.</translation>
     </message>
     <message>
-        <location line="-754"/>
+        <location line="-797"/>
         <location line="+23"/>
         <location line="+21"/>
         <location line="+48"/>
-        <location line="+838"/>
+        <location line="+523"/>
+        <location line="+358"/>
         <source>This attachment could not be prepared for sending. Retry or remove it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-811"/>
+        <location line="-854"/>
         <source>The attachment is already being sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2703,7 +2714,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+347"/>
         <source>This image cannot be edited yet.</source>
         <translation>Šio vaizdo dar negalima redaguoti.</translation>
     </message>
@@ -15551,7 +15562,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>MessageComposer</name>
     <message>
-        <location filename="../src/models/MessageComposer.cpp" line="+362"/>
+        <location filename="../src/models/MessageComposer.cpp" line="+385"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>Ši posistemė nepalaiko priedų.</translation>
@@ -15579,18 +15590,19 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     <message>
         <location line="+16"/>
         <location line="+30"/>
-        <location line="+81"/>
+        <location line="+100"/>
         <source>The voice message could not be sent.</source>
         <translation>Balso žinutės išsiųsti nepavyko.</translation>
     </message>
     <message>
-        <location line="-104"/>
+        <location line="-123"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>Balso žinutė yra didesnė nei serverio įkėlimo limitas (%1).</translation>
     </message>
     <message>
-        <location line="+122"/>
-        <location line="+79"/>
+        <location line="-669"/>
+        <location line="+810"/>
+        <location line="+80"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>Įkelti nepavyko. Bandykite dar kartą arba pašalinkite.</translation>
     </message>
@@ -17667,7 +17679,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <location line="+33"/>
         <location line="+28"/>
         <location line="+46"/>
-        <location line="+913"/>
+        <location line="+919"/>
         <location line="+26"/>
         <source>Unknown room: %1</source>
         <translation>Nežinomas kambarys: %1</translation>
@@ -19577,6 +19589,94 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <location line="+15"/>
         <source>Finishing sign-in</source>
         <translation>Baigiamas prisijungimas</translation>
+    </message>
+</context>
+<context>
+    <name>OutboxList</name>
+    <message>
+        <location filename="../qml/OutboxList.qml" line="+38"/>
+        <source>Uploading %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Queued (kept across restarts)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Queued for this session only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Sending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Waiting to retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Needs attention</source>
+        <translation type="unfinished">Reikia dėmesio</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Cancelling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sent</source>
+        <translation type="unfinished">Išsiųsta</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Outcome unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>This message cannot be retried.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This message can no longer be cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Unsent messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>The send queue cannot be read right now. Showing the last known items.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Some rooms could not be read, so this list may be incomplete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+107"/>
+        <source>Open conversation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Atšaukti</translation>
     </message>
 </context>
 <context>
@@ -21857,7 +21957,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>RecoveryBundleExportController</name>
     <message>
-        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+329"/>
+        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+334"/>
         <source>Exporting room keys…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21902,7 +22002,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+60"/>
         <source>Recovery bundle saved. It holds your encrypted room keys%1. Message history and media are not in it; they come from your homeserver and are decrypted by the restored keys.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -41707,7 +41807,7 @@ Siūloma auditorija
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="+780"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+799"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>Ši posistemė nepalaiko priedų.</translation>
@@ -41735,18 +41835,19 @@ Siūloma auditorija
     <message>
         <location line="+19"/>
         <location line="+26"/>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>The voice message could not be sent.</source>
         <translation>Balso žinutės išsiųsti nepavyko.</translation>
     </message>
     <message>
-        <location line="-42"/>
+        <location line="-43"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>Balso žinutė yra didesnė nei serverio įkėlimo limitas (%1).</translation>
     </message>
     <message>
-        <location line="+55"/>
-        <location line="+24"/>
+        <location line="-766"/>
+        <location line="+822"/>
+        <location line="+25"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>Įkelti nepavyko. Bandykite dar kartą arba pašalinkite.</translation>
     </message>
@@ -42535,12 +42636,12 @@ Siūloma auditorija
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5747"/>
+        <location line="+5748"/>
         <source>Space</source>
         <translation>Erdvė</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5746"/>
+        <location filename="../qml/TimelinePane.qml" line="-5747"/>
         <source>Home</source>
         <translation>Pradžia</translation>
     </message>
@@ -42642,12 +42743,12 @@ Siūloma auditorija
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4178"/>
+        <location line="+4179"/>
         <source>Room information</source>
         <translation>Informacija apie kambarį</translation>
     </message>
     <message>
-        <location line="-4167"/>
+        <location line="-4168"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Daugiau kambario veiksmų</translation>
@@ -42899,7 +43000,7 @@ Siūloma auditorija
         <translation>Paieškos užbaigti nepavyko.</translation>
     </message>
     <message>
-        <location line="+2907"/>
+        <location line="+2908"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
@@ -43294,8 +43395,8 @@ Siūloma auditorija
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7139"/>
-        <location line="+7316"/>
+        <location filename="../qml/TimelinePane.qml" line="-7140"/>
+        <location line="+7317"/>
         <source>Room</source>
         <translation>Kambarys</translation>
     </message>
@@ -43365,13 +43466,13 @@ Siūloma auditorija
         <translation>Atšaukti</translation>
     </message>
     <message>
-        <location line="-6346"/>
+        <location line="-6347"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Peržiūrėti profilį</translation>
     </message>
     <message>
-        <location line="+5566"/>
+        <location line="+5567"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Paveikslėliai (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -43448,7 +43549,7 @@ Siūloma auditorija
         <translation>Numeskite failus, kuriuos norite pridėti</translation>
     </message>
     <message>
-        <location line="-5663"/>
+        <location line="-5664"/>
         <source>Join space</source>
         <translation>Prisijungti prie erdvės</translation>
     </message>

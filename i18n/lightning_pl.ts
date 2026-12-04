@@ -718,7 +718,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
 <context>
     <name>ActivityCenterPanel</name>
     <message>
-        <location filename="../qml/ActivityCenterPanel.qml" line="+178"/>
+        <location filename="../qml/ActivityCenterPanel.qml" line="+209"/>
         <source>custom emoji</source>
         <translation>własne emoji</translation>
     </message>
@@ -784,12 +784,12 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+47"/>
-        <location line="+375"/>
+        <location line="+399"/>
         <source>Activity</source>
         <translation>Aktywność</translation>
     </message>
     <message numerus="yes">
-        <location line="-365"/>
+        <location line="-389"/>
         <source>%n new</source>
         <translation>
             <numerusform>%n nowe</numerusform>
@@ -798,12 +798,12 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         </translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Mark all seen</source>
         <translation>Oznacz wszystko jako widziane</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Activity options</source>
         <translation>Opcje aktywności</translation>
     </message>
@@ -872,14 +872,24 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+3"/>
-        <location line="+35"/>
+        <location line="+50"/>
         <source>To do</source>
         <translation>Do zrobienia</translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-49"/>
         <source>Messages you marked as needing a reply or waiting</source>
         <translation>Wiadomości oznaczone jako wymagające odpowiedzi lub oczekujące</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unsent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Messages and files that have not reached the server yet</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
@@ -897,7 +907,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Słowa kluczowe</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+38"/>
         <source>Unread</source>
         <translation>Nieprzeczytane</translation>
     </message>
@@ -913,12 +923,12 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+1"/>
-        <location line="+533"/>
+        <location line="+540"/>
         <source>Following</source>
         <translation>Obserwowane</translation>
     </message>
     <message>
-        <location line="-531"/>
+        <location line="-538"/>
         <source>Threads you marked, saved or set a reminder in</source>
         <translation>Wątki, które oznaczono, zapisano lub w których ustawiono przypomnienie</translation>
     </message>
@@ -933,7 +943,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Wątki znalezione na podstawie aktywności na tym koncie. Starszych i niezwiązanych wątków może brakować. Wyciszone pokoje są ukryte. Otwarcie tej listy nie oznacza wątków jako przeczytanych.</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Keywords are managed in Settings, under Notifications.</source>
         <translation>Słowami kluczowymi zarządzasz w Ustawieniach, w sekcji Powiadomienia.</translation>
     </message>
@@ -943,7 +953,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Otwórz ustawienia słów kluczowych</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>Search loaded activity</source>
         <translation>Przeszukaj wczytaną aktywność</translation>
     </message>
@@ -963,7 +973,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Pokaż tylko niewidzianą aktywność</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Favourites only</source>
         <translation>Tylko ulubione</translation>
     </message>
@@ -978,12 +988,12 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Pokaż tylko aktywność z ulubionych pokojów</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+33"/>
         <source>Older activity is not available from this server.</source>
         <translation>Starsza aktywność nie jest dostępna na tym serwerze.</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>Nothing to do. Mark a message as needing a reply from its menu and it stays here until you mark it done.</source>
         <translation>Nic do zrobienia. Oznacz wiadomość w jej menu jako wymagającą odpowiedzi, a zostanie tutaj, dopóki nie oznaczysz jej jako załatwionej.</translation>
     </message>
@@ -1068,7 +1078,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Na razie nic tu nie ma. Wzmianki, odpowiedzi i reakcje skierowane do Ciebie pojawią się na bieżąco.</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+71"/>
         <location line="+164"/>
         <source>Loading…</source>
         <translation>Wczytywanie…</translation>
@@ -2647,18 +2657,19 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <location line="+23"/>
         <location line="+21"/>
         <location line="+48"/>
-        <location line="+838"/>
+        <location line="+523"/>
+        <location line="+358"/>
         <source>This attachment could not be prepared for sending. Retry or remove it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-814"/>
-        <location line="+638"/>
+        <location line="-857"/>
+        <location line="+681"/>
         <source>The attachment is no longer available.</source>
         <translation>Załącznik nie jest już dostępny.</translation>
     </message>
     <message>
-        <location line="-635"/>
+        <location line="-678"/>
         <source>The attachment is already being sent.</source>
         <translation>Załącznik jest już wysyłany.</translation>
     </message>
@@ -2703,7 +2714,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Obraz przekracza limit przesyłania na serwerze (%1).</translation>
     </message>
     <message>
-        <location line="+97"/>
+        <location line="+140"/>
         <source>This image format cannot be edited.</source>
         <translation>Tego formatu obrazu nie można edytować.</translation>
     </message>
@@ -15555,7 +15566,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>MessageComposer</name>
     <message>
-        <location filename="../src/models/MessageComposer.cpp" line="+362"/>
+        <location filename="../src/models/MessageComposer.cpp" line="+385"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>Załączniki nie są obsługiwane w tym backendzie.</translation>
@@ -15583,18 +15594,19 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <message>
         <location line="+16"/>
         <location line="+30"/>
-        <location line="+81"/>
+        <location line="+100"/>
         <source>The voice message could not be sent.</source>
         <translation>Nie udało się wysłać wiadomości głosowej.</translation>
     </message>
     <message>
-        <location line="-104"/>
+        <location line="-123"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>Wiadomość głosowa przekracza limit przesyłania na serwerze (%1).</translation>
     </message>
     <message>
-        <location line="+122"/>
-        <location line="+79"/>
+        <location line="-669"/>
+        <location line="+810"/>
+        <location line="+80"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>Przesyłanie nie powiodło się. Ponów lub usuń.</translation>
     </message>
@@ -17671,7 +17683,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="+33"/>
         <location line="+28"/>
         <location line="+46"/>
-        <location line="+913"/>
+        <location line="+919"/>
         <location line="+26"/>
         <source>Unknown room: %1</source>
         <translation>Nieznany pokój: %1</translation>
@@ -19581,6 +19593,94 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="+15"/>
         <source>Finishing sign-in</source>
         <translation>Kończenie logowania</translation>
+    </message>
+</context>
+<context>
+    <name>OutboxList</name>
+    <message>
+        <location filename="../qml/OutboxList.qml" line="+38"/>
+        <source>Uploading %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Queued (kept across restarts)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Queued for this session only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Sending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Waiting to retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Needs attention</source>
+        <translation type="unfinished">Wymaga uwagi</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Cancelling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sent</source>
+        <translation type="unfinished">Wysłano</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Outcome unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>This message cannot be retried.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This message can no longer be cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Unsent messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>The send queue cannot be read right now. Showing the last known items.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Some rooms could not be read, so this list may be incomplete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+107"/>
+        <source>Open conversation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Retry</source>
+        <translation type="unfinished">Ponów</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Anuluj</translation>
     </message>
 </context>
 <context>
@@ -21861,7 +21961,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>RecoveryBundleExportController</name>
     <message>
-        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+329"/>
+        <location filename="../src/backup/RecoveryBundleExportController.cpp" line="+334"/>
         <source>Exporting room keys…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21906,7 +22006,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+60"/>
         <source>Recovery bundle saved. It holds your encrypted room keys%1. Message history and media are not in it; they come from your homeserver and are decrypted by the restored keys.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -41711,7 +41811,7 @@ Proponowani odbiorcy
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="+780"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+799"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>Załączniki nie są obsługiwane w tym backendzie.</translation>
@@ -41739,18 +41839,19 @@ Proponowani odbiorcy
     <message>
         <location line="+19"/>
         <location line="+26"/>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>The voice message could not be sent.</source>
         <translation>Nie udało się wysłać wiadomości głosowej.</translation>
     </message>
     <message>
-        <location line="-42"/>
+        <location line="-43"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>Wiadomość głosowa przekracza limit przesyłania na serwerze (%1).</translation>
     </message>
     <message>
-        <location line="+55"/>
-        <location line="+24"/>
+        <location line="-766"/>
+        <location line="+822"/>
+        <location line="+25"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>Przesyłanie nie powiodło się. Ponów lub usuń.</translation>
     </message>
@@ -42533,7 +42634,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7639"/>
+        <location filename="../qml/TimelinePane.qml" line="+7640"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -42577,8 +42678,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6239"/>
-        <location line="+5747"/>
+        <location filename="../qml/TimelinePane.qml" line="-6240"/>
+        <location line="+5748"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -42594,8 +42695,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6647"/>
-        <location line="+7316"/>
+        <location filename="../qml/TimelinePane.qml" line="-6648"/>
+        <location line="+7317"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -42652,7 +42753,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6852"/>
+        <location filename="../qml/TimelinePane.qml" line="-6853"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -42779,12 +42880,12 @@ Proponowani odbiorcy
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4178"/>
+        <location line="+4179"/>
         <source>Room information</source>
         <translation>Informacje o pokoju</translation>
     </message>
     <message>
-        <location line="-4167"/>
+        <location line="-4168"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Więcej działań w pokoju</translation>
@@ -43052,7 +43153,7 @@ Proponowani odbiorcy
         <translation>Nie udało się ukończyć wyszukiwania.</translation>
     </message>
     <message>
-        <location line="+2907"/>
+        <location line="+2908"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
