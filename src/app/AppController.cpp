@@ -5650,19 +5650,16 @@ QObject *AppController::summaries()
     m_summaries = std::make_unique<summaries::SummaryController>(this);
     summaries::SummaryEngine engine;
     engine.availability = [this] {
-        auto *controller = qobject_cast<lightning::ai::AiController *>(ai());
-        return controller
-            ? controller->availability(QStringLiteral("summarization"))
-            : QStringLiteral("disabled");
+        return m_ai ? m_ai->availability(QStringLiteral("summarization"))
+                    : QStringLiteral("not_started");
     };
     engine.modelLabel = [this] {
-        auto *controller = qobject_cast<lightning::ai::AiController *>(ai());
-        if (!controller)
+        if (!m_ai)
             return QString();
         const QString selected =
-            controller->selectedModel(QStringLiteral("summarization"));
+            m_ai->selectedModel(QStringLiteral("summarization"));
         const QVariantList models =
-            controller->models(QStringLiteral("summarization"));
+            m_ai->models(QStringLiteral("summarization"));
         for (const QVariant &value : models) {
             const QVariantMap model = value.toMap();
             if (model.value(QStringLiteral("id")).toString() == selected) {
@@ -5670,6 +5667,12 @@ QObject *AppController::summaries()
             }
         }
         return selected;
+    };
+    engine.enabled = [this] {
+        auto *controller = qobject_cast<lightning::ai::AiController *>(ai());
+        return controller
+            && controller->enabled()
+            && controller->capabilityEnabled(QStringLiteral("summarization"));
     };
     engine.submit = [this](const lightning::ai::JobRequest &request) {
         auto *controller = qobject_cast<lightning::ai::AiController *>(ai());

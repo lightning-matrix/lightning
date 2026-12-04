@@ -111,7 +111,7 @@ void SummaryController::summarizeThread(const QString &roomId,
 
 void SummaryController::summarize(const SummaryQuery &query)
 {
-    if (!available())
+    if (!m_engine.enabled || !m_engine.enabled())
         return;
 
     if (m_state == QLatin1String("running") && m_jobId != 0) {

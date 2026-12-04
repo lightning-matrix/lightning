@@ -33,10 +33,13 @@ struct SummarySource {
     QHash<QString, QString> permalinks;
 };
 
-// Thin seam over app.ai so tests need no runtime process.
+// Thin seam over app.ai so tests need no runtime process. availability and
+// modelLabel are passive reads and must not construct the AI controller;
+// enabled gates an explicit request and may.
 struct SummaryEngine {
     std::function<QString()> availability;
     std::function<QString()> modelLabel;
+    std::function<bool()> enabled;
     std::function<quint64(const lightning::ai::JobRequest &)> submit;
     std::function<void(quint64)> cancel;
     std::function<void()> openModelSettings;

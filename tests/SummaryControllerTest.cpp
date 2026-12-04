@@ -1,12 +1,26 @@
+#include "ai/AiController.h"
+#include "ai/AiEngineRegistry.h"
+#include "ai/AiRuntimeClient.h"
 #include "ai/AiTypes.h"
 #include "summaries/SummaryController.h"
 #include "summaries/SummarySource.h"
 
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSettings>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
-using lightning::ai::Capability;
+#include <memory>
+
+using lightning::ai::AiController;
+using lightning::ai::AiRuntime;
+using lightning::ai::AiRuntimeFactory;
 using lightning::ai::ErrorCode;
 using lightning::ai::JobRequest;
 using lightning::ai::JobResult;
@@ -19,16 +33,83 @@ using summaries::SummarySource;
 
 namespace {
 
-class FakeFacade : public QObject
+class FakeRuntime final : public AiRuntime
 {
     Q_OBJECT
-signals:
-    void jobResult(const lightning::ai::JobResult &result);
+
+public:
+    void hello() override
+    {
+        QJsonArray capabilities;
+        for (const char *id : { "transcription", "ocr", "translation", "dictation",
+                                "summarization" })
+            capabilities.append(QString::fromLatin1(id));
+        QJsonObject helloValue{
+            { QStringLiteral("protocol"), 1 },
+            { QStringLiteral("engine"), QStringLiteral("mock") },
+            { QStringLiteral("engineVersion"), QStringLiteral("1.0.0") },
+            { QStringLiteral("capabilities"), capabilities },
+            { QStringLiteral("modelFormats"), QJsonArray{ QStringLiteral("mock") } },
+        };
+        emit helloFinished(true, helloValue);
+    }
+    quint64 probe(const QString &, Capability) override { return 0; }
+    quint64 load(const QString &, Capability, int) override { return 0; }
+    void run(quint64 jobId, const JobRequest &request) override
+    {
+        requests.insert(jobId, request);
+        pending.append(jobId);
+    }
+    void cancel(quint64 jobId) override
+    {
+        pending.removeAll(jobId);
+        if (!finishOnCancel)
+            return;
+        JobResult result;
+        result.jobId = jobId;
+        result.error = ErrorCode::Cancelled;
+        emit jobFinished(result);
+    }
+    void shutdown() override {}
+
+    void finishNext(ErrorCode error = ErrorCode::None)
+    {
+        if (pending.isEmpty())
+            return;
+        const quint64 id = pending.takeFirst();
+        const JobRequest request = requests.take(id);
+        JobResult result;
+        result.jobId = id;
+        result.capability = request.capability;
+        result.error = error;
+        result.text = text;
+        result.engineId = QStringLiteral("mock");
+        result.engineVersion = QStringLiteral("1.0.0");
+        result.source = request.source;
+        emit jobFinished(result);
+    }
+
+    QList<quint64> pending;
+    QHash<quint64, JobRequest> requests;
+    QString text;
+    bool finishOnCancel = false;
+};
+
+class FakeFactory final : public AiRuntimeFactory
+{
+public:
+    AiRuntime *runtimeFor(const QString &, const QString &) override
+    {
+        return &runtime;
+    }
+
+    FakeRuntime runtime;
 };
 
 struct FakeEngine {
     QString availability = QStringLiteral("ready");
     QString label = QStringLiteral("Test model");
+    bool enabled = true;
     QList<JobRequest> submits;
     QList<quint64> cancels;
     quint64 nextId = 1;
@@ -38,6 +119,7 @@ struct FakeEngine {
         SummaryEngine value;
         value.availability = [this] { return availability; };
         value.modelLabel = [this] { return label; };
+        value.enabled = [this] { return enabled; };
         value.submit = [this](const JobRequest &request) {
             submits.append(request);
             return nextId++;
@@ -137,11 +219,108 @@ class SummaryControllerTest : public QObject
 {
     Q_OBJECT
 
+private:
+    QTemporaryDir m_dataHome;
+    QTemporaryDir m_configHome;
+    QTemporaryDir m_runtimeDir;
+    FakeFactory m_factory;
+    std::unique_ptr<AiController> m_ai;
+
+    QString storeRoot() const
+    {
+        return QString(m_dataHome.path())
+            + QStringLiteral("/MatrixClient/matrix-client/ai/models");
+    }
+
+    void writeSummarizationModel(const QString &id)
+    {
+        const QString dir = storeRoot() + QStringLiteral("/mock/") + id;
+        QVERIFY(QDir().mkpath(dir));
+        QFile file(dir + QStringLiteral("/model.bin"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("MOCKMODEL");
+        file.close();
+
+        QJsonObject record{
+            { QStringLiteral("id"), id },
+            { QStringLiteral("engine"), QStringLiteral("mock") },
+            { QStringLiteral("format"), QStringLiteral("mock") },
+            { QStringLiteral("displayName"), id },
+            { QStringLiteral("size"), 9 },
+            { QStringLiteral("capabilities"),
+              QJsonArray{ lightning::ai::capabilityId(Capability::Summarization) } },
+            { QStringLiteral("languages"), QJsonArray{ QStringLiteral("en") } },
+            { QStringLiteral("files"),
+              QJsonArray{ QJsonObject{ { QStringLiteral("name"),
+                                        QStringLiteral("model.bin") },
+                                      { QStringLiteral("size"), 9 } } } },
+        };
+        QFile modelJson(dir + QStringLiteral("/model.json"));
+        QVERIFY(modelJson.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        modelJson.write(QJsonDocument(record).toJson());
+    }
+
+    // A real AiController over the fake runtime, with summarization selected
+    // and enabled the way the app reaches it: settings, then a model.
+    void startAiWithSummarizationModel()
+    {
+        writeSummarizationModel(QStringLiteral("mock-s"));
+        QVERIFY(QDir().mkpath(m_runtimeDir.path()));
+        QFile runtime(m_runtimeDir.path() + QStringLiteral("/lightning-ai-mock"));
+        if (!runtime.exists()) {
+            QVERIFY(runtime.open(QIODevice::WriteOnly));
+            runtime.write("#!/bin/sh\n");
+            runtime.close();
+        }
+        m_ai = std::make_unique<AiController>(nullptr, &m_factory);
+        m_ai->engineRegistry()->setSearchDirectoriesForTest({ m_runtimeDir.path() });
+        m_ai->setEnabled(true);
+        m_ai->setCapabilityEnabled(QStringLiteral("summarization"), true);
+        m_ai->setLabsVisible(true);
+        m_ai->selectModel(QStringLiteral("summarization"), QStringLiteral("mock-s"));
+    }
+
+    static SummaryEngine engineFor(AiController *ai)
+    {
+        SummaryEngine value;
+        value.availability = [ai] {
+            return ai->availability(QStringLiteral("summarization"));
+        };
+        value.modelLabel = [] { return QString(); };
+        value.enabled = [ai] {
+            return ai->enabled()
+                && ai->capabilityEnabled(QStringLiteral("summarization"));
+        };
+        value.submit = [ai](const JobRequest &request) { return ai->submit(request); };
+        value.cancel = [ai](quint64 jobId) { ai->cancel(jobId); };
+        value.openModelSettings = [] {};
+        return value;
+    }
+
 private Q_SLOTS:
     void initTestCase()
     {
+        QVERIFY(m_dataHome.isValid());
+        QVERIFY(m_configHome.isValid());
+        QVERIFY(m_runtimeDir.isValid());
+        qputenv("XDG_DATA_HOME", m_dataHome.path().toUtf8());
+        qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
+        qputenv("LIGHTNING_AI_ALLOW_MOCK", "1");
+        QCoreApplication::setOrganizationName(QStringLiteral("MatrixClient"));
+        QCoreApplication::setApplicationName(QStringLiteral("matrix-client"));
         qRegisterMetaType<lightning::ai::JobResult>(
             "lightning::ai::JobResult");
+    }
+
+    void cleanup()
+    {
+        m_ai.reset();
+        QSettings().clear();
+        QDir(storeRoot()).removeRecursively();
+        m_factory.runtime.pending.clear();
+        m_factory.runtime.requests.clear();
+        m_factory.runtime.text.clear();
+        m_factory.runtime.finishOnCancel = false;
     }
 
     void validSourceSubmitsOneJob()
@@ -220,6 +399,7 @@ private Q_SLOTS:
     {
         FakeEngine engine;
         engine.availability = QStringLiteral("disabled");
+        engine.enabled = false;
         int providerCalls = 0;
         SummaryController controller;
         controller.setEngine(engine.engine());
@@ -237,6 +417,30 @@ private Q_SLOTS:
         QCOMPARE(int(engine.submits.size()), 0);
         QCOMPARE(changed.count(), 0);
         QCOMPARE(controller.state(), QStringLiteral("idle"));
+    }
+
+    void firstExplicitRequestSubmitsWithoutPassiveAvailability()
+    {
+        FakeEngine engine;
+        engine.availability = QStringLiteral("not_started");
+        FakeSource fake;
+        SummaryController controller;
+        controller.setEngine(engine.engine());
+        controller.setSourceProvider([&fake](const SummaryQuery &query) {
+            return std::optional<SummarySource>(
+                makeResolved(fake, query.eventIds, query.kind, query.roomId,
+                             query.threadRootId));
+        });
+
+        QVERIFY(!controller.available());
+        QCOMPARE(controller.modelLabel(), QStringLiteral("Test model"));
+        QCOMPARE(int(engine.submits.size()), 0);
+
+        controller.summarizeSelection(QStringLiteral("!r:example.org"),
+                                      { QStringLiteral("$a") });
+
+        QCOMPARE(int(engine.submits.size()), 1);
+        QCOMPARE(controller.state(), QStringLiteral("running"));
     }
 
     void newRequestRetiresPredecessor()
@@ -701,45 +905,59 @@ private Q_SLOTS:
 
     void facadeSignalDeliversOneTransitionPerOutcome()
     {
-        FakeEngine engine;
+        startAiWithSummarizationModel();
+        AiController *ai = m_ai.get();
         FakeSource fake;
-        FakeFacade facade;
         SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
+        controller.setEngine(engineFor(ai));
+        controller.setSourceProvider([&fake, ai](const SummaryQuery &query) {
+            SummarySource resolved = makeResolved(fake, query.eventIds, query.kind,
+                                                  query.roomId, query.threadRootId);
+            resolved.sessionGeneration = ai->sessionGeneration();
+            return std::optional<SummarySource>(resolved);
         });
-        connect(&facade, &FakeFacade::jobResult, &controller,
+        connect(ai, &AiController::jobResult, &controller,
                 &SummaryController::onJobResult);
         QSignalSpy changed(&controller, &SummaryController::stateChanged);
+        const auto summarize = [&controller] {
+            controller.summarizeSelection(QStringLiteral("!r:example.org"),
+                                          { QStringLiteral("$a") });
+        };
 
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
+        summarize();
         QCOMPARE(changed.count(), 1);
-        const JobRequest request = engine.submits.first();
-
-        emit facade.jobResult(
-            success(request, 1, QStringLiteral("- A [m1]")));
+        QCOMPARE(controller.state(), QStringLiteral("running"));
+        QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
+        m_factory.runtime.text = QStringLiteral("- A [m1]");
+        m_factory.runtime.finishNext();
+        QTRY_COMPARE(controller.state(), QStringLiteral("done"));
         QCOMPARE(changed.count(), 2);
-        QCOMPARE(controller.state(), QStringLiteral("done"));
 
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
+        summarize();
         QCOMPARE(changed.count(), 3);
-        emit facade.jobResult(failure(engine.submits.at(1), 2,
-                                      ErrorCode::InputTooLarge));
+        QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
+        m_factory.runtime.finishNext(ErrorCode::InputTooLarge);
+        QTRY_COMPARE(controller.state(), QStringLiteral("failed"));
         QCOMPARE(changed.count(), 4);
-        QCOMPARE(controller.state(), QStringLiteral("failed"));
 
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
+        m_factory.runtime.finishOnCancel = true;
+        summarize();
         QCOMPARE(changed.count(), 5);
-        emit facade.jobResult(failure(engine.submits.at(2), 3,
-                                      ErrorCode::Cancelled));
-        QCOMPARE(changed.count(), 6);
+        QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
+        controller.cancel();
         QCOMPARE(controller.state(), QStringLiteral("idle"));
+        QCOMPARE(changed.count(), 6);
+        QTest::qWait(20);
+        QCOMPARE(changed.count(), 6);
+
+        ai->clearAll();
+        summarize();
+        QCOMPARE(changed.count(), 7);
+        QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
+        m_factory.runtime.text = QStringLiteral("- A [m1]");
+        m_factory.runtime.finishNext();
+        QTRY_COMPARE(controller.state(), QStringLiteral("done"));
+        QCOMPARE(changed.count(), 8);
     }
 };
 

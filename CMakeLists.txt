@@ -2295,16 +2295,10 @@ if(BUILD_TESTING)
         set_tests_properties(ai-lifecycle PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-        qt_add_executable(summary-controller-test
-            tests/SummaryControllerTest.cpp
-            src/summaries/SummaryController.cpp
-            src/summaries/SummarySource.cpp
-            src/summaries/SummaryPrompt.cpp
-            src/summaries/SummaryParser.cpp
-            src/ai/AiTypes.cpp
-        )
+        qt_add_executable(summary-controller-test tests/SummaryControllerTest.cpp)
         target_include_directories(summary-controller-test PRIVATE src)
-        target_link_libraries(summary-controller-test PRIVATE Qt6::Core Qt6::Test)
+        target_link_libraries(summary-controller-test
+            PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME summary-controller COMMAND summary-controller-test)
         set_tests_properties(summary-controller PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
