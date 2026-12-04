@@ -110,7 +110,10 @@ class MessageDetailsDialogQmlTest : public QObject
                             QSizeF(content->width(), content->height()));
         for (const Rect &t : texts)
             QVERIFY2(bounds.adjusted(-0.5, -0.5, 0.5, 0.5).contains(t.r),
-                     qPrintable(QStringLiteral("text outside the dialog: %1").arg(t.text)));
+                     qPrintable(QStringLiteral("text outside the dialog: %1 text=%2,%3 %4x%5 content=%6,%7 %8x%9")
+                                    .arg(t.text)
+                                    .arg(t.r.x()).arg(t.r.y()).arg(t.r.width()).arg(t.r.height())
+                                    .arg(bounds.x()).arg(bounds.y()).arg(bounds.width()).arg(bounds.height())));
 
         for (int i = 0; i < texts.size(); ++i)
             for (int j = i + 1; j < texts.size(); ++j) {
