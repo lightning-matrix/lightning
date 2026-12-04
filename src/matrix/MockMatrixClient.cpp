@@ -984,11 +984,14 @@ bool MockMatrixClient::openRoomView(const QString &roomId)
     ++m_roomViewOpens;
     if (roomId.isEmpty() || !m_timelines.contains(roomId))
         return false;
-    if (m_openRoomViews.contains(roomId))
+    if (m_openRoomViews.contains(roomId)) {
+        ++m_openRoomViewRefs[roomId];
         return true;
+    }
     if (m_openRoomViews.size() >= maxRoomViews())
         return false;
     m_openRoomViews.append(roomId);
+    m_openRoomViewRefs.insert(roomId, 1);
     const quint64 generation =
         mockIdentityGeneration.fetchAndAddRelaxed(1) + 1;
     m_openRoomViewGenerations.insert(roomId, generation);
@@ -1011,7 +1014,12 @@ bool MockMatrixClient::openRoomView(const QString &roomId)
 void MockMatrixClient::closeRoomView(const QString &roomId)
 {
     ++m_roomViewCloses;
+    if (m_openRoomViews.contains(roomId) && m_openRoomViewRefs.value(roomId) > 1) {
+        --m_openRoomViewRefs[roomId];
+        return;
+    }
     m_openRoomViews.removeAll(roomId);
+    m_openRoomViewRefs.remove(roomId);
     m_openRoomViewGenerations.remove(roomId);
     const QStringList threadIds = openThreadViewsForTest();
     for (const QString &timelineId : threadIds) {
@@ -2894,6 +2902,7 @@ void MockMatrixClient::loadDemoAccountIntoWorkingSet(const DemoAccount &acct)
     m_paginationRemaining = acct.paginationRemaining;
     m_openThreadTimelineIds.clear();
     m_openRoomViews.clear();
+    m_openRoomViewRefs.clear();
     m_openRoomViewGenerations.clear();
     m_openThreadListRoom.clear();
     m_paginating.clear();

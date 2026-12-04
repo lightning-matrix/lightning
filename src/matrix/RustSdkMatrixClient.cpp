@@ -5210,20 +5210,13 @@ void RustSdkMatrixClient::clearViewGenerationMemory()
     m_viewGenerationOrder.clear();
 }
 
-RustSdkMatrixClient::ViewAdmit
-RustSdkMatrixClient::admitRoomView(const QString &roomId)
+void RustSdkMatrixClient::addRoomView(const QString &roomId)
 {
-    if (roomId.isEmpty())
-        return ViewAdmit::Refused;
-    if (m_timelineTrackers.contains(roomId))
-        return ViewAdmit::AlreadyOpen;
-    if (m_timelineTrackers.size() >= maxRoomViews())
-        return ViewAdmit::Refused;
     auto &tracker = m_timelineTrackers[roomId];
     tracker.seedLastGeneration(viewGenerationHighWater(roomId));
     tracker.request(roomId);
     m_pagination.insert(roomId, PaginationState{});
-    return ViewAdmit::Added;
+    m_roomViewRefs.insert(roomId, 1);
 }
 
 void RustSdkMatrixClient::retireRoomView(const QString &roomId)
@@ -5278,14 +5271,13 @@ bool RustSdkMatrixClient::openRoomView(const QString &roomId)
 {
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty())
         return false;
-    switch (admitRoomView(roomId)) {
-    case ViewAdmit::AlreadyOpen:
+    if (m_timelineTrackers.contains(roomId)) {
+        ++m_roomViewRefs[roomId];
         return true;
-    case ViewAdmit::Refused:
-        return false;
-    case ViewAdmit::Added:
-        break;
     }
+    if (m_timelineTrackers.size() >= maxRoomViews())
+        return false;
+    addRoomView(roomId);
     qCInfo(lcRust) << "timeline view open room="
                    << matrix::e2ee::redactId(roomId);
     const QByteArray roomBytes = roomId.toUtf8();
@@ -5307,7 +5299,16 @@ bool RustSdkMatrixClient::openRoomView(const QString &roomId)
 
 bool RustSdkMatrixClient::openRoomViewForTest(const QString &roomId)
 {
-    return admitRoomView(roomId) != ViewAdmit::Refused;
+    if (roomId.isEmpty())
+        return false;
+    if (m_timelineTrackers.contains(roomId)) {
+        ++m_roomViewRefs[roomId];
+        return true;
+    }
+    if (m_timelineTrackers.size() >= maxRoomViews())
+        return false;
+    addRoomView(roomId);
+    return true;
 }
 
 void RustSdkMatrixClient::closeRoomViewForTest(const QString &roomId)
@@ -5319,6 +5320,11 @@ void RustSdkMatrixClient::closeRoomView(const QString &roomId)
 {
     if (roomId.isEmpty())
         return;
+    if (m_timelineTrackers.contains(roomId) && m_roomViewRefs.value(roomId) > 1) {
+        --m_roomViewRefs[roomId];
+        return;
+    }
+    m_roomViewRefs.remove(roomId);
     if (m_rustHandle && m_timelineTrackers.contains(roomId)) {
         const QByteArray roomBytes = roomId.toUtf8();
         takeRustString(mx_rust_timeline_view_close(
@@ -5416,12 +5422,17 @@ bool RustSdkMatrixClient::reloadRoomTimelineAtLive(const QString &roomId)
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty())
         return false;
     clearThreadTimelineState();
+    const int openRefs = m_roomViewRefs.value(roomId);
     const QStringList leaving = m_timelineTrackers.keys();
     for (const QString &oldRoom : leaving) {
         rememberViewGeneration(
             oldRoom, m_timelineTrackers.value(oldRoom).lastGeneration());
         retireRoomTimelineMirror(oldRoom);
-        Q_EMIT roomViewClosed(oldRoom);
+        if (oldRoom != roomId) {
+            m_identityWarningsBindings.remove(oldRoom);
+            m_roomViewRefs.remove(oldRoom);
+            Q_EMIT roomViewClosed(oldRoom);
+        }
     }
     m_timelineTrackers.clear();
     m_identityWarningsBindings.clear();
@@ -5429,6 +5440,7 @@ bool RustSdkMatrixClient::reloadRoomTimelineAtLive(const QString &roomId)
     tracker.seedLastGeneration(viewGenerationHighWater(roomId));
     tracker.request(roomId);
     m_pagination.insert(roomId, PaginationState{});
+    m_roomViewRefs.insert(roomId, qMax(1, openRefs));
     qCInfo(lcRust) << "timeline reload at live room="
                    << matrix::e2ee::redactId(roomId);
     const QByteArray roomBytes = roomId.toUtf8();
@@ -5436,6 +5448,9 @@ bool RustSdkMatrixClient::reloadRoomTimelineAtLive(const QString &roomId)
         mx_rust_timeline_reload_at_live(m_rustHandle, roomBytes.constData()));
     if (!result.isEmpty()) {
         m_timelineTrackers.remove(roomId);
+        m_roomViewRefs.remove(roomId);
+        m_identityWarningsBindings.remove(roomId);
+        Q_EMIT roomViewClosed(roomId);
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
@@ -5551,8 +5566,11 @@ void RustSdkMatrixClient::reopenRoomView(const QString &roomId)
         takeRustString(mx_rust_timeline_view_close(
             m_rustHandle, roomBytes.constData()));
     }
+    const int owners = m_roomViewRefs.value(roomId, 1);
     retireRoomView(roomId);
     openRoomView(roomId);
+    if (m_timelineTrackers.contains(roomId))
+        m_roomViewRefs.insert(roomId, owners);
 }
 
 void RustSdkMatrixClient::reopenThreadView(const QString &timelineId)

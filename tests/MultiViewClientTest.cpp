@@ -162,8 +162,9 @@ void MultiViewClientTest::reloadAndReuseReachTheIdentityRegistry()
         QStringLiteral("#[no_mangle]"), reloadStart + 1);
     QVERIFY(reloadEnd > reloadStart);
     const QString reload = libSource.mid(reloadStart, reloadEnd - reloadStart);
-    QVERIFY2(reload.contains(QStringLiteral("retain_only(&room_id)")),
-             "reload must retire the identity subscriptions of other views");
+    QVERIFY2(reload.contains(
+                 QStringLiteral("open_identity_view(bridge, &client, &room_id)")),
+             "reload must reconcile identity subscriptions with the visible rooms");
 
     QFile identities(
         QStringLiteral(LIGHTNING_SOURCE_DIR "/rust/src/identities.rs"));
@@ -171,7 +172,7 @@ void MultiViewClientTest::reloadAndReuseReachTheIdentityRegistry()
              "rust/src/identities.rs not readable");
     const QString identitiesSource =
         QString::fromUtf8(identities.readAll());
-    QVERIFY2(identitiesSource.contains(QStringLiteral("pub fn retain_only")),
+    QVERIFY2(identitiesSource.contains(QStringLiteral("pub fn sync_visible")),
              "reload needs a registry operation that retires other rooms");
     QVERIFY2(identitiesSource.contains(QStringLiteral("pub fn replay_snapshot")),
              "a reused subscription must still deliver a ready snapshot");

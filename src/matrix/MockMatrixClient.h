@@ -520,6 +520,7 @@ private:
     QSet<QString> m_openThreadTimelineIds;
     QStringList m_openRoomViews;
     QHash<QString, quint64> m_openRoomViewGenerations;
+    QHash<QString, int> m_openRoomViewRefs;
     int m_maxRoomViewsForTest = 4;
     int m_roomViewOpens = 0;
     int m_roomViewCloses = 0;
