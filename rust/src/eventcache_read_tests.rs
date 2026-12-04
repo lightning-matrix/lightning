@@ -302,7 +302,7 @@ fn an_open_thread_leaves_the_event_cache_store_alone_while_idle() {
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.open_room(&runtime, client.clone(), ROOM.to_owned());
     registry.thread_gen.store(1, Ordering::SeqCst);
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
+    registry.thread_views.lock().unwrap().insert((ROOM.to_owned(), "$m0".to_owned()), ActiveThread {
         room_id: ROOM.to_owned(),
         root_event_id: "$m0".to_owned(),
         thread_gen: 1,
@@ -462,12 +462,12 @@ fn a_cached_page_reports_zero_requests_and_a_network_page_reports_the_real_one()
             crate::pagewalk::walk_backwards(
                 &timeline, 20, budget, || true,
                 &registry.start_check_claim(ROOM, 1),
-                Some(crate::pagewalk::PageTrace { events: &traces, open_id: 11 }),
+                Some(crate::pagewalk::PageTrace { events: &traces, room_gen: 11 }),
             )
             .await
             .unwrap();
             let network = take_trace_line(&traces).await;
-            assert!(network.contains("open_id=11"), "{network}");
+            assert!(network.contains("room_gen=11"), "{network}");
             assert!(network.contains("requests=1"), "{network}");
             assert!(network.contains("gap_before=1"), "{network}");
             assert!(network.contains("network=2"), "{network}");
@@ -488,12 +488,12 @@ fn a_cached_page_reports_zero_requests_and_a_network_page_reports_the_real_one()
             crate::pagewalk::walk_backwards(
                 &timeline, 20, budget, || true,
                 &registry.start_check_claim(ROOM, 2),
-                Some(crate::pagewalk::PageTrace { events: &traces, open_id: 12 }),
+                Some(crate::pagewalk::PageTrace { events: &traces, room_gen: 12 }),
             )
             .await
             .unwrap();
             let cached = take_trace_line(&traces).await;
-            assert!(cached.contains("open_id=12"), "{cached}");
+            assert!(cached.contains("room_gen=12"), "{cached}");
             assert!(cached.contains("requests=0"), "{cached}");
             assert!(cached.contains("store=2"), "{cached}");
             assert!(cached.contains("gap_before=0"), "{cached}");
@@ -540,12 +540,12 @@ fn an_empty_network_page_reports_a_request_with_no_visible_rows() {
                 crate::pagewalk::WalkBudget { max_pages: 1, max_time: Duration::from_secs(10) },
                 || true,
                 &registry.start_check_claim(ROOM, 1),
-                Some(crate::pagewalk::PageTrace { events: &traces, open_id: 21 }),
+                Some(crate::pagewalk::PageTrace { events: &traces, room_gen: 21 }),
             )
             .await
             .unwrap();
             let line = take_trace_line(&traces).await;
-            assert!(line.contains("open_id=21"), "{line}");
+            assert!(line.contains("room_gen=21"), "{line}");
             assert!(line.contains("requests=2"), "{line}");
             assert!(line.contains("shown=0"), "{line}");
             assert!(line.contains("network=0"), "{line}");

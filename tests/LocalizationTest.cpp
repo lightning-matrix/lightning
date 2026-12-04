@@ -243,6 +243,9 @@ private Q_SLOTS:
                  QStringLiteral("bn"));
         QCOMPARE(LocalizationManager::matchLanguageTag(QStringLiteral("lt_LT")),
                  QStringLiteral("lt"));
+        for (const char *tag : { "pl_PL", "pl-PL", "pl" })
+            QCOMPARE(LocalizationManager::matchLanguageTag(QLatin1String(tag)),
+                     QStringLiteral("pl"));
         for (const char *tag : { "de_DE", "de_AT", "de_CH", "de-DE", "de" })
             QCOMPARE(LocalizationManager::matchLanguageTag(QLatin1String(tag)),
                      QStringLiteral("de"));

@@ -121,7 +121,7 @@ Dialog {
         fileMode: "openMany"
         title: qsTr("Add images to this pack")
         currentFolder: app.defaultFileDialogFolder()
-        nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif)")]
+        nameFilters: [ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif)"))]
         onAccepted: root.stickers.uploadImagesToPack(root.packId, selectedFiles)
     }
     NativeFileDialog {
@@ -747,6 +747,8 @@ Dialog {
                                              + "name to share with someone")
                 onClicked: {
                     root.shareCopied = root.stickers.copyShareText(root.packId)
+                    if (root.shareCopied && typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                        app.noteClipboardCopy()
                     shareCopiedTimer.restart()
                 }
             }

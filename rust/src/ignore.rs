@@ -7,7 +7,7 @@ use matrix_sdk::ruma::{
 use serde_json::json;
 
 use crate::rooms::{classify_room_error, joined_room, require_client};
-use crate::{enqueue, RustClient};
+use crate::{opoutcome, RustClient};
 
 /// Reports run on the room-action pool (joined during sign-out): bounded.
 const REPORT_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
@@ -24,10 +24,10 @@ pub(crate) fn set_user_ignored(
     if client.user_id() == Some(target.as_ref()) {
         return Err("you cannot ignore yourself".to_owned());
     }
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let result = if ignored {
             client.account().ignore_user(&target).await
         } else {
@@ -40,7 +40,7 @@ pub(crate) fn set_user_ignored(
             Ok(()) => (true, ""),
             Err(err) => (false, classify_room_error(&err.to_string())),
         };
-        enqueue(&events, json!({
+        crate::enqueue_terminal_routed(&terminal, None, None, json!({
             "type": "ignore_user_result",
             "op_id": op_id,
             "lifecycle": lifecycle,
@@ -49,7 +49,11 @@ pub(crate) fn set_user_ignored(
             "ok": ok,
             "category": category,
         }));
-    });
+    };
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Identity, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -68,10 +72,10 @@ pub(crate) async fn stored_ignored_users(client: &matrix_sdk::Client) -> Vec<Str
 
 pub(crate) fn list_ignored_users(bridge: &RustClient, op_id: u64) -> Result<(), String> {
     let client = require_client(bridge)?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let content = client
             .account()
             .account_data::<IgnoredUserListEventContent>()
@@ -91,7 +95,7 @@ pub(crate) fn list_ignored_users(bridge: &RustClient, op_id: u64) -> Result<(), 
                             .collect()
                     })
                     .unwrap_or_default();
-                enqueue(&events, json!({
+                crate::enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "ignored_users_list",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -100,7 +104,7 @@ pub(crate) fn list_ignored_users(bridge: &RustClient, op_id: u64) -> Result<(), 
                 }));
             }
             Err(err) => {
-                enqueue(&events, json!({
+                crate::enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "ignored_users_list",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -110,7 +114,11 @@ pub(crate) fn list_ignored_users(bridge: &RustClient, op_id: u64) -> Result<(), 
                 }));
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Identity, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -130,10 +138,10 @@ pub(crate) fn report_message(
         let trimmed = reason.trim();
         if trimmed.is_empty() { None } else { Some(trimmed.to_owned()) }
     };
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let result = tokio::time::timeout(
             REPORT_REQUEST_TIMEOUT,
             room.report_content(event_id.clone(), reason),
@@ -147,7 +155,7 @@ pub(crate) fn report_message(
             Ok(Err(err)) => (false, classify_room_error(&err.to_string())),
             Err(_) => (false, "network"),
         };
-        enqueue(&events, json!({
+        crate::enqueue_terminal_routed(&terminal, None, None, json!({
             "type": "report_message_result",
             "op_id": op_id,
             "lifecycle": lifecycle,
@@ -156,6 +164,10 @@ pub(crate) fn report_message(
             "ok": ok,
             "category": category,
         }));
-    });
+    };
+    if !bridge.spawn_scoped_correlated_action(
+        "report_message", opoutcome::Family::Rooms, op_id, lifecycle, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }

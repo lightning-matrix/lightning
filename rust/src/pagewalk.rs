@@ -122,7 +122,7 @@ fn event_is_shown(event: &TimelineEvent, rules: &RoomVersionRules) -> bool {
 #[derive(Clone, Copy)]
 pub(crate) struct PageTrace<'a> {
     pub events: &'a crate::EventQueueRef,
-    pub open_id: u64,
+    pub room_gen: u64,
 }
 
 #[derive(Default)]
@@ -391,11 +391,11 @@ async fn walk_once(
                 let gap_after = event_cache_gap_count(timeline.room()).await;
                 if still_wanted() {
                     crate::ectrace::timeline_trace(trace.events, format!(
-                        "timeline-cache page room={room_hash} open_id={} n={index} \
+                        "timeline-cache page room={room_hash} room_gen={} n={index} \
                          requests={} store={} network={} sync={} shown={} lagged={} \
                          gap_before={} gap_after={} cached_before={cached_before} \
                          cached_after={cached_after} hit_start={hit_start} ms={}",
-                        trace.open_id,
+                        trace.room_gen,
                         request_after.saturating_sub(request_before.unwrap_or(0)),
                         page.store_events,
                         page.network_events,

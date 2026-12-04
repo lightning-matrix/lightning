@@ -7,6 +7,7 @@ import MatrixClient
 // is redacted until Remove is pressed.
 AppDialog {
     id: root
+    property ConversationPane pane: app.focusedPane
     objectName: "removeRecentDialog"
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -17,11 +18,11 @@ AppDialog {
     standardButtons: Dialog.NoButton
 
     readonly property bool canRedactOthers:
-        !!app.openRoomPermissions
-        && app.openRoomPermissions.roomId === app.currentRoomId
-        && app.openRoomPermissions.redactKnown === true
-            ? app.openRoomPermissions.canRedactOthers === true
-            : (!!app.roomInfo && app.roomInfo.roomId === app.currentRoomId
+        !!pane.openRoomPermissions
+        && pane.openRoomPermissions.roomId === pane.roomId
+        && pane.openRoomPermissions.redactKnown === true
+            ? pane.openRoomPermissions.canRedactOthers === true
+            : (!!app.roomInfo && app.roomInfo.roomId === pane.roomId
                && app.roomInfo.canRedactOthers === true)
     readonly property string name: app.bulkRedaction.purgeName
     property bool keepStateEvents: true
@@ -33,7 +34,7 @@ AppDialog {
     function openFor(member) {
         if (!member || !member.userId || app.bulkRedaction.running)
             return false
-        if (!app.bulkRedaction.preparePurge(app.timeline, member.userId,
+        if (!app.bulkRedaction.preparePurge(pane.timeline, member.userId,
                                             member.displayName || "",
                                             root.canRedactOthers))
             return false

@@ -828,9 +828,14 @@ private slots:
                  "the shared Channels filter mapping is gone");
         QVERIFY2(flat.contains(QStringLiteral(
                      "current: channelsLayout ? filterChips.channelsFilterMode "
-                     ": app.settings.roomFilterMode")),
+                     ": root.roomFilterMode")),
                  "the chip row does not read the shared mapping, so a stored "
                  "People/Rooms value selects no chip at all");
+        QVERIFY2(flat.contains(QStringLiteral(
+                     "property int roomFilterMode: app.settings.roomFilterMode")),
+                 "the effective filter is no longer seeded from the saved default");
+        QVERIFY2(flat.contains(QStringLiteral("function onFilterModeChanged()")),
+                 "a Reset/Show it filter change never reaches the chip row");
         QVERIFY2(flat.contains(QStringLiteral(
                      "property: \"filterMode\" value: filterChips.channelsFilterMode")),
                  "the channel model carries its own copy of the mapping again, "
@@ -1019,7 +1024,8 @@ private slots:
         const QString rail = withoutComments(read(QStringLiteral("SpacesRail.qml")));
         for (const auto *name : { "railMarkSpaceRead", "railMuteSpace",
                                   "railSpaceInvite", "railSpaceCopyLink",
-                                  "railSpaceShareLink", "railSpaceSettings" }) {
+                                  "railSpaceShareLink", "railSpaceSettings",
+                                  "railSpaceColour", "railSpaceClearColour" }) {
             QVERIFY2(rail.contains(QLatin1String(name)),
                      qPrintable(QStringLiteral("the Space menu lost %1")
                                     .arg(QLatin1String(name))));

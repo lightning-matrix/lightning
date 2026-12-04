@@ -82,7 +82,7 @@ private Q_SLOTS:
         const int overflow = src.indexOf(QStringLiteral("type == QLatin1String(\"queue_overflow\")"));
         QVERIFY(overflow > 0);
         QVERIFY(src.mid(overflow, 2000).contains(QRegularExpression(
-            QStringLiteral("admitRecoveryReopen\\(\\s*openRoom, \"queue_overflow\""))));
+            QStringLiteral("admitRecoveryReopen\\(\\s*room, \"queue_overflow\""))));
     }
 };
 
