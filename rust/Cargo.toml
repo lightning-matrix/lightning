@@ -80,6 +80,7 @@ emojis = "=0.8.2"
 # Opt-in forwarding of matrix-sdk's `tracing` diagnostics (to-device
 # decryption, Olm sessions, key gossip); see `install_sdk_tracing` in lib.rs.
 # Same version already in the lock file.
+tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 # Microphone noise suppression with DeepFilterNet (GitHub #20; rust/src/denoise.rs).
 # libDF is VENDORED (third_party/deepfilternet, see its PROVENANCE.md): a path

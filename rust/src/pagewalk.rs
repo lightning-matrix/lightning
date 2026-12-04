@@ -41,6 +41,7 @@ use matrix_sdk::ruma::events::AnyTimelineEvent;
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedEventId, UInt};
 use matrix_sdk::ruma::room_version_rules::RoomVersionRules;
+use matrix_sdk_base::linked_chunk::LinkedChunkId;
 use matrix_sdk_ui::eyeball_im::VectorDiff;
 use matrix_sdk_ui::timeline::Timeline;
 
