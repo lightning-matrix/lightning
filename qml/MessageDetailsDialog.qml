@@ -36,35 +36,35 @@ AppDialog {
         }
     }
 
-    contentItem: ColumnLayout {
+    // Plain Column, not a Layout: a Layout's implicit height ignores wrapping, which clipped the rows.
+    contentItem: Column {
         spacing: AppTheme.spacingS
         Repeater {
             model: root.labels.length
-            RowLayout {
+            Item {
                 id: detailRow
                 required property int index
                 readonly property string value: root.values[index] || ""
                 visible: value !== ""
-                Layout.fillWidth: true
-                spacing: AppTheme.spacingS
+                width: parent.width
+                height: Math.max(labelText.implicitHeight, valueText.implicitHeight)
                 Label {
+                    id: labelText
                     font.pixelSize: AppTheme.textBody
                     text: root.labels[detailRow.index]
                     color: AppTheme.textMuted
                     wrapMode: Text.WordWrap
-                    Layout.preferredWidth: root.labelColumnWidth
-                    Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignTop
+                    width: root.labelColumnWidth
                 }
                 Label {
+                    id: valueText
+                    x: root.labelColumnWidth + AppTheme.spacingS
+                    width: detailRow.width - x
                     font.pixelSize: AppTheme.textBody
                     text: detailRow.value
                     color: AppTheme.text
                     wrapMode: Text.WrapAnywhere
                     textFormat: Text.PlainText
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignTop
                 }
             }
         }
