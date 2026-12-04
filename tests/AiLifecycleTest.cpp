@@ -313,7 +313,7 @@ class FakeRuntime final : public AiRuntime
 public:
     quint64 hello() override
     {
-        const quint64 id = ++nextHelloRequest;
+        const quint64 id = ++m_nextRequest;
         QJsonArray capabilities;
         for (const char *id : { "transcription", "ocr", "translation", "dictation",
                                 "summarization" })
@@ -328,9 +328,15 @@ public:
         Q_EMIT helloFinished(id, true, helloValue);
         return id;
     }
-    quint64 nextHelloRequest = 0;
     quint64 probe(const QString &, Capability) override { return 0; }
-    quint64 load(const QString &, Capability, int) override { return 0; }
+    quint64 load(const QString &path, Capability, int) override
+    {
+        m_loadedModel = path;
+        const quint64 id = ++m_nextRequest;
+        Q_EMIT loadFinished(id, true, QString());
+        return id;
+    }
+    QString loadedModel() const override { return m_loadedModel; }
     void run(quint64 jobId, const JobRequest &request) override
     {
         runs.append(request);
@@ -338,7 +344,7 @@ public:
         pending.append(jobId);
     }
     void cancel(quint64 jobId) override { cancels.append(jobId); }
-    void shutdown() override {}
+    void shutdown() override { m_loadedModel.clear(); }
 
     void finishNext()
     {
@@ -369,6 +375,10 @@ public:
     QList<quint64> pending;
     QList<quint64> cancels;
     QHash<quint64, JobRequest> requests;
+
+private:
+    quint64 m_nextRequest = 0;
+    QString m_loadedModel;
 };
 
 class FakeFactory final : public AiRuntimeFactory

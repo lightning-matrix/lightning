@@ -130,8 +130,9 @@ public:
     }
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &, Capability, int) override { return 0; }
-    quint64 loadModels(const QStringList &, Capability, int) override
+    quint64 loadModels(const QStringList &paths, Capability, int) override
     {
+        m_loadedModel = paths.value(0);
         const quint64 id = ++m_nextRequest;
         Q_EMIT loadFinished(id, true, QString());
         return id;
@@ -152,7 +153,12 @@ public:
     {
         cancels.append(jobId);
     }
-    void shutdown() override { ++shutdowns; }
+    void shutdown() override
+    {
+        ++shutdowns;
+        m_loadedModel.clear();
+    }
+    QString loadedModel() const override { return m_loadedModel; }
 
     void finishHeld(quint64 jobId, ErrorCode error)
     {
@@ -191,6 +197,7 @@ public:
 
 private:
     quint64 m_nextRequest = 0;
+    QString m_loadedModel;
 };
 
 class FakeFactory final : public AiRuntimeFactory

@@ -163,7 +163,7 @@ class FakeRuntime final : public lightning::ai::AiRuntime
 public:
     quint64 hello() override
     {
-        const quint64 id = ++nextHelloRequest;
+        const quint64 id = ++m_nextRequest;
         QJsonArray capabilities;
         for (const char *id : { "transcription", "ocr", "translation",
                                 "dictation", "summarization" })
@@ -179,15 +179,15 @@ public:
         Q_EMIT helloFinished(id, true, helloValue);
         return id;
     }
-    quint64 nextHelloRequest = 0;
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &modelPath, Capability capability, int threads) override
     {
         return loadModels({ modelPath }, capability, threads);
     }
-    quint64 loadModels(const QStringList &, Capability, int) override
+    quint64 loadModels(const QStringList &paths, Capability, int) override
     {
-        const quint64 id = ++m_nextLoad;
+        m_loadedModel = paths.value(0);
+        const quint64 id = ++m_nextRequest;
         emit loadFinished(id, true, QString());
         return id;
     }
@@ -198,7 +198,8 @@ public:
         requests.insert(jobId, request);
     }
     void cancel(quint64 jobId) override { pending.removeAll(jobId); }
-    void shutdown() override {}
+    void shutdown() override { m_loadedModel.clear(); }
+    QString loadedModel() const override { return m_loadedModel; }
 
     void finishNext()
     {
@@ -219,13 +220,15 @@ public:
         runs.clear();
         pending.clear();
         requests.clear();
-        m_nextLoad = 0;
+        m_loadedModel.clear();
     }
 
     QList<JobRequest> runs;
     QList<quint64> pending;
     QHash<quint64, JobRequest> requests;
-    quint64 m_nextLoad = 0;
+private:
+    quint64 m_nextRequest = 0;
+    QString m_loadedModel;
 };
 
 class FakeFactory final : public lightning::ai::AiRuntimeFactory
