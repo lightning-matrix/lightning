@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest/QtTest>
 
 namespace {
@@ -47,6 +48,19 @@ public:
     quint64 clearStoredMedia() override { return 0; }
     quint64 clearEventCache() override { return 0; }
     bool clearSearchIndex() override { return false; }
+};
+
+/// Answers user-clients requests only when the test emits the result.
+class QuietUserClientsClient final : public MockMatrixClient
+{
+    Q_OBJECT
+public:
+    quint64 requestUserClients(const QString &userId) override
+    {
+        asked.append(userId);
+        return 777;
+    }
+    QStringList asked;
 };
 
 QString readSource(const QString &relative)
@@ -91,6 +105,76 @@ private Q_SLOTS:
         AboutController about;
         QCOMPARE(about.reportIssueUrl(),
                  QStringLiteral("https://github.com/lightning-matrix/lightning/issues"));
+    }
+
+    void featureTipsAreSparseScopedAndResettable()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString store = dir.filePath(QStringLiteral("tips.ini"));
+        MockMatrixClient client;
+
+        AboutController about;
+        QVERIFY(QMetaObject::invokeMethod(&about, "setFeatureStorePathForTesting",
+                                          Q_ARG(QString, store)));
+        about.setClient(&client);
+        QVERIFY(QMetaObject::invokeMethod(&about, "setFeatureAccountKeyForTesting",
+                                          Q_ARG(QString, QStringLiteral("alice"))));
+        const QVariantList all = about.property("featureTips").toList();
+        QVERIFY(all.size() >= 4);
+        QVERIFY(!about.property("dismissedTips").toStringList().contains(
+                    QStringLiteral("support")));
+
+        QVariantMap first;
+        QVERIFY(QMetaObject::invokeMethod(&about, "tipForTask",
+                                          Q_RETURN_ARG(QVariantMap, first),
+                                          Q_ARG(QString, QStringLiteral("support"))));
+        QCOMPARE(first.value("id").toString(), QStringLiteral("support"));
+        QVERIFY(!first.value("title").toString().isEmpty());
+
+        QVariantMap repeated;
+        QVERIFY(QMetaObject::invokeMethod(&about, "tipForTask",
+                                          Q_RETURN_ARG(QVariantMap, repeated),
+                                          Q_ARG(QString, QStringLiteral("support"))));
+        QVERIFY(repeated.isEmpty());
+
+        QVERIFY(QMetaObject::invokeMethod(&about, "dismissTip",
+                                          Q_ARG(QString, QStringLiteral("support"))));
+        QVERIFY(about.property("dismissedTips").toStringList().contains(
+                    QStringLiteral("support")));
+
+        AboutController sameAccount;
+        QVERIFY(QMetaObject::invokeMethod(&sameAccount, "setFeatureStorePathForTesting",
+                                          Q_ARG(QString, store)));
+        sameAccount.setClient(&client);
+        QVERIFY(QMetaObject::invokeMethod(&sameAccount, "setFeatureAccountKeyForTesting",
+                                          Q_ARG(QString, QStringLiteral("alice"))));
+        QVariantMap stored;
+        QVERIFY(QMetaObject::invokeMethod(&sameAccount, "tipForTask",
+                                          Q_RETURN_ARG(QVariantMap, stored),
+                                          Q_ARG(QString, QStringLiteral("support"))));
+        QVERIFY(stored.isEmpty());
+        QVERIFY(sameAccount.property("dismissedTips").toStringList().contains(
+                    QStringLiteral("support")));
+
+        AboutController otherAccount;
+        QVERIFY(QMetaObject::invokeMethod(&otherAccount, "setFeatureStorePathForTesting",
+                                          Q_ARG(QString, store)));
+        otherAccount.setClient(&client);
+        QVERIFY(QMetaObject::invokeMethod(&otherAccount, "setFeatureAccountKeyForTesting",
+                                          Q_ARG(QString, QStringLiteral("bob"))));
+        QVariantMap bobTip;
+        QVERIFY(QMetaObject::invokeMethod(&otherAccount, "tipForTask",
+                                          Q_RETURN_ARG(QVariantMap, bobTip),
+                                          Q_ARG(QString, QStringLiteral("support"))));
+        QCOMPARE(bobTip.value("id").toString(), QStringLiteral("support"));
+
+        QVERIFY(QMetaObject::invokeMethod(&sameAccount, "resetTips"));
+        QVariantMap reset;
+        QVERIFY(QMetaObject::invokeMethod(&sameAccount, "tipForTask",
+                                          Q_RETURN_ARG(QVariantMap, reset),
+                                          Q_ARG(QString, QStringLiteral("support"))));
+        QCOMPARE(reset.value("id").toString(), QStringLiteral("support"));
     }
 
     void theHomeserverCardLoadsAndIgnoresAStaleAnswer()
@@ -192,6 +276,89 @@ private Q_SLOTS:
         QCOMPARE(about.userClients(user).value(QStringLiteral("devices")).toList().size(), 2);
         about.requestUserClients(user);
         QCOMPARE(client.userClientRequests.size(), 2);
+    }
+
+    void userClientIdentityFactsAreKeptForTheProfile()
+    {
+        QuietUserClientsClient client;
+        AboutController about;
+        about.setClient(&client);
+        const QString user = QStringLiteral("@friend:mock.local");
+        about.requestUserClients(user);
+        QCOMPARE(client.asked.size(), 1);
+        QCOMPARE(client.asked.at(0), user);
+        QCOMPARE(about.userClients(user).value(QStringLiteral("state")).toString(),
+                 QStringLiteral("loading"));
+
+        Q_EMIT client.userClientsListed(
+            777, QVariantMap{
+                     { QStringLiteral("ok"), true },
+                     { QStringLiteral("userId"), user },
+                     { QStringLiteral("accountUserId"), QStringLiteral("@me:mock.local") },
+                     { QStringLiteral("isOwnUser"), false },
+                     { QStringLiteral("identityQuery"), QStringLiteral("ready") },
+                     { QStringLiteral("identity"), QVariantMap{
+                           { QStringLiteral("known"), true },
+                           { QStringLiteral("verified"), true },
+                           { QStringLiteral("previouslyVerified"), false },
+                           { QStringLiteral("verificationViolation"), false },
+                       } },
+                     { QStringLiteral("devices"), QVariantList{
+                           QVariantMap{
+                               { QStringLiteral("deviceId"), QStringLiteral("LOCALONLY") },
+                               { QStringLiteral("name"), QStringLiteral("Phone") },
+                               { QStringLiteral("verified"), true },
+                               { QStringLiteral("locallyTrusted"), true },
+                               { QStringLiteral("crossSigned"), false },
+                               { QStringLiteral("verifiedWithCrossSigning"), false },
+                               { QStringLiteral("isCurrent"), false },
+                           },
+                           QVariantMap{
+                               { QStringLiteral("deviceId"), QStringLiteral("SIGNEDONLY") },
+                               { QStringLiteral("name"), QStringLiteral("Laptop") },
+                               { QStringLiteral("verified"), false },
+                               { QStringLiteral("locallyTrusted"), false },
+                               { QStringLiteral("crossSigned"), true },
+                               { QStringLiteral("verifiedWithCrossSigning"), false },
+                               { QStringLiteral("isCurrent"), false },
+                           },
+                       } },
+                 });
+
+        const QVariantMap row = about.userClients(user);
+        QCOMPARE(row.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("ready"));
+        QCOMPARE(row.value(QStringLiteral("accountUserId")).toString(),
+                 QStringLiteral("@me:mock.local"));
+        QCOMPARE(row.value(QStringLiteral("isOwnUser")).toBool(), false);
+        QVERIFY2(row.contains(QStringLiteral("identity")),
+                 "the profile trust section reads this");
+        const QVariantMap identity =
+            row.value(QStringLiteral("identity")).toMap();
+        QCOMPARE(identity.value(QStringLiteral("known")).toBool(), true);
+        QCOMPARE(identity.value(QStringLiteral("verified")).toBool(), true);
+        QCOMPARE(identity.value(QStringLiteral("verificationViolation")).toBool(),
+                 false);
+
+        const QVariantList devices =
+            row.value(QStringLiteral("devices")).toList();
+        QCOMPARE(devices.size(), 2);
+        QHash<QString, QVariantMap> byId;
+        for (const QVariant &v : devices)
+            byId.insert(v.toMap().value(QStringLiteral("deviceId")).toString(),
+                        v.toMap());
+        const QVariantMap localOnly = byId.value(QStringLiteral("LOCALONLY"));
+        const QVariantMap signedOnly = byId.value(QStringLiteral("SIGNEDONLY"));
+        QCOMPARE(localOnly.value(QStringLiteral("verifiedWithCrossSigning")).toBool(),
+                 false);
+        QCOMPARE(signedOnly.value(QStringLiteral("verifiedWithCrossSigning")).toBool(),
+                 false);
+        QCOMPARE(localOnly.value(QStringLiteral("locallyTrusted")).toBool(), true);
+        QCOMPARE(signedOnly.value(QStringLiteral("locallyTrusted")).toBool(), false);
+        QCOMPARE(localOnly.value(QStringLiteral("verified")).toBool(), true);
+        QCOMPARE(signedOnly.value(QStringLiteral("verified")).toBool(), false);
+        QCOMPARE(localOnly.value(QStringLiteral("crossSigned")).toBool(), false);
+        QCOMPARE(signedOnly.value(QStringLiteral("crossSigned")).toBool(), true);
     }
 
     void aFailedHomeserverAnswerSaysWhy()

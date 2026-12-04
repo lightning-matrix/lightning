@@ -12,6 +12,8 @@ ColumnLayout {
     property bool activated: false
     /// Off in the pre-join panel, which is not the settings page.
     property bool settingsOnly: true
+    readonly property bool cameraCaptureLive: app.groupCall.cameraOn
+                                              || app.calls.cameraOn
 
     function cameraLabel(id) {
         if (id === "")
@@ -498,7 +500,8 @@ ColumnLayout {
 
     Loader {
         objectName: "callDeviceCameraApplied"
-        active: root.activated && app.callDevices.cameraSwitchPhase === "active"
+        active: root.activated && root.cameraCaptureLive
+                && app.callDevices.cameraSwitchPhase === "active"
         visible: active
         Layout.fillWidth: true
         sourceComponent: Label {
@@ -554,8 +557,7 @@ ColumnLayout {
                 storm: true
                 kind: "secondary"
                 text: qsTr("Try again")
-                onClicked: app.callDevices.selectCamera(
-                               app.callDevices.requestedCameraId)
+                onClicked: app.callDevices.retryCameraSwitch()
             }
         }
     }

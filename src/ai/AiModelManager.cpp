@@ -1039,8 +1039,8 @@ void AiModelManager::probeImport(const QString &engineId, const QString &engineP
     auto pending = std::make_shared<Pending>();
     pending->connection = connect(
         runtime, &AiRuntime::probeFinished, this,
-        [this, pending, engineId, enginePath, capability, format, id, dir,
-         filePath, originalName, size, hash](quint64 finishedId, bool ok,
+        [this, pending, engineId, enginePath, capability, format, id, dir, filePath,
+         originalName, size, hash](quint64 finishedId, bool ok,
                                    const QJsonObject &result) {
             if (pending->done)
                 return;

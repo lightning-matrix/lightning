@@ -1,4 +1,5 @@
 #include "ai/AiCatalog.h"
+#include "ai/AiEngineRegistry.h"
 #include "ai/AiJobManager.h"
 #include "ai/AiModelDownloader.h"
 #include "ai/AiModelManager.h"
@@ -8,7 +9,9 @@
 #include "ai/runtimes/whisper/WhisperBackend.h"
 #include "ai/runtimes/whisper/WhisperParams.h"
 
+#include <QCryptographicHash>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -26,12 +29,14 @@
 #include <QtTest>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <thread>
 #include <utility>
 
 using lightning::ai::AiCatalog;
+using lightning::ai::AiEngineRegistry;
 using lightning::ai::AiJobManager;
 using lightning::ai::AiModelDownloader;
 using lightning::ai::AiModelManager;
@@ -40,6 +45,8 @@ using lightning::ai::AiRuntimeClient;
 using lightning::ai::AiRuntimeFactory;
 using lightning::ai::AiSettings;
 using lightning::ai::Capability;
+using lightning::ai::ProcessRuntimeFactory;
+using lightning::ai::CatalogEntry;
 using lightning::ai::CatalogFile;
 using lightning::ai::EngineInfo;
 using lightning::ai::ErrorCode;
@@ -60,6 +67,7 @@ namespace {
 
 const QString kWhisperRuntime = QString::fromUtf8(AI_WHISPER_RUNTIME);
 const QString kMockRuntime = QString::fromUtf8(AI_MOCK_RUNTIME);
+const QString kHelloWav = QString::fromUtf8(LIGHTNING_AI_TEST_HELLO_WAV);
 const QString kCatalogDir = QString::fromUtf8(LIGHTNING_AI_TEST_CATALOG_DIR);
 constexpr qint64 kMaxInputBytes = 20LL * 60 * 16000 * 2;
 
@@ -274,12 +282,9 @@ class HeldRuntime final : public AiRuntime
 public:
     using AiRuntime::AiRuntime;
 
-    quint64 hello() override
+    void hello() override
     {
-        const quint64 id = ++m_nextRequest;
-        Q_EMIT helloFinished(id, true,
-                             QJsonObject{{QStringLiteral("protocol"), 1}});
-        return id;
+        emit helloFinished(true, QJsonObject{{QStringLiteral("protocol"), 1}});
     }
     quint64 probe(const QString &, Capability) override { return 0; }
     quint64 load(const QString &path, Capability capability, int threads) override
@@ -289,10 +294,29 @@ public:
     quint64 loadModels(const QStringList &paths, Capability, int) override
     {
         loads.append(paths);
-        m_loadedModel = paths.value(0);
         const quint64 id = ++m_nextLoad;
-        emit loadFinished(id, true, QString());
+        if (holdLoads) {
+            pendingLoads.append(id);
+            pendingLoadPaths.append(paths);
+            return id;
+        }
+        if (!failLoads)
+            m_loadedModel = paths.value(0);
+        emit loadFinished(id, !failLoads,
+                          failLoads ? QStringLiteral("engine_failed") : QString());
         return id;
+    }
+    void deliverLoad(quint64 id, bool ok)
+    {
+        const int index = pendingLoads.indexOf(id);
+        if (index < 0)
+            return;
+        const QStringList paths = pendingLoadPaths.takeAt(index);
+        pendingLoads.removeAt(index);
+        if (ok)
+            m_loadedModel = paths.value(0);
+        emit loadFinished(id, ok,
+                          ok ? QString() : QStringLiteral("engine_failed"));
     }
     void run(quint64 jobId, const JobRequest &request) override
     {
@@ -311,6 +335,7 @@ public:
     }
     void cancel(quint64 jobId) override { cancels.append(jobId); }
     void shutdown() override {}
+    QString loadedModel() const override { return m_loadedModel; }
 
     void finishHeld(ErrorCode error)
     {
@@ -322,15 +347,18 @@ public:
     }
 
     QList<QStringList> loads;
+    QList<QStringList> pendingLoadPaths;
+    QList<quint64> pendingLoads;
     QList<quint64> runs;
     QList<quint64> cancels;
     bool holdNext = false;
+    bool holdLoads = false;
+    bool failLoads = false;
 
 private:
     QString m_loadedModel;
     quint64 m_held = 0;
     quint64 m_nextLoad = 0;
-    quint64 m_nextRequest = 0;
 };
 
 class HeldRuntimeFactory final : public AiRuntimeFactory
@@ -342,6 +370,104 @@ public:
     }
 
     HeldRuntime runtime;
+};
+
+class FixedRuntimeFactory final : public AiRuntimeFactory
+{
+public:
+    explicit FixedRuntimeFactory(AiRuntime *runtime)
+        : m_runtime(runtime)
+    {
+    }
+
+    AiRuntime *runtimeFor(const QString &, const QString &) override
+    {
+        return m_runtime;
+    }
+
+private:
+    AiRuntime *m_runtime;
+};
+
+class ProtocolClient
+{
+public:
+    bool start()
+    {
+        m_process.setProgram(kMockRuntime);
+        m_process.start();
+        return m_process.waitForStarted(5000);
+    }
+
+    void send(const QJsonObject &header, const QByteArray &payload = {})
+    {
+        m_process.write(encodeFrame(header, payload));
+        m_process.waitForBytesWritten(5000);
+    }
+
+    bool waitUntil(const std::function<bool()> &done, int timeoutMs)
+    {
+        QElapsedTimer timer;
+        timer.start();
+        while (!done() && timer.elapsed() < timeoutMs)
+            pump(100);
+        return done();
+    }
+
+    int resultCount() const
+    {
+        int count = 0;
+        for (const Frame &frame : m_frames) {
+            if (frame.header.contains(QStringLiteral("job"))
+                && frame.header.contains(QStringLiteral("ok")))
+                ++count;
+        }
+        return count;
+    }
+
+    int resultIndex(quint64 job) const
+    {
+        for (int i = 0; i < m_frames.size(); ++i) {
+            const QJsonObject header = m_frames.at(i).header;
+            if (header.contains(QStringLiteral("ok"))
+                && quint64(header.value(QStringLiteral("job")).toInteger())
+                    == job)
+                return i;
+        }
+        return -1;
+    }
+
+    int replyIndex(quint64 requestId) const
+    {
+        for (int i = 0; i < m_frames.size(); ++i) {
+            const QJsonObject header = m_frames.at(i).header;
+            if (header.contains(QStringLiteral("re"))
+                && quint64(header.value(QStringLiteral("re")).toInteger())
+                    == requestId)
+                return i;
+        }
+        return -1;
+    }
+
+    void shutdown()
+    {
+        send(QJsonObject{{QStringLiteral("op"), QStringLiteral("shutdown")}});
+        m_process.waitForFinished(5000);
+    }
+
+    QList<Frame> m_frames;
+
+private:
+    void pump(int timeoutMs)
+    {
+        m_process.waitForReadyRead(timeoutMs);
+        m_reader.feed(m_process.readAllStandardOutput());
+        while (auto frame = m_reader.next())
+            m_frames.append(*frame);
+    }
+
+    QProcess m_process;
+    FrameReader m_reader;
 };
 
 class WhisperRuntimeTest : public QObject
@@ -392,6 +518,12 @@ private Q_SLOTS:
     void runKeepsEngineAndModelSnapshot();
     void runtimeCancelsOnlyTheNamedJob();
     void managerKeepsRuntimeBusyUntilCancelledJobSettles();
+    void cancelledLoadKeepsRuntimeBusyUntilItsReply();
+    void failedLoadAfterCancelledLoadReportsOnce();
+    void sameModelJobAfterForcedCancelReloadsFreshly();
+    void sameModelJobAfterIdleExitReloadsFreshly();
+    void runtimeSerializesLoadBehindAdmittedRuns();
+    void runtimeBoundsQueueAndRejectsDuplicateJobs();
 
     void realRuntimeHelloProbeAndStdoutAreFramed();
     void realRuntimeLoadOfGarbageFails();
@@ -851,6 +983,373 @@ void WhisperRuntimeTest::managerKeepsRuntimeBusyUntilCancelledJobSettles()
     QCOMPARE(factory.runtime.runs.at(1), secondId);
 }
 
+void WhisperRuntimeTest::cancelledLoadKeepsRuntimeBusyUntilItsReply()
+{
+    HeldRuntimeFactory factory;
+    AiJobManager manager(
+        &factory, [](Capability capability) {
+            EngineInfo info;
+            info.id = QStringLiteral("mock");
+            info.path = QStringLiteral("/runtimes/mock");
+            info.installed = true;
+            info.capabilities = {capability};
+            const QString model = capability == Capability::Transcription
+                ? QStringLiteral("/models/a") : QStringLiteral("/models/b");
+            return std::make_optional(std::make_pair(info, model));
+        });
+    manager.setCapabilityEnabled(Capability::Transcription, true);
+    manager.setCapabilityEnabled(Capability::Dictation, true);
+    QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+
+    factory.runtime.holdLoads = true;
+    const quint64 first = manager.submit(transcriptionRequest());
+    QCOMPARE(factory.runtime.pendingLoads.size(), 1);
+    const quint64 loadA = factory.runtime.pendingLoads.first();
+
+    manager.cancel(first);
+    QCOMPARE(finished.count(), 1);
+    QVERIFY(takeResult(finished).error == ErrorCode::Cancelled);
+    QVERIFY(!manager.isRunning(first));
+
+    JobRequest second;
+    second.capability = Capability::Dictation;
+    second.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("pcm16"));
+    second.payloadInfo.insert(QStringLiteral("sampleRate"), 16000);
+    second.payload = QByteArray(3200, '\0');
+    const quint64 secondId = manager.submit(second);
+    QCOMPARE(factory.runtime.loads.size(), 1);
+    QCOMPARE(factory.runtime.pendingLoads.size(), 1);
+
+    factory.runtime.deliverLoad(loadA, true);
+    QCOMPARE(finished.count(), 0);
+    QCOMPARE(factory.runtime.loads.size(), 2);
+    QCOMPARE(factory.runtime.loads.at(1),
+             QStringList{QStringLiteral("/models/b")});
+    QCOMPARE(factory.runtime.pendingLoads.size(), 1);
+    const quint64 loadB = factory.runtime.pendingLoads.first();
+    QVERIFY(!manager.isRunning(secondId));
+
+    factory.runtime.deliverLoad(loadA, true);
+    QCOMPARE(finished.count(), 0);
+    QCOMPARE(factory.runtime.pendingLoads.size(), 1);
+
+    factory.runtime.deliverLoad(loadB, true);
+    QCOMPARE(finished.count(), 1);
+    const JobResult result = takeResult(finished);
+    QCOMPARE(result.jobId, secondId);
+    QVERIFY(result.error == ErrorCode::None);
+    QCOMPARE(result.modelId, QStringLiteral("/models/b"));
+    QVERIFY(!manager.isRunning(secondId));
+}
+
+void WhisperRuntimeTest::failedLoadAfterCancelledLoadReportsOnce()
+{
+    HeldRuntimeFactory factory;
+    AiJobManager manager(
+        &factory, [](Capability capability) {
+            EngineInfo info;
+            info.id = QStringLiteral("mock");
+            info.path = QStringLiteral("/runtimes/mock");
+            info.installed = true;
+            info.capabilities = {capability};
+            const QString model = capability == Capability::Transcription
+                ? QStringLiteral("/models/a") : QStringLiteral("/models/b");
+            return std::make_optional(std::make_pair(info, model));
+        });
+    manager.setCapabilityEnabled(Capability::Transcription, true);
+    manager.setCapabilityEnabled(Capability::Dictation, true);
+    QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+
+    factory.runtime.holdLoads = true;
+    const quint64 first = manager.submit(transcriptionRequest());
+    const quint64 loadA = factory.runtime.pendingLoads.first();
+    manager.cancel(first);
+    QCOMPARE(finished.count(), 1);
+    QVERIFY(takeResult(finished).error == ErrorCode::Cancelled);
+
+    JobRequest second;
+    second.capability = Capability::Dictation;
+    second.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("pcm16"));
+    second.payloadInfo.insert(QStringLiteral("sampleRate"), 16000);
+    second.payload = QByteArray(3200, '\0');
+    const quint64 secondId = manager.submit(second);
+
+    factory.runtime.deliverLoad(loadA, true);
+    QCOMPARE(factory.runtime.pendingLoads.size(), 1);
+    const quint64 loadB = factory.runtime.pendingLoads.first();
+
+    factory.runtime.deliverLoad(loadB, false);
+    QCOMPARE(finished.count(), 1);
+    const JobResult failed = takeResult(finished);
+    QCOMPARE(failed.jobId, secondId);
+    QVERIFY(failed.error == ErrorCode::EngineFailed);
+    QCOMPARE(failed.extra.value(QStringLiteral("loadError")).toString(),
+             QStringLiteral("engine_failed"));
+    QVERIFY(!manager.isRunning(secondId));
+
+    factory.runtime.deliverLoad(loadB, false);
+    factory.runtime.deliverLoad(loadA, true);
+    QCOMPARE(finished.count(), 0);
+
+    factory.runtime.holdLoads = false;
+    const quint64 third = manager.submit(second);
+    QCOMPARE(factory.runtime.loads.size(), 3);
+    QCOMPARE(finished.count(), 1);
+    const JobResult retried = takeResult(finished);
+    QCOMPARE(retried.jobId, third);
+    QVERIFY(retried.error == ErrorCode::None);
+    QCOMPARE(retried.modelId, QStringLiteral("/models/b"));
+
+    factory.runtime.holdLoads = true;
+    const quint64 switchJob = manager.submit(transcriptionRequest());
+    QCOMPARE(factory.runtime.pendingLoads.size(), 1);
+    const quint64 switchLoad = factory.runtime.pendingLoads.first();
+    manager.cancel(switchJob);
+    QCOMPARE(finished.count(), 1);
+    QVERIFY(takeResult(finished).error == ErrorCode::Cancelled);
+
+    const quint64 returnJob = manager.submit(second);
+    factory.runtime.deliverLoad(switchLoad, true);
+    QCOMPARE(finished.count(), 0);
+    QCOMPARE(factory.runtime.pendingLoads.size(), 1);
+    factory.runtime.deliverLoad(factory.runtime.pendingLoads.first(), true);
+    QCOMPARE(finished.count(), 1);
+    const JobResult returned = takeResult(finished);
+    QCOMPARE(returned.jobId, returnJob);
+    QCOMPARE(returned.modelId, QStringLiteral("/models/b"));
+}
+
+void WhisperRuntimeTest::sameModelJobAfterForcedCancelReloadsFreshly()
+{
+    QVERIFY2(QFileInfo::exists(kMockRuntime), qPrintable(kMockRuntime));
+    AiRuntimeClient client(kMockRuntime);
+    FixedRuntimeFactory factory(&client);
+    AiJobManager manager(
+        &factory, [](Capability capability) {
+            EngineInfo info;
+            info.id = QStringLiteral("mock");
+            info.path = kMockRuntime;
+            info.installed = true;
+            info.capabilities = {capability};
+            return std::make_optional(std::make_pair(
+                info, QStringLiteral("/models/a")));
+        });
+    manager.setCapabilityEnabled(Capability::Transcription, true);
+    QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+
+    const quint64 warm = manager.submit(transcriptionRequest());
+    QVERIFY(finished.wait(20000));
+    JobResult warmResult = takeResult(finished);
+    QCOMPARE(warmResult.jobId, warm);
+    QVERIFY(warmResult.error == ErrorCode::None);
+    QCOMPARE(warmResult.modelId, QStringLiteral("/models/a"));
+    const int spawns = client.spawnCount();
+
+    JobRequest hang = transcriptionRequest();
+    hang.params.insert(QStringLiteral("mock"), QStringLiteral("hang"));
+    const quint64 cancelled = manager.submit(hang);
+    manager.cancel(cancelled);
+    QVERIFY(finished.wait(15000));
+    QVERIFY(takeResult(finished).error == ErrorCode::Cancelled);
+    QCOMPARE(client.spawnCount(), spawns);
+
+    const quint64 next = manager.submit(transcriptionRequest());
+    QVERIFY(finished.wait(20000));
+    const JobResult result = takeResult(finished);
+    QCOMPARE(result.jobId, next);
+    QVERIFY(result.error == ErrorCode::None);
+    QCOMPARE(result.modelId, QStringLiteral("/models/a"));
+    QCOMPARE(client.spawnCount(), spawns + 1);
+}
+
+void WhisperRuntimeTest::sameModelJobAfterIdleExitReloadsFreshly()
+{
+    QVERIFY2(QFileInfo::exists(kMockRuntime), qPrintable(kMockRuntime));
+    AiRuntimeClient client(kMockRuntime);
+    client.setIdleTimeoutForTest(150);
+    FixedRuntimeFactory factory(&client);
+    AiJobManager manager(
+        &factory, [](Capability capability) {
+            EngineInfo info;
+            info.id = QStringLiteral("mock");
+            info.path = kMockRuntime;
+            info.installed = true;
+            info.capabilities = {capability};
+            return std::make_optional(std::make_pair(
+                info, QStringLiteral("/models/a")));
+        });
+    manager.setCapabilityEnabled(Capability::Transcription, true);
+    QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+    QSignalSpy exited(&client, &AiRuntime::exited);
+
+    const quint64 warm = manager.submit(transcriptionRequest());
+    QVERIFY(finished.wait(20000));
+    const JobResult warmResult = takeResult(finished);
+    QCOMPARE(warmResult.jobId, warm);
+    QVERIFY(warmResult.error == ErrorCode::None);
+    QTRY_VERIFY_WITH_TIMEOUT(exited.count() >= 1, 5000);
+    const int spawns = client.spawnCount();
+
+    const quint64 next = manager.submit(transcriptionRequest());
+    QVERIFY(finished.wait(20000));
+    const JobResult result = takeResult(finished);
+    QCOMPARE(result.jobId, next);
+    QVERIFY(result.error == ErrorCode::None);
+    QCOMPARE(result.modelId, QStringLiteral("/models/a"));
+    QCOMPARE(client.spawnCount(), spawns + 1);
+}
+
+void WhisperRuntimeTest::runtimeSerializesLoadBehindAdmittedRuns()
+{
+    QVERIFY2(QFileInfo::exists(kMockRuntime), qPrintable(kMockRuntime));
+    ProtocolClient client;
+    QVERIFY(client.start());
+
+    const auto loadFrame = [](quint64 request, const QString &path) {
+        return QJsonObject{
+            {QStringLiteral("op"), QStringLiteral("load")},
+            {QStringLiteral("re"), QJsonValue(double(request))},
+            {QStringLiteral("modelPath"), path},
+            {QStringLiteral("capability"), QStringLiteral("transcription")},
+            {QStringLiteral("threads"), 0}};
+    };
+    const auto runFrame = [](quint64 job, const QString &mode) {
+        QJsonObject params;
+        if (!mode.isEmpty())
+            params.insert(QStringLiteral("mock"), mode);
+        return QJsonObject{
+            {QStringLiteral("op"), QStringLiteral("run")},
+            {QStringLiteral("job"), QJsonValue(double(job))},
+            {QStringLiteral("capability"), QStringLiteral("transcription")},
+            {QStringLiteral("params"), params},
+            {QStringLiteral("payloadInfo"),
+             QJsonObject{{QStringLiteral("kind"), QStringLiteral("pcm16")},
+                         {QStringLiteral("sampleRate"), 16000}}}};
+    };
+
+    client.send(loadFrame(100, QStringLiteral("/models/a")));
+    QVERIFY(client.waitUntil([&client] { return client.replyIndex(100) >= 0; },
+                             10000));
+    QVERIFY(client.m_frames.at(client.replyIndex(100))
+                .header.value(QStringLiteral("ok")).toBool());
+
+    client.send(runFrame(21, QStringLiteral("slow")));
+    client.send(loadFrame(101, QStringLiteral("/models/b")));
+    QVERIFY(client.waitUntil(
+        [&client] {
+            return client.resultIndex(21) >= 0 && client.replyIndex(101) >= 0;
+        },
+        20000));
+    QVERIFY(client.replyIndex(101) > client.resultIndex(21));
+    QVERIFY(client.m_frames.at(client.resultIndex(21))
+                .header.value(QStringLiteral("ok")).toBool());
+
+    client.send(runFrame(23, QString()));
+    QVERIFY(client.waitUntil([&client] { return client.resultIndex(23) >= 0; },
+                             10000));
+    const QJsonObject header = client.m_frames.at(client.resultIndex(23)).header;
+    QVERIFY(header.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(header.value(QStringLiteral("model")).toString(),
+             QStringLiteral("/models/b"));
+    client.send(loadFrame(102, QStringLiteral("/models/a")));
+    QVERIFY(client.waitUntil([&client] { return client.replyIndex(102) >= 0; },
+                             10000));
+    client.shutdown();
+}
+
+void WhisperRuntimeTest::runtimeBoundsQueueAndRejectsDuplicateJobs()
+{
+    QVERIFY2(QFileInfo::exists(kMockRuntime), qPrintable(kMockRuntime));
+    ProtocolClient client;
+    QVERIFY(client.start());
+
+    const auto runFrame = [](quint64 job) {
+        return QJsonObject{
+            {QStringLiteral("op"), QStringLiteral("run")},
+            {QStringLiteral("job"), QJsonValue(double(job))},
+            {QStringLiteral("capability"), QStringLiteral("transcription")},
+            {QStringLiteral("params"),
+             QJsonObject{{QStringLiteral("mock"), QStringLiteral("slow")}}},
+            {QStringLiteral("payloadInfo"),
+             QJsonObject{{QStringLiteral("kind"), QStringLiteral("pcm16")},
+                         {QStringLiteral("sampleRate"), 16000}}}};
+    };
+
+    client.send(runFrame(31));
+    client.send(runFrame(31));
+    const auto duplicateSeen = [&client] {
+        int refusals = 0;
+        int results = 0;
+        for (const Frame &frame : client.m_frames) {
+            const QJsonObject header = frame.header;
+            if (quint64(header.value(QStringLiteral("job")).toInteger()) != 31
+                || !header.contains(QStringLiteral("ok")))
+                continue;
+            if (header.value(QStringLiteral("error")).toString()
+                == QLatin1String("busy"))
+                ++refusals;
+            else if (!header.contains(QStringLiteral("error")))
+                ++results;
+        }
+        return refusals == 1 && results == 1;
+    };
+    QVERIFY(client.waitUntil(duplicateSeen, 15000));
+
+    client.send(runFrame(30));
+    const auto blockerRunning = [&client] {
+        for (const Frame &frame : client.m_frames) {
+            const QJsonObject header = frame.header;
+            if (quint64(header.value(QStringLiteral("job")).toInteger()) == 30
+                && header.contains(QStringLiteral("fraction")))
+                return true;
+        }
+        return false;
+    };
+    QVERIFY(client.waitUntil(blockerRunning, 15000));
+
+    for (quint64 job = 40; job < 47; ++job)
+        client.send(runFrame(job));
+    client.send(QJsonObject{{QStringLiteral("op"), QStringLiteral("unload")},
+                            {QStringLiteral("re"), 103}});
+    const auto allReplied = [&client] {
+        int replied = 0;
+        for (quint64 job = 40; job < 47; ++job) {
+            for (const Frame &frame : client.m_frames) {
+                const QJsonObject header = frame.header;
+                if (quint64(header.value(QStringLiteral("job")).toInteger())
+                        == job
+                    && header.contains(QStringLiteral("ok"))) {
+                    ++replied;
+                    break;
+                }
+            }
+        }
+        return replied == 7 && client.replyIndex(103) >= 0
+            && client.resultIndex(30) >= 0;
+    };
+    QVERIFY(client.waitUntil(allReplied, 30000));
+    const int unloadReply = client.replyIndex(103);
+    QVERIFY(unloadReply >= 0);
+    QVERIFY(client.m_frames.at(unloadReply).header.value(QStringLiteral("ok")).toBool());
+    QVERIFY(client.replyIndex(103) > client.resultIndex(30));
+    int queueFull = 0;
+    int completed = 0;
+    for (const Frame &frame : client.m_frames) {
+        const QJsonObject header = frame.header;
+        const quint64 job = quint64(header.value(QStringLiteral("job")).toInteger());
+        if (job < 40 || job > 46 || !header.contains(QStringLiteral("ok")))
+            continue;
+        if (header.value(QStringLiteral("error")).toString()
+            == QLatin1String("busy"))
+            ++queueFull;
+        else if (!header.contains(QStringLiteral("error")))
+            ++completed;
+    }
+    QCOMPARE(queueFull, 7);
+    QCOMPARE(completed, 0);
+    client.shutdown();
+}
+
 void WhisperRuntimeTest::realRuntimeHelloProbeAndStdoutAreFramed()
 {
     QVERIFY2(QFileInfo::exists(kWhisperRuntime), qPrintable(kWhisperRuntime));
@@ -940,16 +1439,16 @@ void WhisperRuntimeTest::realRuntimeRunWithoutLoadIsModelMissing()
 void WhisperRuntimeTest::realModelTranscription()
 {
     const QString model = qEnvironmentVariable("LIGHTNING_AI_TEST_WHISPER_MODEL");
-    const QString wav = qEnvironmentVariable("LIGHTNING_AI_TEST_WHISPER_WAV");
-    if (model.isEmpty() || wav.isEmpty()) {
-        QSKIP("set LIGHTNING_AI_TEST_WHISPER_MODEL and "
-              "LIGHTNING_AI_TEST_WHISPER_WAV to run real inference");
+    if (model.isEmpty()) {
+        QSKIP("set LIGHTNING_AI_TEST_WHISPER_MODEL to run real inference");
     }
     QVERIFY2(QFileInfo::exists(model), qPrintable(model));
+    QVERIFY2(QFileInfo::exists(kHelloWav), qPrintable(kHelloWav));
 
     QByteArray pcm;
     QString reason;
-    QVERIFY2(readWavPcm16kMono(wav, &pcm, &reason), qPrintable(reason));
+    QVERIFY2(readWavPcm16kMono(kHelloWav, &pcm, &reason), qPrintable(reason));
+    const qint64 durationMs = qint64(pcm.size() / 2) * 1000 / 16000;
 
     AiRuntimeClient client(kWhisperRuntime);
     QSignalSpy loadFinished(&client, &AiRuntime::loadFinished);
@@ -965,11 +1464,14 @@ void WhisperRuntimeTest::realModelTranscription()
     const JobResult result = takeResult(finished);
     QVERIFY2(result.error == ErrorCode::None,
              qPrintable(lightning::ai::errorId(result.error)));
-    QVERIFY(!result.text.trimmed().isEmpty());
+    QVERIFY2(result.text.contains(QStringLiteral("hello"), Qt::CaseInsensitive),
+             qPrintable(result.text));
     QVERIFY(!result.segments.isEmpty());
     for (const Segment &segment : result.segments) {
         QVERIFY(segment.startMs >= 0);
         QVERIFY(segment.endMs >= segment.startMs);
+        QVERIFY(segment.startMs <= durationMs + 1000);
+        QVERIFY(segment.endMs <= durationMs + 1000);
     }
     QVERIFY(result.segments.last().endMs > result.segments.first().startMs);
 }
@@ -1094,6 +1596,77 @@ void WhisperRuntimeTest::changedModelBytesFailDownloadAndStayUninstalled()
     QVERIFY(info->state != lightning::ai::ModelInfo::State::Installed);
     QCOMPARE(m_settings->model(Capability::Transcription), QString());
     QVERIFY(m_manager->modelPath(id).isEmpty());
+
+    QVERIFY2(QFileInfo::exists(kMockRuntime), qPrintable(kMockRuntime));
+    QVERIFY2(QFileInfo::exists(kWhisperRuntime), qPrintable(kWhisperRuntime));
+    QTemporaryDir runtimeDir;
+    QVERIFY(runtimeDir.isValid());
+    const QString mockRuntime = runtimeDir.path() + QStringLiteral("/lightning-ai-mock");
+    const QString whisperRuntime =
+        runtimeDir.path() + QStringLiteral("/lightning-ai-whisper");
+    QVERIFY(QFile::copy(kMockRuntime, mockRuntime));
+    QVERIFY(QFile::copy(kWhisperRuntime, whisperRuntime));
+    for (const QString &path : {mockRuntime, whisperRuntime}) {
+        QFile::setPermissions(path, QFile::permissions(path)
+            | QFileDevice::ExeOwner | QFileDevice::ExeGroup | QFileDevice::ExeOther);
+    }
+    qputenv("LIGHTNING_AI_ALLOW_MOCK", "1");
+    ProcessRuntimeFactory importFactory;
+    AiEngineRegistry registry(&importFactory);
+    registry.setSearchDirectoriesForTest({runtimeDir.path()});
+    registry.refresh();
+    QVERIFY(registry.engine(QStringLiteral("mock")).has_value());
+    QVERIFY(registry.engine(QStringLiteral("whisper")).has_value());
+    AiSettings importSettings;
+    AiModelManager importManager(&registry, &importSettings, &importFactory);
+    importManager.setFreeSpaceFunctionForTest(
+        [](const QString &) { return qint64(16) * 1024 * 1024 * 1024; });
+
+    QTemporaryDir importDir;
+    QVERIFY(importDir.isValid());
+    const QByteArray changedBytes =
+        QByteArrayLiteral("MOCKMODEL") + QByteArray(32, 'x');
+    const QString changedPath = importDir.path() + QLatin1Char('/') + file.name;
+    QFile changedFile(changedPath);
+    QVERIFY(changedFile.open(QIODevice::WriteOnly));
+    changedFile.write(changedBytes);
+    changedFile.close();
+
+    QSignalSpy importSpy(&importManager, &AiModelManager::importFinished);
+    importManager.importModel(changedPath, Capability::Transcription);
+    QTRY_COMPARE_WITH_TIMEOUT(importSpy.count(), 1, 15000);
+    const QList<QVariant> importArgs = importSpy.takeFirst();
+    QVERIFY2(importArgs.at(1).toBool(), qPrintable(importArgs.at(3).toString()));
+    const QString importedId = importArgs.at(0).toString();
+    QVERIFY(importedId.startsWith(QStringLiteral("import-")));
+    QVERIFY(importedId != id);
+    QVERIFY(!importManager.catalog().entry(importedId).has_value());
+    for (const CatalogEntry &catalogEntry : importManager.catalog().allEntries())
+        QVERIFY(catalogEntry.id != importedId);
+    const QByteArray importedSha = QCryptographicHash::hash(
+        changedBytes, QCryptographicHash::Sha256).toHex();
+    QVERIFY(importedSha != file.sha256.toLatin1());
+    const auto catalogInfo = importManager.model(id);
+    QVERIFY(catalogInfo.has_value());
+    QVERIFY(catalogInfo->state != lightning::ai::ModelInfo::State::Installed);
+    QVERIFY(importManager.modelPath(id).isEmpty());
+
+    const QString whisperChanged = importDir.path()
+        + QStringLiteral("/ggml-tiny-q5_1.bin");
+    QFile whisperFile(whisperChanged);
+    QVERIFY(whisperFile.open(QIODevice::WriteOnly));
+    whisperFile.write(QByteArrayLiteral("lmgg") + QByteArray(64, '\0'));
+    whisperFile.close();
+    QSignalSpy whisperSpy(&importManager, &AiModelManager::importFinished);
+    importManager.importModel(whisperChanged, Capability::Transcription);
+    QTRY_COMPARE_WITH_TIMEOUT(whisperSpy.count(), 1, 15000);
+    const QList<QVariant> whisperArgs = whisperSpy.takeFirst();
+    QVERIFY(!whisperArgs.at(1).toBool());
+    QCOMPARE(whisperArgs.at(2).toString(), QStringLiteral("model_incompatible"));
+    const auto stillCatalog = importManager.model(id);
+    QVERIFY(stillCatalog.has_value());
+    QVERIFY(stillCatalog->state != lightning::ai::ModelInfo::State::Installed);
+    QVERIFY(importManager.modelPath(id).isEmpty());
 }
 
 QTEST_GUILESS_MAIN(WhisperRuntimeTest)

@@ -133,17 +133,6 @@ fn handle_names(handle: &matrix_sdk::send_queue::SendHandle, txn: &matrix_sdk::r
     format!("{handle:?}").contains(&format!("transaction_id: {txn:?}"))
 }
 
-// Same shortcut, for a handle whose transaction id was not chosen here.
-pub(crate) fn handle_transaction_id(
-    handle: &matrix_sdk::send_queue::SendHandle,
-) -> Option<matrix_sdk::ruma::OwnedTransactionId> {
-    let debug = format!("{handle:?}");
-    let rest = debug.split("transaction_id: ").nth(1)?;
-    let rest = rest.strip_prefix('"')?;
-    let value = &rest[..rest.find('"')?];
-    Some(matrix_sdk::ruma::OwnedTransactionId::from(value))
-}
-
 fn is_ours(
     echo: &matrix_sdk::send_queue::LocalEcho,
     handle: &matrix_sdk::send_queue::SendHandle,
@@ -232,6 +221,21 @@ pub(crate) async fn settle_acked(
         QueuedSend::Sent(_) => Acked::Sent,
         QueuedSend::Failed(reason) => Acked::Failed(reason),
         QueuedSend::Unresolved => abort_or_pending(handle).await,
+    }
+}
+
+/// `await_queued` with an unanswered request left in the queue: it may still
+/// be sent, so the outcome is uncertain rather than withdrawn or redacted.
+pub(crate) async fn observe_acked(
+    queue: &matrix_sdk::send_queue::RoomSendQueue,
+    updates: tokio::sync::broadcast::Receiver<matrix_sdk::send_queue::RoomSendQueueUpdate>,
+    handle: matrix_sdk::send_queue::SendHandle,
+    wait: Duration,
+) -> Acked {
+    match await_queued(queue, updates, handle, wait).await {
+        QueuedSend::Sent(_) => Acked::Sent,
+        QueuedSend::Failed(reason) => Acked::Failed(reason),
+        QueuedSend::Unresolved => Acked::Pending,
     }
 }
 
@@ -626,11 +630,6 @@ mod tests {
         };
         assert!(
             handle_names(&handle, &echo.transaction_id),
-            "SendHandle's Debug output changed: {handle:?}"
-        );
-        assert_eq!(
-            handle_transaction_id(&handle),
-            Some(echo.transaction_id.clone()),
             "SendHandle's Debug output changed: {handle:?}"
         );
         assert!(!handle_names(&handle, matrix_sdk::ruma::TransactionId::new().as_ref()));

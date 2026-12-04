@@ -187,7 +187,7 @@ TimelineModel *TranscriptionPreparer::modelFor(const Pending &pending) const
 }
 
 bool TranscriptionPreparer::readRow(TimelineModel *model, const QString &eventId,
-                                    RowInfo *info) const
+                                    RowInfo *info)
 {
     if (!model || !info)
         return false;
@@ -227,7 +227,7 @@ bool TranscriptionPreparer::readRow(TimelineModel *model, const QString &eventId
 
 QString TranscriptionPreparer::revisionFor(const RowInfo &info,
                                            const QString &accountId,
-                                           const QString &roomId) const
+                                           const QString &roomId)
 {
     QStringList parts{
         QStringLiteral("v1"),
@@ -245,6 +245,17 @@ QString TranscriptionPreparer::revisionFor(const RowInfo &info,
         info.edited ? QStringLiteral("1") : QStringLiteral("0"),
     };
     return parts.join(QChar(0x1f));
+}
+
+QString TranscriptionPreparer::sourceRevision(TimelineModel *model,
+                                              const QString &accountId,
+                                              const QString &roomId,
+                                              const QString &eventId)
+{
+    RowInfo info;
+    if (!readRow(model, eventId, &info) || !info.usable())
+        return {};
+    return revisionFor(info, accountId, roomId);
 }
 
 QString TranscriptionPreparer::currentAccount() const
@@ -314,7 +325,13 @@ void TranscriptionPreparer::beginFetch(Pending pending)
     }
 
     pending.mediaKey = info.mediaKey;
+#ifdef LIGHTNING_AI_SOURCE_SCOPED_PREPARERS
+    pending.accountId = pending.scope.isValid()
+            && !pending.scope.accountId.isEmpty()
+        ? pending.scope.accountId : currentAccount();
+#else
     pending.accountId = currentAccount();
+#endif
     pending.revision = revisionFor(info, pending.accountId, pending.roomId);
     m_pending[pending.mediaKey].append(pending);
     m_context.media->fetchFullForStar(pending.mediaKey);
@@ -407,8 +424,13 @@ void TranscriptionPreparer::finishDecode(const Pending &pending,
     request.source.accountId = pending.accountId;
     request.source.roomId = pending.roomId;
     request.source.threadRootId = info.threadRootId;
+#ifdef LIGHTNING_AI_SOURCE_SCOPED_PREPARERS
+    if (pending.scope.isValid())
+        request.source.threadRootId = pending.scope.threadRootId;
+#endif
     request.source.eventIds = { pending.eventId };
     request.source.contentHash = contentHash;
+    request.source.revision = pending.revision;
     request.payload = pcm;
     request.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("pcm16"));
     request.payloadInfo.insert(QStringLiteral("sampleRate"),

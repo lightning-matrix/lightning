@@ -152,7 +152,13 @@ void AiCaptionRecognizer::submit(const Utterance &utterance)
     request.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("pcm16"));
     request.payloadInfo.insert(QStringLiteral("sampleRate"), 16000);
 
+    const CaptionStreamId stream = m_stream;
     const quint64 jobId = m_ai->submit(request);
+    if (!m_active || m_stream != stream) {
+        if (jobId != 0)
+            m_ai->cancel(jobId);
+        return;
+    }
     if (jobId == 0) {
         m_hasInFlight = false;
         Q_EMIT availabilityChanged();
@@ -172,8 +178,6 @@ void AiCaptionRecognizer::submit(const Utterance &utterance)
     provisional.final = false;
     Q_EMIT segment(provisional);
 
-    if (const auto early = m_ai->submitResult(jobId))
-        onJobResult(*early);
 }
 
 void AiCaptionRecognizer::onJobResult(

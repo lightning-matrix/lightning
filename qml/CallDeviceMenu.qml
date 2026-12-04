@@ -24,6 +24,8 @@ AppMenu {
             : true
     property bool captionsExplanation: false
     readonly property string cameraPhase: app.callDevices.cameraSwitchPhase
+    readonly property bool cameraCaptureLive: app.groupCall.cameraOn
+                                              || app.calls.cameraOn
     readonly property bool cameraSwitching: root.isCamera
                                              && cameraPhase === "switching"
     readonly property bool cameraFailed: root.isCamera
@@ -78,7 +80,8 @@ AppMenu {
     AppMenuItem {
         objectName: root.isCamera ? "callMenuCameraSystemDefault" : ""
         text: qsTr("System default")
-              + (root.isCamera && root.cameraPhase === "active"
+              + (root.isCamera && root.cameraCaptureLive
+                 && root.cameraPhase === "active"
                  && app.callDevices.appliedCameraId === ""
                  ? " " + qsTr("(in use)") : "")
         radio: true
@@ -103,7 +106,7 @@ AppMenu {
             required property var modelData
             text: modelData.description
                   + (modelData.isDefault ? " " + qsTr("(default)") : "")
-                  + (root.isCamera
+                  + (root.isCamera && root.cameraCaptureLive
                      && modelData.id === app.callDevices.appliedCameraId
                      ? " " + qsTr("(in use)") : "")
             radio: true
@@ -114,7 +117,8 @@ AppMenu {
 
     Loader {
         objectName: "callMenuCameraApplied"
-        active: root.isCamera && root.cameraPhase === "active"
+        active: root.isCamera && root.cameraCaptureLive
+                && root.cameraPhase === "active"
         visible: active
         sourceComponent: AppMenuItem {
             objectName: "callMenuCameraAppliedRow"
@@ -156,8 +160,7 @@ AppMenu {
         objectName: "callMenuCameraRetry"
         visible: root.cameraFailed
         text: qsTr("Try again")
-        onTriggered: app.callDevices.selectCamera(
-                         app.callDevices.requestedCameraId)
+        onTriggered: app.callDevices.retryCameraSwitch()
     }
 
     AppMenuItem {

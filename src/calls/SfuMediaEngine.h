@@ -19,6 +19,7 @@
 #include <QTimer>
 #include <QVariantList>
 
+#include "calls/CallFrameCryptor.h"
 #include "calls/ReceiveVideoCodecs.h"
 #include "calls/StreamInfoStats.h"
 #include "calls/captions/CaptionTypes.h"
@@ -362,6 +363,10 @@ public:
     /// `encoding` empty or unknown in receivableVideoCodec() means VP8.
     static QList<lightning::calls::ReceiveVideoCodec> receivableVideoCodecs(
         bool encrypted = true);
+    /// The chains the factories provide without the VP8-only policy filter.
+    /// Used only to explain an unsupported offer, never to negotiate.
+    static QList<lightning::calls::ReceiveVideoCodec>
+    receivableVideoCodecsForReason(bool encrypted = true);
     static void splitVp9SpatialLayers(GstPad *depaySink);
     static lightning::calls::ReceiveVideoCodec receivableVideoCodec(
         const QString &encoding);
@@ -441,6 +446,9 @@ public:
     {
         return m_publishedBins.value(cid, nullptr);
     }
+    /// Whether the published screen share's local video gate is dropping.
+    bool shareVideoGateClosedForTest() const;
+    bool shareBackupVideoGateClosedForTest() const;
     // False when the bin carries no gate.
     static bool probeGateOpenForTest(GstElement *bin);
 
@@ -707,6 +715,7 @@ public:
 
     void setMicrophoneMuted(bool muted);
     void setShareAudioMuted(bool muted);
+    void setScreenShareVideoPaused(bool paused);
     bool shareAudioMuted() const { return m_shareAudioMuted; }
     void setMicrophoneGain(int percent);
     void setNoiseSuppressionMode(calls::noise::Mode mode);
@@ -763,6 +772,11 @@ public:
     /// LiveKit key indices are per participant.
     void setInboundKey(const QString &senderName, int index,
                        const QByteArray &rawKey);
+    /// Protocol-explicit receive path for the policy boundary. Production
+    /// still uses the union overload until the bridge carries the protocol.
+    bool setInboundKeyForProtocol(const QString &senderName, int index,
+                                  const QByteArray &rawKey,
+                                  CallFrameCryptor::MediaKeyProtocol protocol);
     void noteParticipantIdentity(const QString &streamId,
                                  const QString &senderName);
     std::shared_ptr<CallFrameCryptor> recvCryptorFor(const QString &name);
@@ -828,6 +842,9 @@ Q_SIGNALS:
 private:
     friend class SfuMediaEngineTest;
     void emitCameraCaptureReleased(const QString &cid);
+    bool installInboundKey(const QString &senderName, int index,
+                           const QByteArray &rawKey,
+                           std::optional<CallFrameCryptor::MediaKeyProtocol> protocol);
     bool publishShareBackup(const QString &cid, GstElement *primary, bool glMemory);
     static QString offerForSfu(const QString &sdp, bool multiCodec);
     static QString offerIdentity(const QString &sdp);
@@ -989,6 +1006,10 @@ private:
     bool m_shareGlEncode = false;
     QString m_shareEncoderInUse;
     QString m_shareEncoderCid;
+    QSet<QString> m_screenVideoCids;
+    bool m_screenShareVideoPaused = false;
+    void applyScreenShareVideoPause(GstElement *bin, bool paused);
+    void requestScreenShareKeyframe(GstElement *bin);
     std::shared_ptr<calls::noise::EchoReference> echoReference() const;
     std::shared_ptr<calls::noise::EchoReference> m_echoReference;
     struct CaptionTapCounters {

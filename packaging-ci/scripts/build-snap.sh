@@ -34,6 +34,12 @@ gst_bundled=$(find "$SNAP_WORK/appdir/usr/lib/gstreamer-1.0" -maxdepth 1 -name '
     die "the AppDir carries only $gst_bundled GStreamer plugins; the snap would refuse every call"
 test -f "$SNAP_WORK/appdir/usr/lib/gstreamer-1.0/libgstwebrtc.so" || \
     die "the AppDir has no libgstwebrtc.so; the snap would have no call media engine"
+for sound_plugin in libgstplayback libgstwavparse libgstwavenc \
+                    libgstflac libgstogg libgstvorbis libgstisomp4 \
+                    libgstmpg123 libgstfaad libgstaiff; do
+    test -f "$SNAP_WORK/appdir/usr/lib/gstreamer-1.0/$sound_plugin.so" || \
+        die "the AppDir has no $sound_plugin.so; the snap could not decode custom sound files"
+done
 # Named individually: a count would be satisfied by qtbase's own plugins.
 for img_plugin in libqwebp.so kimg_jxl.so; do
     test -f "$SNAP_WORK/appdir/usr/plugins/imageformats/$img_plugin" || \

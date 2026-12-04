@@ -2,13 +2,8 @@
 #include "matrix/MatrixClient.h"
 #include "media/MediaBridge.h"
 
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QTest>
-#include <QTimer>
-
-#include <memory>
 
 using lightning::ResourcePolicy;
 
@@ -134,141 +129,6 @@ private slots:
         QVERIFY(policy.mediaMaxConcurrent()
                 < ResourcePolicy::kIdleMediaMaxConcurrent);
         QCOMPARE(policy.optionalPrepPermits(), 0);
-    }
-
-
-    void optionalPermitsQueueAndCancelDoNotBlockTheEventLoop()
-    {
-        ResourcePolicy policy;
-        policy.setCallActive(true);
-        const auto permits = policy.workPermits();
-        QVERIFY(permits);
-        QCOMPARE(permits->optionalLimit(), 0);
-        QCOMPARE(policy.optionalPrepPermits(), 0);
-
-        QList<int> started;
-        std::unique_ptr<lightning::WorkPermits::Permit> first;
-        std::unique_ptr<lightning::WorkPermits::Permit> second;
-        QElapsedTimer timer;
-        timer.start();
-        const quint64 firstId = permits->request(
-            false, [&](lightning::WorkPermits::Permit permit) {
-                started.append(1);
-                first = std::make_unique<lightning::WorkPermits::Permit>(
-                    std::move(permit));
-            });
-        const quint64 secondId = permits->request(
-            false, [&](lightning::WorkPermits::Permit permit) {
-                started.append(2);
-                second = std::make_unique<lightning::WorkPermits::Permit>(
-                    std::move(permit));
-            });
-        QVERIFY(firstId != 0);
-        QVERIFY(secondId != 0);
-        QVERIFY2(timer.elapsed() < 100,
-                 "saturated admission blocked the calling thread");
-        QCOMPARE(permits->optionalQueued(), 2);
-
-        bool ticked = false;
-        QTimer::singleShot(0, [&] { ticked = true; });
-        QCoreApplication::processEvents();
-        QVERIFY(ticked);
-
-        permits->cancel(firstId);
-        policy.setCallActive(false);
-        QCOMPARE(permits->optionalLimit(), 1);
-        QCOMPARE(started.size(), 1);
-        QCOMPARE(started.at(0), 2);
-        QCOMPARE(permits->optionalQueued(), 0);
-        QCOMPARE(permits->optionalActive(), 1);
-
-        second.reset();
-        QCOMPARE(permits->optionalActive(), 0);
-    }
-
-    void aFailedPreparationReleasesItsPermit()
-    {
-        auto permits = std::make_shared<lightning::WorkPermits>();
-        permits->setOptionalLimit(1);
-        std::unique_ptr<lightning::WorkPermits::Permit> first;
-        std::unique_ptr<lightning::WorkPermits::Permit> second;
-        int secondStarted = 0;
-
-        const quint64 firstId = permits->request(
-            false, [&](lightning::WorkPermits::Permit permit) {
-                first = std::make_unique<lightning::WorkPermits::Permit>(
-                    std::move(permit));
-            });
-        QVERIFY(firstId != 0);
-        QCOMPARE(permits->optionalActive(), 1);
-
-        const quint64 secondId = permits->request(
-            false, [&](lightning::WorkPermits::Permit permit) {
-                ++secondStarted;
-                second = std::make_unique<lightning::WorkPermits::Permit>(
-                    std::move(permit));
-            });
-        QVERIFY(secondId != 0);
-        QCOMPARE(permits->optionalQueued(), 1);
-
-        first.reset();
-        QCOMPARE(secondStarted, 1);
-        QCOMPARE(permits->optionalQueued(), 0);
-        QCOMPARE(permits->optionalActive(), 1);
-        QCOMPARE(permits->optionalLimit(), 1);
-
-        second.reset();
-        QCOMPARE(permits->optionalActive(), 0);
-    }
-
-    void userInitiatedPreparationBypassesTheOptionalQueue()
-    {
-        ResourcePolicy policy;
-        policy.setCallActive(true);
-        const auto permits = policy.workPermits();
-        QCOMPARE(permits->optionalLimit(), 0);
-
-        bool optionalRan = false;
-        const quint64 optionalId = permits->request(
-            false, [&](lightning::WorkPermits::Permit) { optionalRan = true; });
-        QCOMPARE(permits->optionalQueued(), 1);
-
-        bool interactiveRan = false;
-        std::unique_ptr<lightning::WorkPermits::Permit> interactive;
-        const quint64 interactiveId = permits->request(
-            true, [&](lightning::WorkPermits::Permit permit) {
-                interactiveRan = true;
-                interactive = std::make_unique<lightning::WorkPermits::Permit>(
-                    std::move(permit));
-            });
-        QVERIFY(interactiveId != 0);
-        QVERIFY(interactiveRan);
-        QCOMPARE(permits->interactiveActive(), 1);
-        QCOMPARE(permits->optionalActive(), 0);
-        QVERIFY(!optionalRan);
-
-        permits->cancel(optionalId);
-        interactive.reset();
-        QCOMPARE(permits->interactiveActive(), 0);
-        QCOMPARE(permits->optionalQueued(), 0);
-    }
-
-    void aRemovedArtifactQueuedJobNeverRuns()
-    {
-        auto permits = std::make_shared<lightning::WorkPermits>();
-        permits->setOptionalLimit(0);
-        bool ran = false;
-        const quint64 id = permits->request(
-            false, [&](lightning::WorkPermits::Permit) { ran = true; });
-        QVERIFY(id != 0);
-        QCOMPARE(permits->optionalQueued(), 1);
-
-        permits->cancel(id);
-        QCOMPARE(permits->optionalQueued(), 0);
-        permits->setOptionalLimit(1);
-        QCoreApplication::processEvents();
-        QVERIFY2(!ran, "a cancelled artifact preparation still ran");
-        QCOMPARE(permits->optionalActive(), 0);
     }
 
     void indexHoldBitsMatchMatrixClient()

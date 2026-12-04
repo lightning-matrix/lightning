@@ -80,6 +80,9 @@ public:
     Q_INVOKABLE void selectMicrophone(const QString &id);
     Q_INVOKABLE void selectSpeaker(const QString &id);
     Q_INVOKABLE void selectCamera(const QString &id);
+    /// Ask the owning live call to attempt the requested camera again. The
+    /// stored selection is unchanged; only a failed switch may be retried.
+    Q_INVOKABLE void retryCameraSwitch();
 
     QString cameraSwitchPhase() const;
     QString appliedCameraId() const;
@@ -95,6 +98,10 @@ public:
                                  const QString &id);
     bool noteCameraSwitchFailed(quint64 serial, quint64 callGeneration,
                                 const QString &category);
+    /// The camera was turned off during the call. Withdraws a switch that is
+    /// still pending and forgets an applied camera; an accepted failure keeps
+    /// its category.
+    void noteCameraSwitchedOff(quint64 callGeneration);
     void noteCameraCallEnded(quint64 callGeneration);
 
     using Selection = lightning::calls::DeviceChoice;
@@ -108,6 +115,7 @@ Q_SIGNALS:
     void activeDevicesChanged();
     void audioOutputsChanged();
     void cameraSwitchChanged();
+    void cameraSwitchRetryRequested(const QString &requestedId);
 
 private Q_SLOTS:
     void onDeviceListChanged();
@@ -117,6 +125,7 @@ private:
     QString resolveActive(const QString &preferred, int kind) const;
     bool cameraSwitchStateChanged(
         const lightning::calls::CameraSwitchState &before) const;
+    void cancelCameraSwitchFailure();
 
     mutable QMediaDevices *m_devices = nullptr;
     lightning::calls::CameraSwitchState m_cameraSwitch;

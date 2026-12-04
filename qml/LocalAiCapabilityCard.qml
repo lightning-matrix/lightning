@@ -142,13 +142,9 @@ Rectangle {
                         text: modelData.state === "installed"
                               ? qsTr("Installed")
                               : modelData.state === "downloading"
-                                ? (modelData.downloadState === "held"
-                                   ? qsTr("Waiting for resources")
-                                   : qsTr("Downloading"))
+                                ? qsTr("Downloading")
                                 : modelData.state === "failed"
-                                  ? (modelData.downloadState === "paused"
-                                     ? qsTr("Paused · restart required")
-                                     : qsTr("Failed"))
+                                  ? qsTr("Failed")
                                   : qsTr("Not downloaded")
                         color: AppTheme.stormTextMuted
                         font.pixelSize: AppTheme.settingsHintSize
@@ -210,7 +206,6 @@ Rectangle {
                 AppProgressBar {
                     Layout.fillWidth: true
                     visible: modelData.state === "downloading"
-                             && modelData.downloadState !== "held"
                     value: root.ai ? root.ai.modelProgress(modelData.id) : 0
                 }
 

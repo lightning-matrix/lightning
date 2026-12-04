@@ -242,25 +242,6 @@ void ThreadController::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::sendsAbandoned, this, [this] {
             if (std::exchange(m_pendingPollOp, 0) != 0)
                 Q_EMIT pollCreateFinished(false);
-            m_imagePrep.releaseAll();
-            int pending = m_attachments->failDispatching();
-            for (auto it = m_parkedAttachments.begin();
-                 it != m_parkedAttachments.end(); ++it) {
-                for (auto &entry : it.value()) {
-                    if (entry.state != QLatin1String("dispatching"))
-                        continue;
-                    entry.state = QStringLiteral("failed");
-                    entry.error = tr("Upload failed. Retry or remove.");
-                    entry.opId = 0;
-                    entry.retryable = true;
-                    ++pending;
-                }
-            }
-            m_attachments->abandonInFlight();
-            if (pending > 0)
-                qCInfo(lcThread) << "thread attachment sends abandoned"
-                                 << "pending=" << pending
-                                 << "state=failed";
         });
         // The room timeline's root summary is the count when the thread
         // model has not loaded the root row.
@@ -467,6 +448,9 @@ void ThreadController::openThread(const QString &roomId,
     m_draftDebounce.stop();
     saveDraftNow();
 
+    const QString previousRoom = m_roomId;
+    const QString previousRoot = m_rootEventId;
+
     parkAttachments();
 
     stopHistoryFill();
@@ -484,7 +468,10 @@ void ThreadController::openThread(const QString &roomId,
     resetFollowState();
     m_lastMarkedReadEventId.clear();
     setState(Opening);
-    m_client->openThread(roomId, rootEventId);
+    if (!previousRoot.isEmpty()
+        && (previousRoom != roomId || previousRoot != rootEventId))
+        m_client->closeThreadView(previousRoom, previousRoot);
+    m_client->openThreadView(roomId, rootEventId);
     m_followBusy = true;
     Q_EMIT followStateChanged();
     m_client->queryThreadSubscription(roomId, rootEventId);
@@ -496,7 +483,8 @@ void ThreadController::reopen()
         || m_rootEventId.isEmpty())
         return;
     setState(Opening);
-    m_client->openThread(m_roomId, m_rootEventId);
+    m_client->closeThreadView(m_roomId, m_rootEventId);
+    m_client->openThreadView(m_roomId, m_rootEventId);
 }
 
 void ThreadController::close()
@@ -509,7 +497,7 @@ void ThreadController::close()
     if (wasActive)
         traceState("close_requested");
     if (m_client && wasActive)
-        m_client->closeThread();
+        m_client->closeThreadView(m_roomId, m_rootEventId);
     m_roomId.clear();
     m_slashJoinOp = 0;
     m_rootEventId.clear();
@@ -1044,7 +1032,6 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
     if (opId == 0)
         return;
     m_imagePrep.finished(opId);
-    m_attachments->finishOp(opId);
     if (const auto voiceIt = m_voiceOps.constFind(opId);
         voiceIt != m_voiceOps.constEnd()) {
         const VoiceOp op = voiceIt.value();
@@ -1084,7 +1071,6 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
             const QString key = it.key();
             if (ok) {
                 m_attachments->discardEntries({entry});
-                m_attachments->finishOp(opId);
                 it.value().removeAt(row);
                 if (it.value().isEmpty())
                     m_parkedAttachments.erase(it);

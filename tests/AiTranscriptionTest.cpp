@@ -1,5 +1,8 @@
 #include "ai/AiController.h"
+#include "ai/AiEngineRegistry.h"
 #include "ai/AiPreparers.h"
+#include "ai/AiRuntimeClient.h"
+#include "ai/AiSettings.h"
 #include "ai/AiTypes.h"
 #include "ai/TranscriptionPreparer.h"
 #include "matrix/MatrixClient.h"
@@ -9,6 +12,11 @@
 
 #include <QByteArray>
 #include <QDateTime>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSettings>
 #include <QHash>
 #include <QList>
 #include <QStringList>
@@ -25,6 +33,7 @@
 using lightning::ai::Capability;
 using lightning::ai::ErrorCode;
 using lightning::ai::JobRequest;
+using lightning::ai::JobResult;
 using lightning::ai::PreparerContext;
 using lightning::ai::SourcePreparer;
 
@@ -147,6 +156,115 @@ public:
     bool paginating(const QString &) const override { return false; }
 };
 
+class FakeRuntime final : public lightning::ai::AiRuntime
+{
+    Q_OBJECT
+
+public:
+    void hello() override
+    {
+        QJsonArray capabilities;
+        for (const char *id : { "transcription", "ocr", "translation",
+                                "dictation", "summarization" })
+            capabilities.append(QString::fromLatin1(id));
+        QJsonObject helloValue{
+            { QStringLiteral("protocol"), 1 },
+            { QStringLiteral("engine"), QStringLiteral("mock") },
+            { QStringLiteral("engineVersion"), QStringLiteral("1.0.0") },
+            { QStringLiteral("capabilities"), capabilities },
+            { QStringLiteral("modelFormats"),
+              QJsonArray{ QStringLiteral("mock") } },
+        };
+        emit helloFinished(true, helloValue);
+    }
+    quint64 probe(const QString &, Capability) override { return 0; }
+    quint64 load(const QString &modelPath, Capability capability, int threads) override
+    {
+        return loadModels({ modelPath }, capability, threads);
+    }
+    quint64 loadModels(const QStringList &, Capability, int) override
+    {
+        const quint64 id = ++m_nextLoad;
+        emit loadFinished(id, true, QString());
+        return id;
+    }
+    void run(quint64 jobId, const JobRequest &request) override
+    {
+        runs.append(request);
+        pending.append(jobId);
+        requests.insert(jobId, request);
+    }
+    void cancel(quint64 jobId) override { pending.removeAll(jobId); }
+    void shutdown() override {}
+
+    void finishNext()
+    {
+        if (pending.isEmpty())
+            return;
+        const quint64 id = pending.takeFirst();
+        const JobRequest request = requests.take(id);
+        JobResult result;
+        result.jobId = id;
+        result.capability = request.capability;
+        result.text = QStringLiteral("mock transcript");
+        result.source = request.source;
+        emit jobFinished(result);
+    }
+
+    void resetState()
+    {
+        runs.clear();
+        pending.clear();
+        requests.clear();
+        m_nextLoad = 0;
+    }
+
+    QList<JobRequest> runs;
+    QList<quint64> pending;
+    QHash<quint64, JobRequest> requests;
+    quint64 m_nextLoad = 0;
+};
+
+class FakeFactory final : public lightning::ai::AiRuntimeFactory
+{
+public:
+    lightning::ai::AiRuntime *runtimeFor(const QString &, const QString &) override
+    {
+        return &runtime;
+    }
+    FakeRuntime runtime;
+};
+
+class RevisionPreparer final : public SourcePreparer
+{
+public:
+    bool accepts(const QString &, const QString &) const override { return true; }
+    bool acceptsCapturedSource() const override { return true; }
+
+    void prepare(const QString &roomId, const QString &eventId,
+                 const QVariantMap &params,
+                 std::function<void(std::optional<JobRequest>, ErrorCode)> done) override
+    {
+        prepareForSource(lightning::ai::SourceScope{}, roomId, eventId, params,
+                         std::move(done));
+    }
+
+    void prepareForSource(
+        const lightning::ai::SourceScope &, const QString &roomId,
+        const QString &eventId, const QVariantMap &,
+        std::function<void(std::optional<JobRequest>, ErrorCode)> done) override
+    {
+        JobRequest request;
+        request.capability = Capability::Transcription;
+        request.source.roomId = roomId;
+        request.source.eventIds = { eventId };
+        request.source.revision = QStringLiteral("r1");
+        request.payload = QByteArrayLiteral("x");
+        request.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("text"));
+        done(request, ErrorCode::None);
+    }
+};
+
 } // namespace
 
 class AiTranscriptionTest : public QObject
@@ -161,6 +279,9 @@ private:
     std::unique_ptr<MediaBridge> m_bridge;
     std::unique_ptr<TimelineModel> m_model;
     QByteArray m_wav;
+    QTemporaryDir m_runtimeDir;
+    FakeFactory m_factory;
+    std::unique_ptr<lightning::ai::AiController> m_ai;
 
     const QString m_room = QStringLiteral("!room:example.org");
     const QString m_event = QStringLiteral("$voice");
@@ -211,15 +332,67 @@ private:
         return lightning::ai::createTranscriptionPreparer(context());
     }
 
+    QString storeRoot() const
+    {
+        return m_dataHome.path()
+            + QStringLiteral("/MatrixClient/matrix-client/ai/models");
+    }
+
+    void writeModel()
+    {
+        const QString dir = storeRoot() + QStringLiteral("/mock/mock-model");
+        QVERIFY(QDir().mkpath(dir));
+        QFile file(dir + QStringLiteral("/model.bin"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("MOCKMODEL");
+        file.close();
+        QJsonObject record{
+            { QStringLiteral("id"), QStringLiteral("mock-model") },
+            { QStringLiteral("engine"), QStringLiteral("mock") },
+            { QStringLiteral("format"), QStringLiteral("mock") },
+            { QStringLiteral("displayName"), QStringLiteral("Mock model") },
+            { QStringLiteral("size"), 9 },
+            { QStringLiteral("capabilities"),
+              QJsonArray{ QStringLiteral("transcription") } },
+            { QStringLiteral("languages"), QJsonArray{ QStringLiteral("en") } },
+            { QStringLiteral("files"),
+              QJsonArray{ QJsonObject{ { QStringLiteral("name"),
+                                        QStringLiteral("model.bin") },
+                                      { QStringLiteral("size"), 9 } } } },
+        };
+        QFile modelJson(dir + QStringLiteral("/model.json"));
+        QVERIFY(modelJson.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        modelJson.write(QJsonDocument(record).toJson());
+    }
+
+    void makeAi()
+    {
+        QFile runtime(m_runtimeDir.path() + QStringLiteral("/lightning-ai-mock"));
+        if (!runtime.exists()) {
+            QVERIFY(runtime.open(QIODevice::WriteOnly));
+            runtime.write("#!/bin/sh\n");
+            runtime.close();
+        }
+        m_ai = std::make_unique<lightning::ai::AiController>(nullptr, &m_factory);
+        m_ai->engineRegistry()->setSearchDirectoriesForTest({ m_runtimeDir.path() });
+        m_ai->setEnabled(true);
+        m_ai->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_ai->setLabsVisible(true);
+        m_ai->selectModel(QStringLiteral("transcription"),
+                          QStringLiteral("mock-model"));
+    }
+
 private Q_SLOTS:
     void initTestCase()
     {
         QVERIFY(m_dataHome.isValid());
         QVERIFY(m_configHome.isValid());
         QVERIFY(m_cacheHome.isValid());
+        QVERIFY(m_runtimeDir.isValid());
         qputenv("XDG_DATA_HOME", m_dataHome.path().toUtf8());
         qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
         qputenv("XDG_CACHE_HOME", m_cacheHome.path().toUtf8());
+        qputenv("LIGHTNING_AI_ALLOW_MOCK", "1");
         QCoreApplication::setOrganizationName(QStringLiteral("MatrixClient"));
         QCoreApplication::setApplicationName(QStringLiteral("matrix-client"));
         qRegisterMetaType<lightning::ai::JobResult>("lightning::ai::JobResult");
@@ -240,6 +413,10 @@ private Q_SLOTS:
 
     void cleanup()
     {
+        m_ai.reset();
+        QSettings().clear();
+        QDir(storeRoot()).removeRecursively();
+        m_factory.runtime.resetState();
         m_model.reset();
         m_bridge.reset();
         delete m_client;
@@ -512,6 +689,143 @@ private Q_SLOTS:
         m_client->succeed(m_wav);
         QTest::qWait(200);
         QVERIFY(!called);
+    }
+
+    void paneScopedPreparerKeepsViewsApart()
+    {
+        auto modelB = std::make_unique<TimelineModel>();
+        modelB->setClient(m_client);
+        modelB->setRoomId(m_room);
+
+        TimelineEvent eventA = voiceEvent();
+        eventA.threadRootId = QStringLiteral("$threadA");
+        m_client->events.insert(m_room, { eventA });
+        m_model->reloadFromBackend();
+
+        TimelineEvent eventB = voiceEvent();
+        eventB.threadRootId = QStringLiteral("$threadB");
+        m_client->events.insert(m_room, { eventB });
+        modelB->reloadFromBackend();
+
+        PreparerContext ctx;
+        ctx.client = m_client;
+        ctx.media = m_bridge.get();
+        ctx.modelFor = [this](const QString &roomId, const QString &) {
+            return roomId == m_room ? m_model.get() : nullptr;
+        };
+        ctx.modelForSource = [this, modelB = modelB.get()](
+                                 const lightning::ai::SourceScope &scope,
+                                 const QString &) -> TimelineModel * {
+            if (scope.paneId == QStringLiteral("paneA"))
+                return m_model.get();
+            if (scope.paneId == QStringLiteral("paneB"))
+                return modelB;
+            return nullptr;
+        };
+        auto preparer = lightning::ai::createTranscriptionPreparer(ctx);
+        QVERIFY(preparer);
+
+        lightning::ai::SourceScope scopeA;
+        scopeA.accountId = QStringLiteral("@me:example.org");
+        scopeA.paneId = QStringLiteral("paneA");
+        scopeA.roomId = m_room;
+        scopeA.threadRootId = QStringLiteral("$threadA");
+        lightning::ai::SourceScope scopeB = scopeA;
+        scopeB.paneId = QStringLiteral("paneB");
+        scopeB.threadRootId.clear();
+
+        int doneA = 0;
+        int doneB = 0;
+        ErrorCode errorA = ErrorCode::None;
+        ErrorCode errorB = ErrorCode::None;
+        QString threadA;
+        QString threadB;
+        bool preparedB = false;
+        preparer->prepareForSource(
+            scopeA, m_room, m_event, {},
+            [&](std::optional<JobRequest> request, ErrorCode error) {
+                ++doneA;
+                errorA = error;
+                if (request)
+                    threadA = request->source.threadRootId;
+            });
+        preparer->prepareForSource(
+            scopeB, m_room, m_event, {},
+            [&](std::optional<JobRequest> request, ErrorCode error) {
+                ++doneB;
+                errorB = error;
+                preparedB = request.has_value();
+                if (request)
+                    threadB = request->source.threadRootId;
+            });
+        QCOMPARE(m_client->fetches.size(), 1);
+
+        TimelineEvent redactedA = eventA;
+        redactedA.redacted = true;
+        m_client->events.insert(m_room, { redactedA });
+        m_model->reloadFromBackend();
+
+        m_client->succeed(m_wav);
+        QTRY_VERIFY_WITH_TIMEOUT(doneA == 1 && doneB == 1, 20000);
+        QCOMPARE(errorA, ErrorCode::SourceChanged);
+        QVERIFY(threadA.isEmpty());
+        QCOMPARE(errorB, ErrorCode::None);
+        QVERIFY(preparedB);
+        QVERIFY(threadB.isEmpty());
+    }
+
+    void heldInferenceRejectsAChangedSourceRevision_data()
+    {
+        QTest::addColumn<QString>("changedRevision");
+        QTest::newRow("replaced") << QStringLiteral("r2");
+        QTest::newRow("unavailable") << QString();
+    }
+
+    void heldInferenceRejectsAChangedSourceRevision()
+    {
+        QFETCH(QString, changedRevision);
+        writeModel();
+        makeAi();
+        m_ai->registerPreparer(
+            Capability::Transcription,
+            std::make_unique<RevisionPreparer>());
+        QString revision = QStringLiteral("r1");
+        m_ai->setSourceRevision(
+            [&revision](const lightning::ai::SourceScope &,
+                        const QString &) { return revision; });
+        m_ai->setSourceResolver(
+            [](const QString &paneId, const QString &, const QString &roomId,
+               const QString &) {
+                lightning::ai::SourceScope scope;
+                scope.accountId = QStringLiteral("@me:example.org");
+                scope.paneId = paneId;
+                scope.roomId = roomId;
+                return scope;
+            },
+            [](const lightning::ai::SourceScope &) { return true; });
+
+        QVERIFY(m_ai->runForEventInView(
+                    QStringLiteral("paneA"), QString(),
+                    QStringLiteral("transcription"), m_room, m_event, {})
+                != 0);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        m_factory.runtime.finishNext();
+        QTRY_COMPARE(m_ai->resultForPane(QStringLiteral("paneA"), m_event,
+                                         QStringLiteral("transcription"), QString())
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
+
+        QVERIFY(m_ai->runForEventInView(
+                    QStringLiteral("paneA"), QString(),
+                    QStringLiteral("transcription"), m_room, m_event, {})
+                != 0);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        revision = changedRevision;
+        m_factory.runtime.finishNext();
+        QTRY_COMPARE(m_ai->resultForPane(QStringLiteral("paneA"), m_event,
+                                         QStringLiteral("transcription"), QString())
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("none"));
     }
 
     void factoryRequiresAModelResolver()

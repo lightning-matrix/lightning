@@ -1409,6 +1409,7 @@ true);
     }
     m_publishedBins.clear();
     m_shareBackups.clear();
+    m_screenVideoCids.clear();
     m_shareKeepAliveTimer.stop();
     for (auto it = m_publishWatch.cbegin(); it != m_publishWatch.cend(); ++it)
         releaseKeepAlive(it->state);
@@ -6174,8 +6175,12 @@ void SfuMediaEngine::publishVideo(const QString &cid, bool screenShare,
         return;
     }
     m_publishedBins.insert(cid, bin);
-    if (!screenShare)
+    if (screenShare) {
+        m_screenVideoCids.insert(cid);
+        applyScreenShareVideoPause(bin, m_screenShareVideoPaused);
+    } else {
         m_cameraPublishCids.insert(cid);
+    }
     if (pipewireFd >= 0)
         m_publishedFds.insert(cid, pipewireFd);
     portalFd.release();
@@ -6635,15 +6640,21 @@ void SfuMediaEngine::enablePublishRetransmission(GstPad *webrtcSinkPad)
     gst_object_unref(transceiver);
 }
 
-QList<lightning::calls::ReceiveVideoCodec> SfuMediaEngine::receivableVideoCodecs(
-    bool encrypted)
+QList<lightning::calls::ReceiveVideoCodec>
+SfuMediaEngine::receivableVideoCodecsForReason(bool encrypted)
 {
     if (!lightning::gst::ensureInitialised())
         return {};
-    auto codecs = lightning::calls::receivableVideoCodecs(
+    return lightning::calls::receivableVideoCodecs(
         [](const QByteArray &name) {
             return firstMissingElement({name}).isEmpty();
         }, encrypted);
+}
+
+QList<lightning::calls::ReceiveVideoCodec> SfuMediaEngine::receivableVideoCodecs(
+    bool encrypted)
+{
+    auto codecs = receivableVideoCodecsForReason(encrypted);
     const bool vp8Only = qEnvironmentVariable("LIGHTNING_RECEIVE_VIDEO_CODEC")
         == QLatin1String("vp8");
     codecs.removeIf([&](const lightning::calls::ReceiveVideoCodec &codec) {
@@ -6833,6 +6844,8 @@ bool SfuMediaEngine::publishShareBackup(const QString &cid, GstElement *primary,
     gst_object_unref(encoder);
     gst_object_unref(rtp);
     m_publishedBins.insert(backupCid, backup);
+    m_screenVideoCids.insert(backupCid);
+    applyScreenShareVideoPause(backup, m_screenShareVideoPaused);
     m_shareBackups.insert(cid, backupCid);
     ++m_publishedMedia;
     gst_element_sync_state_with_parent(backup);
@@ -7020,6 +7033,7 @@ void SfuMediaEngine::unpublish(const QString &cid)
     if (const QString backup = m_shareBackups.take(cid); !backup.isEmpty())
         unpublish(backup);
     m_shareTargets.remove(cid);
+    m_screenVideoCids.remove(cid);
     GstElement *bin = m_publishedBins.take(cid);
     // Its teardown can outlive this engine; a late self-view sample must not reach it.
     if (bin)
@@ -7669,6 +7683,75 @@ void SfuMediaEngine::setShareAudioMuted(bool muted)
             gst_object_unref(valve);
         }
     }
+}
+
+void SfuMediaEngine::applyScreenShareVideoPause(GstElement *bin, bool paused)
+{
+    if (!bin)
+        return;
+    for (const char *name : {"vidvalve", "backupvalve"}) {
+        if (GstElement *valve = gst_bin_get_by_name(GST_BIN(bin), name)) {
+            g_object_set(valve, "drop", paused ? TRUE : FALSE, nullptr);
+            gst_object_unref(valve);
+        }
+    }
+}
+
+void SfuMediaEngine::requestScreenShareKeyframe(GstElement *bin)
+{
+    GstElement *encoder = bin ? gst_bin_get_by_name(GST_BIN(bin), "videoenc")
+                              : nullptr;
+    if (!encoder)
+        return;
+    if (GstPad *src = gst_element_get_static_pad(encoder, "src")) {
+        GstEvent *event = gst_video_event_new_upstream_force_key_unit(
+            GST_CLOCK_TIME_NONE, FALSE, 0);
+        if (event && !gst_pad_send_event(src, event))
+            qCInfo(lcSfuMedia) << "screen share keyframe request was not handled";
+        gst_object_unref(src);
+    }
+    gst_object_unref(encoder);
+}
+
+void SfuMediaEngine::setScreenShareVideoPaused(bool paused)
+{
+    const bool wasPaused = m_screenShareVideoPaused;
+    m_screenShareVideoPaused = paused;
+    if (wasPaused != paused)
+        qCInfo(lcSfuMedia) << "screen share video gate drop=" << paused;
+    for (const QString &cid : std::as_const(m_screenVideoCids)) {
+        GstElement *bin = m_publishedBins.value(cid, nullptr);
+        applyScreenShareVideoPause(bin, paused);
+        if (wasPaused && !paused)
+            requestScreenShareKeyframe(bin);
+    }
+}
+
+bool SfuMediaEngine::shareVideoGateClosedForTest() const
+{
+    GstElement *bin = m_publishedBins.value(m_shareEncoderCid, nullptr);
+    GstElement *valve = bin ? gst_bin_get_by_name(GST_BIN(bin), "vidvalve")
+                            : nullptr;
+    if (!valve)
+        return false;
+    gboolean drop = FALSE;
+    g_object_get(valve, "drop", &drop, nullptr);
+    gst_object_unref(valve);
+    return drop == TRUE;
+}
+
+bool SfuMediaEngine::shareBackupVideoGateClosedForTest() const
+{
+    const QString backupCid = m_shareBackups.value(m_shareEncoderCid);
+    GstElement *bin = m_publishedBins.value(backupCid, nullptr);
+    GstElement *valve = bin ? gst_bin_get_by_name(GST_BIN(bin), "backupvalve")
+                            : nullptr;
+    if (!valve)
+        return false;
+    gboolean drop = FALSE;
+    g_object_get(valve, "drop", &drop, nullptr);
+    gst_object_unref(valve);
+    return drop == TRUE;
 }
 
 void SfuMediaEngine::setMicrophoneGain(int percent)
@@ -8630,19 +8713,37 @@ void SfuMediaEngine::setOutboundKey(int index, const QByteArray &rawKey,
 void SfuMediaEngine::setInboundKey(const QString &senderName, int index,
                                    const QByteArray &rawKey)
 {
+    installInboundKey(senderName, index, rawKey, std::nullopt);
+}
+
+bool SfuMediaEngine::setInboundKeyForProtocol(
+    const QString &senderName, int index, const QByteArray &rawKey,
+    CallFrameCryptor::MediaKeyProtocol protocol)
+{
+    return installInboundKey(senderName, index, rawKey, protocol);
+}
+
+bool SfuMediaEngine::installInboundKey(
+    const QString &senderName, int index, const QByteArray &rawKey,
+    std::optional<CallFrameCryptor::MediaKeyProtocol> protocol)
+{
     if (senderName.isEmpty()) {
         qCWarning(lcSfuMedia) << "call diagnosis: a media key was DISCARDED "
                                  "because it named no ring — index=" << index;
-        return;
+        return false;
     }
-    if (!recvCryptorFor(senderName)->setKey(index, rawKey)) {
+    const auto cryptor = recvCryptorFor(senderName);
+    const bool installed = protocol
+        ? cryptor->setKeyForProtocol(index, rawKey, *protocol)
+        : cryptor->setKey(index, rawKey);
+    if (!installed) {
         qCWarning(lcSfuMedia)
             << "call diagnosis: the media key for ring="
             << printableRing(senderName)
             << "index=" << index
             << "was REFUSED by the cryptor (unusable index or key length="
             << rawKey.size() << ")";
-        return;
+        return false;
     }
     m_recvKeyReady.store(true);
     if (noteKeyArrival(senderName, index)) {
@@ -8651,6 +8752,7 @@ void SfuMediaEngine::setInboundKey(const QString &senderName, int index,
                            << printableRing(senderName)
                            << "index=" << index;
     }
+    return true;
 }
 
 bool SfuMediaEngine::noteKeyArrival(const QString &ring, int index)

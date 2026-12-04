@@ -28,6 +28,8 @@ public:
     ~TranscriptionPreparer() override;
 
     bool accepts(const QString &roomId, const QString &eventId) const override;
+    static QString sourceRevision(TimelineModel *model, const QString &accountId,
+                                  const QString &roomId, const QString &eventId);
     void prepare(const QString &roomId, const QString &eventId,
                  const QVariantMap &params,
                  std::function<void(std::optional<JobRequest>, ErrorCode)> done) override;
@@ -81,9 +83,9 @@ private:
     };
 
     TimelineModel *modelFor(const Pending &pending) const;
-    bool readRow(TimelineModel *model, const QString &eventId, RowInfo *info) const;
-    QString revisionFor(const RowInfo &info, const QString &accountId,
-                        const QString &roomId) const;
+    static bool readRow(TimelineModel *model, const QString &eventId, RowInfo *info);
+    static QString revisionFor(const RowInfo &info, const QString &accountId,
+                               const QString &roomId);
     QString currentAccount() const;
     void beginFetch(Pending pending);
     void onMediaBytes(const QString &mediaKey, bool ok, const QByteArray &bytes,

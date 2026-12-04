@@ -12,7 +12,6 @@
 #include <QVideoSink>
 
 #include <algorithm>
-#include <utility>
 
 Q_LOGGING_CATEGORY(lcPoster, "lightning.media.poster")
 
@@ -61,21 +60,13 @@ VideoPosterExtractor::VideoPosterExtractor(QObject *parent)
     m_thread->setObjectName(QStringLiteral("lightning-poster"));
     m_worker->moveToThread(m_thread);
     connect(m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
-    connect(m_worker, &VideoPosterWorker::posterReady, this,
-            [this](const QString &tag, const QByteArray &jpeg,
-                   const QSize &posterSize, const QSize &sourceSize,
-                   qint64 durationMs) {
-                m_permitRequests.remove(tag);
-                m_heldPermits.remove(tag);
-                Q_EMIT posterReady(tag, jpeg, posterSize, sourceSize,
-                                   durationMs);
-            });
+    connect(m_worker, &VideoPosterWorker::posterReady,
+            this, &VideoPosterExtractor::posterReady);
     m_thread->start();
 }
 
 void VideoPosterExtractor::retireWithoutWaiting()
 {
-    cancelPermits();
     if (!m_thread)
         return;
     // quit() still drains the loop and runs the queued deleteLater, so the
@@ -88,7 +79,6 @@ void VideoPosterExtractor::retireWithoutWaiting()
 
 VideoPosterExtractor::~VideoPosterExtractor()
 {
-    cancelPermits();
     if (!m_thread)
         return;
     if (!lightning::media::quitAndJoinWorkerForShutdown(m_thread, 2000)) {
@@ -98,65 +88,23 @@ VideoPosterExtractor::~VideoPosterExtractor()
     delete m_thread;
 }
 
-void VideoPosterExtractor::setWorkPermits(
-    std::shared_ptr<lightning::WorkPermits> permits)
-{
-    m_permits = std::move(permits);
-}
-
 void VideoPosterExtractor::requestPoster(const QString &tag,
-                                         const QString &filePath,
-                                         bool interactive)
+                                         const QString &filePath)
 {
     if (tag.isEmpty() || filePath.isEmpty())
         return;
-    if (!m_permits) {
-        QMetaObject::invokeMethod(m_worker, [worker = m_worker, tag, filePath] {
-            worker->enqueue(tag, filePath);
-        });
-        return;
-    }
-    if (m_permitRequests.contains(tag) || m_heldPermits.contains(tag))
-        return;
-    const quint64 id = m_permits->request(
-        interactive, [this, tag, filePath](lightning::WorkPermits::Permit permit) {
-            m_permitRequests.remove(tag);
-            if (!m_thread || !m_worker)
-                return;
-            m_heldPermits.insert(
-                tag, std::make_shared<lightning::WorkPermits::Permit>(
-                         std::move(permit)));
-            QMetaObject::invokeMethod(
-                m_worker, [worker = m_worker, tag, filePath] {
-                    worker->enqueue(tag, filePath);
-                });
-        });
-    if (id != 0 && !m_heldPermits.contains(tag))
-        m_permitRequests.insert(tag, id);
+    QMetaObject::invokeMethod(m_worker, [worker = m_worker, tag, filePath] {
+        worker->enqueue(tag, filePath);
+    });
 }
 
 void VideoPosterExtractor::cancel(const QString &tag)
 {
     if (tag.isEmpty())
         return;
-    if (m_permits) {
-        if (const quint64 id = m_permitRequests.take(tag))
-            m_permits->cancel(id);
-    }
-    m_heldPermits.remove(tag);
     QMetaObject::invokeMethod(m_worker, [worker = m_worker, tag] {
         worker->cancel(tag);
     });
-}
-
-void VideoPosterExtractor::cancelPermits()
-{
-    if (!m_permits)
-        return;
-    for (const quint64 id : std::as_const(m_permitRequests))
-        m_permits->cancel(id);
-    m_permitRequests.clear();
-    m_heldPermits.clear();
 }
 
 void VideoPosterExtractor::warmUp()

@@ -982,6 +982,7 @@ private Q_SLOTS:
         ai->setLabsVisible(true);
 #ifdef HAVE_LIGHTNING_WEBRTC
         auto *engine = new SfuMediaEngine(app.get());
+        app->groupCall()->setMediaEngine(engine);
         QObject *captionsObject = app->callCaptions();
         auto *captions = qobject_cast<CallCaptionController *>(captionsObject);
         QVERIFY(captions);

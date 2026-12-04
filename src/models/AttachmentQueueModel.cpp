@@ -1,7 +1,6 @@
 #include "models/AttachmentQueueModel.h"
 
 #include "app/GuiStallTracer.h"
-#include "app/WorkPermits.h"
 #include "app/LogExport.h"
 #include "media/StagedImageStore.h"
 #include "media/AnimatedImageSniff.h"
@@ -77,16 +76,6 @@ void AttachmentQueueModel::setClient(MatrixClient *client)
 {
     cancelFolderReview();
     m_client = client;
-}
-
-void AttachmentQueueModel::setWorkPermits(
-    std::shared_ptr<lightning::WorkPermits> permits)
-{
-    m_workPermits = std::move(permits);
-    if (m_artifacts)
-        m_artifacts->setWorkPermits(m_workPermits);
-    if (m_posterExtractor)
-        m_posterExtractor->setWorkPermits(m_workPermits);
 }
 
 // 0 means the limit is unknown (not advertised, not answered yet, or failed),
@@ -717,12 +706,10 @@ void AttachmentQueueModel::startPosterJob(int row)
     }
     if (!m_posterExtractor) {
         m_posterExtractor = new VideoPosterExtractor(this);
-        m_posterExtractor->setWorkPermits(m_workPermits);
         connect(m_posterExtractor, &VideoPosterExtractor::posterReady,
                 this, &AttachmentQueueModel::applyPoster);
     }
-    m_posterExtractor->requestPoster(entry.posterTag, source,
-                                     entry.sendRequested);
+    m_posterExtractor->requestPoster(entry.posterTag, source);
 }
 
 void AttachmentQueueModel::cancelPosterJob(const Entry &entry)
@@ -730,11 +717,6 @@ void AttachmentQueueModel::cancelPosterJob(const Entry &entry)
     if (!entry.posterPending || entry.posterTag.isEmpty())
         return;
     if (!entry.stripMode.isEmpty()) {
-        if (m_workPermits) {
-            if (const quint64 request = m_stripPermitRequests.take(entry.posterTag))
-                m_workPermits->cancel(request);
-        }
-        m_stripPermits.remove(entry.posterTag);
         if (const auto flag = m_stripJobs.take(entry.posterTag))
             flag->store(true);
         return;
@@ -814,56 +796,34 @@ AttachmentQueueModel::SendImage AttachmentQueueModel::prepareImageForSend(
 void AttachmentQueueModel::startStripJob(const Entry &entry)
 {
     auto cancelled = std::make_shared<std::atomic<bool>>(false);
-    const QString tag = entry.posterTag;
-    m_stripJobs.insert(tag, cancelled);
+    m_stripJobs.insert(entry.posterTag, cancelled);
     int row = -1;
-    if (Entry *found = entryForTag(tag, &row)) {
+    if (Entry *found = entryForTag(entry.posterTag, &row)) {
         found->stripSourceId = entry.artifactId;
         found->stripSourceRevision = entry.artifactRevision;
     }
     QPointer<AttachmentQueueModel> self(this);
-    const auto launch =
-        [self, tag, mode = entry.stripMode, path = preparedSourcePath(entry),
-         data = entry.data, sub = entry.strip.sub, cancelled] {
-            QThreadPool::globalInstance()->start(
-                [self, tag, mode, path, data, sub, cancelled] {
-                    const ImageSendPrep::Prepared result =
-                        ImageSendPrep::run(mode, path, data, sub,
-                                           cancelled.get());
-                    QMetaObject::invokeMethod(
-                        QCoreApplication::instance(),
-                        [self, tag, result] {
-                            if (self)
-                                self->finishStrip(tag, result);
-                            else
-                                ImageSendPrep::discard(result.sub);
-                        },
-                        Qt::QueuedConnection);
-                });
-        };
-    if (!m_workPermits) {
-        launch();
-        return;
-    }
-    const quint64 requestId = m_workPermits->request(
-        true, [self, tag, launch](lightning::WorkPermits::Permit permit) {
-            if (!self)
-                return;
-            self->m_stripPermitRequests.remove(tag);
-            self->m_stripPermits.insert(
-                tag, std::make_shared<lightning::WorkPermits::Permit>(
-                         std::move(permit)));
-            launch();
+    QThreadPool::globalInstance()->start(
+        [self, tag = entry.posterTag, mode = entry.stripMode,
+         path = preparedSourcePath(entry), data = entry.data,
+         sub = entry.strip.sub, cancelled] {
+            const ImageSendPrep::Prepared result =
+                ImageSendPrep::run(mode, path, data, sub, cancelled.get());
+            QMetaObject::invokeMethod(
+                QCoreApplication::instance(),
+                [self, tag, result] {
+                    if (self)
+                        self->finishStrip(tag, result);
+                    else
+                        ImageSendPrep::discard(result.sub);
+                },
+                Qt::QueuedConnection);
         });
-    if (requestId != 0 && !m_stripPermits.contains(tag))
-        m_stripPermitRequests.insert(tag, requestId);
 }
 
 void AttachmentQueueModel::finishStrip(const QString &tag,
                                        const ImageSendPrep::Prepared &result)
 {
-    m_stripPermitRequests.remove(tag);
-    m_stripPermits.remove(tag);
     m_stripJobs.remove(tag);
     int row = -1;
     Entry *entry = entryForTag(tag, &row);
@@ -1120,54 +1080,11 @@ void AttachmentQueueModel::releaseStaged(const Entry &entry)
         ImageSendPrep::discard(entry.strip.sub);
     if (m_stagedImages && !entry.stagedToken.isEmpty())
         m_stagedImages->remove(entry.stagedToken);
-    if (m_artifacts && !entry.artifactId.isEmpty()) {
-        // The SDK send task may still be reading this copy; the accepted
-        // result releases it through finishOp/abandonInFlight.
-        if (entry.state == QLatin1String("dispatching") && entry.opId != 0)
-            m_inflightArtifacts.insert(entry.opId, entry.artifactId);
-        else
-            m_artifacts->release(entry.artifactId);
-    }
+    if (m_artifacts && !entry.artifactId.isEmpty())
+        m_artifacts->release(entry.artifactId);
     if (entry.converted)
         removeOwnedRendition(entry.localPath);
     removeOwnedRendition(entry.editPreviewPath);
-}
-
-void AttachmentQueueModel::finishOp(quint64 opId)
-{
-    const QString id = m_inflightArtifacts.take(opId);
-    if (!id.isEmpty() && m_artifacts)
-        m_artifacts->release(id);
-}
-
-void AttachmentQueueModel::abandonInFlight()
-{
-    const QList<QString> ids = m_inflightArtifacts.values();
-    m_inflightArtifacts.clear();
-    if (!m_artifacts)
-        return;
-    for (const QString &id : ids)
-        m_artifacts->release(id);
-    if (!ids.isEmpty())
-        qCInfo(lcAttach) << "attachment sends abandoned"
-                         << "artifacts_released=" << ids.size();
-}
-
-int AttachmentQueueModel::failDispatching()
-{
-    int failed = 0;
-    for (int row = 0; row < m_entries.size(); ++row) {
-        Entry &entry = m_entries[row];
-        if (entry.state != QLatin1String("dispatching"))
-            continue;
-        entry.state = QStringLiteral("failed");
-        entry.error = tr("This attachment could not be prepared for sending. Retry or remove it.");
-        entry.opId = 0;
-        entry.retryable = true;
-        updateEntry(row);
-        ++failed;
-    }
-    return failed;
 }
 
 namespace {
@@ -1751,45 +1668,9 @@ void AttachmentQueueModel::cancelFolderReview()
 {
     if (m_folderCancel)
         m_folderCancel->store(true);
-    if (m_workPermits) {
-        if (m_folderPermitRequest)
-            m_workPermits->cancel(std::exchange(m_folderPermitRequest, 0));
-        if (m_archivePermitRequest)
-            m_workPermits->cancel(std::exchange(m_archivePermitRequest, 0));
-    }
-    m_folderPermitRequest = 0;
-    m_archivePermitRequest = 0;
     m_buildingArchive = false;
     m_folderCancel.reset();
     m_folderReview = {};
-}
-
-void AttachmentQueueModel::startFolderScan(
-    const QString &path, const std::shared_ptr<std::atomic_bool> &flag,
-    std::shared_ptr<lightning::WorkPermits::Permit> permit)
-{
-    QPointer<AttachmentQueueModel> self(this);
-    QThreadPool::globalInstance()->start(
-        [self, flag, path, permit = std::move(permit)] {
-            auto review = folderarchive::scan(path, *flag);
-            QMetaObject::invokeMethod(
-                QCoreApplication::instance(),
-                [self, flag, review = std::move(review)]() mutable {
-                    if (!self || flag->load())
-                        return;
-                    self->m_folderPermitRequest = 0;
-                    QVariantList files;
-                    for (const auto &file : std::as_const(review.files))
-                        files.append(QVariantMap{
-                            {QStringLiteral("name"), file.name},
-                            {QStringLiteral("bytes"), file.bytes.size()}});
-                    self->m_folderReview = std::move(review);
-                    Q_EMIT self->folderReviewed(
-                        files, self->m_folderReview.omissions,
-                        self->m_folderReview.error);
-                },
-                Qt::QueuedConnection);
-        });
 }
 
 void AttachmentQueueModel::reviewFolder(const QUrl &folder)
@@ -1797,20 +1678,20 @@ void AttachmentQueueModel::reviewFolder(const QUrl &folder)
     cancelFolderReview();
     auto flag = std::make_shared<std::atomic_bool>(false);
     m_folderCancel = flag;
-    const QString path = folder.toLocalFile();
-    if (!m_workPermits) {
-        startFolderScan(path, flag, {});
-        return;
-    }
-    const quint64 requestId = m_workPermits->request(
-        false, [this, flag, path](lightning::WorkPermits::Permit permit) {
-            if (!m_folderCancel || m_folderCancel != flag)
+    QPointer<AttachmentQueueModel> self(this);
+    QThreadPool::globalInstance()->start([self, flag, path = folder.toLocalFile()] {
+        auto review = folderarchive::scan(path, *flag);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, flag, review = std::move(review)]() mutable {
+            if (!self || flag->load())
                 return;
-            startFolderScan(path, flag,
-                            std::make_shared<lightning::WorkPermits::Permit>(
-                                std::move(permit)));
-        });
-    m_folderPermitRequest = requestId;
+            QVariantList files;
+            for (const auto &file : std::as_const(review.files))
+                files.append(QVariantMap{{QStringLiteral("name"), file.name},
+                                         {QStringLiteral("bytes"), file.bytes.size()}});
+            self->m_folderReview = std::move(review);
+            Q_EMIT self->folderReviewed(files, self->m_folderReview.omissions, self->m_folderReview.error);
+        }, Qt::QueuedConnection);
+    });
 }
 
 void AttachmentQueueModel::createFolderArchive(const QStringList &selected)
@@ -1835,63 +1716,34 @@ void AttachmentQueueModel::createFolderArchive(const QStringList &selected)
     }
     const QString name = matrix::presentable_name::withoutFormatCharacters(m_folderReview.fileName);
     m_buildingArchive = true;
-    if (!m_workPermits) {
-        startArchiveWrite(name, entries, flag, {});
-        return;
-    }
-    const quint64 requestId = m_workPermits->request(
-        false, [this, entries, flag, name](lightning::WorkPermits::Permit permit) {
-            if (!m_buildingArchive || !m_folderCancel
-                || m_folderCancel != flag)
-                return;
-            startArchiveWrite(
-                name, entries, flag,
-                std::make_shared<lightning::WorkPermits::Permit>(
-                    std::move(permit)));
-        });
-    m_archivePermitRequest = requestId;
-}
-
-void AttachmentQueueModel::startArchiveWrite(
-    const QString &name,
-    const QList<lightning::logexport::ZipEntry> &entries,
-    const std::shared_ptr<std::atomic_bool> &flag,
-    std::shared_ptr<lightning::WorkPermits::Permit> permit)
-{
     QPointer<AttachmentQueueModel> self(this);
-    QThreadPool::globalInstance()->start(
-        [self, flag, entries, name, permit = std::move(permit)] {
-            if (flag->load())
+    QThreadPool::globalInstance()->start([self, flag, entries, name] {
+        if (flag->load())
+            return;
+        QByteArray zip = lightning::logexport::writeZip(entries, {});
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, flag, zip, name] {
+            if (!self || flag->load())
                 return;
-            QByteArray zip = lightning::logexport::writeZip(entries, {});
-            QMetaObject::invokeMethod(
-                QCoreApplication::instance(),
-                [self, flag, zip, name] {
-                    if (!self || flag->load())
-                        return;
-                    self->m_archivePermitRequest = 0;
-                    self->m_buildingArchive = false;
-                    if (self->exceedsUploadLimit(zip.size())) {
-                        Q_EMIT self->archiveCreated(
-                            self->uploadLimitMessage());
-                        return;
-                    }
-                    self->cancelFolderReview();
-                    Entry entry;
-                    entry.fileName = name;
-                    entry.mime = QStringLiteral("application/zip");
-                    entry.data = zip;
-                    entry.sizeBytes = zip.size();
-                    const int row = self->rowCount();
-                    self->beginInsertRows({}, row, row);
-                    self->m_entries.append(entry);
-                    self->endInsertRows();
-                    Q_EMIT self->countChanged();
-                    self->startArtifactCapture(row);
-                    Q_EMIT self->archiveCreated(QString());
-                },
-                Qt::QueuedConnection);
-        });
+            self->m_buildingArchive = false;
+            if (self->exceedsUploadLimit(zip.size())) {
+                Q_EMIT self->archiveCreated(self->uploadLimitMessage());
+                return;
+            }
+            self->cancelFolderReview();
+            Entry entry;
+            entry.fileName = name;
+            entry.mime = QStringLiteral("application/zip");
+            entry.data = zip;
+            entry.sizeBytes = zip.size();
+            const int row = self->rowCount();
+            self->beginInsertRows({}, row, row);
+            self->m_entries.append(entry);
+            self->endInsertRows();
+            Q_EMIT self->countChanged();
+            self->startArtifactCapture(row);
+            Q_EMIT self->archiveCreated(QString());
+        }, Qt::QueuedConnection);
+    });
 }
 
 quint64 AttachmentQueueModel::inspectPhoto(int row, const QString &mode)

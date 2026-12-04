@@ -9,6 +9,8 @@
 #include <QString>
 #include <QTimer>
 
+#include <memory>
+
 class CallCaptionController : public QObject
 {
     Q_OBJECT
@@ -37,11 +39,12 @@ public:
     void setRecognizer(CaptionRecognizer *recognizer);
     void setCallContext(quint64 accountEpoch, quint64 callGeneration,
                         bool callActive);
-    CaptionAudioMixer *mixer() { return &m_mixer; }
+    CaptionAudioMixer *mixer() const { return m_mixer.get(); }
+    const std::shared_ptr<CaptionAudioMixer> &sharedMixer() const { return m_mixer; }
     bool wantsAudio() const;
-    bool drainActive() const { return m_timer.isActive(); }
     // The tap captures this at attach time and passes it to every push().
     CaptionStreamId streamId() const;
+    bool drainActive() const { return m_timer.isActive(); }
 
 Q_SIGNALS:
     void stateChanged();
@@ -78,7 +81,7 @@ private:
     bool m_gap = false;
     QString m_state = QStringLiteral("unavailable");
     QString m_language = QStringLiteral("auto");
-    CaptionAudioMixer m_mixer;
+    std::shared_ptr<CaptionAudioMixer> m_mixer = std::make_shared<CaptionAudioMixer>();
     CallCaptionModel m_model;
     QTimer m_timer;
 };

@@ -88,8 +88,8 @@ private Q_SLOTS:
 
     void av1IsNeverReceivedOnAnyCall()
     {
-        const QList<QByteArray> av1{"rtpav1depay", "av1parse", "dav1ddec",
-                                   "av1dec", "avdec_av1"};
+        const QList<QByteArray> av1{"rtpav1depay", "av1parse", "av1dec",
+                                   "dav1ddec"};
         const QList<QByteArray> base{"rtpvp8depay", "vp8dec",
                                     "rtph264depay", "h264parse", "avdec_h264",
                                     "rtpvp9depay", "vp9dec"};
@@ -151,6 +151,24 @@ private Q_SLOTS:
                      {"video/AV1"},
                      {}, true),
                  QStringLiteral("unsupported_codec"));
+        // Factories present, but the VP8-only override removed the codec from
+        // what may be negotiated: that is not a missing decoder.
+        QCOMPARE(unsupportedVideoCodec(
+                     {"video/H264"},
+                     {"VP8"}, {"VP8", "H264"}, true),
+                 QStringLiteral("H.264"));
+        QCOMPARE(unsupportedVideoReason(
+                     {"video/H264"},
+                     {"VP8"}, {"VP8", "H264"}, true),
+                 QStringLiteral("unsupported_codec"));
+        QCOMPARE(unsupportedVideoReason(
+                     {"video/VP9"},
+                     {"VP8"}, {"VP8", "VP9"}, true),
+                 QStringLiteral("unsupported_codec"));
+        QCOMPARE(unsupportedVideoReason(
+                     {"video/H264"},
+                     {"VP8"}, {"VP8"}, true),
+                 QStringLiteral("missing_plugin"));
         QCOMPARE(unsupportedVideoReason({}, {"VP8"}, true), QString());
         QCOMPARE(unsupportedVideoReason({}, {}, true), QString());
     }
@@ -158,7 +176,7 @@ private Q_SLOTS:
     void av1IsNeverOfferedEvenWithAWholeChain()
     {
         QCOMPARE(encodings({"rtpvp8depay", "vp8dec", "rtpav1depay", "dav1ddec",
-                            "av1dec", "avdec_av1", "av1parse"}),
+                            "av1dec", "av1parse"}),
                  QStringList{"VP8"});
     }
 
