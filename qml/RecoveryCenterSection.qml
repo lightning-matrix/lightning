@@ -10,6 +10,7 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: AppTheme.spacing8
 
+    readonly property int minLabelColumn: AppTheme.scaled(160)
     readonly property var center: (typeof app !== "undefined" && app)
                                   ? app.recoveryCenter : null
     readonly property var readiness: root.center ? root.center.readiness : null
@@ -17,15 +18,48 @@ ColumnLayout {
     readonly property var readinessRows: [
         { key: "sessionVerified",
           label: qsTr("This session verified") },
+        { key: "backupExists",
+          label: qsTr("Backup exists on the server") },
         { key: "backupUsable",
-          label: qsTr("Backup exists and is usable here") },
+          label: qsTr("This session can use the backup") },
         { key: "upload",
           label: qsTr("Local key upload") },
         { key: "otherVerifiedDevice",
           label: qsTr("Another verified session known") }
     ]
+    readonly property string clockTimeFormat: {
+        if (typeof app === "undefined" || !app || !app.settings)
+            return ""
+        return app.settings.clockTimeFormat || ""
+    }
+    readonly property bool recoverySupported: {
+        if (typeof app === "undefined" || !app || !app.cryptoHealth)
+            return true
+        return app.cryptoHealth.cryptoSupported === true
+    }
+    readonly property string crossSigningSetup: {
+        if (typeof app === "undefined" || !app || !app.cryptoHealth)
+            return ""
+        return app.cryptoHealth.crossSigningSetup || ""
+    }
+    readonly property bool crossSigningGuidanceAvailable:
+        root.crossSigningSetup === "not_set_up"
+        || root.crossSigningSetup === "unconfirmed"
+    readonly property bool verificationControlAvailable: {
+        if (typeof app === "undefined" || !app || !app.cryptoHealth)
+            return true
+        if (root.crossSigningGuidanceAvailable)
+            return false
+        if (app.verificationActive === true)
+            return false
+        if (typeof app.verificationState === "string"
+                && app.verificationState !== "")
+            return false
+        if (app.sessionTrustState === "Verified")
+            return false
+        return true
+    }
     readonly property var actionTargets: ({
-        "openVerification": { section: "sessions", anchor: "verificationStatusCard" },
         "openRecoveryKeyEntry": { section: "privacy", anchor: "recoveryEntry" },
         "openBackupSetup": { section: "sessions", anchor: "backupManagementCard" },
         "openBackupProgress": { section: "sessions", anchor: "backupManagementCard" },
@@ -46,8 +80,14 @@ ColumnLayout {
     signal navigateRequested(string section, string anchor)
 
     function refresh() {
-        if (root.center)
+        if (root.recoverySupported && root.center)
             root.center.refresh()
+    }
+    function actionAvailable(actionId) {
+        if (actionId === "openVerification")
+            return root.verificationControlAvailable
+                   || root.crossSigningGuidanceAvailable
+        return true
     }
     function severityTone(severity) {
         return severity === "critical" ? "danger"
@@ -67,7 +107,13 @@ ColumnLayout {
     }
     function actionText(actionId) {
         if (actionId === "refresh") return qsTr("Check again")
-        if (actionId === "openVerification") return qsTr("Verify this session")
+        if (actionId === "openVerification") {
+            if (root.verificationControlAvailable)
+                return qsTr("Verify this session")
+            if (root.crossSigningSetup === "unconfirmed")
+                return qsTr("Finish cross-signing setup")
+            return qsTr("Set up cross-signing")
+        }
         if (actionId === "openRecoveryKeyEntry") return qsTr("Use recovery key")
         if (actionId === "openBackupSetup") return qsTr("Set up key backup")
         if (actionId === "openBackupProgress") return qsTr("View backup progress")
@@ -92,12 +138,22 @@ ColumnLayout {
         var when = (observedAt instanceof Date) ? observedAt : new Date(observedAt)
         if (isNaN(when.getTime()))
             return ""
-        return qsTr("Checked %1").arg(
-            Qt.formatDateTime(when, Qt.DefaultLocaleShortDate))
+        const time = root.clockTimeFormat.length > 0
+                   ? Qt.formatTime(when, root.clockTimeFormat)
+                   : Qt.formatDateTime(when, Qt.DefaultLocaleShortDate)
+        return qsTr("Checked %1").arg(time)
     }
     function activate(actionId) {
         if (actionId === "refresh") {
             root.refresh()
+            return
+        }
+        if (actionId === "openVerification") {
+            if (root.verificationControlAvailable) {
+                root.navigateRequested("sessions", "sessionsTrustCard")
+            } else if (root.crossSigningGuidanceAvailable) {
+                root.navigateRequested("privacy", "crossSigningSetupCard")
+            }
             return
         }
         var target = root.actionTargets[actionId]
@@ -105,8 +161,9 @@ ColumnLayout {
             root.navigateRequested(target.section, target.anchor)
     }
 
-    Component.onCompleted: if (visible) root.refresh()
-    onVisibleChanged: if (visible && root.center && !root.center.refreshing)
+    Component.onCompleted: if (visible && root.recoverySupported) root.refresh()
+    onVisibleChanged: if (visible && root.recoverySupported
+                          && root.center && !root.center.refreshing)
                           root.refresh()
 
     SettingsCard {
@@ -114,14 +171,19 @@ ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                spacing: AppTheme.spacing8
+                columns: width >= refreshButton.implicitWidth
+                              + root.minLabelColumn + AppTheme.spacing8 ? 2 : 1
+                columnSpacing: AppTheme.spacing8
+                rowSpacing: AppTheme.spacing4
                 Label {
+                    objectName: "recoveryCenterHeading"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 0
+                    wrapMode: Text.WordWrap
                     text: qsTr("Recovery center")
                     color: AppTheme.stormTextSecondary
                     font.pixelSize: AppTheme.settingsOptionSize
@@ -130,10 +192,17 @@ ColumnLayout {
                     Accessible.name: text
                 }
                 AppButton {
+                    id: refreshButton
                     objectName: "recoveryCenterRefresh"
-                    Layout.minimumWidth: implicitWidth
+                    Layout.minimumWidth: Math.min(
+                        refreshButton.implicitWidth,
+                        parent ? parent.width : 1e9)
+                    Layout.maximumWidth: parent ? parent.width : 1e9
+                    Layout.alignment: Qt.AlignRight
                     storm: true
                     size: "sm"
+                    visible: root.recoverySupported
+                    enabled: root.recoverySupported
                     text: root.center && root.center.refreshing
                           ? qsTr("Checking…")
                           : qsTr("Check again")
@@ -175,10 +244,13 @@ ColumnLayout {
                     Accessible.role: Accessible.Grouping
                     Accessible.name: issueRow.label
 
-                    RowLayout {
+                    GridLayout {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        spacing: AppTheme.spacing8
+                        columns: width >= chipControl.implicitWidth
+                                  + root.minLabelColumn + AppTheme.spacing8 ? 2 : 1
+                        columnSpacing: AppTheme.spacing8
+                        rowSpacing: AppTheme.spacing4
                         Label {
                             objectName: "recoveryCenterLabel_" + issueRow.issueId
                             Layout.fillWidth: true
@@ -196,8 +268,13 @@ ColumnLayout {
                             Accessible.name: text
                         }
                         StatusChip {
+                            id: chipControl
                             objectName: "recoveryCenterIndicator_" + issueRow.issueId
-                            Layout.minimumWidth: implicitWidth
+                            Layout.minimumWidth: Math.min(
+                                chipControl.implicitWidth,
+                                parent ? parent.width : 1e9)
+                            Layout.maximumWidth: parent ? parent.width : 1e9
+                            Layout.alignment: Qt.AlignRight
                             storm: true
                             label: root.knowledgeText(issueRow.knowledge)
                             iconName: root.severityIcon(issueRow.severity)
@@ -218,10 +295,13 @@ ColumnLayout {
                         Accessible.role: Accessible.StaticText
                         Accessible.name: text
                     }
-                    RowLayout {
+                    GridLayout {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        spacing: AppTheme.spacing8
+                        columns: width >= actionButton.implicitWidth
+                                  + root.minLabelColumn + AppTheme.spacing8 ? 2 : 1
+                        columnSpacing: AppTheme.spacing8
+                        rowSpacing: AppTheme.spacing4
                         Label {
                             objectName: "recoveryCenterChecked_" + issueRow.issueId
                             visible: text.length > 0
@@ -236,11 +316,17 @@ ColumnLayout {
                             text: root.checkedText(issueRow.observedAt)
                         }
                         AppButton {
+                            id: actionButton
                             objectName: "recoveryCenterAction_" + issueRow.issueId
-                            Layout.minimumWidth: implicitWidth
+                            Layout.minimumWidth: Math.min(
+                                actionButton.implicitWidth,
+                                parent ? parent.width : 1e9)
+                            Layout.maximumWidth: parent ? parent.width : 1e9
+                            Layout.alignment: Qt.AlignRight
                             storm: true
                             size: "sm"
                             visible: issueRow.actionId.length > 0
+                                     && root.actionAvailable(issueRow.actionId)
                             text: root.actionText(issueRow.actionId)
                             Accessible.name: text
                             onClicked: root.activate(issueRow.actionId)
@@ -287,10 +373,12 @@ ColumnLayout {
                                          + root.readinessValueText(
                                                row.key, readinessRow.entry)
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            spacing: AppTheme.spacing8
+                            columns: root.width < 480 ? 1 : 2
+                            columnSpacing: AppTheme.spacing8
+                            rowSpacing: AppTheme.spacing4
                             Label {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -354,13 +442,23 @@ ColumnLayout {
 
                 AppButton {
                     objectName: "recoveryReadinessGuide"
-                    Layout.minimumWidth: implicitWidth
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 0
+                    Layout.maximumWidth: parent ? parent.width : 1e9
                     storm: true
                     size: "sm"
-                    text: root.guideOpen ? qsTr("Hide how to test recovery")
-                                         : qsTr("How to test recovery")
+                    text: guideMetrics.text
                     Accessible.name: text
                     onClicked: root.guideOpen = !root.guideOpen
+                    TextMetrics {
+                        id: guideMetrics
+                        font.family: AppTheme.menuFont
+                        font.pixelSize: AppTheme.textMeta
+                        font.weight: AppTheme.weightStrong
+                        text: root.guideOpen ? qsTr("Hide how to test recovery")
+                                             : qsTr("How to test recovery")
+                    }
                 }
 
                 Label {

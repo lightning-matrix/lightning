@@ -82,6 +82,23 @@ pub(crate) fn removal_confirmed(blob: Option<&Value>, switch_on: bool) -> bool {
     !switch_on && blob.is_none_or(|b| b.as_object().is_some_and(|o| o.is_empty()))
 }
 
+/// A stale blob is cleared for good only when the emptying PUT succeeded and
+/// the read-back succeeded and found nothing; a failed read is not a clear.
+pub(crate) fn stale_put_cleanup_confirmed(cleaned: bool, read_ok: bool, blob: Option<&Value>) -> bool {
+    cleaned && read_ok && removal_confirmed(blob, false)
+}
+
+/// Stale recovery may empty the blob only while the account switch is off. A
+/// switch that cannot be read is not permission, and a switch that is on means
+/// another device re-enabled sync, so the recovery is cancelled.
+pub(crate) fn clear_only_while_off(switch: Result<bool, String>) -> Result<(), String> {
+    match switch {
+        Ok(false) => Ok(()),
+        Ok(true) => Err("sync_on".to_owned()),
+        Err(category) => Err(category),
+    }
+}
+
 pub(crate) fn check_blob(content: &Value) -> Result<(), &'static str> {
     let Some(object) = content.as_object() else {
         return Err("invalid_content");
@@ -169,14 +186,25 @@ pub(crate) fn write(bridge: &RustClient, op_id: u64, kind: u32, content_json: St
                     // would otherwise be followed by a stale blob. Look again; if
                     // it went off, empty what was just written. A narrower window
                     // remains (docs/feature-contracts.md).
-                    if !read_switch(&client).await.unwrap_or(true) {
-                        let _ = put(&client, BLOB_TYPE, &json!({})).await;
-                        return Err("sync_disabled".to_owned());
+                    match read_switch(&client).await {
+                        Ok(true) => Ok(()),
+                        Ok(false) => {
+                            let cleaned = put(&client, BLOB_TYPE, &json!({})).await.is_ok();
+                            let verified = read_server(&client, BLOB_TYPE).await;
+                            let blob = verified.as_ref().ok().and_then(|b| b.as_ref());
+                            if !stale_put_cleanup_confirmed(cleaned, verified.is_ok(), blob) {
+                                return Err("sync_disabled_after_write".to_owned());
+                            }
+                            Err("sync_disabled".to_owned())
+                        }
+                        // The switch read failed: keep the stale-write cleanup
+                        // pending rather than assuming either answer.
+                        Err(_) => Err("sync_disabled_after_write".to_owned()),
                     }
-                    Ok(())
                 }
                 1 => put(&client, SWITCH_TYPE, &compose_switch(content["enabled"].as_bool().unwrap_or(false))).await,
                 _ => {
+                    clear_only_while_off(read_switch(&client).await)?;
                     put(&client, BLOB_TYPE, &json!({})).await?;
                     let blob = read_server(&client, BLOB_TYPE).await?;
                     if removal_confirmed(blob.as_ref(), read_switch(&client).await?) {
@@ -268,6 +296,23 @@ mod tests {
         assert!(!removal_confirmed(Some(&json!({})), true));
         assert!(!removal_confirmed(Some(&json!({ "version": 1, "settings": {} })), false));
         assert!(!removal_confirmed(Some(&Value::Null), false));
+    }
+
+    #[test]
+    fn a_stale_blob_counts_as_cleared_only_when_the_clear_can_be_read_back() {
+        assert!(stale_put_cleanup_confirmed(true, true, None));
+        assert!(stale_put_cleanup_confirmed(true, true, Some(&json!({}))));
+        assert!(!stale_put_cleanup_confirmed(false, true, None));
+        assert!(!stale_put_cleanup_confirmed(true, false, None));
+        assert!(!stale_put_cleanup_confirmed(true, true, Some(&Value::Null)));
+        assert!(!stale_put_cleanup_confirmed(true, true, Some(&json!({ "version": 1 }))));
+    }
+
+    #[test]
+    fn stale_recovery_clears_only_while_the_switch_is_off() {
+        assert!(clear_only_while_off(Ok(false)).is_ok());
+        assert_eq!(clear_only_while_off(Ok(true)), Err("sync_on".to_owned()));
+        assert_eq!(clear_only_while_off(Err("network".to_owned())), Err("network".to_owned()));
     }
 
     #[test]

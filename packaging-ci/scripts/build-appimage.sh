@@ -147,6 +147,11 @@ GST_REQUIRED_PLUGINS=(
     libgstpipewire libgstvideo4linux2 libgstximagesrc
     libgstwebrtcdsp
     libgstaudioparsers libgstplayback libgsttypefindfunctions
+    # Custom sound files: every advertised container and codec, plus the WAV
+    # writer. libgstfaad and libgstaiff are gst-plugins-bad, already a
+    # dependency of this build; the rest come with base/good.
+    libgstwavparse libgstwavenc libgstflac libgstogg libgstvorbis
+    libgstisomp4 libgstmpg123 libgstfaad libgstaiff libgstid3demux
     # libgstlevel — capture level meter, the only way to tell a live
     #               microphone from a silent one
     # libgstjpeg  — the camera's MJPG chain; raw-only cannot reach 720p30 on

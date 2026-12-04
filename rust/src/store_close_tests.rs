@@ -159,7 +159,7 @@ unsafe fn restored_bridge(store: &StoreDir, homeserver: &str) -> *mut c_void {
         "matrix-sdk-state.sqlite3".to_owned(),
         format!("{caches}matrix-sdk-event-cache.sqlite3"),
         "matrix-sdk-crypto.sqlite3".to_owned(),
-        format!("{caches}lightning-media-store/matrix-sdk-media.sqlite3"),
+        "lightning-media-store/matrix-sdk-media.sqlite3".to_owned(),
     ] {
         assert!(
             open.iter().any(|f| *f == expected),

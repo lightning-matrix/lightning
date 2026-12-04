@@ -127,6 +127,12 @@ impl Sticky {
                         return false;
                     }
                 }
+                // A reused transaction ID in another scope is not this flow.
+                if let Some(lifecycle) = value.get("lifecycle") {
+                    if pending.and_then(|v| v.get("lifecycle")) != Some(lifecycle) {
+                        return false;
+                    }
+                }
                 self.state.remove("verification_request_received");
                 self.pending_since = None;
             }
@@ -309,6 +315,10 @@ pub(crate) struct BgState {
     sticky: Mutex<Sticky>,
     session_state_version: AtomicU64,
     forwarded: Mutex<BoundedIds>,
+    // Admitted UTDs whose decryption may still arrive. The producer's terminal
+    // events (event_decrypted / event_utd_expired) remove them, so this is
+    // bounded by its pending-plus-in-flight set, not by a local cap.
+    tracked: Mutex<HashSet<String>>,
     dirty: AtomicBool,
     dirty_rooms: Mutex<HashSet<OwnedRoomId>>,
     rescan: AtomicBool,
@@ -353,6 +363,7 @@ impl BgState {
             sticky: Mutex::new(Sticky::default()),
             session_state_version: AtomicU64::new(0),
             forwarded: Mutex::new(BoundedIds::default()),
+            tracked: Mutex::new(HashSet::new()),
             dirty: AtomicBool::new(false),
             dirty_rooms: Mutex::new(HashSet::new()),
             rescan: AtomicBool::new(false),
@@ -398,6 +409,11 @@ impl BgState {
     #[cfg(test)]
     pub(crate) fn work_skipped(&self) -> u64 {
         self.work_skipped.load(Ordering::Relaxed)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tracked_len(&self) -> usize {
+        self.tracked.lock().map(|ids| ids.len()).unwrap_or(0)
     }
 
     pub(crate) fn session_state_version(&self) -> u64 {
@@ -481,6 +497,7 @@ impl BgState {
                 };
                 let event_id = source.get("event_id").and_then(Value::as_str).unwrap_or("");
                 if event_type == "event_decrypted" && self.was_forwarded(event_id) {
+                    self.untrack(event_id);
                     return Some(value);
                 }
                 if event_type == "reaction_event"
@@ -501,8 +518,22 @@ impl BgState {
                 };
                 let Some(reason) = should_forward(&facts, self.profile.floor_ms) else {
                     self.gate_dropped.fetch_add(1, Ordering::Relaxed);
+                    if event_type == "event_decrypted" && self.is_tracked(event_id) {
+                        self.untrack(event_id);
+                        return Some(json!({
+                            "type": "event_utd_expired",
+                            "room_id": room_id,
+                            "event_id": event_id,
+                            "reason": "gated",
+                        }));
+                    }
                     return None;
                 };
+                if event_type == "event_decrypted" {
+                    self.untrack(event_id);
+                } else if source.get("undecryptable").and_then(Value::as_bool) == Some(true) {
+                    self.track(event_id);
+                }
                 if let Ok(mut ids) = self.forwarded.lock() {
                     ids.insert(event_id);
                 }
@@ -523,15 +554,41 @@ impl BgState {
             }
             "event_redacted" => {
                 let id = value.get("redacts").and_then(Value::as_str).unwrap_or("");
-                if self.was_forwarded(id) {
+                if self.was_forwarded(id) || self.is_tracked(id) {
                     Some(value)
                 } else {
                     self.gate_dropped.fetch_add(1, Ordering::Relaxed);
                     None
                 }
             }
+            // Bound to the producer's own pending-UTD bookkeeping, so it is
+            // forwarded even when the mirrored id set no longer holds it.
+            "event_utd_expired" => {
+                let id = value.get("event_id").and_then(Value::as_str).unwrap_or("");
+                self.untrack(id);
+                Some(value)
+            }
             _ => None,
         }
+    }
+
+    fn track(&self, event_id: &str) {
+        if !event_id.is_empty() {
+            if let Ok(mut ids) = self.tracked.lock() {
+                ids.insert(event_id.to_owned());
+            }
+        }
+    }
+
+    fn untrack(&self, event_id: &str) {
+        if let Ok(mut ids) = self.tracked.lock() {
+            ids.remove(event_id);
+        }
+    }
+
+    fn is_tracked(&self, event_id: &str) -> bool {
+        !event_id.is_empty()
+            && self.tracked.lock().map(|ids| ids.contains(event_id)).unwrap_or(false)
     }
 
     fn was_forwarded(&self, event_id: &str) -> bool {
@@ -958,6 +1015,8 @@ pub(crate) fn refuses_command(queue: &EventQueueRef) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::syncnotify::{SyncNotify, MAX_PENDING_UTDS};
+    use matrix_sdk::ruma::{event_id, room_id, EventId};
 
     fn profile(floor_ms: u64) -> Profile {
         crate::labs::parse_profile(
@@ -1109,6 +1168,142 @@ mod tests {
     }
 
     #[test]
+    fn a_tracked_utd_gets_a_terminal_event_after_forwarded_id_churn() {
+        let (st, _, _) = state(0);
+        assert!(st
+            .admit(timeline("!a:hs", "$tracked", 900,
+                json!({"push_notify": true, "undecryptable": true})))
+            .is_some());
+        for i in 0..(FORWARDED_IDS_CAP + 10) {
+            assert!(st
+                .admit(timeline("!a:hs", &format!("$fill{i}"), 10 + i as u64,
+                    json!({"push_notify": true})))
+                .is_some());
+        }
+        // The decrypted content does not pass the gate, but the producer took
+        // the id and Qt still tracks it.
+        let terminal = st
+            .admit(json!({"type": "event_decrypted", "room_id": "!a:hs",
+                          "event": {"event_id": "$tracked", "sender": "@s:hs",
+                                    "timestamp_ms": 900, "push_notify": false}}))
+            .expect("a tracked UTD must get a terminal outcome");
+        assert_eq!(terminal["type"], "event_utd_expired");
+        assert_eq!(terminal["event_id"], "$tracked");
+        assert_eq!(terminal["reason"], "gated");
+        assert!(st
+            .admit(json!({"type": "event_decrypted", "room_id": "!a:hs",
+                          "event": {"event_id": "$tracked", "push_notify": false}}))
+            .is_none(), "the terminal event is delivered once");
+    }
+
+    #[test]
+    fn a_tracked_edit_redaction_survives_forwarded_id_churn() {
+        let (st, _, _) = state(0);
+        assert!(st
+            .admit(timeline("!a:hs", "$edit", 900,
+                json!({"push_notify": true, "undecryptable": true,
+                       "replaces_event_id": "$original"})))
+            .is_some());
+        for i in 0..(FORWARDED_IDS_CAP + 10) {
+            assert!(st
+                .admit(timeline("!a:hs", &format!("$fill{i}"), 10 + i as u64,
+                    json!({"push_notify": true})))
+                .is_some());
+        }
+        let redaction = st
+            .admit(json!({"type": "event_redacted", "room_id": "!a:hs",
+                          "redacts": "$edit"}))
+            .expect("a tracked pending edit's redaction must cross the gate");
+        assert_eq!(redaction["redacts"], "$edit");
+    }
+
+    #[test]
+    fn a_rejected_decryption_that_overtook_the_placeholder_leaves_no_pending_utd() {
+        let (st, _events, _commands) = state(0);
+        let notify = SyncNotify::default();
+        let room = room_id!("!a:hs");
+        let id = event_id!("$late");
+        let _ = notify.remember_utd(room, id, false);
+
+        assert_eq!(notify.take_utd(room, id), Some(false));
+        assert!(
+            st.admit(json!({"type": "event_decrypted", "room_id": "!a:hs",
+                            "event": {"event_id": "$late", "sender": "@s:hs",
+                                      "timestamp_ms": 900, "push_notify": false}}))
+                .is_none(),
+            "the decrypted verdict rejects the event"
+        );
+
+        let mut published = false;
+        notify.publish_utd(room, id, || {
+            published = true;
+            let _ = st.admit(timeline(
+                "!a:hs", "$late", 900,
+                json!({"push_notify": true, "undecryptable": true}),
+            ));
+        });
+        assert!(!published, "a taken producer entry must not publish a late placeholder");
+        assert_eq!(st.tracked_len(), 0, "no orphan gate pending entry");
+    }
+
+    #[test]
+    fn an_expired_utd_cannot_publish_its_placeholder() {
+        let (st, _events, _commands) = state(0);
+        let notify = SyncNotify::default();
+        let room = room_id!("!a:hs");
+        let id = event_id!("$old");
+        let _ = notify.remember_utd(room, id, false);
+        let mut evicted = None;
+        for i in 0..MAX_PENDING_UTDS {
+            let newer = EventId::parse(format!("$new{i}:hs")).unwrap();
+            if let Some((evicted_room, evicted_id)) = notify.remember_utd(room, &newer, false) {
+                evicted = Some((evicted_room, evicted_id));
+            }
+        }
+        let (evicted_room, evicted_id) = evicted.expect("the paused entry is evicted");
+        assert_eq!(evicted_id.as_str(), "$old");
+        assert!(st
+            .admit(json!({"type": "event_utd_expired",
+                          "room_id": evicted_room.to_string(),
+                          "event_id": evicted_id.to_string(),
+                          "reason": "evicted"}))
+            .is_some());
+
+        let mut published = false;
+        notify.publish_utd(room, id, || published = true);
+        assert!(!published, "an expired producer entry must not publish a late placeholder");
+        assert_eq!(st.tracked_len(), 0, "no orphan gate pending entry");
+    }
+
+    #[test]
+    fn a_late_placeholder_cannot_replace_a_valid_decryption() {
+        let (st, _events, _commands) = state(0);
+        let notify = SyncNotify::default();
+        let room = room_id!("!a:hs");
+        let id = event_id!("$late");
+        let _ = notify.remember_utd(room, id, false);
+        assert_eq!(notify.take_utd(room, id), Some(false));
+        let decrypted = st
+            .admit(json!({"type": "event_decrypted", "room_id": "!a:hs",
+                          "event": {"event_id": "$late", "sender": "@s:hs",
+                                    "timestamp_ms": 900, "body": "decrypted body",
+                                    "push_notify": true}}))
+            .expect("a valid decryption is forwarded");
+        assert_eq!(decrypted["event"]["body"], "decrypted body");
+
+        let mut published = false;
+        notify.publish_utd(room, id, || {
+            published = true;
+            let _ = st.admit(timeline(
+                "!a:hs", "$late", 900,
+                json!({"push_notify": true, "undecryptable": true}),
+            ));
+        });
+        assert!(!published, "the late placeholder must not be published");
+        assert_eq!(st.tracked_len(), 0, "no orphan gate pending entry");
+    }
+
+    #[test]
     fn the_forwarded_id_set_is_bounded() {
         let mut ids = BoundedIds::default();
         for i in 0..(FORWARDED_IDS_CAP + 10) {
@@ -1243,6 +1438,22 @@ mod tests {
         let before = st.session_state_version();
         st.expire_session_state(Instant::now() + PENDING_VERIFICATION_TTL);
         assert!(st.session_state_version() > before);
+    }
+
+    #[test]
+    fn verification_failure_categories_reject_a_stale_cancel_in_another_scope() {
+        let mut sticky = Sticky::default();
+        let t0 = Instant::now();
+        let request = json!({"type": "verification_request_received", "flow_id": "f1",
+                             "other_user_id": "@peer:hs", "lifecycle": 4});
+        assert!(sticky.record_at("verification_request_received", &request, t0));
+        assert!(!sticky.record_at("verification_cancelled",
+            &json!({"flow_id": "f1", "other_user_id": "@peer:hs", "lifecycle": 5}), t0),
+            "a cancellation from another lifecycle closed the request");
+        assert!(sticky.to_json()["state"].get("verification_request_received").is_some());
+        assert!(sticky.record_at("verification_cancelled",
+            &json!({"flow_id": "f1", "other_user_id": "@peer:hs", "lifecycle": 4}), t0));
+        assert!(sticky.to_json()["state"].get("verification_request_received").is_none());
     }
 
     #[test]

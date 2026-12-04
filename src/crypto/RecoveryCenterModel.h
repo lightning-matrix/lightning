@@ -73,8 +73,7 @@ public:
     }
 
     Q_INVOKABLE void refresh();
-    Q_INVOKABLE void setSessionDevices(bool loaded,
-                                       const QVariantList &devices);
+    void setSessionDevices(bool loaded, const QVariantList &devices);
 
 Q_SIGNALS:
     void accountUserIdChanged();
@@ -124,11 +123,16 @@ private:
     QVariantList m_sessionDevices;
     bool m_devicesLoaded = false;
     QDateTime m_devicesObservedAt;
+    bool m_uploadAccepted = false;
+    qint64 m_uploadBackedUp = 0;
+    qint64 m_uploadTotal = 0;
+    bool m_uploadCountsObserved = false;
+    QDateTime m_progressObservedAt;
     QString m_accountUserId;
     quint64 m_generation = 0;
     int m_revision = 0;
     bool m_refreshing = false;
-    bool m_refreshFailed = false;
+    bool m_progressOutstanding = false;
     bool m_credentialsUnavailable = false;
     QString m_pendingAccountUserId;
     quint64 m_pendingGeneration = 0;

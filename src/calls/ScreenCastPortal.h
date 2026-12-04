@@ -22,6 +22,13 @@ public:
         Virtual = 4,
     };
 
+    enum CursorMode {
+        NoCursor = 0,
+        HiddenCursor = 1,
+        EmbeddedCursor = 2,
+        MetadataCursor = 4,
+    };
+
     explicit ScreenCastPortal(QObject *parent = nullptr);
     ~ScreenCastPortal() override;
 
@@ -35,6 +42,14 @@ public:
     void cancel();
     bool wasCancelled() const { return m_cancelled; }
     bool busy() const { return m_busy; }
+    /// Zero before negotiation and after close; only EmbeddedCursor draws the pointer.
+    uint cursorMode() const { return m_cursorMode; }
+    uint sourceType() const { return m_sourceType; }
+    void setNegotiatedForTest(uint cursorMode, uint sourceType)
+    {
+        m_cursorMode = cursorMode;
+        m_sourceType = sourceType;
+    }
 
 Q_SIGNALS:
     /// The user chose a source and its PipeWire remote is open. Both values
@@ -73,5 +88,7 @@ private:
     // The portal Request still awaiting its Response; closed on cancel.
     QString m_requestPath;
     quint64 m_generation = 0;
+    uint m_cursorMode = NoCursor;
+    uint m_sourceType = 0;
     portal::CapabilityProbe m_capability;
 };
