@@ -32,10 +32,10 @@ if(Bergamot_PREFIX_DIR)
   foreach(_bergamot_include IN LISTS _bergamot_include_dirs)
     list(APPEND Bergamot_INCLUDE_DIRS "${Bergamot_PREFIX_DIR}/${_bergamot_include}")
   endforeach()
-  find_library(Bergamot_LIBRARY
-    NAMES bergamot
-    PATHS "${Bergamot_PREFIX_DIR}/lib"
-    NO_DEFAULT_PATH)
+  # The nix prefix writes a fixed layout, so its archive is named directly.
+  if(EXISTS "${Bergamot_PREFIX_DIR}/lib/libbergamot.a")
+    set(Bergamot_LIBRARY "${Bergamot_PREFIX_DIR}/lib/libbergamot.a")
+  endif()
   if(EXISTS "${Bergamot_PREFIX_DIR}/share/bergamot/runtime-lib-dirs.txt")
     file(STRINGS "${Bergamot_PREFIX_DIR}/share/bergamot/runtime-lib-dirs.txt"
       Bergamot_RUNTIME_LIBRARY_DIRS)
