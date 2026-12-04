@@ -11,6 +11,7 @@
 #include "storage/AppDataPaths.h"
 
 #include <QHash>
+#include <QJsonObject>
 #include <QPointer>
 #include <QPair>
 #include <QSet>
@@ -44,6 +45,10 @@ public:
     static bool waitForRustRetirement(int budgetMs);
 
     Q_INVOKABLE void beginQuitRetirement();
+
+    /// Join the tracked room actions with the same budget the shutdown uses,
+    /// while the client and its sync loop stay alive.
+    Q_INVOKABLE void drainShutdownActions();
 
     static void retireRustHandleAsync(void *handle, const QString &typingRoom);
 
@@ -80,9 +85,19 @@ public:
     void setLiveAccountsLabs(bool on);
     bool liveAccountsLabs() const { return m_liveAccountsLabs; }
 
+    // The Labs request to open genuinely fresh stores with the account's typed
+    // store keys. A request only; storeProtectionState() reports what the last
+    // open actually established.
+    void setStoreProtectionRequested(bool requested);
+    bool storeProtectionRequested() const { return m_storeProtectionRequested; }
+    QString storeProtectionState() const;
+
     QString rustBackendName() const;
     QString rustBackendStatus() const;
     QString rustBackendVersion() const;
+    // Safe build policy only: no account, device, store or room identity.
+    // Empty until this handle has built a client (login_ok).
+    QJsonObject trustSnapshot() const { return m_trustSnapshot; }
     bool    rustSupportsE2ee() const;
 
     void setStorePathOverride(const QString &absolutePath);
@@ -231,6 +246,9 @@ public:
                      const QString &reason = QString()) override;
     void redactOthersEvent(const QString &roomId, const QString &eventId,
                            const QString &reason) override;
+    quint64 requestScheduledOwnRedaction(const QString &roomId,
+                                         const QString &eventId) override;
+    bool supportsScheduledRedaction() const override { return true; }
     quint64 requestUserRecentEvents(const QString &roomId,
                                     const QString &userId,
                                     const QString &from,
@@ -245,10 +263,10 @@ public:
 
     bool supportsPolls() const override { return true; }
     bool supportsJoinByAddress() const override { return true; }
-    void sendPollResponse(const QString &roomId,
-                          const QString &threadRootId,
-                          const QString &pollStartEventId,
-                          const QStringList &answerIds) override;
+    quint64 sendPollResponse(const QString &roomId,
+                             const QString &threadRootId,
+                             const QString &pollStartEventId,
+                             const QStringList &answerIds) override;
     void endPoll(const QString &roomId,
                  const QString &threadRootId,
                  const QString &pollStartEventId) override;
@@ -390,6 +408,18 @@ public:
     bool supportsThreadTimelines() const override { return true; }
     void openThread(const QString &roomId, const QString &rootEventId) override;
     void closeThread() override;
+    int maxRoomViews() const override { return 4; }
+    bool openRoomView(const QString &roomId) override;
+    void closeRoomView(const QString &roomId) override;
+    bool openThreadView(const QString &roomId, const QString &rootEventId) override;
+    void closeThreadView(const QString &roomId, const QString &rootEventId) override;
+    QStringList openRoomViews() const override;
+    // Test seam: the same tracker bookkeeping as the public view calls, without
+    // a live Rust handle or FFI dispatch.
+    bool openRoomViewForTest(const QString &roomId);
+    void closeRoomViewForTest(const QString &roomId);
+    bool openThreadViewForTest(const QString &roomId, const QString &rootEventId);
+    void closeThreadViewForTest(const QString &roomId, const QString &rootEventId);
     void sendThreadReply(const QString &roomId,
                          const QString &threadRootEventId,
                          const QString &body) override;
@@ -521,6 +551,11 @@ public:
                             const QString &transactionId) override;
     void requestActivitySeed(int limit) override;
     void requestActivitySeedPage(const QString &from, int limit) override;
+    quint64 requestOutboxSnapshot() override;
+    quint64 retryOutboxItem(const QString &roomId,
+                            const QString &transactionId) override;
+    quint64 cancelOutboxItem(const QString &roomId,
+                             const QString &transactionId) override;
     void requestEditHistory(const QString &roomId, const QString &eventId) override;
     quint64 requestEventSource(const QString &roomId, const QString &eventId) override;
     quint64 eventAtTimestamp(const QString &roomId, qint64 timestampMs) override;
@@ -553,6 +588,42 @@ public:
     quint64 roomWidgets(const QString &roomId, const QString &theme,
                         const QString &language) override;
     bool supportsWidgets() const override { return m_rustHandle != nullptr; }
+    bool supportsProductEvents() const override { return m_rustHandle != nullptr; }
+    quint64 createDocument(const QString &roomId, const QString &docUuid,
+                           const QString &title, const QString &actorNonce,
+                           const QString &initChange,
+                           quint64 viewGeneration) override;
+    quint64 sendDocumentChanges(const QString &roomId,
+                                const QString &documentEventId,
+                                const QString &docUuid,
+                                const QString &actorNonce,
+                                const QStringList &changes,
+                                quint64 viewGeneration) override;
+    quint64 saveDocumentVersion(const QString &roomId,
+                                const QString &documentEventId,
+                                const QString &label,
+                                const QStringList &heads,
+                                quint64 viewGeneration) override;
+    quint64 startPlaybackSession(const QString &roomId,
+                                 const QString &sourceEventId,
+                                 const QString &sourceRevision,
+                                 quint64 maxDurationMs,
+                                 const QString &transactionId,
+                                 quint64 viewGeneration) override;
+    quint64 sendPlaybackControl(const QString &roomId,
+                                const QString &sessionEventId,
+                                PlaybackControlKind kind, quint64 clock,
+                                const QString &controlId,
+                                const QString &sourceRevision,
+                                quint64 positionMs, bool playing,
+                                quint64 rateMilli, quint64 sampleSeq,
+                                const QString &nonce,
+                                const QString &transactionId,
+                                quint64 viewGeneration) override;
+    quint64 subscribeProductEvents(const QString &roomId,
+                                   const QString &documentEventId,
+                                   const QString &sessionEventId) override;
+    void unsubscribeProductEvents(quint64 viewGeneration) override;
     quint64 roomBridges(const QString &roomId, bool allowNetwork) override;
     bool supportsRoomBridges() const override { return m_rustHandle != nullptr; }
     quint64 requestMediaHistoryPage(const QString &roomId, int limit,
@@ -572,6 +643,7 @@ public:
     { return m_rustHandle != nullptr; }
     quint64 renameDevice(const QString &deviceId, const QString &name) override;
     quint64 backupAction(const QString &action) override;
+    quint64 ackRecoveryKey(const QString &keyId) override;
     quint64 crossSigningAction(const QString &action, const QString &recoveryKey,
                                bool replaceRecoveryKeyConfirmed) override;
     quint64 requestBackupProgress() override;
@@ -658,7 +730,9 @@ public:
     quint64 rtcPublishMembership(const QString &roomId,
                                  const QString &focusUrl,
                                  const QString &intent,
-                                 bool multiSfu = true) override;
+                                 bool multiSfu = true,
+                                 bool freshSession = false,
+                                 const QString &protocol = QString()) override;
     quint64 rtcRestartDelayedLeave(const QString &delayId) override;
     quint64 rtcRetractMembership(const QString &roomId,
                                  const QString &delayId) override;
@@ -730,6 +804,9 @@ public:
     bool supportsRoomKeyExport() const override { return true; }
     quint64 exportRoomKeys(const QString &filePath,
                            const QString &passphrase) override;
+    quint64 exportSelectedRoomKeys(const QString &filePath,
+                                   const QString &passphrase,
+                                   const QStringList &roomIds) override;
     quint64 addRoomToSpace(const QString &spaceId, const QString &roomId) override;
     quint64 setSpaceChildOrder(const QString &spaceId, const QStringList &roomIds) override;
     quint64 setSpaceChildSuggested(const QString &spaceId,
@@ -873,8 +950,10 @@ Q_SIGNALS:
     void cryptoBootstrapEvent(const QString &kind, const QString &state,
                               quint64 count, quint64 inconclusive);
     // Entries carry deviceId, displayName, lastSeenTs, lastSeenIp, isCurrent,
-    // hasCryptoIdentity, verified, crossSigned, trusted. Trust labels read
-    // `trusted` only: `isCurrent ? crossSigned : verified`, decided in Rust.
+    // hasCryptoIdentity, verified, crossSigned, trusted, plus the separate
+    // verificationState/crossSigningState/policyInclusionState facts. Trust
+    // labels read `trusted` only: `isCurrent ? crossSigned : verified`,
+    // decided in Rust.
     void deviceListUpdated(bool ok, const QVariantList &devices);
     // `deviceCrossSigned` is `is_cross_signed_by_owner()` and is what the
     // current session's trust label uses. Do not use `Device::is_verified()`
@@ -896,6 +975,9 @@ Q_SIGNALS:
                            int affectedRooms,
                            const QStringList &roomIds);
     void roomKeyImportFailed(const QString &category, const QString &message);
+    // The request was not admitted; an import already owns the bridge or the
+    // processwide key-derivation permit. Not a terminal for that import.
+    void roomKeyImportRefused(const QString &category, const QString &message);
 
     void roomKeysApplied(const QString &roomId, int sessionCount);
 
@@ -912,8 +994,16 @@ Q_SIGNALS:
     void localSessionCleanupFinished(bool ok, const QString &message);
 
 private:
+    struct PendingScheduledRedaction {
+        quint64 accountGeneration = 0;
+        quint64 handleGeneration = 0;
+        QString roomId;
+        QString eventId;
+    };
     void redactEventVia(bool others, const QString &roomId,
                         const QString &eventId, const QString &reason);
+    bool scheduledRedactionCurrent(
+        const PendingScheduledRedaction &pending) const;
     quint64 startIndexAll(unsigned mode);
     QString tokenOwnerForRunningSession() const;
     bool settleRetiringSignIn(const QString &userId);
@@ -942,6 +1032,7 @@ private:
     void reconcileAdoptedTokens();
     bool ensureRustHandleForStorePath(const QString &storePath,
                                       const QString &slug);
+    void applyStoreProtection(const QString &slug);
     void applyMediaStoreKey(const QString &slug);
     bool applyNetworkRoute(const QString &slug);
     void refreshMediaKeepState();
@@ -1073,16 +1164,44 @@ private:
     void resetRoomListDrainState();
     void armPaginationPoll(quint64 chain, int ticksLeft, int quietTicks);
     void handleRustEvent(const QJsonObject &event, quint64 eventGeneration);
+    void handleOutboxUpdate(const QJsonObject &event, quint64 eventGeneration);
 
-    bool operationTerminalAccepted(const QString &type, const QJsonObject &event,
-                                   quint64 eventGeneration);
+    bool routeTypedOperationTerminal(const QString &type, const QJsonObject &event,
+                                     quint64 eventGeneration);
+    void startIdentityOperation(quint64 callerOpId, const QString &kind, bool ready,
+                                const std::function<QString(quint64)> &start);
+    void emitIdentityOperationTerminal(const QString &kind, quint64 opId,
+                                       bool ok, const QString &error);
+    bool beginOperation(quint64 opId, matrix::operations::Family family,
+                        const matrix::operations::Context &context);
     void handleGenericOperationOutcome(const QJsonObject &event,
                                        quint64 eventGeneration);
     void dispatchGenericOperationTerminal(const matrix::operations::Settled &settled,
                                           quint64 opId,
                                           matrix::operations::Outcome outcome,
                                           matrix::operations::Category category);
+    quint64 startLedgerOperation(matrix::operations::Family family,
+                                 const matrix::operations::Context &context,
+                                 const std::function<QString(quint64)> &start);
     void retireOperationLifecycle(quint64 lifecycle);
+
+    struct ProductOperationContext {
+        int kind = 0;
+        QString roomId;
+        QString documentId;
+        QString sessionId;
+        quint64 viewGeneration = 0;
+        quint64 lifecycle = 0;
+    };
+    quint64 beginProductOperation(int kind, const QString &roomId,
+                                  const QString &documentId,
+                                  const QString &sessionId,
+                                  quint64 viewGeneration);
+    void refuseProductOperation(quint64 opId);
+    bool handleProductEventResult(const QJsonObject &event,
+                                  quint64 eventGeneration);
+    bool handleProductEvent(const QJsonObject &event,
+                            quint64 eventGeneration);
 
     int drainEventsForTest(QList<QByteArray> events)
     {
@@ -1106,16 +1225,40 @@ private:
     quint64 admitOperationForTest(quint64 opId,
                                   matrix::operations::Family family,
                                   const QString &kind = QString(),
-                                  const QString &roomId = QString())
+                                  const QString &roomId = QString(),
+                                  const QString &mediaKey = QString(),
+                                  int mediaKind = 0)
     {
         const quint64 generation = m_lifecycle.acceptsActive(
                                        m_lifecycle.activeGeneration())
             ? m_lifecycle.activeGeneration()
             : m_lifecycle.beginSession();
-        if (m_operations.begin(opId, generation, family, { kind, roomId })
+        if (m_operations.begin(opId, generation, family,
+                               { kind, roomId, mediaKey, mediaKind })
             != matrix::operations::Admission::Accepted)
             return 0;
         return m_operations.accept(opId) ? opId : 0;
+    }
+    quint64 admitProductOperationForTest(quint64 opId, int kind,
+                                         const QString &roomId,
+                                         const QString &documentId = {},
+                                         const QString &sessionId = {},
+                                         quint64 viewGeneration = 0)
+    {
+        const quint64 generation = m_lifecycle.acceptsActive(
+                                       m_lifecycle.activeGeneration())
+            ? m_lifecycle.activeGeneration()
+            : m_lifecycle.beginSession();
+        if (m_operations.begin(opId, generation, matrix::operations::Family::Rooms,
+                               { QStringLiteral("product"), roomId })
+            != matrix::operations::Admission::Accepted)
+            return 0;
+        if (!m_operations.accept(opId))
+            return 0;
+        m_productOperations.insert(
+            opId, ProductOperationContext{ kind, roomId, documentId, sessionId,
+                                           viewGeneration, generation });
+        return opId;
     }
     quint64 beginOperationTentativeForTest(quint64 opId,
                                            matrix::operations::Family family,
@@ -1136,6 +1279,7 @@ private:
         return m_operations.markIndeterminate(opId);
     }
     void retireOperationsForTest() { retireOperationLifecycle(m_lifecycle.activeGeneration()); }
+    void invalidateLifecycleForTest() { m_lifecycle.invalidate(); }
     void retireOperationsBridgeForTest() { m_operations.retireBridge(); }
     matrix::operations::Diagnostics operationDiagnosticsForTest() const
     {
@@ -1149,8 +1293,14 @@ private:
     friend class SyncMessageRowTest;
     friend class E2eeBridgeTest;
     friend class NotificationProducerTest;
+    friend class RedactionSignalTest;
+    friend class MultiViewClientTest;
+    friend class MessageExpiryBridgeTest;
     friend class RoomListDrainTest;
     friend class OperationLedgerTest;
+    friend class ProductEventBridgeTest;
+    friend class RoomKeyImportTest;
+    friend class AccountRemovalRetryTest;
 
     void finishSignOut(const QString &serverResult, const QString &serverMessage);
     bool clearPersistedAccount(const matrix::app_data::AccountIdentity &identity,
@@ -1170,9 +1320,13 @@ private:
     void handleSpacesEvent(const QJsonArray &spaces);
     RoomInfo roomInfoFromJson(const QJsonObject &obj) const;
     void handleTimelineEvent(const QJsonObject &event);
-    void handleEventRedacted(const QJsonObject &event);
+    void handleEventRedacted(const QJsonObject &event, quint64 accountGeneration);
+    bool emitRedactionSignal(quint64 accountGeneration, const QString &roomId,
+                             const QString &eventId);
+    void clearRecentRedactions();
     void handleEventDecrypted(const QJsonObject &event);
-    void emitDiffNotificationFacts(const QString &roomId,
+    void emitDiffNotificationFacts(quint64 accountGeneration,
+                                   const QString &roomId,
                                    const QString &threadRootId,
                                    const matrix::rust_timeline::DiffOutcome &outcome);
     void noteNotifiedEvent(const QString &roomId, const TimelineEvent &event);
@@ -1182,13 +1336,13 @@ private:
     void handleUnreadFetchDone(const QString &roomId);
     void resetNotificationProducerState();
     void handleTimelineReset(const QJsonObject &event);
-    void handleTimelineDiff(const QJsonObject &event);
+    void handleTimelineDiff(const QJsonObject &event, quint64 accountGeneration);
     void reportStaleTimelineDiffs();
     void handleTimelinePagination(const QJsonObject &event);
     void flushTimelineInsertBatch();
     void clearTimelineInsertBatch();
     void handleThreadReset(const QJsonObject &event);
-    void handleThreadDiff(const QJsonObject &event);
+    void handleThreadDiff(const QJsonObject &event, quint64 accountGeneration);
     void handleThreadPagination(const QJsonObject &event);
     void handleThreadError(const QJsonObject &event);
     void handleThreadClosed(const QJsonObject &event);
@@ -1198,6 +1352,8 @@ private:
     void handleContextError(const QJsonObject &event);
     void handleContextClosed(const QJsonObject &event);
     void clearContextTimelineState();
+    void reopenRoomView(const QString &roomId);
+    void reopenThreadView(const QString &timelineId);
     bool threadTimelineActiveFor(const QString &timelineId) const;
     void clearThreadTimelineState();
     void retireRoomTimelineMirror(const QString &roomId);
@@ -1215,6 +1371,17 @@ private:
                                const QList<TimelineEvent> &newestFirstCandidates);
     bool timelineActiveFor(const QString &roomId) const;
     bool timelineReadyForPagination(const QString &roomId) const;
+    bool roomViewEventCurrent(const QString &roomId, quint64 generation) const;
+    bool threadViewEventCurrent(const QString &timelineId,
+                                quint64 generation) const;
+    enum class ViewAdmit { Refused, AlreadyOpen, Added };
+    ViewAdmit admitRoomView(const QString &roomId);
+    void retireRoomView(const QString &roomId);
+    ViewAdmit admitThreadView(const QString &roomId, const QString &rootEventId);
+    void retireThreadView(const QString &roomId, const QString &rootEventId);
+    void rememberViewGeneration(const QString &viewId, quint64 generation);
+    quint64 viewGenerationHighWater(const QString &viewId) const;
+    void clearViewGenerationMemory();
     quint64 moderateUser(const QString &roomId, const QString &userId,
                          const QString &reason, int op);
 
@@ -1224,6 +1391,9 @@ private:
     quint64 m_sfuSessionGeneration = 0;
 
     quint64 nextOpId() { return ++m_opCounter; }
+    quint64 startRoomKeyExport(const QString &filePath,
+                               const QString &passphrase,
+                               const QByteArray *roomIdsJson);
     bool handleRoomCommandEvent(const QString &type, const QJsonObject &event);
     void handleMediaReady(const QJsonObject &event);
     void handleSendOk(const QJsonObject &event);
@@ -1239,6 +1409,7 @@ private:
 
     SettingsManager *m_settings;
     void *m_rustHandle = nullptr;
+    QJsonObject m_trustSnapshot;
     QString m_storePath;
     QString m_storePathOverride;
     matrix::app_data::AccountIdentity m_freshLoginIdentity;
@@ -1256,6 +1427,7 @@ private:
     bool m_loggedIn = false;
     bool m_restoredOffline = false;
     QString m_mediaKeyOutcome;
+    bool m_storeProtectionRequested = false;
     bool m_networkRouteActive = false;
     QString m_mediaKeepState;
     bool m_ownIdentityKeyMismatchLogged = false;
@@ -1264,6 +1436,17 @@ private:
     SessionLifecycleGuard m_lifecycle;
     quint64 m_handleGeneration = 0;
     matrix::operations::OperationLedger m_operations;
+#ifdef LIGHTNING_OPERATION_LEDGER_TEST
+    std::function<QString(quint64)> m_operationStartForTest;
+#endif
+    QHash<quint64, ProductOperationContext> m_productOperations;
+    struct ProductEventView {
+        quint64 generation = 0;
+        QString roomId;
+        QString documentId;
+        QString sessionId;
+    } m_productView;
+    quint64 m_productViewCounter = 0;
     matrix::app_data::AccountIdentity m_signOutIdentity;
     QString m_signOutDeviceId;
     QTimer m_pollTimer;
@@ -1326,10 +1509,19 @@ private:
         quint64 lastFilterOffered = 0;
         quint64 lastFilterDropped = 0;
     };
-    matrix::rust_timeline::TimelineGenerationTracker m_timelineTracker;
+    static constexpr int kMaxViewGenerationMemory = 64;
+    QHash<QString, quint64> m_viewGenerationHighWater;
+    QList<QString> m_viewGenerationOrder;
+    QHash<QString, matrix::rust_timeline::TimelineGenerationTracker> m_timelineTrackers;
     quint64 m_staleDiffGeneration = 0;
     int m_staleDiffCount = 0;
-    matrix::rust_timeline::TimelineGenerationTracker m_threadTracker;
+    static constexpr int kMaxRecentRedactions = 512;
+    quint64 m_redactionGeneration = 0;
+    QSet<QString> m_recentRedactions;
+    QList<QString> m_recentRedactionsOrder;
+    QHash<quint64, PendingScheduledRedaction> m_pendingScheduledRedactions;
+    quint64 m_scheduledRedactionFfiCalls = 0;
+    QHash<QString, matrix::rust_timeline::TimelineGenerationTracker> m_threadTrackers;
     matrix::rust_timeline::TimelineGenerationTracker m_contextTracker;
     matrix::RecoveryReopenBudget m_recoveryReopens;
     QHash<QString, PaginationState> m_pagination;

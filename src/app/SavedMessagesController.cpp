@@ -1,7 +1,10 @@
 #include "app/SavedMessagesController.h"
 
+#include "app/UrlLauncher.h"
 #include "matrix/MatrixClient.h"
 #include "matrix/TimelineEvent.h"
+#include "models/LinkPreview.h"
+#include "models/TextFold.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -25,6 +28,13 @@ constexpr int kMaxNoteChars = 2000;
 constexpr int kMaxCollections = 10;
 constexpr int kMaxCollectionName = 40;
 constexpr qsizetype kMaxMetaBytes = 4 * 1024 * 1024;
+constexpr int kMaxReadMarks = 1000;
+
+bool validId(const QString &id, QChar sigil)
+{
+    return id.size() > 1 && id.at(0) == sigil && id.size() <= 255
+        && !id.contains(QChar(0x1f));
+}
 }
 
 const QString &SavedMessagesController::eventType() { return kType; }
@@ -426,6 +436,7 @@ void SavedMessagesController::setClient(MatrixClient *client)
         return;
     connect(client, &MatrixClient::loggedOut, this, [this] {
         m_userId.clear();
+        setReadStatePath({});
         reset();
     });
     connect(client, &MatrixClient::loginSucceeded, this,
@@ -593,6 +604,7 @@ void SavedMessagesController::setClient(MatrixClient *client)
         Ref &ref = m_refs[i];
         ref.preview.clear();
         ref.sender.clear();
+        ref.linkUrl.clear();
         ref.available = false;
         ref.resolved = true;
         const QString id = key(roomId, eventId);
@@ -601,6 +613,7 @@ void SavedMessagesController::setClient(MatrixClient *client)
         ref.failed = false;
         m_attempted.insert(id);
         m_redacted.insert(id);
+        forgetReadState(roomId, eventId);
         emitChanged();
         pumpResolve();
     });
@@ -636,6 +649,20 @@ void SavedMessagesController::receive(const QVariantMap &content, bool present)
     m_refs = std::move(next);
     m_loaded = true;
     m_error.clear();
+    QSet<QString> live;
+    for (const Ref &ref : std::as_const(m_refs))
+        live.insert(key(ref.roomId, ref.eventId));
+    bool pruned = false;
+    for (auto it = m_read.begin(); it != m_read.end();) {
+        if (live.contains(*it)) {
+            ++it;
+        } else {
+            it = m_read.erase(it);
+            pruned = true;
+        }
+    }
+    if (pruned)
+        saveReadState();
     for (const Ref &ref : std::as_const(m_refs)) {
         if (m_removed.contains(qMakePair(key(ref.roomId, ref.eventId), ref.savedAtMs))) {
             m_error = tr("Another device restored a removed saved message. Review the list and remove it again if needed.");
@@ -879,12 +906,23 @@ bool SavedMessagesController::shown(const Ref &ref, const QString &roomName) con
         && (ref.kind.isEmpty() || ref.kind == QLatin1String("m.text")
             || ref.kind == QLatin1String("m.notice")
             || ref.kind == QLatin1String("m.emote"))) return false;
-    return m_query.isEmpty()
-        || roomName.contains(m_query, Qt::CaseInsensitive)
-        || ref.preview.contains(m_query, Qt::CaseInsensitive)
-        || ref.sender.contains(m_query, Qt::CaseInsensitive)
-        || m_meta.value(metaKey(ref.roomId, ref.eventId))
-                .note.contains(m_query, Qt::CaseInsensitive);
+    if (m_typeFilter == QLatin1String("links") && ref.linkUrl.isEmpty())
+        return false;
+    if (m_query.isEmpty())
+        return true;
+    // The shared human-readable policy: the fold plus word tokens, every token
+    // present in the room name, preview, sender or note. Identifiers never fold here.
+    const QStringList tokens = textfold::searchTokens(m_query);
+    if (tokens.isEmpty())
+        return true;
+    const QString hay = textfold::foldForSearch(
+        roomName + QLatin1Char(' ') + ref.preview + QLatin1Char(' ')
+        + ref.sender + QLatin1Char(' ')
+        + m_meta.value(metaKey(ref.roomId, ref.eventId)).note);
+    for (const QString &token : tokens)
+        if (!hay.contains(token))
+            return false;
+    return true;
 }
 
 int SavedMessagesController::unsearchedCount() const
@@ -928,6 +966,33 @@ QVariantList SavedMessagesController::entries() const
               m_meta.value(metaKey(ref.roomId, ref.eventId)).collections },
             { QStringLiteral("note"),
               m_meta.value(metaKey(ref.roomId, ref.eventId)).note },
+            { QStringLiteral("linkUrl"), ref.linkUrl },
+            { QStringLiteral("linkRead"),
+              m_read.contains(key(ref.roomId, ref.eventId)) },
+        });
+    }
+    return out;
+}
+
+QVariantList SavedMessagesController::links() const
+{
+    QVariantList out;
+    for (const Ref &ref : m_refs) {
+        if (ref.linkUrl.isEmpty())
+            continue;
+        out.append(QVariantMap{
+            { QStringLiteral("roomId"), ref.roomId },
+            { QStringLiteral("roomName"), roomNameOf(ref) },
+            { QStringLiteral("eventId"), ref.eventId },
+            { QStringLiteral("threadRootId"), ref.rootId },
+            { QStringLiteral("savedAtMs"), ref.savedAtMs },
+            { QStringLiteral("sender"), ref.sender },
+            { QStringLiteral("senderName"),
+              m_client && !ref.sender.isEmpty()
+                  ? m_client->displayNameFor(ref.roomId, ref.sender) : QString() },
+            { QStringLiteral("preview"), ref.preview },
+            { QStringLiteral("url"), ref.linkUrl },
+            { QStringLiteral("read"), linkRead(ref.roomId, ref.eventId) },
         });
     }
     return out;
@@ -1064,6 +1129,7 @@ void SavedMessagesController::receiveSource(const QString &roomId,
         ref.preview.clear();
         ref.sender.clear();
         ref.kind.clear();
+        ref.linkUrl.clear();
         if (ok) {
             const QJsonObject object = QJsonDocument::fromJson(json.toUtf8()).object();
             QJsonObject content = object.value(QStringLiteral("content")).toObject();
@@ -1095,6 +1161,9 @@ void SavedMessagesController::receiveSource(const QString &roomId,
                 else if (msgtype == QLatin1String("m.file")) ref.preview = tr("File");
                 else ref.preview = content.value(QStringLiteral("body"))
                     .toString().simplified().left(140);
+                if (!ref.preview.isEmpty())
+                    ref.linkUrl = matrix::link_preview::firstPreviewableUrl(
+                        content.value(QStringLiteral("body")).toString());
             }
         }
         emitChanged();
@@ -1127,4 +1196,105 @@ void SavedMessagesController::openRoom(const QString &roomId)
             return;
         }
     }
+}
+
+void SavedMessagesController::setReadStatePath(const QString &path)
+{
+    if (m_readStatePath == path)
+        return;
+    m_readStatePath = path;
+    m_read.clear();
+    m_readStateLoaded = false;
+    loadReadState();
+    emitChanged();
+}
+
+void SavedMessagesController::loadReadState()
+{
+    m_readStateLoaded = true;
+    if (m_readStatePath.isEmpty())
+        return;
+    QFile file(m_readStatePath);
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+    if (root.value(QStringLiteral("version")).toInt() != 1)
+        return;
+    for (const QJsonValue &value :
+         root.value(QStringLiteral("entries")).toArray()) {
+        const QJsonObject entry = value.toObject();
+        const QString roomId = entry.value(QStringLiteral("room_id")).toString();
+        const QString eventId = entry.value(QStringLiteral("event_id")).toString();
+        if (m_read.size() >= kMaxReadMarks || !validId(roomId, QLatin1Char('!'))
+            || !validId(eventId, QLatin1Char('$')))
+            continue;
+        m_read.insert(key(roomId, eventId));
+    }
+}
+
+void SavedMessagesController::saveReadState()
+{
+    if (m_readStatePath.isEmpty())
+        return;
+    if (m_read.isEmpty()) {
+        QFile::remove(m_readStatePath);
+        return;
+    }
+    QJsonArray entries;
+    for (const QString &id : std::as_const(m_read)) {
+        const qsizetype split = id.indexOf(QChar(0x1f));
+        if (split <= 0)
+            continue;
+        entries.append(QJsonObject{
+            { QStringLiteral("room_id"), id.left(split) },
+            { QStringLiteral("event_id"), id.mid(split + 1) },
+        });
+    }
+    QDir().mkpath(QFileInfo(m_readStatePath).absolutePath());
+    QSaveFile file(m_readStatePath);
+    if (!file.open(QIODevice::WriteOnly))
+        return;
+    file.write(QJsonDocument(QJsonObject{
+                    { QStringLiteral("version"), 1 },
+                    { QStringLiteral("entries"), entries },
+                }).toJson(QJsonDocument::Compact));
+    file.commit();
+}
+
+void SavedMessagesController::forgetReadState(const QString &roomId,
+                                              const QString &eventId)
+{
+    if (m_read.remove(key(roomId, eventId)))
+        saveReadState();
+}
+
+bool SavedMessagesController::linkRead(const QString &roomId,
+                                       const QString &eventId) const
+{
+    return m_read.contains(key(roomId, eventId));
+}
+
+void SavedMessagesController::setLinkRead(const QString &roomId,
+                                          const QString &eventId, bool read)
+{
+    if (!m_readStateLoaded || indexOf(roomId, eventId) < 0)
+        return;
+    const QString id = key(roomId, eventId);
+    if (m_read.contains(id) == read)
+        return;
+    if (read)
+        m_read.insert(id);
+    else
+        m_read.remove(id);
+    saveReadState();
+    emitChanged();
+}
+
+bool SavedMessagesController::openLink(const QString &roomId,
+                                       const QString &eventId)
+{
+    const int i = indexOf(roomId, eventId);
+    if (i < 0 || m_refs.at(i).linkUrl.isEmpty())
+        return false;
+    return lightning::urls::openExternally(QUrl(m_refs.at(i).linkUrl));
 }
