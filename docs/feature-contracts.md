@@ -4241,6 +4241,12 @@ live, and the server answers presence. Research and design: vault note
 - **Disable cursor blinking** (Settings > Appearance): `ui/disableCursorBlink`,
   device-global, export-only (never synced), applied through
   `QStyleHints::setCursorFlashTime(0)`.
+- **Always show scrollbars** (Settings > Appearance > Motion and time):
+  `ui/alwaysShowScrollbars`, off by default, per account on this device and
+  export-only (never synced), like smooth scrolling. Read through `AppTheme.alwaysShowScrollbars`
+  by `AppScrollBar`: the handle stays visible at hover width whenever the view
+  overflows, instead of fading out; `thin` bars stay thin, and a view whose
+  content fits still shows nothing.
 - NOT TESTED: a screen reader announcing the selection. The selection is a
   drawn outline on a timeline that keeps keyboard focus, so assistive
   technology is not told which message is selected (open item).

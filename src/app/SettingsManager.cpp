@@ -162,6 +162,7 @@ constexpr auto kNhekoMessageLayout  = "ui/nhekoCompact/messageLayout";
 constexpr auto kNhekoMessageSpacing = "ui/nhekoCompact/messageSpacing";
 constexpr auto kNhekoThreadPlacement = "ui/nhekoCompact/threadPlacement";
 constexpr auto kSmoothScrolling     = "ui/smoothScrolling";
+constexpr auto kAlwaysShowScrollbars = "ui/alwaysShowScrollbars";
 constexpr auto kConversationReturn  = "ui/conversationReturnMode";
 constexpr auto kShowSelectionReturn = "ui/showSelectionOnReturn";
 constexpr auto kDisableCursorBlink  = "ui/disableCursorBlink";
@@ -1134,6 +1135,7 @@ void SettingsManager::setActiveAccountUserId(const QString &userId)
     Q_EMIT spacesRailWidthChanged();
     Q_EMIT sidePanelWidthChanged();
     Q_EMIT smoothScrollingChanged();
+    Q_EMIT alwaysShowScrollbarsChanged();
     Q_EMIT conversationReturnModeChanged();
     Q_EMIT showSelectionOnReturnChanged();
     Q_EMIT collapseEmbedsChanged();
@@ -5689,6 +5691,19 @@ void SettingsManager::setSmoothScrolling(bool v)
         return;
     setAppearanceValue(kSmoothScrolling, v);
     Q_EMIT smoothScrollingChanged();
+}
+
+bool SettingsManager::alwaysShowScrollbars() const
+{
+    return appearanceValue(kAlwaysShowScrollbars, false).toBool();
+}
+
+void SettingsManager::setAlwaysShowScrollbars(bool v)
+{
+    if (alwaysShowScrollbars() == v)
+        return;
+    setAppearanceValue(kAlwaysShowScrollbars, v);
+    Q_EMIT alwaysShowScrollbarsChanged();
 }
 
 int SettingsManager::conversationReturnMode() const

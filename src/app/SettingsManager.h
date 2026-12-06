@@ -347,6 +347,8 @@ class SettingsManager : public QObject
 
     Q_PROPERTY(bool smoothScrolling READ smoothScrolling WRITE setSmoothScrolling
                    NOTIFY smoothScrollingChanged)
+    Q_PROPERTY(bool alwaysShowScrollbars READ alwaysShowScrollbars
+                   WRITE setAlwaysShowScrollbars NOTIFY alwaysShowScrollbarsChanged)
     Q_PROPERTY(bool showBridgeBadges READ showBridgeBadges
                    WRITE setShowBridgeBadges NOTIFY showBridgeBadgesChanged)
     Q_PROPERTY(bool compactRoomList READ compactRoomList
@@ -918,6 +920,8 @@ public:
     }
     bool smoothScrolling() const;
     void setSmoothScrolling(bool v);
+    bool alwaysShowScrollbars() const;
+    void setAlwaysShowScrollbars(bool v);
     static constexpr int kReturnPrevious = 0;
     static constexpr int kReturnLatest = 1;
     static constexpr int kReturnSelected = 2;
@@ -1315,6 +1319,7 @@ Q_SIGNALS:
     void threadRootCollapsedChanged();
     void threadRootBodyHeightChanged();
     void smoothScrollingChanged();
+    void alwaysShowScrollbarsChanged();
     void conversationReturnModeChanged();
     void showSelectionOnReturnChanged();
     void showBridgeBadgesChanged();

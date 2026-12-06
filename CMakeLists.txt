@@ -4360,6 +4360,15 @@ if(BUILD_TESTING)
     set_tests_properties(smooth-wheel-area-runtime PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    qt_add_executable(app-scroll-bar-qml-test
+        tests/AppScrollBarQmlTest.cpp)
+    lightning_configure_qml_test(app-scroll-bar-qml-test)
+    target_link_libraries(app-scroll-bar-qml-test PRIVATE Qt6::Test)
+    add_test(NAME app-scroll-bar-qml
+             COMMAND app-scroll-bar-qml-test)
+    set_tests_properties(app-scroll-bar-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Middle-click autoscroll driven by a real pointer: latch, hold, the
     # swallowed exit click, and no start over links or editable text.
     qt_add_executable(middle-click-scroller-qml-test

@@ -359,6 +359,13 @@ Item {
           breadcrumb: qsTr("Appearance · Motion and time"),
           control: "smoothScrolling",
           anchor: "smoothScrollingCheck" },
+        { title: qsTr("Always show scrollbars"),
+          keywords: QT_TR_NOOP("scrollbar scrollbars scroll bar always visible show hide "
+                         + "overlay fade thin accessibility"),
+          section: "appearance",
+          breadcrumb: qsTr("Appearance · Motion and time"),
+          control: "alwaysShowScrollbars",
+          anchor: "alwaysShowScrollbarsCheck" },
         { title: qsTr("Clock"),
           keywords: QT_TR_NOOP("clock 24 hour time format am pm timestamp"),
           section: "appearance",
@@ -2660,6 +2667,14 @@ Item {
                                             !app.settings.smoothScrolling
                                     }
                                     AppSwitch {
+                                        objectName: "settingsSearchInlineAlwaysShowScrollbars_" + resultRow.index
+                                        visible: resultRow.modelData.control === "alwaysShowScrollbars"
+                                        checked: app.settings.alwaysShowScrollbars
+                                        Accessible.name: qsTr("Always show scrollbars")
+                                        onToggled: app.settings.alwaysShowScrollbars =
+                                            !app.settings.alwaysShowScrollbars
+                                    }
+                                    AppSwitch {
                                         objectName: "settingsSearchInlineSpaceBanners_" + resultRow.index
                                         visible: resultRow.modelData.control === "spaceBannersVisible"
                                         checked: app.settings.spaceBannersVisible
@@ -4448,6 +4463,15 @@ Item {
                                     onToggled: app.settings.smoothScrolling = checked
                                     Accessible.description: qsTr(
                                         "Glide the view when you turn the mouse wheel. Turning this off moves the same distance instantly.")
+                                }
+                                SettingsCheckBox {
+                                    palette.windowText: AppTheme.stormText
+                                    objectName: "alwaysShowScrollbarsCheck"
+                                    text: qsTr("Always show scrollbars")
+                                    checked: app.settings.alwaysShowScrollbars
+                                    onToggled: app.settings.alwaysShowScrollbars = checked
+                                    Accessible.description: qsTr(
+                                        "Keep scrollbars visible at full width wherever a view can scroll, instead of fading them out when you stop scrolling.")
                                 }
                                 Label {
                                     Layout.fillWidth: true
