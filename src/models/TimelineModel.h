@@ -272,6 +272,7 @@ public:
     Q_INVOKABLE QStringList messageIdsBetween(const QString &firstId,
                                               const QString &secondId) const;
     Q_INVOKABLE QStringList messageIdsInRows(int from, int to) const;
+    Q_INVOKABLE QString bodyTextForMessages(const QStringList &eventIds) const;
     Q_INVOKABLE QString plainTextForMessages(const QStringList &eventIds,
                                              const QString &timeFormat,
                                              const QString &firstTail = {},

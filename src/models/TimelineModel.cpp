@@ -3524,6 +3524,21 @@ QStringList TimelineModel::messageIdsInRows(int from, int to) const
     return ids;
 }
 
+QString TimelineModel::bodyTextForMessages(const QStringList &eventIds) const
+{
+    QStringList bodies;
+    bodies.reserve(eventIds.size());
+    for (const auto &id : eventIds) {
+        const auto *event = eventForId(id);
+        if (!event || event->undecryptable)
+            continue;
+        const QString text = copyTextForEvent(id);
+        if (!text.isEmpty())
+            bodies.append(text);
+    }
+    return bodies.join(QStringLiteral("\n\n"));
+}
+
 static QString normalizedCopyText(QString text)
 {
     text.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));

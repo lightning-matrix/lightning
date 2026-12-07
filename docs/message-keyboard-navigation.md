@@ -21,6 +21,14 @@ the keyboard. The quick switcher keeps its keyboard focus while open.
 | U | `timeline.halfPageUp` | Immediately scroll up half a viewport. |
 | D | `timeline.halfPageDown` | Immediately scroll down half a viewport. |
 | R | `timeline.reply` | Reply to the selected message and focus compose. |
+| Ctrl+C | `timeline.copyMessageText` | Copy the selected message bodies, without sender or time. |
+| Shift+C | `timeline.copyMessages` | Copy the selected messages with sender and time. |
+
+Both copy actions work on one selected message or a range extended with
+Shift+K/J in a room or thread. Output follows timeline order regardless of
+selection direction. The bodies-only format puts a blank line between
+messages. Copying text selected in the editor or by dragging across messages
+still uses that text selection.
 
 The plain letters (lowercase k/j/u/d/r, nvim style) run only while the room
 timeline itself has focus, which a click on the timeline gives it. No text

@@ -515,8 +515,8 @@ private Q_SLOTS:
         QVERIFY2(!rawCopy.match(delegate).hasMatch(),
                  "a copy path reads the unmasked body");
         static const QRegularExpression maskedCopy(QStringLiteral(
-            "copyToClipboard\\(\\s*root\\.timelineModel\\.copyTextForEvent\\("
-            "\\s*root\\.menuEventId\\)"));
+            "copyToClipboard\\(\\s*root\\.timelineModel\\.bodyTextForMessages\\("
+            "\\s*root\\.messageIdsForCopy\\(\\)\\)"));
         QCOMPARE(delegate.count(maskedCopy), 1);
         const int gate = delegate.indexOf(
             QStringLiteral("readonly property bool copyableText:"));

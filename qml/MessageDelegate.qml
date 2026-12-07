@@ -4281,19 +4281,21 @@ Item {
         root.timelineView.dragSelection.copy(app.settings.clockTimeFormat)
         return true
     }
+    function messageIdsForCopy() {
+        return root.inMessageRange ? root.messageRangeIds : [root.menuEventId]
+    }
     function copyMessageText() {
         if (root.copyDragSelection())
             return
-        if (root.copyableText)
-            root.copyToClipboard(
-                root.timelineModel.copyTextForEvent(root.menuEventId))
+        if (root.inMessageRange || root.copyableText)
+            root.copyToClipboard(root.timelineModel.bodyTextForMessages(
+                root.messageIdsForCopy()))
     }
     function copyMessages() {
         if (root.copyDragSelection())
             return
-        var ids = root.inMessageRange ? root.messageRangeIds : [root.menuEventId]
         root.copyToClipboard(root.timelineModel.plainTextForMessages(
-            ids, app.settings.clockTimeFormat))
+            root.messageIdsForCopy(), app.settings.clockTimeFormat))
     }
     function copyMessageLink() {
         if (root.menuEventId !== "")
