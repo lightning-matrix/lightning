@@ -1070,6 +1070,7 @@ public:
     { Q_UNUSED(roomId); Q_UNUSED(mxc); return 0; }
     virtual bool supportsRoomProfiles() const { return false; }
     virtual void probeDelayedEvents() {}
+    virtual void probeReportSupport() {}
     virtual quint64 scheduleMessage(const QString &roomId, const QString &body,
                                     const QVariantMap &bodySpec,
                                     const QStringList &mentionUserIds,
@@ -2106,6 +2107,7 @@ Q_SIGNALS:
                             const QString &category);
     void reportUserFinished(quint64 opId, const QString &userId, bool ok,
                             const QString &category);
+    void reportSupportChanged();
     void callSignalReceived(const CallSignal &signal);
     void callSendFinished(quint64 opId, bool ok, const QString &category,
                           const QString &callId, const QString &eventId);

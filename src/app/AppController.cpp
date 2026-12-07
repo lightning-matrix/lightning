@@ -995,6 +995,16 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                 models.append(m_eventContext->model());
             return report::collectEvidence(models, roomId, eventId);
         });
+    m_moderation->setRoomEncryptedLookup([this](const QString &roomId) {
+        if (m_client) {
+            for (const RoomInfo &room : m_client->rooms()) {
+                if (room.id == roomId)
+                    return !room.encryptionKnown || room.encrypted;
+            }
+        }
+        // Unknown room state is disclosed as encrypted: the warning fails closed.
+        return true;
+    });
     m_pushRules = std::make_unique<PushRulesController>(this);
     connect(m_pushRules.get(), &PushRulesController::stateChanged,
             this, [this] {

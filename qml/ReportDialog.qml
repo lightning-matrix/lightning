@@ -467,13 +467,17 @@ Dialog {
             }
             SettingsCheckBox {
                 objectName: "reportIgnoreCheck"
+                readonly property string reportTarget:
+                    root.active ? (root.draft.target || "") : ""
                 Layout.fillWidth: true
                 visible: root.state === "sent" && root.active
-                         && root.draft.canIgnore === true
+                         && root.messageKind
+                         && reportTarget.indexOf("@") === 0
+                         && !app.moderation.isIgnored(reportTarget)
                 checked: false
-                text: qsTr("Also ignore %1").arg(root.active ? root.draft.ignoreUserId : "")
+                text: qsTr("Also ignore %1").arg(reportTarget)
                 Accessible.name: text
-                onClicked: if (checked) app.moderation.ignoreUser(root.draft.ignoreUserId)
+                onClicked: if (checked) app.moderation.ignoreUser(reportTarget)
             }
         }
 

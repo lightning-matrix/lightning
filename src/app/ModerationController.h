@@ -33,6 +33,7 @@ public:
 
     void setClient(MatrixClient *client);
     void setEvidenceSource(ReportEvidenceSource source);
+    void setRoomEncryptedLookup(std::function<bool(const QString &roomId)> lookup);
 
     bool supported() const;
     bool reportSupported() const;
@@ -104,7 +105,6 @@ private:
         QString roomId;
         QString eventId;
         QString userId;
-        QString ignoreUserId;
         QString category;
         QString note;
         QString state;
@@ -114,6 +114,7 @@ private:
         QString fallbackEventId;
         bool includeText = false;
         bool encrypted = false;
+        QString submittedReason;
         QList<ReportEvidenceItem> evidence;
         QStringList selectedIds;
     };
@@ -129,13 +130,16 @@ private:
     void clearDraft();
     void submitDraft();
     void finishDraft(bool ok, const QString &category);
+    void markDraftEdited();
     bool revalidateEvidence();
     void applyRedactions();
     QString composeCurrentReason(QString *problem = nullptr) const;
+    QString currentReason() const;
     QList<ReportEvidenceItem> selectedEvidence() const;
 
     MatrixClient *m_client = nullptr;
     ReportEvidenceSource m_evidenceSource;
+    std::function<bool(const QString &roomId)> m_roomEncryptedLookup;
     QSet<QString> m_ignored;
     // Redactions are session state: a new draft must not resurrect old text.
     QSet<QString> m_redactedEvents;

@@ -2,8 +2,6 @@
 
 #include "models/TimelineModel.h"
 
-namespace report {
-
 namespace {
 
 QString mediaPlaceholder(const QString &type)
@@ -21,18 +19,18 @@ QString mediaPlaceholder(const QString &type)
     return QString();
 }
 
-ReportEvidenceItem itemFromUnidentifiedRow(TimelineModel *model, int row)
+ReportEvidenceItem itemFromUnidentifiedRow(const TimelineModel &model, int row)
 {
     ReportEvidenceItem item;
-    item.eventId = model->stableIdAt(row);
-    item.sender = model->data(model->index(row, 0),
-                              TimelineModel::SenderRole).toString();
+    item.eventId = model.stableIdAt(row);
+    item.sender = model.data(model.index(row, 0),
+                             TimelineModel::SenderRole).toString();
     const QString senderName =
-        model->data(model->index(row, 0),
-                    TimelineModel::SenderDisplayNameRole).toString();
+        model.data(model.index(row, 0),
+                   TimelineModel::SenderDisplayNameRole).toString();
     const bool localEcho =
-        model->data(model->index(row, 0),
-                    TimelineModel::IsLocalEchoRole).toBool();
+        model.data(model.index(row, 0),
+                   TimelineModel::IsLocalEchoRole).toBool();
     item.includable = false;
     item.reason = localEcho ? QStringLiteral("not_sent")
                             : QStringLiteral("state");
@@ -40,18 +38,19 @@ ReportEvidenceItem itemFromUnidentifiedRow(TimelineModel *model, int row)
     return item;
 }
 
-ReportEvidenceItem itemFromModel(TimelineModel *model, const QString &eventId)
+ReportEvidenceItem itemFromModel(const TimelineModel &model,
+                                 const QString &eventId)
 {
-    const QVariantMap details = model->messageDetails(eventId);
+    const QVariantMap details = model.messageDetails(eventId);
     ReportEvidenceItem item;
     item.eventId = eventId;
-    item.permalink = model->messagePermalink(eventId);
+    item.permalink = model.messagePermalink(eventId);
     item.sender = details.value(QStringLiteral("senderId")).toString();
     const QString media =
         mediaPlaceholder(details.value(QStringLiteral("eventType")).toString());
     // replyPreviewForEvent keeps spoilers masked even after the local view
     // revealed them, and a media caption must never become report text.
-    const QString body = model->replyPreviewForEvent(eventId);
+    const QString body = model.replyPreviewForEvent(eventId);
     item.text = media.isEmpty() ? body : media;
     item.encrypted =
         details.value(QStringLiteral("encryption")).toString()
@@ -89,6 +88,37 @@ ReportEvidenceItem itemFromModel(TimelineModel *model, const QString &eventId)
 
 }
 
+QList<ReportEvidenceItem> reportEvidenceFrom(const TimelineModel &model,
+                                             const QString &eventId,
+                                             int radius)
+{
+    QList<ReportEvidenceItem> items;
+    if (eventId.isEmpty())
+        return items;
+    const int rows = model.rowCount();
+    int reportedRow = -1;
+    for (int row = 0; row < rows; ++row) {
+        if (model.eventIdAt(row) == eventId) {
+            reportedRow = row;
+            break;
+        }
+    }
+    if (reportedRow < 0)
+        return items;
+    const int from = qMax(0, reportedRow - radius);
+    const int to = qMin(rows - 1, reportedRow + radius);
+    for (int row = from; row <= to; ++row) {
+        const QString id = model.eventIdAt(row);
+        if (!id.isEmpty())
+            items.append(itemFromModel(model, id));
+        else if (!model.stableIdAt(row).isEmpty())
+            items.append(itemFromUnidentifiedRow(model, row));
+    }
+    return items;
+}
+
+namespace report {
+
 QList<ReportEvidenceItem> collectEvidence(const QList<TimelineModel *> &models,
                                           const QString &roomId,
                                           const QString &eventId)
@@ -100,26 +130,15 @@ QList<ReportEvidenceItem> collectEvidence(const QList<TimelineModel *> &models,
     for (TimelineModel *model : models) {
         if (!model)
             continue;
-        const int rows = model->rowCount();
-        int reportedRow = -1;
-        for (int row = 0; row < rows; ++row) {
+        bool holds = false;
+        for (int row = 0; row < model->rowCount(); ++row) {
             if (model->eventIdAt(row) == eventId) {
-                reportedRow = row;
+                holds = true;
                 break;
             }
         }
-        if (reportedRow < 0)
-            continue;
-        const int from = qMax(0, reportedRow - 10);
-        const int to = qMin(rows - 1, reportedRow + 10);
-        for (int row = from; row <= to; ++row) {
-            const QString id = model->eventIdAt(row);
-            if (!id.isEmpty())
-                items.append(itemFromModel(model, id));
-            else if (!model->stableIdAt(row).isEmpty())
-                items.append(itemFromUnidentifiedRow(model, row));
-        }
-        return items;
+        if (holds)
+            return reportEvidenceFrom(*model, eventId);
     }
 
     ReportEvidenceItem fallback;

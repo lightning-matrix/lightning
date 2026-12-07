@@ -289,6 +289,17 @@ public:
         m_rooms.append(room);
         Q_EMIT roomsChanged();
     }
+    void setRoomEncryptedForTest(const QString &roomId, bool encrypted,
+                                 bool known = true)
+    {
+        for (auto &r : m_rooms) {
+            if (r.id == roomId) {
+                r.encrypted = encrypted;
+                r.encryptionKnown = known;
+            }
+        }
+        Q_EMIT roomsChanged();
+    }
     void setRoomAvatarForTest(const QString &roomId, const QString &mxc)
     {
         for (auto &r : m_rooms) {
@@ -715,10 +726,11 @@ public:
     bool supportsEventReporting() const override { return true; }
     quint64 reportMessage(const QString &roomId, const QString &eventId,
                           const QString &reason) override;
-    bool supportsRoomReporting() const override { return true; }
+    bool supportsRoomReporting() const override { return mockRoomReportSupported; }
     quint64 reportRoom(const QString &roomId, const QString &reason) override;
-    bool supportsUserReporting() const override { return true; }
+    bool supportsUserReporting() const override { return mockUserReportSupported; }
     quint64 reportUser(const QString &userId, const QString &reason) override;
+    void mockEmitReportSupportChanged() { Q_EMIT reportSupportChanged(); }
     void releaseHeldReportResultForTest();
 
     // ── Own profile. The mock answers both the write and the read-back the
@@ -746,7 +758,10 @@ public:
     QString mockManagementUrl;
     QString mockReportFailCategory;
     int mockReportCallCount = 0;
+    int mockIgnoreCallCount = 0;
     QStringList mockReportReasons;
+    bool mockRoomReportSupported = true;
+    bool mockUserReportSupported = true;
     bool mockHoldReportResultsForTest = false;
     QList<std::function<void()>> m_heldReportResults;
     QStringList mockIgnoredUsers;

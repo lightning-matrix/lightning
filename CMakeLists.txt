@@ -5455,29 +5455,17 @@ if(BUILD_TESTING)
         target_compile_definitions(moderation-test PRIVATE HAVE_QT_DBUS=1)
     endif()
     add_test(NAME moderation COMMAND moderation-test)
+    set_tests_properties(moderation PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # A report's evidence must come from whichever loaded timeline holds the
     # event, including a thread reply absent from the main timeline.
-    qt_add_executable(report-evidence-test
-        tests/ReportEvidenceTest.cpp
-        src/app/ReportEvidence.h
-        src/app/ReportEvidence.cpp
-        src/app/ReportComposer.h
-        src/app/ReportComposer.cpp
-        src/models/TimelineModel.h
-        src/models/TimelineModel.cpp
-        src/profile/UserProfileResolver.h
-        src/profile/UserProfileResolver.cpp
-        src/models/MessageHtml.h
-        src/models/MessageHtml.cpp
-        src/models/UserLookup.h
-        src/models/UserLookup.cpp
-        src/matrix/MatrixClient.h
-        src/matrix/MatrixClient.cpp
-    )
+    qt_add_executable(report-evidence-test tests/ReportEvidenceTest.cpp)
+    lightning_configure_qml_test(report-evidence-test)
     target_include_directories(report-evidence-test PRIVATE src)
-    target_link_libraries(report-evidence-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME report-evidence COMMAND report-evidence-test)
+    set_tests_properties(report-evidence PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The report reason string is the one free-form value that reaches a
     # homeserver administrator: exact format, per-quote cap, total cap.
