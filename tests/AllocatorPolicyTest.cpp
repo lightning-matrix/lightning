@@ -1,5 +1,6 @@
 #include "app/AllocatorPolicy.h"
 #include "app/IdleTrim.h"
+#include "app/ProcessMemory.h"
 
 #include <QTest>
 
@@ -35,6 +36,22 @@ private slots:
         QVERIFY(servedByMmap(256 * 1024));
 #else
         QSKIP("glibc only");
+#endif
+    }
+
+    void theResidentSetIsReadFromProcStatus()
+    {
+#if defined(__linux__)
+        const qint64 before = lightning::residentSetKiB();
+        QVERIFY2(before > 0, qPrintable(QString::number(before)));
+        constexpr size_t kBlock = 64 * 1024 * 1024;
+        char *volatile block = static_cast<char *>(std::malloc(kBlock));
+        std::memset(block, 1, kBlock);
+        const qint64 after = lightning::residentSetKiB();
+        std::free(block);
+        QVERIFY2(after >= before + 32 * 1024, qPrintable(QStringLiteral("%1 -> %2").arg(before).arg(after)));
+#else
+        QSKIP("Linux only");
 #endif
     }
 
