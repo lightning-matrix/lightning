@@ -557,6 +557,25 @@ Window {
                      QStringLiteral("visible:\\s*\\(root\\.roomData\\.avatarUrl"))),
                  qPrintable(button));
     }
+
+    void reportRoomIsOfferedInTheDangerBlock()
+    {
+        const QString qml = readQml(QStringLiteral("RoomInfoPanel.qml"));
+        const qsizetype at = qml.indexOf(QStringLiteral("qsTr(\"Report room…\")"));
+        QVERIFY2(at > 0, "RoomInfoPanel has no Report room action");
+        const qsizetype open = qml.lastIndexOf(QStringLiteral("AppButton {"), at);
+        QVERIFY(open > 0);
+        const QString button = qml.mid(open, at - open);
+        QVERIFY2(button.contains(QStringLiteral("roomInfoReportRoomButton")),
+                 qPrintable(button));
+        QVERIFY2(button.contains(
+                     QStringLiteral("app.moderation.roomReportSupported")),
+                 qPrintable(button));
+        const QString action = qml.mid(at, 220);
+        QVERIFY2(action.contains(
+                     QStringLiteral("app.moderation.beginRoomReport(")),
+                 qPrintable(action));
+    }
 };
 
 int main(int argc, char *argv[])

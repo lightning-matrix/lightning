@@ -84,6 +84,7 @@ constexpr const char *kComponents[] = {
     "EmojiPicker",
     "QuickSwitcher",
     "MessageSearchDialog",
+    "ReportDialog",
     "MessageBacklinksDialog",
     "SavedMessagesPanel",
     "SearchIndexEmptyState",

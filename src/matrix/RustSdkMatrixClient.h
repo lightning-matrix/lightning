@@ -809,6 +809,10 @@ public:
     bool supportsEventReporting() const override { return true; }
     quint64 reportMessage(const QString &roomId, const QString &eventId,
                           const QString &reason) override;
+    bool supportsRoomReporting() const override { return true; }
+    quint64 reportRoom(const QString &roomId, const QString &reason) override;
+    bool supportsUserReporting() const override { return true; }
+    quint64 reportUser(const QString &userId, const QString &reason) override;
     bool supportsDeviceDeletion() const override { return true; }
     quint64 deleteDevices(const QStringList &deviceIds) override;
     bool uiaSubmitPassword(quint64 uiaId, const QString &password) override;
