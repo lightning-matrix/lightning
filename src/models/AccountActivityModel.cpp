@@ -169,6 +169,7 @@ void AccountActivityModel::setLiveState(const QString &uid, LiveState state)
     if (activityOf(&m_rows.at(i)) != before)
         Q_EMIT summaryChanged(uid);
     refreshTotals();
+    refreshRunningBackgroundAccount();
 }
 
 void AccountActivityModel::resetAccount(const QString &uid, quint64 newEpoch)
@@ -218,6 +219,7 @@ void AccountActivityModel::removeAccount(const QString &uid)
         Q_EMIT summaryChanged(uid);
     Q_EMIT liveStateChanged(uid);
     refreshTotals();
+    refreshRunningBackgroundAccount();
 }
 
 bool AccountActivityModel::reopenAccount(const QString &uid, quint64 epoch)
@@ -240,6 +242,7 @@ void AccountActivityModel::setActiveUserId(const QString &uid)
         return;
     m_activeUserId = uid;
     refreshTotals();
+    refreshRunningBackgroundAccount();
 }
 
 AccountActivityModel::Totals
@@ -283,4 +286,19 @@ void AccountActivityModel::refreshTotals()
         return;
     m_totals = t;
     Q_EMIT totalsChanged();
+}
+
+void AccountActivityModel::refreshRunningBackgroundAccount()
+{
+    bool running = false;
+    for (const Row &row : m_rows) {
+        if (row.liveState == Running && row.userId != m_activeUserId) {
+            running = true;
+            break;
+        }
+    }
+    if (running == m_hasRunningBackgroundAccount)
+        return;
+    m_hasRunningBackgroundAccount = running;
+    Q_EMIT hasRunningBackgroundAccountChanged();
 }

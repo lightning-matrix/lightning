@@ -19,10 +19,12 @@ public:
     bool supported = true;
     bool refuse = false;
     int exportCalls = 0;
+    int selectedCalls = 0;
     quint64 nextOp = 100;
     quint64 lastOp = 0;
     QString lastPath;
     QString lastPassphrase;
+    QStringList lastRoomIds;
 
     bool supportsRoomKeyExport() const override { return supported; }
     quint64 exportRoomKeys(const QString &filePath,
@@ -31,6 +33,20 @@ public:
         ++exportCalls;
         lastPath = filePath;
         lastPassphrase = passphrase;
+        lastRoomIds.clear();
+        if (refuse)
+            return 0;
+        lastOp = nextOp++;
+        return lastOp;
+    }
+    quint64 exportSelectedRoomKeys(const QString &filePath,
+                                   const QString &passphrase,
+                                   const QStringList &roomIds) override
+    {
+        ++selectedCalls;
+        lastPath = filePath;
+        lastPassphrase = passphrase;
+        lastRoomIds = roomIds;
         if (refuse)
             return 0;
         lastOp = nextOp++;
@@ -82,6 +98,7 @@ const QString kPathMarker = QStringLiteral("PATHMARK-a77d");
 
 const QStringList kCategories = {
     QStringLiteral("empty"),            QStringLiteral("mismatch"),
+    QStringLiteral("empty_selection"),  QStringLiteral("invalid_room_ids"),
     QStringLiteral("too_short"),        QStringLiteral("too_weak"),
     QStringLiteral("invalid_path"),
     QStringLiteral("permission_denied"), QStringLiteral("disk_full"),
@@ -298,12 +315,95 @@ private Q_SLOTS:
 
         QVERIFY(ctl.exportKeys(target(), kPass, kPass));
         QCOMPARE(client.exportCalls, 1);
+        QCOMPARE(client.selectedCalls, 0);
         QCOMPARE(client.lastPassphrase, kPass);
         QCOMPARE(client.lastPath, target().toLocalFile());
         QVERIFY(ctl.busy());
         QVERIFY(state.count() > 0);
         QVERIFY(!ctl.exportKeys(target(), kPass, kPass));
         QCOMPARE(client.exportCalls, 1);
+    }
+
+    void selectedRoomsReachTheBackendOnceDeduplicated()
+    {
+        FakeClient client;
+        RoomKeyExportController ctl;
+        ctl.setClient(&client);
+        const QStringList selected = {
+            QStringLiteral("!a:example.org"),
+            QStringLiteral("!b:example.org"),
+            QStringLiteral("!a:example.org"),
+        };
+
+        QVERIFY(ctl.exportSelectedKeys(target(), kPass, kPass, selected));
+        QCOMPARE(client.selectedCalls, 1);
+        QCOMPARE(client.exportCalls, 0);
+        QCOMPARE(client.lastRoomIds,
+                 (QStringList{QStringLiteral("!a:example.org"),
+                              QStringLiteral("!b:example.org")}));
+        QVERIFY(ctl.busy());
+        client.answer(client.lastOp, true, 2);
+        QVERIFY(ctl.resultOk());
+    }
+
+    void anEmptySelectionIsRefusedRatherThanExportingEverything()
+    {
+        FakeClient client;
+        RoomKeyExportController ctl;
+        ctl.setClient(&client);
+
+        QVERIFY(!ctl.exportSelectedKeys(target(), kPass, kPass, QStringList()));
+        QCOMPARE(ctl.resultMessage(),
+                 RoomKeyExportController::describe(
+                     QStringLiteral("empty_selection"), 0));
+        QCOMPARE(client.exportCalls, 0);
+        QCOMPARE(client.selectedCalls, 0);
+        QVERIFY(!ctl.busy());
+        QVERIFY(!ctl.resultOk());
+    }
+
+    void aSelectionChangedAfterStartCannotBroadenTheRunningExport()
+    {
+        FakeClient client;
+        RoomKeyExportController ctl;
+        ctl.setClient(&client);
+        QStringList selected = {QStringLiteral("!a:example.org")};
+
+        QVERIFY(ctl.exportSelectedKeys(target(), kPass, kPass, selected));
+        const quint64 op = client.lastOp;
+        selected.append(QStringLiteral("!b:example.org"));
+        QCOMPARE(selected.size(), 2);
+        QCOMPARE(client.lastRoomIds,
+                 QStringList{QStringLiteral("!a:example.org")});
+
+        client.progress(op + 1, 500);
+        QCOMPARE(ctl.collected(), 0);
+        client.answer(op + 1, true, 9);
+        QVERIFY(ctl.busy());
+        client.answer(op, true, 1);
+        QVERIFY(ctl.resultOk());
+        QCOMPARE(client.selectedCalls, 1);
+    }
+
+    void aSessionSwitchDropsALateSelectedExportResult()
+    {
+        FakeClient client;
+        RoomKeyExportController ctl;
+        ctl.setClient(&client);
+        QSignalSpy finished(&ctl, &RoomKeyExportController::finished);
+
+        QVERIFY(ctl.exportSelectedKeys(
+            target(), kPass, kPass,
+            QStringList{QStringLiteral("!a:example.org")}));
+        const quint64 op = client.lastOp;
+        Q_EMIT client.loginSucceeded(QStringLiteral("@other:example.org"));
+        QVERIFY(!ctl.busy());
+        client.progress(op, 500);
+        client.answer(op, true, 1);
+        QCOMPARE(ctl.collected(), 0);
+        QVERIFY(!ctl.resultOk());
+        QVERIFY(ctl.resultMessage().isEmpty());
+        QCOMPARE(finished.count(), 0);
     }
 
     void progressFollowsOnlyTheLiveExportAndOnlyForwards()

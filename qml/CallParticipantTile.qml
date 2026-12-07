@@ -39,6 +39,15 @@ Item {
         return root.local || root.activeTrackKey.length === 0
             ? "" : app.groupCall.unsupportedVideoCodec(root.activeTrackKey)
     }
+    property string unsupportedReason: {
+        app.groupCall.participantsRevision
+        return root.local || root.activeTrackKey.length === 0
+            ? "" : app.groupCall.unsupportedVideoReason(root.activeTrackKey)
+    }
+    readonly property string _unsupportedTooltip:
+        root.unsupportedReason === "missing_plugin"
+        ? qsTr("%1 can't be played: this build is missing its decoder").arg(root.unsupportedCodec)
+        : qsTr("Can't play this video: %1 isn't supported by this build").arg(root.unsupportedCodec)
     // Re-attach when the routing key arrives; an attach under an empty key
     // never receives a frame. Declared here rather than in a Connections inside
     // the Loader, because an `on…Changed` handler can't reach a property whose
@@ -360,7 +369,7 @@ Item {
                 sourceComponent: CallTileBadge {
                     objectName: "callTileUnsupportedCodec"
                     iconName: "videocam_off"
-                    tooltip: qsTr("Can't play this video: %1 isn't supported by this build").arg(root.unsupportedCodec)
+                    tooltip: root._unsupportedTooltip
                     tone: "danger"
                 }
             }

@@ -349,6 +349,20 @@ Dialog {
                         }
                     }
                 }
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onClicked: resultMenu.popup()
+                }
+                AppMenu {
+                    id: resultMenu
+                    objectName: "globalSearchResultMenu"
+                    AppMenuItem {
+                        objectName: "globalSearchResultViewInChat"
+                        text: qsTr("View in chat")
+                        onTriggered: root.activateResult(resultRow.index)
+                    }
+                }
             }
 
             Item {

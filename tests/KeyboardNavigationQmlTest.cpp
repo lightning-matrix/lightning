@@ -365,6 +365,12 @@ Window {
         flickableDirection: Flickable.VerticalFlick
         property int cancels: 0
         property int updates: 0
+        property int readerScrolls: 0
+        property bool lastTowardsLatest: false
+        function selectionAfterReaderScroll(towardsLatest) {
+            readerScrolls++
+            lastTowardsLatest = towardsLatest
+        }
         function wheelMinY() { return 0 }
         function wheelMaxY() { return Math.max(0, contentHeight - height) }
         function cancelWheelMotion() { cancels++ }
@@ -398,18 +404,26 @@ Window {
         QCOMPARE(tl->property("contentY").toReal(), 0.0);
         QVERIFY(!reveal(1));
         QCOMPARE(tl->property("contentY").toReal(), 0.0);
+        QCOMPARE(tl->property("readerScrolls").toInt(), 0);
         QVERIFY(reveal(10));
         QVERIFY(inView(10));
         QCOMPARE(tl->property("contentY").toReal(), 708.0);
         QVERIFY(tl->property("cancels").toInt() >= 1);
         QVERIFY(tl->property("updates").toInt() >= 1);
+        QCOMPARE(tl->property("readerScrolls").toInt(), 1);
+        QVERIFY(!tl->property("lastTowardsLatest").toBool());
         QVERIFY(reveal(2));
         QVERIFY(inView(2));
         QCOMPARE(tl->property("contentY").toReal(), 192.0);
+        QCOMPARE(tl->property("readerScrolls").toInt(), 2);
+        QVERIFY(tl->property("lastTowardsLatest").toBool());
         QVERIFY(reveal(19));
         QCOMPARE(tl->property("contentY").toReal(), 1600.0);
         QVERIFY(inView(19));
+        QCOMPARE(tl->property("readerScrolls").toInt(), 3);
+        QVERIFY(!tl->property("lastTowardsLatest").toBool());
         QVERIFY(!reveal(19));
+        QCOMPARE(tl->property("readerScrolls").toInt(), 3);
     }
 
     void closingSettingsRestoresFocus()
