@@ -2,10 +2,13 @@
 
 #include "app/SettingsManager.h"
 #include "calls/CallDeviceController.h"
+#include "calls/CameraPortal.h"
 
 #include <QElapsedTimer>
 #include <QLoggingCategory>
 #include <QMetaObject>
+#include <QVideoFrame>
+#include <QVideoSink>
 
 #include <chrono>
 #include <future>
@@ -14,10 +17,16 @@
 
 #ifdef HAVE_LIGHTNING_WEBRTC
 #include "calls/GstBootstrap.h"
+#include "calls/RgbaVideoFrame.h"
 #include "calls/SfuMediaEngine.h"
 #include "calls/noise/MicProcessing.h"
 
+#include <gst/app/gstappsink.h>
 #include <gst/gst.h>
+
+#ifdef Q_OS_LINUX
+#include <unistd.h>
+#endif
 #endif
 
 namespace {
@@ -40,9 +49,23 @@ struct AudioDeviceTester::Session {
 #endif
 };
 
+struct AudioDeviceTester::CameraSession {
+    std::mutex mutex;
+    bool cancelled = false;
+#ifdef HAVE_LIGHTNING_WEBRTC
+    GstElement *pipeline = nullptr;
+    int portalFd = -1;
+#endif
+};
+
 struct AudioDeviceTester::Relay {
     std::mutex mutex;
     AudioDeviceTester *target = nullptr;
+
+    std::mutex cameraMutex;
+    QVideoFrame latestCameraFrame;
+    quint64 latestCameraGeneration = 0;
+    bool cameraDeliveryPending = false;
 
     template <typename Fn>
     void post(Fn &&fn)
@@ -96,6 +119,46 @@ struct AudioDeviceTester::Relay {
         });
     }
 
+    void deliverCameraStarted(quint64 generation)
+    {
+        post([this, generation] {
+            if (target)
+                target->onCameraStarted(generation);
+        });
+    }
+    void deliverCameraFailed(quint64 generation, const QString &category)
+    {
+        post([this, generation, category] {
+            if (target)
+                target->onCameraFailed(generation, category);
+        });
+    }
+    // One queued delivery, newest frame only: a busy GUI must not grow a queue.
+    void deliverCameraFrame(quint64 generation, const QVideoFrame &frame)
+    {
+        {
+            std::lock_guard<std::mutex> lock(cameraMutex);
+            latestCameraFrame = frame;
+            latestCameraGeneration = generation;
+            if (cameraDeliveryPending)
+                return;
+            cameraDeliveryPending = true;
+        }
+        post([this] {
+            QVideoFrame frame;
+            quint64 generation = 0;
+            {
+                std::lock_guard<std::mutex> lock(cameraMutex);
+                frame = latestCameraFrame;
+                generation = latestCameraGeneration;
+                latestCameraFrame = QVideoFrame();
+                cameraDeliveryPending = false;
+            }
+            if (target && frame.isValid())
+                target->onCameraFrame(generation, frame);
+        });
+    }
+
 #ifdef HAVE_LIGHTNING_WEBRTC
     struct Plan {
         Mode mode = Mode::Idle;
@@ -114,6 +177,33 @@ struct AudioDeviceTester::Relay {
         quint64 generation = 0;
         Mode mode = Mode::Idle;
     };
+
+    struct CameraPlan {
+        bool useTestSource = false;
+        QString testSource;
+        SfuMediaEngine::DeviceChoice camera;
+        int portalFd = -1;
+    };
+
+    struct CameraBusContext {
+        std::shared_ptr<Relay> relay;
+        quint64 generation = 0;
+    };
+
+    struct CameraSinkContext {
+        std::shared_ptr<Relay> relay;
+        quint64 generation = 0;
+    };
+
+    static QString composeCamera(const CameraPlan &plan);
+    static void runCamera(std::shared_ptr<Relay> relay,
+                          std::shared_ptr<CameraSession> session,
+                          CameraPlan plan, quint64 generation);
+    static void teardownCamera(GstElement *pipeline, int portalFd);
+    static GstBusSyncReply onCameraBus(GstBus *bus, GstMessage *message,
+                                       gpointer data);
+    static GstFlowReturn onCameraSample(GstElement *sink, gpointer data);
+    static void cameraSinkFree(gpointer data, GClosure *);
 
     static QString compose(Mode mode,
                            const SfuMediaEngine::MicrophoneCapture &capture,
@@ -167,6 +257,217 @@ QString AudioDeviceTester::Relay::compose(
               .arg(playbackSink)
         : QStringLiteral("! fakesink sync=false async=false");
     return front + valve + processing + meter + tail;
+}
+
+QString AudioDeviceTester::Relay::composeCamera(const CameraPlan &plan)
+{
+    QString front;
+    if (plan.useTestSource) {
+        front = (plan.testSource.isEmpty()
+                     ? QStringLiteral(
+                           "videotestsrc is-live=true pattern=smpte "
+                           "! video/x-raw,framerate=30/1 "
+                           "! identity sleep-time=33000")
+                     : plan.testSource)
+                + QStringLiteral(" name=capsrc");
+    } else if (plan.portalFd >= 0) {
+        // Match the call's rate stage: a portal sends whatever rate it likes.
+        front = SfuMediaEngine::cameraSource(plan.portalFd)
+                + QStringLiteral(" name=capsrc ! ")
+                + SfuMediaEngine::portalCameraEntry()
+                + QStringLiteral(" ! ")
+                + SfuMediaEngine::cameraRateStage(true);
+    } else {
+        front = SfuMediaEngine::cameraSource(-1)
+                + QStringLiteral(" name=capsrc @ENTRY@");
+    }
+    return front + QStringLiteral(
+               " ! queue max-size-buffers=2 leaky=downstream "
+               "! videoconvert ! video/x-raw,format=RGBA "
+               "! appsink name=camerapreview emit-signals=true sync=false "
+               "async=false max-buffers=1 drop=true");
+}
+
+void AudioDeviceTester::Relay::teardownCamera(GstElement *pipeline,
+                                              int portalFd)
+{
+    if (pipeline) {
+        gst_element_set_state(pipeline, GST_STATE_NULL);
+        if (GstBus *bus = gst_element_get_bus(pipeline)) {
+            gst_bus_set_sync_handler(bus, nullptr, nullptr, nullptr);
+            gst_object_unref(bus);
+        }
+        gst_object_unref(pipeline);
+    }
+#ifdef Q_OS_LINUX
+    if (portalFd >= 0)
+        ::close(portalFd);
+#else
+    Q_UNUSED(portalFd);
+#endif
+}
+
+GstBusSyncReply AudioDeviceTester::Relay::onCameraBus(GstBus *,
+                                                      GstMessage *message,
+                                                      gpointer data)
+{
+    auto *context = static_cast<CameraBusContext *>(data);
+    if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR) {
+        GError *error = nullptr;
+        gchar *debug = nullptr;
+        gst_message_parse_error(message, &error, &debug);
+        const gchar *source = GST_MESSAGE_SRC_NAME(message);
+        qCWarning(lcDeviceTest)
+            << "camera preview failed element="
+            << (source ? source : "?") << "reason="
+            << (error && error->message ? error->message : "?");
+        if (error)
+            g_error_free(error);
+        g_free(debug);
+        context->relay->deliverCameraFailed(context->generation,
+                                            QStringLiteral("camera_failed"));
+    } else if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_EOS) {
+        context->relay->deliverCameraFailed(context->generation,
+                                            QStringLiteral("camera_failed"));
+    }
+    gst_message_unref(message);
+    return GST_BUS_DROP;
+}
+
+GstFlowReturn AudioDeviceTester::Relay::onCameraSample(GstElement *sink,
+                                                       gpointer data)
+{
+    auto *context = static_cast<CameraSinkContext *>(data);
+    GstSample *sample = gst_app_sink_pull_sample(GST_APP_SINK(sink));
+    if (!sample)
+        return GST_FLOW_OK;
+    const QVideoFrame frame = lightning::calls::rgbaFrameFromSample(sample);
+    gst_sample_unref(sample);
+    if (frame.isValid())
+        context->relay->deliverCameraFrame(context->generation, frame);
+    return GST_FLOW_OK;
+}
+
+void AudioDeviceTester::Relay::cameraSinkFree(gpointer data, GClosure *)
+{
+    delete static_cast<CameraSinkContext *>(data);
+}
+
+void AudioDeviceTester::Relay::runCamera(
+    std::shared_ptr<Relay> relay, std::shared_ptr<CameraSession> session,
+    CameraPlan plan, quint64 generation)
+{
+    lightning::calls::DeviceBinding binding;
+    if (!plan.useTestSource && plan.portalFd < 0 && !plan.camera.id.isEmpty()) {
+        const auto resolved = SfuMediaEngine::resolveCameraBinding(
+            SfuMediaEngine::cameraSource(-1), plan.camera);
+        if (resolved.binding.refused) {
+            relay->deliverCameraFailed(generation,
+                                       QStringLiteral("camera_unavailable"));
+            return;
+        }
+        binding = resolved.binding;
+    }
+
+    QString description = composeCamera(plan);
+    if (description.contains(QLatin1String("@ENTRY@"))) {
+        GError *error = nullptr;
+        GstElement *probe = gst_parse_bin_from_description(
+            (SfuMediaEngine::cameraSource(-1) + QStringLiteral(" name=capsrc"))
+                .toUtf8()
+                .constData(),
+            FALSE, &error);
+        if (error || !probe) {
+            qCWarning(lcDeviceTest)
+                << "camera preview: source did not parse:"
+                << (error && error->message ? error->message : "no pipeline");
+            if (error)
+                g_error_free(error);
+            if (probe)
+                gst_object_unref(probe);
+            relay->deliverCameraFailed(generation,
+                                       QStringLiteral("camera_failed"));
+            return;
+        }
+        if (!binding.isEmpty())
+            SfuMediaEngine::applyCaptureBinding(probe, "capsrc", binding);
+        QString ioMode;
+        const QString entry = SfuMediaEngine::captureCameraEntry(
+            probe, SfuMediaEngine::jpegCameraChainAvailable(), &ioMode);
+        gst_element_set_state(probe, GST_STATE_NULL);
+        gst_object_unref(probe);
+        description.replace(QStringLiteral("@ENTRY@"), entry);
+    }
+
+    GError *error = nullptr;
+    GstElement *pipeline =
+        gst_parse_bin_from_description(description.toUtf8().constData(), TRUE,
+                                       &error);
+    if (error || !pipeline) {
+        qCWarning(lcDeviceTest)
+            << "camera preview: description did not parse:"
+            << (error && error->message ? error->message : "no pipeline");
+        if (error)
+            g_error_free(error);
+        if (pipeline)
+            gst_object_unref(pipeline);
+        teardownCamera(nullptr, plan.portalFd);
+        relay->deliverCameraFailed(generation,
+                                   QStringLiteral("camera_failed"));
+        return;
+    }
+    if (!binding.isEmpty()
+        && !SfuMediaEngine::applyCaptureBinding(pipeline, "capsrc", binding)
+        && binding.requireIdentity) {
+        teardownCamera(pipeline, plan.portalFd);
+        relay->deliverCameraFailed(generation,
+                                   QStringLiteral("camera_unavailable"));
+        return;
+    }
+    if (GstElement *sink =
+            gst_bin_get_by_name(GST_BIN(pipeline), "camerapreview")) {
+        auto *context = new CameraSinkContext{relay, generation};
+        g_signal_connect_data(sink, "new-sample",
+                              G_CALLBACK(&Relay::onCameraSample), context,
+                              &Relay::cameraSinkFree, GConnectFlags(0));
+        gst_object_unref(sink);
+    }
+    if (GstBus *bus = gst_element_get_bus(pipeline)) {
+        auto *context = new CameraBusContext{relay, generation};
+        gst_bus_set_sync_handler(
+            bus, &Relay::onCameraBus, context,
+            [](gpointer data) { delete static_cast<CameraBusContext *>(data); });
+        gst_object_unref(bus);
+    }
+    {
+        std::lock_guard<std::mutex> lock(session->mutex);
+        if (session->cancelled) {
+            teardownCamera(pipeline, plan.portalFd);
+            return;
+        }
+    }
+    if (gst_element_set_state(pipeline, GST_STATE_PLAYING)
+        == GST_STATE_CHANGE_FAILURE) {
+        teardownCamera(pipeline, plan.portalFd);
+        relay->deliverCameraFailed(generation,
+                                   QStringLiteral("camera_failed"));
+        return;
+    }
+
+    bool keep = false;
+    {
+        std::lock_guard<std::mutex> lock(session->mutex);
+        keep = !session->cancelled;
+        if (keep) {
+            session->pipeline = pipeline;
+            session->portalFd = plan.portalFd;
+        }
+    }
+    if (!keep) {
+        teardownCamera(pipeline, plan.portalFd);
+        return;
+    }
+    relay->deliverCameraStarted(generation);
 }
 
 void AudioDeviceTester::Relay::teardown(GstElement *pipeline)
@@ -353,6 +654,16 @@ AudioDeviceTester::AudioDeviceTester(QObject *parent)
         m_secondsLeft = left;
         Q_EMIT secondsLeftChanged();
     });
+    m_cameraFirstFrameTimer.setSingleShot(true);
+    connect(&m_cameraFirstFrameTimer, &QTimer::timeout, this, [this] {
+        if (!m_cameraPreviewRunning || m_cameraFrames > 0)
+            return;
+        qCWarning(lcDeviceTest)
+            << "camera preview started but delivered no picture";
+        endCameraSession();
+        setCameraPreviewState(false, false);
+        setCameraError(QStringLiteral("camera_failed"));
+    });
 }
 
 AudioDeviceTester::~AudioDeviceTester()
@@ -363,7 +674,39 @@ AudioDeviceTester::~AudioDeviceTester()
     }
     m_limitTimer.stop();
     m_countdown.stop();
+    m_cameraFirstFrameTimer.stop();
+    if (m_cameraPortal) {
+        disconnect(m_cameraPortal, nullptr, this, nullptr);
+        m_cameraPortal->cancel();
+    }
     std::shared_ptr<Session> session = std::move(m_session);
+    std::shared_ptr<CameraSession> camera = std::move(m_cameraSession);
+#ifdef HAVE_LIGHTNING_WEBRTC
+    if (camera) {
+        auto done = std::make_shared<std::promise<void>>();
+        std::future<void> finished = done->get_future();
+        std::thread([camera, done] {
+            GstElement *pipeline = nullptr;
+            int portalFd = -1;
+            {
+                std::lock_guard<std::mutex> lock(camera->mutex);
+                camera->cancelled = true;
+                pipeline = camera->pipeline;
+                camera->pipeline = nullptr;
+                portalFd = camera->portalFd;
+                camera->portalFd = -1;
+            }
+            Relay::teardownCamera(pipeline, portalFd);
+            done->set_value();
+        }).detach();
+        finished.wait_for(std::chrono::milliseconds(2000));
+    }
+#else
+    if (camera) {
+        std::lock_guard<std::mutex> lock(camera->mutex);
+        camera->cancelled = true;
+    }
+#endif
     if (!session)
         return;
 #ifdef HAVE_LIGHTNING_WEBRTC
@@ -424,13 +767,33 @@ void AudioDeviceTester::setSettings(SettingsManager *settings)
     }
 }
 
+void AudioDeviceTester::setCameraPortal(CameraPortal *portal)
+{
+    if (m_cameraPortal == portal)
+        return;
+    if (m_cameraPortal)
+        disconnect(m_cameraPortal, nullptr, this, nullptr);
+    m_cameraPortal = portal;
+    if (!m_cameraPortal)
+        return;
+    connect(m_cameraPortal, &CameraPortal::ready, this,
+            &AudioDeviceTester::onCameraPortalReady);
+    connect(m_cameraPortal, &CameraPortal::cancelled, this,
+            &AudioDeviceTester::onCameraPortalCancelled);
+    connect(m_cameraPortal, &CameraPortal::failed, this,
+            &AudioDeviceTester::onCameraPortalFailed);
+}
+
 void AudioDeviceTester::setRuntimeAvailable(bool runtimeAvailable)
 {
     if (m_runtimeAvailable == runtimeAvailable)
         return;
     m_runtimeAvailable = runtimeAvailable;
-    if (!runtimeAvailable)
+    if (!runtimeAvailable) {
+        if (m_cameraPreviewRunning || m_cameraPreviewPending)
+            stopCameraPreview();
         stop();
+    }
     Q_EMIT availableChanged();
 }
 
@@ -440,6 +803,11 @@ void AudioDeviceTester::setCallActive(bool active)
         return;
     m_callActive = active;
     Q_EMIT blockedByCallChanged();
+    if (active && (m_cameraPreviewRunning || m_cameraPreviewPending)) {
+        qCInfo(lcDeviceTest)
+            << "camera preview stopped because a call is starting";
+        stopCameraPreview();
+    }
     if (active && m_mode != Mode::Idle) {
         qCInfo(lcDeviceTest)
             << "audio device test: stopped because a call is starting";
@@ -476,13 +844,153 @@ bool AudioDeviceTester::startMicrophoneTest(bool playBack)
     return start(playBack ? Mode::Loopback : Mode::Meter);
 }
 
+void AudioDeviceTester::attachCameraSink(QObject *sink)
+{
+    auto *videoSink = qobject_cast<QVideoSink *>(sink);
+    if (m_cameraSink == videoSink)
+        return;
+    m_cameraSink = videoSink;
+    if (m_cameraSink)
+        m_cameraSink->setVideoFrame(QVideoFrame());
+}
+
+void AudioDeviceTester::detachCameraSink(QObject *sink)
+{
+    if (m_cameraSink == sink)
+        m_cameraSink = nullptr;
+}
+
 bool AudioDeviceTester::playTestSound()
 {
     return start(Mode::Tone);
 }
 
+bool AudioDeviceTester::startCameraPreview()
+{
+    stopCameraPreview();
+    if (m_callActive) {
+        setCameraError(QStringLiteral("in_call"));
+        return false;
+    }
+    if (!available()) {
+        setCameraError(QStringLiteral("unavailable"));
+        return false;
+    }
+#ifdef HAVE_LIGHTNING_WEBRTC
+    if (!lightning::gst::ensureInitialised()) {
+        setCameraError(QStringLiteral("unavailable"));
+        return false;
+    }
+    Relay::CameraPlan plan;
+    if (m_testSources || !m_testCameraSource.isEmpty()) {
+        plan.useTestSource = true;
+        plan.testSource = m_testCameraSource;
+    } else {
+        const CallDeviceController::Selection camera =
+            m_devices ? m_devices->cameraSelection()
+                      : CallDeviceController::Selection{};
+        plan.camera = camera;
+        if (camera.preferredMissing) {
+            setCameraError(QStringLiteral("camera_unavailable"));
+            return false;
+        }
+        const bool direct = m_devices && m_devices->hasCamera();
+        const bool portalUsable = m_cameraPortal
+            && m_cameraPortal->capability() != portal::Capability::Unavailable;
+        const bool portalChosen = camera.id.isEmpty() && portalUsable
+            && (!direct
+                || m_cameraPortal->cameraPresence()
+                       == portal::Capability::Available);
+        if (portalChosen) {
+            setCameraPreviewState(false, true);
+            m_cameraPortal->requestAccess();
+            return true;
+        }
+        if (!direct && camera.id.isEmpty()) {
+            setCameraError(QStringLiteral("no_camera"));
+            return false;
+        }
+    }
+    return startCameraSession(-1);
+#else
+    setCameraError(QStringLiteral("unavailable"));
+    return false;
+#endif
+}
+
+void AudioDeviceTester::stopCameraPreview()
+{
+    setCameraPreviewState(false, false);
+    endCameraSession();
+    m_cameraFirstFrameTimer.stop();
+    setCameraError(QString());
+}
+
+bool AudioDeviceTester::startCameraSession(int portalFd)
+{
+#ifdef HAVE_LIGHTNING_WEBRTC
+    endCameraSession();
+    auto session = std::make_shared<CameraSession>();
+    m_cameraSession = session;
+    const quint64 generation = ++m_cameraGeneration;
+    m_cameraFrames = 0;
+    m_cameraPortalRoute = portalFd >= 0;
+    setCameraError(QString());
+    setCameraPreviewState(false, true);
+    Relay::CameraPlan plan;
+    plan.portalFd = portalFd;
+    if (m_testSources || !m_testCameraSource.isEmpty()) {
+        plan.useTestSource = true;
+        plan.testSource = m_testCameraSource;
+    } else if (m_devices) {
+        plan.camera = m_devices->cameraSelection();
+    }
+    qCInfo(lcDeviceTest) << "camera preview: starting"
+                         << (plan.useTestSource ? "test-source"
+                                             : (portalFd >= 0 ? "portal"
+                                                              : "direct"));
+    std::thread([relay = m_relay, session, plan, generation] {
+        Relay::runCamera(relay, session, plan, generation);
+    }).detach();
+    return true;
+#else
+    Q_UNUSED(portalFd);
+    return false;
+#endif
+}
+
+void AudioDeviceTester::endCameraSession()
+{
+    ++m_cameraGeneration;
+    if (m_cameraPortal)
+        m_cameraPortal->cancel();
+    std::shared_ptr<CameraSession> session = std::move(m_cameraSession);
+    if (!session)
+        return;
+#ifdef HAVE_LIGHTNING_WEBRTC
+    std::thread([session] {
+        GstElement *pipeline = nullptr;
+        int portalFd = -1;
+        {
+            std::lock_guard<std::mutex> lock(session->mutex);
+            session->cancelled = true;
+            pipeline = session->pipeline;
+            session->pipeline = nullptr;
+            portalFd = session->portalFd;
+            session->portalFd = -1;
+        }
+        Relay::teardownCamera(pipeline, portalFd);
+    }).detach();
+#else
+    std::lock_guard<std::mutex> lock(session->mutex);
+    session->cancelled = true;
+#endif
+}
+
 void AudioDeviceTester::stop()
 {
+    if (m_cameraPreviewRunning || m_cameraPreviewPending)
+        stopCameraPreview();
     endSession();
     m_throttle.reset();
     setLevel(0.0);
@@ -762,4 +1270,92 @@ void AudioDeviceTester::onLevel(quint64 generation, double peakDb,
     if (!m_throttle.offer(peakDb, nowMs, &shown))
         return;
     setLevel(lightning::calls::meterFraction(shown));
+}
+
+void AudioDeviceTester::setCameraError(const QString &category)
+{
+    if (m_cameraError == category)
+        return;
+    m_cameraError = category;
+    Q_EMIT cameraErrorChanged();
+}
+
+void AudioDeviceTester::setCameraPreviewState(bool running, bool pending)
+{
+    if (m_cameraPreviewRunning == running && m_cameraPreviewPending == pending)
+        return;
+    m_cameraPreviewRunning = running;
+    m_cameraPreviewPending = pending;
+    Q_EMIT cameraPreviewChanged();
+}
+
+void AudioDeviceTester::onCameraStarted(quint64 generation)
+{
+    if (generation != m_cameraGeneration)
+        return;
+    setCameraPreviewState(true, false);
+    // A portal camera can take seconds longer to open than a direct device.
+    m_cameraFirstFrameTimer.start(m_cameraPortalRoute ? 15000 : 8000);
+}
+
+void AudioDeviceTester::onCameraFailed(quint64 generation,
+                                       const QString &category)
+{
+    if (generation != m_cameraGeneration)
+        return;
+    m_cameraFirstFrameTimer.stop();
+    setCameraPreviewState(false, false);
+    setCameraError(category);
+    endCameraSession();
+}
+
+void AudioDeviceTester::onCameraFrame(quint64 generation,
+                                      const QVideoFrame &frame)
+{
+    if (generation != m_cameraGeneration || !m_cameraPreviewRunning)
+        return;
+    ++m_cameraFrames;
+    m_cameraFirstFrameTimer.stop();
+    if (m_cameraSink)
+        m_cameraSink->setVideoFrame(frame);
+}
+
+void AudioDeviceTester::onCameraPortalReady(int pipewireFd)
+{
+    if (!m_cameraPreviewPending) {
+#ifdef Q_OS_LINUX
+        if (pipewireFd >= 0)
+            ::close(pipewireFd);
+#endif
+        return;
+    }
+    startCameraSession(pipewireFd);
+}
+
+void AudioDeviceTester::onCameraPortalCancelled()
+{
+    if (!m_cameraPreviewPending)
+        return;
+    setCameraPreviewState(false, false);
+    setCameraError(QStringLiteral("cancelled"));
+}
+
+void AudioDeviceTester::onCameraPortalFailed(const QString &category)
+{
+    if (!m_cameraPreviewPending)
+        return;
+    setCameraPreviewState(false, false);
+    setCameraError(category);
+}
+
+bool AudioDeviceTester::cameraPipelineRunningForTest() const
+{
+    if (!m_cameraSession)
+        return false;
+#ifdef HAVE_LIGHTNING_WEBRTC
+    std::lock_guard<std::mutex> lock(m_cameraSession->mutex);
+    return m_cameraSession->pipeline != nullptr;
+#else
+    return false;
+#endif
 }

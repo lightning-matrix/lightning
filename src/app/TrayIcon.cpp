@@ -253,7 +253,8 @@ QMenu *TrayIcon::contextMenu()
     applyMenuPalette();
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
             this, &TrayIcon::applyMenuPalette);
-    m_showAction = m_menu->addAction(tr("Show Lightning"));
+    m_showAction = m_menu->addAction(m_locked ? tr("Unlock Lightning…")
+                                              : tr("Show Lightning"));
     connect(m_showAction, &QAction::triggered, this, &TrayIcon::showRequested);
     m_menu->addSeparator();
     m_quitAction = m_menu->addAction(tr("Quit Lightning"));
@@ -268,10 +269,22 @@ int TrayIcon::effectiveActivationReason(int reason, bool isMac, bool controlHeld
     return reason;
 }
 
+void TrayIcon::setLocked(bool locked)
+{
+    if (m_locked == locked)
+        return;
+    m_locked = locked;
+    if (m_showAction)
+        m_showAction->setText(m_locked ? tr("Unlock Lightning…")
+                                       : tr("Show Lightning"));
+    refreshTooltip();
+}
+
 void TrayIcon::retranslate()
 {
     if (m_showAction)
-        m_showAction->setText(tr("Show Lightning"));
+        m_showAction->setText(m_locked ? tr("Unlock Lightning…")
+                                       : tr("Show Lightning"));
     if (m_quitAction)
         m_quitAction->setText(tr("Quit Lightning"));
     refreshTooltip();

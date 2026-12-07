@@ -186,6 +186,28 @@ private slots:
         QVERIFY(chipStripQml().contains(QStringLiteral("chip.visualFocus")));
         QVERIFY(picker.contains(QStringLiteral("Keys.onShortcutOverride")));
     }
+
+    void theTileScreenReaderPressSendsTheSticker()
+    {
+        const QString picker = pickerQml();
+        QVERIFY(!picker.isEmpty());
+        const int tile = picker.indexOf(QStringLiteral("id: tile"));
+        QVERIFY(tile >= 0);
+        const int mouse = picker.indexOf(QStringLiteral("MouseArea {"), tile);
+        QVERIFY(mouse > tile);
+        const QString block = picker.mid(tile, mouse - tile);
+        QVERIFY(block.contains(QStringLiteral(
+            "Accessible.role: Accessible.Button")));
+        QVERIFY2(block.contains(QStringLiteral(
+                     "Accessible.onPressAction: picker.choose(tile.snapshot())")),
+                 "a screen reader's press does nothing on a sticker tile; "
+                 "the tile has Button role but no press action");
+        const int choose = picker.indexOf(
+            QStringLiteral("function choose(imageOrRow)"));
+        QVERIFY(choose >= 0);
+        QVERIFY(picker.mid(choose, 600).contains(
+            QStringLiteral("stickerChosen")));
+    }
 };
 
 QTEST_MAIN(StickerPickerTileContractTest)

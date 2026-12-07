@@ -39,7 +39,8 @@ public:
     void updateProfile(const QString &userId,
                        const QString &displayName,
                        const QString &avatarUrl);
-    bool removeAccount(const QString &userId);
+    bool removeAccount(const QString &userId,
+                       const QString &keyringBackend = QString());
 
 Q_SIGNALS:
     void activeUserIdChanged();

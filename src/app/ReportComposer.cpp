@@ -1,13 +1,60 @@
 #include "app/ReportComposer.h"
 
+#include <QCoreApplication>
 #include <QStringList>
 
 namespace report {
 
 namespace {
 
+QString wireSafe(QString text)
+{
+    QString out;
+    out.reserve(text.size());
+    for (int i = 0; i < text.size(); ++i) {
+        const QChar c = text.at(i);
+        if (c.isHighSurrogate()) {
+            if (i + 1 < text.size() && text.at(i + 1).isLowSurrogate()) {
+                out.append(c);
+                out.append(text.at(++i));
+            } else {
+                out.append(QChar(0xfffd));
+            }
+            continue;
+        }
+        if (c.isLowSurrogate()) {
+            out.append(QChar(0xfffd));
+            continue;
+        }
+        const ushort u = c.unicode();
+        if (u == 0 || (u < 0x20 && u != QLatin1Char('\n')
+                       && u != QLatin1Char('\t'))) {
+            out.append(QLatin1Char(' '));
+            continue;
+        }
+        if (u == 0x7f || (u >= 0x80 && u <= 0x9f))
+            continue;
+        out.append(c);
+    }
+    return out;
+}
+
+QString leftWithoutSplittingPairs(const QString &text, int length)
+{
+    if (length <= 0)
+        return {};
+    if (length >= text.size())
+        return text;
+    if (text.at(length - 1).isHighSurrogate()
+        && text.at(length).isLowSurrogate()) {
+        --length;
+    }
+    return text.left(length);
+}
+
 QString normalizedQuote(QString text, int limit)
 {
+    text = wireSafe(std::move(text));
     text.replace(QChar::ParagraphSeparator, QLatin1Char(' '));
     text.replace(QChar::LineSeparator, QLatin1Char(' '));
     text.replace(QLatin1Char('\n'), QLatin1Char(' '));
@@ -15,7 +62,7 @@ QString normalizedQuote(QString text, int limit)
     text.replace(QChar::Nbsp, QLatin1Char(' '));
     text = text.simplified();
     if (text.size() > limit)
-        text = text.left(limit > 0 ? limit - 1 : 0) + QChar(0x2026);
+        text = leftWithoutSplittingPairs(text, limit - 1) + QChar(0x2026);
     return text;
 }
 
@@ -24,13 +71,15 @@ QString prefix(const QString &category, const QString &note,
 {
     QStringList lines;
     lines.append(QStringLiteral("Category: %1").arg(categoryLabel(category)));
-    const QString trimmedNote = note.trimmed();
+    const QString trimmedNote = wireSafe(note).trimmed();
     if (!trimmedNote.isEmpty())
         lines.append(QStringLiteral("Note: %1").arg(trimmedNote));
     if (!evidence.isEmpty()) {
         lines.append(QStringLiteral("Messages:"));
         for (int i = 0; i < evidence.size(); ++i) {
-            QString line = QStringLiteral("%1. %2").arg(i + 1).arg(evidence.at(i).permalink);
+            QString line = QStringLiteral("%1. %2")
+                               .arg(i + 1)
+                               .arg(wireSafe(evidence.at(i).permalink));
             if (evidence.at(i).reported)
                 line += QStringLiteral(" (reported)");
             lines.append(line);
@@ -43,16 +92,21 @@ QString prefix(const QString &category, const QString &note,
 
 QString composeReason(const QString &category, const QString &note,
                       const QList<Evidence> &evidence, bool includeText,
-                      int quoteLimit, int totalLimit)
+                      int quoteLimit, int totalLimit, QString *problem)
 {
-    const auto buildBase = [&](const QString &baseNote) {
+    if (problem)
+        problem->clear();
+    const auto buildBase = [&](const QString &baseNote,
+                               const QList<Evidence> &list) {
         QString out = prefix(category, baseNote, {});
-        if (evidence.isEmpty())
+        if (list.isEmpty())
             return out;
         out += QStringLiteral("\nMessages:");
-        for (int i = 0; i < evidence.size(); ++i) {
-            QString line = QStringLiteral("\n%1. %2").arg(i + 1).arg(evidence.at(i).permalink);
-            if (evidence.at(i).reported)
+        for (int i = 0; i < list.size(); ++i) {
+            QString line = QStringLiteral("\n%1. %2")
+                               .arg(i + 1)
+                               .arg(wireSafe(list.at(i).permalink));
+            if (list.at(i).reported)
                 line += QStringLiteral(" (reported)");
             out += line;
         }
@@ -60,12 +114,34 @@ QString composeReason(const QString &category, const QString &note,
     };
 
     bool noteUsed = true;
-    QString base = buildBase(note);
+    QString base = buildBase(note, evidence);
     if (base.size() > totalLimit) {
         noteUsed = false;
-        base = buildBase(QString());
-        if (base.size() > totalLimit)
-            return base.left(totalLimit);
+        base = buildBase(QString(), evidence);
+        if (base.size() > totalLimit) {
+            QList<Evidence> primary;
+            for (const Evidence &item : evidence) {
+                if (item.reported) {
+                    primary.append(item);
+                    break;
+                }
+            }
+            if (primary.isEmpty() && !evidence.isEmpty())
+                primary.append(evidence.first());
+            const QString primaryBase = buildBase(QString(), primary);
+            if (problem) {
+                *problem = primaryBase.size() > totalLimit
+                    ? QCoreApplication::translate(
+                          "ReportComposer",
+                          "The reported message's link is too long to send in "
+                          "one report.")
+                    : QCoreApplication::translate(
+                          "ReportComposer",
+                          "This report has too much evidence to send in one "
+                          "request. Remove some messages and try again.");
+            }
+            return base;
+        }
     }
     if (!includeText || evidence.isEmpty() || quoteLimit <= 0)
         return base;
@@ -85,7 +161,7 @@ QString composeReason(const QString &category, const QString &note,
         }
         const int available = remaining - 6;
         if (available > 1) {
-            QString cut = quote.left(available - 1);
+            QString cut = leftWithoutSplittingPairs(quote, available - 1);
             cut += QChar(0x2026);
             quotes[i] = cut;
         }
@@ -97,7 +173,9 @@ QString composeReason(const QString &category, const QString &note,
         return out;
     out += QStringLiteral("\nMessages:");
     for (int i = 0; i < evidence.size(); ++i) {
-        QString line = QStringLiteral("\n%1. %2").arg(i + 1).arg(evidence.at(i).permalink);
+        QString line = QStringLiteral("\n%1. %2")
+                           .arg(i + 1)
+                           .arg(wireSafe(evidence.at(i).permalink));
         if (evidence.at(i).reported)
             line += QStringLiteral(" (reported)");
         out += line;

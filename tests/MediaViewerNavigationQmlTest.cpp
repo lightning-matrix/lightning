@@ -462,6 +462,133 @@ private Q_SLOTS:
         QTRY_COMPARE(call("noticeText").toString(), QStringLiteral("Copied"));
     }
 
+    void aCopyThatFinishesAfterPagingDoesNotShowOnTheNextImage()
+    {
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setSupportsMediaBridgeForTest(true);
+        const auto restore = qScopeGuard(
+            [mock] { mock->setSupportsMediaBridgeForTest(false); });
+        const QString firstMxc = QStringLiteral("mxc://mock.local/paged-copy-a");
+        const QString secondMxc = QStringLiteral("mxc://mock.local/paged-copy-b");
+        const QByteArray firstBytes = pngfixture::blackRgb(8, 8);
+        mock->setAvatarBytesForTest(firstMxc, firstBytes,
+                                    QStringLiteral("image/png"));
+        mock->setAvatarBytesForTest(secondMxc, pngfixture::blackRgb(4, 4),
+                                    QStringLiteral("image/png"));
+        QVariantMap first = historyEntry(QString());
+        first.insert(QStringLiteral("mxc"), firstMxc);
+        QVariantMap second = historyEntry(QString());
+        second.insert(QStringLiteral("mxc"), secondMxc);
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openAt",
+            Q_ARG(QVariant, QVariant(QVariantList{first, second})),
+            Q_ARG(QVariant, QVariant(0))));
+        QVERIFY(call("isOpen").toBool());
+
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QSignalSpy copied(m_controller, &AppController::copyImageFinished);
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QMetaObject::invokeMethod(m_root, "showAt", Q_ARG(QVariant, QVariant(1)));
+        QCOMPARE(call("currentIndex").toInt(), 1);
+
+        QTRY_COMPARE(copied.count(), 1);
+        QCOMPARE(copied.at(0).at(0).toBool(), true);
+        const QMimeData *clip = QGuiApplication::clipboard()->mimeData();
+        QVERIFY(clip);
+        QCOMPARE(clip->data(QStringLiteral("image/png")), firstBytes);
+        QCOMPARE(call("noticeText").toString(), QString());
+    }
+
+    void anotherCopyOfTheOpenImageDoesNotShowInTheViewer()
+    {
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setSupportsMediaBridgeForTest(true);
+        const auto restore = qScopeGuard(
+            [mock] { mock->setSupportsMediaBridgeForTest(false); });
+        const QString mxc = QStringLiteral("mxc://mock.local/unrelated-copy");
+        const QByteArray png = pngfixture::blackRgb(6, 6);
+        mock->setAvatarBytesForTest(mxc, png, QStringLiteral("image/png"));
+        QVariantMap entry = historyEntry(QString());
+        entry.insert(QStringLiteral("mxc"), mxc);
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openAt", Q_ARG(QVariant, QVariant(QVariantList{entry})),
+            Q_ARG(QVariant, QVariant(0))));
+        QVERIFY(call("isOpen").toBool());
+
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QSignalSpy copied(m_controller, &AppController::copyImageFinished);
+        m_controller->copyImageToClipboard(mxc);
+        QTRY_COMPARE(copied.count(), 1);
+        QCOMPARE(copied.at(0).at(0).toBool(), true);
+        const QMimeData *clip = QGuiApplication::clipboard()->mimeData();
+        QVERIFY(clip);
+        QCOMPARE(clip->data(QStringLiteral("image/png")), png);
+        QCOMPARE(call("noticeText").toString(), QString());
+    }
+
+    void closingAndReopeningDropsACopyThatWasStillLoading()
+    {
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setSupportsMediaBridgeForTest(true);
+        const auto restore = qScopeGuard(
+            [mock] { mock->setSupportsMediaBridgeForTest(false); });
+        const QString mxc = QStringLiteral("mxc://mock.local/reopen-copy");
+        mock->setAvatarBytesForTest(mxc, pngfixture::blackRgb(7, 7),
+                                    QStringLiteral("image/png"));
+        QVariantMap entry = historyEntry(QString());
+        entry.insert(QStringLiteral("mxc"), mxc);
+        const QVariant entries = QVariant(QVariantList{entry});
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openAt", Q_ARG(QVariant, entries),
+            Q_ARG(QVariant, QVariant(0))));
+        QVERIFY(call("isOpen").toBool());
+
+        QSignalSpy copied(m_controller, &AppController::copyImageFinished);
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QMetaObject::invokeMethod(m_root, "close");
+        QVERIFY(!call("isOpen").toBool());
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openAt", Q_ARG(QVariant, entries),
+            Q_ARG(QVariant, QVariant(0))));
+        QVERIFY(call("isOpen").toBool());
+        QCOMPARE(call("noticeText").toString(), QString());
+
+        QTRY_COMPARE(copied.count(), 1);
+        QCOMPARE(call("noticeText").toString(), QString());
+    }
+
+    void aFailedCopyOfTheOpenImageShowsItsOwnMessage()
+    {
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setSupportsMediaBridgeForTest(true);
+        const auto restore = qScopeGuard(
+            [mock] { mock->setSupportsMediaBridgeForTest(false); });
+        const QString mxc = QStringLiteral("mxc://mock.local/failing-copy");
+        mock->setAvatarBytesForTest(
+            mxc, QByteArray("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"),
+            QStringLiteral("image/png"));
+        QVariantMap entry = historyEntry(QString());
+        entry.insert(QStringLiteral("mxc"), mxc);
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openAt", Q_ARG(QVariant, QVariant(QVariantList{entry})),
+            Q_ARG(QVariant, QVariant(0))));
+        QVERIFY(call("isOpen").toBool());
+
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QSignalSpy copied(m_controller, &AppController::copyImageFinished);
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(copied.count(), 1);
+        QCOMPARE(copied.at(0).at(0).toBool(), false);
+        QTRY_COMPARE(call("noticeText").toString(),
+                     QStringLiteral("This isn't a copyable image."));
+        QCOMPARE(QGuiApplication::clipboard()->text(),
+                 QStringLiteral("untouched"));
+    }
+
     void theBackgroundTogglePersistsAndSwitchesToBlack()
     {
         auto *settings = m_controller->settings();

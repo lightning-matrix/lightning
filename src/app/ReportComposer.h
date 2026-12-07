@@ -16,7 +16,8 @@ struct Evidence {
 // server's accepted size.
 QString composeReason(const QString &category, const QString &note,
                       const QList<Evidence> &evidence, bool includeText,
-                      int quoteLimit = 500, int totalLimit = 4000);
+                      int quoteLimit = 500, int totalLimit = 4000,
+                      QString *problem = nullptr);
 
 QString categoryLabel(const QString &category);
 

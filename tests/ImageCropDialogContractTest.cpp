@@ -228,6 +228,34 @@ private Q_SLOTS:
                  "the dialog decides by itself whether an animation fits");
     }
 
+    void aStillFrameChoiceIsWarnedAboutBeforeApplying()
+    {
+        const QString code =
+            withoutComments(read(QStringLiteral("ImageCropDialog.qml")));
+        QVERIFY(!code.isEmpty());
+        QVERIFY2(code.contains(QStringLiteral("cropStillFrameWarning")),
+                 "turning Keep animation off has no still-frame warning");
+        QVERIFY2(code.contains(QStringLiteral("root.canKeepAnimation"))
+                     && code.contains(QStringLiteral("!root.keepAnimation")),
+                 "the warning is not tied to a crop that will flatten the "
+                 "sequence");
+        QVERIFY2(code.contains(QStringLiteral("cropAnimationWarning"))
+                     && code.contains(
+                         QStringLiteral("This animation can't be kept")),
+                 "a sequence the decoder can only draw as a still has no "
+                 "warning before Apply");
+
+        const QString backdrop =
+            withoutComments(read(QStringLiteral("ChatBackgroundEditor.qml")));
+        QVERIFY(!backdrop.isEmpty());
+        QVERIFY2(backdrop.contains(QStringLiteral("chatBackgroundStillFrameWarning"))
+                     && backdrop.contains(QStringLiteral("animationDropped")),
+                 "a backdrop animation that cannot be kept uploads as a still "
+                 "without saying so");
+        QVERIFY2(backdrop.contains(QStringLiteral("qsTranslate(\"ImageCropDialog\"")),
+                 "the backdrop warning introduces a new untranslated string");
+    }
+
     void aRefusalIsShownInTheDialogRatherThanSwallowed()
     {
         const QString code = withoutComments(read(QStringLiteral("ImageCropDialog.qml")));

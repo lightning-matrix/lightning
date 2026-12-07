@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtMultimedia
 import MatrixClient
 
 ColumnLayout {
@@ -9,16 +10,35 @@ ColumnLayout {
     spacing: AppTheme.spacing8
 
     property bool activated: false
+    /// Off in the pre-join panel, which is not the settings page.
+    property bool settingsOnly: true
+    readonly property bool cameraCaptureLive: app.groupCall.cameraOn
+                                              || app.calls.cameraOn
 
+    function cameraLabel(id) {
+        if (id === "")
+            return qsTr("System default")
+        var rows = app.callDevices.cameras
+        for (var i = 0; i < rows.length; ++i) {
+            if (rows[i].id === id)
+                return rows[i].description
+        }
+        return qsTr("The chosen camera")
+    }
+
+    function releaseDeviceTests() {
+        if (typeof app === "undefined" || !app || !app.audioTester)
+            return;
+        if (app.audioTester.mode !== "idle"
+                || app.audioTester.cameraPreviewRunning
+                || app.audioTester.cameraPreviewPending)
+            app.audioTester.stop();
+    }
     onActivatedChanged: {
-        if (!activated && app.audioTester.mode !== "idle")
-            app.audioTester.stop();
+        if (!activated)
+            releaseDeviceTests();
     }
-    Component.onDestruction: {
-        if (typeof app !== "undefined" && app && app.audioTester
-                && app.audioTester.mode !== "idle")
-            app.audioTester.stop();
-    }
+    Component.onDestruction: releaseDeviceTests()
 
     property int refreshTick: 0
     Connections {
@@ -478,14 +498,217 @@ ColumnLayout {
         }
     }
 
+    Loader {
+        objectName: "callDeviceCameraApplied"
+        active: root.activated && root.cameraCaptureLive
+                && app.callDevices.cameraSwitchPhase === "active"
+        visible: active
+        Layout.fillWidth: true
+        sourceComponent: Label {
+            objectName: "callDeviceCameraAppliedText"
+            wrapMode: Text.WordWrap
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.textMeta
+            text: qsTr("In use now: %1")
+                  .arg(root.cameraLabel(app.callDevices.appliedCameraId))
+        }
+    }
+
+    Loader {
+        objectName: "callDeviceCameraSwitching"
+        active: root.activated
+                && app.callDevices.cameraSwitchPhase === "switching"
+        visible: active
+        Layout.fillWidth: true
+        sourceComponent: Label {
+            objectName: "callDeviceCameraSwitchingText"
+            wrapMode: Text.WordWrap
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.textMeta
+            text: app.callDevices.camerasChosenByDesktop
+                  ? qsTr("Switching camera… Your desktop picks which camera.")
+                  : qsTr("Switching camera…")
+        }
+    }
+
+    Loader {
+        objectName: "callDeviceCameraFailed"
+        active: root.activated
+                && app.callDevices.cameraSwitchPhase === "failed"
+        visible: active
+        Layout.fillWidth: true
+        sourceComponent: ColumnLayout {
+            spacing: 4
+
+            Label {
+                objectName: "callDeviceCameraFailedText"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: AppTheme.warning
+                font.pixelSize: AppTheme.textMeta
+                text: {
+                    var _phase = app.callDevices.cameraSwitchPhase
+                    var _failure = app.callDevices.cameraSwitchFailure
+                    return app.callDevices.cameraSwitchFailureText()
+                }
+            }
+            AppButton {
+                objectName: "callDeviceCameraRetry"
+                storm: true
+                kind: "secondary"
+                text: qsTr("Try again")
+                onClicked: app.callDevices.retryCameraSwitch()
+            }
+        }
+    }
+
+    ColumnLayout {
+        id: cameraPreview
+        objectName: "cameraPreviewSection"
+        visible: root.activated
+        Layout.fillWidth: true
+        Layout.topMargin: AppTheme.spacing4
+        spacing: 6
+
+        readonly property bool running: app.audioTester.cameraPreviewRunning
+        readonly property bool pending: app.audioTester.cameraPreviewPending
+        readonly property bool usable: app.audioTester.available
+                                       && !app.audioTester.blockedByCall
+
+        readonly property string notice: {
+            if (!app.audioTester.built)
+                return qsTr("This build of Lightning has no call media engine, "
+                            + "so it can't preview the camera.");
+            if (!app.audioTester.available)
+                return qsTr("The camera can't be previewed: the call media "
+                            + "engine didn't start on this computer.");
+            if (app.audioTester.blockedByCall)
+                return qsTr("Camera preview isn't available during a call.");
+            switch (app.audioTester.cameraError) {
+            case "no_camera":
+                return qsTr("No camera was found.");
+            case "camera_unavailable":
+                return qsTr("The chosen camera isn't connected, so no "
+                            + "preview is shown.");
+            case "not_allowed":
+                return qsTr("Lightning isn't allowed to use the camera. Allow "
+                            + "it in your desktop's settings, then try again.");
+            case "cancelled":
+                return qsTr("Camera permission was dismissed.");
+            case "no_portal":
+                return qsTr("This desktop has no camera portal, so the camera "
+                            + "can't be used.");
+            case "portal_failed":
+                return qsTr("The desktop's camera portal couldn't open the "
+                            + "camera.");
+            case "camera_busy":
+                return qsTr("The camera is in use by another application.");
+            case "camera_failed":
+                return qsTr("The camera preview couldn't start.");
+            case "in_call":
+                return qsTr("Camera preview isn't available during a call.");
+            case "unavailable":
+                return qsTr("The camera preview couldn't start.");
+            }
+            return "";
+        }
+
+        Label {
+            text: qsTr("Camera preview")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textBody
+            font.weight: AppTheme.weightMedium
+        }
+        Label {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            wrapMode: Text.WordWrap
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.textMeta
+            text: qsTr("Check what others will see. Nothing is sent before "
+                       + "you join a call.")
+        }
+
+        Rectangle {
+            objectName: "cameraPreviewFrame"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.round(width * 9 / 16)
+            radius: AppTheme.radiusSm
+            color: AppTheme.stormInset
+            border.width: 1
+            border.color: AppTheme.stormBorder
+            clip: true
+
+            VideoOutput {
+                id: cameraPreviewOutput
+                objectName: "cameraPreviewOutput"
+                anchors.fill: parent
+                visible: cameraPreview.running
+                fillMode: VideoOutput.PreserveAspectFit
+                Component.onCompleted: app.audioTester.attachCameraSink(videoSink)
+                Component.onDestruction: app.audioTester.detachCameraSink(videoSink)
+            }
+            Label {
+                objectName: "cameraPreviewPlaceholder"
+                textFormat: Text.PlainText
+                anchors.centerIn: parent
+                width: parent.width - AppTheme.spacing16 * 2
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: !cameraPreview.running
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.textMeta
+                text: cameraPreview.pending ? qsTr("Waiting for the camera…")
+                                            : qsTr("Camera preview is off.")
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: AppTheme.spacing8
+
+            AppButton {
+                objectName: "cameraPreviewButton"
+                storm: true
+                kind: cameraPreview.running ? "secondary" : "primary"
+                enabled: cameraPreview.usable
+                text: cameraPreview.running ? qsTr("Stop preview")
+                                            : qsTr("Preview camera")
+                onClicked: {
+                    if (cameraPreview.running)
+                        app.audioTester.stopCameraPreview();
+                    else
+                        app.audioTester.startCameraPreview();
+                }
+            }
+            Item {
+                Layout.fillWidth: true
+            }
+        }
+
+        Label {
+            objectName: "cameraPreviewNotice"
+            textFormat: Text.PlainText
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            visible: text.length > 0
+            wrapMode: Text.WordWrap
+            color: AppTheme.warning
+            font.pixelSize: AppTheme.textMeta
+            text: cameraPreview.notice
+        }
+    }
+
     SettingsCheckBox {
         objectName: "callPictureInPictureCheck"
+        visible: root.settingsOnly
         palette.windowText: AppTheme.stormText
         text: qsTr("Float the call when Lightning is minimised")
         checked: app.settings.callPictureInPicture
         onToggled: app.settings.callPictureInPicture = checked
     }
     Label {
+        visible: root.settingsOnly
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         lineHeight: AppTheme.lineHeightBody
@@ -500,6 +723,7 @@ ColumnLayout {
     }
 
     Label {
+        visible: root.settingsOnly
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         lineHeight: AppTheme.lineHeightBody

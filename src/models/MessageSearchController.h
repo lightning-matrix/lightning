@@ -6,6 +6,7 @@
 #include <QString>
 #include <QTimer>
 #include <QVariantMap>
+#include <QVector>
 
 class MatrixClient;
 class SettingsManager;
@@ -34,6 +35,7 @@ class MessageSearchController : public QAbstractListModel
     // means one thing.
     Q_PROPERTY(QString source READ source WRITE setSource NOTIFY sourceChanged)
     Q_PROPERTY(bool localAvailable READ localAvailable NOTIFY sourceChanged)
+    Q_PROPERTY(bool serverAvailable READ serverAvailable NOTIFY sourceChanged)
     Q_PROPERTY(QStringList unsupportedFilters READ unsupportedFilters
                    NOTIFY sourceChanged)
     Q_PROPERTY(QStringList ignoredFilters READ ignoredFilters
@@ -77,6 +79,23 @@ class MessageSearchController : public QAbstractListModel
     /// 0 when none has.
     Q_PROPERTY(qint64 indexAllFinishedMs READ indexAllFinishedMs
                    NOTIFY indexAllChanged)
+    /// Named personal query/filter/scope definitions. Local to this device and
+    /// this account; the file holds ids and text, never message bodies.
+    Q_PROPERTY(QVariantList savedViews READ savedViews NOTIFY savedViewsChanged)
+    Q_PROPERTY(bool savedViewsLoaded READ savedViewsLoaded
+                   NOTIFY savedViewsChanged)
+    Q_PROPERTY(QString savedViewsError READ savedViewsError
+                   NOTIFY savedViewsChanged)
+    /// Inbound matrix.to permalinks found in this device's local index for the
+    /// requested event. The local index holds joined rooms only.
+    Q_PROPERTY(QString backlinkState READ backlinkState NOTIFY backlinksChanged)
+    Q_PROPERTY(QVariantList backlinks READ backlinks NOTIFY backlinksChanged)
+    Q_PROPERTY(bool backlinksTruncated READ backlinksTruncated
+                   NOTIFY backlinksChanged)
+    Q_PROPERTY(QString backlinkRoomId READ backlinkRoomId
+                   NOTIFY backlinksChanged)
+    Q_PROPERTY(QString backlinkEventId READ backlinkEventId
+                   NOTIFY backlinksChanged)
 
 public:
     enum Roles {
@@ -120,6 +139,7 @@ public:
     QString preferredSource() const { return m_source; }
     void setSource(const QString &source);
     bool localAvailable() const;
+    bool serverAvailable() const;
     qint64 indexedMessages() const { return m_indexedMessages; }
     qint64 indexedRooms() const { return m_indexedRooms; }
     QVariantMap roomCoverage() const { return m_roomCoverage; }
@@ -143,6 +163,25 @@ public:
     bool indexAllOffered() const { return m_indexAllOffered; }
     qint64 indexAllFinishedMs() const { return m_indexAllFinishedMs; }
 
+    void openSavedSearches(const QString &path);
+    void closeSavedSearches();
+    QString savedSearchesPath() const { return m_savedSearchesPath; }
+    QVariantList savedViews() const;
+    bool savedViewsLoaded() const { return m_savedViewsLoaded; }
+    QString savedViewsError() const { return m_savedViewsError; }
+    Q_INVOKABLE bool saveSearchView(const QString &name);
+    Q_INVOKABLE bool applySearchView(const QString &name);
+    Q_INVOKABLE bool deleteSearchView(const QString &name);
+
+    QString backlinkState() const { return m_backlinkState; }
+    QVariantList backlinks() const { return m_backlinks; }
+    bool backlinksTruncated() const { return m_backlinksTruncated; }
+    QString backlinkRoomId() const { return m_backlinkRoomId; }
+    QString backlinkEventId() const { return m_backlinkEventId; }
+    Q_INVOKABLE void findBacklinks(const QString &roomId,
+                                   const QString &eventId);
+    Q_INVOKABLE void clearBacklinks();
+
     Q_INVOKABLE void refreshIndexStats();
     Q_INVOKABLE void refreshRoomCoverage();
     Q_INVOKABLE void cancelRoomIndex();
@@ -155,6 +194,7 @@ public:
     Q_INVOKABLE void refreshIndexAllStatus();
     void resumeIndexAllIfPending();
     void setIndexAllHold(unsigned reason, bool held);
+    void setIndexAllHolds(unsigned bits);
     unsigned indexAllHold() const { return m_indexAllHold; }
     /// Arm the one-time offer: only after a sign-in the user just made here
     /// (never a restored session), only when this account has never answered
@@ -181,6 +221,8 @@ Q_SIGNALS:
     void indexingChanged();
     void indexAllChanged();
     void indexAllOfferChanged();
+    void savedViewsChanged();
+    void backlinksChanged();
     void roomHistoryIndexed(const QString &roomId, bool ok, bool reachedStart,
                             int written);
 
@@ -192,15 +234,40 @@ private Q_SLOTS:
     void onLocalSearchFinished(quint64 opId, bool ok, const QString &category,
                                int minChars, const QVariantList &results);
     void onIndexAllProgress(quint64 opId, const QVariantMap &status);
+    void onBacklinkSearchFinished(quint64 opId, bool ok, const QString &category,
+                                  int minChars, const QVariantList &results);
 
 private:
+    struct SavedView {
+        QString name;
+        QString query;
+        QString roomId;
+        QString source;
+        QVariantMap filters;
+        qint64 createdMs = 0;
+    };
+    void loadSavedViews();
+    bool writeSavedViews();
+    const SavedView *savedView(const QString &name) const;
+    void setSavedViewsError(const QString &message);
     QString effectiveSource() const;
     void setState(const QString &state);
     void invalidatePending();
+    void onRedacted(const QString &eventId);
+    void rememberRedacted(const QString &eventId);
+    void pruneRedacted();
+    void forgetRedacted();
+    bool isRedactedRow(const QVariantMap &row) const;
+    bool replyTargetRedacted(const QVariantMap &row) const;
+    QString redactedReplyBody(const QVariantMap &row) const;
+    bool rowDropsForRedaction(const QVariantMap &row) const;
+    bool markRemovedResult(const QVariantMap &row);
     void requestPage(bool append);
     bool matchesFilters(const QVariantMap &row, bool local) const;
     void rebuildFilterSets();
     void resetIndexAll();
+    void trackIndexAllStart(quint64 op, bool mayResume);
+    bool acceptsIndexAllEvent(quint64 opId) const;
     void setIndexAllOffered(bool offered);
     void onSyncing();
     bool backgroundIndexWanted() const;
@@ -253,13 +320,34 @@ private:
     int m_indexAllFailedRooms = 0;
     qint64 m_indexAllEtaMs = -1;
     qint64 m_indexAllRetryInMs = 0;
+    quint64 m_indexAllJobOp = 0;
+    quint64 m_indexAllStartOp = 0;
+    quint64 m_indexAllStatusOp = 0;
     unsigned m_indexAllHold = 0;
     bool m_indexAllOffered = false;
     QString m_indexAllOfferUserId;
     qint64 m_indexAllFinishedMs = 0;
+    QString m_savedSearchesPath;
+    QString m_savedSearchesUser;
+    QString m_savedViewsError;
+    QVector<SavedView> m_savedViews;
+    bool m_savedViewsLoaded = false;
+    QString m_backlinkRoomId;
+    QString m_backlinkEventId;
+    QString m_backlinkState = QStringLiteral("idle");
+    QVariantList m_backlinks;
+    bool m_backlinksTruncated = false;
+    QSet<quint64> m_backlinkOps;
+    int m_backlinkPending = 0;
+    bool m_backlinkAnyOk = false;
+    QVariantList m_backlinkRaw;
     QTimer m_backgroundIndex;
     /// Once per sign-in lifecycle: set when the background pass was asked
     /// for, or when this lifecycle must not ask (the index was cleared).
     bool m_backgroundIndexSpent = false;
+    QSet<QString> m_redactedIds;
+    QList<QString> m_redactedOrder;
+    QSet<QString> m_removedResultIds;
     static constexpr int kLocalPage = 50;
+    static constexpr int kMaxRedactedIds = 2048;
 };

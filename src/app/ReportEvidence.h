@@ -2,6 +2,7 @@
 
 #include <QList>
 #include <QString>
+#include <QUrl>
 
 class TimelineModel;
 
@@ -16,8 +17,30 @@ struct ReportEvidenceItem {
     bool encrypted = false;
 };
 
-/// The rows a message report may quote: the event plus `radius` loaded rows
-/// either side of it, in whichever model already holds the event.
+namespace report {
+
+inline QString matrixToPermalink(const QString &roomId, const QString &eventId)
+{
+    if (roomId.isEmpty() || eventId.isEmpty())
+        return {};
+    const auto encode = [](const QString &id) {
+        return QString::fromLatin1(
+            QUrl::toPercentEncoding(id, QByteArrayLiteral("!$:@")));
+    };
+    return QStringLiteral("https://matrix.to/#/%1/%2")
+        .arg(encode(roomId), encode(eventId));
+}
+
+// Collects the reported message and up to ten loaded rows either side of it
+// from the first model that holds it. A report must still name its target when
+// the event is not loaded in any offered model.
+QList<ReportEvidenceItem> collectEvidence(const QList<TimelineModel *> &models,
+                                          const QString &roomId,
+                                          const QString &eventId);
+
+}
+
+/// The rows a message report may quote from one loaded timeline.
 QList<ReportEvidenceItem> reportEvidenceFrom(const TimelineModel &model,
                                              const QString &eventId,
                                              int radius = 10);

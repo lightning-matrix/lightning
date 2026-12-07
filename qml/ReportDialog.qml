@@ -8,11 +8,15 @@ import MatrixClient
 Dialog {
     id: root
     objectName: "reportDialog"
+    property bool lockPreserveDraft: false
+    property bool lockHidden: false
+    readonly property bool lockRequestActive: active
     modal: true
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
-    closePolicy: Popup.CloseOnEscape
+    closePolicy: root.state === "sending" ? Popup.NoAutoClose
+                                                : Popup.CloseOnEscape
     width: Math.min(520, parent ? parent.width - AppTheme.spacing24 * 2 : 520)
     anchors.centerIn: parent
     padding: AppTheme.spacing16
@@ -21,6 +25,7 @@ Dialog {
     readonly property bool active: !!draft && (draft.kind || "").length > 0
     readonly property string state: active ? draft.state : ""
     readonly property string kind: active ? draft.kind : ""
+    readonly property bool messageKind: kind === "message"
     readonly property var evidence: active ? draft.evidence : []
     property int step: 0
     property bool closeAccepted: false
@@ -45,6 +50,8 @@ Dialog {
             return qsTr("not decrypted")
         if (reason === "not_sent")
             return qsTr("not sent yet")
+        if (reason === "state")
+            return qsTr("not a message")
         return ""
     }
 
@@ -80,10 +87,26 @@ Dialog {
         app.moderation.setEvidence(ids)
     }
 
+    function nextStep() {
+        if (step === 0)
+            step = messageKind ? 1 : 3
+        else if (step < 4)
+            ++step
+    }
+
+    function prevStep() {
+        if (step === 4)
+            step = 3
+        else if (step === 3)
+            step = messageKind ? 2 : 0
+        else if (step > 0)
+            --step
+    }
+
     function requestClose() {
         if (state === "sending")
             return
-        if (state === "sent") {
+        if (state === "sent" || state === "uncertain") {
             closeAccepted = true
             app.moderation.cancelReport()
             return
@@ -93,23 +116,51 @@ Dialog {
 
     onActiveChanged: {
         if (active) {
+            closeAccepted = false
             step = 0
-            if (!opened)
+            if (!opened && !app.appLock.locked)
                 open()
         } else {
             closeAccepted = true
-            if (opened)
+            discardDialog.close()
+            noteField.text = ""
+            if (visible)
                 close()
         }
     }
+    onKindChanged: step = 0
     onClosed: {
-        if (active && !closeAccepted)
+        if (root.lockHidden || app.appLock.locked)
+            return
+        if (root.state === "sending") {
+            Qt.callLater(function() {
+                if (root.active && !root.opened && !app.appLock.locked)
+                    root.open()
+            })
+            return
+        }
+        if (root.state === "sent" || root.state === "uncertain") {
+            closeAccepted = false
+            app.moderation.cancelReport()
+            return
+        }
+        if (active && !closeAccepted) {
             discardDialog.open()
+            return
+        }
         closeAccepted = false
     }
     onStepChanged: {
         if (step === 3)
             noteField.text = draft.note
+    }
+    Connections {
+        target: app.moderation
+        function onReportPromptChanged() {
+            if (root.active && !root.opened && !app.appLock.locked
+                && (root.state === "editing" || root.state === "failed"))
+                root.open()
+        }
     }
 
     background: Rectangle {
@@ -172,12 +223,13 @@ Dialog {
             textFormat: Text.PlainText
         }
 
-        StackLayout {
+        ColumnLayout {
             Layout.fillWidth: true
-            currentIndex: root.step
             visible: root.state === "editing" || root.state === "failed"
 
             ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.step === 0
                 spacing: AppTheme.spacing8
                 Repeater {
                     id: categoryList
@@ -205,7 +257,7 @@ Dialog {
                             Layout.fillWidth: true
                             text: modelData.help
                             color: AppTheme.stormTextSecondary
-                            font.pixelSize: AppTheme.textCaption
+                            font.pixelSize: AppTheme.textMeta
                             wrapMode: Text.Wrap
                             textFormat: Text.PlainText
                         }
@@ -214,6 +266,8 @@ Dialog {
             }
 
             ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.step === 1 && root.messageKind
                 spacing: AppTheme.spacing8
                 Label {
                     Layout.fillWidth: true
@@ -225,26 +279,53 @@ Dialog {
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
                 }
-                Repeater {
-                    id: evidenceList
-                    objectName: "reportEvidenceList"
-                    model: root.evidence
-                    delegate: SettingsCheckBox {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        checked: modelData.included === true
-                        enabled: modelData.includable === true
-                        text: modelData.preview
-                              + (modelData.includable === true
-                                 ? ""
-                                 : " — " + root.reasonText(modelData.reason))
-                        Accessible.name: text
-                        onClicked: root.toggleEvidence(modelData.eventId, checked)
+                Flickable {
+                    id: evidenceScroll
+                    objectName: "reportEvidenceScroll"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(
+                        evidenceColumn.implicitHeight,
+                        Math.max(120, (root.parent ? root.parent.height : 600)
+                                      * 0.35))
+                    clip: true
+                    contentWidth: width
+                    contentHeight: evidenceColumn.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {
+                        policy: evidenceScroll.contentHeight
+                                    > evidenceScroll.height + 1
+                                ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                    }
+                    ColumnLayout {
+                        id: evidenceColumn
+                        width: evidenceScroll.width
+                        spacing: AppTheme.spacing8
+                        Repeater {
+                            id: evidenceList
+                            objectName: "reportEvidenceList"
+                            model: root.evidence
+                            delegate: SettingsCheckBox {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                checked: modelData.included === true
+                                enabled: modelData.includable === true
+                                text: modelData.preview
+                                      + (modelData.includable === true
+                                         ? ""
+                                         : " — " + root.reasonText(
+                                               modelData.reason))
+                                Accessible.name: text
+                                onClicked: root.toggleEvidence(
+                                               modelData.eventId, checked)
+                            }
+                        }
                     }
                 }
             }
 
             ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.step === 2 && root.messageKind
                 spacing: AppTheme.spacing8
                 SettingsCheckBox {
                     id: includeTextCheck
@@ -268,6 +349,8 @@ Dialog {
             }
 
             ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.step === 3
                 spacing: AppTheme.spacing8
                 TextArea {
                     id: noteField
@@ -299,6 +382,8 @@ Dialog {
             }
 
             ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.step === 4
                 spacing: AppTheme.spacing8
                 Label {
                     Layout.fillWidth: true
@@ -316,12 +401,13 @@ Dialog {
                     textFormat: Text.PlainText
                 }
                 ScrollView {
+                    id: previewScroll
                     Layout.fillWidth: true
                     Layout.preferredHeight: 220
                     clip: true
                     Label {
                         objectName: "reportPreviewText"
-                        width: parent ? parent.width : 0
+                        width: previewScroll.availableWidth
                         text: root.active ? root.draft.previewText : ""
                         color: AppTheme.stormText
                         font.pixelSize: AppTheme.textBody
@@ -337,16 +423,31 @@ Dialog {
             Layout.fillWidth: true
             visible: root.state === "sending" || root.state === "sent"
                               || root.state === "failed"
+                              || root.state === "uncertain"
             spacing: AppTheme.spacing8
             Label {
                 objectName: "reportErrorLabel"
                 Layout.fillWidth: true
                 visible: root.state === "failed"
+                         || root.state === "uncertain"
+                         || (root.state === "editing" && root.active
+                             && (root.draft.error || "").length > 0)
                 text: root.active ? root.draft.error : ""
                 color: AppTheme.stormDanger
                 font.pixelSize: AppTheme.textBody
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
+            }
+            AppButton {
+                objectName: "reportMessageInsteadButton"
+                Layout.fillWidth: true
+                storm: true
+                kind: "primary"
+                visible: root.state === "failed" && root.active
+                         && root.draft.canReportMessageInstead === true
+                text: qsTr("Report the message instead")
+                Accessible.name: text
+                onClicked: app.moderation.reportMessageInstead()
             }
             Label {
                 Layout.fillWidth: true
@@ -363,6 +464,20 @@ Dialog {
                 color: AppTheme.stormTextSecondary
                 font.pixelSize: AppTheme.textBody
                 wrapMode: Text.Wrap
+            }
+            SettingsCheckBox {
+                objectName: "reportIgnoreCheck"
+                readonly property string reportTarget:
+                    root.active ? (root.draft.target || "") : ""
+                Layout.fillWidth: true
+                visible: root.state === "sent" && root.active
+                         && root.messageKind
+                         && reportTarget.indexOf("@") === 0
+                         && !app.moderation.isIgnored(reportTarget)
+                checked: false
+                text: qsTr("Also ignore %1").arg(reportTarget)
+                Accessible.name: text
+                onClicked: if (checked) app.moderation.ignoreUser(reportTarget)
             }
         }
 
@@ -382,8 +497,8 @@ Dialog {
                 storm: true
                 text: qsTr("Back")
                 visible: (root.state === "editing" || root.state === "failed")
-                         && root.step > 0 && root.step < 4
-                onClicked: root.step--
+                         && root.step > 0
+                onClicked: root.prevStep()
             }
             AppButton {
                 id: nextButton
@@ -395,7 +510,7 @@ Dialog {
                          && root.step < 4
                 enabled: root.step !== 0
                          || (root.active && (root.draft.category || "").length > 0)
-                onClicked: root.step++
+                onClicked: root.nextStep()
             }
             AppButton {
                 objectName: "reportSendButton"
@@ -412,7 +527,7 @@ Dialog {
                 storm: true
                 kind: "primary"
                 text: qsTr("Done")
-                visible: root.state === "sent"
+                visible: root.state === "sent" || root.state === "uncertain"
                 onClicked: root.requestClose()
             }
         }
@@ -421,11 +536,18 @@ Dialog {
     Dialog {
         id: discardDialog
         objectName: "reportDiscardDialog"
+        readonly property bool lockPreserveDraft: root.lockPreserveDraft
+        property bool lockHidden: false
+        readonly property bool lockRequestActive: root.active
         modal: true
         title: qsTr("Discard report?")
         parent: Overlay.overlay
         anchors.centerIn: parent
+        width: Math.min(400, root.width)
         standardButtons: Dialog.NoButton
+        closePolicy: Popup.CloseOnEscape
+        onClosed: if (!lockHidden && !app.appLock.locked && root.active && !root.opened)
+                      root.open()
         contentItem: ColumnLayout {
             spacing: AppTheme.spacing12
             Label {
@@ -440,9 +562,14 @@ Dialog {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 AppButton {
+                    objectName: "reportKeepEditingButton"
                     storm: true
                     text: qsTr("Keep editing")
-                    onClicked: discardDialog.close()
+                    onClicked: {
+                        discardDialog.close()
+                        if (root.active)
+                            root.open()
+                    }
                 }
                 AppButton {
                     objectName: "reportDiscardButton"

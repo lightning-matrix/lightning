@@ -2675,11 +2675,11 @@ ruma models as a TUPLE variant and which therefore lands on `Inconclusive` —
 bounded at 32 minutes and self-correcting once the SDK refreshes the version —
 so the `Forbidden` lever rarely fires on this endpoint.
 
-**KNOWN LIMITATION:** the hook is on the ROOM and THREAD timelines only. A thread's
-undecryptable replies are not covered, which matches the pre-existing shape of
-`retry_decryption_after_import` (active room only). A key imported for the
-room decrypts the thread's copy on that thread's next retry, but nothing
-triggers one automatically.
+**KNOWN LIMITATION:** the hook is on the ROOM and THREAD timelines only.
+`retry_decryption_after_import` now also retries the OPEN thread's own
+timeline, so a key imported for the room decrypts that thread's replies
+without a further retry. A thread that is not open when the key arrives still
+decrypts only on its next retry.
 
 **LIVE VALIDATION: PASS** (2026-09-15, on `e72d97d`). What it does NOT cover:
 Element interoperability, recovery across a room switch, and the THREAD

@@ -218,6 +218,7 @@ private:
 
     bool isSeen(const Entry &e) const;
     bool isMutedRoom(const Entry &e) const;
+    bool roomStillUnread(const QString &roomId) const;
     bool markRoomReadIfClear(const QString &roomId);
     bool passesFilter(const Entry &e) const;
     void rebuildVisible();

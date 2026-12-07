@@ -1,5 +1,7 @@
 #include "app/ReportComposer.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QtTest/QtTest>
 
 namespace {
@@ -101,6 +103,90 @@ private Q_SLOTS:
             const QString tail = QStringLiteral("/$event%1").arg(i);
             QVERIFY2(reason.contains(tail), qPrintable(tail));
         }
+    }
+
+    void embeddedNulNeverReachesTheWire()
+    {
+        QString note = QStringLiteral("before");
+        note += QChar(0);
+        note += QStringLiteral("after");
+        report::Evidence item = link(QStringLiteral("https://m/1"), true);
+        item.text = QStringLiteral("a");
+        item.text += QChar(0);
+        item.text += QStringLiteral("b");
+
+        const QString reason = report::composeReason(
+            QStringLiteral("spam"), note, { item }, true);
+        QVERIFY2(!reason.contains(QChar(0)), "NUL reached the reason string");
+        QVERIFY(reason.contains(QStringLiteral("before")));
+        QVERIFY(reason.contains(QStringLiteral("after")));
+
+        const QJsonObject object{ { QStringLiteral("reason"), reason } };
+        const QByteArray wire =
+            QJsonDocument(object).toJson(QJsonDocument::Compact);
+        QJsonParseError error{};
+        const QJsonObject parsed =
+            QJsonDocument::fromJson(wire, &error).object();
+        QVERIFY2(error.error == QJsonParseError::NoError,
+                 qPrintable(error.errorString()));
+        QCOMPARE(parsed.value(QStringLiteral("reason")).toString(), reason);
+    }
+
+    void truncationDoesNotSplitSurrogatePairs()
+    {
+        QString text(498, QLatin1Char('x'));
+        text += QChar(0xD83D);
+        text += QChar(0xDE00);
+        text += QStringLiteral("tail");
+        report::Evidence item = link(QStringLiteral("https://m/1"), true);
+        item.text = text;
+
+        const QString reason = report::composeReason(
+            QStringLiteral("spam"), QString(), { item }, true);
+        for (int i = 0; i < reason.size(); ++i) {
+            const QChar c = reason.at(i);
+            if (c.isHighSurrogate()) {
+                QVERIFY2(i + 1 < reason.size()
+                             && reason.at(i + 1).isLowSurrogate(),
+                         "a truncation left a lone high surrogate");
+            } else if (c.isLowSurrogate()) {
+                QVERIFY2(i > 0 && reason.at(i - 1).isHighSurrogate(),
+                         "a truncation left a lone low surrogate");
+            }
+        }
+        QCOMPARE(QString::fromUtf8(reason.toUtf8()), reason);
+
+        const QJsonObject object{ { QStringLiteral("reason"), reason } };
+        const QByteArray wire =
+            QJsonDocument(object).toJson(QJsonDocument::Compact);
+        QJsonParseError error{};
+        const QJsonObject parsed =
+            QJsonDocument::fromJson(wire, &error).object();
+        QVERIFY2(error.error == QJsonParseError::NoError,
+                 qPrintable(error.errorString()));
+        QCOMPARE(parsed.value(QStringLiteral("reason")).toString(), reason);
+    }
+
+    void anOverBudgetLinkBlockIsNeverCut()
+    {
+        QList<report::Evidence> items;
+        QStringList links;
+        for (int i = 0; i < 30; ++i) {
+            const QString permalink =
+                QStringLiteral("https://matrix.to/#/!room:example.org/")
+                + QString(180, QLatin1Char('r'))
+                + QStringLiteral("/$event%1").arg(i);
+            links.append(permalink);
+            items.append(link(permalink, i == 0));
+        }
+        const QString reason = report::composeReason(
+            QStringLiteral("spam"), QString(200, QLatin1Char('n')), items,
+            false, 500, 500);
+        QVERIFY2(reason.size() > 500,
+                 "the mandatory link block was silently cut to the cap");
+        for (const QString &permalink : std::as_const(links))
+            QVERIFY2(reason.contains(permalink),
+                     "a link was cut at the total cap");
     }
 
     void roomAndUserReasonsCarryNoMessageSection()

@@ -1,0 +1,186 @@
+#include "models/RoomPickerModel.h"
+
+#include <QAbstractListModel>
+#include <QSignalSpy>
+#include <QtTest/QtTest>
+
+namespace {
+
+struct Room {
+    QString id;
+    QString name;
+    bool isSpace = false;
+    QString membership = QStringLiteral("joined");
+};
+
+class RoomSource final : public QAbstractListModel
+{
+public:
+    enum Role {
+        RoomIdRole = Qt::UserRole + 1,
+        NameRole,
+        IsSpaceRole,
+        MembershipRole,
+    };
+
+    QList<Room> rooms;
+
+    int rowCount(const QModelIndex &parent = {}) const override
+    {
+        return parent.isValid() ? 0 : int(rooms.size());
+    }
+
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        if (!index.isValid() || index.row() < 0 || index.row() >= rooms.size())
+            return {};
+        const Room &room = rooms.at(index.row());
+        switch (role) {
+        case RoomIdRole:
+            return room.id;
+        case NameRole:
+            return room.name;
+        case IsSpaceRole:
+            return room.isSpace;
+        case MembershipRole:
+            return room.membership;
+        }
+        return {};
+    }
+
+    QHash<int, QByteArray> roleNames() const override
+    {
+        return {
+            { RoomIdRole, "roomId" },
+            { NameRole, "name" },
+            { IsSpaceRole, "isSpace" },
+            { MembershipRole, "membership" },
+        };
+    }
+
+    void setMembership(int row, const QString &membership)
+    {
+        rooms[row].membership = membership;
+        Q_EMIT dataChanged(index(row), index(row), { MembershipRole });
+    }
+
+    void setName(int row, const QString &name)
+    {
+        rooms[row].name = name;
+        Q_EMIT dataChanged(index(row), index(row), { NameRole });
+    }
+};
+
+QStringList ids(const RoomPickerModel &model)
+{
+    QStringList out;
+    for (int row = 0; row < model.rowCount(); ++row)
+        out << model.index(row, 0).data(RoomSource::RoomIdRole).toString();
+    return out;
+}
+
+}
+
+class RoomPickerModelTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void offersJoinedRoomsOnly()
+    {
+        RoomSource source;
+        source.rooms = {
+            { QStringLiteral("!joined:x"), QStringLiteral("Joined") },
+            { QStringLiteral("!invited:x"), QStringLiteral("Invited"), false,
+              QStringLiteral("invited") },
+            { QStringLiteral("!space:x"), QStringLiteral("Space"), true },
+            { QStringLiteral("!left:x"), QStringLiteral("Left"), false,
+              QStringLiteral("leave") },
+        };
+        RoomPickerModel model;
+        model.setSourceModel(&source);
+
+        QCOMPARE(ids(model), QStringList { QStringLiteral("!joined:x") });
+    }
+
+    void queryFiltersOnNameCaseInsensitively()
+    {
+        RoomSource source;
+        source.rooms = {
+            { QStringLiteral("!a:x"), QStringLiteral("Photography Club") },
+            { QStringLiteral("!b:x"), QStringLiteral("Backend Guild") },
+        };
+        RoomPickerModel model;
+        model.setSourceModel(&source);
+
+        model.setQuery(QStringLiteral("  PHOTO  "));
+        QCOMPARE(ids(model), QStringList { QStringLiteral("!a:x") });
+
+        model.setQuery(QStringLiteral("guild"));
+        QCOMPARE(ids(model), QStringList { QStringLiteral("!b:x") });
+
+        model.setQuery(QString());
+        QCOMPARE(model.rowCount(), 2);
+    }
+
+    void queryFallsBackToTheRoomIdWhenTheNameIsEmpty()
+    {
+        RoomSource source;
+        source.rooms = {
+            { QStringLiteral("!nameless:x"), QString() },
+            { QStringLiteral("!named:x"), QStringLiteral("Named") },
+        };
+        RoomPickerModel model;
+        model.setSourceModel(&source);
+
+        model.setQuery(QStringLiteral("nameless"));
+        QCOMPARE(ids(model), QStringList { QStringLiteral("!nameless:x") });
+    }
+
+    void changedRowsAreRemovedAndReinserted()
+    {
+        RoomSource source;
+        source.rooms = {
+            { QStringLiteral("!a:x"), QStringLiteral("Alpha") },
+            { QStringLiteral("!b:x"), QStringLiteral("Beta") },
+        };
+        RoomPickerModel model;
+        model.setSourceModel(&source);
+        QCOMPARE(model.rowCount(), 2);
+
+        QSignalSpy removed(&model, &QAbstractItemModel::rowsRemoved);
+        QSignalSpy inserted(&model, &QAbstractItemModel::rowsInserted);
+
+        source.setMembership(0, QStringLiteral("invited"));
+        QCOMPARE(removed.count(), 1);
+        QCOMPARE(ids(model), QStringList { QStringLiteral("!b:x") });
+
+        source.setMembership(0, QStringLiteral("joined"));
+        QCOMPARE(inserted.count(), 1);
+        QCOMPARE(ids(model), QStringList({ QStringLiteral("!a:x"),
+                                           QStringLiteral("!b:x") }));
+
+        // A dataChanged on a name decides query membership the same way.
+        model.setQuery(QStringLiteral("gam"));
+        QCOMPARE(model.rowCount(), 0);
+        source.setName(1, QStringLiteral("Gamma"));
+        QCOMPARE(inserted.count(), 2);
+        QCOMPARE(ids(model), QStringList { QStringLiteral("!b:x") });
+    }
+
+    void forwardsTheSourceRoleNames()
+    {
+        RoomSource source;
+        RoomPickerModel model;
+        model.setSourceModel(&source);
+
+        const QHash<int, QByteArray> roles = model.roleNames();
+        QCOMPARE(roles.value(RoomSource::RoomIdRole), QByteArray("roomId"));
+        QCOMPARE(roles.value(RoomSource::NameRole), QByteArray("name"));
+        QCOMPARE(roles.value(RoomSource::IsSpaceRole), QByteArray("isSpace"));
+        QCOMPARE(roles.value(RoomSource::MembershipRole), QByteArray("membership"));
+    }
+};
+
+QTEST_GUILESS_MAIN(RoomPickerModelTest)
+#include "RoomPickerModelTest.moc"

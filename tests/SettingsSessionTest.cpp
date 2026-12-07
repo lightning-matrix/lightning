@@ -1,4 +1,5 @@
 #include "app/SettingsManager.h"
+#include "settings/SettingsPortable.h"
 #include "matrix/RoomUnreadRule.h"
 #include "media/MediaVisibilityStore.h"
 #include "storage/AppDataPaths.h"
@@ -130,6 +131,9 @@ private Q_SLOTS:
     void messageLayoutAndTextScalePersistAndClamp();
     void layoutPresetIsAReversibleProfile();
     void layoutPresetIsPerAccount();
+    void lowBandwidthMediaProfileBundlesTheAutoLoadingChoicesAndRestoresThem();
+    void anExplicitChoiceUnderTheLowBandwidthProfileSurvivesTurningItOff();
+    void theLowBandwidthProfileSwitchStaysOutOfExportsAndSync();
     void paneWidthsAreRememberedPerLayoutPreset();
     void accessibilityAndSpacingSettingsPersistAndFallBack();
     void interfaceZoomAndRoomFilterPersistAndClamp();
@@ -1465,6 +1469,89 @@ void SettingsSessionTest::layoutPresetIsPerAccount()
     settings.setActiveAccountUserId(alice);
     QCOMPARE(settings.layoutPreset(), 1);
     QCOMPARE(settings.messageSpacing(), SettingsManager::kSpacingRoomy);
+}
+
+void SettingsSessionTest::lowBandwidthMediaProfileBundlesTheAutoLoadingChoicesAndRestoresThem()
+{
+    {
+        SettingsManager settings;
+        settings.setAutoLoadLinkPreviews(true);
+        settings.setShowLinkMediaInline(true);
+        settings.setGifAutoplay(1);
+        settings.setVideoPrefetchMaxMb(3);
+
+        QSignalSpy profileSpy(&settings, &SettingsManager::lowBandwidthMediaChanged);
+        QSignalSpy previewSpy(&settings, &SettingsManager::autoLoadLinkPreviewsChanged);
+        QSignalSpy inlineSpy(&settings, &SettingsManager::showLinkMediaInlineChanged);
+        QSignalSpy animateSpy(&settings, &SettingsManager::animateGifPreviewsChanged);
+        QSignalSpy autoplaySpy(&settings, &SettingsManager::gifAutoplayChanged);
+        QSignalSpy prefetchSpy(&settings, &SettingsManager::videoPrefetchEnabledChanged);
+        settings.setLowBandwidthMedia(true);
+        QCOMPARE(profileSpy.count(), 1);
+        QCOMPARE(settings.lowBandwidthMedia(), true);
+        QCOMPARE(settings.autoLoadLinkPreviews(), false);
+        QCOMPARE(settings.showLinkMediaInline(), false);
+        QCOMPARE(settings.animateGifPreviews(), false);
+        QCOMPARE(settings.gifAutoplay(), 2);
+        QCOMPARE(settings.videoPrefetchEnabled(), false);
+        QCOMPARE(previewSpy.count(), 1);
+        QCOMPARE(inlineSpy.count(), 1);
+        QCOMPARE(animateSpy.count(), 1);
+        QCOMPARE(autoplaySpy.count(), 1);
+        QCOMPARE(prefetchSpy.count(), 1);
+        // Not part of the bundle: a safety and an explicit-size control.
+        QCOMPARE(settings.loadPreviewsInEncryptedRooms(), false);
+        QCOMPARE(settings.videoPrefetchMaxMb(), 3);
+    }
+    {
+        SettingsManager settings;
+        QCOMPARE(settings.lowBandwidthMedia(), true);
+        settings.setLowBandwidthMedia(false);
+        QCOMPARE(settings.lowBandwidthMedia(), false);
+        QCOMPARE(settings.autoLoadLinkPreviews(), true);
+        QCOMPARE(settings.showLinkMediaInline(), true);
+        QCOMPARE(settings.animateGifPreviews(), true);
+        QCOMPARE(settings.gifAutoplay(), 1);
+        QCOMPARE(settings.videoPrefetchEnabled(), true);
+    }
+    {
+        SettingsManager settings;
+        QCOMPARE(settings.autoLoadLinkPreviews(), true);
+        QCOMPARE(settings.gifAutoplay(), 1);
+    }
+}
+
+void SettingsSessionTest::anExplicitChoiceUnderTheLowBandwidthProfileSurvivesTurningItOff()
+{
+    SettingsManager settings;
+    settings.setAutoLoadLinkPreviews(true);
+    settings.setVideoPrefetchEnabled(false);
+    settings.setLowBandwidthMedia(true);
+    QCOMPARE(settings.videoPrefetchEnabled(), false);
+    // The user deliberately turns one bundled control back on mid-profile.
+    settings.setVideoPrefetchEnabled(true);
+    QCOMPARE(settings.videoPrefetchEnabled(), true);
+    settings.setLowBandwidthMedia(false);
+    QCOMPARE(settings.videoPrefetchEnabled(), true);
+    QCOMPARE(settings.autoLoadLinkPreviews(), true);
+    // The profile still applies its preset next time; the remembered explicit
+    // choice comes back when it is turned off again.
+    settings.setLowBandwidthMedia(true);
+    QCOMPARE(settings.videoPrefetchEnabled(), false);
+    QCOMPARE(settings.autoLoadLinkPreviews(), false);
+    settings.setLowBandwidthMedia(false);
+    QCOMPARE(settings.videoPrefetchEnabled(), true);
+    QCOMPARE(settings.autoLoadLinkPreviews(), true);
+}
+
+void SettingsSessionTest::theLowBandwidthProfileSwitchStaysOutOfExportsAndSync()
+{
+    SettingsManager settings;
+    QVERIFY(!settingsport::find(QStringLiteral("lowBandwidthMedia")));
+    const QVariantMap exported = settingsport::readSettings(&settings, settingsport::Export);
+    const QVariantMap synced = settingsport::readSettings(&settings, settingsport::Sync);
+    QVERIFY(!exported.contains(QStringLiteral("lowBandwidthMedia")));
+    QVERIFY(!synced.contains(QStringLiteral("lowBandwidthMedia")));
 }
 
 void SettingsSessionTest::spaceBannerDismissalIsPerAccountPerSpaceAndPersists()

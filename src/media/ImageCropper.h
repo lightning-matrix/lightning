@@ -27,7 +27,7 @@ struct CropPlan
 
 CropPlan planCrop(const QSize &source, const QRectF &requested, int maxEdge);
 
-/// MIME type from magic bytes only, or empty for anything but the five raster
+/// MIME type from magic bytes only, or empty for anything but the raster
 /// formats Lightning accepts; this refuses SVG (CLAUDE.md §6), HTML error
 /// pages and video. Same signatures as `rooms::sniff_image_mime` and
 /// ForwardController's gate. Not gif::validateRasterBytes, whose saved-GIF
@@ -45,8 +45,9 @@ struct OutputFormat
 ///   * transparency -> PNG (JPEG would flatten alpha onto black);
 ///   * otherwise a JPEG source -> JPEG;
 ///   * everything else -> PNG.
-/// GIF/WebP/BMP sources come out as PNG: one frame is not the animation, and
-/// WebP writing needs qtimageformats, which packaged builds may lack.
+/// GIF/WebP/BMP/AVIF/JXL sources come out as PNG: one frame is not the
+/// animation, and WebP writing needs qtimageformats, which packaged builds may
+/// lack.
 OutputFormat chooseOutputFormat(const QString &sourceMime, bool hasAlpha);
 
 int maxEdgeForRole(const QString &role);

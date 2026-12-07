@@ -29,6 +29,23 @@ QString placeholderBody(const TimelineEvent &event)
     return QString();
 }
 
+QString terminationText(const QString &termination)
+{
+    if (termination == QLatin1String("start"))
+        return QStringLiteral("reached the start of the room's accessible history");
+    if (termination == QLatin1String("history_end"))
+        return QStringLiteral("ended at the oldest history this account can read");
+    if (termination == QLatin1String("limit"))
+        return QStringLiteral("reached the requested message limit");
+    if (termination == QLatin1String("date"))
+        return QStringLiteral("reached the requested date");
+    if (termination == QLatin1String("cap"))
+        return QStringLiteral("stopped at the 100,000-message cap");
+    if (termination == QLatin1String("stalled"))
+        return QStringLiteral("stopped early: the server returned no older history");
+    return QString();
+}
+
 namespace {
 
 QString typeName(TimelineEvent::Type type)
@@ -175,6 +192,9 @@ QString renderPlainText(const QList<TimelineEvent> &events,
                 "It reaches the start of the room's history this account can "
                 "read."));
     }
+    const QString coverage = terminationText(options.termination);
+    if (!coverage.isEmpty())
+        lines.append(QStringLiteral("Coverage: the export %1.").arg(coverage));
     if (options.undecryptableCount > 0) {
         lines.append(QStringLiteral("Messages that could not be decrypted: %1")
                          .arg(options.undecryptableCount));
@@ -200,14 +220,21 @@ QString renderPlainText(const QList<TimelineEvent> &events,
         if (!isExportable(event))
             continue;
         const QDateTime when = event.timestamp.toLocalTime();
-        if (when.isValid() && when.date() != lastDate) {
+        if (when.isValid() && (!lastDate.isValid() || when.date() > lastDate)) {
             lastDate = when.date();
             lines.append(QString());
             lines.append(fileLocale.toString(lastDate, QLocale::LongFormat));
         }
-        const QString stamp = when.isValid()
-            ? fileLocale.toString(when.time(), timeFormat)
-            : QStringLiteral("--:--");
+        const bool outOfOrder =
+            when.isValid() && lastDate.isValid() && when.date() < lastDate;
+        QString stamp = QStringLiteral("--:--");
+        if (when.isValid()) {
+            const QString clock = fileLocale.toString(when.time(), timeFormat);
+            stamp = outOfOrder
+                ? fileLocale.toString(when.date(), QStringLiteral("d MMM"))
+                      + QStringLiteral(", ") + clock
+                : clock;
+        }
         QString body = bodyFor(event, options);
         const QString caption = captionFor(event, options);
         if (!caption.isEmpty())
@@ -264,6 +291,35 @@ QString renderJson(const QList<TimelineEvent> &events, const Options &options)
                     options.editsUnresolved);
     }
     root.insert(QStringLiteral("includes_attachments"), false);
+
+    // The versioned receipt: what this file covers, why it stopped and what it
+    // could not include. No plaintext beyond the chosen export is added.
+    QJsonObject coverage;
+    coverage.insert(QStringLiteral("manifest_version"), 1);
+    coverage.insert(QStringLiteral("scope"), options.scope);
+    if (!options.rangeDescription.isEmpty())
+        coverage.insert(QStringLiteral("requested_range"),
+                        options.rangeDescription);
+    if (!options.termination.isEmpty()) {
+        coverage.insert(QStringLiteral("termination"), options.termination);
+        const QString why = terminationText(options.termination);
+        if (!why.isEmpty())
+            coverage.insert(QStringLiteral("termination_detail"), why);
+    }
+    coverage.insert(QStringLiteral("reaches_start_of_room"),
+                    options.reachesStartOfRoom);
+    coverage.insert(QStringLiteral("complete_accessible_scope"),
+                    options.termination == QLatin1String("start"));
+    coverage.insert(QStringLiteral("events_written"), exportableCount(events));
+    if (options.undecryptableCount >= 0)
+        coverage.insert(QStringLiteral("undecryptable"),
+                        options.undecryptableCount);
+    if (options.editsUnresolved >= 0)
+        coverage.insert(QStringLiteral("edits_unresolved"),
+                        options.editsUnresolved);
+    coverage.insert(QStringLiteral("attachments"),
+                    QJsonObject{{QStringLiteral("included"), false}});
+    root.insert(QStringLiteral("coverage"), coverage);
 
     QJsonArray rows;
     for (const TimelineEvent &event : events) {

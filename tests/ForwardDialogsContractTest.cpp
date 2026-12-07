@@ -28,9 +28,25 @@ private slots:
         QVERIFY(!src.isEmpty());
         QVERIFY2(src.contains(QStringLiteral("required property string membership")),
                  "the delegate must receive the membership role");
-        QVERIFY2(src.contains(QRegularExpression(
-                     QStringLiteral("visible:\\s*!isSpace\\s*&&\\s*membership === \"joined\""))),
-                 "invites and knocks are offered as forward targets");
+        // Removed rows must be a model change: a delegate that stays in the
+        // list at height 0 leaves the rows below it positioned from its old
+        // height when the filter changes while the list is scrolled.
+        QVERIFY2(src.contains(QStringLiteral("RoomPickerModel")),
+                 "rooms are filtered by hiding delegates, not by the model");
+        QVERIFY2(src.contains(QRegularExpression(QStringLiteral("query:\\s*root\\.filter"))),
+                 "the room picker model is not driven by the room filter");
+        QVERIFY2(!src.contains(QRegularExpression(QStringLiteral("height:\\s*visible\\s*\\?"))),
+                 "a filtered row shrinks to zero height in place");
+    }
+    void singleDialogFiltersThroughTheModel()
+    {
+        const QString src = withoutComments(read(QStringLiteral("ForwardMessageDialog.qml")));
+        QVERIFY2(src.contains(QStringLiteral("RoomPickerModel")),
+                 "rooms are filtered by hiding delegates, not by the model");
+        QVERIFY2(src.contains(QRegularExpression(QStringLiteral("query:\\s*root\\.searchText"))),
+                 "the room picker model is not driven by the room search");
+        QVERIFY2(!src.contains(QRegularExpression(QStringLiteral("height:\\s*visible\\s*\\?"))),
+                 "a filtered row shrinks to zero height in place");
     }
     void selectionDialogShowsWhatSendWillUse()
     {

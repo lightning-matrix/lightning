@@ -151,7 +151,7 @@ private Q_SLOTS:
             "if (pointOnChevron(eventPoint)) return")));
         QVERIFY(!rail.contains(QStringLiteral("onDoubleTapped")));
         QVERIFY(rail.contains(QStringLiteral(
-            "if (spaceItem.isRealSpace) app.openSpaceHome(spaceItem.spaceId)")));
+            "if (app.spaces) app.openSpace(spaceItem.spaceId)")));
         QVERIFY(rail.contains(QStringLiteral("enabled: !root.dragging")));
     }
 
@@ -233,11 +233,11 @@ private Q_SLOTS:
         QVERIFY(fn >= 0);
         const QString scope = pane.mid(fn, 600);
         QVERIFY(scope.contains(
-            QStringLiteral("app.timelineView.clearWindow()")));
+            QStringLiteral("pane.timelineView.clearWindow()")));
         QVERIFY(pane.contains(
             QStringLiteral("if (rowWindowSkip > 0) return false")));
         QVERIFY(pane.contains(QStringLiteral(
-            "app.timeline.count - 1 - rowWindowSkip - row")));
+            "pane.timeline.count - 1 - rowWindowSkip - row")));
     }
 
     void receiptPopoverCarriesElementLook()

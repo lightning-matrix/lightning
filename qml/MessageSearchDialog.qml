@@ -16,6 +16,32 @@ Dialog {
     anchors.centerIn: parent
     padding: AppTheme.spacing16
 
+    property bool savingView: false
+    readonly property var savedViewNames: {
+        var views = app.messageSearch.savedViews || []
+        var out = []
+        for (var i = 0; i < views.length; ++i)
+            out.push(String(views[i].name))
+        return out
+    }
+
+    function applySavedView(name) {
+        app.messageSearch.applySearchView(name)
+    }
+
+    function searchServerForShortQuery() {
+        app.messageSearch.source = "server"
+    }
+
+    function commitSavedView() {
+        if (!root.savingView)
+            return
+        if (app.messageSearch.saveSearchView(savedSearchNameField.text)) {
+            savedSearchNameField.text = ""
+            root.savingView = false
+        }
+    }
+
     function openDialog(query) {
         app.messageSearch.roomId = ""
         app.messageSearch.filters = ({})
@@ -97,6 +123,59 @@ Dialog {
                     event.accepted = true
                 }
             }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: AppTheme.spacing8
+            visible: app.messageSearch.query.trim().length > 0
+                     || root.savedViewNames.length > 0 || root.savingView
+                     || app.messageSearch.savedViewsError.length > 0
+            AppComboBox {
+                objectName: "savedSearchPicker"
+                Layout.fillWidth: true
+                storm: true
+                visible: root.savedViewNames.length > 0
+                model: root.savedViewNames
+                currentIndex: -1
+                displayText: currentIndex >= 0 ? currentText
+                                                : qsTr("Saved searches")
+                onActivated: root.applySavedView(currentText)
+            }
+            AppTextField {
+                objectName: "savedSearchNameField"
+                Layout.fillWidth: true
+                storm: true
+                visible: root.savingView
+                placeholderText: qsTr("Name this search")
+                onAccepted: root.commitSavedView()
+                Keys.onEscapePressed: root.savingView = false
+            }
+            AppButton {
+                objectName: "saveSearchButton"
+                storm: true
+                text: root.savingView ? qsTr("Save") : qsTr("Save search")
+                enabled: !root.savingView
+                         || savedSearchNameField.text.trim().length > 0
+                onClicked: {
+                    if (!root.savingView) {
+                        root.savingView = true
+                        Qt.callLater(function () {
+                            savedSearchNameField.forceActiveFocus()
+                        })
+                    } else {
+                        root.commitSavedView()
+                    }
+                }
+            }
+        }
+        Label {
+            objectName: "savedSearchError"
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: app.messageSearch.savedViewsError
+            color: AppTheme.danger
+            wrapMode: Text.Wrap
         }
 
         SegmentedControl {
@@ -270,6 +349,20 @@ Dialog {
                         }
                     }
                 }
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onClicked: resultMenu.popup()
+                }
+                AppMenu {
+                    id: resultMenu
+                    objectName: "globalSearchResultMenu"
+                    AppMenuItem {
+                        objectName: "globalSearchResultViewInChat"
+                        text: qsTr("View in chat")
+                        onTriggered: root.activateResult(resultRow.index)
+                    }
+                }
             }
 
             Item {
@@ -295,6 +388,30 @@ Dialog {
                     storm: true
                     visible: app.messageSearch.state === "no_results"
                              && app.messageSearch.source === "local"
+                }
+                ColumnLayout {
+                    objectName: "globalSearchTooShort"
+                    anchors.centerIn: parent
+                    spacing: AppTheme.spacing8
+                    width: Math.min(parent.width, 360)
+                    visible: app.messageSearch.state === "too_short"
+                    Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: qsTr("Type at least %1 characters.")
+                            .arg(app.messageSearch.minLocalChars)
+                        color: AppTheme.stormTextMuted
+                        font.pixelSize: AppTheme.textBody
+                    }
+                    AppButton {
+                        objectName: "globalSearchShortServerButton"
+                        Layout.alignment: Qt.AlignHCenter
+                        storm: true
+                        visible: app.messageSearch.source === "local"
+                                 && app.messageSearch.serverAvailable
+                        text: qsTr("Search the server for this text")
+                        onClicked: root.searchServerForShortQuery()
+                    }
                 }
                 ColumnLayout {
                     anchors.centerIn: parent

@@ -44,6 +44,49 @@ impl Default for QrLoginState {
     }
 }
 
+/// Dropping a `JoinHandle` detaches its task, so a cancelled grant would leave
+/// its progress pump emitting into the next attempt; this guard aborts it.
+struct PumpTask(tokio::task::JoinHandle<()>);
+
+impl Drop for PumpTask {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+// Both slot helpers are generic in the sender payload so the rules can be
+// tested without an SDK-issued `CheckCodeSender`, which has no public
+// constructor.
+
+fn clear_sender_for_generation<T>(
+    sender: &Mutex<Option<(u64, T)>>,
+    generation: &AtomicU64,
+    gen: u64,
+) {
+    if let Ok(mut guard) = sender.lock() {
+        if generation.load(Ordering::SeqCst) == gen {
+            *guard = None;
+        }
+    }
+}
+
+fn take_sender_for_generation<T>(
+    sender: &Mutex<Option<(u64, T)>>,
+    generation: &AtomicU64,
+    gen: u64,
+) -> Option<T> {
+    let mut guard = sender.lock().ok()?;
+    if generation.load(Ordering::SeqCst) != gen {
+        return None;
+    }
+    let ours = matches!(guard.as_ref(), Some((slot_gen, _)) if *slot_gen == gen);
+    if ours {
+        guard.take().map(|(_, value)| value)
+    } else {
+        None
+    }
+}
+
 fn classify(err: &str) -> &'static str {
     let lower = err.to_ascii_lowercase();
     if lower.contains("secrets backup") || lower.contains("secret backup") {
@@ -97,9 +140,7 @@ pub(crate) fn grant_generate(bridge: &RustClient) -> Result<u64, String> {
     let events = Arc::clone(&bridge.events);
     let state = Arc::clone(&bridge.qr_login);
     let gen = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
-    if let Ok(mut guard) = state.sender.lock() {
-        *guard = None;
-    }
+    clear_sender_for_generation(&state.sender, &state.generation, gen);
 
     let task = bridge.runtime.spawn(async move {
         let oauth = client.oauth();
@@ -113,7 +154,7 @@ pub(crate) fn grant_generate(bridge: &RustClient) -> Result<u64, String> {
         let stream_events = Arc::clone(&events);
         let stream_state = Arc::clone(&state);
         let stream_qr_shown = Arc::clone(&qr_shown);
-        let pump = tokio::spawn(async move {
+        let pump = PumpTask(tokio::spawn(async move {
             while let Some(step) = progress.next().await {
                 match step {
                     GrantLoginProgress::Starting => {
@@ -169,13 +210,11 @@ pub(crate) fn grant_generate(bridge: &RustClient) -> Result<u64, String> {
                     GrantLoginProgress::Done => break,
                 }
             }
-        });
+        }));
 
         let outcome = grant.await;
-        pump.abort();
-        if let Ok(mut guard) = state.sender.lock() {
-            *guard = None;
-        }
+        drop(pump);
+        clear_sender_for_generation(&state.sender, &state.generation, gen);
         match outcome {
             Ok(()) => emit(&events, gen, json!({ "step": "done" })),
             // Only the category crosses (the text quotes channel state and URLs); C++
@@ -205,9 +244,7 @@ pub(crate) fn grant_scan(bridge: &RustClient, payload: String) -> Result<u64, St
     let events = Arc::clone(&bridge.events);
     let state = Arc::clone(&bridge.qr_login);
     let gen = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
-    if let Ok(mut guard) = state.sender.lock() {
-        *guard = None;
-    }
+    clear_sender_for_generation(&state.sender, &state.generation, gen);
 
     let task = bridge.runtime.spawn(async move {
         let oauth = client.oauth();
@@ -218,7 +255,7 @@ pub(crate) fn grant_scan(bridge: &RustClient, payload: String) -> Result<u64, St
         let mut progress = grant.subscribe_to_progress();
 
         let stream_events = Arc::clone(&events);
-        let pump = tokio::spawn(async move {
+        let pump = PumpTask(tokio::spawn(async move {
             while let Some(step) = progress.next().await {
                 match step {
                     GrantLoginProgress::Starting => {
@@ -252,10 +289,10 @@ pub(crate) fn grant_scan(bridge: &RustClient, payload: String) -> Result<u64, St
                     GrantLoginProgress::Done => break,
                 }
             }
-        });
+        }));
 
         let outcome = grant.await;
-        pump.abort();
+        drop(pump);
         match outcome {
             Ok(()) => emit(&events, gen, json!({ "step": "done" })),
             Err(err) => emit(
@@ -282,16 +319,7 @@ pub(crate) fn submit_check_code(
     if state.generation.load(Ordering::SeqCst) != generation {
         return Err("that sign-in is no longer running".to_owned());
     }
-    let sender = state
-        .sender
-        .lock()
-        .ok()
-        .and_then(|mut guard| match guard.as_ref() {
-            Some((slot_gen, _)) if *slot_gen == generation => {
-                guard.take().map(|(_, sender)| sender)
-            }
-            _ => None,
-        })
+    let sender = take_sender_for_generation(&state.sender, &state.generation, generation)
         .ok_or_else(|| "no code is being waited for".to_owned())?;
     let events = Arc::clone(&bridge.events);
     bridge.runtime.spawn(async move {
@@ -307,10 +335,8 @@ pub(crate) fn submit_check_code(
 }
 
 pub(crate) fn cancel(bridge: &RustClient) {
-    bridge.qr_login.generation.fetch_add(1, Ordering::SeqCst);
-    if let Ok(mut guard) = bridge.qr_login.sender.lock() {
-        *guard = None;
-    }
+    let gen = bridge.qr_login.generation.fetch_add(1, Ordering::SeqCst) + 1;
+    clear_sender_for_generation(&bridge.qr_login.sender, &bridge.qr_login.generation, gen);
     if let Ok(mut guard) = bridge.qr_login.cancel.lock() {
         if let Some(task) = guard.take() {
             task.abort();
@@ -387,5 +413,83 @@ mod tests {
     fn a_payload_that_is_not_a_sign_in_code_is_refused_up_front() {
         assert!(QrCodeData::from_base64("not a qr code at all").is_err());
         assert!(QrCodeData::from_base64("").is_err());
+    }
+
+    #[test]
+    fn a_stale_completion_cannot_clear_a_newer_generations_sender() {
+        let generation = Arc::new(AtomicU64::new(1));
+        let sender: Arc<Mutex<Option<(u64, u8)>>> = Arc::new(Mutex::new(None));
+        let paused = Arc::new(std::sync::Barrier::new(2));
+        let resume = Arc::new(std::sync::Barrier::new(2));
+
+        let completing = {
+            let generation = Arc::clone(&generation);
+            let sender = Arc::clone(&sender);
+            let paused = Arc::clone(&paused);
+            let resume = Arc::clone(&resume);
+            std::thread::spawn(move || {
+                // Paused where the old flow's post-grant clear would run.
+                paused.wait();
+                resume.wait();
+                clear_sender_for_generation(&sender, &generation, 1);
+            })
+        };
+
+        paused.wait();
+        generation.store(2, Ordering::SeqCst);
+        *sender.lock().unwrap() = Some((2, 42));
+        resume.wait();
+        completing.join().unwrap();
+
+        assert_eq!(
+            *sender.lock().unwrap(),
+            Some((2, 42)),
+            "a stale completion cleared the newer flow's check-code sender"
+        );
+    }
+
+    #[test]
+    fn a_current_completion_still_clears_its_own_sender() {
+        let generation = AtomicU64::new(4);
+        let sender = Mutex::new(Some((4u64, 42u8)));
+        clear_sender_for_generation(&sender, &generation, 4);
+        assert_eq!(*sender.lock().unwrap(), None);
+    }
+
+    #[test]
+    fn submitting_a_stale_generation_leaves_the_current_sender_waiting() {
+        let generation = AtomicU64::new(2);
+        let sender = Mutex::new(Some((2u64, 42u8)));
+
+        assert_eq!(take_sender_for_generation(&sender, &generation, 1), None);
+        assert_eq!(*sender.lock().unwrap(), Some((2, 42)));
+
+        assert_eq!(
+            take_sender_for_generation(&sender, &generation, 2),
+            Some(42)
+        );
+        assert_eq!(*sender.lock().unwrap(), None);
+    }
+
+    #[test]
+    fn cancelling_the_grant_retires_its_progress_pump() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+            let pump = PumpTask(tokio::spawn(async move {
+                let _tx = tx;
+                std::future::pending::<()>().await;
+            }));
+            drop(pump);
+            for _ in 0..64 {
+                tokio::task::yield_now().await;
+                if rx.is_closed() {
+                    return;
+                }
+            }
+            panic!("a cancelled grant left its progress pump running");
+        });
     }
 }

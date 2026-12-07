@@ -36,6 +36,7 @@ private Q_SLOTS:
     void anAccountRootGoesOnlyWhenEmpty();
     void scrollPositionsLiveUnderTheRecordedRoot();
     void accountFilesLiveUnderTheRecordedRoot();
+    void meetingNotesLiveUnderTheRecordedRoot();
     void aLegacyEntryMovesOnceAndNeverOverwrites();
     void personalBackgroundsGoSoTheRecordedRootCanGo();
     void aFailedAttemptLeavesNoEmptyAccountDirectory();
@@ -579,6 +580,16 @@ void AppDataPathsTest::accountFilesLiveUnderTheRecordedRoot()
              erin.accountRoot + QStringLiteral("/starred-gifs"));
     QVERIFY(matrix::app_data::bridgeLabelsFile(QString()).isEmpty());
     QVERIFY(matrix::app_data::starredGifsDir(QString()).isEmpty());
+}
+
+void AppDataPathsTest::meetingNotesLiveUnderTheRecordedRoot()
+{
+    matrix::app_data::AccountIdentity erin;
+    QVERIFY(matrix::app_data::resolveAccountIdentity(
+        QStringLiteral("https://matrix.example"), QStringLiteral("erin"), &erin));
+    QCOMPARE(matrix::app_data::meetingNotesFile(erin.accountRoot),
+             erin.accountRoot + QStringLiteral("/meeting-notes.json"));
+    QVERIFY(matrix::app_data::meetingNotesFile(QString()).isEmpty());
 }
 
 void AppDataPathsTest::aLegacyEntryMovesOnceAndNeverOverwrites()

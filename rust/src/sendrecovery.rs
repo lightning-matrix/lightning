@@ -224,6 +224,21 @@ pub(crate) async fn settle_acked(
     }
 }
 
+/// `await_queued` with an unanswered request left in the queue: it may still
+/// be sent, so the outcome is uncertain rather than withdrawn or redacted.
+pub(crate) async fn observe_acked(
+    queue: &matrix_sdk::send_queue::RoomSendQueue,
+    updates: tokio::sync::broadcast::Receiver<matrix_sdk::send_queue::RoomSendQueueUpdate>,
+    handle: matrix_sdk::send_queue::SendHandle,
+    wait: Duration,
+) -> Acked {
+    match await_queued(queue, updates, handle, wait).await {
+        QueuedSend::Sent(_) => Acked::Sent,
+        QueuedSend::Failed(reason) => Acked::Failed(reason),
+        QueuedSend::Unresolved => Acked::Pending,
+    }
+}
+
 pub(crate) async fn abort_or_pending(handle: matrix_sdk::send_queue::SendHandle) -> Acked {
     match handle.abort().await {
         Ok(true) => Acked::Failed("cancelled".to_owned()),

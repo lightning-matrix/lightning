@@ -238,6 +238,7 @@ private Q_SLOTS:
 private:
     void traceState(const char *reason) const;
     void setState(State state, const QString &failureCategory = QString());
+    void onEventRedacted(const QString &roomId, const QString &eventId);
     void syncViewerAtLatest();
     QString timelineId() const;
     bool dispatchAttachments();

@@ -5,6 +5,8 @@ import MatrixClient
 
 Dialog {
     id: root
+    property bool lockPreserveDraft: false
+    property bool lockHidden: false
     objectName: "forwardMessageDialog"
     modal: true
     focus: true
@@ -21,6 +23,7 @@ Dialog {
     onSearchTextChanged: targetList.positionViewAtBeginning()
 
     readonly property bool active: app.forward.active
+    readonly property bool lockRequestActive: active
     readonly property var activeAccount:
         app.accounts && app.accounts.activeUserId
         && app.accounts.activeUserId.length > 0
@@ -36,14 +39,20 @@ Dialog {
     }
     onActiveChanged: {
         if (active) {
+            lockHidden = false
             root.searchText = ""
             open()
             Qt.callLater(function() { searchField.forceActiveFocus() })
+        } else if (lockHidden) {
+            lockHidden = false
+            root.searchText = ""
         } else if (opened) {
             close()
         }
     }
     onClosed: {
+        if (lockHidden)
+            return
         root.searchText = ""
         if (app.forward.active)
             app.forward.cancel()
@@ -156,7 +165,10 @@ Dialog {
                 anchors.fill: parent
                 clip: true
                 spacing: AppTheme.spacing4
-                model: app.allRooms
+                model: RoomPickerModel {
+                    sourceModel: app.allRooms
+                    query: root.searchText
+                }
                 ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
 
                 delegate: Rectangle {
@@ -170,8 +182,6 @@ Dialog {
                     required property string membership
                     required property int index
 
-                    readonly property bool eligible:
-                        !isSpace && membership === "joined"
                     readonly property string visibleName:
                         name.length > 0 ? name : roomId
                     // Two rooms can share a display name; the alias or the
@@ -179,14 +189,9 @@ Dialog {
                     readonly property string addressLine:
                         (canonicalAlias || "").length > 0
                         ? canonicalAlias : roomId
-                    readonly property bool matchesSearch:
-                        root.searchText.trim().length === 0
-                        || visibleName.toLowerCase().indexOf(
-                               root.searchText.trim().toLowerCase()) !== -1
 
-                    visible: eligible && matchesSearch
                     width: targetList.width
-                    height: visible ? 64 : 0
+                    height: 64
                     radius: AppTheme.radiusMd
                     color: rowHover.hovered ? AppTheme.stormSelection
                                             : "transparent"
@@ -270,6 +275,7 @@ Dialog {
                 Label {
                     anchors.centerIn: parent
                     visible: targetList.count === 0
+                             && root.searchText.trim().length === 0
                     text: qsTr("No rooms")
                     color: AppTheme.stormTextMuted
                     font.pixelSize: AppTheme.textBody

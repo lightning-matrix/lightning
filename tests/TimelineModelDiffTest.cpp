@@ -1,8 +1,11 @@
 
 #include "matrix/MatrixClient.h"
+#include "matrix/RustTimelineIngest.h"
 #include "models/TimelineModel.h"
 #include "profile/UserProfileResolver.h"
 
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QTranslator>
 #include <QtTest/QtTest>
@@ -43,6 +46,69 @@ TimelineEvent makeImage(const QString &eventId, const QString &sender,
     return e;
 }
 
+TimelineEvent makeMedia(const QString &eventId, TimelineEvent::Type type,
+                        const QString &mimetype, qint64 durationMs = 9000)
+{
+    TimelineEvent e =
+        makeEvent(eventId, eventId.mid(1) + QStringLiteral(".bin"));
+    e.type = type;
+    e.mediaFilename = eventId.mid(1) + QStringLiteral(".bin");
+    e.mediaMimetype = mimetype;
+    e.mediaMxcUrl = QStringLiteral("mxc://example.org/") + eventId.mid(1);
+    e.mediaKey = eventId;
+    e.mediaSourceAvailable = true;
+    e.mediaSize = 4096;
+    e.mediaDurationMs = durationMs;
+    return e;
+}
+
+QVariantMap resolveSharedSource(
+    TimelineModel *model, const QString &eventId, bool spoilerRevealed = false,
+    const QString &account = QStringLiteral("@me:example.org"),
+    const QString &room = kRoom)
+{
+    QVariantMap source;
+    const bool invoked = QMetaObject::invokeMethod(
+        model, "sharedPlaybackSource", Qt::DirectConnection,
+        Q_RETURN_ARG(QVariantMap, source), Q_ARG(QString, account),
+        Q_ARG(QString, room), Q_ARG(QString, eventId),
+        Q_ARG(bool, spoilerRevealed));
+    if (!invoked)
+        source.insert(QStringLiteral("invoked"), false);
+    return source;
+}
+
+QString resolvePlayableKey(TimelineModel *model, const QString &eventId,
+                           bool spoilerRevealed = false)
+{
+    QString key;
+    const bool invoked = QMetaObject::invokeMethod(
+        model, "playableMediaKeyForEvent", Qt::DirectConnection,
+        Q_RETURN_ARG(QString, key), Q_ARG(QString, eventId),
+        Q_ARG(bool, spoilerRevealed));
+    return invoked ? key : QStringLiteral("missing");
+}
+
+bool recordSeekability(TimelineModel *model, const QString &eventId,
+                       const QString &operationId, bool seekable)
+{
+    bool accepted = false;
+    const bool invoked = QMetaObject::invokeMethod(
+        model, "recordSharedPlaybackSeekability", Qt::DirectConnection,
+        Q_RETURN_ARG(bool, accepted), Q_ARG(QString, eventId),
+        Q_ARG(QString, operationId), Q_ARG(bool, seekable));
+    return invoked && accepted;
+}
+
+QVariantList repliesFor(TimelineModel *model, const QString &eventId)
+{
+    QVariantList rows;
+    QMetaObject::invokeMethod(model, "repliesForEvent",
+                              Q_RETURN_ARG(QVariantList, rows),
+                              Q_ARG(QString, eventId));
+    return rows;
+}
+
 class FakeClient : public MatrixClient
 {
     Q_OBJECT
@@ -50,6 +116,7 @@ public:
     explicit FakeClient(QObject *parent = nullptr) : MatrixClient(parent) {}
 
     QList<TimelineEvent> mirror;
+    QString userId = QStringLiteral("@me:example.org");
     QStringList retriedTransactions;
     QStringList cancelledTransactions;
     bool cancelSupported = true;
@@ -62,10 +129,7 @@ public:
     void logout() override { Q_EMIT loggedOut(); }
     bool restoreSession() override { return false; }
     bool isLoggedIn() const override { return true; }
-    QString currentUserId() const override
-    {
-        return QStringLiteral("@me:example.org");
-    }
+    QString currentUserId() const override { return userId; }
     QString homeserverUrl() const override { return {}; }
     void startSync() override {}
     void stopSync() override {}
@@ -174,10 +238,23 @@ private Q_SLOTS:
     void replyPreviewsOfASpoilerConcealIt();
     void aQuoteWithNoEmbeddedDetailsIsReadFromTheLoadedTarget();
     void aQuoteFollowsItsTargetWhenTheTargetChanges();
+    void aRedactedTargetDropsTheQuoteAndItsCachedExcerpt();
     void aQuoteOfASpoilerShowsNoThumbnail();
     void hiddenActivityKeepsSecurityChangesAndTheirDateVisible();
     void realCountExcludesVirtualRows();
     void aGalleryRowListsEveryItemForTheDelegateAndTheViewer();
+    void sharedPlaybackResolvesAudioVideoAndPlayableFiles();
+    void sharedPlaybackResolvesARecognisedUndatedFile();
+    void sharedPlaybackGeneralisesPlayableKeyLookup();
+    void sharedPlaybackRefusesImagesUnknownFilesAndOtherRows();
+    void sharedPlaybackRequiresMatchingAccountRoomAndEvent();
+    void sharedPlaybackRefusesRedactedUndecryptableAndUnresolvedSources();
+    void sharedPlaybackHonoursSpoilerReveal();
+    void sharedPlaybackRevisionTracksSourceEditsAndRedaction();
+    void sharedPlaybackRevisionsFollowEffectiveReplacementId();
+    void sharedPlaybackRejectsALateProbeAfterReplacement();
+    void sharedPlaybackRefusesUntrustedMediaKeys();
+    void sharedPlaybackKeepsImageKeyAndVoiceRunBehavior();
     void appendAddsRow();
     void prependAddsRowsAtTop();
     void insertAtAddsRowInPlace();
@@ -192,6 +269,7 @@ private Q_SLOTS:
     void localEchoReconciliation();
     void retrySendRoutesTransaction();
     void retrySendIgnoresNonFailedRows();
+    void sendRefusalCategoriesAreAllowListedWithoutResending();
     void cancelSendRoutesSendingAndFailedRowsOnly();
     void cancelSendNeverRemovesTheRowItself();
     void aCancelTooLateOffersDeleteForEveryoneAndRedactsNothing();
@@ -209,7 +287,18 @@ private Q_SLOTS:
     void groupingRefreshCoalescesAcrossPrependBurst();
     void memberProfileUpdateEmitsIdentityRoles();
     void replyToSenderResolvesDisplayNameWithLocalpartFallback();
+    void aReplyQuoteAsksTheGlobalProfileWhenTheMemberCacheHasNothing();
+    void aLoadedReplyTargetsQuoteAsksTheGlobalProfileToo();
+    void aThreadSummaryAsksTheGlobalProfileWhenTheMemberCacheHasNothing();
+    void aMentionPillInACodeBlockMessageAsksTheGlobalProfile();
     void threadRoleIndexTracksEveryStructuralMutation();
+    void replyIndexIsBuiltFromLoadedReplyTargets();
+    void replyIndexUpdatesOnAppendAndRedaction();
+    void replyIndexLeavesThreadRepliesOut();
+    void aChangeThatTouchesNoReplyFieldEmitsNoReplyCount();
+    void redactingATargetResignalsItsReplyCount();
+    void anInsertedReplyKeepsTheRepliesInTimelineOrder();
+    void repliesForEventRequiresItsTargetToBeLoaded();
     void clientSwitchDoesNotLeakSenderProfile();
     void messageActionsUseStableIdentityAndSafeMetadata();
     void staleAndInapplicableMessageActionsAreRejected();
@@ -362,6 +451,670 @@ void TimelineModelDiffTest::aGalleryRowListsEveryItemForTheDelegateAndTheViewer(
                  .toInt(), 2);
     QVERIFY(m_model->data(m_model->index(replyRow), TimelineModel::GalleryItemsRole)
                 .toList().isEmpty());
+}
+
+void TimelineModelDiffTest::sharedPlaybackResolvesAudioVideoAndPlayableFiles()
+{
+    TimelineEvent voice =
+        makeMedia(QStringLiteral("$voice"), TimelineEvent::Audio,
+                  QStringLiteral("audio/ogg"), 6000);
+    voice.mediaIsVoice = true;
+    TimelineEvent audio =
+        makeMedia(QStringLiteral("$audio"), TimelineEvent::Audio,
+                  QStringLiteral("audio/mpeg"), 9000);
+    TimelineEvent video =
+        makeMedia(QStringLiteral("$video"), TimelineEvent::Video,
+                  QStringLiteral("video/mp4"), 12000);
+    TimelineEvent audioFile =
+        makeMedia(QStringLiteral("$afile"), TimelineEvent::File,
+                  QStringLiteral("audio/ogg"), 7000);
+    TimelineEvent videoFile =
+        makeMedia(QStringLiteral("$vfile"), TimelineEvent::File,
+                  QStringLiteral("application/octet-stream"), 0);
+    videoFile.mediaFilename = QStringLiteral("clip.webm");
+    m_client->mirror = { voice, audio, video, audioFile, videoFile };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 5);
+
+    const auto check = [this](const QString &id, const QString &kind,
+                              bool isVoice) {
+        const QVariantMap pending = resolveSharedSource(m_model, id);
+        QVERIFY2(pending.contains(QStringLiteral("eligible")),
+                 qPrintable(QStringLiteral("no descriptor for ") + id));
+        QCOMPARE(pending.value(QStringLiteral("eligible")).toBool(), false);
+        QCOMPARE(pending.value(QStringLiteral("category")).toString(),
+                 QStringLiteral("not_ready"));
+        QCOMPARE(pending.value(QStringLiteral("reason")).toString(),
+                 QStringLiteral("seekability_pending"));
+        QCOMPARE(pending.value(QStringLiteral("seekability")).toString(),
+                 QStringLiteral("pending"));
+        QCOMPARE(pending.value(QStringLiteral("eventId")).toString(), id);
+        QCOMPARE(pending.value(QStringLiteral("roomId")).toString(), kRoom);
+        QCOMPARE(pending.value(QStringLiteral("accountId")).toString(),
+                 QStringLiteral("@me:example.org"));
+        QCOMPARE(pending.value(QStringLiteral("mediaKey")).toString(), id);
+        QCOMPARE(pending.value(QStringLiteral("kind")).toString(), kind);
+        const QString revision =
+            pending.value(QStringLiteral("revision")).toString();
+        QVERIFY(QRegularExpression(QStringLiteral("^[0-9a-f]{64}$"))
+                    .match(revision)
+                    .hasMatch());
+        const QString operation =
+            pending.value(QStringLiteral("operationId")).toString();
+        QVERIFY(QRegularExpression(QStringLiteral("^[0-9a-f]{64}$"))
+                    .match(operation)
+                    .hasMatch());
+        QCOMPARE(resolvePlayableKey(m_model, id), id);
+
+        QVERIFY(recordSeekability(m_model, id, operation, true));
+        const QVariantMap source = resolveSharedSource(m_model, id);
+        QCOMPARE(source.value(QStringLiteral("eligible")).toBool(), true);
+        QCOMPARE(source.value(QStringLiteral("category")).toString(),
+                 QStringLiteral("eligible"));
+        QCOMPARE(source.value(QStringLiteral("seekability")).toString(),
+                 QStringLiteral("verified"));
+        QCOMPARE(source.value(QStringLiteral("eventId")).toString(), id);
+        QCOMPARE(source.value(QStringLiteral("roomId")).toString(), kRoom);
+        QCOMPARE(source.value(QStringLiteral("accountId")).toString(),
+                 QStringLiteral("@me:example.org"));
+        QCOMPARE(source.value(QStringLiteral("mediaKey")).toString(), id);
+        QCOMPARE(source.value(QStringLiteral("kind")).toString(), kind);
+        QCOMPARE(source.value(QStringLiteral("isVoice")).toBool(), isVoice);
+    };
+    check(QStringLiteral("$voice"), QStringLiteral("audio"), true);
+    check(QStringLiteral("$audio"), QStringLiteral("audio"), false);
+    check(QStringLiteral("$video"), QStringLiteral("video"), false);
+    check(QStringLiteral("$afile"), QStringLiteral("audio"), false);
+    check(QStringLiteral("$vfile"), QStringLiteral("video"), false);
+}
+
+void TimelineModelDiffTest::sharedPlaybackResolvesARecognisedUndatedFile()
+{
+    TimelineEvent file =
+        makeMedia(QStringLiteral("$undated"), TimelineEvent::File,
+                  QStringLiteral("application/octet-stream"), 0);
+    file.mediaFilename = QStringLiteral("track.mp3");
+    m_client->mirror = { file };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 1);
+
+    const QVariantMap pending =
+        resolveSharedSource(m_model, QStringLiteral("$undated"));
+    QVERIFY(pending.contains(QStringLiteral("eligible")));
+    QCOMPARE(pending.value(QStringLiteral("eligible")).toBool(), false);
+    QCOMPARE(pending.value(QStringLiteral("category")).toString(),
+             QStringLiteral("not_ready"));
+    QCOMPARE(pending.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("seekability_pending"));
+    QCOMPARE(pending.value(QStringLiteral("mediaKey")).toString(),
+             QStringLiteral("$undated"));
+    QCOMPARE(pending.value(QStringLiteral("kind")).toString(),
+             QStringLiteral("audio"));
+    QCOMPARE(pending.value(QStringLiteral("durationMs")).toLongLong(), 0);
+    const QString revision =
+        pending.value(QStringLiteral("revision")).toString();
+    QCOMPARE(revision.size(), 64);
+    const QString operation =
+        pending.value(QStringLiteral("operationId")).toString();
+    QCOMPARE(operation.size(), 64);
+    QCOMPARE(resolvePlayableKey(m_model, QStringLiteral("$undated")),
+             QStringLiteral("$undated"));
+
+    QVERIFY(recordSeekability(m_model, QStringLiteral("$undated"), operation,
+                              false));
+    const QVariantMap nonseekable =
+        resolveSharedSource(m_model, QStringLiteral("$undated"));
+    QCOMPARE(nonseekable.value(QStringLiteral("eligible")).toBool(), false);
+    QCOMPARE(nonseekable.value(QStringLiteral("category")).toString(),
+             QStringLiteral("unsupported"));
+    QCOMPARE(nonseekable.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("nonseekable"));
+
+    QVERIFY(recordSeekability(m_model, QStringLiteral("$undated"), operation,
+                              true));
+    const QVariantMap source =
+        resolveSharedSource(m_model, QStringLiteral("$undated"));
+    QCOMPARE(source.value(QStringLiteral("eligible")).toBool(), true);
+    QCOMPARE(source.value(QStringLiteral("category")).toString(),
+             QStringLiteral("eligible"));
+    QCOMPARE(source.value(QStringLiteral("seekability")).toString(),
+             QStringLiteral("verified"));
+    QCOMPARE(source.value(QStringLiteral("mediaKey")).toString(),
+             QStringLiteral("$undated"));
+    QCOMPARE(source.value(QStringLiteral("kind")).toString(),
+             QStringLiteral("audio"));
+}
+
+void TimelineModelDiffTest::sharedPlaybackGeneralisesPlayableKeyLookup()
+{
+    const TimelineEvent image =
+        makeImage(QStringLiteral("$img"), QStringLiteral("@alice:example.org"),
+                  0);
+    const TimelineEvent audio =
+        makeMedia(QStringLiteral("$aud"), TimelineEvent::Audio,
+                  QStringLiteral("audio/mpeg"), 0);
+    const TimelineEvent video =
+        makeMedia(QStringLiteral("$vid"), TimelineEvent::Video,
+                  QStringLiteral("video/mp4"), 0);
+    const TimelineEvent audioFile =
+        makeMedia(QStringLiteral("$afile"), TimelineEvent::File,
+                  QStringLiteral("audio/ogg"), 0);
+    TimelineEvent videoFile =
+        makeMedia(QStringLiteral("$vfile"), TimelineEvent::File,
+                  QStringLiteral("application/octet-stream"), 0);
+    videoFile.mediaFilename = QStringLiteral("clip.webm");
+    TimelineEvent textFile =
+        makeMedia(QStringLiteral("$txt"), TimelineEvent::File,
+                  QStringLiteral("text/plain"), 0);
+    textFile.mediaFilename = QStringLiteral("notes.txt");
+    TimelineEvent remote =
+        makeMedia(QStringLiteral("$remote"), TimelineEvent::Audio,
+                  QStringLiteral("audio/ogg"), 0);
+    remote.mediaKey = QStringLiteral("https://evil.example/track.mp3");
+    m_client->mirror = { image, audio, video, audioFile, videoFile, textFile,
+                         remote };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 7);
+
+    QCOMPARE(resolvePlayableKey(m_model, QStringLiteral("$aud")),
+             QStringLiteral("$aud"));
+    QCOMPARE(resolvePlayableKey(m_model, QStringLiteral("$vid")),
+             QStringLiteral("$vid"));
+    QCOMPARE(resolvePlayableKey(m_model, QStringLiteral("$afile")),
+             QStringLiteral("$afile"));
+    QCOMPARE(resolvePlayableKey(m_model, QStringLiteral("$vfile")),
+             QStringLiteral("$vfile"));
+    QCOMPARE(resolvePlayableKey(m_model, QStringLiteral("$img")), QString());
+    QCOMPARE(resolvePlayableKey(m_model, QStringLiteral("$txt")), QString());
+    QCOMPARE(resolvePlayableKey(m_model, QStringLiteral("$remote")),
+             QString());
+
+    // Reply thumbnails stay image-only.
+    QCOMPARE(m_model->mediaKeyForEvent(QStringLiteral("$img")),
+             QStringLiteral("$img"));
+    QCOMPARE(m_model->mediaKeyForEvent(QStringLiteral("$aud")), QString());
+}
+
+void TimelineModelDiffTest::sharedPlaybackRefusesImagesUnknownFilesAndOtherRows()
+{
+    const TimelineEvent image =
+        makeImage(QStringLiteral("$image"), QStringLiteral("@alice:example.org"),
+                  0);
+    TimelineEvent pdf = makeMedia(QStringLiteral("$pdf"), TimelineEvent::File,
+                                  QStringLiteral("application/pdf"), 5000);
+    pdf.mediaFilename = QStringLiteral("doc.pdf");
+    TimelineEvent textFile =
+        makeMedia(QStringLiteral("$txt"), TimelineEvent::File,
+                  QStringLiteral("text/plain"), 5000);
+    textFile.mediaFilename = QStringLiteral("notes.txt");
+    const TimelineEvent message =
+        makeEvent(QStringLiteral("$msg"), QStringLiteral("hello"));
+    TimelineEvent sticker =
+        makeMedia(QStringLiteral("$sticker"), TimelineEvent::Sticker,
+                  QStringLiteral("image/webp"), 0);
+    sticker.mediaFilename = QStringLiteral("sticker.webp");
+    m_client->mirror = { image, pdf, textFile, message, sticker };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 5);
+
+    const auto check = [this](const QString &id, const QString &reason) {
+        const QVariantMap source = resolveSharedSource(m_model, id);
+        QVERIFY2(source.contains(QStringLiteral("eligible")),
+                 qPrintable(QStringLiteral("no descriptor for ") + id));
+        QCOMPARE(source.value(QStringLiteral("eligible")).toBool(), false);
+        QCOMPARE(source.value(QStringLiteral("category")).toString(),
+                 QStringLiteral("unsupported"));
+        QCOMPARE(source.value(QStringLiteral("reason")).toString(), reason);
+        QVERIFY(!source.contains(QStringLiteral("mediaKey")));
+        QVERIFY(!source.contains(QStringLiteral("revision")));
+    };
+    check(QStringLiteral("$image"), QStringLiteral("image"));
+    check(QStringLiteral("$pdf"), QStringLiteral("unknown_file"));
+    check(QStringLiteral("$txt"), QStringLiteral("unknown_file"));
+    check(QStringLiteral("$msg"), QStringLiteral("not_media"));
+    check(QStringLiteral("$sticker"), QStringLiteral("sticker"));
+}
+
+void TimelineModelDiffTest::sharedPlaybackRequiresMatchingAccountRoomAndEvent()
+{
+    const TimelineEvent audio =
+        makeMedia(QStringLiteral("$audio"), TimelineEvent::Audio,
+                  QStringLiteral("audio/ogg"), 9000);
+    TimelineEvent echo =
+        makeMedia(QStringLiteral("$echo"), TimelineEvent::Audio,
+                  QStringLiteral("audio/ogg"), 9000);
+    echo.isLocalEcho = true;
+    m_client->mirror = { audio, echo };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 2);
+
+    const auto checkRefused = [this](const QVariantMap &source,
+                                     const QString &reason) {
+        QVERIFY2(source.contains(QStringLiteral("eligible")),
+                 "no descriptor returned");
+        QCOMPARE(source.value(QStringLiteral("eligible")).toBool(), false);
+        QCOMPARE(source.value(QStringLiteral("category")).toString(),
+                 QStringLiteral("refused"));
+        QCOMPARE(source.value(QStringLiteral("reason")).toString(), reason);
+    };
+
+    checkRefused(resolveSharedSource(m_model, QStringLiteral("$audio"), false,
+                                     QStringLiteral("@other:example.org")),
+                 QStringLiteral("identity"));
+    checkRefused(resolveSharedSource(m_model, QStringLiteral("$audio"), false,
+                                     QStringLiteral("@me:example.org"),
+                                     QStringLiteral("!other:example.org")),
+                 QStringLiteral("identity"));
+    checkRefused(resolveSharedSource(m_model, QStringLiteral("$missing")),
+                 QStringLiteral("unknown_event"));
+
+    const QVariantMap local = resolveSharedSource(m_model, QStringLiteral("$echo"));
+    QVERIFY(local.contains(QStringLiteral("eligible")));
+    QCOMPARE(local.value(QStringLiteral("eligible")).toBool(), false);
+    QCOMPARE(local.value(QStringLiteral("category")).toString(),
+             QStringLiteral("not_ready"));
+    QCOMPARE(local.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("local_echo"));
+}
+
+void TimelineModelDiffTest::sharedPlaybackRefusesRedactedUndecryptableAndUnresolvedSources()
+{
+    TimelineEvent redacted =
+        makeMedia(QStringLiteral("$redacted"), TimelineEvent::Video,
+                  QStringLiteral("video/mp4"), 1000);
+    redacted.redacted = true;
+    TimelineEvent undecryptable =
+        makeMedia(QStringLiteral("$utd"), TimelineEvent::Audio,
+                  QStringLiteral("audio/ogg"), 1000);
+    undecryptable.undecryptable = true;
+    undecryptable.mediaSourceAvailable = false;
+    undecryptable.mediaKey.clear();
+    TimelineEvent unresolved =
+        makeMedia(QStringLiteral("$unresolved"), TimelineEvent::Audio,
+                  QStringLiteral("audio/ogg"), 1000);
+    unresolved.mediaSourceAvailable = false;
+    TimelineEvent emptyKey =
+        makeMedia(QStringLiteral("$emptykey"), TimelineEvent::Audio,
+                  QStringLiteral("audio/ogg"), 1000);
+    emptyKey.mediaKey.clear();
+    m_client->mirror = { redacted, undecryptable, unresolved, emptyKey };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 4);
+
+    const auto check = [this](const QString &id, const QString &reason) {
+        const QVariantMap source = resolveSharedSource(m_model, id);
+        QVERIFY2(source.contains(QStringLiteral("eligible")),
+                 qPrintable(QStringLiteral("no descriptor for ") + id));
+        QCOMPARE(source.value(QStringLiteral("eligible")).toBool(), false);
+        QCOMPARE(source.value(QStringLiteral("category")).toString(),
+                 QStringLiteral("not_ready"));
+        QCOMPARE(source.value(QStringLiteral("reason")).toString(), reason);
+        QVERIFY(!source.contains(QStringLiteral("mediaKey")));
+        QVERIFY(!source.contains(QStringLiteral("revision")));
+    };
+    check(QStringLiteral("$redacted"), QStringLiteral("redacted"));
+    check(QStringLiteral("$utd"), QStringLiteral("undecryptable"));
+    check(QStringLiteral("$unresolved"), QStringLiteral("source_unavailable"));
+    check(QStringLiteral("$emptykey"), QStringLiteral("source_unavailable"));
+}
+
+void TimelineModelDiffTest::sharedPlaybackHonoursSpoilerReveal()
+{
+    TimelineEvent spoiler =
+        makeMedia(QStringLiteral("$spoiler"), TimelineEvent::Audio,
+                  QStringLiteral("audio/ogg"), 9000);
+    spoiler.mediaSpoiler = true;
+    spoiler.mediaSpoilerReason = QStringLiteral("ending");
+    m_client->mirror = { spoiler };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 1);
+
+    const QVariantMap hidden =
+        resolveSharedSource(m_model, QStringLiteral("$spoiler"), false);
+    QVERIFY(hidden.contains(QStringLiteral("eligible")));
+    QCOMPARE(hidden.value(QStringLiteral("eligible")).toBool(), false);
+    QCOMPARE(hidden.value(QStringLiteral("category")).toString(),
+             QStringLiteral("not_ready"));
+    QCOMPARE(hidden.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("spoiler"));
+    QVERIFY(!hidden.contains(QStringLiteral("mediaKey")));
+
+    int fetches = 0;
+    const auto requestPlayable = [&fetches](const QString &key) {
+        if (!key.isEmpty())
+            ++fetches;
+    };
+    requestPlayable(resolvePlayableKey(m_model, QStringLiteral("$spoiler"),
+                                       false));
+    QCOMPARE(fetches, 0);
+    requestPlayable(hidden.value(QStringLiteral("mediaKey")).toString());
+    QCOMPARE(fetches, 0);
+
+    const QVariantMap pending =
+        resolveSharedSource(m_model, QStringLiteral("$spoiler"), true);
+    QVERIFY(pending.contains(QStringLiteral("eligible")));
+    QCOMPARE(pending.value(QStringLiteral("eligible")).toBool(), false);
+    QCOMPARE(pending.value(QStringLiteral("category")).toString(),
+             QStringLiteral("not_ready"));
+    QCOMPARE(pending.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("seekability_pending"));
+    QCOMPARE(pending.value(QStringLiteral("mediaKey")).toString(),
+             QStringLiteral("$spoiler"));
+    QCOMPARE(pending.value(QStringLiteral("spoiler")).toBool(), true);
+    QCOMPARE(resolvePlayableKey(m_model, QStringLiteral("$spoiler"), true),
+             QStringLiteral("$spoiler"));
+    const QString operation =
+        pending.value(QStringLiteral("operationId")).toString();
+    QCOMPARE(operation.size(), 64);
+    QVERIFY(recordSeekability(m_model, QStringLiteral("$spoiler"), operation,
+                              true));
+    const QVariantMap revealed =
+        resolveSharedSource(m_model, QStringLiteral("$spoiler"), true);
+    QCOMPARE(revealed.value(QStringLiteral("eligible")).toBool(), true);
+    QCOMPARE(revealed.value(QStringLiteral("category")).toString(),
+             QStringLiteral("eligible"));
+    QCOMPARE(revealed.value(QStringLiteral("seekability")).toString(),
+             QStringLiteral("verified"));
+    QCOMPARE(revealed.value(QStringLiteral("mediaKey")).toString(),
+             QStringLiteral("$spoiler"));
+}
+
+void TimelineModelDiffTest::sharedPlaybackRevisionTracksSourceEditsAndRedaction()
+{
+    const TimelineEvent audio =
+        makeMedia(QStringLiteral("$edit"), TimelineEvent::Audio,
+                  QStringLiteral("audio/mpeg"), 9000);
+    m_client->mirror = { audio };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 1);
+
+    const QVariantMap firstPending =
+        resolveSharedSource(m_model, QStringLiteral("$edit"));
+    QCOMPARE(firstPending.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("seekability_pending"));
+    const QString first =
+        firstPending.value(QStringLiteral("revision")).toString();
+    QCOMPARE(first.size(), 64);
+    const QString firstOperation =
+        firstPending.value(QStringLiteral("operationId")).toString();
+    QVERIFY(recordSeekability(m_model, QStringLiteral("$edit"),
+                              firstOperation, true));
+    QCOMPARE(resolveSharedSource(m_model, QStringLiteral("$edit"))
+                 .value(QStringLiteral("eligible"))
+                 .toBool(),
+             true);
+
+    TimelineEvent captionOnly = audio;
+    captionOnly.edited = true;
+    captionOnly.body = QStringLiteral("a new caption");
+    Q_EMIT m_client->eventReplaced(kRoom, QStringLiteral("$edit"), captionOnly);
+    const QVariantMap secondPending =
+        resolveSharedSource(m_model, QStringLiteral("$edit"));
+    QCOMPARE(secondPending.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("seekability_pending"));
+    QCOMPARE(secondPending.value(QStringLiteral("seekability")).toString(),
+             QStringLiteral("pending"));
+    const QString second =
+        secondPending.value(QStringLiteral("revision")).toString();
+    QCOMPARE(second.size(), 64);
+    QVERIFY(second != first);
+    QVERIFY(secondPending.value(QStringLiteral("operationId")).toString()
+            != firstOperation);
+    QVERIFY(recordSeekability(
+        m_model, QStringLiteral("$edit"),
+        secondPending.value(QStringLiteral("operationId")).toString(), true));
+    QCOMPARE(resolveSharedSource(m_model, QStringLiteral("$edit"))
+                 .value(QStringLiteral("eligible"))
+                 .toBool(),
+             true);
+
+    TimelineEvent swapped = captionOnly;
+    swapped.mediaKey = QStringLiteral("$edit#edit:$replacement");
+    swapped.mediaFilename = QStringLiteral("other.mp3");
+    Q_EMIT m_client->eventReplaced(kRoom, QStringLiteral("$edit"), swapped);
+    const QVariantMap thirdPending =
+        resolveSharedSource(m_model, QStringLiteral("$edit"));
+    QCOMPARE(thirdPending.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("seekability_pending"));
+    QCOMPARE(thirdPending.value(QStringLiteral("mediaKey")).toString(),
+             QStringLiteral("$edit#edit:$replacement"));
+    const QString third =
+        thirdPending.value(QStringLiteral("revision")).toString();
+    QVERIFY(third != second);
+    QVERIFY(recordSeekability(
+        m_model, QStringLiteral("$edit"),
+        thirdPending.value(QStringLiteral("operationId")).toString(), true));
+    const QVariantMap source =
+        resolveSharedSource(m_model, QStringLiteral("$edit"));
+    QCOMPARE(source.value(QStringLiteral("eligible")).toBool(), true);
+    QCOMPARE(source.value(QStringLiteral("mediaKey")).toString(),
+             QStringLiteral("$edit#edit:$replacement"));
+
+    Q_EMIT m_client->eventRedacted(kRoom, QStringLiteral("$edit"));
+    const QVariantMap redactedMap =
+        resolveSharedSource(m_model, QStringLiteral("$edit"));
+    QVERIFY(redactedMap.contains(QStringLiteral("eligible")));
+    QCOMPARE(redactedMap.value(QStringLiteral("eligible")).toBool(), false);
+    QCOMPARE(redactedMap.value(QStringLiteral("category")).toString(),
+             QStringLiteral("not_ready"));
+    QCOMPARE(redactedMap.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("redacted"));
+    QVERIFY(!redactedMap.contains(QStringLiteral("revision")));
+}
+
+void TimelineModelDiffTest::sharedPlaybackRevisionsFollowEffectiveReplacementId()
+{
+    QJsonObject row;
+    row.insert(QStringLiteral("item_id"), QStringLiteral("uid-$media"));
+    row.insert(QStringLiteral("kind"), QStringLiteral("event"));
+    row.insert(QStringLiteral("event_id"), QStringLiteral("$media"));
+    row.insert(QStringLiteral("sender"), QStringLiteral("@alice:example.org"));
+    row.insert(QStringLiteral("msgtype"), QStringLiteral("audio"));
+    row.insert(QStringLiteral("body"), QStringLiteral("same caption"));
+    row.insert(QStringLiteral("timestamp_ms"), 1700000000000.0);
+    row.insert(QStringLiteral("edited"), true);
+    row.insert(QStringLiteral("media_filename"), QStringLiteral("track.ogg"));
+    row.insert(QStringLiteral("media_mimetype"), QStringLiteral("audio/ogg"));
+    row.insert(QStringLiteral("media_key"), QStringLiteral("$media"));
+    row.insert(QStringLiteral("media_source_available"), true);
+    row.insert(QStringLiteral("media_duration_ms"), 0.0);
+    row.insert(QStringLiteral("replacement_event_id"), QStringLiteral("$edit1"));
+    const TimelineEvent first =
+        matrix::rust_timeline::eventFromItemJson(row, kRoom);
+    QCOMPARE(first.replacementEventId, QStringLiteral("$edit1"));
+    QCOMPARE(first.mediaKey, QStringLiteral("$media"));
+
+    row.insert(QStringLiteral("replacement_event_id"), QStringLiteral("$edit2"));
+    const TimelineEvent second =
+        matrix::rust_timeline::eventFromItemJson(row, kRoom);
+    QCOMPARE(second.replacementEventId, QStringLiteral("$edit2"));
+    QCOMPARE(second.mediaKey, first.mediaKey);
+    QCOMPARE(second.mediaFilename, first.mediaFilename);
+    QCOMPARE(second.mediaMimetype, first.mediaMimetype);
+    QCOMPARE(second.body, first.body);
+
+    m_client->mirror = { first };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 1);
+    const QVariantMap firstSource =
+        resolveSharedSource(m_model, QStringLiteral("$media"));
+    QCOMPARE(firstSource.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("seekability_pending"));
+    const QString firstRevision =
+        firstSource.value(QStringLiteral("revision")).toString();
+    const QString firstOperation =
+        firstSource.value(QStringLiteral("operationId")).toString();
+    QCOMPARE(firstRevision.size(), 64);
+    QCOMPARE(firstOperation.size(), 64);
+
+    Q_EMIT m_client->eventReplaced(kRoom, QStringLiteral("$media"), second);
+    const QVariantMap secondSource =
+        resolveSharedSource(m_model, QStringLiteral("$media"));
+    QCOMPARE(secondSource.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("seekability_pending"));
+    const QString secondRevision =
+        secondSource.value(QStringLiteral("revision")).toString();
+    const QString secondOperation =
+        secondSource.value(QStringLiteral("operationId")).toString();
+    QVERIFY(secondRevision != firstRevision);
+    QVERIFY(secondOperation != firstOperation);
+    QVERIFY(!recordSeekability(m_model, QStringLiteral("$media"),
+                              firstOperation, true));
+    QCOMPARE(resolveSharedSource(m_model, QStringLiteral("$media"))
+                 .value(QStringLiteral("eligible"))
+                 .toBool(),
+             false);
+    QVERIFY(recordSeekability(m_model, QStringLiteral("$media"),
+                              secondOperation, true));
+    QCOMPARE(resolveSharedSource(m_model, QStringLiteral("$media"))
+                 .value(QStringLiteral("eligible"))
+                 .toBool(),
+             true);
+}
+
+void TimelineModelDiffTest::sharedPlaybackRejectsALateProbeAfterReplacement()
+{
+    const TimelineEvent probe =
+        makeMedia(QStringLiteral("$probe"), TimelineEvent::Audio,
+                  QStringLiteral("audio/ogg"), 0);
+    m_client->mirror = { probe };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 1);
+
+    const QString oldOperation =
+        resolveSharedSource(m_model, QStringLiteral("$probe"))
+            .value(QStringLiteral("operationId"))
+            .toString();
+    QCOMPARE(oldOperation.size(), 64);
+
+    auto *sameAccount = new FakeClient(this);
+    sameAccount->mirror = { probe };
+    m_model->setClient(sameAccount);
+    QCOMPARE(m_model->rowCount(), 1);
+    const QVariantMap afterBackend =
+        resolveSharedSource(m_model, QStringLiteral("$probe"));
+    QCOMPARE(afterBackend.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("seekability_pending"));
+    const QString backendOperation =
+        afterBackend.value(QStringLiteral("operationId")).toString();
+    QVERIFY(backendOperation != oldOperation);
+    QVERIFY(!recordSeekability(m_model, QStringLiteral("$probe"),
+                              oldOperation, true));
+    QCOMPARE(resolveSharedSource(m_model, QStringLiteral("$probe"))
+                 .value(QStringLiteral("eligible"))
+                 .toBool(),
+             false);
+    QVERIFY(recordSeekability(m_model, QStringLiteral("$probe"),
+                              backendOperation, true));
+    QCOMPARE(resolveSharedSource(m_model, QStringLiteral("$probe"))
+                 .value(QStringLiteral("eligible"))
+                 .toBool(),
+             true);
+
+    auto *otherAccount = new FakeClient(this);
+    otherAccount->userId = QStringLiteral("@other:example.org");
+    otherAccount->mirror = { probe };
+    m_model->setClient(otherAccount);
+    QCOMPARE(m_model->rowCount(), 1);
+    const QVariantMap afterAccount = resolveSharedSource(
+        m_model, QStringLiteral("$probe"), false,
+        QStringLiteral("@other:example.org"));
+    QCOMPARE(afterAccount.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("seekability_pending"));
+    const QString accountOperation =
+        afterAccount.value(QStringLiteral("operationId")).toString();
+    QVERIFY(accountOperation != backendOperation);
+    QVERIFY(!recordSeekability(m_model, QStringLiteral("$probe"),
+                              backendOperation, true));
+    QVERIFY(recordSeekability(m_model, QStringLiteral("$probe"),
+                              accountOperation, true));
+    QCOMPARE(resolveSharedSource(m_model, QStringLiteral("$probe"), false,
+                                 QStringLiteral("@other:example.org"))
+                 .value(QStringLiteral("eligible"))
+                 .toBool(),
+             true);
+
+    m_model->setRoomId(QStringLiteral("!elsewhere:example.org"));
+    QCOMPARE(m_model->rowCount(), 0);
+    m_model->setRoomId(kRoom);
+    QCOMPARE(m_model->rowCount(), 1);
+    const QVariantMap afterView = resolveSharedSource(
+        m_model, QStringLiteral("$probe"), false,
+        QStringLiteral("@other:example.org"));
+    QCOMPARE(afterView.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("seekability_pending"));
+    const QString viewOperation =
+        afterView.value(QStringLiteral("operationId")).toString();
+    QVERIFY(viewOperation != accountOperation);
+    QVERIFY(!recordSeekability(m_model, QStringLiteral("$probe"),
+                              accountOperation, true));
+    QVERIFY(recordSeekability(m_model, QStringLiteral("$probe"),
+                              viewOperation, true));
+    QCOMPARE(resolveSharedSource(m_model, QStringLiteral("$probe"), false,
+                                 QStringLiteral("@other:example.org"))
+                 .value(QStringLiteral("eligible"))
+                 .toBool(),
+             true);
+}
+
+void TimelineModelDiffTest::sharedPlaybackRefusesUntrustedMediaKeys()
+{
+    TimelineEvent urlKey =
+        makeMedia(QStringLiteral("$url"), TimelineEvent::Audio,
+                  QStringLiteral("audio/mpeg"), 1000);
+    urlKey.mediaKey = QStringLiteral("https://evil.example/track.mp3");
+    urlKey.mediaMxcUrl = QStringLiteral("https://evil.example/track.mp3");
+    TimelineEvent pathKey =
+        makeMedia(QStringLiteral("$path"), TimelineEvent::Video,
+                  QStringLiteral("video/mp4"), 1000);
+    pathKey.mediaKey = QStringLiteral("/etc/passwd");
+    TimelineEvent foreignKey =
+        makeMedia(QStringLiteral("$foreign"), TimelineEvent::Audio,
+                  QStringLiteral("audio/ogg"), 1000);
+    foreignKey.mediaKey = QStringLiteral("$other:example.org");
+    m_client->mirror = { urlKey, pathKey, foreignKey };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 3);
+
+    const auto check = [this](const QString &id) {
+        const QVariantMap source = resolveSharedSource(m_model, id);
+        QVERIFY2(source.contains(QStringLiteral("eligible")),
+                 qPrintable(QStringLiteral("no descriptor for ") + id));
+        QCOMPARE(source.value(QStringLiteral("eligible")).toBool(), false);
+        QCOMPARE(source.value(QStringLiteral("category")).toString(),
+                 QStringLiteral("not_ready"));
+        QCOMPARE(source.value(QStringLiteral("reason")).toString(),
+                 QStringLiteral("untrusted_source"));
+        QVERIFY(!source.contains(QStringLiteral("mediaKey")));
+    };
+    check(QStringLiteral("$url"));
+    check(QStringLiteral("$path"));
+    check(QStringLiteral("$foreign"));
+}
+
+void TimelineModelDiffTest::sharedPlaybackKeepsImageKeyAndVoiceRunBehavior()
+{
+    const TimelineEvent before =
+        makeEvent(QStringLiteral("$before"), QStringLiteral("hi"));
+    const TimelineEvent image =
+        makeImage(QStringLiteral("$img"), QStringLiteral("@alice:example.org"),
+                  1);
+    TimelineEvent voice =
+        makeMedia(QStringLiteral("$voice"), TimelineEvent::Audio,
+                  QStringLiteral("audio/ogg"), 4000);
+    voice.mediaIsVoice = true;
+    m_client->mirror = { before, voice, image };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 3);
+
+    QCOMPARE(m_model->mediaKeyForEvent(QStringLiteral("$img")),
+             QStringLiteral("$img"));
+    const QVariantMap next =
+        m_model->nextVoiceMessage(kRoom, QStringLiteral("$before"));
+    QCOMPARE(next.value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$voice"));
+    QCOMPARE(next.value(QStringLiteral("mediaKey")).toString(),
+             QStringLiteral("$voice"));
 }
 
 void TimelineModelDiffTest::cleanup()
@@ -742,6 +1495,70 @@ void TimelineModelDiffTest::retrySendIgnoresNonFailedRows()
     QVERIFY(m_client->retriedTransactions.isEmpty());
 }
 
+void TimelineModelDiffTest::sendRefusalCategoriesAreAllowListedWithoutResending()
+{
+    const QStringList fixed = {
+        QStringLiteral("network"),
+        QStringLiteral("rejected"),
+        QStringLiteral("room_gone"),
+        QStringLiteral("cross_signing_missing"),
+        QStringLiteral("own_session_unverified"),
+        QStringLiteral("verified_identity_changed"),
+        QStringLiteral("verified_user_unsigned_device"),
+    };
+    for (const QString &category : fixed) {
+        TimelineEvent failed = makeEvent(QString(), QStringLiteral("nope"),
+                                         TimelineEvent::Failed);
+        failed.sendErrorCategory = category;
+        m_client->mirror = { failed };
+        Q_EMIT m_client->timelineReset(kRoom);
+        QCOMPARE(m_model->data(m_model->index(0),
+                               TimelineModel::SendErrorRole).toString(),
+                 category);
+    }
+
+    const QString sentinel =
+        QStringLiteral("token=SECRET_SENTINEL https://matrix.example/rooms");
+    TimelineEvent leaked = makeEvent(QString(), QStringLiteral("nope"),
+                                     TimelineEvent::Failed);
+    leaked.sendErrorCategory = sentinel;
+    m_client->mirror = { leaked };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const QString shown = m_model->data(m_model->index(0),
+                                        TimelineModel::SendErrorRole).toString();
+    QCOMPARE(shown, QStringLiteral("unknown"));
+    QVERIFY(!shown.contains(QStringLiteral("SECRET_SENTINEL")));
+    QVERIFY(!shown.contains(QStringLiteral("matrix.example")));
+    QVERIFY(m_client->retriedTransactions.isEmpty());
+
+    TimelineEvent changed = makeEvent(QString(), QStringLiteral("nope"),
+                                      TimelineEvent::Failed);
+    changed.sendErrorCategory = QStringLiteral("verified_identity_changed");
+    changed.sendErrorUsers = { QStringLiteral("@alice:example.org"),
+                               QStringLiteral("@bob:example.org") };
+    m_client->mirror = { changed };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->data(m_model->index(0), TimelineModel::SendErrorRole)
+                 .toString(),
+             QStringLiteral("verified_identity_changed"));
+    QCOMPARE(m_model->data(m_model->index(0), TimelineModel::SendErrorUsersRole)
+                 .toStringList(),
+             (QStringList{ QStringLiteral("@alice:example.org"),
+                           QStringLiteral("@bob:example.org") }));
+
+    TimelineEvent ambiguous = makeEvent(QString(), QStringLiteral("nope"),
+                                        TimelineEvent::Failed);
+    ambiguous.sendErrorCategory = QStringLiteral("cross_verification_required");
+    m_client->mirror = { ambiguous };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->data(m_model->index(0), TimelineModel::SendErrorRole)
+                 .toString(),
+             QStringLiteral("cross_verification_required"));
+    QVERIFY(m_model->data(m_model->index(0), TimelineModel::SendErrorUsersRole)
+                .toStringList().isEmpty());
+    QVERIFY(m_client->retriedTransactions.isEmpty());
+}
+
 void TimelineModelDiffTest::cancelSendRoutesSendingAndFailedRowsOnly()
 {
     TimelineEvent sending = makeEvent(QString(), QStringLiteral("uploading"),
@@ -885,6 +1702,8 @@ void TimelineModelDiffTest::stableRoleData()
              QByteArrayLiteral("isLocalEcho"));
     QCOMPARE(names.value(TimelineModel::SendErrorRole),
              QByteArrayLiteral("sendErrorCategory"));
+    QCOMPARE(names.value(TimelineModel::SendErrorUsersRole),
+             QByteArrayLiteral("sendErrorUsers"));
     QCOMPARE(names.value(TimelineModel::IsVirtualRole),
              QByteArrayLiteral("isVirtual"));
     QCOMPARE(names.value(TimelineModel::SenderAvatarMxcRole),
@@ -2173,6 +2992,43 @@ void TimelineModelDiffTest::aQuoteFollowsItsTargetWhenTheTargetChanges()
                 .toString().isEmpty());
 }
 
+void TimelineModelDiffTest::aRedactedTargetDropsTheQuoteAndItsCachedExcerpt()
+{
+    auto target = makeEvent(QStringLiteral("$t"), QStringLiteral("removed words"));
+    auto reply = makeEvent(QStringLiteral("$r"), QStringLiteral("answer"));
+    reply.replyToEventId = target.eventId;
+    reply.replyToPreview = QStringLiteral("embedded copy");
+    m_client->mirror = { target, reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const auto rowOf = [&](const QString &id) {
+        for (int i = 0; i < m_model->rowCount(); ++i) {
+            if (m_model->eventIdAt(i) == id)
+                return i;
+        }
+        return -1;
+    };
+    QVERIFY(rowOf(target.eventId) >= 0);
+    const int replyRow = rowOf(reply.eventId);
+
+    QSignalSpy changed(m_model, &QAbstractItemModel::dataChanged);
+    Q_EMIT m_client->eventRedacted(kRoom, target.eventId);
+
+    bool replyReread = false;
+    for (const auto &args : changed) {
+        if (args.at(0).value<QModelIndex>().row() != replyRow)
+            continue;
+        if (args.at(2).value<QList<int>>().contains(
+                TimelineModel::ReplyToPreviewRole))
+            replyReread = true;
+    }
+    QVERIFY2(replyReread, "the quote was not re-read when its target was "
+                          "redacted");
+    QVERIFY(m_model->data(m_model->index(replyRow),
+                          TimelineModel::ReplyToPreviewRole).toString().isEmpty());
+    QVERIFY(m_model->data(m_model->index(replyRow),
+                          TimelineModel::ReplyToRedactedRole).toBool());
+}
+
 void TimelineModelDiffTest::aQuoteOfASpoilerShowsNoThumbnail()
 {
     auto target = makeEvent(QStringLiteral("$pic"), QStringLiteral("pic.png"));
@@ -2370,6 +3226,154 @@ void TimelineModelDiffTest::replyToSenderResolvesDisplayNameWithLocalpartFallbac
                            TimelineModel::ThreadLatestSenderDisplayNameRole)
                  .toString(),
              QStringLiteral("Maya (SDK)"));
+}
+
+void TimelineModelDiffTest::aReplyQuoteAsksTheGlobalProfileWhenTheMemberCacheHasNothing()
+{
+    auto *profiles = new UserProfileResolver(m_model);
+    profiles->setClient(m_client);
+    m_model->setProfileResolver(profiles);
+    const QString dave = QStringLiteral("@dave:example.org");
+    auto reply = makeEvent(QStringLiteral("$reply"), QStringLiteral("answer"));
+    reply.replyToEventId = QStringLiteral("$orig");
+    reply.replyToSenderId = dave;
+    reply.replyToSender = dave;
+    m_client->mirror = { reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const QModelIndex idx = m_model->index(0);
+    QCOMPARE(m_model->data(idx, TimelineModel::ReplyToSenderRole).toString(),
+             QStringLiteral("dave"));
+    QCOMPARE(m_client->profileFetches, QStringList{ dave });
+
+    QSignalSpy changed(m_model, &QAbstractItemModel::dataChanged);
+    Q_EMIT m_client->userProfileFinished(1, true, dave,
+                                         QStringLiteral("Dave D."),
+                                         QStringLiteral("mxc://example.org/dave"),
+                                         QString());
+    bool repainted = false;
+    for (const auto &args : std::as_const(changed)) {
+        if (args.at(0).toModelIndex().row() == idx.row()
+            && args.at(2).value<QList<int>>().contains(
+                TimelineModel::ReplyToSenderRole))
+            repainted = true;
+    }
+    QVERIFY2(repainted, "the reply quote was not told its sender resolved");
+    QCOMPARE(m_model->data(idx, TimelineModel::ReplyToSenderRole).toString(),
+             QStringLiteral("Dave D."));
+    m_model->setProfileResolver(nullptr);
+}
+
+void TimelineModelDiffTest::aLoadedReplyTargetsQuoteAsksTheGlobalProfileToo()
+{
+    auto *profiles = new UserProfileResolver(m_model);
+    profiles->setClient(m_client);
+    m_model->setProfileResolver(profiles);
+    const QString dave = QStringLiteral("@dave:example.org");
+    auto target = makeEvent(QStringLiteral("$target"),
+                            QStringLiteral("the original"));
+    target.sender = dave;
+    auto reply = makeEvent(QStringLiteral("$reply"), QStringLiteral("answer"));
+    reply.replyToEventId = target.eventId;
+    m_client->mirror = { target, reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const QModelIndex idx = m_model->index(1);
+    QCOMPARE(m_model->data(idx, TimelineModel::ReplyToSenderRole).toString(),
+             QStringLiteral("dave"));
+    QCOMPARE(m_client->profileFetches, QStringList{ dave });
+
+    QSignalSpy changed(m_model, &QAbstractItemModel::dataChanged);
+    Q_EMIT m_client->userProfileFinished(1, true, dave,
+                                         QStringLiteral("Dave D."), QString(),
+                                         QString());
+    bool repainted = false;
+    for (const auto &args : std::as_const(changed)) {
+        if (args.at(0).toModelIndex().row() == idx.row()
+            && args.at(2).value<QList<int>>().contains(
+                TimelineModel::ReplyToSenderRole))
+            repainted = true;
+    }
+    QVERIFY2(repainted, "the reply quote was not told its target resolved");
+    QCOMPARE(m_model->data(idx, TimelineModel::ReplyToSenderRole).toString(),
+             QStringLiteral("Dave D."));
+    m_model->setProfileResolver(nullptr);
+}
+
+void TimelineModelDiffTest::aThreadSummaryAsksTheGlobalProfileWhenTheMemberCacheHasNothing()
+{
+    auto *profiles = new UserProfileResolver(m_model);
+    profiles->setClient(m_client);
+    m_model->setProfileResolver(profiles);
+    const QString dave = QStringLiteral("@dave:example.org");
+    auto root = makeEvent(QStringLiteral("$root"), QStringLiteral("topic"));
+    root.isThreadRoot = true;
+    root.threadLatestSender = dave;
+    root.threadLatestSenderDisplayName = dave;
+    m_client->mirror = { root };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const QModelIndex idx = m_model->index(0);
+    QCOMPARE(m_model->data(idx, TimelineModel::ThreadLatestSenderDisplayNameRole)
+                 .toString(),
+             QStringLiteral("dave"));
+    QCOMPARE(m_client->profileFetches, QStringList{ dave });
+
+    QSignalSpy changed(m_model, &QAbstractItemModel::dataChanged);
+    Q_EMIT m_client->userProfileFinished(1, true, dave,
+                                         QStringLiteral("Dave D."), QString(),
+                                         QString());
+    bool repainted = false;
+    for (const auto &args : std::as_const(changed)) {
+        if (args.at(0).toModelIndex().row() == idx.row()
+            && args.at(2).value<QList<int>>().contains(
+                TimelineModel::ThreadLatestSenderDisplayNameRole))
+            repainted = true;
+    }
+    QVERIFY2(repainted, "the thread summary was not told its sender resolved");
+    QCOMPARE(m_model->data(idx, TimelineModel::ThreadLatestSenderDisplayNameRole)
+                 .toString(),
+             QStringLiteral("Dave D."));
+    m_model->setProfileResolver(nullptr);
+}
+
+void TimelineModelDiffTest::aMentionPillInACodeBlockMessageAsksTheGlobalProfile()
+{
+    auto *profiles = new UserProfileResolver(m_model);
+    profiles->setClient(m_client);
+    m_model->setProfileResolver(profiles);
+    const QString dave = QStringLiteral("@dave:example.org");
+    auto message = makeEvent(QStringLiteral("$code"), QStringLiteral("hi"));
+    message.formattedBody = QStringLiteral(
+        "<p><a href=\"https://matrix.to/#/@dave:example.org\">@dave</a></p>"
+        "<pre><code>fn main() {}</code></pre>");
+    m_client->mirror = { message };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const QModelIndex idx = m_model->index(0);
+    const auto richText = [this, idx]() {
+        return m_model->data(idx, TimelineModel::MessageSegmentsRole)
+            .toList()
+            .first()
+            .toMap()
+            .value(QStringLiteral("text"))
+            .toString();
+    };
+    QVERIFY2(richText().contains(QStringLiteral("@dave")),
+             qPrintable(richText()));
+    QCOMPARE(m_client->profileFetches, QStringList{ dave });
+
+    QSignalSpy changed(m_model, &QAbstractItemModel::dataChanged);
+    Q_EMIT m_client->userProfileFinished(1, true, dave,
+                                         QStringLiteral("Dave D."), QString(),
+                                         QString());
+    bool repainted = false;
+    for (const auto &args : std::as_const(changed)) {
+        if (args.at(0).toModelIndex().row() == idx.row()
+            && args.at(2).value<QList<int>>().contains(
+                TimelineModel::MessageSegmentsRole))
+            repainted = true;
+    }
+    QVERIFY2(repainted, "the code-block pill row was not told it resolved");
+    QVERIFY2(richText().contains(QStringLiteral("@Dave D.")),
+             qPrintable(richText()));
+    m_model->setProfileResolver(nullptr);
 }
 
 void TimelineModelDiffTest::clientSwitchDoesNotLeakSenderProfile()
@@ -2683,6 +3687,269 @@ void TimelineModelDiffTest::threadRoleIndexTracksEveryStructuralMutation()
     m_client->mirror[plainRow] = revealed;
     Q_EMIT m_client->eventChangedAt(kRoom, plainRow, revealed);
     QCOMPARE(replies(0), 3);
+}
+
+void TimelineModelDiffTest::replyIndexIsBuiltFromLoadedReplyTargets()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$target"),
+                                     QStringLiteral("a question"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent first = makeEvent(QStringLiteral("$r1"),
+                                    QStringLiteral("first answer"));
+    first.sender = QStringLiteral("@bob:example.org");
+    first.replyToEventId = target.eventId;
+    TimelineEvent second = makeEvent(QStringLiteral("$r2"),
+                                     QStringLiteral("second answer"));
+    second.sender = QStringLiteral("@carol:example.org");
+    second.replyToEventId = target.eventId;
+    TimelineEvent unrelated = makeEvent(QStringLiteral("$u"),
+                                        QStringLiteral("not a reply"));
+    m_client->mirror = { target, first, second, unrelated };
+    m_client->displayNames.insert(QStringLiteral("@bob:example.org"),
+                                  QStringLiteral("Bob B"));
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 4);
+
+    const int replyRole =
+        m_model->roleNames().key(QByteArrayLiteral("repliesCount"), -1);
+    QVERIFY2(replyRole >= 0, "the model does not expose repliesCount");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 2);
+    QCOMPARE(m_model->data(m_model->index(1), replyRole).toInt(), 0);
+    QCOMPARE(m_model->data(m_model->index(3), replyRole).toInt(), 0);
+
+    const QVariantList rows = repliesFor(m_model, target.eventId);
+    QCOMPARE(rows.size(), 2);
+    const QVariantMap firstRow = rows.at(0).toMap();
+    const QVariantMap secondRow = rows.at(1).toMap();
+    QCOMPARE(firstRow.value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r1"));
+    QCOMPARE(firstRow.value(QStringLiteral("senderDisplayName")).toString(),
+             QStringLiteral("Bob B"));
+    QCOMPARE(firstRow.value(QStringLiteral("preview")).toString(),
+             QStringLiteral("first answer"));
+    QCOMPARE(secondRow.value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r2"));
+    QCOMPARE(secondRow.value(QStringLiteral("preview")).toString(),
+             QStringLiteral("second answer"));
+    QVERIFY(repliesFor(m_model, QStringLiteral("$missing")).isEmpty());
+    QVERIFY(repliesFor(m_model, QString()).isEmpty());
+}
+
+void TimelineModelDiffTest::replyIndexUpdatesOnAppendAndRedaction()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$target"),
+                                     QStringLiteral("a question"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent first = makeEvent(QStringLiteral("$r1"),
+                                    QStringLiteral("first answer"));
+    first.sender = QStringLiteral("@bob:example.org");
+    first.replyToEventId = target.eventId;
+    m_client->mirror = { target, first };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const int replyRole =
+        m_model->roleNames().key(QByteArrayLiteral("repliesCount"), -1);
+    QVERIFY2(replyRole >= 0, "the model does not expose repliesCount");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 1);
+
+    TimelineEvent second = makeEvent(QStringLiteral("$r2"),
+                                     QStringLiteral("second answer"));
+    second.sender = QStringLiteral("@carol:example.org");
+    second.replyToEventId = target.eventId;
+    QSignalSpy changed(m_model, &QAbstractItemModel::dataChanged);
+    m_client->mirror.append(second);
+    Q_EMIT m_client->eventAppended(kRoom, second);
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 2);
+    QCOMPARE(repliesFor(m_model, target.eventId).size(), 2);
+    bool counted = false;
+    for (const auto &args : changed) {
+        if (args.at(0).value<QModelIndex>().row() == 0
+            && args.at(2).value<QList<int>>().contains(
+                   replyRole))
+            counted = true;
+    }
+    QVERIFY2(counted, "the target row must re-read its reply count");
+
+    QSignalSpy redacted(m_model, &QAbstractItemModel::dataChanged);
+    Q_EMIT m_client->eventRedacted(kRoom, QStringLiteral("$r1"));
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 1);
+    const QVariantList rows = repliesFor(m_model, target.eventId);
+    QCOMPARE(rows.size(), 1);
+    QCOMPARE(rows.at(0).toMap().value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r2"));
+    counted = false;
+    for (const auto &args : redacted) {
+        if (args.at(0).value<QModelIndex>().row() == 0
+            && args.at(2).value<QList<int>>().contains(
+                   replyRole))
+            counted = true;
+    }
+    QVERIFY2(counted, "redacting a reply must refresh its target's count");
+
+    Q_EMIT m_client->eventRedacted(kRoom, target.eventId);
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 0);
+    QVERIFY(repliesFor(m_model, target.eventId).isEmpty());
+}
+
+void TimelineModelDiffTest::replyIndexLeavesThreadRepliesOut()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$target"),
+                                     QStringLiteral("a question"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent threadReply = makeEvent(QStringLiteral("$t1"),
+                                          QStringLiteral("thread answer"));
+    threadReply.replyToEventId = target.eventId;
+    threadReply.threadRootId = QStringLiteral("$root");
+    TimelineEvent richReply = makeEvent(QStringLiteral("$r1"),
+                                        QStringLiteral("rich answer"));
+    richReply.replyToEventId = target.eventId;
+    m_client->mirror = { target, threadReply, richReply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 3);
+
+    const int replyRole =
+        m_model->roleNames().key(QByteArrayLiteral("repliesCount"), -1);
+    QVERIFY2(replyRole >= 0, "the model does not expose repliesCount");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 1);
+    const QVariantList rows = repliesFor(m_model, target.eventId);
+    QCOMPARE(rows.size(), 1);
+    QCOMPARE(rows.at(0).toMap().value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r1"));
+}
+
+void TimelineModelDiffTest::aChangeThatTouchesNoReplyFieldEmitsNoReplyCount()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$a"),
+                                     QStringLiteral("target A"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent reply = makeEvent(QStringLiteral("$r"),
+                                    QStringLiteral("reply to A"));
+    reply.sender = QStringLiteral("@bob:example.org");
+    reply.replyToEventId = target.eventId;
+    TimelineEvent other = makeEvent(QStringLiteral("$x"),
+                                    QStringLiteral("unrelated"));
+    TimelineEvent targetB = makeEvent(QStringLiteral("$b"),
+                                      QStringLiteral("target B"));
+    targetB.sender = QStringLiteral("@me:example.org");
+    m_client->mirror = { target, reply, other, targetB };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 4);
+    const int replyRole =
+        m_model->roleNames().key(QByteArrayLiteral("repliesCount"), -1);
+    QVERIFY2(replyRole >= 0, "the model does not expose repliesCount");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 1);
+
+    auto sawReplyCount = [replyRole](const QSignalSpy &spy, int row) {
+        for (const auto &args : spy) {
+            if (args.at(0).value<QModelIndex>().row() == row
+                && args.at(2).value<QList<int>>().contains(replyRole))
+                return true;
+        }
+        return false;
+    };
+
+    QSignalSpy untouched(m_model, &QAbstractItemModel::dataChanged);
+    TimelineEvent editedOther = other;
+    editedOther.body = QStringLiteral("edited body");
+    m_client->mirror[2] = editedOther;
+    Q_EMIT m_client->eventChangedAt(kRoom, 2, editedOther);
+    QVERIFY(!untouched.isEmpty());
+    QVERIFY2(!sawReplyCount(untouched, 0),
+             "a non-reply edit must not re-emit the target's reply count");
+
+    QSignalSpy moved(m_model, &QAbstractItemModel::dataChanged);
+    TimelineEvent movedReply = reply;
+    movedReply.replyToEventId = targetB.eventId;
+    m_client->mirror[1] = movedReply;
+    Q_EMIT m_client->eventChangedAt(kRoom, 1, movedReply);
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 0);
+    QCOMPARE(m_model->data(m_model->index(3), replyRole).toInt(), 1);
+    QVERIFY2(sawReplyCount(moved, 0),
+             "target A must re-read its reply count");
+    QVERIFY2(sawReplyCount(moved, 3),
+             "target B must re-read its reply count");
+}
+
+void TimelineModelDiffTest::redactingATargetResignalsItsReplyCount()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$a"),
+                                     QStringLiteral("target A"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent reply = makeEvent(QStringLiteral("$r"),
+                                    QStringLiteral("reply to A"));
+    reply.sender = QStringLiteral("@bob:example.org");
+    reply.replyToEventId = target.eventId;
+    m_client->mirror = { target, reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 2);
+    const int replyRole =
+        m_model->roleNames().key(QByteArrayLiteral("repliesCount"), -1);
+    QVERIFY2(replyRole >= 0, "the model does not expose repliesCount");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 1);
+
+    QSignalSpy redacted(m_model, &QAbstractItemModel::dataChanged);
+    Q_EMIT m_client->eventRedacted(kRoom, target.eventId);
+    bool signalled = false;
+    for (const auto &args : redacted) {
+        if (args.at(0).value<QModelIndex>().row() == 0
+            && args.at(2).value<QList<int>>().contains(replyRole))
+            signalled = true;
+    }
+    QVERIFY2(signalled,
+             "redacting a target must re-read its reply count");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 0);
+    QVERIFY(repliesFor(m_model, target.eventId).isEmpty());
+}
+
+void TimelineModelDiffTest::anInsertedReplyKeepsTheRepliesInTimelineOrder()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$a"),
+                                     QStringLiteral("target A"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent filler = makeEvent(QStringLiteral("$f"),
+                                     QStringLiteral("unrelated"));
+    TimelineEvent first = makeEvent(QStringLiteral("$r1"),
+                                    QStringLiteral("first reply"));
+    first.replyToEventId = target.eventId;
+    TimelineEvent last = makeEvent(QStringLiteral("$r2"),
+                                   QStringLiteral("last reply"));
+    last.replyToEventId = target.eventId;
+    m_client->mirror = { target, filler, first, last };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 4);
+    QCOMPARE(repliesFor(m_model, target.eventId).size(), 2);
+
+    TimelineEvent middle = makeEvent(QStringLiteral("$rm"),
+                                     QStringLiteral("middle reply"));
+    middle.replyToEventId = target.eventId;
+    m_client->mirror.insert(3, middle);
+    Q_EMIT m_client->eventInsertedAt(kRoom, 3, middle);
+    QCOMPARE(m_model->rowCount(), 5);
+    const QVariantList rows = repliesFor(m_model, target.eventId);
+    QCOMPARE(rows.size(), 3);
+    QCOMPARE(rows.at(0).toMap().value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r1"));
+    QCOMPARE(rows.at(1).toMap().value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$rm"));
+    QCOMPARE(rows.at(2).toMap().value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r2"));
+}
+
+void TimelineModelDiffTest::repliesForEventRequiresItsTargetToBeLoaded()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$a"),
+                                     QStringLiteral("target A"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent reply = makeEvent(QStringLiteral("$r"),
+                                    QStringLiteral("reply to A"));
+    reply.replyToEventId = target.eventId;
+    m_client->mirror = { target, reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(repliesFor(m_model, target.eventId).size(), 1);
+
+    m_client->mirror.removeAt(0);
+    Q_EMIT m_client->eventRemovedAt(kRoom, 0);
+    QCOMPARE(m_model->rowCount(), 1);
+    QVERIFY(repliesFor(m_model, target.eventId).isEmpty());
 }
 
 void TimelineModelDiffTest::messageSegmentsSplitCodeBlocksAndAreComputedOnce()

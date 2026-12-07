@@ -40,6 +40,7 @@ public:
 
     void announce() { Q_EMIT roomsChanged(); }
     bool initialSyncDone() const override { return initialDone; }
+    bool supportsRoomFavourites() const override { return true; }
     void setRoomArchived(const QString &id, bool archived) override
     {
         archiveCalls << id;
@@ -1386,6 +1387,33 @@ private Q_SLOTS:
         fake.announce();
         QTRY_COMPARE(fake.archiveCalls, (QStringList{loud, loud}));
         QVERIFY(!fake.roomList.last().isArchived);
+    }
+
+    void anAutoUnarchiveOffersNoUndo()
+    {
+        const QString loud = QStringLiteral("!loud:example.org");
+        SpaceFakeClient fake;
+        RoomListModel model;
+        model.setClient(&fake);
+        RoomInfo room = joinedRoom(loud);
+        room.isArchived = true;
+        room.unreadCount = 3;
+        fake.roomList << room;
+        fake.announce();
+        QCoreApplication::processEvents();
+        QVERIFY(fake.archiveCalls.isEmpty());
+
+        QSignalSpy offered(&model, &RoomListModel::undoOffered);
+        fake.roomList.last().unreadCount = 4;
+        fake.announce();
+        QTRY_COMPARE(fake.archiveCalls, QStringList{loud});
+        QVERIFY(!fake.roomList.last().isArchived);
+        QCOMPARE(offered.count(), 0);
+
+        bool undone = true;
+        QVERIFY(QMetaObject::invokeMethod(&model, "undoTagChange",
+                                          Q_RETURN_ARG(bool, undone)));
+        QVERIFY(!undone);
     }
 
     void anArchivedRoomReturnsForAnUnreadFromWhileTheAppWasClosed()

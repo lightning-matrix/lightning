@@ -1,11 +1,12 @@
 #include "app/AppController.h"
 #include "app/ModerationController.h"
 #include "app/ReportEvidence.h"
+#include "app/ReportComposer.h"
 #include "app/SettingsManager.h"
 #include "matrix/MatrixClient.h"
 #include "matrix/MockMatrixClient.h"
+#include "matrix/TimelineEvent.h"
 #include "models/TimelineModel.h"
-#include "profile/UserProfileResolver.h"
 #include "storage/SecretStore.h"
 
 #include <QHash>
@@ -13,23 +14,28 @@
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 
+#include <algorithm>
+
 namespace {
 
 const QString kRoom = QStringLiteral("!room:example.org");
+const QString kRoot = QStringLiteral("$root:example.org");
+const QString kReply = QStringLiteral("$reply:example.org");
 
-TimelineEvent makeEvent(const QString &eventId)
+TimelineEvent textEvent(const QString &eventId, const QString &roomId,
+                        const QString &body)
 {
-    TimelineEvent e;
-    e.eventId = eventId;
-    e.itemId = QStringLiteral("uid-") + eventId;
-    e.roomId = kRoom;
-    e.sender = QStringLiteral("@alice:example.org");
-    e.body = QStringLiteral("body ") + eventId;
-    e.timestamp = QDateTime::fromMSecsSinceEpoch(1700000000000);
-    e.status = TimelineEvent::Sent;
-    return e;
-}
-
+    TimelineEvent event;
+    event.eventId = eventId;
+    event.itemId = QStringLiteral("uid-") + eventId;
+    event.roomId = roomId;
+    event.sender = QStringLiteral("@bob:example.org");
+    event.senderDisplayName = QStringLiteral("Bob");
+    event.body = body;
+    event.type = TimelineEvent::TextMessage;
+    event.status = TimelineEvent::Sent;
+    event.timestamp = QDateTime::fromMSecsSinceEpoch(1700000000000);
+    return event;
 }
 
 class FakeClient : public MatrixClient
@@ -38,7 +44,7 @@ class FakeClient : public MatrixClient
 public:
     explicit FakeClient(QObject *parent = nullptr) : MatrixClient(parent) {}
 
-    QList<TimelineEvent> mirror;
+    QHash<QString, QList<TimelineEvent>> timelines;
 
     void login(const QString &, const QString &, const QString &) override {}
     void logout() override { Q_EMIT loggedOut(); }
@@ -55,7 +61,7 @@ public:
     QList<RoomInfo> rooms() const override { return {}; }
     QList<TimelineEvent> timeline(const QString &roomId) const override
     {
-        return roomId == kRoom ? mirror : QList<TimelineEvent>{};
+        return timelines.value(roomId);
     }
     QString displayNameFor(const QString &, const QString &userId) const override
     {
@@ -77,11 +83,7 @@ public:
     void redactEvent(const QString &, const QString &, const QString &) override {}
     void toggleReaction(const QString &, const QString &, const QString &) override {}
     void sendTyping(const QString &, bool, int) override {}
-    quint64 fetchUserProfile(const QString &userId) override
-    {
-        profileFetches.append(userId);
-        return static_cast<quint64>(profileFetches.size());
-    }
+    quint64 fetchUserProfile(const QString &) override { return 0; }
     void sendReadReceipt(const QString &, const QString &) override {}
     void sendImage(const QString &, const QString &) override {}
     void sendFile(const QString &, const QString &) override {}
@@ -91,9 +93,9 @@ public:
     void retryFailedSend(const QString &, const QString &) override {}
     bool supportsCancelSend() const override { return false; }
     void cancelSend(const QString &, const QString &) override {}
-
-    QStringList profileFetches;
 };
+
+}
 
 class TestSecretStore final : public SecretStore
 {
@@ -160,13 +162,194 @@ private Q_SLOTS:
         settings.sync();
     }
 
+    void aThreadReplyIsFoundInTheThreadModel()
+    {
+        FakeClient client;
+        const QString threadId =
+            MatrixClient::threadTimelineId(kRoom, kRoot);
+        TimelineEvent root = textEvent(kRoot, threadId,
+                                       QStringLiteral("thread root"));
+        TimelineEvent reply = textEvent(kReply, threadId,
+                                        QStringLiteral("thread reply"));
+        reply.isEncrypted = true;
+        reply.isDecrypted = true;
+        client.timelines.insert(kRoom,
+                                { textEvent(kRoot, kRoom,
+                                            QStringLiteral("thread root")) });
+        client.timelines.insert(threadId, { root, reply });
+
+        TimelineModel main;
+        main.setClient(&client);
+        main.setRoomId(kRoom);
+        TimelineModel thread;
+        thread.setClient(&client);
+        thread.setRoomId(threadId);
+
+        const QList<ReportEvidenceItem> items =
+            report::collectEvidence({ &main, &thread }, kRoom, kReply);
+        const auto found = std::find_if(
+            items.cbegin(), items.cend(), [](const ReportEvidenceItem &item) {
+                return item.eventId == kReply;
+            });
+        QVERIFY2(found != items.cend(),
+                 "the thread reply is missing from the evidence");
+        QCOMPARE(found->permalink,
+                 QStringLiteral("https://matrix.to/#/!room:example.org/"
+                                "$reply:example.org"));
+        QCOMPARE(found->text, QStringLiteral("thread reply"));
+        QCOMPARE(found->preview, QStringLiteral("Bob: thread reply"));
+        QVERIFY(found->encrypted);
+        QVERIFY(found->includable);
+    }
+
+    void aMissingEventStillCarriesItsLink()
+    {
+        const QList<ReportEvidenceItem> items =
+            report::collectEvidence({}, kRoom, QStringLiteral("$gone:example.org"));
+        QCOMPARE(items.size(), 1);
+        QCOMPARE(items.first().eventId, QStringLiteral("$gone:example.org"));
+        QVERIFY2(!items.first().permalink.isEmpty(),
+                 "a report without a link would send an empty message entry");
+        QVERIFY(items.first().permalink.contains(
+            QStringLiteral("$gone:example.org")));
+        QVERIFY(items.first().permalink.startsWith(
+            QStringLiteral("https://matrix.to/#/")));
+    }
+
+    void aCaptionedImageIsReferencedByTypeOnly()
+    {
+        FakeClient client;
+        TimelineEvent media = textEvent(kReply, kRoom,
+                                        QStringLiteral("a lovely caption"));
+        media.type = TimelineEvent::Image;
+        media.mediaFilename = QStringLiteral("photo.png");
+        client.timelines.insert(kRoom, { media });
+        TimelineModel model;
+        model.setClient(&client);
+        model.setRoomId(kRoom);
+
+        const QList<ReportEvidenceItem> items =
+            report::collectEvidence({ &model }, kRoom, kReply);
+        QCOMPARE(items.size(), 1);
+        const ReportEvidenceItem &item = items.first();
+        QVERIFY(item.includable);
+        QCOMPARE(item.text, QStringLiteral("[image]"));
+        QVERIFY2(!item.preview.contains(QStringLiteral("a lovely caption")),
+                 "a media caption became report text");
+        QVERIFY(item.preview.contains(QStringLiteral("[image]")));
+
+        report::Evidence evidence;
+        evidence.permalink = item.permalink;
+        evidence.text = item.text;
+        evidence.reported = true;
+        const QString reason =
+            report::composeReason(QStringLiteral("spam"), QString(),
+                                  { evidence }, true);
+        QVERIFY2(!reason.contains(QStringLiteral("a lovely caption")),
+                 "a media caption reached the outgoing reason");
+        QVERIFY(reason.contains(QStringLiteral("[image]")));
+    }
+
+    void aRevealedSpoilerStaysMaskedInReports()
+    {
+        FakeClient client;
+        TimelineEvent spoil = textEvent(kReply, kRoom,
+                                        QStringLiteral("the twist"));
+        spoil.formattedBody = QStringLiteral(
+            "<span data-mx-spoiler>the twist</span>");
+        client.timelines.insert(kRoom, { spoil });
+        TimelineModel model;
+        model.setClient(&client);
+        model.setRoomId(kRoom);
+        model.toggleSpoilers(kReply);
+        QCOMPARE(model.copyTextForEvent(kReply), QStringLiteral("the twist"));
+
+        const QList<ReportEvidenceItem> items =
+            report::collectEvidence({ &model }, kRoom, kReply);
+        QCOMPARE(items.size(), 1);
+        const ReportEvidenceItem &item = items.first();
+        QVERIFY(item.includable);
+        QVERIFY2(!item.text.contains(QStringLiteral("the twist")),
+                 "a locally revealed spoiler leaked into report text");
+        QVERIFY2(!item.preview.contains(QStringLiteral("the twist")),
+                 "a locally revealed spoiler leaked into the preview");
+
+        report::Evidence evidence;
+        evidence.permalink = item.permalink;
+        evidence.text = item.text;
+        evidence.reported = true;
+        const QString reason =
+            report::composeReason(QStringLiteral("spam"), QString(),
+                                  { evidence }, true);
+        QVERIFY2(!reason.contains(QStringLiteral("the twist")),
+                 "a locally revealed spoiler reached the outgoing reason");
+    }
+
+    void anEmptyIdLocalEchoIsListedButNeverQuoted()
+    {
+        FakeClient client;
+        TimelineEvent reported = textEvent(kRoot, kRoom,
+                                           QStringLiteral("reported words"));
+        TimelineEvent local = textEvent(QString(), kRoom,
+                                        QStringLiteral("unsent words"));
+        local.itemId = QStringLiteral("local-echo-1");
+        local.isLocalEcho = true;
+        local.status = TimelineEvent::Sending;
+        client.timelines.insert(kRoom, { reported, local });
+        TimelineModel model;
+        model.setClient(&client);
+        model.setRoomId(kRoom);
+
+        const QList<ReportEvidenceItem> items =
+            report::collectEvidence({ &model }, kRoom, kRoot);
+        QCOMPARE(items.size(), 2);
+        const auto found = std::find_if(
+            items.cbegin(), items.cend(), [](const ReportEvidenceItem &item) {
+                return item.eventId == QStringLiteral("local-echo-1");
+            });
+        QVERIFY2(found != items.cend(),
+                 "an empty-id local echo vanished from the checklist");
+        QVERIFY(!found->includable);
+        QCOMPARE(found->reason, QStringLiteral("not_sent"));
+        QVERIFY2(found->text.isEmpty(),
+                 "an excluded empty-id row still carries a quote");
+        QVERIFY2(found->permalink.isEmpty(),
+                 "an excluded empty-id row still carries an outgoing link");
+        QVERIFY(!found->preview.isEmpty());
+    }
+
+    void anExcludedRowKeepsNoQuotableText()
+    {
+        FakeClient client;
+        TimelineEvent local = textEvent(kReply, kRoom,
+                                        QStringLiteral("unsent words"));
+        local.isLocalEcho = true;
+        local.status = TimelineEvent::Sending;
+        client.timelines.insert(kRoom, { local });
+        TimelineModel model;
+        model.setClient(&client);
+        model.setRoomId(kRoom);
+
+        const QList<ReportEvidenceItem> items =
+            report::collectEvidence({ &model }, kRoom, kReply);
+        QCOMPARE(items.size(), 1);
+        const ReportEvidenceItem &item = items.first();
+        QVERIFY(!item.includable);
+        QCOMPARE(item.reason, QStringLiteral("not_sent"));
+        QVERIFY2(item.text.isEmpty(),
+                 "an excluded row still carries quotable text");
+    }
+
     void rowsAroundTheEventAreEvidence()
     {
         FakeClient client;
         TimelineModel model;
         model.setClient(&client);
+        QList<TimelineEvent> events;
         for (int i = 0; i < 30; ++i)
-            client.mirror.append(makeEvent(QStringLiteral("$e%1").arg(i)));
+            events.append(textEvent(QStringLiteral("$e%1").arg(i), kRoom,
+                                    QStringLiteral("body $e%1").arg(i)));
+        client.timelines.insert(kRoom, events);
         model.setRoomId(kRoom);
         QCOMPARE(model.rowCount(), 30);
 
@@ -177,7 +360,7 @@ private Q_SLOTS:
         QCOMPARE(items.last().eventId, QStringLiteral("$e25"));
         const ReportEvidenceItem &reported = items.at(10);
         QCOMPARE(reported.eventId, QStringLiteral("$e15"));
-        QCOMPARE(reported.sender, QStringLiteral("@alice:example.org"));
+        QCOMPARE(reported.sender, QStringLiteral("@bob:example.org"));
         QVERIFY(reported.permalink.contains(QStringLiteral("$e15")));
         QVERIFY(reported.text.contains(QStringLiteral("body $e15")));
         QVERIFY(reported.includable);
@@ -190,26 +373,31 @@ private Q_SLOTS:
         TimelineModel model;
         model.setClient(&client);
 
-        TimelineEvent redacted = makeEvent(QStringLiteral("$gone"));
+        TimelineEvent redacted = textEvent(kReply, kRoom,
+                                           QStringLiteral("removed body"));
         redacted.redacted = true;
-        TimelineEvent crypt = makeEvent(QStringLiteral("$crypt"));
+        TimelineEvent crypt = textEvent(QStringLiteral("$crypt"), kRoom,
+                                        QStringLiteral("secret"));
         crypt.isEncrypted = true;
         crypt.undecryptable = true;
-        TimelineEvent local = makeEvent(QStringLiteral("$local"));
+        TimelineEvent local = textEvent(QStringLiteral("$local"), kRoom,
+                                        QStringLiteral("unsent"));
         local.isLocalEcho = true;
-        TimelineEvent state = makeEvent(QStringLiteral("$state"));
+        local.status = TimelineEvent::Sending;
+        TimelineEvent state = textEvent(QStringLiteral("$state"), kRoom, QString());
         state.type = TimelineEvent::StateChange;
-        TimelineEvent image = makeEvent(QStringLiteral("$image"));
+        TimelineEvent image = textEvent(QStringLiteral("$image"), kRoom, QString());
         image.type = TimelineEvent::Image;
-        image.body.clear();
         image.mediaFilename = QStringLiteral("picture.jpg");
-        client.mirror = { makeEvent(QStringLiteral("$reported")),
-                          redacted, crypt, local, state, image };
+        client.timelines.insert(kRoom,
+                                { textEvent(kRoot, kRoom,
+                                            QStringLiteral("reported")),
+                                  redacted, crypt, local, state, image });
         model.setRoomId(kRoom);
         QCOMPARE(model.rowCount(), 6);
 
         const QList<ReportEvidenceItem> items =
-            reportEvidenceFrom(model, QStringLiteral("$reported"));
+            reportEvidenceFrom(model, kRoot);
         QCOMPARE(items.size(), 6);
         QCOMPARE(items.at(1).reason, QStringLiteral("removed"));
         QVERIFY(!items.at(1).includable);
@@ -228,19 +416,46 @@ private Q_SLOTS:
         FakeClient client;
         TimelineModel model;
         model.setClient(&client);
-        TimelineEvent image = makeEvent(QStringLiteral("$image"));
+        TimelineEvent image = textEvent(QStringLiteral("$image"), kRoom,
+                                        QStringLiteral("a caption"));
         image.type = TimelineEvent::Image;
-        image.body = QStringLiteral("a caption");
         image.mediaFilename = QStringLiteral("picture.jpg");
-        client.mirror = { makeEvent(QStringLiteral("$reported")), image };
+        client.timelines.insert(kRoom,
+                                { textEvent(kRoot, kRoom,
+                                            QStringLiteral("reported")), image });
         model.setRoomId(kRoom);
 
         const QList<ReportEvidenceItem> items =
-            reportEvidenceFrom(model, QStringLiteral("$reported"));
+            reportEvidenceFrom(model, kRoot);
         QCOMPARE(items.size(), 2);
         QCOMPARE(items.at(1).text, QStringLiteral("[image]"));
         QVERIFY(!items.at(1).text.contains(QStringLiteral("a caption")));
         QVERIFY(items.at(1).includable);
+    }
+
+    void anEventOnlyInAnotherModelIsNotFoundHere()
+    {
+        FakeClient client;
+        TimelineModel main;
+        main.setClient(&client);
+        client.timelines.insert(kRoom, { textEvent(QStringLiteral("$main"),
+                                                   kRoom,
+                                                   QStringLiteral("main")) });
+        main.setRoomId(kRoom);
+
+        FakeClient threadClient;
+        TimelineModel thread;
+        thread.setClient(&threadClient);
+        threadClient.timelines.insert(
+            kRoom, { textEvent(QStringLiteral("$thread"), kRoom,
+                               QStringLiteral("thread")) });
+        thread.setRoomId(kRoom);
+
+        QVERIFY(reportEvidenceFrom(main, QStringLiteral("$thread")).isEmpty());
+        const QList<ReportEvidenceItem> found =
+            reportEvidenceFrom(thread, QStringLiteral("$thread"));
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.first().eventId, QStringLiteral("$thread"));
     }
 
     void encryptedRoomInfoDisclosesWithoutEncryptedRows()
@@ -278,27 +493,6 @@ private Q_SLOTS:
         QVERIFY(moderation->reportDraft().value(QStringLiteral("encrypted"))
                     .toBool());
         moderation->cancelReport();
-    }
-
-    void anEventOnlyInAnotherModelIsNotFoundHere()
-    {
-        FakeClient client;
-        TimelineModel main;
-        main.setClient(&client);
-        client.mirror = { makeEvent(QStringLiteral("$main")) };
-        main.setRoomId(kRoom);
-
-        FakeClient threadClient;
-        TimelineModel thread;
-        thread.setClient(&threadClient);
-        threadClient.mirror = { makeEvent(QStringLiteral("$thread")) };
-        thread.setRoomId(kRoom);
-
-        QVERIFY(reportEvidenceFrom(main, QStringLiteral("$thread")).isEmpty());
-        const QList<ReportEvidenceItem> found =
-            reportEvidenceFrom(thread, QStringLiteral("$thread"));
-        QCOMPARE(found.size(), 1);
-        QCOMPARE(found.first().eventId, QStringLiteral("$thread"));
     }
 
 private:

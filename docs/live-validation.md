@@ -14,6 +14,73 @@ record exists. scripted: an automated or headless run; maintainer: run by hand
 | MatrixRTC calls from a Windows package | 0.9.8 portable | Windows 11 guest | published Linux AppImage | PASS | any build after 0.9.8 | 2026-09-17 |
 | Windows package against other clients | 0.9.7 portable | Windows 11 guest | Sable 1.21.0, Element Call, 0.9.7 AppImage | PASS | any build after 0.9.7 | 2026-09-16 |
 | Anything on macOS | none | macOS | none | NOT TESTED | everything | none |
+| Live SFU audio source switching | 0.10.7+git20261201.1af80d1 Flatpak (fork pipeline 3139181946) | Linux Wayland (headless), Flatpak and direct lanes | Two Lightning peers | PASS (scripted) | physical devices, busy device, legacy lane, Windows, macOS | 2026-12-01 |
+| Live camera source switching | same Flatpak | Linux Wayland (headless), Flatpak and direct lanes | Two Lightning peers and mock camera portal | NOT TESTED | physical cameras, camera-to-camera switch, far-end video render, legacy lane, Windows, macOS | 2026-12-01 |
+
+## 2026-12-01 — MEDIA-SW-06: source switching and the device/platform matrix
+
+An agent's run, not Rokas's confirmation. Build `1af80d1b` (0.10.7) from the
+fork package pipeline 3139181946 (build-flatpak job 18539491605), installed as
+a private Flatpak; runtime `org.kde.Platform` 6.11, Qt 6.11.2 (built with
+6.11.3), GStreamer 1.26.11, FFmpeg 7.1.3. The session was a private
+Continuwuity + LiveKit netns, headless sway 1.12 (pixman) and a private
+PulseAudio with two sine sources as microphones (`micA` 440 Hz, `micB` 880 Hz)
+and null sinks as the speakers (`outrx`, `outtx`). No physical camera or
+microphone exists on this machine; every audio result below is far-end
+audio measured by a 4-second Goertzel capture of the receiving peer's output
+sink, not a local preview. Evidence and screenshots are under
+`/mnt/storage/scratch/oc-live/med-12/`.
+
+**SFU lane (encrypted MatrixRTC room over LiveKit), Flatpak portal peer plus
+one peer running the same deployment unsandboxed (direct lane):**
+
+| Scenario | Result | Evidence |
+| --- | --- | --- |
+| Microphone A to B while camera off | PASS | far-end `outrx` changed 440 Hz (level 182) to 880 Hz (level 237); log `microphone switched mid-call ... track, encoder and encryption unchanged` |
+| Rapid A to B to A | PASS | last selection won; far-end ended at 440 Hz (level 258), 1.8 at 880 Hz |
+| System default source A to B | PASS | with the peer on "System default", `pactl set-default-source micB` moved the far end from 440 Hz to 880 Hz (level 213) |
+| Unplugged selected microphone (module removed) | PASS | both peers fell back to the remaining default source (`chosen= false`), the call stayed connected, and far-end audio returned at 440 Hz within a few seconds |
+| Call ends during a switch | PASS | `teardown state= 6` immediately; `a capture started off the GUI thread ... detached and finished off the GUI thread`; no crash and the peer saw a normal participant leave |
+| Suspended/reconnected call (LiveKit restarted) | PASS | `sfu state= "resuming" category= "signal_lost"`, then `reconnect attempt 3 joined inCall= 1 elapsedMs= 7100`, transport `connected` again; microphone republished |
+| Portal denial | PASS | mock `org.freedesktop.portal.Camera` returned Request response 1 on a private bus: `camera portal declined`; call stayed connected, camera stayed off, the bar offered "Camera request cancelled. Click to try again." |
+| Portal grant and PipeWire connection | PASS | `camera portal granted; pipewire remote open`, `camera source= xdg camera portal (pipewiresrc)` |
+| Synthetic portal camera delivers frames | FAIL | Camera track published, then `camera delivered no frames` and `publish failed category= "camera_no_frames"` after 15 s. The call and audio continued. Real camera media remains NOT TESTED |
+| Camera-to-camera switch | NOT TESTED | `QMediaDevices` has no video device here (no `/dev/video*`, no kernel V4L2/PipeWire camera); `LIGHTNING_CALL_TEST_CAMERA` is only wired into the legacy lane, so the SFU lane has no synthetic camera. The camera unit and loopback suites remain the only switching evidence |
+| Far-end video render | NOT TESTED | headless pixman has no OpenGL context: `no usable OpenGL context ... CALL AND SCREEN-SHARE VIDEO WILL NOT BE DISPLAYED`; Qt refuses to show video even when a track decodes |
+| Busy device | NOT TESTED | the private PulseAudio has no exclusive-open model to make a source busy |
+
+**Direct V4L2/PipeWire lane (the same Flatpak deployment run unsandboxed
+under the same Wayland session, so it opens devices itself):**
+
+| Scenario | Result | Evidence |
+| --- | --- | --- |
+| Microphone switching, rapid picks, default change, unplug | PASS | same code path and the same measured far-end tones as the SFU table |
+| Camera on without any device | PASS (honest refusal) | `camera route= direct sandboxed= false device_node= false`; `Cannot identify device '/dev/video0'`; call and audio unaffected |
+| Camera switching | NOT TESTED | no `/dev/video0` and no synthetic direct source |
+
+**Platform rows:**
+
+| Row | Result | Why |
+| --- | --- | --- |
+| Wayland + xdg-desktop-portal, audio and portal handshake | PASS | audio switched; the camera portal denial and grant handshake reached their expected states |
+| Wayland + xdg-desktop-portal, real camera switching | NOT TESTED | no physical camera |
+| Direct V4L2/PipeWire, audio switching | PASS | far-end tone changes measured |
+| Direct V4L2/PipeWire, camera switching | NOT TESTED | no camera device |
+| Windows package | NOT TESTED | no Windows guest available |
+| macOS package | NOT TESTED | no macOS hardware available |
+
+**Legacy 1:1 lane:** NOT TESTED for switching. The API-created DM was
+recognised as a one-to-one chat and the app dispatched a `legacy` call
+(`call start requested lane= "legacy"`), but the invited peer never rang in
+this rig and no media session was established. The legacy camera test pattern
+is the only synthetic camera source and was therefore not exercised live.
+
+**Warnings seen in every run, none specific to switching:** the software
+renderer notice above; `libsecret ... unavailable ... falling back to insecure
+QSettings` (the private session bus has no keyring); libnice
+`Can't resolve STUN server ... global.stun.twilio.com` inside the isolated
+network namespace. None changed call state; the rig's own LiveKit service was
+used for signalling.
 
 ## 2026-11-01 — the 0.10.3 live rounds: real-server calls and a GUI sweep
 
