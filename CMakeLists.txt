@@ -1538,6 +1538,8 @@ set(APP_QML_FILES
     qml/Skeleton.qml
     qml/AppMenu.qml
     qml/AppMenuItem.qml
+    qml/MessageLinkMenu.qml
+    qml/LinkMenuLogic.js
     qml/AppMenuSeparator.qml
     qml/MenuKeycap.qml
     qml/MenuSectionLabel.qml

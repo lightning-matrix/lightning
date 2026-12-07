@@ -570,6 +570,40 @@ private Q_SLOTS:
         QVERIFY2(!def.contains(QStringLiteral("powerLevel")),
                  "power levels are being computed in QML");
     }
+
+    void linkRightClickOpensTheLinkMenuNotTheMessageMenu()
+    {
+        const QString delegate = read(QStringLiteral("MessageDelegate.qml"));
+        QVERIFY(!delegate.isEmpty());
+        QCOMPARE(delegate.count(QStringLiteral(
+                     "root.hoveredLink = link")), 2);
+        const QString menu = read(QStringLiteral("MessageLinkMenu.qml"));
+        QVERIFY(!menu.isEmpty());
+        const int open = delegate.indexOf(
+            QStringLiteral("function openContextMenu"));
+        const int linkPath = delegate.indexOf(
+            QStringLiteral("root.ensureLinkMenu()"), open);
+        const int messagePath = delegate.indexOf(
+            QStringLiteral("root.ensureContextMenu().popup"), open);
+        QVERIFY2(open >= 0 && linkPath > open && linkPath < messagePath,
+                 "the link menu must be tried before the message menu");
+        QVERIFY(menu.contains(QStringLiteral("objectName: \"copyLinkMenuItem\"")));
+        QVERIFY(menu.contains(QStringLiteral("qsTr(\"Copy address\")")));
+        QVERIFY(menu.contains(QStringLiteral("qsTr(\"Open in browser\")")));
+        QVERIFY(menu.contains(QStringLiteral("qsTr(\"Copy link text\")")));
+        QVERIFY2(read(QStringLiteral("LinkMenuLogic.js")).contains(
+                     QStringLiteral("\"spoiler:toggle\"")),
+                 "a spoiler toggle must not get a link menu");
+        QVERIFY2(delegate.contains(QStringLiteral(
+                     "onCopyRequested: (text) => root.copyInlineCode(text)")),
+                 "the timeline's link copy must report Copied like the thread panel's");
+        QVERIFY2(read(QStringLiteral("LinkMenuLogic.js")).contains(
+                     QStringLiteral("positionToRectangle(pos + 1)")),
+                 "link text must be probed mid-character, not at a fixed left offset");
+        const QString thread = read(QStringLiteral("ThreadPanel.qml"));
+        QVERIFY2(thread.contains(QStringLiteral("MessageLinkMenu {")),
+                 "the thread panel's root message has no link menu");
+    }
 };
 
 QTEST_GUILESS_MAIN(ContextMenuContractTest)

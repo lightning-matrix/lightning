@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
+import "LinkMenuLogic.js" as LinkLogic
 
 Item {
     id: root
@@ -927,6 +928,10 @@ Item {
     objectName: "messageDelegateRoot"
     function resetForReuse() {
         menuEventId = ""
+        hoveredLink = ""
+        hoveredEdit = null
+        if (linkMenuItem && linkMenuItem.visible)
+            linkMenuItem.close()
         if (detailsDialogItem) {
             detailsDialogItem.details = ({})
             if (detailsDialogItem.visible)
@@ -944,7 +949,14 @@ Item {
         refreshHeightSeed()
     }
 
+    // Three parameters on purpose: callers (and tests) reach this by name with that arity.
     function openContextMenu(x, y, alreadyInOverlaySpace) {
+        root.openContextMenuFrom(x, y, alreadyInOverlaySpace, false)
+    }
+
+    // `viaPointer` is true only for a right-click, the one path whose pointer
+    // can be over a link; keyboard and action-bar callers get the message menu.
+    function openContextMenuFrom(x, y, alreadyInOverlaySpace, viaPointer) {
         var eventId = root.eventIdForActions()
         if (eventId === "" || root.isVirtualRow || root.isStateActivity
             || root.isCallEvent || root.isThreadKeyWait || root.readOnlyView)
@@ -962,7 +974,27 @@ Item {
                 : root.mapToItem(Overlay.overlay,
                                  x === undefined ? root.width : x,
                                  y === undefined ? 0 : y)
+        if (viaPointer === true && LinkLogic.target(root.hoveredLink) !== "") {
+            var menu = root.ensureLinkMenu()
+            menu.link = root.hoveredLink
+            var ep = root.hoveredEdit
+                     ? root.hoveredEdit.mapFromItem(Overlay.overlay, p.x, p.y)
+                     : null
+            menu.linkText = ep ? LinkLogic.textAt(root.hoveredEdit, ep.x, ep.y) : ""
+            menu.popup(Overlay.overlay, p.x, p.y)
+            return
+        }
         root.ensureContextMenu().popup(Overlay.overlay, p.x, p.y)
+    }
+    // The link under the pointer, and the text edit it is in, kept by the
+    // body text's hover signal.
+    property string hoveredLink: ""
+    property var hoveredEdit: null
+    property var linkMenuItem: null
+    function ensureLinkMenu() {
+        if (!linkMenuItem)
+            linkMenuItem = linkMenuComponent.createObject(root)
+        return linkMenuItem
     }
     function openSenderProfileForRow(anchor) {
         if (!root.timelineView || !root.timelineView.openSenderProfile)
@@ -1840,7 +1872,8 @@ Item {
         acceptedButtons: Qt.RightButton
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onTapped: (eventPoint, button) =>
-            root.openContextMenu(eventPoint.position.x, eventPoint.position.y)
+            root.openContextMenuFrom(eventPoint.position.x, eventPoint.position.y,
+                                     false, true)
     }
 
     ColumnLayout {
@@ -2594,7 +2627,12 @@ Item {
 
                             // Qt tracks link hover, and so shows the pointing hand,
                             // only while linkHovered is connected.
-                            onLinkHovered: function(link) {}
+                            onLinkHovered: function(link) {
+                                if (link !== "" || root.hoveredEdit === bodyLabel) {
+                                    root.hoveredLink = link
+                                    root.hoveredEdit = link !== "" ? bodyLabel : null
+                                }
+                            }
                             onLinkActivated: function(link) {
                                 root.openMessageLink(link)
                             }
@@ -2704,7 +2742,12 @@ Item {
                                             selectedTextColor: AppTheme.text
                                             selectByKeyboard: selectByMouse
                                             onSelectedTextChanged: root.textSelectionTick++
-                                            onLinkHovered: function(link) {}
+                                            onLinkHovered: function(link) {
+                                                if (link !== "" || root.hoveredEdit === segmentText) {
+                                                    root.hoveredLink = link
+                                                    root.hoveredEdit = link !== "" ? segmentText : null
+                                                }
+                                            }
                                             onLinkActivated: function(link) {
                                                 root.openMessageLink(link)
                                             }
@@ -4453,6 +4496,27 @@ Item {
             detailsDialogItem = detailsDialogComponent.createObject(root)
         detailsDialogItem.details = details
         detailsDialogItem.open()
+    }
+    Component {
+        id: linkMenuComponent
+        MessageLinkMenu {
+            onOpenRequested: (link) => root.openMessageLink(link)
+            onCopyRequested: (text) => root.copyInlineCode(text)
+            onOpened: {
+                if (root.timelineView
+                        && root.timelineView.claimTransientInteraction)
+                    root.timelineView.claimTransientInteraction("menu")
+            }
+            onClosed: {
+                root.menuEventId = ""
+                root.menuSelection = ""
+                root.hoveredLink = ""
+                root.hoveredEdit = null
+                if (root.timelineView
+                        && root.timelineView.releaseTransientInteraction)
+                    root.timelineView.releaseTransientInteraction("menu", "")
+            }
+        }
     }
     property var moreMenuItem: null
     Component {

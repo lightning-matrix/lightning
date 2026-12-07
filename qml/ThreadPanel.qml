@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import MatrixClient
 import "ComposerBehavior.js" as ComposerBehavior
 import "VimEditing.js" as VimEditing
+import "LinkMenuLogic.js" as LinkLogic
 
 Rectangle {
     id: panel
@@ -1193,6 +1194,27 @@ Rectangle {
                         onLinkHovered: function(link) {}
                         onLinkActivated: function(link) {
                             panel.openRootLink(link)
+                        }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onTapped: (eventPoint) => {
+                                var pos = eventPoint.position
+                                var link = rootBody.linkAt(pos.x, pos.y)
+                                if (LinkLogic.target(link) === "")
+                                    return
+                                rootLinkMenu.link = link
+                                rootLinkMenu.linkText = LinkLogic.textAt(
+                                    rootBody, pos.x, pos.y)
+                                var p = rootBody.mapToItem(
+                                    Overlay.overlay, pos.x, pos.y)
+                                rootLinkMenu.popup(Overlay.overlay, p.x, p.y)
+                            }
+                        }
+                        MessageLinkMenu {
+                            id: rootLinkMenu
+                            onOpenRequested: (link) => panel.openRootLink(link)
+                            onCopyRequested: (text) => panel.copyInlineCode(text)
                         }
                         QuoteBars {
                             id: rootQuotes
