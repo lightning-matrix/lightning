@@ -438,6 +438,19 @@ private Q_SLOTS:
         QVERIFY2(!diagnostics.contains(QStringLiteral("cannot be called without context")),
                  qPrintable(diagnostics));
 
+        // A lupdate built without QML support extracts nothing from qml/ and still exits 0.
+        const QString qmlOnly = temp.filePath(QStringLiteral("lightning_qml_probe.ts"));
+        QProcess qmlProbe;
+        qmlProbe.setWorkingDirectory(QStringLiteral(LIGHTNING_SOURCE_DIR));
+        qmlProbe.start(QStringLiteral(LIGHTNING_LUPDATE_EXECUTABLE), {
+            QStringLiteral("-silent"), QStringLiteral("-locations"), QStringLiteral("none"),
+            QStringLiteral("-no-obsolete"), QStringLiteral("-target-language"),
+            QStringLiteral("en_US"), QStringLiteral("qml"), QStringLiteral("-ts"), qmlOnly,
+        });
+        QVERIFY2(qmlProbe.waitForFinished(30'000), "lupdate (qml probe) did not finish within 30 seconds");
+        if (catalogKeys(qmlOnly).isEmpty())
+            QSKIP("lupdate extracted nothing from qml/: it was built without QML support");
+
         const QSet<QString> extracted = catalogKeys(fresh);
         QVERIFY2(extracted.size() > 2'000,
                  "lupdate extracted implausibly few source messages");
