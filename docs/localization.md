@@ -23,6 +23,7 @@ English at its call site, and the catalogs translate away from it.
 | `id` | Indonesian | Bahasa Indonesia |
 | `lt` | Lithuanian | Lietuvių |
 | `de` | German | Deutsch |
+| `pl` | Polish | Polski |
 
 The table lives in exactly one place in code — `kLanguages` in
 `src/i18n/LocalizationManager.cpp`. `tests/LocalizationTest.cpp` asserts that
@@ -94,10 +95,47 @@ and mirroring is horizontal.
 `qml/CodeBlock.qml` opts out (`LayoutMirroring.enabled: false`). Source code
 reads left-to-right in every language.
 
+The message body and both composers give every paragraph its own direction
+from its first strong character (`ParagraphDirection`), so an English line
+after an Arabic one is not right-aligned by the paragraph above it. A single
+paragraph still follows the Unicode bidi algorithm, which keeps a mixed
+identifier such as `!room:server` in reading order inside its sentence.
+
 **Arabic RTL has not been exercised on a real desktop.** The mechanism is in
 place and the layout direction is applied; how it actually looks is NOT TESTED.
 That includes the main window's SplitView reorder, which has only a source-level
 test: no one has run it, and `moveItem` on a live SplitView is unverified.
+
+## Search normalization
+
+Search folding is for matching only: no surface ever rewrites a name, a Matrix
+ID or a message body, and the saved-messages room filter compares room IDs
+exactly. What each surface applies to the query AND the candidate:
+
+- `textfold::fold` (C++, `src/models/TextFold.h`): NFD, case-fold, and drop
+  every combining mark whose scalar is outside U+0900–U+0DFF. This is a
+  scalar-range test, not the Indic script property: it keeps the vowel signs
+  and viramas of Devanagari through Sinhala, and drops optional marks in every
+  other script too (Latin accents, Arabic harakat, Thai, Hebrew). Thai
+  combining vowels sit above U+0DFF, so they are removed as well: matching can
+  conflate distinct Thai words. Marks inside the range are kept because they
+  change the word (काम and कम are different queries). It works on Unicode
+  scalar values, so letters and numbers outside the BMP survive.
+  Used by the room list filter and the quick switcher's room and people
+  model. Punctuation is kept, so an identifier typed as displayed still
+  matches.
+- `textfold::foldForSearch` / `searchTokens`, reached from QML as
+  `app.foldForSearch(text)` (`AppController`): the same name fold, with
+  anything that is not a letter, digit or mark in U+0900–U+0DFF collapsed to
+  one space, so a reader never has to type punctuation and tokens match in any
+  order. The quick switcher's action search, Settings search and the
+  saved-messages search all use it; no surface reimplements the fold.
+- Neither fold is an identifier's identity: rows display and route the exact
+  values the models hold, and the human-readable fold is only a search aid.
+- `tests/SearchNormalizationCorpusTest.cpp` pins the shared corpus: Latin
+  accents, Arabic marks, distinct Indic vowel-sign pairs, supplementary-plane
+  letters and numbers, composed and decomposed forms, Greek final sigma,
+  reversed tokens and identifier exactness.
 
 ## Updating the catalogs
 
@@ -134,11 +172,11 @@ the catalogs no longer match the strings currently extracted from the source.
 
 **Every round that adds a `qsTr()` owes a catalog refresh.** That gate
 (`catalogsMatchTheCurrentSource`) runs `lupdate` over `src` and `qml` at test
-time and compares the result against all twelve catalogs in both directions,
+time and compares the result against all thirteen catalogs in both directions,
 so a new user-visible string breaks CTest until the catalogs carry it:
 
 ```sh
-for c in en zh_CN hi es ar fr bn pt ru id lt de; do
+for c in en zh_CN hi es ar fr bn pt ru id lt de pl; do
   nix develop -c lupdate -silent -locations relative -no-obsolete \
       src qml -ts i18n/lightning_$c.ts
 done
@@ -148,7 +186,7 @@ The new entries land untranslated and fall back to English, which is the
 honest state until somebody translates them. Check the plural forms after any
 refresh (`grep -c '<numerusform>' i18n/lightning_ar.ts` and friends): an
 earlier round lost them to a careless run, and the arity per language is
-6 for `ar`, 3 for `ru`/`lt`, 2 for most, 1 for `zh_CN`/`id`.
+6 for `ar`, 3 for `ru`/`lt`/`pl`, 2 for most, 1 for `zh_CN`/`id`.
 
 ## Rules for writing translatable strings
 

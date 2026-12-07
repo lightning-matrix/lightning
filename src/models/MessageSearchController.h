@@ -194,6 +194,7 @@ public:
     Q_INVOKABLE void refreshIndexAllStatus();
     void resumeIndexAllIfPending();
     void setIndexAllHold(unsigned reason, bool held);
+    void setIndexAllHolds(unsigned bits);
     unsigned indexAllHold() const { return m_indexAllHold; }
     /// Arm the one-time offer: only after a sign-in the user just made here
     /// (never a restored session), only when this account has never answered
@@ -252,10 +253,21 @@ private:
     QString effectiveSource() const;
     void setState(const QString &state);
     void invalidatePending();
+    void onRedacted(const QString &eventId);
+    void rememberRedacted(const QString &eventId);
+    void pruneRedacted();
+    void forgetRedacted();
+    bool isRedactedRow(const QVariantMap &row) const;
+    bool replyTargetRedacted(const QVariantMap &row) const;
+    QString redactedReplyBody(const QVariantMap &row) const;
+    bool rowDropsForRedaction(const QVariantMap &row) const;
+    bool markRemovedResult(const QVariantMap &row);
     void requestPage(bool append);
     bool matchesFilters(const QVariantMap &row, bool local) const;
     void rebuildFilterSets();
     void resetIndexAll();
+    void trackIndexAllStart(quint64 op, bool mayResume);
+    bool acceptsIndexAllEvent(quint64 opId) const;
     void setIndexAllOffered(bool offered);
     void onSyncing();
     bool backgroundIndexWanted() const;
@@ -308,6 +320,9 @@ private:
     int m_indexAllFailedRooms = 0;
     qint64 m_indexAllEtaMs = -1;
     qint64 m_indexAllRetryInMs = 0;
+    quint64 m_indexAllJobOp = 0;
+    quint64 m_indexAllStartOp = 0;
+    quint64 m_indexAllStatusOp = 0;
     unsigned m_indexAllHold = 0;
     bool m_indexAllOffered = false;
     QString m_indexAllOfferUserId;
@@ -330,5 +345,9 @@ private:
     /// Once per sign-in lifecycle: set when the background pass was asked
     /// for, or when this lifecycle must not ask (the index was cleared).
     bool m_backgroundIndexSpent = false;
+    QSet<QString> m_redactedIds;
+    QList<QString> m_redactedOrder;
+    QSet<QString> m_removedResultIds;
     static constexpr int kLocalPage = 50;
+    static constexpr int kMaxRedactedIds = 2048;
 };

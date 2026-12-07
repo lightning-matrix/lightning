@@ -26,7 +26,7 @@ TextField {
     background: Rectangle {
         radius: AppTheme.radiusMd
         color: root.storm ? AppTheme.stormInset : AppTheme.inputBackground
-        border.width: root.activeFocus ? 2 : 1
+        border.width: root.activeFocus ? AppTheme.focusRingWidth : 1
         border.color: {
             if (root.storm)
                 return root.activeFocus ? AppTheme.bolt

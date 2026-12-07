@@ -9,7 +9,15 @@ publish = false
 [lib]
 name = "matrix_client_rust"
 # staticlib: linked into the C++ executable, producing a single binary.
-crate-type = ["staticlib"]
+# rlib: integration tests (rust/tests) link the crate like any Rust dependency.
+crate-type = ["staticlib", "rlib"]
+
+# The document helper is a separate process; its module graph is only the
+# document modules, so it holds no credentials or network stack.
+[[bin]]
+name = "lightning-doc-worker"
+path = "src/bin/lightning-doc-worker.rs"
+test = false
 
 [dependencies]
 # testing: matrix-sdk 0.18 gates the only public OlmMachine accessor
@@ -26,7 +34,9 @@ crate-type = ["staticlib"]
 # bundled-sqlite: the local message index needs FTS5, a compile-time SQLite
 #   option. The bundled amalgamation enables it (libsqlite3-sys build.rs), so
 #   search works on every platform instead of depending on the host's
-#   libsqlite3. The SDK stores share it; the file format is unchanged.
+#   libsqlite3. The SDK stores share it; the file format is unchanged. The
+#   `sqlcipher` feature below selects the SQLCipher build of that same
+#   amalgamation, so both users keep one SQLite provider.
 # automatic-room-key-forwarding: on a decryption failure the SDK sends an
 #   m.room_key_request to our own devices (only if one of them is verified),
 #   accepts a forwarded key only from our own verified device for a key we
@@ -59,6 +69,10 @@ once_cell = "1"
 # MSC4143 rtc member identity is unpadded-base64(sha256(canonical JSON)).
 # Already pinned transitively by matrix-sdk.
 sha2 = "=0.10.9"
+# Passphrase envelopes for the vault and archive (PJ-EHM-12). One exact
+# release, default features off: no ssh, plugin, armor, async or CLI helpers.
+# Re-review the crate hashes in cargo-sources.json before any bump.
+age = { version = "=0.12.1", default-features = false }
 # LiveKit SFU signalling: protocol types and a WebSocket only, no media stack
 # (media stays on the GStreamer engine). The full `livekit` crate pulls
 # webrtc-sys, which downloads libwebrtc at build time and breaks
@@ -77,6 +91,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }
 # Source for the committed emoji catalogue (generate_emoji_catalog); already
 # pinned transitively by matrix-sdk-ui 0.18.0.
 emojis = "=0.8.2"
+# Collaborative documents (D19): UTF-16 indices match Qt's QTextDocument
+# offsets; pinned here and vendored for Flatpak.
+automerge = { version = "=0.12.0", default-features = false, features = ["utf16-indexing"] }
 # Opt-in forwarding of matrix-sdk's `tracing` diagnostics (to-device
 # decryption, Olm sessions, key gossip); see `install_sdk_tracing` in lib.rs.
 # Same version already in the lock file.
@@ -89,12 +106,21 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 # versions whose rust-version allows the CI toolchain (1.93).
 deep_filter = { path = "../third_party/deepfilternet/libDF", default-features = false, features = ["tract"], optional = true }
 
+[dev-dependencies]
+# The gzip/deflate consumers' flate2 under the feature graph automerge creates;
+# see rust/tests/flate2_contract.rs.
+flate2 = "=1.1.9"
+
 [features]
 # `deepfilternet` is on by default; CMake passes --no-default-features when
 # configured with -DLIGHTNING_ENABLE_DEEPFILTERNET=OFF, and every mx_df_* entry
 # point then reports the backend as unavailable.
-default = ["deepfilternet"]
+default = ["deepfilternet", "sqlcipher"]
 deepfilternet = ["dep:deep_filter"]
+# SQLCipher 4.6.1 on SQLite 3.46.1 (libsqlite3-sys 0.35.0) with a vendored
+# OpenSSL. The feature swaps the bundled amalgamation the SDK already selects;
+# it does not add a second SQLite. Off keeps the plain bundled build.
+sqlcipher = ["rusqlite/bundled-sqlcipher-vendored-openssl"]
 test-loopback-foci = ["dep:rustls-native-certs", "tokio-tungstenite/rustls-tls-native-roots"]
 
 [lints.rust]

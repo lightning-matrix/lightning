@@ -363,12 +363,18 @@ ApplicationWindow {
     Binding {
         target: AppTheme
         property: "reducedMotion"
-        value: app.settings ? app.settings.reducedMotion : false
+        value: app.settings ? (app.settings.reducedMotion
+                              || app.settings.focusMode) : false
     }
     Binding {
         target: app.composer
         property: "sendTextAsCaption"
         value: app.settings ? app.settings.sendTextAsCaption : false
+    }
+    Binding {
+        target: app.composer
+        property: "undoSendSeconds"
+        value: app.settings ? app.settings.undoSendSeconds : 0
     }
     Binding {
         target: app.composer
@@ -571,8 +577,16 @@ ApplicationWindow {
         sourceComponent: SettingsScreen {}
         onLoaded: {
             warm = true
-            if (visible)
+            if (visible) {
+                // The first, asynchronous open makes `visible` true while
+                // item is still null, so onVisibleChanged recorded neither the
+                // return focus nor that the view was shown; record both now,
+                // before this view takes the focus.
+                if (!returnFocusTo)
+                    returnFocusTo = window.lastMainFocus
+                settingsWasShown = true
                 item.forceActiveFocus()
+            }
         }
         property Item returnFocusTo: null
         property bool settingsWasShown: false
@@ -1095,8 +1109,8 @@ ApplicationWindow {
         lockPreserveDraft: true
     }
 
-    ReportDialog {
-        id: reportDialog
+    ReportMessageDialog {
+        id: reportMessageDialog
         parent: Overlay.overlay
         lockPreserveDraft: true
     }

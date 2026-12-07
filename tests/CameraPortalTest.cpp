@@ -296,6 +296,9 @@ private Q_SLOTS:
     void aPortalStreamKeepsItsIdentityUntilItsSessionCloses();
     void aCancelledScreenRequestCannotChangeItsRetry();
     void theCursorModeIsReadAgainForEveryShare();
+    void aShareRecallsTheCursorModeItNegotiated_data();
+    void aShareRecallsTheCursorModeItNegotiated();
+    void aShareReportsTheStreamsBoundaryAndClearsItOnClose();
     void aSessionCreatedAfterCancellingIsClosed();
     void cancellingAnOpenPickerClosesItsRequestAndSession();
     void aCapabilityProbeNeverBlocksTheCaller();
@@ -724,6 +727,66 @@ void CameraPortalTest::theCursorModeIsReadAgainForEveryShare()
     };
     QCOMPARE(shareWith(2), 2);
     QCOMPARE(shareWith(1), 1);
+}
+
+void CameraPortalTest::aShareRecallsTheCursorModeItNegotiated_data()
+{
+    QTest::addColumn<uint>("available");
+    QTest::addColumn<uint>("negotiated");
+    QTest::newRow("embedded") << 2u
+        << uint(ScreenCastPortal::EmbeddedCursor);
+    QTest::newRow("hidden") << 1u << uint(ScreenCastPortal::HiddenCursor);
+    QTest::newRow("metadata") << 4u
+        << uint(ScreenCastPortal::MetadataCursor);
+    QTest::newRow("none") << 0u << uint(ScreenCastPortal::NoCursor);
+}
+
+void CameraPortalTest::aShareRecallsTheCursorModeItNegotiated()
+{
+    QFETCH(uint, available);
+    QFETCH(uint, negotiated);
+    m_fake->cast = FakeCameraPortal::Cast::HoldSelectResponse;
+    m_fake->castProperties = {
+        {QStringLiteral("version"), 4u},
+        {QStringLiteral("AvailableCursorModes"), available},
+        {QStringLiteral("AvailableSourceTypes"), 3u}};
+    const int selectsBefore = m_fake->selectCalls;
+    ScreenCastPortal portal;
+    QCOMPARE(portal.cursorMode(), uint(ScreenCastPortal::NoCursor));
+    portal.requestShare(ScreenCastPortal::Monitor | ScreenCastPortal::Window);
+    QTRY_COMPARE(m_fake->selectCalls, selectsBefore + 1);
+    QCOMPARE(portal.cursorMode(), negotiated);
+    portal.cancel();
+    QCOMPARE(portal.cursorMode(), uint(ScreenCastPortal::NoCursor));
+}
+
+void CameraPortalTest::aShareReportsTheStreamsBoundaryAndClearsItOnClose()
+{
+    using Stream = QPair<uint, QVariantMap>;
+    qDBusRegisterMetaType<Stream>();
+    qDBusRegisterMetaType<QList<Stream>>();
+    m_fake->cast = FakeCameraPortal::Cast::HoldStartResponse;
+    m_fake->castProperties = {
+        {QStringLiteral("version"), 5u},
+        {QStringLiteral("AvailableCursorModes"), 2u},
+        {QStringLiteral("AvailableSourceTypes"), 3u}};
+    const int starts = m_fake->startCalls;
+    ScreenCastPortal portal;
+    QCOMPARE(portal.sourceType(), 0u);
+    QSignalSpy ready(&portal, &ScreenCastPortal::ready);
+    portal.requestShare(ScreenCastPortal::Monitor | ScreenCastPortal::Window);
+    QTRY_COMPARE(m_fake->startCalls, starts + 1);
+    const QList<Stream> streams{
+        {42u, {{QStringLiteral("source_type"), 2u}}}};
+    m_fake->respond(m_fake->lastRequestPath, 0,
+                    {{QStringLiteral("streams"), QVariant::fromValue(streams)}});
+    QTRY_COMPARE(ready.size(), 1);
+    QCOMPARE(portal.sourceType(), uint(ScreenCastPortal::Window));
+    QCOMPARE(portal.cursorMode(), uint(ScreenCastPortal::EmbeddedCursor));
+    ::close(ready.front().at(1).toInt());
+    portal.cancel();
+    QCOMPARE(portal.sourceType(), 0u);
+    QCOMPARE(portal.cursorMode(), uint(ScreenCastPortal::NoCursor));
 }
 
 void CameraPortalTest::aSessionCreatedAfterCancellingIsClosed()

@@ -337,6 +337,20 @@ QString remindersFile(const QString &accountRootDir)
     return accountRootDir + QLatin1String("/reminders.json");
 }
 
+QString messageExpiryFile(const QString &accountRootDir)
+{
+    if (accountRootDir.trimmed().isEmpty())
+        return {};
+    const QString native = QDir::fromNativeSeparators(accountRootDir);
+    if (native.split(QLatin1Char('/'), Qt::SkipEmptyParts)
+            .contains(QStringLiteral("..")))
+        return {};
+    const QString clean = QDir::cleanPath(native);
+    if (clean.isEmpty() || !QDir::isAbsolutePath(clean))
+        return {};
+    return clean + QLatin1String("/message-expiry.json");
+}
+
 QString followUpsFile(const QString &accountRootDir)
 {
     if (accountRootDir.trimmed().isEmpty())
@@ -377,6 +391,20 @@ QString roomKnowledgeFile(const QString &accountRootDir)
     if (accountRootDir.trimmed().isEmpty())
         return {};
     return accountRootDir + QLatin1String("/room-knowledge.json");
+}
+
+QString readingShelfFile(const QString &accountRootDir)
+{
+    if (accountRootDir.trimmed().isEmpty())
+        return {};
+    return accountRootDir + QLatin1String("/reading-shelf.json");
+}
+
+QString automationRulesFile(const QString &accountRootDir)
+{
+    if (accountRootDir.trimmed().isEmpty())
+        return {};
+    return accountRootDir + QLatin1String("/automation-rules.json");
 }
 
 LegacyMove adoptLegacyEntry(const QString &legacyPath,
