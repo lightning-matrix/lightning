@@ -32,7 +32,8 @@ private slots:
         constexpr size_t kPayload = 4 * 1024 * 1024;
         QVERIFY(servedByMmap(kPayload));
         QVERIFY(servedByMmap(kPayload));
-        QVERIFY(servedByMmap(256 * 1024));
+        // Above the 2 MiB trim bound, so it never fits the heap's free top and only the threshold decides.
+        QVERIFY(servedByMmap(3 * 1024 * 1024));
 #else
         QSKIP("glibc only");
 #endif
