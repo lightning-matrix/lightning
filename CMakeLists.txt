@@ -3676,6 +3676,16 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Test)
     add_test(NAME context-menu-contract COMMAND context-menu-contract-test)
 
+    # Modal backdrop close: every Escape-only popup is a classified exception.
+    qt_add_executable(modal-backdrop-close-contract-test
+        tests/ModalBackdropCloseContractTest.cpp)
+    target_compile_definitions(modal-backdrop-close-contract-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    target_link_libraries(modal-backdrop-close-contract-test PRIVATE
+        Qt6::Core Qt6::Test)
+    add_test(NAME modal-backdrop-close-contract
+        COMMAND modal-backdrop-close-contract-test)
+
     # The GIF hover star: gating parity, HoverHandler-only hover, one
     # activation path for tap/keyboard/accessibility, mediaKey-keyed
     # resolution, live refresh from the store.
@@ -7439,6 +7449,17 @@ if(BUILD_TESTING)
     target_link_libraries(activity-center-panel-qml-test PRIVATE Qt6::Test)
     add_test(NAME activity-center-panel-qml COMMAND activity-center-panel-qml-test)
     set_tests_properties(activity-center-panel-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The saved-messages panel: the backdrop close is withheld while a row is edited.
+    qt_add_executable(saved-messages-panel-qml-test
+        tests/SavedMessagesPanelQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(saved-messages-panel-qml-test)
+    target_link_libraries(saved-messages-panel-qml-test PRIVATE Qt6::Test)
+    add_test(NAME saved-messages-panel-qml COMMAND saved-messages-panel-qml-test)
+    set_tests_properties(saved-messages-panel-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The call stage's meeting-notes panel: the local agenda and follow-ups
