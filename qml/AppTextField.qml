@@ -48,6 +48,25 @@ TextField {
         }
     }
 
+    Keys.onPressed: (event) => {
+        if (!event.matches(StandardKey.Copy)
+                && !event.matches(StandardKey.Cut))
+            return
+        if (root.echoMode !== TextInput.Normal
+                || root.selectedText.length === 0) {
+            event.accepted = true
+            return
+        }
+        if (event.matches(StandardKey.Cut) && !root.readOnly)
+            root.cut()
+        else if (event.matches(StandardKey.Copy))
+            root.copy()
+        else
+            return
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+            app.noteClipboardCopy()
+        event.accepted = true
+    }
     MouseArea {
         objectName: "textFieldContextArea"
         anchors.fill: parent
@@ -73,13 +92,21 @@ TextField {
                 text: qsTr("Cut")
                 enabled: !root.readOnly && !textFieldEditMenu._secret
                          && root.selectedText.length > 0
-                onTriggered: root.cut()
+                onTriggered: {
+                    root.cut()
+                    if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                        app.noteClipboardCopy()
+                }
             }
             AppMenuItem {
                 objectName: "textFieldCopy"
                 text: qsTr("Copy")
                 enabled: !textFieldEditMenu._secret && root.selectedText.length > 0
-                onTriggered: root.copy()
+                onTriggered: {
+                    root.copy()
+                    if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                        app.noteClipboardCopy()
+                }
             }
             AppMenuItem {
                 objectName: "textFieldPaste"

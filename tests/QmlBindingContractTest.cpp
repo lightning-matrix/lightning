@@ -160,6 +160,16 @@ private Q_SLOTS:
             "ToolTip.text: qsTr(\"Open room\")")));
     }
 
+    void savedMessageFiltersExplainThemselvesAndResetLocally()
+    {
+        const QString saved = read(QStringLiteral("SavedMessagesPanel.qml"));
+        QVERIFY(!saved.isEmpty());
+        QVERIFY(saved.contains(QStringLiteral("objectName: \"savedMessagesScope\"")));
+        QVERIFY(saved.contains(QStringLiteral("objectName: \"savedMessagesResetFilters\"")));
+        QVERIFY(saved.contains(QStringLiteral("root.saved.clearFilters()")));
+        QVERIFY(saved.contains(QStringLiteral("are hidden by them")));
+    }
+
     void savedPreviewsFollowTheViewportAndStopOnClose()
     {
         const QString saved = read(QStringLiteral("SavedMessagesPanel.qml"));

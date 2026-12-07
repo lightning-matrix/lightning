@@ -1613,6 +1613,256 @@ ApplicationWindow {
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_VERIFY_WITH_TIMEOUT(!rooms->property("compact").toBool(), kTimeoutMs);
     }
+
+    void theScopeSummaryNamesTheFiltersThatHideRooms()
+    {
+        Fixture f;
+        QVERIFY(load(f, kPresenter, 320, 400));
+        RoomListModel *model = f.controller->roomList();
+        QTRY_VERIFY_WITH_TIMEOUT(model->rowCount() >= 3, kTimeoutMs);
+        QVERIFY(model->property("scopeSummary").toString().isEmpty());
+        const QString shown = model->data(model->index(0, 0),
+                                          RoomListModel::RoomIdRole).toString();
+        QVERIFY(!shown.isEmpty());
+
+        model->setSearchQuery(QStringLiteral("zz-no-room-matches-this"));
+        QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 0, kTimeoutMs);
+        const QString summary = model->property("scopeSummary").toString();
+        QVERIFY2(summary.contains(QStringLiteral("Account")), qPrintable(summary));
+        QVERIFY2(summary.contains(QStringLiteral("zz-no-room-matches-this")),
+                 qPrintable(summary));
+
+        QString reason;
+        QVERIFY(QMetaObject::invokeMethod(model, "filterReasonFor",
+                                          Q_RETURN_ARG(QString, reason),
+                                          Q_ARG(QString, shown)));
+        QVERIFY2(!reason.isEmpty(), "a hidden known room offered no reason");
+
+        QVERIFY(QMetaObject::invokeMethod(model, "clearViewFilters"));
+        QTRY_VERIFY_WITH_TIMEOUT(model->rowCount() >= 3, kTimeoutMs);
+        QVERIFY(model->property("scopeSummary").toString().isEmpty());
+    }
+
+    void anOpenRoomHiddenByTheViewOffersAReasonAndAReveal()
+    {
+        Fixture f;
+        QVERIFY(load(f, kPresenter, 320, 400));
+        RoomListModel *model = f.controller->roomList();
+        QTRY_VERIFY_WITH_TIMEOUT(model->rowCount() >= 3, kTimeoutMs);
+        const QString id = model->data(model->index(0, 0),
+                                       RoomListModel::RoomIdRole).toString();
+        f.item->setProperty("currentRoomId", id);
+        model->setPinnedRoomId(id);
+        model->setSearchQuery(QStringLiteral("zz-no-room-matches-this"));
+        QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 0, kTimeoutMs);
+
+        auto *hint = byName(f.item.get(), QStringLiteral("roomListHiddenRoomHint"));
+        QVERIFY2(hint, "the hidden open room has no explanation");
+        QTRY_VERIFY_WITH_TIMEOUT(hint->isVisible(), kTimeoutMs);
+        QVERIFY(hint->property("text").toString().contains(
+            QStringLiteral("search"), Qt::CaseInsensitive));
+        auto *reveal = byName(f.item.get(), QStringLiteral("roomListRevealHiddenRoom"));
+        QVERIFY(reveal && reveal->isVisible());
+        const QPoint point = reveal->mapToScene(
+            QPointF(reveal->width() / 2, reveal->height() / 2)).toPoint();
+        QTest::mouseClick(&f.window, Qt::LeftButton, Qt::NoModifier, point);
+        QTRY_VERIFY_WITH_TIMEOUT(model->searchQuery().isEmpty(), kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(model->rowCount() >= 3, kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(!hint->isVisible(), kTimeoutMs);
+    }
+    void resetAndRevealApplyTheVisibleFilterStateAndKeepTheSavedDefault()
+    {
+        Fixture f;
+        QVERIFY(load(f, R"QML(
+import QtQuick
+import MatrixClient
+RoomsPanel { width: 380; height: 700 }
+)QML", 380, 700));
+        RoomListModel *rooms = f.controller->roomList();
+        auto *settings = f.controller->settings();
+        const QString general = QStringLiteral("!general:mock.local");
+        const QString devs = QStringLiteral("!devs:mock.local");
+        const int saved = settings->roomFilterMode();
+        const auto restore = qScopeGuard([&] {
+            settings->setRoomFilterMode(saved);
+            rooms->setRoomFavourite(general, false);
+        });
+        rooms->setRoomFavourite(general, true);
+        auto *chips = byName(f.item.get(), QStringLiteral("roomFilterChips"));
+        auto *field = byName(f.item.get(), QStringLiteral("roomSearchField"));
+        auto *reset = byName(f.item.get(), QStringLiteral("roomListResetView"));
+        QVERIFY(chips && field && reset);
+
+        settings->setRoomFilterMode(4);
+        QTRY_COMPARE(rooms->filterMode(), 4);
+        QTRY_COMPARE(chips->property("current").toInt(), 4);
+        QTRY_COMPARE(rooms->rowCount(), 1);
+
+        field->setProperty("text", QStringLiteral("General"));
+        QTRY_COMPARE(rooms->searchQuery(), QStringLiteral("General"));
+        QTRY_VERIFY(reset->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(reset, "clicked"));
+        QTRY_COMPARE(rooms->filterMode(), 0);
+        QTRY_VERIFY(rooms->searchQuery().isEmpty());
+        QTRY_VERIFY(field->property("text").toString().isEmpty());
+        QTRY_COMPARE(chips->property("current").toInt(), 0);
+        QTRY_COMPARE(rooms->rowCount(), 3);
+        QVERIFY2(settings->roomFilterMode() == 4,
+                 "Reset rewrote the saved Favourites default");
+
+        f.controller->openRoom(devs);
+        QTRY_COMPARE(f.controller->currentRoomId(), devs);
+        rooms->setFilterMode(4);
+        QTRY_COMPARE(chips->property("current").toInt(), 4);
+        auto *hint = byName(f.item.get(), QStringLiteral("roomListHiddenRoomHint"));
+        auto *reveal = byName(f.item.get(), QStringLiteral("roomListRevealHiddenRoom"));
+        QVERIFY(hint && reveal);
+        QTRY_VERIFY(hint->isVisible());
+        QTRY_VERIFY(reveal->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(reveal, "clicked"));
+        QTRY_COMPARE(rooms->filterMode(), 0);
+        QTRY_COMPARE(chips->property("current").toInt(), 0);
+        QTRY_VERIFY(!hint->isVisible());
+        QTRY_COMPARE(rooms->rowCount(), 3);
+        QVERIFY2(settings->roomFilterMode() == 4,
+                 "Show it rewrote the saved Favourites default");
+    }
+    void theArchiveMenuAppliesTheFilterToTheVisibleList()
+    {
+        Fixture f;
+        QVERIFY(load(f, R"QML(
+import QtQuick
+import MatrixClient
+RoomsPanel { width: 380; height: 700 }
+)QML", 380, 700));
+        RoomListModel *rooms = f.controller->roomList();
+        auto *settings = f.controller->settings();
+        const QString devs = QStringLiteral("!devs:mock.local");
+        const int saved = settings->roomFilterMode();
+        const auto restore = qScopeGuard([&] {
+            settings->setRoomFilterMode(saved);
+            rooms->setRoomArchived(devs, false);
+        });
+        rooms->setRoomArchived(devs, true);
+        settings->setRoomFilterMode(5);
+        QTRY_COMPARE(rooms->filterMode(), 5);
+        auto *chips = byName(f.item.get(), QStringLiteral("roomFilterChips"));
+        QVERIFY(chips);
+        QTRY_COMPARE(chips->property("current").toInt(), 5);
+        QTRY_COMPARE(rooms->rowCount(), 1);
+        QCOMPARE(rooms->data(rooms->index(0), RoomListModel::RoomIdRole).toString(),
+                 devs);
+
+        auto *reset = byName(f.item.get(), QStringLiteral("roomListResetView"));
+        QVERIFY(reset);
+        QTRY_VERIFY(reset->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(reset, "clicked"));
+        QTRY_COMPARE(rooms->filterMode(), 0);
+        QTRY_COMPARE(chips->property("current").toInt(), 0);
+        QTRY_COMPARE(rooms->rowCount(), 2);
+        QCOMPARE(settings->roomFilterMode(), 5);
+
+        QObject *showArchived = f.item->findChild<QObject *>(
+            QStringLiteral("roomListShowArchivedItem"));
+        QVERIFY(showArchived);
+        QVERIFY(QMetaObject::invokeMethod(showArchived, "triggered"));
+        QTRY_COMPARE(rooms->filterMode(), 5);
+        QTRY_COMPARE(chips->property("current").toInt(), 5);
+        QTRY_COMPARE(rooms->rowCount(), 1);
+        QCOMPARE(rooms->data(rooms->index(0), RoomListModel::RoomIdRole).toString(),
+                 devs);
+        QCOMPARE(settings->roomFilterMode(), 5);
+    }
+
+    void anAccountSwitchDropsTheVisibleQueryAndRelabelsTheScope()
+    {
+        Fixture f;
+        QVERIFY(load(f, R"QML(
+import QtQuick
+import MatrixClient
+RoomsPanel { width: 380; height: 700 }
+)QML", 380, 700));
+        auto *settings = f.controller->settings();
+        RoomListModel *rooms = f.controller->roomList();
+        auto *field = byName(f.item.get(), QStringLiteral("roomSearchField"));
+        QVERIFY(field);
+        settings->setRoomFilterMode(2);
+        QTRY_COMPARE(rooms->filterMode(), 2);
+
+        field->setProperty("text", QStringLiteral("General"));
+        QTRY_COMPARE(rooms->searchQuery(), QStringLiteral("General"));
+        QTRY_COMPARE(rooms->rowCount(), 1);
+        const QString before = rooms->property("scopeSummary").toString();
+        QVERIFY2(before.contains(QStringLiteral("@alice:mock.local")),
+                 qPrintable(before));
+
+        // Still inside the search debounce: this input belongs to the account
+        // that is about to be switched away from.
+        field->setProperty("text", QStringLiteral("Developers"));
+        QCOMPARE(rooms->searchQuery(), QStringLiteral("General"));
+
+        MockMatrixClient next;
+        QSignalSpy loggedIn(&next, &MatrixClient::loginSucceeded);
+        next.login(QStringLiteral("https://mock.local"),
+                   QStringLiteral("bob"), QStringLiteral("unused"));
+        QVERIFY(loggedIn.count() == 1 || loggedIn.wait(kTimeoutMs));
+        const auto restoreClient = qScopeGuard([&] { rooms->setClient(nullptr); });
+        rooms->setClient(&next);
+
+        QTRY_VERIFY(field->property("text").toString().isEmpty());
+        QTRY_VERIFY(rooms->searchQuery().isEmpty());
+        QTest::qWait(300);
+        QVERIFY2(rooms->searchQuery().isEmpty(),
+                 "the previous account's pending query landed after the switch");
+        QTRY_COMPARE(rooms->filterMode(), 2);
+        QTRY_COMPARE(rooms->rowCount(), 2);
+        const QString after = rooms->property("scopeSummary").toString();
+        QVERIFY2(after.contains(QStringLiteral("@bob:mock.local")), qPrintable(after));
+        QVERIFY2(!after.contains(QStringLiteral("@alice:mock.local")),
+                 qPrintable(after));
+        QVERIFY2(!after.contains(QStringLiteral("Search")), qPrintable(after));
+    }
+    void resetClearsAnActiveSpaceAndKeepsTheStoredCategory()
+    {
+        Fixture f;
+        QVERIFY(load(f, R"QML(
+import QtQuick
+import MatrixClient
+RoomsPanel { width: 380; height: 700 }
+)QML", 380, 700));
+        RoomListModel *rooms = f.controller->roomList();
+        auto *settings = f.controller->settings();
+        auto *spaces = f.controller->spaces();
+        const int saved = settings->roomFilterMode();
+        const auto restore = qScopeGuard([&] {
+            spaces->setActiveSpaceId(QString());
+            settings->setRoomFilterMode(saved);
+        });
+
+        // A stored category preference that is not the view actually shown.
+        settings->setRoomFilterMode(4);
+        QTRY_COMPARE(rooms->filterMode(), 4);
+        rooms->setFilterMode(0);
+        spaces->setActiveSpaceId(QStringLiteral("!space-team:mock.local"));
+        QTRY_COMPARE(rooms->rowCount(), 2);
+        const QString scope = rooms->property("scopeSummary").toString();
+        QVERIFY2(scope.contains(QStringLiteral("Space")), qPrintable(scope));
+        auto *chips = byName(f.item.get(), QStringLiteral("roomFilterChips"));
+        QVERIFY(chips);
+        QTRY_COMPARE(chips->property("current").toInt(), 0);
+
+        auto *reset = byName(f.item.get(), QStringLiteral("roomListResetView"));
+        QVERIFY(reset);
+        QTRY_VERIFY2(reset->isVisible(),
+                     "a Space-only view offered no Reset this view");
+        QVERIFY(QMetaObject::invokeMethod(reset, "clicked"));
+        QTRY_VERIFY(spaces->activeSpaceId().isEmpty());
+        QTRY_COMPARE(rooms->rowCount(), 3);
+        QTRY_VERIFY(!reset->isVisible());
+        QCOMPARE(settings->roomFilterMode(), 4);
+    }
 };
 
 QTEST_MAIN(RoomListClassicQmlTest)

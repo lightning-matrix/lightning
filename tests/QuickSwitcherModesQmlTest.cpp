@@ -4,10 +4,12 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QQmlComponent>
+#include <QQmlExpression>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QScopeGuard>
 #include <QTranslator>
@@ -310,6 +312,106 @@ private slots:
         checkHintExamplesWork(2);
     }
 
+    // Repeater delegates have no QObject parent, so the visual tree is the way
+    // in; the chip is the item that is selectable and names itself "People".
+    static QQuickItem *scopeChipIn(QQuickItem *parent, const QString &label)
+    {
+        for (QQuickItem *child : parent->childItems()) {
+            if (child->property("selected").isValid()) {
+                if (QQmlContext *ctx = qmlContext(child)) {
+                    QQmlExpression ex(ctx, child,
+                                      QStringLiteral("Accessible.name"));
+                    if (!ex.hasError()
+                        && ex.evaluate().toString().compare(
+                               label, Qt::CaseInsensitive) == 0)
+                        return child;
+                }
+            }
+            if (QQuickItem *hit = scopeChipIn(child, label))
+                return hit;
+        }
+        return nullptr;
+    }
+    QQuickItem *scopeChip(const QString &label) const
+    {
+        return scopeChipIn(m_window->contentItem(), label);
+    }
+
+    void commandScopeListsOnlyPeopleAndActivatesTheDm()
+    {
+        if (switcher()->property("opened").toBool())
+            closeSwitcher();
+        const QString before = m_controller->property("currentRoomId").toString();
+        QMetaObject::invokeMethod(m_root, "openCommand");
+        QTRY_VERIFY(switcher()->property("commandMode").toBool());
+        QTRY_VERIFY(commandCount() > 0);
+        auto *model = m_controller->property("quickSwitcher").value<QObject *>();
+        QVERIFY(model);
+        QTRY_VERIFY(model->property("count").toInt() > 0);
+        int roomsInModel = 0;
+        const int modelCount = model->property("count").toInt();
+        for (int i = 0; i < modelCount; ++i) {
+            QVariantMap row;
+            QMetaObject::invokeMethod(model, "resultAt", Q_RETURN_ARG(QVariantMap, row),
+                                      Q_ARG(int, i));
+            if (row.value(QStringLiteral("category")).toString()
+                != QLatin1String("dm"))
+                ++roomsInModel;
+        }
+        QVERIFY2(roomsInModel > 0,
+                 "the fixture offers no non-DM row for the scope to hide");
+
+        QQuickItem *people = scopeChip(QStringLiteral("people"));
+        QVERIFY2(people, "no People scope chip");
+        QQmlExpression checked(qmlContext(people), people,
+                               QStringLiteral("Accessible.checked"));
+        QVERIFY2(!checked.hasError(), qPrintable(checked.error().toString()));
+        QVERIFY2(!checked.evaluate().toBool(),
+                 "the People scope reads as selected before it is chosen");
+        QVERIFY(testsupport::clickWhenSettled(m_window, people));
+
+        QTRY_COMPARE(switcher()->property("commandScope").toString(),
+                     QStringLiteral("people"));
+        QVERIFY2(checked.evaluate().toBool(),
+                 "the selected People scope is not Accessible.checked");
+        const QVariantList rows =
+            switcher()->property("commandRows").value<QVariantList>();
+        QVERIFY2(!rows.isEmpty(), "the People scope hid every person");
+        QStringList ids;
+        for (const QVariant &row : rows) {
+            const QVariantMap map = row.toMap();
+            QVERIFY2(map.value(QStringLiteral("kind")).toString()
+                         == QLatin1String("entity")
+                         && map.value(QStringLiteral("category")).toString()
+                                == QLatin1String("dm"),
+                     qPrintable(map.value(QStringLiteral("name")).toString()
+                                + " leaked into the People scope"));
+            const QString roomId = map.value(QStringLiteral("roomId")).toString();
+            // Display values stay exactly what the model holds: the fold is
+            // for matching, never for what the row shows or routes to.
+            int index = -1;
+            QVERIFY(QMetaObject::invokeMethod(model, "indexOfRoom",
+                                              Q_RETURN_ARG(int, index),
+                                              Q_ARG(QString, roomId)));
+            QVERIFY(index >= 0);
+            QVariantMap source;
+            QVERIFY(QMetaObject::invokeMethod(model, "resultAt",
+                                              Q_RETURN_ARG(QVariantMap, source),
+                                              Q_ARG(int, index)));
+            QCOMPARE(map.value(QStringLiteral("subtitle")).toString(),
+                     source.value(QStringLiteral("subtitle")).toString());
+            ids << roomId;
+        }
+
+        field()->forceActiveFocus();
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_VERIFY(!switcher()->property("visible").toBool());
+        QTRY_COMPARE(m_controller->property("currentRoomId").toString(),
+                     ids.first());
+        if (!before.isEmpty())
+            m_controller->openRoom(before);
+    }
+
     void switchExampleIsOfferedAndWorksWithAnotherAccount()
     {
         m_controller->settings()->saveSession(
@@ -349,6 +451,88 @@ private slots:
         checkHintExamplesWork(2);
         QCoreApplication::removeTranslator(&de);
         m_engine->retranslate();
+    }
+
+    void anArabicMarkedActionMatchesItsBareQuery()
+    {
+        if (switcher()->property("opened").toBool())
+            closeSwitcher();
+        const auto closeOnExit = qScopeGuard([this] {
+            if (switcher()->property("opened").toBool())
+                closeSwitcher();
+        });
+        Q_UNUSED(closeOnExit);
+        struct ArabicStub : QTranslator {
+            QString translate(const char *context, const char *source,
+                              const char *, int) const override
+            {
+                if (qstrcmp(context, "QuickSwitcher") == 0
+                    && qstrcmp(source, "Open Settings") == 0)
+                    return QStringLiteral(
+                        "\u0627\u0641\u0652\u062a\u062d \u0627\u0644\u0625\u0639"
+                        "\u062f\u0627\u062f\u0627\u062a\u064c");
+                return {};
+            }
+            bool isEmpty() const override { return false; }
+        } stub;
+        QVERIFY(QCoreApplication::installTranslator(&stub));
+        auto cleanup = qScopeGuard([&] {
+            QCoreApplication::removeTranslator(&stub);
+        });
+        m_engine->retranslate();
+
+        QMetaObject::invokeMethod(m_root, "openCommand");
+        QTRY_VERIFY(switcher()->property("commandMode").toBool());
+        QTRY_VERIFY(commandCount() > 0);
+        // The bare word without the sukun and tanwin marks must find the
+        // marked label.
+        QVERIFY(rowsFor(QStringLiteral("\u0627\u0641\u062a\u062d")) >= 1);
+        QVERIFY(rowsFor(QStringLiteral(
+                    "\u0627\u0641\u062a\u062d \u0627\u0644\u0625\u0639"
+                    "\u062f\u0627\u062f\u0627\u062a")) >= 1);
+        QVERIFY(rowsFor(QStringLiteral("settings")) >= 1);
+        QVERIFY2(rowsFor(QStringLiteral("zzzz")) == 0, "no query should not match");
+        field()->setProperty("text", QString());
+        closeSwitcher();
+    }
+
+    void aGreekFinalSigmaQueryFindsTheAction()
+    {
+        if (switcher()->property("opened").toBool())
+            closeSwitcher();
+        const auto closeOnExit = qScopeGuard([this] {
+            if (switcher()->property("opened").toBool())
+                closeSwitcher();
+        });
+        Q_UNUSED(closeOnExit);
+        struct GreekStub : QTranslator {
+            QString translate(const char *context, const char *source,
+                              const char *, int) const override
+            {
+                if (qstrcmp(context, "QuickSwitcher") == 0
+                    && qstrcmp(source, "Open Settings") == 0)
+                    return QStringLiteral("\u03a3\u039f\u03a6\u0399\u0391\u03a3");
+                return {};
+            }
+            bool isEmpty() const override { return false; }
+        } stub;
+        QVERIFY(QCoreApplication::installTranslator(&stub));
+        auto cleanup = qScopeGuard([&] {
+            QCoreApplication::removeTranslator(&stub);
+        });
+        m_engine->retranslate();
+
+        QMetaObject::invokeMethod(m_root, "openCommand");
+        QTRY_VERIFY(switcher()->property("commandMode").toBool());
+        QTRY_VERIFY(commandCount() > 0);
+        // Typed without the final form the label uses: the case fold has to
+        // make sigma and final sigma the same letter.
+        QVERIFY(rowsFor(QStringLiteral(
+                    "\u03c3\u03bf\u03c6\u03b9\u03b1\u03c3")) >= 1);
+        QVERIFY(rowsFor(QStringLiteral(
+                    "\u03c3\u03bf\u03c6\u03b9\u03b1\u03c2")) >= 1);
+        field()->setProperty("text", QString());
+        closeSwitcher();
     }
 
     void escapeDismissesTheModal()

@@ -72,10 +72,120 @@ Item {
     signal inviterProfileRequested(var member, Item anchor)
     signal inviteRejectRequested(string roomId, string roomName)
 
+    Rectangle {
+        id: viewScopeHost
+        objectName: "roomListViewScope"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.rightMargin: 5
+        anchors.top: parent.top
+        z: 5
+        color: AppTheme.roomList
+        readonly property var filters: app.roomList ? app.roomList.scopeFilters : []
+        readonly property bool narrowed: filters.length > 0
+        readonly property string hiddenReason:
+            app.roomList ? app.roomList.openRoomHiddenReason : ""
+        readonly property var hiddenRoom: app.roomList && currentRoomId.length > 0
+                                          ? app.roomList.findRoom(currentRoomId) : ({})
+        visible: narrowed || hiddenReason.length > 0
+        height: visible ? scopeColumn.implicitHeight + AppTheme.spacing8 * 2 : 0
+
+        ColumnLayout {
+            id: scopeColumn
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: AppTheme.spacing12
+            anchors.rightMargin: AppTheme.spacing12
+            spacing: AppTheme.spacing4
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: AppTheme.spacing8
+                Label {
+                    objectName: "roomListScopeSummary"
+                    Layout.fillWidth: true
+                    visible: viewScopeHost.narrowed
+                    text: app.roomList ? app.roomList.scopeSummary : ""
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: AppTheme.textMuted
+                    font.pixelSize: AppTheme.textMeta
+                }
+                AppButton {
+                    objectName: "roomListResetView"
+                    visible: viewScopeHost.narrowed
+                             && app.roomList
+                             && (app.roomList.searchQuery.length > 0
+                                 || app.roomList.filterMode !== 0
+                                 || (app.spaces
+                                     && app.spaces.activeSpaceId.length > 0))
+                    kind: "ghost"
+                    size: "sm"
+                    text: qsTr("Reset this view")
+                    onClicked: app.roomList.clearViewFilters()
+                }
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: AppTheme.spacing4
+                visible: viewScopeHost.narrowed
+                Repeater {
+                    model: viewScopeHost.filters
+                    delegate: Rectangle {
+                        required property var modelData
+                        visible: modelData.kind !== "account"
+                        implicitWidth: chipLabel.implicitWidth + AppTheme.spacing8 * 2
+                        implicitHeight: 20
+                        radius: 10
+                        color: AppTheme.chipNeutralFill
+                        Label {
+                            id: chipLabel
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            textFormat: Text.PlainText
+                            color: AppTheme.textSecondary
+                            font.pixelSize: AppTheme.textMeta - 1
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: AppTheme.spacing8
+                visible: viewScopeHost.hiddenReason.length > 0
+                Label {
+                    objectName: "roomListHiddenRoomHint"
+                    Layout.fillWidth: true
+                    text: viewScopeHost.hiddenReason.length > 0
+                          ? qsTr("%1 is hidden here: %2")
+                            .arg(viewScopeHost.hiddenRoom.name
+                                 || qsTr("The open room"))
+                            .arg(viewScopeHost.hiddenReason)
+                          : ""
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    color: AppTheme.textMuted
+                    font.pixelSize: AppTheme.textMeta
+                }
+                AppButton {
+                    objectName: "roomListRevealHiddenRoom"
+                    kind: "ghost"
+                    size: "sm"
+                    text: qsTr("Show it")
+                    onClicked: app.roomList.revealRoom(currentRoomId)
+                }
+            }
+        }
+    }
+
     ListView {
         id: roomList
         objectName: "roomListView"
         anchors.fill: parent
+        anchors.topMargin: viewScopeHost.visible ? viewScopeHost.height : 0
         // The SplitView divider beside this column (MainScreen's handle) has
         // a 9px grab mask reaching 4px back into it, which is exactly where
         // the scrollbar lives: a press on the thumb or the track went to the

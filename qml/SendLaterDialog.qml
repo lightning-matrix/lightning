@@ -20,6 +20,7 @@ Dialog {
     readonly property var scheduler: app.scheduledSends
     property var message: ({})
     property string choice: "30m"
+    property string repeatChoice: "none"
     property string editingId: ""
     property ConversationPane openerPane: null
     property var openerTarget: null
@@ -35,6 +36,7 @@ Dialog {
         openedRoomId = pane ? pane.roomId : ""
         openedAccountId = app.accounts ? app.accounts.activeUserId : ""
         choice = "30m"
+        repeatChoice = "none"
         editingId = ""
         // Date and time come from ONE instant (now + 1 h): taking the date
         // from now and the time from now + 1 h opened a PAST time after 23:00.
@@ -78,10 +80,18 @@ Dialog {
                 message.mentionIds || [],
                 message.threadRootId || "",
                 message.replyToEventId || "")
+            // A row still preparing or failed stays with the user: do not
+            // schedule a partial message or clear the composer.
+            if (!prepared.ready)
+                return
             message.media = prepared.media
             if (prepared.captioned)
                 message.body = ""
         }
+        if (root.repeatChoice !== "none"
+            && message.withAttachments !== true)
+            message.repeat = root.repeatChoice
+        message.timeZone = root.scheduler.localTimeZone()
         var id = root.scheduler.schedule(message, at)
         if (id.length > 0) {
             root.openerPane.composer.clear()
@@ -122,8 +132,14 @@ Dialog {
         return -1
     }
     readonly property bool customInvalid: root.choice === "custom" && root.sendAtMs() < 0
+    readonly property double repeatNextMs: {
+        if (!scheduler || root.repeatChoice === "none" || root.sendAtMs() < 0)
+            return -1
+        return scheduler.nextOccurrenceFor(root.sendAtMs(), root.repeatChoice,
+                                           scheduler.localTimeZone())
+    }
     readonly property bool serverMode: {
-        if (!scheduler || !hasMessage)
+        if (!scheduler || !hasMessage || root.repeatChoice !== "none")
             return false
         var support = scheduler.serverScheduling
         return scheduler.wouldUseServer(message.roomId,
@@ -137,6 +153,13 @@ Dialog {
     }
     onOpened: refreshEncryptedRoom()
     onRoomIdChanged: refreshEncryptedRoom()
+    readonly property var listedPending: {
+        if (!scheduler)
+            return []
+        if (root.hasMessage)
+            return root.roomPending
+        return scheduler.pending
+    }
     readonly property var roomPending: {
         if (!scheduler)
             return []
@@ -148,7 +171,10 @@ Dialog {
         return out
     }
     function whenLabel(ms) {
-        return Qt.locale(AppLocale.name).toString(new Date(ms), "ddd d MMM " + app.settings.clockTimeFormat)
+        return Qt.locale(AppLocale.name).toString(new Date(ms),
+                                                  "ddd d MMM "
+                                                  + app.settings.clockTimeFormat
+                                                  + " t")
     }
 
     background: Rectangle {
@@ -238,9 +264,64 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 visible: !root.customInvalid
-                text: qsTr("Sends %1 (your local time).").arg(root.whenLabel(root.sendAtMs()))
+                text: qsTr("Sends %1 (%2).").arg(root.whenLabel(root.sendAtMs()))
+                                          .arg(root.scheduler
+                                               ? root.scheduler.localTimeZone()
+                                               : "")
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: root.message.withAttachments !== true
+                spacing: AppTheme.spacing8
+                Label {
+                    text: qsTr("Repeat")
+                    color: AppTheme.stormText
+                    font.pixelSize: AppTheme.textMeta
+                }
+                AppComboBox {
+                    id: repeatCombo
+                    objectName: "sendLaterRepeat"
+                    storm: true
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [
+                        { label: qsTr("Once"), value: "none" },
+                        { label: qsTr("Every day"), value: "daily" },
+                        { label: qsTr("Every week"), value: "weekly" }
+                    ]
+                    Component.onCompleted: syncToValue(root.repeatChoice)
+                    Connections {
+                        target: root
+                        function onRepeatChoiceChanged() {
+                            repeatCombo.syncToValue(root.repeatChoice)
+                        }
+                    }
+                    onActivated: root.repeatChoice = currentValue
+                    Accessible.name: qsTr("Repeat this message")
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: root.repeatChoice !== "none"
+                         && root.message.withAttachments !== true
+                wrapMode: Text.WordWrap
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.textMeta
+                text: qsTr("Repeats in Lightning's own queue at the same local "
+                           + "time; a missed occurrence is skipped, not sent late.")
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: root.repeatNextMs >= 0
+                wrapMode: Text.WordWrap
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.textMeta
+                text: qsTr("Next occurrence: %1 (%2).")
+                      .arg(root.whenLabel(root.repeatNextMs))
+                      .arg(root.scheduler ? root.scheduler.localTimeZone() : "")
             }
             Label {
                 objectName: "sendLaterModeLine"
@@ -286,9 +367,20 @@ Dialog {
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textBody
         }
+        Label {
+            Layout.fillWidth: true
+            visible: pendingRepeater.count > 0
+            wrapMode: Text.WordWrap
+            text: qsTr("Times are shown in your local time zone. Lightning "
+                       + "must be running and connected for its own schedule; "
+                       + "a repeating message never uses the server.")
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.textMeta
+        }
         Repeater {
             id: pendingRepeater
-            model: root.roomPending
+            objectName: "sendLaterPendingList"
+            model: root.listedPending
             delegate: Rectangle {
                 required property var modelData
                 Layout.fillWidth: true
@@ -311,6 +403,14 @@ Dialog {
                             font.family: AppTheme.monoFont
                             font.pixelSize: AppTheme.textMeta
                         }
+                        Label {
+                            visible: !root.hasMessage && modelData.roomId !== root.roomId
+                            text: qsTr("in %1").arg(modelData.roomName || modelData.roomId)
+                            color: AppTheme.stormTextMuted
+                            font.pixelSize: AppTheme.textMeta
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: 160
+                        }
                         StatusChip {
                             storm: true
                             label: modelData.mode === "server" ? qsTr("Server") : qsTr("Lightning")
@@ -327,6 +427,24 @@ Dialog {
                             visible: modelData.volatile === true
                             label: qsTr("Memory only")
                             tone: "neutral"
+                        }
+                        StatusChip {
+                            storm: true
+                            visible: modelData.repeat === "daily"
+                                     || modelData.repeat === "weekly"
+                            label: modelData.repeat === "weekly"
+                                   ? qsTr("Weekly") : qsTr("Daily")
+                            tone: "neutral"
+                        }
+                        Label {
+                            visible: (modelData.timeZone || "").length > 0
+                                     && (modelData.repeat === "daily"
+                                         || modelData.repeat === "weekly")
+                            text: qsTr("Next in %1").arg(modelData.timeZone || "")
+                            color: AppTheme.stormTextMuted
+                            font.pixelSize: AppTheme.textMeta
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: 220
                         }
                         Item { Layout.fillWidth: true }
                     }

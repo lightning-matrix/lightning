@@ -28,6 +28,8 @@ TestCase {
         property bool loaded: false
         property bool playing: false
         property string fetchState: "idle"
+        property string failureReason: ""
+        property bool failureRetryable: false
         property real position: 0
         property real duration: 0
         property bool seekable: true
@@ -52,6 +54,7 @@ TestCase {
         }
         function seek(ms) { record("seek:" + Math.round(ms)); position = ms }
         function togglePlayPause() { record("toggle"); playing = !playing }
+        function retry() { record("retry") }
         function toggle(e, r, k, m) { record("toggle:" + e) }
         function play(e, r, k, m) {
             record("play:" + e + ":" + (m && m.startAtMs !== undefined
@@ -271,6 +274,8 @@ TestCase {
         voice.clipInfoRevision = 0
         voice.active = false
         voice.rate = 1.0
+        voice.failureReason = ""
+        voice.failureRetryable = false
         settings.voicePlayerDocked = true
         settings.voiceMiniPlayerGeometry = Qt.rect(0, 0, 0, 0)
         settings.voicePlaybackRate = 1.0
@@ -621,6 +626,27 @@ TestCase {
         compare(checked, 11)
         verify(Object.keys(palettes).length >= 8,
                "only " + Object.keys(palettes).length + " distinct palettes")
+    }
+
+    function test_aFailedAudioSaysWhyAndRetriesOnlyWhenUseful() {
+        voice.load({ eventId: "$row", mediaKey: "mk-row", loaded: false,
+                     playing: false, fetchState: "failed",
+                     failureReason: "format", failureRetryable: false })
+        var row = createTemporaryObject(rowComponent, test)
+        verify(row)
+        var why = find(row, "audioTitle")
+        verify(why && why.visible, "a failed audio row gives no reason")
+        verify(why.text.indexOf("format") >= 0, why.text)
+        verify(why.text.indexOf("decoded") >= 0, why.text)
+        var play = find(row, "audioPlayPauseButton")
+        verify(play.actionLabel.indexOf("Retry") < 0,
+               "an unplayable format offers a Retry that cannot help")
+
+        voice.failureReason = "network"
+        voice.failureRetryable = true
+        verify(play.actionLabel.indexOf("Retry") >= 0,
+               "a network failure offers no Retry")
+        verify(play.enabled)
     }
 
     function test_anIdleRowLightsNoBarAndFillsItsWidth() {

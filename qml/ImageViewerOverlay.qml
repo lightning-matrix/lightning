@@ -277,7 +277,7 @@ Popup {
             return
         }
         if (maybeAnimated && animateGifs)
-            animatedSource = app.mediaBridge.animatedSource(current.mediaKey, true)
+            animatedSource = app.mediaBridge.animatedSource(current.mediaKey)
         bridgeSource = app.mediaBridge.mediaSource(current.mediaKey, "full")
     }
 
@@ -388,7 +388,7 @@ Popup {
         function onAnimatedMediaReady(cacheKey) {
             if (cacheKey === viewer.bridgeCacheKey && viewer.current !== null)
                 viewer.animatedSource =
-                    app.mediaBridge.animatedSource(viewer.current.mediaKey, true)
+                    app.mediaBridge.animatedSource(viewer.current.mediaKey)
         }
         function onMediaFetchFailed(cacheKey, category) {
             if (cacheKey === viewer.bridgeCacheKey)

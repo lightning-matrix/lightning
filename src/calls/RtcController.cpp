@@ -674,6 +674,24 @@ int RtcController::authoritativeParticipantCount(const QString &roomId) const
     return it->slotClosed ? 0 : int(it->participants.size());
 }
 
+bool RtcController::membershipViewComplete(const QString &roomId) const
+{
+    const auto it = m_sessions.constFind(roomId);
+    if (it == m_sessions.cend())
+        return false;
+    if (it->source != QLatin1String("store")
+        && it->source != QLatin1String("server")
+        && it->source != QLatin1String("server-none"))
+        return false;
+    if (it->slotClosed)
+        return true;
+    // Rust truncates the read and the aggregated member list at these caps;
+    // at either cap a missing member cannot be told apart from truncation.
+    return !it->rawMembershipCapped
+        && it->rawMembershipEvents < kMembershipRawEventCap
+        && it->participants.size() < kMembershipMemberCap;
+}
+
 bool RtcController::hasLiveSession(const QString &roomId) const
 {
     const auto it = m_sessions.constFind(roomId);
@@ -860,6 +878,11 @@ QVariantMap RtcController::participantForIdentity(
         out.insert(QStringLiteral("ownUser"), matched->ownUser);
         out.insert(QStringLiteral("ownDevice"), matched->ownDevice);
         out.insert(QStringLiteral("focusServiceUrl"), matched->focusServiceUrl);
+        out.insert(QStringLiteral("joinedAtMs"), matched->joinedAtMs);
+        out.insert(QStringLiteral("wireFormat"), matched->wireFormat);
+        out.insert(QStringLiteral("rtcIdentity"), matched->rtcIdentity);
+        out.insert(QStringLiteral("hashedRtcIdentity"),
+                   matched->hashedRtcIdentity);
         return out;
     }
     noteUnresolvedIdentity(identity,

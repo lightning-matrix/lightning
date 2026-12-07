@@ -70,6 +70,13 @@ public:
 
     Q_INVOKABLE int participantCount(const QString &roomId) const;
     int authoritativeParticipantCount(const QString &roomId) const;
+    /// Whether the current read can prove a member absent: a complete source
+    /// and neither Rust cap reached. A truncated read still names a normal
+    /// source, so source alone is not enough.
+    bool membershipViewComplete(const QString &roomId) const;
+    // Mirrors MAX_RAW_MEMBER_EVENTS and MAX_MEMBERS in rust/src/rtc.rs.
+    static constexpr int kMembershipRawEventCap = 512;
+    static constexpr int kMembershipMemberCap = 128;
     Q_INVOKABLE bool hasLiveSession(const QString &roomId) const;
     Q_INVOKABLE bool ownUserInSession(const QString &roomId) const;
     Q_INVOKABLE bool ownDeviceInSession(const QString &roomId) const;

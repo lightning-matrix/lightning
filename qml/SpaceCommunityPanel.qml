@@ -204,12 +204,42 @@ ColumnLayout {
                     Layout.fillWidth: true; implicitHeight: 90
                     textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                     Accessible.name: qsTr("Welcome")
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy)
+                                && !event.matches(StandardKey.Cut))
+                            return
+                        if (welcomeField.selectedText.length > 0) {
+                            if (event.matches(StandardKey.Cut))
+                                welcomeField.cut()
+                            else
+                                welcomeField.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                            event.accepted = true
+                        }
+                    }
                 }
                 Label { textFormat: Text.PlainText; text: qsTr("Rules (up to 4000 characters)"); color: AppTheme.stormText }
                 TextArea {
                     id: rulesField; Layout.fillWidth: true; implicitHeight: 90
                     textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                     Accessible.name: qsTr("Rules")
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy)
+                                && !event.matches(StandardKey.Cut))
+                            return
+                        if (rulesField.selectedText.length > 0) {
+                            if (event.matches(StandardKey.Cut))
+                                rulesField.cut()
+                            else
+                                rulesField.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                            event.accepted = true
+                        }
+                    }
                 }
                 Label {
                     Layout.fillWidth: true
@@ -219,11 +249,41 @@ ColumnLayout {
                 TextArea {
                     id: roomsField; Layout.fillWidth: true; implicitHeight: 70
                     textFormat: TextEdit.PlainText; Accessible.name: qsTr("Recommended rooms")
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy)
+                                && !event.matches(StandardKey.Cut))
+                            return
+                        if (roomsField.selectedText.length > 0) {
+                            if (event.matches(StandardKey.Cut))
+                                roomsField.cut()
+                            else
+                                roomsField.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                            event.accepted = true
+                        }
+                    }
                 }
                 Label { textFormat: Text.PlainText; text: qsTr("HTTPS links (one per line, up to 8)"); color: AppTheme.stormText }
                 TextArea {
                     id: linksField; Layout.fillWidth: true; implicitHeight: 70
                     textFormat: TextEdit.PlainText; Accessible.name: qsTr("Important links")
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy)
+                                && !event.matches(StandardKey.Cut))
+                            return
+                        if (linksField.selectedText.length > 0) {
+                            if (event.matches(StandardKey.Cut))
+                                linksField.cut()
+                            else
+                                linksField.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                            event.accepted = true
+                        }
+                    }
                 }
                 RowLayout {
                     AppButton {
@@ -304,6 +364,21 @@ ColumnLayout {
                     Layout.fillWidth: true; implicitHeight: 100
                     textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                     Accessible.name: qsTr("Announcement proposal")
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy)
+                                && !event.matches(StandardKey.Cut))
+                            return
+                        if (proposalBody.selectedText.length > 0) {
+                            if (event.matches(StandardKey.Cut))
+                                proposalBody.cut()
+                            else
+                                proposalBody.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                            event.accepted = true
+                        }
+                    }
                 }
                 AppButton {
                     text: qsTr("Submit or replace my proposal")
@@ -357,6 +432,21 @@ ColumnLayout {
                     textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                     Accessible.name: qsTr("Final announcement text")
                     onTextChanged: if (root.manager) root.manager.invalidateCommunityReview()
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy)
+                                && !event.matches(StandardKey.Cut))
+                            return
+                        if (reviewBody.selectedText.length > 0) {
+                            if (event.matches(StandardKey.Cut))
+                                reviewBody.cut()
+                            else
+                                reviewBody.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                            event.accepted = true
+                        }
+                    }
                 }
                 AppButton {
                     text: qsTr("Preview exact text and audience")

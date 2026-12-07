@@ -194,8 +194,13 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   background account received that its notification rule would show
   (`NotificationManager::decide` without the notifications-on, synced and
   backlog gates), each row labelled with its account (`UnifiedInboxModel`,
-  fed by `BackgroundSessionHost::feedInbox`). In memory only, never
-  persisted; at most 100 rows. A row goes when it is redacted, when its room
+  fed by `BackgroundSessionHost::feedInbox`). "All accounts" means the other
+  accounts signed in and Running in the background right now: paused, stopped,
+  signed-out, waiting for sign-in, keyring-locked and not enabled to keep
+  running in Settings > Labs contribute no rows, and an account's rows go when
+  it leaves Running. The feed is bounded (100 rows), in memory and
+  notification-derived; it persists no message content and is not an archive
+  or an offline history of any account. A row goes when it is redacted, when its room
   stops being unread for that account, when a decrypted copy does not notify,
   and all of an account's rows go when it leaves Running (switched to,
   paused, stopped, removed, Labs off). Caught-up history (older than the
@@ -207,8 +212,12 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   to signs out, so a switch from an inbox row cannot carry text into another
   account. With live accounts switched off, a user with two or more saved
   accounts sees one line pointing at Settings > Labs. With them on and another
-  account running, an empty inbox keeps the heading and says no new activity
-  has arrived, so the section stays discoverable. Live: NOT TESTED.
+  account running, an empty inbox says nothing new has arrived, so the section
+  stays discoverable. A non-mention edit does not refresh a row's preview.
+  A message that arrives while its account is paused shows up on that
+  account's next run, not in the inbox while it is paused.
+  Live: PASS for text, reply, thread, redaction, pause and removal;
+  encrypted rows NOT TESTED.
 - **Warm account adoption (2026-10-27, review-gated).** Switching to a pinned
   account whose host is Running, past its initial sync, not being removed and
   with custody settled (no keyring write of its sign-in or live token write
@@ -759,29 +768,38 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     fallback group that SURVIVES `migrateInsecureSecretsGroup` (a partial
     migration, or a group kept whole for a key it does not know) still holds
     the account's token; at a LATER outage the fallback answers for that
-    account, a miss for the media key there is taken as absent, a fallback
-    key is made, and the keyring-keyed store is wiped at that start, unsent
-    attachments in it included. After a PARTIAL migration the fallback group
-    wins the next one, so the keys agree from then on; a group KEPT whole
-    never overwrites the keyring's value, so each switch between an outage
-    and a working keyring hands the store the other key and wipes it again
-    (a cache, plus unsent attachments). Rare: it needs a group kept for a key
-    a newer build wrote;
+    account, a miss for the media key there is taken as absent, and a fallback
+    key is made. The keyring-keyed store is then preserved for its old key,
+    unsent attachments in it included, and that session keeps media in memory
+    (`key_mismatch_preserved`); returning to the original key opens it again.
+    After a PARTIAL migration the fallback group wins the next one, so the
+    keys agree from then on; a group KEPT whole never overwrites the
+    keyring's value, so each switch between an outage and a working keyring
+    hands the store the other key and preserves it for the key it belongs to.
+    Rare: it needs a group kept for a key a newer build wrote;
   * no key means an IN-MEMORY media store for the session: nothing kept,
     nothing on disk, never a plaintext file. The encrypted store on disk is
     left exactly as it is for the next start;
   * a store recorded for another key (`lightning-key-id`, a one-way id) is
-    unreadable and is deleted: it is only a cache;
+    never re-keyed or deleted: it is preserved for that key and this session
+    keeps media in memory (`key_mismatch_preserved`). A key marker that is
+    unreadable, or absent from a non-empty store, is treated the same way: it
+    cannot prove which key the store belongs to;
   * encrypted-room media is cached only in that store and only when the key
     is in a secure keyring (`isSecure()`: Secret Service, Credential
     Manager). Never as a kept file (`lightning-media-files/`), which is plain;
-  * the old plaintext `matrix-sdk-media.sqlite3` is deleted (database first,
-    then -wal/-shm) at the first start where no row is pinned by the send
-    queue (`ignore_policy`); while one is, it is used as before for that
-    session so the upload can finish, and new attachments sent then are
-    written to it unencrypted. BOUNDED: pins not accessed for 7 days
-    (`ABANDONED_AFTER`) count as abandoned, and a file that is not a readable
-    database is deleted at once;
+  * the old plaintext `matrix-sdk-media.sqlite3` is removed only when it is
+    a readable store with no row pinned by the send queue (`ignore_policy`).
+    A pinned row keeps the whole store in use for that session, whatever its
+    age: the upload can finish, and new attachments sent then are written to
+    it unencrypted. Its state is `migration_pending`, never "encrypted". An
+    unreadable database, or lone -wal/-shm files, are preserved: they may be
+    the only copy of an unsent attachment;
+  * cache clearing (`rooms::clear_kept_media`, `mx_rust_media_cache_clear`)
+    runs the SDK's own clean under a zero-size policy. It removes only rows
+    the SDK considers evictable and keeps the send queue's pinned rows; it
+    never deletes `lightning-media-store/` or its key record. Account removal
+    is the only path that deletes the media store;
   * nothing from an encrypted room becomes a plain kept file, judged by the
     ROOM (unknown counts as encrypted), not by the media's own encryption;
   * the key is read through `SettingsManager::secretStore()` on every handle,
@@ -809,9 +827,10 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     (`MatrixClient::mediaKeepState`, read from `mx_rust_media_store_state`
     once the client is built): kept / kept except encrypted rooms (key not in
     a secure keyring) / kept except encrypted rooms this session (the old
-    plaintext store, kept for an unsent attachment) / not kept (first session
-    after sign-in, keyring locked or its key unreadable, store would not
-    open);
+    plaintext store, kept for an unsent attachment, never labelled encrypted)
+    / not kept (first session after sign-in, keyring locked or its key
+    unreadable or belonging to another key, an unreadable store, or both
+    store locations present without a layout marker);
   * `mediaStoreKey` is one of the keys `migrateInsecureSecretsGroup` moves, so
     a fallback group holding it still migrates whole. A key the fallback made
     is thereby PROMOTED: once a secure keyring holds it, the same store opens
@@ -1365,6 +1384,34 @@ delete: the shelf shows only what the saved reference still resolves to.
 
 These mechanisms cannot guarantee recovery of historical messages whose keys
 were never backed up or shared.
+
+**Recovery center.** Settings → Privacy & security shows one section built
+from the separate dimensions the crypto health and bootstrap models already
+observe: device verification, whether a key backup exists and whether this
+session can use it, upload progress, interrupted setup and credential
+availability. Each row keeps `unknown` and `checking` distinct from a definite
+"absent", and a verified session never implies that every older message is
+recoverable. Opening the section performs observational checks only. Its
+refresh row action re-runs those checks; every other row action navigates to
+the existing verification, recovery-key, setup or progress control. No row
+action enables backup, rotates keys, resets identity or runs recovery.
+Recipient-side recovery reconciliation, encrypted-history migration and
+portable key backups remain parked.
+
+The readiness group inside that section reports only what this installation
+observes: session verification, backup existence and usability (separate
+values), local-key upload counts, a known other verified session and a
+recovery-key reminder, each with the time of its accepted observation. The
+backup progress reply carries the bridge's explicit count-observed fact: a
+genuine idle/done `0/0` reads "Nothing to back up", while a failed or
+unanswered count read (including a request still pending after a timeout)
+stays `Unknown`. A successful empty device list means "no other verified
+session"; a failed or unloaded list is `Unknown`. Its `readinessResultType` is always
+`readinessObserved`; `savedKeyChecked` (not implemented) and
+`freshDeviceRestoreExercised` (the parked fresh-device harness) are separate
+result types, and no string or property may present readiness as a restore.
+The section explains the manual separate-device test and states that Lightning
+has not tested a restore.
 
 #### Room-key export (2026-10-13)
 
@@ -3857,10 +3904,14 @@ homeserver URL, window geometry or dismissal flag, and the tests assert it.
   that passed its switch check can still land after another device's "Turn off
   and remove"; the writer re-reads the switch after its PUT and empties the blob
   again when it went off, which narrows the window to the gap between that
-  re-read and its PUT's effect, it does not close it. Likewise two devices
-  writing the blob at once can lose one edit; the loser re-asserts it on its
-  next read (a key the server holds older than this device last synced is
-  pushed back).
+  re-read and its PUT's effect, it does not close it. If that emptying cannot
+  be verified, the stale-write cleanup stays pending and is retried; it never
+  claims the blob is gone, never writes the switch (consent is the user's), and
+  re-reads the switch before each clear, so a switch now on cancels it instead
+  of emptying the account's new upload. An explicit "Turn off and remove" is a
+  separate pending/confirmed/failed flow. Likewise two devices writing the blob
+  at once can lose one edit; the loser re-asserts it on its next read (a key the
+  server holds older than this device last synced is pushed back).
 - **Account scoping.** Local values are device-global while the sync state is
   per account. After a restart or an account switch, differences between the
   local values and that account's baseline that were not noticed live are
@@ -4182,7 +4233,8 @@ live, and the server answers presence. Research and design: vault note
   timeline only (`MessageSelectionContext`): K older, J newer, U / D half a
   page, R reply; Ctrl+Shift+Space selects the latest (through the timeline's
   jump-to-latest bookkeeping) and Ctrl+Shift+W resumes the selection.
-  Ctrl+L focuses the composer and hides the selection. Bare keys can shadow no
+  Ctrl+L focuses the composer and ends the selection (same-visit Resume is
+  still available). Bare keys can shadow no
   global or composer binding; Tab, F6, Return, arrows, Backspace, Escape and
   Space are refused for these actions. Full text and rationale:
   `docs/message-keyboard-navigation.md`.
@@ -4200,28 +4252,35 @@ live, and the server answers presence. Research and design: vault note
   (default, unchanged behaviour: the saved anchor, or the live edge when the
   reader left following it), 1 Latest messages, 2 Selected message when
   available. `PaginationController::restoreConversation(room, mode)`; mode 2
-  lands on the saved selection only when it was on screen when the reader left
-  the room (`PaginationController::setSelectionOnScreen`, recorded by the
-  timeline from its cached viewport state at the leave), through the same
-  bounded Restore walk, centred unless the selection IS the saved anchor (then
-  the anchor's offset); a selection the reader had scrolled away from, and an
-  unreachable one, falls back to the previous position, never silently to
-  latest. An explicit target (link, notification, search hit, reply jump)
+  lands on the saved selection only while it is active and was on screen when
+  the reader left the room (`PaginationController::setSelectionOnScreen`
+  discards an offscreen selection), through the same bounded Restore walk,
+  centred unless the selection IS the saved anchor (then the anchor's offset).
+  An ended or unreachable selection falls back to the previous position,
+  including latest when the saved position is following latest. An explicit target (link, notification, search hit, reply jump)
   still wins: those are Reply navigations and the passive restore is dropped
   once the reader or a newer jump owns the view.
-- The keyboard selection a reader leaves in a room is kept per room
-  (`saveSelection`/`savedSelection`) apart from the viewport anchor. Returning
-  restores it as the resume point (Ctrl+Shift+W continues from it) without
-  scrolling or taking focus. **Show the message selection outline when
-  returning** (`ui/showSelectionOnReturn`, default off) also outlines it while
-  focus stays where it was. Both records are memory-only navigation state
-  (event ids). Both they and the scroll anchors are keyed by (account user
-  id, room id), bounded at 64 entries overall: two accounts sharing a room
-  never see each other's place, and A -> B -> A finds A's places again. They
-  survive the local detach of a switch and are forgotten for one account on
-  its real sign-out or removal (`PaginationController::forgetAccount`). A
-  selected event that leaves the model is dropped, not
-  replaced by another event.
+- An active keyboard selection is kept per room (`saveSelection` /
+  `savedSelection`) apart from the viewport anchor. Focusing the composer
+  explicitly (shortcut, click or focus traversal), sending, Escape, jumping
+  to latest or scrolling the selection out of view ends the selection, clears
+  its saved id and removes its outline. Scrolling back to the live edge also
+  ends it. Ctrl+L, Escape and ordinary timeline clicks may keep a separate
+  same-visit Resume target; that target is never saved for room return. An
+  active selection remains outlined even if focus moves to another control.
+  Returning restores the active selection without taking focus; automatic
+  composer focus on entry is not an explicit selection-ending action.
+  **Show the message selection outline when returning**
+  (`ui/showSelectionOnReturn`, default off) controls whether the returned
+  selection is immediately outlined or only available through Resume.
+  Selections are memory-only event ids. They and the scroll anchors are keyed
+  by (account user id, room id), bounded at 64 entries overall: two accounts
+  sharing a room never see each other's place, and A -> B -> A finds A's
+  places again. They survive the local detach of a switch and are forgotten
+  for one account on its real sign-out or removal
+  (`PaginationController::forgetAccount`). A removed selected event is dropped,
+  not replaced by another event; passive idle trimming may retain a pending
+  selection until its row loads again.
 - Not done: "do not move when the selection is already inside the restored
   viewport" (mode 2 centres the selection); thread-panel selections are not
   remembered. Live: NOT TESTED at the time of writing.
@@ -4378,3 +4437,57 @@ until that exact device id returns, and a same-name device is never used.
 A voice message uses the default input selected at the start of that take.
 Losing that input's device id interrupts and discards the take. Starting another
 take resolves the current default. Samples are not checked.
+
+### Local app lock
+
+Settings → Privacy & security → App lock stores one OpenSSL scrypt verifier
+string (`scrypt$1$<log2N>$<r>$<p>$<salt>$<hash>`, N=2^17, r=8, p=1, 256 MiB
+maxmem, 32-byte `RAND_bytes` salt and 32-byte output) in the device settings
+file. The passcode itself is never stored, exported by settings sync, or
+written to logs; only the verifier may be read and malformed verifiers never
+unlock. The passcode is 6–128 arbitrary characters, NFC-normalised before
+hashing; every derivation runs on the global thread pool. Five failed
+verifications start an exponential back-off (30 s, 60 s, 120 s… capped at 15
+minutes), persisted across restarts; a successful verification clears it.
+`lockNow()` never clears the counter.
+
+Enabling the lock locks on the next start, after the chosen idle time (0, 1,
+5, 15, 30 or 60 minutes; any other value falls back to 5) and, with
+`lockWhenHidden`, when the main window is hidden or minimised. The lock screen
+covers the window, closes transient popups (draft-bearing dialogs are hidden
+and reopened), gives the passcode field the focus and gates every window
+shortcut except call mute/leave, lock and quit. While locked, message and
+generic desktop notifications are still delivered but always use the Private
+preview: no sender, room, body or avatar, and no inline-reply or mark-read
+action. A notification click raises the window on the lock screen and the
+target is applied only after a successful unlock. MPRIS metadata is Private
+and refreshed on both edges; the tray label is `Lightning` and its menu offers
+only `Unlock Lightning…` and `Quit`; the unread count is not treated as
+content and stays. Voice, audio and video playback pause on the locked edge
+and are not resumed automatically. A lock may clear the system clipboard only
+when its current content hashes to something Lightning put there, and only
+while `clearClipboard` is on. Picture-in-picture is hidden.
+
+The lock is not disk encryption. The account store, media caches and database
+stay readable to anything that can read the user's files. A forgotten
+passcode cannot be recovered: the lock screen shows only the account count and
+requires the user to type the localised word `SIGN OUT` before a reset. The
+reset signs out every account on this device and removes their local stores;
+it reports a partial removal honestly and keeps the lock material when it
+cannot finish. The warning must never be presented as recovering the
+passcode or preserving the local encryption identity.
+
+### Local AI transcription
+
+- Transcription is manual and local. The result block renders under the
+  original message; the message body, media, reactions and edit state are never
+  rewritten. Text, OCR and translation results never expose transcript
+  segments.
+- A segment row belongs to its originating voice/audio event. Activating it
+  switches `app.voicePlayback` to that event and applies the segment offset in
+  the same play request; it never seeks whichever clip happened to be playing.
+- Editing or replacing the source marks the transcript failed with
+  `source_changed`; redacting it removes the transcript and its segment rows.
+  A source without a media key cannot start or redirect playback.
+- The UI contract does not establish engine accuracy, inference time or peak
+  memory; those require the real-engine evidence on the authorized test host.

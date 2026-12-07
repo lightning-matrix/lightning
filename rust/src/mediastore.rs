@@ -8,13 +8,16 @@
 //! as `sqlite_store(path, None)` opened it, all of that sat on disk unencrypted.
 //!
 //! Here the media store is opened on its own, in `lightning-media-store/`
-//! beside the durable stores in the account store directory (cachelayout.rs),
-//! with a 32-byte key that C++ keeps in the OS keyring
-//! (src/matrix/MediaStoreKey.cpp) and hands over per handle
-//! (`mx_rust_set_media_store_key`). Only the media store: the state,
-//! event-cache and crypto stores open with no key as they always did, because
-//! one secret over the crypto store would strand every existing install's
-//! account pickle (docs/security-audit-2026-09-02.md).
+//! beside the durable stores in the account store directory (cachelayout.rs), with a 32-byte
+//! key that C++ keeps in the OS keyring (src/matrix/MediaStoreKey.cpp) and
+//! hands over per handle (`mx_rust_set_media_store_key`).
+//!
+//! State, event-cache and crypto stores use their own keys only for an account
+//! that is genuinely fresh and has store protection enabled
+//! (`plan_account`). Existing plaintext accounts keep opening without a key:
+//! applying a value cipher to them in place would strand their account pickle
+//! (docs/security-audit-2026-09-02.md), and the protection marker records
+//! which mode an account was opened with.
 //!
 //! Without a key this session (keyring locked or unreadable, a first sign-in,
 //! a key that could not be written) the media store is in memory: nothing is
@@ -37,7 +40,7 @@
 //! fact, not an inference from a failed open. Account removal is the only
 //! path that deletes the account's media store.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -54,10 +57,12 @@ use matrix_sdk_base::media::store::MemoryMediaStore;
 use sha2::{Digest, Sha256};
 
 use crate::storeclose::StoreProbe;
+use crate::storecrypt::{ProtectionMarker, Refuse, StoreKind, StoreMode, StoreRecord, MARKER_VERSION};
 
 pub(crate) const DIR_NAME: &str = "lightning-media-store";
 const KEY_ID_FILE: &str = "lightning-key-id";
 pub(crate) const MEDIA_DB: &str = "matrix-sdk-media.sqlite3";
+const STATE_DATABASE_NAME: &str = "matrix-sdk-state.sqlite3";
 const LEGACY_SIDECARS: [&str; 2] = ["matrix-sdk-media.sqlite3-wal", "matrix-sdk-media.sqlite3-shm"];
 pub(crate) const ABANDONED_AFTER: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
@@ -174,6 +179,781 @@ pub(crate) fn active(store_path: &Path) -> Active {
         .ok()
         .and_then(|map| map.get(store_path).map(|entry| entry.active))
         .unwrap_or(Active::Memory)
+}
+
+pub(crate) const PROTECTION_UNPROTECTED: &str = "unprotected";
+pub(crate) const PROTECTION_PARTIAL: &str = "partial";
+pub(crate) const PROTECTION_INSPECTION: &str = "needs_inspection";
+pub(crate) const PROTECTION_LOCKED: &str = "locked";
+pub(crate) const PROTECTION_FRESH: &str = "fresh";
+pub(crate) const PROTECTION_EXISTING: &str = "existing";
+pub(crate) const PROTECTION_PROTECTED: &str = "protected";
+pub(crate) const PROTECTION_REFUSED: &str = "refused";
+
+#[derive(Clone)]
+struct Protection {
+    owner: usize,
+    requested: bool,
+    account_record_id: String,
+    keys: BTreeMap<StoreKind, KeyBytes>,
+    state: &'static str,
+}
+
+fn protection_registry() -> &'static Mutex<HashMap<PathBuf, Protection>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<PathBuf, Protection>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn empty_protection(owner: usize) -> Protection {
+    Protection {
+        owner,
+        requested: false,
+        account_record_id: String::new(),
+        keys: BTreeMap::new(),
+        state: PROTECTION_UNPROTECTED,
+    }
+}
+
+pub(crate) fn set_protection(
+    owner: usize,
+    store_path: &Path,
+    requested: bool,
+    account_record_id: &str,
+) {
+    if let Ok(mut map) = protection_registry().lock() {
+        let entry = map.entry(store_path.to_path_buf()).or_insert_with(|| empty_protection(owner));
+        entry.owner = owner;
+        entry.requested = requested;
+        entry.account_record_id = account_record_id.to_owned();
+    }
+}
+
+pub(crate) fn set_protection_key(
+    owner: usize,
+    store_path: &Path,
+    kind: StoreKind,
+    key: Option<KeyBytes>,
+) {
+    if let Ok(mut map) = protection_registry().lock() {
+        let entry = map.entry(store_path.to_path_buf()).or_insert_with(|| empty_protection(owner));
+        entry.owner = owner;
+        match key {
+            Some(key) => {
+                entry.keys.insert(kind, key);
+            }
+            None => {
+                entry.keys.remove(&kind);
+            }
+        }
+    }
+}
+
+pub(crate) fn forget_protection(owner: usize, store_path: &Path) {
+    if let Ok(mut map) = protection_registry().lock() {
+        if map.get(store_path).is_some_and(|entry| entry.owner == owner) {
+            map.remove(store_path);
+        }
+    }
+}
+
+fn protection_snapshot(store_path: &Path) -> Protection {
+    protection_registry()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(store_path).cloned())
+        .unwrap_or_else(|| empty_protection(0))
+}
+
+fn set_protection_state(store_path: &Path, state: &'static str) {
+    if let Ok(mut map) = protection_registry().lock() {
+        let entry = map
+            .entry(store_path.to_path_buf())
+            .or_insert_with(|| empty_protection(0));
+        entry.state = state;
+    }
+}
+
+const SUPPORTED_GENERATION: &str = "gen-1";
+const LAYOUT_FILE: &str = "lightning-store-layout";
+
+#[derive(Clone, Copy)]
+struct LayoutProbe {
+    state: crate::storecrypt::DiskState,
+    event_cache: crate::storecrypt::DiskState,
+    crypto: crate::storecrypt::DiskState,
+    media: crate::storecrypt::DiskState,
+    search: crate::storecrypt::DiskState,
+    ambiguous: bool,
+    media_ambiguous: bool,
+    recorded_ownership: bool,
+}
+
+impl LayoutProbe {
+    fn empty() -> Self {
+        Self {
+            state: crate::storecrypt::DiskState::Empty,
+            event_cache: crate::storecrypt::DiskState::Empty,
+            crypto: crate::storecrypt::DiskState::Empty,
+            media: crate::storecrypt::DiskState::Empty,
+            search: crate::storecrypt::DiskState::Empty,
+            ambiguous: false,
+            media_ambiguous: false,
+            recorded_ownership: false,
+        }
+    }
+
+    fn disk(&self, kind: StoreKind) -> crate::storecrypt::DiskState {
+        match kind {
+            StoreKind::State => self.state,
+            StoreKind::EventCache => self.event_cache,
+            StoreKind::Crypto => self.crypto,
+            StoreKind::Media => self.media,
+            StoreKind::Search => self.search,
+        }
+    }
+
+    fn all_stores_empty(&self) -> bool {
+        StoreKind::ALL.iter().all(|kind| self.disk(*kind).is_empty())
+    }
+}
+
+fn path_exists(path: &Path) -> Result<bool, ()> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(_) => Err(()),
+    }
+}
+
+fn sidecar_exists(db: &Path) -> Result<bool, ()> {
+    let mut any = false;
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let mut name = db.as_os_str().to_owned();
+        name.push(suffix);
+        any |= path_exists(Path::new(&name))?;
+    }
+    Ok(any)
+}
+
+fn probe_db_placements(paths: &[PathBuf]) -> Result<(crate::storecrypt::DiskState, bool), ()> {
+    let mut mains = 0;
+    let mut sidecars = false;
+    let mut placements_with_artifact = 0;
+    for db in paths {
+        let main = path_exists(db)?;
+        let side = sidecar_exists(db)?;
+        if main {
+            mains += 1;
+        }
+        if main || side {
+            placements_with_artifact += 1;
+        }
+        sidecars |= side;
+    }
+    let disk = if mains > 0 {
+        crate::storecrypt::DiskState::Database
+    } else if sidecars {
+        crate::storecrypt::DiskState::SidecarOnly
+    } else {
+        crate::storecrypt::DiskState::Empty
+    };
+    Ok((disk, placements_with_artifact > 1))
+}
+
+fn probe_media(store_path: &Path) -> Result<(crate::storecrypt::DiskState, bool), ()> {
+    let cache = store_path.join(crate::cachelayout::CACHE_DIR);
+    let keyed = [store_path.join(DIR_NAME), cache.join(DIR_NAME)];
+    let legacy = [store_path.join(MEDIA_DB), cache.join(MEDIA_DB)];
+    let mut keyed_present = 0;
+    let mut legacy_main = 0;
+    let mut legacy_sidecar = false;
+    for dir in &keyed {
+        if path_exists(dir)? {
+            keyed_present += 1;
+        }
+    }
+    for db in &legacy {
+        if path_exists(db)? {
+            legacy_main += 1;
+        }
+        legacy_sidecar |= sidecar_exists(db)?;
+    }
+    let disk = if keyed_present > 0 || legacy_main > 0 {
+        crate::storecrypt::DiskState::Database
+    } else if legacy_sidecar {
+        crate::storecrypt::DiskState::SidecarOnly
+    } else {
+        crate::storecrypt::DiskState::Empty
+    };
+    Ok((disk, keyed_present > 1 || legacy_main > 1))
+}
+
+fn probe_layout(store_path: &Path) -> Result<LayoutProbe, ()> {
+    let cache = store_path.join(crate::cachelayout::CACHE_DIR);
+    let (state, _) = probe_db_placements(&[store_path.join(STATE_DATABASE_NAME)])?;
+    let (crypto, _) = probe_db_placements(&[store_path.join(CRYPTO_DATABASE_NAME)])?;
+    let (event_cache, event_ambiguous) = probe_db_placements(&[
+        store_path.join(crate::cachelayout::EVENT_CACHE_DB),
+        cache.join(crate::cachelayout::EVENT_CACHE_DB),
+    ])?;
+    let (media, media_ambiguous) = probe_media(store_path)?;
+    let (search, search_ambiguous) =
+        probe_db_placements(&[store_path.join(crate::localsearch::INDEX_FILE)])?;
+    let recorded_ownership = path_exists(&store_path.join(LAYOUT_FILE))?;
+    Ok(LayoutProbe {
+        state,
+        event_cache,
+        crypto,
+        media,
+        search,
+        ambiguous: event_ambiguous || search_ambiguous,
+        media_ambiguous,
+        recorded_ownership,
+    })
+}
+
+/// Read-only: a keyed SDK database has a `cipher` row even when its marker is
+/// missing, so it must never be mistaken for a pre-feature plaintext store.
+fn has_keyed_cipher(path: &Path) -> Result<bool, ()> {
+    if !path_exists(path)? {
+        return Ok(false);
+    }
+    let conn = rusqlite::Connection::open_with_flags(
+        path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|_| ())?;
+    let has_kv: Result<bool, _> = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kv')",
+        [],
+        |row| row.get(0),
+    );
+    match has_kv {
+        Ok(true) => {}
+        _ => return Err(()),
+    }
+    let has_cipher: Result<bool, _> = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM kv WHERE key = 'cipher')",
+        [],
+        |row| row.get(0),
+    );
+    has_cipher.map_err(|_| ())
+}
+
+fn sdk_database_paths(store_path: &Path) -> [PathBuf; 4] {
+    [
+        store_path.join(STATE_DATABASE_NAME),
+        store_path.join(CRYPTO_DATABASE_NAME),
+        store_path.join(crate::cachelayout::EVENT_CACHE_DB),
+        store_path.join(crate::cachelayout::CACHE_DIR).join(crate::cachelayout::EVENT_CACHE_DB),
+    ]
+}
+
+fn recorded_account_id(store_path: &Path, snapshot: &Protection) -> Option<String> {
+    if !snapshot.account_record_id.is_empty() {
+        return Some(snapshot.account_record_id.clone());
+    }
+    let name = store_path.parent()?.file_name()?.to_str()?;
+    if name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
+        return None;
+    }
+    Some(name.to_owned())
+}
+
+fn validate_marker_identity(
+    marker: &ProtectionMarker,
+    recorded: Option<&str>,
+) -> Result<(), &'static str> {
+    if marker.active_generation != SUPPORTED_GENERATION {
+        return Err("its protection generation is not supported");
+    }
+    match recorded {
+        Some(id) if id == marker.account_record_id => Ok(()),
+        Some(_) => Err("its protection record belongs to another account"),
+        None => Err("its protection record cannot be matched to this account"),
+    }
+}
+
+fn validate_marker_modes(marker: &ProtectionMarker) -> Result<(), &'static str> {
+    let mut keyed = 0;
+    for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
+        let record = marker.record(kind).ok_or("its protection record is incomplete")?;
+        match record.mode {
+            StoreMode::Plain => {}
+            StoreMode::SdkValuesV1 => keyed += 1,
+            StoreMode::SqlcipherV4V1 => return Err("SQLCipher stores are not supported yet"),
+        }
+    }
+    if keyed != 0 && keyed != 3 {
+        return Err("its protection record mixes plain and keyed stores");
+    }
+    if let Some(search) = marker.record(StoreKind::Search) {
+        if !matches!(search.mode, StoreMode::Plain) {
+            return Err("protected search is not supported yet");
+        }
+    }
+    if let Some(media) = marker.record(StoreKind::Media) {
+        if matches!(media.mode, StoreMode::SqlcipherV4V1) {
+            return Err("SQLCipher stores are not supported yet");
+        }
+    }
+    Ok(())
+}
+
+fn structural_plan(
+    marker: crate::storecrypt::MarkerState<'_>,
+    kind: StoreKind,
+    disk: crate::storecrypt::DiskState,
+) -> crate::storecrypt::OpenPlan {
+    let custody = match marker {
+        crate::storecrypt::MarkerState::Present(marker) => {
+            match marker.record(kind).and_then(|record| record.key_id.clone()) {
+                Some(key_id) => crate::storecrypt::KeyCustody::Present { key_id },
+                None => crate::storecrypt::KeyCustody::AbsentConfirmed,
+            }
+        }
+        _ => crate::storecrypt::KeyCustody::AbsentConfirmed,
+    };
+    crate::storecrypt::plan_open(marker, kind, &custody, disk)
+}
+
+enum Route {
+    Plain,
+    Fresh,
+    Keyed(ProtectionMarker),
+    Refuse(&'static str),
+}
+
+fn classify_account(
+    store_path: &Path,
+    recorded: Option<&str>,
+    protect_requested: bool,
+) -> (Route, LayoutProbe) {
+    let stored = read_marker(store_path);
+    let probe = match probe_layout(store_path) {
+        Ok(probe) => probe,
+        Err(()) => return (Route::Refuse("its store layout cannot be inspected"), LayoutProbe::empty()),
+    };
+    if matches!(stored, StoredMarker::Absent) && !protect_requested {
+        if probe.ambiguous {
+            return (Route::Refuse("its store layout is ambiguous"), probe);
+        }
+        for db in sdk_database_paths(store_path) {
+            match has_keyed_cipher(&db) {
+                Ok(true) => {
+                    return (Route::Refuse("a keyed store has no protection record"), probe)
+                }
+                Ok(false) => {}
+                Err(()) => {
+                    return (Route::Refuse("its store layout cannot be inspected"), probe)
+                }
+            }
+        }
+        return (Route::Plain, probe);
+    }
+    let marker = match stored {
+        StoredMarker::Refuse(Refuse::MalformedMarker) => {
+            return (Route::Refuse("its protection record is malformed"), probe)
+        }
+        StoredMarker::Refuse(_) => {
+            return (Route::Refuse("its protection record is not supported"), probe)
+        }
+        StoredMarker::Present(marker) => marker,
+        StoredMarker::Absent => {
+            if probe.ambiguous || probe.media_ambiguous {
+                return (Route::Refuse("its store layout is ambiguous"), probe);
+            }
+            if probe.all_stores_empty() && !probe.recorded_ownership {
+                return (Route::Fresh, probe);
+            }
+            // The crypto database carries the account identity; a plaintext
+            // store with only it is the background-restore fixture the Labs
+            // precheck accepts. State may be absent until the client builds.
+            if probe.crypto != crate::storecrypt::DiskState::Database
+                || probe.state == crate::storecrypt::DiskState::SidecarOnly
+                || probe.event_cache == crate::storecrypt::DiskState::SidecarOnly
+                || probe.media == crate::storecrypt::DiskState::SidecarOnly
+                || probe.search == crate::storecrypt::DiskState::SidecarOnly
+            {
+                return (Route::Refuse("its store layout needs inspection"), probe);
+            }
+            for db in sdk_database_paths(store_path) {
+                match has_keyed_cipher(&db) {
+                    Ok(true) => {
+                        return (
+                            Route::Refuse("a keyed store has no protection record"),
+                            probe,
+                        )
+                    }
+                    Ok(false) => {}
+                    Err(()) => {
+                        return (Route::Refuse("its store layout cannot be inspected"), probe)
+                    }
+                }
+            }
+            return (Route::Plain, probe);
+        }
+    };
+    if let Err(reason) = validate_marker_identity(&marker, recorded) {
+        return (Route::Refuse(reason), probe);
+    }
+    if let Err(reason) = validate_marker_modes(&marker) {
+        return (Route::Refuse(reason), probe);
+    }
+    if probe.ambiguous || probe.media_ambiguous {
+        return (Route::Refuse("its store layout is ambiguous"), probe);
+    }
+    let state = structural_plan(crate::storecrypt::MarkerState::Present(&marker), StoreKind::State, probe.state);
+    let event_cache = structural_plan(
+        crate::storecrypt::MarkerState::Present(&marker),
+        StoreKind::EventCache,
+        probe.event_cache,
+    );
+    let crypto = structural_plan(
+        crate::storecrypt::MarkerState::Present(&marker),
+        StoreKind::Crypto,
+        probe.crypto,
+    );
+    use crate::storecrypt::OpenPlan;
+    if matches!(state, OpenPlan::OpenFileKeyed)
+        || matches!(event_cache, OpenPlan::OpenFileKeyed)
+        || matches!(crypto, OpenPlan::OpenFileKeyed)
+    {
+        return (Route::Refuse("SQLCipher stores are not supported yet"), probe);
+    }
+    if matches!(state, OpenPlan::NeedsInspection | OpenPlan::Refuse(_) | OpenPlan::CreateFresh)
+        || matches!(
+            event_cache,
+            OpenPlan::NeedsInspection | OpenPlan::Refuse(_) | OpenPlan::CreateFresh
+        )
+        || matches!(
+            crypto,
+            OpenPlan::NeedsInspection | OpenPlan::Refuse(_) | OpenPlan::CreateFresh
+        )
+    {
+        return (Route::Refuse("a protected store is missing or not readable"), probe);
+    }
+    let all_plain = matches!(state, OpenPlan::OpenPlain)
+        && matches!(event_cache, OpenPlan::OpenPlain)
+        && matches!(crypto, OpenPlan::OpenPlain);
+    let all_keyed = matches!(state, OpenPlan::OpenSdkKeyed)
+        && matches!(event_cache, OpenPlan::OpenSdkKeyed)
+        && matches!(crypto, OpenPlan::OpenSdkKeyed);
+    if all_plain {
+        (Route::Plain, probe)
+    } else if all_keyed {
+        let mut keyed = 0;
+        for db in sdk_database_paths(store_path) {
+            match has_keyed_cipher(&db) {
+                Ok(true) => keyed += 1,
+                Ok(false) => {}
+                Err(()) => {
+                    return (Route::Refuse("its store layout cannot be inspected"), probe)
+                }
+            }
+        }
+        // A marker cannot authorize creating a cipher in a missing or plain database.
+        if keyed != 3 {
+            return (Route::Refuse("a protected store is missing or not readable"), probe);
+        }
+        (Route::Keyed(marker), probe)
+    } else {
+        (Route::Refuse("its protection record mixes plain and keyed stores"), probe)
+    }
+}
+
+/// What the next open would do, before any key is created. Read-only.
+pub(crate) fn protection_plan(store_path: &Path) -> &'static str {
+    let snapshot = protection_snapshot(store_path);
+    let recorded = recorded_account_id(store_path, &snapshot);
+    match classify_account(store_path, recorded.as_deref(), snapshot.requested).0 {
+        Route::Plain => PROTECTION_EXISTING,
+        Route::Fresh => PROTECTION_FRESH,
+        Route::Keyed(_) => PROTECTION_PROTECTED,
+        Route::Refuse(_) => PROTECTION_REFUSED,
+    }
+}
+
+pub(crate) fn protection_state(store_path: &Path) -> &'static str {
+    protection_registry()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(store_path).map(|entry| entry.state))
+        .unwrap_or(PROTECTION_UNPROTECTED)
+}
+
+fn protection_refusal(reason: &str) -> String {
+    format!("the account's protected storage cannot be opened: {reason}")
+}
+
+fn media_key_id(store_path: &Path) -> Option<String> {
+    key_for(store_path).0.map(|key| key_id(&key.0))
+}
+
+fn marker_path(root: &Path) -> PathBuf {
+    root.join(crate::storecrypt::MARKER_FILE)
+}
+
+enum StoredMarker {
+    Absent,
+    Present(ProtectionMarker),
+    Refuse(Refuse),
+}
+
+fn read_marker(root: &Path) -> StoredMarker {
+    match fs::read(marker_path(root)) {
+        Ok(bytes) => match crate::storecrypt::parse_marker(&bytes) {
+            Ok(marker) => StoredMarker::Present(marker),
+            Err(cause) => StoredMarker::Refuse(cause),
+        },
+        Err(err) if err.kind() == io::ErrorKind::NotFound => StoredMarker::Absent,
+        Err(_) => StoredMarker::Refuse(Refuse::MalformedMarker),
+    }
+}
+
+/// Write the marker beside a store it describes after its protected databases
+/// open, so a marker never claims a store that was not established.
+fn write_marker_atomic(root: &Path, marker: &ProtectionMarker) -> io::Result<()> {
+    let text = marker
+        .to_json_pretty()
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid protection marker"))?;
+    fs::create_dir_all(root)?;
+    let tmp = root.join(format!("{}.tmp", crate::storecrypt::MARKER_FILE));
+    {
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&tmp)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+    }
+    fs::rename(&tmp, marker_path(root))
+}
+
+/// Drop the empty databases this call just created when the marker cannot be
+/// written, so the next start is not left with keyed bytes and no record.
+fn remove_fresh_databases(store_path: &Path, placement: &crate::cachelayout::Placement) {
+    let mut databases = vec![
+        store_path.join(STATE_DATABASE_NAME),
+        store_path.join(CRYPTO_DATABASE_NAME),
+        placement.event_cache.join(crate::cachelayout::EVENT_CACHE_DB),
+    ];
+    for db in databases.drain(..) {
+        let _ = fs::remove_file(&db);
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let mut name = db.as_os_str().to_owned();
+            name.push(suffix);
+            let _ = fs::remove_file(Path::new(&name));
+        }
+    }
+}
+
+/// A key fingerprint for one store kind: never the key, and distinct across
+/// kinds even if two stores were given the same bytes.
+fn store_key_id(kind: StoreKind, key: &[u8; 32]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"lightning store key id v1\0");
+    hasher.update(kind.name().as_bytes());
+    hasher.update(b"\0");
+    hasher.update(key);
+    hasher.finalize()[..16].iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+enum AccountPlan {
+    Plain,
+    Fresh { marker: ProtectionMarker, keys: BTreeMap<StoreKind, KeyBytes> },
+    Keyed { marker: ProtectionMarker, keys: BTreeMap<StoreKind, KeyBytes> },
+}
+
+fn fresh_marker(
+    account_record_id: &str,
+    keys: &BTreeMap<StoreKind, KeyBytes>,
+    media: Option<String>,
+) -> Result<ProtectionMarker, String> {
+    let mut stores = BTreeMap::new();
+    for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
+        let key = keys
+            .get(&kind)
+            .ok_or_else(|| protection_refusal("a store key is unavailable"))?;
+        stores.insert(
+            kind.name().to_owned(),
+            StoreRecord {
+                mode: StoreMode::SdkValuesV1,
+                key_id: Some(store_key_id(kind, &key.0)),
+            },
+        );
+    }
+    stores.insert(
+        StoreKind::Media.name().to_owned(),
+        match media {
+            Some(key_id) => StoreRecord { mode: StoreMode::SdkValuesV1, key_id: Some(key_id) },
+            None => StoreRecord { mode: StoreMode::Plain, key_id: None },
+        },
+    );
+    // Search stays plain until the SQLCipher gate: the account reports partial
+    // protection rather than claiming the index is encrypted.
+    stores.insert(
+        StoreKind::Search.name().to_owned(),
+        StoreRecord { mode: StoreMode::Plain, key_id: None },
+    );
+    let marker = ProtectionMarker {
+        account_record_id: account_record_id.to_owned(),
+        active_generation: SUPPORTED_GENERATION.to_owned(),
+        layout_version: MARKER_VERSION,
+        stores,
+    };
+    marker
+        .to_json_pretty()
+        .map_err(|_| protection_refusal("the store protection record is invalid"))?;
+    Ok(marker)
+}
+
+fn validate_keyed_marker(
+    store_path: &Path,
+    marker: &ProtectionMarker,
+    keys: &BTreeMap<StoreKind, KeyBytes>,
+) -> Result<(), String> {
+    for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
+        let record = marker
+            .record(kind)
+            .ok_or_else(|| protection_refusal("the store protection record is incomplete"))?;
+        if !matches!(record.mode, StoreMode::Plain) {
+            let key = keys.get(&kind).ok_or_else(|| {
+                set_protection_state(store_path, PROTECTION_LOCKED);
+                protection_refusal("the store key is unavailable")
+            })?;
+            let expected = store_key_id(kind, &key.0);
+            if record.key_id.as_deref() != Some(expected.as_str()) {
+                set_protection_state(store_path, PROTECTION_INSPECTION);
+                return Err(protection_refusal(
+                    "the store key does not match the protection record",
+                ));
+            }
+        }
+    }
+    if let Some(media) = marker.record(StoreKind::Media) {
+        if matches!(media.mode, StoreMode::SdkValuesV1) {
+            let Some(key) = key_for(store_path).0 else {
+                set_protection_state(store_path, PROTECTION_LOCKED);
+                return Err(protection_refusal("the media store key is unavailable"));
+            };
+            if media.key_id.as_deref() != Some(key_id(&key.0).as_str()) {
+                set_protection_state(store_path, PROTECTION_INSPECTION);
+                return Err(protection_refusal(
+                    "the media store key does not match the protection record",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn plan_account(store_path: &Path) -> Result<(AccountPlan, LayoutProbe), String> {
+    let snapshot = protection_snapshot(store_path);
+    let recorded = recorded_account_id(store_path, &snapshot);
+    let (route, probe) = classify_account(store_path, recorded.as_deref(), snapshot.requested);
+    match route {
+        Route::Plain => Ok((AccountPlan::Plain, probe)),
+        Route::Refuse(reason) => {
+            set_protection_state(store_path, PROTECTION_INSPECTION);
+            Err(protection_refusal(reason))
+        }
+        Route::Keyed(marker) => {
+            validate_keyed_marker(store_path, &marker, &snapshot.keys)?;
+            Ok((AccountPlan::Keyed { marker, keys: snapshot.keys }, probe))
+        }
+        Route::Fresh => {
+            if !snapshot.requested {
+                return Ok((AccountPlan::Plain, probe));
+            }
+            let mut keys = BTreeMap::new();
+            for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
+                if structural_plan(crate::storecrypt::MarkerState::Absent, kind, probe.disk(kind))
+                    != crate::storecrypt::OpenPlan::CreateFresh
+                {
+                    set_protection_state(store_path, PROTECTION_INSPECTION);
+                    return Err(protection_refusal("its store layout needs inspection"));
+                }
+                let key = snapshot.keys.get(&kind).cloned().ok_or_else(|| {
+                    set_protection_state(store_path, PROTECTION_LOCKED);
+                    protection_refusal("a store key was not delivered")
+                })?;
+                keys.insert(kind, key);
+            }
+            let Some(account) = recorded else {
+                set_protection_state(store_path, PROTECTION_INSPECTION);
+                return Err(protection_refusal("its account record is unavailable"));
+            };
+            let marker = fresh_marker(&account, &keys, media_key_id(store_path))?;
+            Ok((AccountPlan::Fresh { marker, keys }, probe))
+        }
+    }
+}
+
+fn store_config_for(
+    kind: StoreKind,
+    store_path: &Path,
+    placement: &crate::cachelayout::Placement,
+    probe: &LayoutProbe,
+    plan: &AccountPlan,
+    low_memory: bool,
+) -> Result<SqliteStoreConfig, String> {
+    let path: &Path = match kind {
+        StoreKind::EventCache => placement.event_cache.as_path(),
+        _ => store_path,
+    };
+    let base = crate::labs::sqlite_config(path, low_memory);
+    let (marker_state, keys) = match plan {
+        AccountPlan::Plain => return Ok(base),
+        AccountPlan::Fresh { keys, .. } => {
+            let key = keys.get(&kind).ok_or_else(|| {
+                set_protection_state(store_path, PROTECTION_LOCKED);
+                protection_refusal("a store key was not delivered")
+            })?;
+            return Ok(base.key(Some(&key.0)));
+        }
+        AccountPlan::Keyed { marker, keys } => {
+            (crate::storecrypt::MarkerState::Present(marker), keys)
+        }
+    };
+    let custody = match keys.get(&kind) {
+        Some(key) => crate::storecrypt::KeyCustody::Present { key_id: store_key_id(kind, &key.0) },
+        None => crate::storecrypt::KeyCustody::Locked,
+    };
+    match crate::storecrypt::plan_open(marker_state, kind, &custody, probe.disk(kind)) {
+        crate::storecrypt::OpenPlan::OpenPlain => Ok(base),
+        crate::storecrypt::OpenPlan::OpenSdkKeyed => {
+            let Some(key) = keys.get(&kind) else {
+                set_protection_state(store_path, PROTECTION_LOCKED);
+                return Err(protection_refusal("a store key was not delivered"));
+            };
+            Ok(base.key(Some(&key.0)))
+        }
+        crate::storecrypt::OpenPlan::CreateFresh => {
+            set_protection_state(store_path, PROTECTION_INSPECTION);
+            Err(protection_refusal("a protected store is missing"))
+        }
+        crate::storecrypt::OpenPlan::OpenFileKeyed => {
+            set_protection_state(store_path, PROTECTION_INSPECTION);
+            Err(protection_refusal("SQLCipher stores are not supported yet"))
+        }
+        crate::storecrypt::OpenPlan::NeedsInspection => {
+            set_protection_state(store_path, PROTECTION_INSPECTION);
+            Err(protection_refusal("its store layout needs inspection"))
+        }
+        crate::storecrypt::OpenPlan::Refuse(cause) => {
+            let state = match cause {
+                Refuse::KeyUnavailable => PROTECTION_LOCKED,
+                _ => PROTECTION_INSPECTION,
+            };
+            set_protection_state(store_path, state);
+            Err(protection_refusal("a store key does not match the protection record"))
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -663,41 +1443,91 @@ pub(crate) async fn open_account_stores_with(
 ) -> Result<(StoreConfig, StoreProbe), String> {
     let context = crate::labs::open_context().filter(|_| crate::labs::store_guards_active());
     let required = context.as_ref().and_then(|context| context.require_account.clone());
+    if required.is_some() {
+        crypto_file_precheck(store_path)?;
+    }
+    // Classify before the reservation or cache preparation can create or move files.
+    let initial_plan = plan_account(store_path)?;
     let reservation = match &context {
         Some(context) => Some(reserve_store(store_path, context.serial, required.is_some())?),
         None => None,
     };
-    if required.is_some() {
-        crypto_file_precheck(store_path)?;
-    }
+    let (account_plan, layout_probe) = match &reservation {
+        Some(_) => plan_account(store_path)?,
+        None => initial_plan,
+    };
     let low_memory = context.as_ref().is_some_and(|context| context.low_memory_sqlite);
     let placement = {
         let path = store_path.to_path_buf();
+        let may_move_caches = may_move_caches && !layout_probe.media_ambiguous;
         tokio::task::spawn_blocking(move || crate::cachelayout::prepare(&path, may_move_caches))
             .await
             .map_err(build_error)?
     };
-    let config = crate::labs::sqlite_config(store_path, low_memory);
+    let media_plain = crate::labs::sqlite_config(store_path, low_memory);
+    let state_config = store_config_for(
+        StoreKind::State,
+        store_path,
+        &placement,
+        &layout_probe,
+        &account_plan,
+        low_memory,
+    )?;
+    let event_config = store_config_for(
+        StoreKind::EventCache,
+        store_path,
+        &placement,
+        &layout_probe,
+        &account_plan,
+        low_memory,
+    )?;
+    let crypto_config = store_config_for(
+        StoreKind::Crypto,
+        store_path,
+        &placement,
+        &layout_probe,
+        &account_plan,
+        low_memory,
+    )?;
+    if matches!(&account_plan, AccountPlan::Keyed { .. } | AccountPlan::Fresh { .. }) {
+        // Until the keyed stores open, anything that fails is inspection, not
+        // a reason to recreate a plaintext store.
+        set_protection_state(store_path, PROTECTION_INSPECTION);
+    }
     let state = Arc::new(
-        SqliteStateStore::open_with_config(&config).await.map_err(build_error)?,
+        SqliteStateStore::open_with_config(&state_config).await.map_err(build_error)?,
     );
     let event_cache = Arc::new(
-        SqliteEventCacheStore::open_with_config(&crate::labs::sqlite_config(
-            &placement.event_cache,
-            low_memory,
-        ))
-        .await
-        .map_err(build_error)?,
+        SqliteEventCacheStore::open_with_config(&event_config).await.map_err(build_error)?,
     );
     let crypto = Arc::new(
-        SqliteCryptoStore::open_with_config(&config).await.map_err(build_error)?,
+        SqliteCryptoStore::open_with_config(&crypto_config).await.map_err(build_error)?,
     );
     if let Some((user_id, device_id)) = &required {
         crypto_account_precheck(&crypto, user_id, device_id).await?;
     }
-    let (media, active) =
-        open_media_in(store_path, &placement.media_store, placement.media_blocked, &config).await?;
+    let (media, active) = open_media_in(
+        store_path,
+        &placement.media_store,
+        placement.media_blocked || layout_probe.media_ambiguous,
+        &media_plain,
+    )
+    .await?;
     record_active(store_path, active);
+    match &account_plan {
+        AccountPlan::Plain => set_protection_state(store_path, PROTECTION_UNPROTECTED),
+        // State, event cache and crypto are keyed, but search is still plain,
+        // so the account is never reported as fully protected.
+        AccountPlan::Keyed { .. } => set_protection_state(store_path, PROTECTION_PARTIAL),
+        AccountPlan::Fresh { marker, .. } => {
+            if write_marker_atomic(store_path, marker).is_err() {
+                remove_fresh_databases(store_path, &placement);
+                set_protection_state(store_path, PROTECTION_INSPECTION);
+                return Err(protection_refusal("its protection record could not be written"));
+            }
+            set_protection_state(store_path, PROTECTION_PARTIAL);
+        }
+    }
     let kept = placement.kept_files.join(crate::mediafiles::DIR_NAME);
     let _ = tokio::task::spawn_blocking(move || {
         crate::mediafiles::trim(
@@ -796,6 +1626,7 @@ mod tests {
     use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
     use matrix_sdk::ruma::events::room::MediaSource;
     use matrix_sdk::ruma::OwnedMxcUri;
+    use matrix_sdk_base::crypto::store::CryptoStore;
     use matrix_sdk_base::media::store::{IgnoreMediaRetentionPolicy, MediaStore};
 
     struct Store(PathBuf);
@@ -820,6 +1651,10 @@ mod tests {
 
     const KEY_A: [u8; 32] = [0xA5; 32];
     const KEY_B: [u8; 32] = [0x5A; 32];
+    const KEY_STATE: [u8; 32] = [0x11; 32];
+    const KEY_EVENT: [u8; 32] = [0x22; 32];
+    const KEY_CRYPTO: [u8; 32] = [0x33; 32];
+    const KEY_MEDIA: [u8; 32] = [0x44; 32];
     const MARKER: &[u8] = b"LIGHTNING-PLAINTEXT-MARKER-4f1c";
     const URI: &str = "mxc://example.org/MarkerMediaId";
 
@@ -1270,7 +2105,7 @@ mod tests {
             assert_eq!(active, Active::Encrypted { admits_encrypted: false });
             let OpenedMedia::Sqlite(media) = media else { panic!("not opened") };
             media
-                .add_media_content(&request(URI), MARKER.to_vec(), IgnoreMediaRetentionPolicy::No)
+                .add_media_content(&request(URI), MARKER.to_vec(), IgnoreMediaRetentionPolicy::Yes)
                 .await
                 .unwrap();
         }
@@ -1283,6 +2118,15 @@ mod tests {
         assert!(!store.0.join(MEDIA_DB).exists(), "fell back to a plaintext file");
         assert_eq!(on_disk(&dir, &KEY_A), OnDisk::Matches, "the key record was touched");
         assert!(dir.join(MEDIA_DB).exists(), "the encrypted store was deleted");
+        set_key(14, &store.0, Some(KeyBytes(KEY_A)), false);
+        let (media, active) = open_media(&store.0, &plain).await.unwrap();
+        assert_eq!(active, Active::Encrypted { admits_encrypted: false });
+        let OpenedMedia::Sqlite(media) = media else { panic!("the preserved store did not reopen") };
+        assert_eq!(
+            media.get_media_content(&request(URI)).await.unwrap().as_deref(),
+            Some(MARKER),
+            "the keyless session discarded the pending payload",
+        );
         forget(14, &store.0);
     }
 
@@ -1806,4 +2650,555 @@ mod tests {
             forget(43, &store.0);
         }
     }
+
+    mod rel_s05 {
+        use super::*;
+
+        #[tokio::test]
+        async fn an_unreadable_legacy_store_is_preserved_and_the_session_stays_in_memory() {
+            let store = Store::new("rel-s05-unreadable-legacy");
+            let db = store.0.join(MEDIA_DB);
+            fs::create_dir(&db).unwrap();
+            fs::write(db.join("sealed"), MARKER).unwrap();
+            set_key(951, &store.0, Some(KeyBytes(KEY_A)), true);
+            let plain = SqliteStoreConfig::new(&store.0);
+            let (media, active) = open_media(&store.0, &plain).await.expect("the account opens");
+            assert_eq!(active, Active::UnreadablePreserved);
+            assert_eq!(active.state_name(), "unreadable_preserved");
+            assert!(!active.persists(), "an unreadable store was reported as kept");
+            assert!(matches!(media, OpenedMedia::Memory));
+            assert!(db.is_dir(), "the unreadable store was deleted");
+            assert_eq!(fs::read(db.join("sealed")).unwrap(), MARKER);
+            forget(951, &store.0);
+        }
+
+        #[tokio::test]
+        async fn a_locked_legacy_store_is_preserved_and_the_session_stays_in_memory() {
+            let store = Store::new("rel-s05-locked-legacy");
+            plaintext_store_with(&store.0, true).await;
+            let writer = rusqlite::Connection::open(store.0.join(MEDIA_DB)).unwrap();
+            writer.execute_batch("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE;").unwrap();
+            set_key(952, &store.0, Some(KeyBytes(KEY_A)), true);
+            let plain = SqliteStoreConfig::new(&store.0);
+            let (media, active) = open_media(&store.0, &plain).await.expect("the account opens");
+            assert_eq!(active, Active::UnreadablePreserved);
+            assert_eq!(active.state_name(), "unreadable_preserved");
+            assert!(!active.persists());
+            assert!(matches!(media, OpenedMedia::Memory));
+            assert!(store.0.join(MEDIA_DB).is_file(), "the locked store was deleted");
+            assert!(contains(&bytes_of_every_file(&store.0), MARKER), "the pending bytes were lost");
+            drop(media);
+            drop(writer);
+            let (media, active) = open_media(&store.0, &plain).await.unwrap();
+            assert_eq!(active, Active::Legacy);
+            let OpenedMedia::Sqlite(media) = media else { panic!("the preserved store did not reopen") };
+            assert_eq!(
+                media.get_media_content(&request(URI)).await.unwrap().as_deref(),
+                Some(MARKER)
+            );
+            forget(952, &store.0);
+        }
+
+        #[tokio::test]
+        async fn a_pending_plaintext_store_is_never_reported_as_encrypted() {
+            let store = Store::new("rel-s05-legacy-not-encrypted");
+            plaintext_store_with(&store.0, true).await;
+            set_key(953, &store.0, Some(KeyBytes(KEY_A)), true);
+            let plain = SqliteStoreConfig::new(&store.0);
+            let (media, active) = open_media(&store.0, &plain).await.unwrap();
+            assert_eq!(active, Active::Legacy);
+            assert_eq!(active.state_name(), "migration_pending");
+            assert!(!active.admits_encrypted());
+            assert!(!active.state_name().starts_with("encrypted"));
+            let OpenedMedia::Sqlite(media) = media else { panic!("the pending store was not opened") };
+            assert_eq!(
+                media.get_media_content(&request(URI)).await.unwrap().as_deref(),
+                Some(MARKER)
+            );
+            forget(953, &store.0);
+        }
+    }
+    fn protect_store(owner: usize, store: &Path) {
+        set_protection(owner, store, true, "acct-protected");
+        set_protection_key(owner, store, StoreKind::State, Some(KeyBytes(KEY_STATE)));
+        set_protection_key(owner, store, StoreKind::EventCache, Some(KeyBytes(KEY_EVENT)));
+        set_protection_key(owner, store, StoreKind::Crypto, Some(KeyBytes(KEY_CRYPTO)));
+        set_key(owner, store, Some(KeyBytes(KEY_MEDIA)), false);
+    }
+
+    fn marker_of(store: &Path) -> ProtectionMarker {
+        match read_marker(store) {
+            StoredMarker::Present(marker) => marker,
+            _ => panic!("no readable protection marker"),
+        }
+    }
+
+    fn cipher_row(path: &Path) -> Option<Vec<u8>> {
+        let conn = rusqlite::Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .ok()?;
+        conn.query_row("SELECT value FROM kv WHERE key = 'cipher'", [], |row| {
+            row.get::<_, Vec<u8>>(0)
+        })
+        .ok()
+    }
+
+    fn keyed_crypto_config(store: &Path, key: &[u8; 32]) -> SqliteStoreConfig {
+        crate::labs::sqlite_config(store, false).key(Some(key))
+    }
+
+    async fn plant_keyed_account(store: &Path, key: &[u8; 32]) {
+        let crypto = SqliteCryptoStore::open_with_config(&keyed_crypto_config(store, key))
+            .await
+            .expect("open keyed crypto store");
+        let user: matrix_sdk::ruma::OwnedUserId = "@u:hs".try_into().unwrap();
+        let device: matrix_sdk::ruma::OwnedDeviceId = "DEV".into();
+        let machine = matrix_sdk_base::crypto::OlmMachine::with_store(&user, &device, crypto, None)
+            .await
+            .expect("plant account");
+        drop(machine);
+    }
+
+    fn all_keyed_marker(account: &str, generation: &str) -> ProtectionMarker {
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, KeyBytes(KEY_STATE));
+        keys.insert(StoreKind::EventCache, KeyBytes(KEY_EVENT));
+        keys.insert(StoreKind::Crypto, KeyBytes(KEY_CRYPTO));
+        let mut marker = fresh_marker(account, &keys, Some(key_id(&KEY_MEDIA)))
+            .expect("a structurally valid marker");
+        marker.active_generation = generation.to_owned();
+        marker
+    }
+
+    fn forget_store(owner: usize, store: &Path) {
+        forget_protection(owner, store);
+        forget(owner, store);
+    }
+
+    #[tokio::test]
+    async fn a_fresh_protected_account_opens_keyed_and_reopens_the_same_device() {
+        let store = Store::new("protected-fresh");
+        protect_store(701, &store.0);
+        assert_eq!(protection_plan(&store.0), PROTECTION_FRESH);
+
+        let (config, probe) = open_in(&store.0, None).await.expect("fresh keyed open");
+        drop((config, probe));
+        assert_eq!(protection_state(&store.0), PROTECTION_PARTIAL);
+
+        let marker = marker_of(&store.0);
+        assert_eq!(marker.account_record_id, "acct-protected");
+        for (kind, key) in [
+            (StoreKind::State, KEY_STATE),
+            (StoreKind::EventCache, KEY_EVENT),
+            (StoreKind::Crypto, KEY_CRYPTO),
+        ] {
+            let record = marker.record(kind).expect("keyed record");
+            assert_eq!(record.mode, StoreMode::SdkValuesV1, "{kind:?}");
+            let expected = store_key_id(kind, &key);
+            assert_eq!(record.key_id.as_deref(), Some(expected.as_str()), "{kind:?}");
+        }
+        assert_eq!(marker.record(StoreKind::Search).unwrap().mode, StoreMode::Plain);
+        let ids: Vec<&str> = [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto]
+            .iter()
+            .map(|kind| marker.record(*kind).unwrap().key_id.as_deref().unwrap())
+            .collect();
+        assert_eq!(ids.len(), 3);
+        assert_ne!(ids[0], ids[1]);
+        assert_ne!(ids[1], ids[2]);
+        assert_ne!(ids[0], ids[2]);
+
+        plant_keyed_account(&store.0, &KEY_CRYPTO).await;
+        let _labs = crate::labs::LabsTestGuard::enabled();
+        let ctx = context(702, Some(("@u:hs", "DEV")));
+        let (config, probe) = open_in(&store.0, Some(Arc::clone(&ctx)))
+            .await
+            .expect("the recorded device reopens keyed");
+        assert_eq!(ctx.refusal(), None);
+        drop((config, probe));
+
+        let plain = SqliteCryptoStore::open_with_config(&SqliteStoreConfig::new(&store.0))
+            .await
+            .expect("a plain open of the keyed file still opens the pool");
+        assert!(
+            plain.load_account().await.ok().flatten().is_none(),
+            "the keyed crypto account was readable without its key"
+        );
+        drop(plain);
+
+        forget_protection(701, &store.0);
+        forget(701, &store.0);
+    }
+
+    #[tokio::test]
+    async fn a_wrong_or_missing_key_refuses_without_touching_the_keyed_store() {
+        let store = Store::new("protected-wrong-key");
+        protect_store(711, &store.0);
+        let (config, probe) = open_in(&store.0, None).await.expect("fresh keyed open");
+        drop((config, probe));
+        plant_keyed_account(&store.0, &KEY_CRYPTO).await;
+
+        let crypto_db = store.0.join(CRYPTO_DATABASE_NAME);
+        let cipher_before = cipher_row(&crypto_db).expect("keyed store has a cipher row");
+        let marker_file = marker_path(&store.0);
+        let marker_before = fs::read(&marker_file).expect("marker bytes");
+
+        set_protection_key(711, &store.0, StoreKind::Crypto, Some(KeyBytes(KEY_B)));
+        open_in(&store.0, None).await.err().expect("a wrong key must refuse");
+        assert_eq!(
+            cipher_row(&crypto_db).as_ref(),
+            Some(&cipher_before),
+            "a refused open wrote a new cipher"
+        );
+        assert_eq!(fs::read(&marker_file).unwrap(), marker_before, "the marker changed");
+        assert!(matches!(
+            read_marker(&store.0),
+            StoredMarker::Present(_)
+        ));
+        assert_ne!(protection_state(&store.0), PROTECTION_PARTIAL);
+
+        set_protection_key(711, &store.0, StoreKind::Crypto, None);
+        open_in(&store.0, None).await.err().expect("a missing key must refuse");
+        assert_eq!(
+            cipher_row(&crypto_db).as_ref(),
+            Some(&cipher_before),
+            "the missing-key refusal wrote a new cipher"
+        );
+        assert_eq!(protection_state(&store.0), PROTECTION_LOCKED);
+
+        // The record and the identity survived both refusals unchanged.
+        let plain = SqliteCryptoStore::open_with_config(&keyed_crypto_config(&store.0, &KEY_CRYPTO))
+            .await
+            .expect("the recorded key still opens");
+        let account = plain.load_account().await.unwrap().expect("account still present");
+        assert_eq!(account.device_id().as_str(), "DEV");
+        drop(plain);
+
+        set_protection_key(711, &store.0, StoreKind::Crypto, Some(KeyBytes(KEY_CRYPTO)));
+        let (config, probe) = open_in(&store.0, None).await.expect("the recorded key reopens");
+        drop((config, probe));
+        assert_eq!(protection_state(&store.0), PROTECTION_PARTIAL);
+
+        forget_protection(711, &store.0);
+        forget(711, &store.0);
+    }
+
+    #[tokio::test]
+    async fn store_keys_are_independent_per_kind() {
+        let store = Store::new("protected-swapped-keys");
+        protect_store(721, &store.0);
+        let (config, probe) = open_in(&store.0, None).await.expect("fresh keyed open");
+        drop((config, probe));
+        let marker_before = fs::read(marker_path(&store.0)).unwrap();
+
+        set_protection_key(721, &store.0, StoreKind::State, Some(KeyBytes(KEY_CRYPTO)));
+        set_protection_key(721, &store.0, StoreKind::Crypto, Some(KeyBytes(KEY_STATE)));
+        open_in(&store.0, None)
+            .await
+            .err()
+            .expect("a key from another kind must refuse");
+        assert_eq!(
+            fs::read(marker_path(&store.0)).unwrap(),
+            marker_before
+        );
+
+        forget_protection(721, &store.0);
+        forget(721, &store.0);
+    }
+
+    #[tokio::test]
+    async fn a_fresh_protected_store_without_delivered_keys_creates_nothing() {
+        let store = Store::new("protected-no-key");
+        set_protection(731, &store.0, true, "acct-protected");
+        set_protection_key(731, &store.0, StoreKind::State, Some(KeyBytes(KEY_STATE)));
+
+        open_in(&store.0, None).await.err().expect("missing keys must refuse");
+        assert!(!marker_path(&store.0).exists(), "a marker was written");
+        assert!(!store.0.join(STATE_DATABASE_NAME).exists(), "a plaintext state store was created");
+        assert!(!store.0.join(CRYPTO_DATABASE_NAME).exists(), "a plaintext crypto store was created");
+        assert_eq!(protection_state(&store.0), PROTECTION_LOCKED);
+
+        forget_protection(731, &store.0);
+        forget(731, &store.0);
+    }
+
+    #[tokio::test]
+    async fn an_existing_plaintext_account_stays_plain_when_protection_is_requested() {
+        let store = Store::new("protected-existing");
+        let (config, probe) = open_in(&store.0, None).await.expect("plain seed");
+        drop((config, probe));
+        plant_account(&store.0, "@u:hs", "DEV").await;
+        protect_store(741, &store.0);
+        assert_eq!(protection_plan(&store.0), PROTECTION_EXISTING);
+
+        let (config, probe) = open_in(&store.0, None).await.expect("existing account opens");
+        drop((config, probe));
+        assert!(!marker_path(&store.0).exists(),
+                "a marker was written for an existing plaintext account");
+        assert_eq!(protection_state(&store.0), PROTECTION_UNPROTECTED);
+        assert!(
+            cipher_row(&store.0.join(STATE_DATABASE_NAME)).is_none(),
+            "the existing plaintext state store gained a cipher"
+        );
+
+        let plain = SqliteCryptoStore::open_with_config(&SqliteStoreConfig::new(&store.0))
+            .await
+            .expect("plain crypto store still opens");
+        let account = plain.load_account().await.unwrap().expect("plain account still readable");
+        assert_eq!(account.user_id().as_str(), "@u:hs");
+        assert_eq!(account.device_id().as_str(), "DEV");
+        drop(plain);
+
+        forget_store(741, &store.0);
+    }
+
+    #[tokio::test]
+    async fn a_legacy_wal_only_store_is_preserved_not_claimed_fresh() {
+        let store = Store::new("protected-wal-only");
+        let wal = store.0.join(format!("{STATE_DATABASE_NAME}-wal"));
+        fs::write(&wal, MARKER).unwrap();
+        protect_store(751, &store.0);
+        assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
+
+        open_in(&store.0, None).await.err().expect("a lone WAL must refuse");
+        assert_eq!(fs::read(&wal).unwrap(), MARKER, "the WAL bytes changed");
+        assert!(!store.0.join(STATE_DATABASE_NAME).exists(), "a state database was created");
+        assert!(!store.0.join(CRYPTO_DATABASE_NAME).exists(), "a crypto database was created");
+        assert!(!marker_path(&store.0).exists(), "a marker was written");
+
+        forget_store(751, &store.0);
+    }
+
+    #[tokio::test]
+    async fn an_existing_nested_media_or_search_store_is_not_claimed_fresh() {
+        let media = Store::new("protected-nested-media");
+        let media_dir = media.0.join(crate::cachelayout::CACHE_DIR).join(DIR_NAME);
+        fs::create_dir_all(&media_dir).unwrap();
+        let media_db = media_dir.join(MEDIA_DB);
+        fs::write(&media_db, MARKER).unwrap();
+        protect_store(752, &media.0);
+        assert_eq!(protection_plan(&media.0), PROTECTION_REFUSED);
+        open_in(&media.0, None).await.err().expect("nested media must refuse");
+        assert_eq!(fs::read(&media_db).unwrap(), MARKER, "the nested media bytes changed");
+        assert!(!media.0.join(STATE_DATABASE_NAME).exists());
+        assert!(!media.0.join(CRYPTO_DATABASE_NAME).exists());
+        assert!(!marker_path(&media.0).exists());
+        forget_store(752, &media.0);
+
+        let search = Store::new("protected-search");
+        let index = search.0.join(crate::localsearch::INDEX_FILE);
+        fs::write(&index, MARKER).unwrap();
+        protect_store(753, &search.0);
+        assert_eq!(protection_plan(&search.0), PROTECTION_REFUSED);
+        open_in(&search.0, None).await.err().expect("an existing search index must refuse");
+        assert_eq!(fs::read(&index).unwrap(), MARKER, "the search bytes changed");
+        assert!(!search.0.join(STATE_DATABASE_NAME).exists());
+        assert!(!search.0.join(CRYPTO_DATABASE_NAME).exists());
+        assert!(!marker_path(&search.0).exists());
+        forget_store(753, &search.0);
+    }
+
+    #[tokio::test]
+    async fn a_foreign_account_marker_is_refused_before_any_store_is_touched() {
+        let store = Store::new("protected-foreign-marker");
+        let marker = all_keyed_marker("another-account", SUPPORTED_GENERATION);
+        write_marker_atomic(&store.0, &marker).unwrap();
+        let marker_before = fs::read(marker_path(&store.0)).unwrap();
+        protect_store(754, &store.0);
+        assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
+
+        open_in(&store.0, None).await.err().expect("a foreign marker must refuse");
+        assert_eq!(fs::read(marker_path(&store.0)).unwrap(), marker_before);
+        assert!(!store.0.join(STATE_DATABASE_NAME).exists());
+        assert!(!store.0.join(CRYPTO_DATABASE_NAME).exists());
+        assert!(!store.0
+            .join(crate::cachelayout::CACHE_DIR)
+            .join(crate::cachelayout::EVENT_CACHE_DB)
+            .exists());
+        forget_store(754, &store.0);
+    }
+
+    #[tokio::test]
+    async fn an_unsupported_generation_marker_is_refused_before_any_store_is_touched() {
+        let store = Store::new("protected-generation");
+        let marker = all_keyed_marker("acct-protected", "gen-2");
+        write_marker_atomic(&store.0, &marker).unwrap();
+        let marker_before = fs::read(marker_path(&store.0)).unwrap();
+        protect_store(755, &store.0);
+        assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
+
+        open_in(&store.0, None).await.err().expect("an unsupported generation must refuse");
+        assert_eq!(fs::read(marker_path(&store.0)).unwrap(), marker_before);
+        assert!(!store.0.join(STATE_DATABASE_NAME).exists());
+        assert!(!store.0.join(CRYPTO_DATABASE_NAME).exists());
+        forget_store(755, &store.0);
+    }
+
+    #[tokio::test]
+    async fn a_keyed_store_without_a_marker_is_never_opened_plain() {
+        let store = Store::new("protected-marker-lost");
+        protect_store(756, &store.0);
+        let (config, probe) = open_in(&store.0, None).await.expect("fresh keyed open");
+        drop((config, probe));
+        let state_db = store.0.join(STATE_DATABASE_NAME);
+        let cipher_before = cipher_row(&state_db).expect("the keyed state store has a cipher");
+        fs::remove_file(marker_path(&store.0)).unwrap();
+
+        assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
+        open_in(&store.0, None)
+            .await
+            .err()
+            .expect("keyed bytes without a marker must refuse");
+        assert!(!marker_path(&store.0).exists(), "a marker was invented");
+        assert_eq!(cipher_row(&state_db).as_ref(), Some(&cipher_before));
+        assert!(fs::metadata(&state_db).unwrap().len() > 0, "the keyed store was rewritten");
+
+        // The protection preference being off must not turn the keyed bytes
+        // into a plaintext open either.
+        set_protection(756, &store.0, false, "acct-protected");
+        assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
+        open_in(&store.0, None)
+            .await
+            .err()
+            .expect("keyed bytes must refuse with the preference off");
+        assert_eq!(cipher_row(&state_db).as_ref(), Some(&cipher_before));
+
+        forget_store(756, &store.0);
+    }
+
+    #[tokio::test]
+    async fn both_event_cache_placements_are_ambiguous_and_preserved() {
+        let store = Store::new("protected-ambiguous-cache");
+        let nested = store.0.join(crate::cachelayout::CACHE_DIR);
+        fs::create_dir_all(&nested).unwrap();
+        let databases = [
+            store.0.join(crate::cachelayout::EVENT_CACHE_DB),
+            nested.join(crate::cachelayout::EVENT_CACHE_DB),
+        ];
+        let before: [_; 2] = std::array::from_fn(|index| {
+            let db = rusqlite::Connection::open(&databases[index]).unwrap();
+            db.execute("CREATE TABLE fixture (placement INTEGER)", [])
+                .unwrap();
+            db.execute("INSERT INTO fixture VALUES (?1)", [index as i64])
+                .unwrap();
+            db.close().unwrap();
+            fs::read(&databases[index]).unwrap()
+        });
+        protect_store(757, &store.0);
+
+        for requested in [true, false] {
+            set_protection(757, &store.0, requested, "acct-protected");
+            assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
+            let error = open_in(&store.0, None)
+                .await
+                .err()
+                .expect("both event-cache placements must refuse");
+            assert_eq!(error, protection_refusal("its store layout is ambiguous"));
+            for (path, expected) in databases.iter().zip(&before) {
+                assert!(fs::read(path).unwrap() == *expected, "{} changed", path.display());
+            }
+            assert!(!marker_path(&store.0).exists());
+        }
+
+        forget_store(757, &store.0);
+    }
+
+    #[tokio::test]
+    async fn a_marked_account_never_recreates_a_sidecar_only_store() {
+        for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
+            let store = Store::new(&format!("protected-sidecar-{}", kind.name()));
+            protect_store(759, &store.0);
+            let (config, probe) = open_in(&store.0, None).await.expect("keyed seed");
+            drop((config, probe));
+            let db = match kind {
+                StoreKind::State => store.0.join(STATE_DATABASE_NAME),
+                StoreKind::Crypto => store.0.join(CRYPTO_DATABASE_NAME),
+                _ => crate::cachelayout::placement_of(&store.0)
+                    .event_cache.join(crate::cachelayout::EVENT_CACHE_DB),
+            };
+            let marker_before = fs::read(marker_path(&store.0)).unwrap();
+            fs::remove_file(&db).unwrap();
+            let mut journal = db.as_os_str().to_owned();
+            journal.push("-journal");
+            let journal = PathBuf::from(journal);
+            fs::write(&journal, MARKER).unwrap();
+
+            assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED, "{kind:?}");
+            open_in(&store.0, None).await.err().expect("a missing keyed database must refuse");
+            assert!(!db.exists(), "{kind:?} was recreated");
+            assert_eq!(fs::read(&journal).unwrap(), MARKER);
+            assert_eq!(fs::read(marker_path(&store.0)).unwrap(), marker_before);
+            forget_store(759, &store.0);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_keyed_marker_cannot_convert_existing_plain_databases() {
+        let store = Store::new("protected-plain-bytes");
+        let (config, probe) = open_in(&store.0, None).await.expect("plain seed");
+        drop((config, probe));
+        plant_account(&store.0, "@u:hs", "DEV").await;
+        protect_store(760, &store.0);
+        let marker = all_keyed_marker("acct-protected", SUPPORTED_GENERATION);
+        write_marker_atomic(&store.0, &marker).unwrap();
+        let marker_before = fs::read(marker_path(&store.0)).unwrap();
+        let state_before = fs::read(store.0.join(STATE_DATABASE_NAME)).unwrap();
+
+        assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
+        open_in(&store.0, None).await.err().expect("plain bytes must not receive a cipher");
+        assert_eq!(fs::read(marker_path(&store.0)).unwrap(), marker_before);
+        assert_eq!(fs::read(store.0.join(STATE_DATABASE_NAME)).unwrap(), state_before);
+        let event_dir = crate::cachelayout::placement_of(&store.0).event_cache;
+        for db in [
+            store.0.join(STATE_DATABASE_NAME),
+            store.0.join(CRYPTO_DATABASE_NAME),
+            event_dir.join(crate::cachelayout::EVENT_CACHE_DB),
+        ] {
+            assert!(cipher_row(&db).is_none());
+        }
+        let crypto = SqliteCryptoStore::open_with_config(&SqliteStoreConfig::new(&store.0))
+            .await.expect("original plaintext account");
+        let account = crypto.load_account().await.unwrap().expect("original identity");
+        assert_eq!(account.device_id().as_str(), "DEV");
+        assert_eq!(account.user_id().as_str(), "@u:hs");
+        drop(crypto);
+        forget_store(760, &store.0);
+    }
+
+    #[tokio::test]
+    async fn unreadable_probes_do_not_fall_through_to_plaintext_with_protection_off() {
+        for name in [STATE_DATABASE_NAME, crate::cachelayout::CACHE_DIR] {
+            let store = Store::new(&format!("unreadable-unprotected-{name}"));
+            let path = store.0.join(name);
+            fs::write(&path, MARKER).unwrap();
+            assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
+            open_in(&store.0, None).await.err().expect("unreadable layout must refuse");
+            assert_eq!(fs::read(&path).unwrap(), MARKER);
+            assert!(!store.0.join(CRYPTO_DATABASE_NAME).exists());
+            assert!(!store.0.join(crate::cachelayout::EVENT_CACHE_DB).exists());
+            assert!(!marker_path(&store.0).exists());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_recorded_layout_without_databases_is_not_claimed_fresh() {
+        let store = Store::new("protected-prior-ownership");
+        fs::write(store.0.join(LAYOUT_FILE), b"split-cache-v1").unwrap();
+        let layout_before = fs::read(store.0.join(LAYOUT_FILE)).unwrap();
+        protect_store(758, &store.0);
+        assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
+
+        open_in(&store.0, None)
+            .await
+            .err()
+            .expect("recorded prior ownership must refuse");
+        assert_eq!(fs::read(store.0.join(LAYOUT_FILE)).unwrap(), layout_before);
+        assert!(!store.0.join(STATE_DATABASE_NAME).exists());
+        assert!(!store.0.join(CRYPTO_DATABASE_NAME).exists());
+        assert!(!marker_path(&store.0).exists());
+
+        forget_store(758, &store.0);
+    }
+
 }

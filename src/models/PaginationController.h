@@ -163,7 +163,7 @@ public:
     Q_INVOKABLE void saveSelection(const QString &roomId,
                                    const QString &eventId);
     Q_INVOKABLE QString savedSelection(const QString &roomId) const;
-    // Whether the saved selection was on screen when the reader left the room.
+    // Discard a selection that was no longer on screen when the reader left.
     Q_INVOKABLE void setSelectionOnScreen(const QString &roomId, bool onScreen);
     void forgetAccount(const QString &userId);
     Q_INVOKABLE bool hasHistoricalScrollAnchor(const QString &roomId) const;
@@ -293,8 +293,6 @@ private:
     ScrollAnchorStore *m_anchorStore = nullptr;
     std::unique_ptr<ScrollAnchorStore> m_ownAnchorStore;
     QHash<QString, QString> m_savedSelections;
-    QHash<QString, bool> m_selectionOnScreen;
-    bool selectionWasOnScreen(const QString &roomId) const;
     bool m_restoreIsSelection = false;
     qreal m_restoreOffset = 0;
     int m_highlightDurationMs = kDefaultHighlightDurationMs;

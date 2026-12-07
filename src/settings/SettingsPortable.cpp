@@ -696,6 +696,7 @@ MergeResult merge(const ParsedBlob &server, const QVariantMap &local, const Stat
             } else {
                 r.applyLocal.insert(n, serverValue);
                 r.lostLocal.append(n);
+                r.lostChoices.append({ n, localValue, serverValue, st_t });
                 applied.lastSynced.insert(n, serverValue);
                 applied.lastTs.insert(n, st_t);
                 applied.pending.remove(n);

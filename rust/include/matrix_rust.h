@@ -36,6 +36,15 @@ void  mx_rust_destroy(void *client);
  * Only this handle's own client builds are waited for. Names and counts only,
  * never a path. Free with mx_rust_free_cstring. */
 char *mx_rust_destroy_and_report(void *client);
+/* Same bounded retirement, plus: if the store did not close within the budget,
+ * keep this handle's own store probes under close_token so the caller can
+ * release its store-ownership record only after those exact probes are gone.
+ * The token is opaque to Rust. Free the report with mx_rust_free_cstring. */
+char *mx_rust_destroy_and_report_owned(void *client, unsigned long long close_token);
+/* 1 = every probe for this token is gone and the record is consumed;
+ * 0 = still held; -1 = no deferred record. Never derived from an export
+ * terminal or any other operation result. */
+int mx_rust_store_release_state(unsigned long long close_token);
 
 /*
  * Optional smoke-only MatrixSession sidecar. This lets
@@ -336,6 +345,23 @@ char *mx_rust_recover_from_backup(void *client,
 void mx_rust_acknowledge_interrupted_setup(void *client);
 
 /*
+ * The user confirmed they saved the recovery key identified by the public
+ * SSSS key ID they were shown. The current key is read again before the
+ * account store's acknowledgement record is written, so a key that rotated
+ * in between is refused instead of being acknowledged. A changed key,
+ * unavailable facts, a newer setup attempt or a failed write leaves the
+ * saved-key fact unset and the interruption marker in place. Answers on the
+ * poll queue as
+ *   {"type":"backup_action_result","op_id":...,"lifecycle":...,
+ *    "action":"ack_recovery_key","ok":true}
+ * or false with category key_changed | facts_unavailable | stale_attempt |
+ * local_storage. The record holds only the schema version and public key ID.
+ */
+char *mx_rust_ack_recovery_key(void *client,
+                               const char *key_id,
+                               unsigned long long op_id);
+
+/*
  * Interactive device verification (v0.5.0; QR added post-0.6.5).
  * Receive-first flow: the Rust bridge installs a to-device
  * verification-request handler at install_event_handlers time and emits
@@ -409,6 +435,35 @@ char *mx_rust_confirm_qr_verification(void *client, const char *flow_id);
  * the client is not logged in.
  */
 char *mx_rust_start_own_verification(void *client);
+
+/*
+ * Start an explicit verification of a DIFFERENT Matrix account through its
+ * SDK UserIdentity. `user_id` is the intended peer, `expected_lifecycle` the
+ * account generation the caller saw when it showed the action, and `op_id` a
+ * C++-generated correlation identity (non-zero). The caller must have just
+ * explained that this may create a private DM or re-invite the peer: the SDK
+ * creates/invites the DM and sends the request inside
+ * `request_verification_with_methods`. Opening a profile or receiving a
+ * subscription never calls this.
+ *
+ * Returns "error: ..." synchronously (no flow, no request sent) for an invalid
+ * id or operation id, the signed-in account's own id, a stale lifecycle, an
+ * active flow, a logged-out client, or an unavailable task pool. After
+ * acceptance the poll queue gets one correlated start result:
+ *   { "type": "verification_request_started", "flow_id", "lifecycle",
+ *     "other_user_id", "is_self_verification": false, "op_id",
+ *     "target_user_id", "flow_tag": "outgoing-other-user" }
+ * then the usual verification_ready / verification_qr_* /
+ * verification_sas_ready / verification_done / verification_cancelled path.
+ * A target without a cross-signing identity answers verification_failed with
+ * category "user_identity_missing" and no DM request. A superseded start can
+ * answer verification_failed with category "cancelled_local". Retired
+ * account lifecycles do not project outcomes.
+ */
+char *mx_rust_start_user_verification(void *client,
+                                      const char *user_id,
+                                      unsigned long long expected_lifecycle,
+                                      unsigned long long op_id);
 
 /*
  * Report the current session's cross-signing trust state (v0.5.6).
@@ -492,30 +547,61 @@ char *mx_rust_request_missing_secrets(void *client);
  * buffers are zeroized after use (via `zeroize::Zeroizing` inside the
  * SDK).
  *
- * Poll-queue events:
- *   { "type": "room_key_import_started" }
+ * Poll-queue events, each scoped to the account lifecycle at dispatch:
+ *   { "type": "room_key_import_started", "lifecycle": N }
  *   { "type": "room_key_import_progress", "imported": N, "total": N }
  *      (currently emitted once at completion; the SDK does not surface
  *      intermediate progress in v0.18.)
  *   { "type": "room_key_import_done",
  *     "imported": N, "total": N, "affected_rooms": N,
- *     "room_ids": ["!...","!..."] }
+ *     "room_ids": ["!...","!..."], "lifecycle": N }
  *   { "type": "room_key_import_failed",
  *     "category": "not_signed_in|invalid_file|bad_passphrase|read_failed|
- *                  import_failed|already_running|generation_stale",
- *     "message": "..." }
+ *                  import_failed|unsupported_work_factor|indeterminate|
+ *                  cancelled|generation_stale",
+ *     "message": "...", "lifecycle": N }
+ *   { "type": "room_key_import_refused",
+ *     "category": "already_running", "message": "...", "lifecycle": N }
  *
  * Only one import may be active per client. Attempting a second while one
- * is running returns "already_running" via room_key_import_failed rather
- * than starting a second parallel task.
+ * is running or while another account holds the processwide key-derivation
+ * permit returns "already_running" via room_key_import_refused; that is a
+ * refusal of this request, not a terminal for the import that owns it.
  */
 char *mx_rust_import_room_keys(void *client,
                                const char *file_path,
                                const char *passphrase);
 
+/* PJ-BAK-25 structural/work-factor preflight for an immutable key-export
+ * byte slice. Returns "" when admissible, otherwise the rejection category. */
+char *mx_rust_validate_room_key_export(const unsigned char *data, size_t len);
+
+/* Same import slot, with a caller-provided operation id included in every
+ * room_key_import_* event and in the durable terminal record. When
+ * authenticate_only is nonzero the SDK decrypts and authenticates the same
+ * bytes without importing them, emitting room_key_auth_* events instead. */
+char *mx_rust_import_room_keys_op(void *client,
+                                  const char *file_path,
+                                  const char *passphrase,
+                                  unsigned long long op_id,
+                                  int authenticate_only);
+
+/* Last terminal record for op_id as JSON, or an empty string. The bounded
+ * event queue may drop a terminal; this record is the reconciliation route. */
+char *mx_rust_import_room_key_terminal(void *client,
+                                       unsigned long long op_id);
+
 /* 0 = no import active, 1 = one in progress. Used by the C++ side to
  * gate sign-out and duplicate imports. Read-only. */
 int mx_rust_room_key_import_active(void *client);
+
+/* A retired handle's import that outlived mx_rust_shutdown_tasks' join budget
+ * leaves a receipt token in its status string. These calls take only the token
+ * and stay valid after the handle is destroyed: complete returns 1 once both
+ * the async import task and its blocking reader have stopped, 0 otherwise.
+ * forget releases the receipt after completion (or when its owner is gone). */
+int  mx_rust_import_receipt_complete(unsigned long long token);
+void mx_rust_import_receipt_forget(unsigned long long token);
 
 /*
  * Room-key export (keyexport.rs), the counterpart of the import above.
@@ -552,6 +638,27 @@ char *mx_rust_export_room_keys_scoped(void *client,
                                       const char *room_ids_json,
                                       unsigned long long op_id);
 
+/* Strict backup variants: the export is written only into a private sibling
+ * staging file and atomically renamed; a staging failure is reported and the
+ * destination is never opened directly. Correlation, scope and file format
+ * match the ordinary entry points. */
+char *mx_rust_export_room_keys_strict(void *client,
+                                      const char *file_path,
+                                      const char *staging_dir,
+                                      const char *passphrase,
+                                      unsigned long long op_id);
+char *mx_rust_export_room_keys_scoped_strict(void *client,
+                                             const char *file_path,
+                                             const char *staging_dir,
+                                             const char *passphrase,
+                                             const char *room_ids_json,
+                                             unsigned long long op_id);
+
+/* Durable terminal lookup for a retired export: removes and returns the JSON
+ * result ("type":"room_key_export_result",...) once the writer has stopped,
+ * independent of the GUI handle lifecycle. Empty means still running. */
+char *mx_rust_take_export_terminal(unsigned long long op_id);
+
 /*
  * Live SDK timeline (v0.5.7). Rust owns a persistent matrix-sdk-ui Timeline
  * for the currently open room (single active subscription). All functions
@@ -572,6 +679,9 @@ char *mx_rust_export_room_keys_scoped(void *client,
  * Every event is stamped with room_generation + lifecycle; the C++ side must
  * reject stale generations. Item payloads carry UI-safe metadata only —
  * never ciphertext, keys, or raw event JSON.
+ *
+ * The call also starts the room's identity-warning subscription (see the
+ * timeline_view_open event contract below); timeline_close ends it.
  */
 char *mx_rust_timeline_open(void *client, const char *room_id);
 /* 2026-08-19: re-open the live timeline after letting the SDK event cache
@@ -589,6 +699,50 @@ void mx_rust_timeline_set_show_hidden_events(int on);
  * the inline thread style shows the room with every thread reply visible. */
 char *mx_rust_set_unthreaded_receipts(void *client, int on);
 char *mx_rust_timeline_close(void *client);
+/* Multi-view timelines (up to 4 room views). view_open adds one view without
+ * disturbing the others; view_close closes that room's view, its thread views,
+ * and the context/thread list if they belong to it. Both keep the existing
+ * timeline_open/close semantics. "error: view_limit" when the cap is reached.
+ *
+ * Each visible room also owns one identity-warning subscription, keyed by the
+ * timeline registry's actual open-room set: a repeated idempotent open adds no
+ * ownership, reload_at_live retires a room it closes, and the last close or an
+ * account change cancels the stream and discards its queued events. It emits
+ * {type:"identity_warnings", room_id, view_generation, lifecycle, revision,
+ *  state:"ready"|"update"|"failed", complete,
+ *  warnings:[{user_id, kind, fingerprint}],
+ *  added:[{user_id, kind, fingerprint}], removed:[user_id]}.
+ * `fingerprint` is the reviewed identity's public master-key fingerprint and is
+ * what the pin/withdraw commands must receive back; never a private key.
+ * state:"ready" with complete:true is the initial snapshot and may be empty;
+ * no event yet means loading. kind is "pin_violation" or
+ * "verification_violation" only; Pinned/Verified/leave remove an entry and
+ * are never reported as verified or trusted. A failed start carries only a
+ * sanitized category. */
+char *mx_rust_timeline_view_open(void *client, const char *room_id);
+char *mx_rust_timeline_view_close(void *client, const char *room_id);
+/* Pin or withdraw the identity the user reviewed. Both re-fetch the user's
+ * identity immediately before acting and compare its public master-key
+ * fingerprint with `expected_fingerprint`; a mismatch refuses with category
+ * "invalid" and performs no SDK action. `expected_lifecycle` is the lifecycle
+ * from the identity_warnings event; a stale account is refused synchronously.
+ *
+ * Returns "" when accepted. Exactly one correlated event follows:
+ *   {"type":"identity_action_result","op_id","lifecycle",
+ *    "action":"pin"|"withdraw_verification","user_id","ok":true,
+ *    "facts_known", "verified"?, "verification_violation"?}
+ *   or {"type":"op_outcome","op_id","lifecycle","family":"identity",
+ *       "outcome":"failed","category"}.
+ * Facts come from the SDK after the action; pin never means verified and
+ * withdraw performs no verification. */
+char *mx_rust_identity_pin(void *client, const char *user_id,
+                           const char *expected_fingerprint,
+                           uint64_t expected_lifecycle, uint64_t op_id);
+char *mx_rust_identity_withdraw_verification(void *client,
+                                             const char *user_id,
+                                             const char *expected_fingerprint,
+                                             uint64_t expected_lifecycle,
+                                             uint64_t op_id);
 char *mx_rust_timeline_paginate_back(void *client,
                                      const char *room_id,
                                      unsigned short count);
@@ -632,6 +786,14 @@ char *mx_rust_thread_open(void *client,
                           const char *room_id,
                           const char *root_event_id);
 char *mx_rust_thread_close(void *client);
+/* Multi-view thread timelines (up to 4). view_open adds one view without
+ * disturbing the others; view_close closes it. "error: view_limit" at cap. */
+char *mx_rust_thread_view_open(void *client,
+                               const char *room_id,
+                               const char *root_event_id);
+char *mx_rust_thread_view_close(void *client,
+                                const char *room_id,
+                                const char *root_event_id);
 char *mx_rust_thread_paginate_back(void *client,
                                    const char *room_id,
                                    const char *root_event_id,
@@ -667,9 +829,10 @@ char *mx_rust_list_devices(void *client);
  * device_renamed {op_id, ok, category}. Backup actions: enable |
  * create_backup | reset_key | disable_and_delete | disable_recovery —
  * every one the SDK's own recovery/backup flow; answers on
- * backup_action_result {op_id, action, ok, recovery_key, category}, where
- * recovery_key is set ONCE for enable/reset_key and must be shown, never
- * logged or stored. Progress snapshot answers on backup_progress
+ * backup_action_result {op_id, action, ok, recovery_key, key_id, category},
+ * where recovery_key is set ONCE for enable/reset_key and must be shown, never
+ * logged or stored, and key_id is the public SSSS identity to pass back to
+ * mx_rust_ack_recovery_key. Progress snapshot answers on backup_progress
  * {backup_state, upload_state, backed_up, total}. */
 char *mx_rust_rename_device(void *client,
                             const char *device_id,
@@ -688,8 +851,9 @@ char *mx_rust_request_backup_progress(void *client,
  * one they do not have; with neither, the job ends with category
  * recovery_key_required before any key is created. May raise uia_required or
  * cross_signing_approval first; mx_rust_uia_cancel stops a parked or polling
- * job, which still ends in exactly one backup_action_result. The key is
- * scrubbed after use and never logged. */
+ * job, which still ends in exactly one backup_action_result carrying the same
+ * recovery_key and key_id fields. The key is scrubbed after use and never
+ * logged. */
 char *mx_rust_cross_signing_action(void *client,
                                    const char *action,
                                    const char *recovery_key,
@@ -745,6 +909,15 @@ char *mx_rust_timeline_redact_other(void *client,
                                     const char *room_id,
                                     const char *target_event_id,
                                     const char *reason);
+/* Own-event redaction that needs no open timeline: the SDK fetches the event,
+ * checks its outer sender against the session and only then sends the
+ * redaction. 0 when queued; non-zero means refused before any request. Answers
+ * on scheduled_redaction_finished {op_id, lifecycle, room_id, event_id, ok,
+ * category, retry_after_ms?} while that lifecycle is current. */
+int mx_rust_room_redact_own_scheduled(void *client,
+                                      const char *room_id,
+                                      const char *event_id,
+                                      uint64_t op_id);
 char *mx_rust_room_user_recent_events(void *client,
                                       const char *room_id,
                                       const char *user_id,
@@ -775,13 +948,15 @@ char *mx_rust_timeline_poll_response(void *client,
                                      const char *room_id,
                                      const char *thread_root_id,
                                      const char *poll_start_event_id,
-                                     const char *answer_ids);
+                                     const char *answer_ids,
+                                     unsigned long long op_id);
 char *mx_rust_timeline_poll_end(void *client,
                                 const char *room_id,
                                 const char *thread_root_id,
                                 const char *poll_start_event_id);
-/* Answered by acked_send_result {op_id, room_id, ok, category}, where ok
- * means the send queue holds the poll. */
+/* Poll start is answered by acked_send_result {op_id, room_id, ok, category},
+ * where ok means the send queue holds the content. Poll response reports
+ * queue admission (category "queued") and then the definitive result. */
 char *mx_rust_timeline_poll_create(void *client,
                                    const char *room_id,
                                    const char *thread_root_id,
@@ -1329,6 +1504,34 @@ char *mx_rust_set_keep_media(int enabled);
 char *mx_rust_set_media_store_key(void *client, const unsigned char *key,
                                   unsigned long long key_len,
                                   int admit_encrypted);
+/* Whether a genuinely fresh store of this account may be opened with the
+ * delivered per-store keys. `account_record_id` is the recorded store slug
+ * the protection marker names. Off by default; a request is not proof of
+ * protection. Set right after mx_rust_create and before any sign-in or
+ * restore. SENSITIVE metadata: no key bytes. Returns "" or "error: ...". */
+char *mx_rust_set_store_protection(void *client, int requested,
+                                   const char *account_record_id);
+/* One typed store key for this handle, delivered before the first sign-in or
+ * restore. `kind` is matrix::store_key::StoreKeyKind: 0 state, 1 event cache,
+ * 2 crypto (the media store keeps its own FFI above). `key_len` 32 delivers
+ * the key; anything else records absence so a keyed store refuses instead of
+ * opening plaintext. SENSITIVE: the caller scrubs the key; this never logs
+ * it. Returns "" or "error: ...". */
+char *mx_rust_set_store_key(void *client, unsigned int kind,
+                            const unsigned char *key,
+                            unsigned long long key_len);
+/* Read-only classification before key creation: "fresh" only when ownership
+ * is proven (no store bytes in either supported layout, no marker, no
+ * recorded layout and no keyed cipher), "existing" (a recognized plaintext
+ * account), "protected" (a supported keyed marker) or "refused" (unreadable,
+ * ambiguous, foreign, unsupported generation or keyed bytes without a
+ * marker). Never creates a key. */
+char *mx_rust_store_protection_plan(void *client);
+/* The protection state the last open actually established, never the
+ * requested preference: "unprotected", "partial", "needs_inspection",
+ * "locked" or "protected". "partial" means state, event cache and crypto are
+ * keyed but search is still plain. */
+char *mx_rust_store_protection_state(void *client);
 /* This handle's network route (rust/src/route.rs), right after mx_rust_create
  * (or mx_rust_create_background) and before any sign-in or restore, like the
  * media store key. `route_json`: {"state":"none"}, {"state":"unavailable"}, or
@@ -1352,6 +1555,22 @@ char *mx_rust_media_store_state(void *client);
  * store may drop. Answers with `media_cache_cleared {op_id, ok, files,
  * bytes}`; files/bytes count the kept files only. */
 char *mx_rust_media_cache_clear(void *client, unsigned long long op_id);
+/* The account's outbox read model (docs/outbox-and-transfers.md). Snapshot
+ * answers `outbox_update` with the current rows, a monotonic revision and
+ * health healthy/partial/unavailable. It never sends, retries or cancels. */
+char *mx_rust_outbox_snapshot(void *client, unsigned long long op_id);
+/* Retry (unwedge) the existing queued request (room_id, transaction_id). It
+ * never creates a new send; answers `outbox_update` with category
+ * retried/too_late/not_found/unknown. */
+char *mx_rust_outbox_retry(void *client, const char *room_id,
+                           const char *transaction_id,
+                           unsigned long long op_id);
+/* Cancel the existing queued request (room_id, transaction_id). An in-flight
+ * send answers too_late and is never redacted; category is
+ * removed/too_late/not_found/unknown on `outbox_update`. */
+char *mx_rust_outbox_cancel(void *client, const char *room_id,
+                            const char *transaction_id,
+                            unsigned long long op_id);
 /* Add or remove a room widget (`im.vector.modular.widgets` state under
  * `widget_id`). `content_json` is the full event content; an empty object
  * removes. Power-level gated on the Rust side; a non-https `url` is refused
@@ -1676,6 +1895,55 @@ char *mx_rust_send_room_content(void *client,
                                 const char *content_json,
                                 const char *transaction_id,
                                 unsigned long long op_id);
+/* Typed collaborative-document and shared-playback events. The caller names
+   the operation fields only; Rust owns the closed event type and envelope.
+   Every call answers on product_event_result {op_id, lifecycle, room_id, ok,
+   stage, shared, event_id, category}, where only stage "published" means the
+   server accepted the event. `changes` and `heads` are newline-separated;
+   init and each change are base64. */
+char *mx_rust_create_document(void *client,
+                              const char *room_id,
+                              const char *doc_uuid,
+                              const char *title,
+                              const char *actor_nonce,
+                              const char *init_change,
+                              unsigned long long op_id);
+char *mx_rust_send_document_changes(void *client,
+                                    const char *room_id,
+                                    const char *document_event_id,
+                                    const char *doc_uuid,
+                                    const char *actor_nonce,
+                                    const char *changes,
+                                    unsigned long long op_id);
+char *mx_rust_save_document_version(void *client,
+                                    const char *room_id,
+                                    const char *document_event_id,
+                                    const char *label,
+                                    const char *heads,
+                                    unsigned long long op_id);
+char *mx_rust_start_playback_session(void *client,
+                                     const char *room_id,
+                                     const char *source_event_id,
+                                     const char *source_revision,
+                                     unsigned long long max_duration_ms,
+                                     const char *transaction_id,
+                                     unsigned long long op_id);
+/* control_kind is control | sample | request_sample | end. The direct send
+   needs a transaction id; playback timeouts answer stage "indeterminate". */
+char *mx_rust_send_playback_control(void *client,
+                                    const char *room_id,
+                                    const char *session_event_id,
+                                    const char *control_kind,
+                                    unsigned long long clock,
+                                    const char *control_id,
+                                    const char *source_revision,
+                                    unsigned long long position_ms,
+                                    int playing,
+                                    unsigned long long rate_milli,
+                                    unsigned long long sample_seq,
+                                    const char *nonce,
+                                    const char *transaction_id,
+                                    unsigned long long op_id);
 char *mx_rust_update_scheduled_message(void *client,
                                        const char *delay_id,
                                        const char *action,
@@ -2122,6 +2390,15 @@ char *mx_rust_rtc_read_hands(void *client,
  * crash removes the membership instead of leaving a phantom participant
  * until `expires`. An empty delay_id in the answer means the server has no
  * MSC4140 and cleanup falls back to `expires` alone.
+ *
+ * protocol is "legacy3401" (or "") for the active legacy lane; "stable4143"
+ * is refused with category unsupported_protocol because the stable writer is
+ * not implemented. fresh_session skips inheriting the previous created_ts,
+ * so the server assigns this device a new membership instance; a plain
+ * refresh is refused while that repair is in flight, and a leave supersedes
+ * it. An unjoined room is a known-session refusal queued with category
+ * not_joined. The answer always carries op_id, lifecycle, ok, category and
+ * indeterminate.
  * Answers: rtc_membership_published / rtc_membership_retracted /
  * rtc_delayed_updated. */
 char *mx_rust_rtc_publish_membership(void *client,
@@ -2129,6 +2406,8 @@ char *mx_rust_rtc_publish_membership(void *client,
                                      const char *focus_url_or_empty,
                                      const char *intent,
                                      bool multi_sfu,
+                                     bool fresh_session,
+                                     const char *protocol,
                                      unsigned long long op_id);
 char *mx_rust_rtc_restart_delayed_leave(void *client,
                                         const char *delay_id,
@@ -2149,6 +2428,12 @@ char *mx_rust_rtc_send_media_key(void *client,
                                  unsigned char key_index,
                                  const char *targets_json,
                                  unsigned long long op_id);
+/* Test seam for the media-key policy boundary: parses one inbound envelope
+ * with the same gate the ingress handlers use, but with no client. Returns
+ * {"ok":true,"protocol":"stable4143|legacy3401","index":N} or
+ * {"ok":false,"error":"..."}. Never returns key material.
+ * Free with mx_rust_free_cstring. */
+char *mx_rust_rtc_check_media_key_envelope(const char *json);
 /* MatrixRTC phase 2 — LiveKit SFU signalling. Media stays on the C++
  * GStreamer engine; this is signalling only. Authorization uses a Matrix
  * OpenID token, so the access token never reaches the SFU, and the SFU's
@@ -2264,8 +2549,11 @@ char *mx_rust_homeserver_info(void *client, unsigned long long op_id);
 char *mx_rust_account_data_listing(void *client, const char *room_id,
                                    unsigned long long op_id);
 char *mx_rust_event_cache_clear(void *client, unsigned long long op_id);
-/* Sessions (device id + owner-chosen name) the crypto store knows for a user.
- * Result: user_clients. */
+/* Sessions the crypto store knows for a user, with the SDK's separate
+ * trust predicates (local trust, overall verified, cross-signed by owner,
+ * cross-signing verified) and the user's identity facts. Queries that one
+ * profile on demand. Result: user_clients; missing facts stay absent, so
+ * an unknown identity or a partial row never reads as "not trusted". */
 char *mx_rust_user_clients(void *client, const char *user_id,
                            unsigned long long op_id);
 /* v0.7.x server-side message search (POST /_matrix/client/v3/search).
@@ -2592,9 +2880,19 @@ char *mx_rust_fetch_upload_limit(void *client);
  * Deterministic shutdown of all managed async work: timeline subscriptions
  * are cancelled and joined, an in-flight room-key import is joined (bounded
  * last-resort timeout), the sync loop is stopped. Must be called before the
- * SDK store is deleted. Returns a short safe status string for logging.
+ * SDK store is deleted. Returns a short safe status string for logging:
+ * "import_joined=<bool> import_receipt=<token> ...", where a nonzero receipt
+ * means the import outlived the join budget and can be polled with the
+ * receipt calls above after the handle is destroyed.
  */
 char *mx_rust_shutdown_tasks(void *client);
+
+/*
+ * Join the tracked room-action pool with the shutdown action-join budget
+ * without stopping sync or retiring the handle. Returns a short safe status
+ * string ("missed=<n> ms=<n>") for logging.
+ */
+char *mx_rust_drain_room_actions(void *client);
 
 /*
  * SENSITIVE. The session's tokens as they are NOW, as JSON

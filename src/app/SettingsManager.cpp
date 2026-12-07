@@ -20,6 +20,7 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QEvent>
+#include <QFileSystemWatcher>
 #include <QHash>
 #include <QLocale>
 #include <QLoggingCategory>
@@ -27,7 +28,18 @@
 #include <QSet>
 #include <QUuid>
 
+#ifdef HAVE_QT_DBUS
+#include <QDBusConnection>
+#include <QDBusError>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusVariant>
+#endif
+
 #include <algorithm>
+#include <functional>
+#include <optional>
 #include <utility>
 
 Q_LOGGING_CATEGORY(lcSettings, "matrix.settings")
@@ -86,6 +98,15 @@ constexpr auto kWindowGeometry    = "shell/windowGeometry";
 constexpr auto kWindowMaximized   = "shell/windowMaximized";
 constexpr auto kStartInTray       = "shell/startInTray";
 constexpr auto kVerifyWarningDismissed = "security/verifyWarningDismissed";
+// Device-global local lock material. Deliberately NOT in the portable
+// settings schema: exporting it would move one machine's lock to another.
+constexpr auto kAppLockVerifier     = "security/appLockVerifier";
+constexpr auto kAppLockFailures     = "security/appLockFailures";
+constexpr auto kAppLockRetryAfter   = "security/appLockRetryAfterMs";
+constexpr auto kAppLockTimeout      = "security/appLockTimeoutMinutes";
+constexpr auto kAppLockWhenHidden   = "security/appLockWhenHidden";
+constexpr auto kAppLockClearClipboard = "security/appLockClearClipboard";
+constexpr auto kAppLockPendingCleanup = "security/appLockPendingCleanup";
 constexpr auto kMediaVolume         = "media/volume";
 constexpr auto kMediaPlaybackRate   = "media/playbackRate";
 constexpr auto kVoiceMiniPlayerCorner = "media/miniPlayerCorner";
@@ -111,6 +132,7 @@ constexpr auto kGifProvider         = "gif/provider";
 constexpr auto kShowRoomActivity    = "timeline/showRoomActivity";
 constexpr auto kHideThreadReplies   = "timeline/hideThreadReplies";
 constexpr auto kThreadRootCollapsed = "timeline/threadRootCollapsed";
+constexpr auto kThreadRootBodyHeight = "timeline/threadRootBodyHeight";
 constexpr auto kCallFormat          = "calls/format";
 constexpr auto kShowMembership      = "timeline/showMembershipEvents";
 constexpr auto kShowProfileChanges  = "timeline/showProfileChangeEvents";
@@ -155,6 +177,7 @@ constexpr auto kCompactRoomList     = "ui/compactRoomList";
 constexpr auto kHiddenComposerButtons = "ui/hiddenComposerButtons";
 constexpr auto kClockFormat         = "ui/clockFormat";
 constexpr auto kEnterNewline        = "composer/enterInsertsNewline";
+constexpr auto kUndoSendSeconds     = "composer/undoSendSeconds";
 constexpr auto kVimComposer         = "composer/vimEditing";
 constexpr auto kComposerMode        = "composer/mode";
 constexpr auto kComposerMarkdownMarker = "composer/markdownDefaultMigrated";
@@ -179,6 +202,7 @@ constexpr auto kSyncToken           = "session/syncToken";
 
 constexpr auto kAccountsGroup       = "accounts";
 constexpr auto kPendingSignOutGroup = "pendingSignOut";
+constexpr auto kAppLockCleanupGroup = "security/appLockCleanup";
 constexpr auto kPendingSignInGroup = "pendingSignIn";
 constexpr auto kActiveAccount       = "accounts/active";
 constexpr auto kAccountUserId       = "userId";
@@ -232,10 +256,252 @@ QString insecureSecretsGroupName(const QString &userId)
 }
 }
 
+#ifdef HAVE_QT_DBUS
+namespace {
+
+constexpr auto kSettingsPortalService = "org.freedesktop.portal.Desktop";
+constexpr auto kSettingsPortalPath = "/org/freedesktop/portal/desktop";
+constexpr auto kSettingsPortalInterface = "org.freedesktop.portal.Settings";
+constexpr auto kGnomeInterface = "org.gnome.desktop.interface";
+constexpr auto kGnomeClockFormat = "clock-format";
+constexpr auto kKdeGlobals = "org.kde.kdeglobals.KDE";
+constexpr auto kKdeTimeFormat = "TimeFormat";
+constexpr int kSettingsPortalTimeoutMs = 3000;
+
+QVariant unwrapDesktopSetting(QVariant value)
+{
+    while (value.metaType() == QMetaType::fromType<QDBusVariant>())
+        value = value.value<QDBusVariant>().variant();
+    return value;
+}
+
+std::optional<bool> twentyFourFromClockFormat(const QVariant &value)
+{
+    const QString text = value.toString().trimmed().toLower();
+    if (text == QLatin1String("24h") || text == QLatin1String("24"))
+        return true;
+    if (text == QLatin1String("12h") || text == QLatin1String("12"))
+        return false;
+    return std::nullopt;
+}
+
+std::optional<bool> twentyFourFromTimePattern(const QVariant &value)
+{
+    const QString pattern = value.toString();
+    if (pattern.isEmpty())
+        return std::nullopt;
+    if (pattern.contains(QLatin1String("%H")))
+        return true;
+    if (pattern.contains(QLatin1String("%I"))
+        || pattern.contains(QLatin1String("%p")))
+        return false;
+    if (pattern.contains(QLatin1String("HH")))
+        return true;
+    if (pattern.contains(QLatin1String("AP"))
+        || pattern.contains(QLatin1String("ap")))
+        return false;
+    if (i18n::usesTwelveHourClock(pattern))
+        return false;
+    if (pattern.contains(QLatin1Char('H')))
+        return true;
+    return std::nullopt;
+}
+
+// cosmic-config keeps the clock in
+// $XDG_CONFIG_HOME/cosmic/com.system76.CosmicAppletTime/v1/military_time;
+// libcosmic reads the host directory from HOST_XDG_CONFIG_HOME in Flatpak, and
+// Flatpak's own XDG_CONFIG_HOME is not the host's, so both are candidates.
+QStringList cosmicMilitaryTimeCandidates()
+{
+    QStringList homes;
+    const QString host = qEnvironmentVariable("HOST_XDG_CONFIG_HOME");
+    if (!host.isEmpty())
+        homes << host;
+    const QString configHome = qEnvironmentVariable("XDG_CONFIG_HOME");
+    if (!configHome.isEmpty())
+        homes << configHome;
+    const QString home = qEnvironmentVariable("HOME");
+    if (!home.isEmpty())
+        homes << home + QLatin1String("/.config");
+    homes.removeDuplicates();
+    QStringList paths;
+    for (const QString &root : homes) {
+        paths << root
+            + QLatin1String("/cosmic/com.system76.CosmicAppletTime/v1/military_time");
+    }
+    return paths;
+}
+
+std::optional<bool> readCosmicMilitaryTime()
+{
+    for (const QString &path : cosmicMilitaryTimeCandidates()) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+            continue;
+        const QString text = QString::fromUtf8(file.readAll()).trimmed();
+        if (text == QLatin1String("true"))
+            return true;
+        if (text == QLatin1String("false"))
+            return false;
+    }
+    return std::nullopt;
+}
+
+}
+#endif
+
+#ifdef HAVE_QT_DBUS
+class DesktopClockSource : public QObject
+{
+    Q_OBJECT
+public:
+    explicit DesktopClockSource(QObject *parent = nullptr)
+        : QObject(parent)
+    {
+        m_watcher = new QFileSystemWatcher(this);
+        connect(m_watcher, &QFileSystemWatcher::fileChanged, this,
+                [this] { consider(); });
+        connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
+                [this] { watchCosmicFile(); consider(); });
+        watchCosmicFile();
+        QDBusConnection::sessionBus().connect(
+            QLatin1String(kSettingsPortalService),
+            QLatin1String(kSettingsPortalPath),
+            QLatin1String(kSettingsPortalInterface),
+            QStringLiteral("SettingChanged"), this,
+            SLOT(onPortalSettingChanged(QString,QString,QDBusVariant)));
+        readKey(QLatin1String(kGnomeInterface), QLatin1String(kGnomeClockFormat),
+                [this](const QDBusPendingReply<QDBusVariant> &reply) {
+            if (!reply.isError())
+                m_gnome = twentyFourFromClockFormat(
+                    unwrapDesktopSetting(reply.value().variant()));
+            consider();
+        });
+        readKey(QLatin1String(kKdeGlobals), QLatin1String(kKdeTimeFormat),
+                [this](const QDBusPendingReply<QDBusVariant> &reply) {
+            if (!reply.isError())
+                m_kde = twentyFourFromTimePattern(
+                    unwrapDesktopSetting(reply.value().variant()));
+            consider();
+        });
+    }
+
+    std::optional<bool> twentyFourHour() const { return m_twentyFour; }
+
+Q_SIGNALS:
+    void changed();
+
+private Q_SLOTS:
+    void onPortalSettingChanged(const QString &ns, const QString &key,
+                                const QDBusVariant &value)
+    {
+        const QVariant plain = unwrapDesktopSetting(value.variant());
+        if (ns == QLatin1String(kGnomeInterface)
+            && key == QLatin1String(kGnomeClockFormat)) {
+            m_gnome = twentyFourFromClockFormat(plain);
+        } else if (ns == QLatin1String(kKdeGlobals)
+                   && key == QLatin1String(kKdeTimeFormat)) {
+            m_kde = twentyFourFromTimePattern(plain);
+        } else {
+            return;
+        }
+        consider();
+    }
+
+private:
+    using Apply = std::function<void(const QDBusPendingReply<QDBusVariant> &)>;
+
+    QDBusPendingCallWatcher *readSetting(const QString &method,
+                                         const QString &ns, const QString &key)
+    {
+        QDBusMessage call = QDBusMessage::createMethodCall(
+            QLatin1String(kSettingsPortalService),
+            QLatin1String(kSettingsPortalPath),
+            QLatin1String(kSettingsPortalInterface), method);
+        call << ns << key;
+        return new QDBusPendingCallWatcher(
+            QDBusConnection::sessionBus().asyncCall(call,
+                                                    kSettingsPortalTimeoutMs),
+            this);
+    }
+
+    void readKey(const QString &ns, const QString &key, Apply apply)
+    {
+        auto *one = readSetting(QStringLiteral("ReadOne"), ns, key);
+        connect(one, &QDBusPendingCallWatcher::finished, this,
+                [this, one, ns, key, apply] {
+            one->deleteLater();
+            const QDBusPendingReply<QDBusVariant> reply = *one;
+            if (!reply.isError()
+                || reply.error().type() != QDBusError::UnknownMethod) {
+                apply(reply);
+                return;
+            }
+            auto *legacy = readSetting(QStringLiteral("Read"), ns, key);
+            connect(legacy, &QDBusPendingCallWatcher::finished, this,
+                    [legacy, apply] {
+                legacy->deleteLater();
+                apply(*legacy);
+            });
+        });
+    }
+
+    void consider()
+    {
+        std::optional<bool> next;
+        if (m_gnome.has_value())
+            next = m_gnome;
+        else if (m_kde.has_value())
+            next = m_kde;
+        else
+            next = readCosmicMilitaryTime();
+        if (next == m_twentyFour)
+            return;
+        m_twentyFour = next;
+        Q_EMIT changed();
+    }
+
+    void watchCosmicFile()
+    {
+        const QStringList candidates = cosmicMilitaryTimeCandidates();
+        for (const QString &watched : m_watcher->files()) {
+            if (!candidates.contains(watched))
+                m_watcher->removePath(watched);
+        }
+        QSet<QString> directories;
+        for (const QString &path : candidates) {
+            if (QFileInfo::exists(path) && !m_watcher->files().contains(path))
+                m_watcher->addPath(path);
+            const QFileInfo info(path);
+            if (info.dir().exists())
+                directories.insert(info.dir().absolutePath());
+        }
+        for (const QString &watched : m_watcher->directories()) {
+            if (!directories.contains(watched))
+                m_watcher->removePath(watched);
+        }
+        for (const QString &directory : directories) {
+            if (!m_watcher->directories().contains(directory))
+                m_watcher->addPath(directory);
+        }
+    }
+
+    QFileSystemWatcher *m_watcher = nullptr;
+    std::optional<bool> m_gnome;
+    std::optional<bool> m_kde;
+    std::optional<bool> m_twentyFour;
+};
+#endif
+
 SettingsManager::SettingsManager(QObject *parent)
     : QObject(parent)
     , m_store(std::make_unique<QSettings>())
 {
+#ifdef HAVE_QT_DBUS
+    m_desktopClock = new DesktopClockSource(this);
+    connect(m_desktopClock, &DesktopClockSource::changed, this,
+            &SettingsManager::clockFormatChanged);
+#endif
     m_flushTimer.setSingleShot(true);
     m_flushTimer.setInterval(kFlushDelayMs);
     m_flushTimer.setTimerType(Qt::CoarseTimer);
@@ -1829,7 +2095,20 @@ void SettingsManager::setAppearanceValue(const char *globalKey,
 QVariant SettingsManager::accountScopedValue(const char *globalKey,
                                              const QVariant &fallback) const
 {
-    const QString slug = slugForSavedAccount(activeAccountUserId());
+    return accountScopedValueFor(activeAccountUserId(), globalKey, fallback);
+}
+
+void SettingsManager::setAccountScopedValue(const char *globalKey,
+                                            const QVariant &value)
+{
+    setAccountScopedValueFor(activeAccountUserId(), globalKey, value);
+}
+
+QVariant SettingsManager::accountScopedValueFor(const QString &userId,
+                                                const char *globalKey,
+                                                const QVariant &fallback) const
+{
+    const QString slug = slugForSavedAccount(userId);
     if (!slug.isEmpty()) {
         const QString key = accountKey(slug, globalKey);
         if (m_store->contains(key))
@@ -1838,10 +2117,11 @@ QVariant SettingsManager::accountScopedValue(const char *globalKey,
     return m_store->value(QLatin1String(globalKey), fallback);
 }
 
-void SettingsManager::setAccountScopedValue(const char *globalKey,
-                                            const QVariant &value)
+void SettingsManager::setAccountScopedValueFor(const QString &userId,
+                                               const char *globalKey,
+                                               const QVariant &value)
 {
-    const QString slug = slugForSavedAccount(activeAccountUserId());
+    const QString slug = slugForSavedAccount(userId);
     if (slug.isEmpty()) {
         m_store->setValue(QLatin1String(globalKey), value);
         return;
@@ -2622,6 +2902,60 @@ void SettingsManager::setNotificationSoundVolume(int percent)
 }
 
 namespace {
+bool isSoundEventName(const QString &event)
+{
+    if (event.isEmpty() || event.size() > 32)
+        return false;
+    for (const QChar c : event) {
+        if (!(c >= QLatin1Char('a') && c <= QLatin1Char('z'))
+            && c != QLatin1Char('-'))
+            return false;
+    }
+    return true;
+}
+
+bool isSoundFileName(const QString &name)
+{
+    return !name.isEmpty() && name.size() <= 128 && name != QLatin1String(".")
+        && name != QLatin1String("..") && QFileInfo(name).fileName() == name
+        && !name.contains(QLatin1Char('\\'));
+}
+
+QString customSoundKey(const QString &event)
+{
+    return QStringLiteral("sounds/custom/") + event;
+}
+}
+
+QString SettingsManager::customSoundFile(const QString &event) const
+{
+    if (!isSoundEventName(event))
+        return {};
+    const QString name =
+        m_store->value(customSoundKey(event)).toString();
+    return isSoundFileName(name) ? name : QString();
+}
+
+void SettingsManager::setCustomSoundFile(const QString &event,
+                                         const QString &fileName)
+{
+    if (!isSoundEventName(event) || !isSoundFileName(fileName))
+        return;
+    if (customSoundFile(event) == fileName)
+        return;
+    m_store->setValue(customSoundKey(event), fileName);
+    Q_EMIT customSoundsChanged();
+}
+
+void SettingsManager::clearCustomSoundFile(const QString &event)
+{
+    if (!isSoundEventName(event) || !m_store->contains(customSoundKey(event)))
+        return;
+    m_store->remove(customSoundKey(event));
+    Q_EMIT customSoundsChanged();
+}
+
+namespace {
 int minuteOfDay(const QVariant &stored, int fallback)
 {
     bool ok = false;
@@ -3387,6 +3721,72 @@ void SettingsManager::setScratchpadText(const QString &text)
         m_store->remove(key);
     else
         m_store->setValue(key, text);
+}
+
+QString SettingsManager::draftKeyHash(const QString &draftKey)
+{
+    return videoDimsHash(draftKey);
+}
+
+QVariantList SettingsManager::roomDraftEntries() const
+{
+    const QString slug = activeAccountSlugCached();
+    if (slug.isEmpty())
+        return {};
+    const QString base = QLatin1String(kAccountsGroup) + QLatin1Char('/')
+        + slug + QLatin1String("/drafts/");
+    QVariantList out;
+    const QStringList index = m_store->value(base + QLatin1String("index"))
+                                  .toStringList();
+    for (const QString &hash : index) {
+        const QVariantMap draft = m_store->value(base + hash).toMap();
+        if (draft.isEmpty())
+            continue;
+        out.append(QVariantMap{ { QStringLiteral("hash"), hash },
+                                { QStringLiteral("draft"), draft } });
+    }
+    return out;
+}
+
+QVariantList SettingsManager::roomDrafts() const
+{
+    const QString slug = activeAccountSlugCached();
+    if (slug.isEmpty())
+        return {};
+    const QString base = QLatin1String(kAccountsGroup) + QLatin1Char('/')
+        + slug + QLatin1String("/drafts/");
+    QVariantList out;
+    const QStringList index = m_store->value(base + QLatin1String("index"))
+                                  .toStringList();
+    for (const QString &hash : index) {
+        const QVariantMap draft = m_store->value(base + hash).toMap();
+        if (!draft.isEmpty())
+            out.append(draft);
+    }
+    return out;
+}
+
+QVariantList SettingsManager::localSnippets() const
+{
+    const QString slug = activeAccountSlugCached();
+    if (slug.isEmpty())
+        return {};
+    return m_store->value(QLatin1String(kAccountsGroup) + QLatin1Char('/')
+                          + slug + QLatin1String("/snippets"))
+        .toList();
+}
+
+void SettingsManager::setLocalSnippets(const QVariantList &snippets)
+{
+    const QString slug = activeAccountSlugCached();
+    if (slug.isEmpty())
+        return;
+    const QString key = QLatin1String(kAccountsGroup) + QLatin1Char('/')
+        + slug + QLatin1String("/snippets");
+    if (snippets.isEmpty())
+        m_store->remove(key);
+    else
+        m_store->setValue(key, snippets);
 }
 
 QSize SettingsManager::knownVideoDimensions(const QString &mediaKey) const
@@ -4301,6 +4701,76 @@ void SettingsManager::setVerificationWarningDismissed(bool v)
     Q_EMIT verificationWarningDismissedChanged();
 }
 
+QString SettingsManager::appLockVerifier() const
+{
+    return m_store->value(kAppLockVerifier).toString();
+}
+
+void SettingsManager::setAppLockVerifier(const QString &verifier)
+{
+    m_store->setValue(kAppLockVerifier, verifier);
+}
+
+int SettingsManager::appLockFailures() const
+{
+    return qMax(0, m_store->value(kAppLockFailures, 0).toInt());
+}
+
+void SettingsManager::setAppLockFailures(int failures)
+{
+    m_store->setValue(kAppLockFailures, qMax(0, failures));
+}
+
+qint64 SettingsManager::appLockRetryAfterMs() const
+{
+    return qMax<qint64>(0, m_store->value(kAppLockRetryAfter, 0).toLongLong());
+}
+
+void SettingsManager::setAppLockRetryAfterMs(qint64 epochMs)
+{
+    m_store->setValue(kAppLockRetryAfter, qMax<qint64>(0, epochMs));
+}
+
+int SettingsManager::appLockTimeoutMinutes() const
+{
+    return m_store->value(kAppLockTimeout, 5).toInt();
+}
+
+void SettingsManager::setAppLockTimeoutMinutes(int minutes)
+{
+    m_store->setValue(kAppLockTimeout, minutes);
+}
+
+bool SettingsManager::appLockWhenHidden() const
+{
+    return m_store->value(kAppLockWhenHidden, true).toBool();
+}
+
+void SettingsManager::setAppLockWhenHidden(bool on)
+{
+    m_store->setValue(kAppLockWhenHidden, on);
+}
+
+bool SettingsManager::appLockClearClipboard() const
+{
+    return m_store->value(kAppLockClearClipboard, true).toBool();
+}
+
+void SettingsManager::setAppLockClearClipboard(bool on)
+{
+    m_store->setValue(kAppLockClearClipboard, on);
+}
+
+QStringList SettingsManager::appLockPendingCleanup() const
+{
+    return m_store->value(kAppLockPendingCleanup).toStringList();
+}
+
+void SettingsManager::setAppLockPendingCleanup(const QStringList &userIds)
+{
+    m_store->setValue(kAppLockPendingCleanup, userIds);
+}
+
 QStringList SettingsManager::dismissedSpaceBanners() const
 {
     const QString slug = slugForSavedAccount(activeAccountUserId());
@@ -4766,6 +5236,26 @@ void SettingsManager::setThreadRootCollapsed(bool collapsed)
         return;
     m_store->setValue(kThreadRootCollapsed, collapsed);
     Q_EMIT threadRootCollapsedChanged();
+}
+
+int SettingsManager::threadRootBodyHeight() const
+{
+    bool ok = false;
+    const int stored = m_store->value(kThreadRootBodyHeight,
+                                      kThreadRootBodyHeightDefault).toInt(&ok);
+    if (!ok)
+        return kThreadRootBodyHeightDefault;
+    return std::clamp(stored, kThreadRootBodyHeightMin, kThreadRootBodyHeightMax);
+}
+
+void SettingsManager::setThreadRootBodyHeight(int perMille)
+{
+    const int clamped =
+        std::clamp(perMille, kThreadRootBodyHeightMin, kThreadRootBodyHeightMax);
+    if (threadRootBodyHeight() == clamped)
+        return;
+    m_store->setValue(kThreadRootBodyHeight, clamped);
+    Q_EMIT threadRootBodyHeightChanged();
 }
 
 bool SettingsManager::showRoomActivity() const
@@ -5341,9 +5831,14 @@ QString SettingsManager::clockTimeFormat() const
     default:
         break;
     }
+    std::optional<bool> desktopClock;
+#ifdef HAVE_QT_DBUS
+    if (m_desktopClock)
+        desktopClock = m_desktopClock->twentyFourHour();
+#endif
     return i18n::followSystemClockFormat(
         QLocale(), i18n::timeCategoryLocale(),
-        QLocale::system().timeFormat(QLocale::ShortFormat));
+        QLocale::system().timeFormat(QLocale::ShortFormat), desktopClock);
 }
 
 bool SettingsManager::enterInsertsNewline() const
@@ -5357,6 +5852,20 @@ void SettingsManager::setEnterInsertsNewline(bool v)
         return;
     m_store->setValue(kEnterNewline, v);
     Q_EMIT enterInsertsNewlineChanged();
+}
+
+int SettingsManager::undoSendSeconds() const
+{
+    return qBound(0, m_store->value(kUndoSendSeconds, 0).toInt(), 15);
+}
+
+void SettingsManager::setUndoSendSeconds(int seconds)
+{
+    const int value = qBound(0, seconds, 15);
+    if (undoSendSeconds() == value)
+        return;
+    m_store->setValue(kUndoSendSeconds, value);
+    Q_EMIT undoSendSecondsChanged();
 }
 
 bool SettingsManager::vimComposer() const
@@ -5959,7 +6468,8 @@ bool SettingsManager::saveSession(const QString &homeserverUrl_,
 }
 
 void SettingsManager::recordPendingSignOut(
-    const matrix::app_data::AccountIdentity &identity)
+    const matrix::app_data::AccountIdentity &identity,
+    const QString &keyringBackend, bool removeAccountRoot)
 {
     if (!identity.isValid())
         return;
@@ -5970,7 +6480,22 @@ void SettingsManager::recordPendingSignOut(
     m_store->setValue(base + QLatin1String("storeSlug"), identity.effectiveStoreSlug());
     m_store->setValue(base + QLatin1String("storePath"),
                       QDir::cleanPath(QFileInfo(identity.rustStorePath).absoluteFilePath()));
+    const QString backend = keyringBackend.isEmpty()
+        ? keyringBackendFor(identity.userId)
+        : keyringBackend;
+    m_store->setValue(base + QLatin1String("keyringBackend"), backend);
+    m_store->setValue(base + QLatin1String("removeAccountRoot"), removeAccountRoot);
     m_store->sync();
+}
+
+bool SettingsManager::hasPendingSignOut(const QString &userId) const
+{
+    const QString target = userId.trimmed();
+    const QString slug = matrix::app_data::safeUserSlug(target);
+    if (slug.isEmpty())
+        return false;
+    const QString group = QLatin1String(kPendingSignOutGroup) + QLatin1Char('/') + slug;
+    return m_store->value(group + QLatin1String("/userId")).toString() == target;
 }
 
 void SettingsManager::clearPendingSignOut(const QString &userId)
@@ -5983,6 +6508,88 @@ void SettingsManager::clearPendingSignOut(const QString &userId)
         return;
     m_store->remove(group);
     m_store->sync();
+}
+
+void SettingsManager::recordAppLockCleanupIdentity(
+    const matrix::app_data::AccountIdentity &identity)
+{
+    if (!identity.isValid())
+        return;
+    const QString base = QLatin1String(kAppLockCleanupGroup) + QLatin1Char('/')
+        + identity.slug + QLatin1Char('/');
+    m_store->setValue(base + QLatin1String("userId"), identity.userId);
+    m_store->setValue(base + QLatin1String("homeserver"), identity.homeserver);
+    m_store->setValue(base + QLatin1String("storeSlug"), identity.effectiveStoreSlug());
+    m_store->setValue(base + QLatin1String("storePath"),
+                      QDir::cleanPath(QFileInfo(identity.rustStorePath).absoluteFilePath()));
+    m_store->setValue(base + QLatin1String("keyringBackend"),
+                      keyringBackendFor(identity.userId));
+    m_store->sync();
+}
+
+void SettingsManager::clearAppLockCleanupIdentity(const QString &userId)
+{
+    const QString slug = matrix::app_data::safeUserSlug(userId.trimmed());
+    if (slug.isEmpty())
+        return;
+    const QString group = QLatin1String(kAppLockCleanupGroup) + QLatin1Char('/') + slug;
+    if (m_store->value(group + QLatin1String("/userId")).toString() != userId.trimmed())
+        return;
+    m_store->remove(group);
+    m_store->sync();
+}
+
+QString SettingsManager::appLockCleanupBackend(const QString &userId) const
+{
+    const QString slug = matrix::app_data::safeUserSlug(userId.trimmed());
+    if (slug.isEmpty())
+        return {};
+    const QString group = QLatin1String(kAppLockCleanupGroup) + QLatin1Char('/') + slug;
+    if (m_store->value(group + QLatin1String("/userId")).toString() != userId.trimmed())
+        return {};
+    return m_store->value(group + QLatin1String("/keyringBackend")).toString();
+}
+
+QList<matrix::app_data::AccountIdentity> SettingsManager::appLockCleanupIdentities()
+{
+    QList<matrix::app_data::AccountIdentity> out;
+    m_store->beginGroup(QLatin1String(kAppLockCleanupGroup));
+    const QStringList slugs = m_store->childGroups();
+    m_store->endGroup();
+    for (const QString &slug : slugs) {
+        const QString base = QLatin1String(kAppLockCleanupGroup) + QLatin1Char('/')
+            + slug + QLatin1Char('/');
+        const QString userId = m_store->value(base + QLatin1String("userId")).toString();
+        const QString storePath =
+            m_store->value(base + QLatin1String("storePath")).toString();
+        matrix::app_data::AccountIdentity identity;
+        const char *refused = nullptr;
+        if (!matrix::app_data::resolveAccountIdentity(
+                m_store->value(base + QLatin1String("homeserver")).toString(), userId,
+                &identity)
+            || identity.slug != slug
+            || !matrix::app_data::bindStoreSlug(
+                &identity, m_store->value(base + QLatin1String("storeSlug")).toString())) {
+            refused = "unresolvable";
+        } else if (storePath.isEmpty()
+                   || QDir::cleanPath(QFileInfo(identity.rustStorePath).absoluteFilePath())
+                          != storePath) {
+            refused = "store_path_moved";
+        } else {
+            const QString owner = accountOwningStoreSlug(identity.effectiveStoreSlug());
+            if (!owner.isEmpty() && owner != identity.userId)
+                refused = "store_owned_by_another_account";
+        }
+        if (refused) {
+            qCWarning(lcSettings) << "app-lock cleanup identity dropped"
+                                  << "slug=" << slug << "reason=" << refused;
+            m_store->remove(QLatin1String(kAppLockCleanupGroup) + QLatin1Char('/') + slug);
+            continue;
+        }
+        out.append(identity);
+    }
+    m_store->sync();
+    return out;
 }
 
 void SettingsManager::recordPendingSignIn(
@@ -6107,6 +6714,30 @@ QList<matrix::app_data::AccountIdentity> SettingsManager::pendingSignOuts()
     return out;
 }
 
+QString SettingsManager::pendingSignOutBackend(const QString &userId) const
+{
+    const QString target = userId.trimmed();
+    const QString slug = matrix::app_data::safeUserSlug(target);
+    if (slug.isEmpty())
+        return {};
+    const QString group = QLatin1String(kPendingSignOutGroup) + QLatin1Char('/') + slug;
+    if (m_store->value(group + QLatin1String("/userId")).toString() != target)
+        return {};
+    return m_store->value(group + QLatin1String("/keyringBackend")).toString();
+}
+
+bool SettingsManager::pendingSignOutRemovesAccountRoot(const QString &userId) const
+{
+    const QString target = userId.trimmed();
+    const QString slug = matrix::app_data::safeUserSlug(target);
+    if (slug.isEmpty())
+        return false;
+    const QString group = QLatin1String(kPendingSignOutGroup) + QLatin1Char('/') + slug;
+    if (m_store->value(group + QLatin1String("/userId")).toString() != target)
+        return false;
+    return m_store->value(group + QLatin1String("/removeAccountRoot")).toBool();
+}
+
 void SettingsManager::setSyncToken(const QString &token)
 {
     const QString slug = slugForSavedAccount(activeAccountUserId());
@@ -6137,6 +6768,13 @@ bool SettingsManager::clearSessionForAccount(const QString &uid)
 
 bool SettingsManager::clearSessionForAccount(const QString &uid,
                                              bool *matchedRecord)
+{
+    return clearSessionForAccount(uid, matchedRecord, QString());
+}
+
+bool SettingsManager::clearSessionForAccount(const QString &uid,
+                                             bool *matchedRecord,
+                                             const QString &keyringBackend)
 {
     if (matchedRecord)
         *matchedRecord = false;
@@ -6171,7 +6809,9 @@ bool SettingsManager::clearSessionForAccount(const QString &uid,
 
     const bool activeAccount =
         !activeAccountUserId().isEmpty() && activeAccountUserId() == recordUserId;
-    const QString recordedBackend = keyringBackendFor(recordUserId);
+    QString recordedBackend = keyringBackend;
+    if (recordedBackend.isEmpty())
+        recordedBackend = keyringBackendFor(recordUserId);
 
     if (!slug.isEmpty()) {
         m_store->beginGroup(QLatin1String(kAccountsGroup));
@@ -6231,3 +6871,7 @@ bool SettingsManager::clearSessionForAccount(const QString &uid,
         Q_EMIT sessionChanged();
     return secretsCleared;
 }
+
+#ifdef HAVE_QT_DBUS
+#include "SettingsManager.moc"
+#endif

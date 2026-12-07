@@ -130,7 +130,9 @@ class ThreadComposerVimQmlTest : public QObject
         editor->forceActiveFocus();
         QTRY_VERIFY(editor->hasActiveFocus());
         type(QStringLiteral("x :lc_b"));
-        auto *popup = m_window->findChild<QObject *>(
+        auto *panel = item("threadPanel");
+        QVERIFY(panel);
+        auto *popup = panel->findChild<QObject *>(
             QStringLiteral("threadEmojiCompletionPopup"));
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("visible").toBool());
@@ -447,17 +449,19 @@ ApplicationWindow {
         QTRY_VERIFY(plus->isEnabled() && plus->width() > 0);
         if (!testsupport::clickWhenSettled(m_window, plus))
             return;
-        auto *menu = m_window->findChild<QObject *>(QStringLiteral("threadAttachMenu"));
+        auto *panel = item("threadPanel");
+        QVERIFY(panel);
+        auto *menu = panel->findChild<QObject *>(QStringLiteral("threadAttachMenu"));
         QVERIFY2(menu, "the thread + has no menu");
         QTRY_VERIFY(menu->property("opened").toBool());
-        auto *pollItem = m_window->findChild<QQuickItem *>(
+        auto *pollItem = menu->findChild<QQuickItem *>(
             QStringLiteral("threadCreatePollMenuItem"));
         QVERIFY(pollItem);
         QTRY_VERIFY(pollItem->isVisible() && pollItem->isEnabled() && pollItem->width() > 0);
         if (!testsupport::clickWhenSettled(m_window, pollItem))
             return;
 
-        auto *dialog = m_window->findChild<QObject *>(QStringLiteral("threadCreatePollDialog"));
+        auto *dialog = panel->findChild<QObject *>(QStringLiteral("threadCreatePollDialog"));
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
         auto *content = dialog->property("contentItem").value<QQuickItem *>();

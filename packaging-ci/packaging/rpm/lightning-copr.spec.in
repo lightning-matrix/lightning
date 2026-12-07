@@ -104,6 +104,23 @@ Requires:       %{gst_element opusenc}
 Requires:       %{gst_element vp8enc}
 Requires:       %{gst_element autoaudiosrc}
 Requires:       %{gst_element pipewiresrc}
+# Custom sound file import: every advertised container and codec, plus the
+# decoder chain and WAV writer. Each element is the --sound-formats-status
+# probe's own list, so a missing package fails the format's validator.
+Requires:       %{gst_element decodebin}
+Requires:       %{gst_element audioconvert}
+Requires:       %{gst_element audioresample}
+Requires:       %{gst_element appsink}
+Requires:       %{gst_element wavparse}
+Requires:       %{gst_element wavenc}
+Requires:       %{gst_element mpg123audiodec}
+Requires:       %{gst_element flacdec}
+Requires:       %{gst_element oggdemux}
+Requires:       %{gst_element vorbisdec}
+Requires:       %{gst_element opusdec}
+Requires:       %{gst_element qtdemux}
+Requires:       %{gst_element faad}
+Requires:       %{gst_element aiffparse}
 Recommends:     libenchant-2.so.2()(%{__isa_bits}bit)
 Recommends:     libhunspell-1.7.so.0()(%{__isa_bits}bit)
 Recommends:     (hunspell-en-US or myspell-en_US)

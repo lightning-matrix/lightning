@@ -593,6 +593,23 @@ private Q_SLOTS:
         QVERIFY(r.afterApply.pending.isEmpty());
     }
 
+    void aLostChoiceKeepsBothValuesForReview()
+    {
+        QVariantMap local = allDefaults();
+        local.insert("textScale", 110);
+        State st;
+        st.lastSynced.insert("textScale", 100);
+        st.lastTs.insert("textScale", 10);
+        st.pending.insert("textScale", 2000);
+        const MergeResult r = merge(blobOf({ { "textScale", E(135, 3000) } }), local, st, 4000);
+        QCOMPARE(r.lostChoices.size(), 1);
+        const LostChoice c = r.lostChoices.first();
+        QCOMPARE(c.name, QStringLiteral("textScale"));
+        QCOMPARE(c.local.toInt(), 110);
+        QCOMPARE(c.server.toInt(), 135);
+        QCOMPARE(c.serverTs, 3000LL);
+    }
+
     void perKeyMergeKeepsBothDevicesEdits()
     {
         QVariantMap local = allDefaults();
