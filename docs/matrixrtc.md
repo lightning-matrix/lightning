@@ -19,8 +19,8 @@ phase-2 blocks still open with "no call has ever been completed between two
 clients", which was true when they were written and has not been true since
 2026-08-25; each carries a superseding note. The current position is this
 status line plus the last two sections of the document, and nothing else.
-Call-key repair is bounded to a fresh membership; see "Call-key repair: the
-boundary".
+No in-call call-key repair exists; any future repair would require a fresh
+membership. See "Call-key repair: the boundary".
 
 Read the validation sections before believing any of it works end to end.
 
