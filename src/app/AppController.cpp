@@ -4284,7 +4284,7 @@ void AppController::refreshAnimationsSuspended()
 {
     bool suspended =
         QGuiApplication::applicationState() != Qt::ApplicationActive;
-    if (QQuickWindow *window = mainWindow()) {
+    if (QQuickWindow *window = m_mainWindow.data()) {
         const QWindow::Visibility visibility = window->visibility();
         // Hidden, minimized and non-renderable windows present no frames; a
         // running animation there only decodes and wakes the process.
