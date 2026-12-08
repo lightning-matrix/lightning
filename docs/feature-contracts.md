@@ -4241,6 +4241,12 @@ live, and the server answers presence. Research and design: vault note
 - **Disable cursor blinking** (Settings > Appearance): `ui/disableCursorBlink`,
   device-global, export-only (never synced), applied through
   `QStyleHints::setCursorFlashTime(0)`.
+- **Always show scrollbars** (Settings > Appearance > Motion and time):
+  `ui/alwaysShowScrollbars`, off by default, per account on this device and
+  export-only (never synced), like smooth scrolling. Read through `AppTheme.alwaysShowScrollbars`
+  by `AppScrollBar`: the handle stays visible at hover width whenever the view
+  overflows, instead of fading out; `thin` bars stay thin, and a view whose
+  content fits still shows nothing.
 - NOT TESTED: a screen reader announcing the selection. The selection is a
   drawn outline on a timeline that keeps keyboard focus, so assistive
   technology is not told which message is selected (open item).
@@ -4476,3 +4482,18 @@ reset signs out every account on this device and removes their local stores;
 it reports a partial removal honestly and keeps the lock material when it
 cannot finish. The warning must never be presented as recovering the
 passcode or preserving the local encryption identity.
+
+### Local AI transcription
+
+- Transcription is manual and local. The result block renders under the
+  original message; the message body, media, reactions and edit state are never
+  rewritten. Text, OCR and translation results never expose transcript
+  segments.
+- A segment row belongs to its originating voice/audio event. Activating it
+  switches `app.voicePlayback` to that event and applies the segment offset in
+  the same play request; it never seeks whichever clip happened to be playing.
+- Editing or replacing the source marks the transcript failed with
+  `source_changed`; redacting it removes the transcript and its segment rows.
+  A source without a media key cannot start or redirect playback.
+- The UI contract does not establish engine accuracy, inference time or peak
+  memory; those require the real-engine evidence on the authorized test host.
