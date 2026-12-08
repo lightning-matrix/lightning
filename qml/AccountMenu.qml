@@ -22,6 +22,7 @@ Popup {
     readonly property bool connected: app.connectionStatus === qsTr("Connected")
     // Only the chooser host the current layout shows answers the link prompt.
     property bool chooserHostActive: true
+    property var linkChoiceCandidates: []
 
     readonly property int rowH: AppTheme.scaled(44)
     readonly property int maxVisibleRows: 6
@@ -115,13 +116,16 @@ Popup {
         if (app.matrixLinkAccountChoicePending
                 && typeof app.cancelMatrixLinkChoice === "function")
             app.cancelMatrixLinkChoice()
+        root.linkChoiceCandidates = []
     }
     Connections {
         target: app
         ignoreUnknownSignals: true
         function onMatrixLinkAccountChoiceRequested(link, accountUserIds) {
-            if (root.chooserHostActive)
+            if (root.chooserHostActive) {
+                root.linkChoiceCandidates = accountUserIds
                 root.open()
+            }
         }
     }
     Connections {
@@ -407,7 +411,11 @@ Popup {
                 objectName: "identityCard_" + card.modelData
                 width: cardList.width
                 rowHeight: root.rowH
-                enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
+                enabled: !app.accountSwitching
+                         && !(app.auth && app.auth.logoutPending)
+                         && (!app.matrixLinkAccountChoicePending
+                             || root.linkChoiceCandidates.indexOf(
+                                    card.modelData) >= 0)
 
                 active: card.account.isActive === true
                 displayName: card.account.displayName || ""

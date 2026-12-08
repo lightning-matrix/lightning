@@ -57,6 +57,7 @@ Dialog {
     // An event link whose event turns out to be a thread root also opens that thread, once the jump has located it.
     property string threadLinkRoom: ""
     property string threadLinkEvent: ""
+    property string threadLinkAccountUserId: ""
     Timer {
         id: threadLinkExpiry
         interval: 15000
@@ -68,6 +69,9 @@ Dialog {
             return
         root.threadLinkEvent = ""
         threadLinkExpiry.stop()
+        if (app.currentRoomId !== root.threadLinkRoom || !app.accounts
+                || app.accounts.activeUserId !== root.threadLinkAccountUserId)
+            return
         if (model.isThreadRootEvent(eventId))
             app.thread.openThread(root.threadLinkRoom, eventId)
     }
@@ -268,6 +272,8 @@ Dialog {
             if (eventId !== "") {
                 root.threadLinkRoom = roomId
                 root.threadLinkEvent = eventId
+                root.threadLinkAccountUserId = app.accounts
+                    ? app.accounts.activeUserId : ""
                 threadLinkExpiry.restart()
             }
             if (!app.completeMatrixLink(root.linkRequest)) {
@@ -856,6 +862,8 @@ Dialog {
                                     if (eventId !== "") {
                                         root.threadLinkRoom = roomId
                                         root.threadLinkEvent = eventId
+                                        root.threadLinkAccountUserId = app.accounts
+                                            ? app.accounts.activeUserId : ""
                                         threadLinkExpiry.restart()
                                         Qt.callLater(function() {
                                             app.pagination.jumpToEvent(eventId)
