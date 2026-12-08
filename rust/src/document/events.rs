@@ -1829,6 +1829,127 @@ mod tests {
         assert_eq!(reducer.sink().versions, 2);
     }
 
+    #[tokio::test]
+    async fn document_events_redacted_version_cannot_be_restored_by_a_worker() {
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+
+        for encrypted in [false, true] {
+            let server = MatrixMockServer::new().await;
+            if encrypted {
+                server
+                    .mock_room_state_encryption()
+                    .encrypted()
+                    .mount()
+                    .await;
+            } else {
+                server.mock_room_state_encryption().plain().mount().await;
+            }
+            let client = server.client_builder().build().await;
+            let room_id = RoomId::parse(ROOM).unwrap();
+            let room = server.sync_joined_room(&client, &room_id).await;
+            assert_eq!(
+                room.latest_encryption_state().await.unwrap().is_encrypted(),
+                encrypted
+            );
+
+            let worker = crate::document::worker::in_memory(7);
+            let sink = WorkerSink::new(worker, &room, ROOT_NONCE.to_owned());
+            let scopes = DocumentEvents::default();
+            let root_id = EventId::parse(ROOT_ID).unwrap();
+            let input = scopes.activate(&room, root_id, 7, sink);
+            let (root, creator, init) = root_payload();
+            assert_eq!(
+                input.admit(
+                    &room,
+                    SdkSource::Live,
+                    &sdk_event(ROOT_ID, DOCUMENT, ALICE, &root, encrypted),
+                ),
+                Delivery::Accepted(Accepted::Root)
+            );
+
+            let author = derive_actor(ROOM, DOC_UUID, BOB, BOB_NONCE).unwrap();
+            let mut writer = DocumentEngine::open(&init, &creator, author).unwrap();
+            let first = writer.splice_utf16(0, 0, "hello").unwrap().unwrap();
+            let later = writer.splice_utf16(5, 0, " later").unwrap().unwrap();
+            let first_content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[first.bytes]);
+            assert_eq!(
+                input.admit(
+                    &room,
+                    SdkSource::Live,
+                    &sdk_event("$first:localhost", CHANGE, BOB, &first_content, encrypted),
+                ),
+                Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied))
+            );
+            assert_eq!(input.current_text().as_deref(), Some("hello"));
+
+            let version_id = "$version:localhost";
+            let heads = input
+                .with_scope(|scope| {
+                    scope
+                        .reducer
+                        .sink
+                        .worker()
+                        .ok()?
+                        .view_heads()
+                        .ok()
+                        .map(|view| view.heads)
+                })
+                .flatten()
+                .expect("version heads");
+            let version = version_content("Named", ROOT_ID, &heads);
+            assert_eq!(
+                input.admit(
+                    &room,
+                    SdkSource::Live,
+                    &sdk_event(version_id, VERSION, BOB, &version, encrypted),
+                ),
+                Delivery::Accepted(Accepted::Version)
+            );
+            let version_event_id = EventId::parse(version_id).unwrap();
+            assert_eq!(input.version_text(&version_event_id).as_deref(), Some("hello"));
+
+            let later_content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[later.bytes]);
+            assert_eq!(
+                input.admit(
+                    &room,
+                    SdkSource::Live,
+                    &sdk_event("$later:localhost", CHANGE, BOB, &later_content, encrypted),
+                ),
+                Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied))
+            );
+            assert_eq!(input.current_text().as_deref(), Some("hello later"));
+            assert_eq!(input.version_text(&version_event_id).as_deref(), Some("hello"));
+
+            input.with_scope(|scope| {
+                scope
+                    .reducer
+                    .redacted
+                    .extend((0..MAX_SEEN_EVENTS).map(|i| format!("$unrelated{i}:localhost")));
+            });
+
+            let redacted_type = if encrypted { "m.room.encrypted" } else { VERSION };
+            let redacted = sdk_redacted_event(version_id, redacted_type, BOB);
+            assert_eq!(
+                input.admit(&room, SdkSource::Live, &redacted),
+                Delivery::Accepted(Accepted::Redacted)
+            );
+            assert!(input.version_text(&version_event_id).is_none());
+            assert_eq!(input.current_text().as_deref(), Some("hello later"));
+
+            assert_eq!(
+                input.admit(&room, SdkSource::Live, &redacted),
+                Delivery::Duplicate
+            );
+            let original = sdk_event(version_id, VERSION, BOB, &version, encrypted);
+            assert_eq!(
+                input.admit(&room, SdkSource::Live, &original),
+                Delivery::Unavailable(Refusal::Redacted)
+            );
+            assert!(input.version_text(&version_event_id).is_none());
+            assert_eq!(input.current_text().as_deref(), Some("hello later"));
+        }
+    }
+
     fn sdk_event(
         id: &str,
         ty: &str,
@@ -1869,6 +1990,21 @@ mod tests {
         } else {
             TimelineEvent::from_plaintext(Raw::from_json(raw))
         }
+    }
+
+    fn sdk_redacted_event(id: &str, ty: &str, sender: &str) -> TimelineEvent {
+        use matrix_sdk::ruma::serde::Raw;
+        let raw = serde_json::value::to_raw_value(&json!({
+            "event_id": id, "type": ty, "sender": sender, "room_id": ROOM,
+            "origin_server_ts": 2, "content": {},
+            "unsigned": {
+                "redacted_because": {
+                    "type": "m.room.redaction", "sender": sender, "content": {},
+                },
+            },
+        }))
+        .unwrap();
+        TimelineEvent::from_plaintext(Raw::from_json(raw))
     }
 
     #[tokio::test]
@@ -2211,31 +2347,128 @@ mod tests {
         })
         .await
         .expect("the late Megolm key must open the fetched root through the SDK report");
+        assert_eq!(
+            input.with_scope(|s| current_text(&s.reducer)).flatten().as_deref(),
+            Some("")
+        );
 
         let decrypted = room.load_or_fetch_event(&root_id, None).await.unwrap();
-        assert_eq!(
-            input.admit(&room, SdkSource::Fetched(&root_id), &decrypted),
-            Delivery::Duplicate
-        );
+        assert!(decrypted.encryption_info().is_some());
+        for source in [SdkSource::Fetched(&root_id), SdkSource::LateDecrypt] {
+            assert_eq!(input.admit(&room, source, &decrypted), Delivery::Duplicate);
+        }
         assert_eq!(input.with_scope(|s| s.reducer.sink().opens), Some(1));
 
-        let probe_opens = Arc::new(AtomicUsize::new(0));
-        let probe_applies = Arc::new(AtomicUsize::new(0));
-        let _replacement = scopes.activate(
-            &room,
-            root_id,
+        // A second room's fetched root stays store-only while its key is missing.
+        let other_room_id = RoomId::parse("!other-docs:localhost").unwrap();
+        let other_room = server.sync_joined_room(&client, &other_room_id).await;
+        let other_nonce = "33333333333333333333333333333333";
+        let other_actor =
+            derive_actor(other_room_id.as_str(), DOC_UUID, ALICE, other_nonce).unwrap();
+        let other_init = init_bytes(&other_actor);
+        let other_root = root_content(ALICE, other_nonce, &other_init);
+        let other_root_id = EventId::parse("$other-root:localhost").unwrap();
+        sender
+            .share_room_key(
+                &other_room_id,
+                std::iter::empty(),
+                EncryptionSettings::default(),
+            )
+            .await
+            .unwrap();
+        let other_content = Raw::from_json_string(other_root.to_string()).unwrap();
+        let other_encrypted = sender
+            .encrypt_room_event_raw(&other_room_id, DOCUMENT, &other_content)
+            .await
+            .unwrap();
+        let other_encrypted_root = json!({
+            "event_id": "$other-root:localhost", "type": "m.room.encrypted", "sender": ALICE,
+            "room_id": "!other-docs:localhost", "origin_server_ts": 1,
+            "content": serde_json::from_str::<Value>(other_encrypted.content.json().get()).unwrap(),
+        });
+        server
+            .mock_room_event()
+            .room(other_room_id.clone())
+            .match_event_id()
+            .ok(other_encrypted_root)
+            .mount()
+            .await;
+        let stale_opens = Arc::new(AtomicUsize::new(0));
+        let stale_applies = Arc::new(AtomicUsize::new(0));
+        let stale = scopes.activate(
+            &other_room,
+            other_root_id.clone(),
             10,
             ProbeSink {
-                opens: Arc::clone(&probe_opens),
-                applies: Arc::clone(&probe_applies),
+                opens: Arc::clone(&stale_opens),
+                applies: Arc::clone(&stale_applies),
+            },
+        );
+        stale.attach(tokio::spawn(stale.clone().watch_room(other_room.clone())).abort_handle());
+        let (other_cache, _other_handles) = other_room.event_cache().await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while other_cache.find_event(&other_root_id).await.unwrap().is_none() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the second undecryptable root must reach the SDK store");
+        assert_eq!(stale_opens.load(Ordering::SeqCst), 0);
+
+        // Retire the UTD-only scope before importing its key; the stale watcher
+        // and any queued decryption result must not reach a helper.
+        let replacement = scopes.activate(
+            &other_room,
+            other_root_id.clone(),
+            11,
+            ProbeSink {
+                opens: Arc::clone(&stale_opens),
+                applies: Arc::clone(&stale_applies),
+            },
+        );
+        let keys = sender.store().export_room_keys(|_| true).await.unwrap();
+        receiver
+            .store()
+            .import_exported_room_keys(keys, |_, _| {})
+            .await
+            .unwrap();
+        let other_decrypted = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if let Some(event) = other_cache.find_event(&other_root_id).await.unwrap() {
+                    if event.encryption_info().is_some() {
+                        break event;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the second root must decrypt after its key import");
+        assert_eq!(
+            stale.admit(&other_room, SdkSource::LateDecrypt, &other_decrypted),
+            Delivery::StaleGeneration
+        );
+        assert_eq!(stale_opens.load(Ordering::SeqCst), 0);
+        assert_eq!(stale_applies.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            replacement.admit(&room, SdkSource::LateDecrypt, &decrypted),
+            Delivery::StaleGeneration
+        );
+        assert_eq!(stale_opens.load(Ordering::SeqCst), 0);
+
+        let exact = scopes.activate(
+            &room,
+            root_id,
+            12,
+            ProbeSink {
+                opens: Arc::new(AtomicUsize::new(0)),
+                applies: Arc::new(AtomicUsize::new(0)),
             },
         );
         assert_eq!(
-            input.admit(&room, SdkSource::LateDecrypt, &decrypted),
+            exact.admit(&room, SdkSource::Fetched(&root_id), &other_decrypted),
             Delivery::StaleGeneration
         );
-        assert_eq!(probe_opens.load(Ordering::SeqCst), 0);
-        assert_eq!(probe_applies.load(Ordering::SeqCst), 0);
     }
 
     #[test]

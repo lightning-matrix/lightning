@@ -1356,6 +1356,67 @@ impl Drop for DocumentWorker {
 }
 
 #[cfg(test)]
+pub(crate) fn in_memory(generation: u64) -> DocumentWorker {
+    DocumentWorker::with_transport(
+        Box::new(MemoryTransport::new()),
+        generation,
+        Duration::from_millis(200),
+    )
+}
+
+#[cfg(test)]
+struct MemoryTransport {
+    host: Option<EngineHost>,
+    spawns: u32,
+}
+
+#[cfg(test)]
+impl MemoryTransport {
+    fn new() -> Self {
+        Self {
+            host: None,
+            spawns: 0,
+        }
+    }
+}
+
+#[cfg(test)]
+impl Transport for MemoryTransport {
+    fn exchange(
+        &mut self,
+        header: &[u8],
+        payload: &[u8],
+        _deadline: Duration,
+    ) -> Result<(Vec<u8>, Vec<u8>), WorkerError> {
+        if self.host.is_none() {
+            self.host = Some(EngineHost::new());
+            self.spawns = self.spawns.saturating_add(1);
+        }
+        Ok(self
+            .host
+            .as_mut()
+            .expect("host")
+            .handle_frame(header, payload))
+    }
+
+    fn terminate(&mut self) {
+        self.host = None;
+    }
+
+    fn restart(&mut self) {
+        self.host = None;
+    }
+
+    fn stderr_bytes(&self) -> u64 {
+        0
+    }
+
+    fn spawn_count(&self) -> u32 {
+        self.spawns
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::{
         ffi::OsString,
@@ -1437,55 +1498,6 @@ mod tests {
 
     fn worker(transport: Box<dyn Transport>, generation: u64) -> DocumentWorker {
         DocumentWorker::with_transport(transport, generation, Duration::from_millis(200))
-    }
-
-    struct MemoryTransport {
-        host: Option<EngineHost>,
-        spawns: u32,
-    }
-
-    impl MemoryTransport {
-        fn new() -> Self {
-            Self {
-                host: None,
-                spawns: 0,
-            }
-        }
-    }
-
-    impl Transport for MemoryTransport {
-        fn exchange(
-            &mut self,
-            header: &[u8],
-            payload: &[u8],
-            _deadline: Duration,
-        ) -> Result<(Vec<u8>, Vec<u8>), WorkerError> {
-            if self.host.is_none() {
-                self.host = Some(EngineHost::new());
-                self.spawns = self.spawns.saturating_add(1);
-            }
-            Ok(self
-                .host
-                .as_mut()
-                .expect("host")
-                .handle_frame(header, payload))
-        }
-
-        fn terminate(&mut self) {
-            self.host = None;
-        }
-
-        fn restart(&mut self) {
-            self.host = None;
-        }
-
-        fn stderr_bytes(&self) -> u64 {
-            0
-        }
-
-        fn spawn_count(&self) -> u32 {
-            self.spawns
-        }
     }
 
     #[test]
