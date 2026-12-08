@@ -5,14 +5,15 @@
 //! and is rebuilt when a session is installed.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::path::Path;
 use std::sync::{Arc, Mutex};
+#[cfg(test)]
 use std::time::Duration;
 
 use matrix_sdk::ruma::{OwnedRoomId, OwnedTransactionId, RoomId};
 use matrix_sdk::send_queue::{LocalEcho, LocalEchoContent, RoomSendQueueUpdate, SendQueueUpdate};
 use matrix_sdk::{Client, QueueWedgeError, Room};
 use serde_json::{json, Value};
+use tokio::sync::{broadcast, mpsc};
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
 use crate::timeline::TimelineRegistry;
@@ -182,45 +183,40 @@ impl Outbox {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    pub(crate) fn reset(&self) {
-        let mut state = self.lock();
-        state.rows.clear();
-        state.terminal_order.clear();
-        state.revision = 0;
-        state.health = Health::Unavailable;
-    }
-
     pub(crate) fn snapshot(&self) -> Snapshot {
         self.lock().snapshot()
     }
 
     /// Subscribe before reading the room list: an update emitted between the
     /// read and the listener start is still buffered and applied below.
-    pub(crate) async fn refresh(&self, client: &Client) -> Snapshot {
+    #[cfg(test)]
+    async fn refresh(&self, client: &Client) -> Snapshot {
         self.refresh_with(client, || async {}).await
     }
 
+    #[cfg(test)]
     async fn refresh_with<F, Fut>(&self, client: &Client, after_read: F) -> Snapshot
     where
         F: FnOnce() -> Fut,
         Fut: std::future::Future<Output = ()>,
     {
         let mut updates = client.send_queue().subscribe();
-        let mut read = read_rows(client).await;
+        let read = read_rows(client).await;
         after_read().await;
         self.apply_read(read);
-        if self.drain_buffered(&mut updates).await {
-            read = read_rows(client).await;
-            self.apply_read(read);
+        if self.drain_buffered(&mut updates) {
+            self.reconcile(client, &mut updates).await;
         }
         self.snapshot()
     }
 
-    /// Re-read everything after a broadcast lag instead of dropping rows.
-    pub(crate) async fn recover_after_lag(&self, client: &Client) -> Snapshot {
-        let read = read_rows(client).await;
-        self.apply_read(read);
-        self.snapshot()
+    async fn reconcile(&self, client: &Client, updates: &mut broadcast::Receiver<SendQueueUpdate>) {
+        loop {
+            self.apply_read(read_rows(client).await);
+            if !self.drain_buffered(updates) {
+                return;
+            }
+        }
     }
 
     /// The storage read itself failed; keep every row and say so.
@@ -238,7 +234,15 @@ impl Outbox {
             return;
         };
         let fresh: BTreeSet<RowKey> = read.rows.keys().cloned().collect();
-        for (key, row) in read.rows {
+        for (key, mut row) in read.rows {
+            if let Some(previous) = state.rows.get(&key) {
+                if previous.state == State::WaitingRetry && row.state == State::Queued && row.cancelable {
+                    row.state = previous.state;
+                    row.retryable = previous.retryable;
+                    row.error_category.clone_from(&previous.error_category);
+                }
+            }
+            state.forget_terminal(&key);
             state.rows.insert(key, row);
         }
         let keys: Vec<RowKey> = state.rows.keys().cloned().collect();
@@ -294,6 +298,9 @@ impl Outbox {
         match &update.update {
             RoomSendQueueUpdate::NewLocalEvent(echo) => {
                 if let Some((key, row)) = row_from_echo(&update.room_id, (*echo).clone()) {
+                    if state.rows.get(&key).is_some_and(|existing| existing.state == State::Sent) {
+                        return false;
+                    }
                     forget = Some(key.clone());
                     state.rows.insert(key, row);
                     changed = true;
@@ -331,6 +338,9 @@ impl Outbox {
             RoomSendQueueUpdate::RetryEvent { transaction_id } => {
                 let key = (update.room_id.clone(), (*transaction_id).clone());
                 if let Some(row) = state.rows.get_mut(&key) {
+                    if row.state == State::Sent {
+                        return false;
+                    }
                     row.state = State::Queued;
                     row.retryable = false;
                     row.cancelable = true;
@@ -417,7 +427,7 @@ impl Outbox {
         changed
     }
 
-    async fn drain_buffered(
+    fn drain_buffered(
         &self,
         updates: &mut tokio::sync::broadcast::Receiver<SendQueueUpdate>,
     ) -> bool {
@@ -458,22 +468,6 @@ impl Outbox {
         }
     }
 
-    fn mark_sent(&self, room_id: &RoomId, txn: &str) {
-        let mut guard = self.lock();
-        let key = (room_id.to_owned(), OwnedTransactionId::from(txn));
-        {
-            let Some(row) = guard.rows.get_mut(&key) else {
-                return;
-            };
-            row.state = State::Sent;
-            row.retryable = false;
-            row.cancelable = false;
-            row.error_category = None;
-        }
-        guard.remember_terminal(key);
-        guard.revision = guard.revision.saturating_add(1);
-    }
-
     fn missing_outcome(&self, room_id: &RoomId, txn: &str) -> ActionOutcome {
         let guard = self.lock();
         let key = (room_id.to_owned(), OwnedTransactionId::from(txn));
@@ -487,23 +481,22 @@ impl Outbox {
     async fn action_handle(
         room: &Room,
         txn: &str,
-    ) -> Option<(OwnedTransactionId, matrix_sdk::send_queue::SendHandle)> {
-        let (echoes, _updates) = room.send_queue().subscribe().await.ok()?;
-        echoes.into_iter().find_map(|echo| {
+    ) -> Result<Option<matrix_sdk::send_queue::SendHandle>, matrix_sdk::send_queue::RoomSendQueueError> {
+        let (echoes, _updates) = room.send_queue().subscribe().await?;
+        Ok(echoes.into_iter().find_map(|echo| {
             if echo.transaction_id.as_str() != txn {
                 return None;
             }
             match echo.content {
                 LocalEchoContent::Event { send_handle, .. } => {
-                    Some((echo.transaction_id, send_handle))
+                    Some(send_handle)
                 }
                 _ => None,
             }
-        })
+        }))
     }
 
-    /// Unwedge the existing request; never a new send. Re-enables the room
-    /// queue first because the SDK loses the wake on a paused queue.
+    /// Unwedge the existing request and wake the room queue if it was paused.
     pub(crate) async fn retry(&self, client: &Client, room_id: &str, txn: &str) -> ActionOutcome {
         let Ok(parsed) = RoomId::parse(room_id) else {
             return ActionOutcome::NotFound;
@@ -511,12 +504,14 @@ impl Outbox {
         let Some(room) = crate::rooms::joined_room(client, room_id).ok() else {
             return self.missing_outcome(&parsed, txn);
         };
-        let Some((_, handle)) = Self::action_handle(&room, txn).await else {
-            return self.missing_outcome(&parsed, txn);
+        let handle = match Self::action_handle(&room, txn).await {
+            Ok(Some(handle)) => handle,
+            Ok(None) => return self.missing_outcome(&parsed, txn),
+            Err(_) => return ActionOutcome::Unknown,
         };
-        room.send_queue().set_enabled(true);
         match handle.unwedge().await {
             Ok(()) => {
+                room.send_queue().set_enabled(true);
                 self.mark(&parsed, txn, State::Queued);
                 ActionOutcome::Retried
             }
@@ -527,35 +522,25 @@ impl Outbox {
         }
     }
 
-    /// Cancel the existing request. An in-flight request is reported too late
-    /// and is never turned into a redaction.
-    pub(crate) async fn cancel(
-        &self,
-        client: &Client,
-        room_id: &str,
-        txn: &str,
-        wait: Duration,
-    ) -> ActionOutcome {
+    async fn cancel(&self, client: &Client, room_id: &str, txn: &str) -> ActionOutcome {
         let Ok(parsed) = RoomId::parse(room_id) else {
             return ActionOutcome::NotFound;
         };
         let Some(room) = crate::rooms::joined_room(client, room_id).ok() else {
             return self.missing_outcome(&parsed, txn);
         };
-        let Some((owned_txn, handle)) = Self::action_handle(&room, txn).await else {
-            return self.missing_outcome(&parsed, txn);
+        let handle = match Self::action_handle(&room, txn).await {
+            Ok(Some(handle)) => handle,
+            Ok(None) => return self.missing_outcome(&parsed, txn),
+            Err(_) => return ActionOutcome::Unknown,
         };
         self.mark(&parsed, txn, State::Cancelling);
-        match crate::sendrecovery::cancel_unsent(&room, handle, &owned_txn, wait).await {
-            crate::sendrecovery::CancelOutcome::Aborted => {
+        match handle.abort_if_unsent().await {
+            Ok(true) => {
                 self.remove(&parsed, txn);
                 ActionOutcome::Removed
             }
-            crate::sendrecovery::CancelOutcome::TooLate(_) => {
-                self.mark_sent(&parsed, txn);
-                ActionOutcome::TooLate
-            }
-            crate::sendrecovery::CancelOutcome::Failed => {
+            Ok(false) | Err(_) => {
                 self.mark(&parsed, txn, State::Unknown);
                 ActionOutcome::Unknown
             }
@@ -633,6 +618,24 @@ async fn read_rows(client: &Client) -> Option<ReadResult> {
     let mut unreachable_rooms = BTreeSet::new();
     for room_id in rooms {
         let Some(room) = client.get_room(&room_id) else {
+            let requests = client.state_store().load_send_queue_requests(&room_id).await.ok()?;
+            for request in requests {
+                use matrix_sdk_base::store::QueuedRequestKind;
+                let (txn, value) = match request.kind {
+                    QueuedRequestKind::Event { content } => {
+                        let (raw, _) = content.into_raw();
+                        (request.transaction_id, serde_json::from_str(raw.json().get()).ok()?)
+                    }
+                    QueuedRequestKind::MediaUpload { related_to, content_type, .. } => {
+                        (related_to, json!({"msgtype": "m.file", "info": {"mimetype": content_type}}))
+                    }
+                    _ => continue,
+                };
+                let mut row = row_from_value(&room_id, txn.clone(), &value);
+                row.state = State::Unknown;
+                row.cancelable = false;
+                rows.insert((room_id.clone(), txn), row);
+            }
             unreachable_rooms.insert(room_id);
             continue;
         };
@@ -644,9 +647,7 @@ async fn read_rows(client: &Client) -> Option<ReadResult> {
                     }
                 }
             }
-            Err(_) => {
-                unreachable_rooms.insert(room_id);
-            }
+            Err(_) => return None,
         }
     }
     let complete = unreachable_rooms.is_empty();
@@ -747,11 +748,8 @@ fn attachment_of(value: &Value) -> Attachment {
 }
 
 fn display_name(name: &str) -> String {
-    let base = Path::new(name)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default();
-    base.chars().take(PREVIEW_CAP).collect()
+    let base = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    safe_preview(base)
 }
 
 fn safe_preview(text: &str) -> String {
@@ -779,52 +777,142 @@ fn wedge_category(error: &QueueWedgeError) -> String {
     category.to_owned()
 }
 
-/// Starts the live projection for one client. The returned handle is aborted
-/// when the session is replaced or shut down.
+pub(crate) enum Request {
+    Snapshot(u64),
+    Retry(u64, String, String),
+    Cancel(u64, String, String),
+}
+
+#[derive(Default)]
+pub(crate) struct Session {
+    generation: u64,
+    task: Option<(mpsc::Sender<Request>, tokio::task::JoinHandle<()>)>,
+    stopping: Vec<tokio::task::JoinHandle<()>>,
+}
+
+impl Session {
+    pub(crate) fn stop(&mut self, events: &EventQueueRef) -> u64 {
+        self.generation = self.generation.wrapping_add(1);
+        self.stopping.retain(|task| !task.is_finished());
+        if let Some((sender, task)) = self.task.take() {
+            drop(sender);
+            self.stopping.push(task);
+            if let Ok(mut queue) = events.lock() {
+                queue.retain(|event| {
+                    !event.contains(r#""type":"outbox_update""#)
+                        || !serde_json::from_str::<Value>(event)
+                            .is_ok_and(|value| value["type"] == "outbox_update")
+                });
+            }
+        }
+        self.generation
+    }
+
+    pub(crate) fn take_stopping_tasks(&mut self) -> Vec<tokio::task::JoinHandle<()>> {
+        std::mem::take(&mut self.stopping)
+    }
+
+    pub(crate) fn request(&self, request: Request) -> Result<(), String> {
+        let Some((sender, _)) = &self.task else {
+            return Err("outbox session unavailable".to_owned());
+        };
+        sender.try_send(request).map_err(|_| "outbox request unavailable".to_owned())
+    }
+}
+
 pub(crate) fn start(
-    outbox: Arc<Outbox>,
+    session: Arc<Mutex<Session>>,
+    generation: u64,
     client: Client,
     events: EventQueueRef,
     timelines: Arc<TimelineRegistry>,
-) -> tokio::task::AbortHandle {
-    outbox.reset();
+) {
+    let Ok(mut state) = session.lock() else { return };
+    if state.generation != generation || state.task.is_some() {
+        return;
+    }
     let lifecycle = timelines.lifecycle();
-    tokio::spawn(async move {
+    let (sender, mut requests) = mpsc::channel(64);
+    let session = Arc::downgrade(&session);
+    let task = tokio::spawn(async move {
+        let outbox = Outbox::new();
         let mut updates = client.send_queue().subscribe();
-        let read = read_rows(&client).await;
-        outbox.apply_read(read);
-        let lagged = outbox.drain_buffered(&mut updates).await;
-        if lagged {
-            let read = read_rows(&client).await;
-            outbox.apply_read(read);
-        }
-        if !timelines.lifecycle_current(lifecycle) {
+        let is_current = || {
+            session.upgrade().is_some_and(|session| {
+                session.lock().is_ok_and(|state| state.generation == generation)
+            }) && timelines.lifecycle_current(lifecycle)
+        };
+        let publish = |action, op_id, outcome| {
+            let Some(session) = session.upgrade() else { return false };
+            let Ok(state) = session.lock() else { return false };
+            if state.generation != generation || !timelines.lifecycle_current(lifecycle) {
+                return false;
+            }
+            crate::enqueue(&events, outbox.event(action, op_id, lifecycle, outcome));
+            true
+        };
+        outbox.reconcile(&client, &mut updates).await;
+        if !publish("snapshot", 0, None) {
             return;
         }
-        crate::enqueue(&events, outbox.event("snapshot", 0, lifecycle, None));
+
         loop {
-            let received = updates.recv().await;
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            match received {
-                Ok(update) => {
-                    if outbox.apply_if_current(&update, lifecycle, &timelines) {
-                        crate::enqueue(&events, outbox.event("update", 0, lifecycle, None));
-                    }
-                }
-                Err(RecvError::Lagged(_)) => {
-                    if !timelines.lifecycle_current(lifecycle) {
+            tokio::select! {
+                request = requests.recv() => {
+                    let Some(request) = request else { return };
+                    if !is_current() {
                         return;
                     }
-                    outbox.recover_after_lag(&client).await;
-                    crate::enqueue(&events, outbox.event("update", 0, lifecycle, None));
+                    if outbox.drain_buffered(&mut updates) {
+                        outbox.reconcile(&client, &mut updates).await;
+                    }
+                    if !is_current() {
+                        return;
+                    }
+                    let (action, op_id, category) = match request {
+                        Request::Snapshot(op_id) => ("snapshot", op_id, None),
+                        Request::Retry(op_id, room, txn) => {
+                            let outcome = outbox.retry(&client, &room, &txn).await;
+                            ("retry", op_id, Some(outcome.retry_category()))
+                        }
+                        Request::Cancel(op_id, room, txn) => {
+                            let mut outcome = outbox.cancel(&client, &room, &txn).await;
+                            if outcome == ActionOutcome::Unknown {
+                                if outbox.drain_buffered(&mut updates) {
+                                    outbox.reconcile(&client, &mut updates).await;
+                                }
+                                if let Ok(room) = RoomId::parse(&room) {
+                                    if outbox.missing_outcome(&room, &txn) == ActionOutcome::TooLate {
+                                        outcome = ActionOutcome::TooLate;
+                                    }
+                                }
+                            }
+                            ("cancel", op_id, Some(outcome.cancel_category()))
+                        }
+                    };
+                    outbox.reconcile(&client, &mut updates).await;
+                    if !publish(action, op_id, category) {
+                        return;
+                    }
                 }
-                Err(RecvError::Closed) => return,
+                received = updates.recv() => {
+                    match received {
+                        Ok(update) => {
+                            if !outbox.apply_if_current(&update, lifecycle, &timelines) {
+                                continue;
+                            }
+                        }
+                        Err(RecvError::Lagged(_)) => outbox.reconcile(&client, &mut updates).await,
+                        Err(RecvError::Closed) => return,
+                    }
+                    if !publish("update", 0, None) {
+                        return;
+                    }
+                }
             }
         }
-    })
-    .abort_handle()
+    });
+    state.task = Some((sender, task));
 }
 
 #[cfg(test)]
@@ -913,12 +1001,20 @@ mod tests {
         let outbox = Outbox::new();
         assert!(outbox.refresh(&client).await.rows.is_empty());
 
+        let mut source = client.send_queue().subscribe();
+        let (overflow, mut updates) = broadcast::channel(1);
         let txn = queue_text(&room, "missed").await;
-        let snapshot = outbox.recover_after_lag(&client).await;
+        overflow.send(source.recv().await.unwrap()).unwrap();
+        queue_text(&room, "last").await;
+        overflow.send(source.recv().await.unwrap()).unwrap();
+
+        assert!(outbox.drain_buffered(&mut updates));
+        outbox.reconcile(&client, &mut updates).await;
+        let snapshot = outbox.snapshot();
 
         assert_eq!(snapshot.health, Health::Healthy);
-        assert_eq!(snapshot.rows.len(), 1);
-        assert_eq!(snapshot.rows[0].transaction_id, txn);
+        assert_eq!(snapshot.rows.len(), 2);
+        assert!(snapshot.rows.iter().any(|row| row.transaction_id == txn));
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1123,7 +1219,7 @@ mod tests {
         ));
 
         let outcome = outbox
-            .cancel(&client, rid.as_str(), txn.as_str(), Duration::from_secs(1))
+            .cancel(&client, rid.as_str(), txn.as_str())
             .await;
         assert_eq!(outcome, ActionOutcome::TooLate);
         assert_eq!(outbox.snapshot().rows[0].state, State::Sent);
@@ -1140,11 +1236,48 @@ mod tests {
         outbox.refresh(&client).await;
 
         let outcome = outbox
-            .cancel(&client, rid.as_str(), txn.as_str(), Duration::from_secs(2))
+            .cancel(&client, rid.as_str(), txn.as_str())
             .await;
         assert_eq!(outcome, ActionOutcome::Removed);
         assert!(outbox.snapshot().rows.is_empty());
         assert!(room.send_queue().subscribe().await.unwrap().0.is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn cancelling_an_in_flight_send_never_queues_a_redaction() {
+        let server = MatrixMockServer::new().await;
+        let rid = room_id!("!outbox-in-flight:localhost");
+        let (client, room) = joined(&server, rid).await;
+        server
+            .mock_room_send()
+            .ok_with_delay(event_id!("$sent"), Duration::from_secs(2))
+            .mount()
+            .await;
+        server.mock_room_redact().ok(event_id!("$redaction")).expect(0).mount().await;
+        let txn = queue_text(&room, "in flight").await;
+        let outbox = Outbox::new();
+        outbox.refresh(&client).await;
+        let queue = room.send_queue();
+        let (_, mut updates) = queue.subscribe().await.unwrap();
+        queue.set_enabled(true);
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if server.server().received_requests().await.unwrap().iter()
+                    .any(|request| request.url.path().ends_with(txn.as_str()))
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }).await.expect("send was not dispatched");
+
+        assert_eq!(outbox.cancel(&client, rid.as_str(), txn.as_str()).await, ActionOutcome::Unknown);
+        assert!(client.state_store().load_dependent_queued_requests(rid).await.unwrap().is_empty());
+        assert!(matches!(
+            tokio::time::timeout(Duration::from_secs(10), updates.recv()).await.unwrap().unwrap(),
+            RoomSendQueueUpdate::SentEvent { transaction_id, .. } if transaction_id == txn
+        ));
+        server.server().verify().await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1164,7 +1297,7 @@ mod tests {
             "report.pdf".to_owned(),
             mxc_uri!("mxc://example/report").to_owned(),
         );
-        file.filename = Some("../hidden/report.pdf".to_owned());
+        file.filename = Some(r"C:\hidden\report.pdf".to_owned());
         let mut info = FileInfo::new();
         info.mimetype = Some("application/pdf".to_owned());
         info.size = Some(UInt::from(4096u32));

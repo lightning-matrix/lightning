@@ -232,7 +232,7 @@ ComboBox {
     background: Rectangle {
         radius: AppTheme.radiusMd
         color: root.storm ? AppTheme.stormInset : AppTheme.inputBackground
-        border.width: root.visualFocus ? 2 : 1
+        border.width: root.visualFocus ? AppTheme.focusRingWidth : 1
         border.color: {
             if (root.storm)
                 return root.visualFocus ? AppTheme.bolt

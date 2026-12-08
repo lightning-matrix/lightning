@@ -27,6 +27,17 @@ private Q_SLOTS:
     void reportAlwaysStatesLocalStateBoundaries();
     void reportDistinguishesLockedKeyringFromAbsentCredential();
     void reportCountsHeldAndUnconfirmedStores();
+    void reportSeparatesAdoptedProfileFromPendingTrust();
+    void capabilitiesNeedEveryKindOfEvidence();
+    void theReportShowsCapabilitiesAsEvidenceNotOneLabel();
+    void threadsNeedMatrix14AndTheServerAnswer();
+    void pollsNeedNoServerFeature();
+    void callsAreNotBlockedByAnUnstableFeaturesFlag();
+    void unCheckedServerEvidenceRendersAsNotChecked();
+    void reportPendingReconnectSeparatesCapturedFromConfigured();
+    void reportLeavesTrustUnknownWithoutABuiltClient();
+    void reportKeepsAdoptedBackgroundPolicyAndRedactsIdentifiers();
+    void applyHandleTrustPolicyMapsTheLoginOkSnapshot();
 };
 
 void SessionDiagnosticsTest::hashIsStableNonReversibleAndShort()
@@ -316,6 +327,322 @@ void SessionDiagnosticsTest::reportCountsHeldAndUnconfirmedStores()
              qPrintable(out));
     QVERIFY2(!out.contains(QLatin1String("store_handles_live: 0")),
              qPrintable(out));
+}
+
+void SessionDiagnosticsTest::reportSeparatesAdoptedProfileFromPendingTrust()
+{
+    Report adopted;
+    adopted.adoptedProfile = QStringLiteral("background");
+    adopted.strictTrustEffective = QStringLiteral("off");
+    adopted.strictTrustConfigured = QStringLiteral("on");
+
+    const QString out = renderReport(adopted);
+    QVERIFY2(out.contains(QLatin1String("adopted_profile: background")),
+             qPrintable(out));
+    QVERIFY2(out.contains(QLatin1String("strict_trust_effective: off")),
+             qPrintable(out));
+    QVERIFY2(out.contains(QLatin1String("strict_trust_configured: on")),
+             qPrintable(out));
+    QVERIFY2(out.contains(QLatin1String("pending_settings: strict_trust")),
+             qPrintable(out));
+    QVERIFY2(!out.contains(QLatin1String("pending_settings: (none)")),
+             qPrintable(out));
+
+    Report settled;
+    settled.adoptedProfile = QStringLiteral("foreground");
+    settled.strictTrustEffective = QStringLiteral("on");
+    settled.strictTrustConfigured = QStringLiteral("on");
+    const QString settledOut = renderReport(settled);
+    QVERIFY2(settledOut.contains(QLatin1String("adopted_profile: foreground")),
+             qPrintable(settledOut));
+    QVERIFY2(settledOut.contains(QLatin1String("pending_settings: (none)")),
+             qPrintable(settledOut));
+
+    const QString unknownOut = renderReport(Report{});
+    QVERIFY2(unknownOut.contains(QLatin1String("adopted_profile: unknown")),
+             qPrintable(unknownOut));
+    QVERIFY2(unknownOut.contains(QLatin1String("pending_settings: unknown")),
+             qPrintable(unknownOut));
+
+    Report unsafe;
+    unsafe.adoptedProfile = QStringLiteral(
+        "background /home/alice/.local/share/Lightning @alice:example.org");
+    const QString unsafeOut = renderReport(unsafe);
+    QVERIFY2(!unsafeOut.contains(QLatin1String("alice")), qPrintable(unsafeOut));
+    QVERIFY2(!unsafeOut.contains(QLatin1String("/home/")), qPrintable(unsafeOut));
+    QVERIFY2(unsafeOut.contains(QLatin1String("adopted_profile: background")),
+             qPrintable(unsafeOut));
+}
+
+void SessionDiagnosticsTest::capabilitiesNeedEveryKindOfEvidence()
+{
+    CapabilityEvidence e;
+    e.id = QStringLiteral("threads");
+    e.label = QStringLiteral("Threads");
+    e.implemented = false;
+    QCOMPARE(capabilityState(e), QStringLiteral("not-built"));
+
+    e.implemented = true;
+    e.enabled = false;
+    QCOMPARE(capabilityState(e), QStringLiteral("disabled"));
+
+    e.enabled = true;
+    e.platformSupported = false;
+    QCOMPARE(capabilityState(e), QStringLiteral("platform-blocked"));
+
+    e.platformSupported = true;
+    e.serverRequired = true;
+    e.serverChecked = false;
+    QCOMPARE(capabilityState(e), QStringLiteral("server-unchecked"));
+
+    e.serverChecked = true;
+    e.serverSupported = false;
+    QCOMPARE(capabilityState(e), QStringLiteral("server-blocked"));
+
+    e.serverSupported = true;
+    e.verification = QStringLiteral("release-tested");
+    QCOMPARE(capabilityState(e), QStringLiteral("available"));
+
+    e.experimental = true;
+    QCOMPARE(capabilityState(e), QStringLiteral("experimental"));
+
+    e.experimental = false;
+    e.verification = QStringLiteral("automated-only");
+    QCOMPARE(capabilityState(e), QStringLiteral("unverified"));
+
+    e.verification = QStringLiteral("not-tested");
+    QCOMPARE(capabilityState(e), QStringLiteral("not-tested"));
+}
+
+void SessionDiagnosticsTest::threadsNeedMatrix14AndTheServerAnswer()
+{
+    QVERIFY(serverVersionAtLeast({QStringLiteral("v1.11")},
+                                 QStringLiteral("v1.4")));
+    QVERIFY(!serverVersionAtLeast({QStringLiteral("v1.3")},
+                                  QStringLiteral("v1.4")));
+    QVERIFY(!serverVersionAtLeast({}, QStringLiteral("v1.4")));
+
+    const CapabilityServerEvidence oldThreads =
+        capabilityServerEvidence(QStringLiteral("threads"),
+                                 {QStringLiteral("v1.3")}, true);
+    QVERIFY(oldThreads.required);
+    QVERIFY(oldThreads.checked);
+    QVERIFY(!oldThreads.supported);
+
+    const CapabilityServerEvidence newThreads =
+        capabilityServerEvidence(QStringLiteral("threads"),
+                                 {QStringLiteral("v1.4")}, true);
+    QVERIFY(newThreads.required);
+    QVERIFY(newThreads.checked);
+    QVERIFY(newThreads.supported);
+
+    const CapabilityServerEvidence unansweredThreads =
+        capabilityServerEvidence(QStringLiteral("threads"),
+                                 {QStringLiteral("v1.4")}, false);
+    QVERIFY(unansweredThreads.required);
+    QVERIFY(!unansweredThreads.checked);
+    QVERIFY(!unansweredThreads.supported);
+}
+
+void SessionDiagnosticsTest::pollsNeedNoServerFeature()
+{
+    const CapabilityServerEvidence polls =
+        capabilityServerEvidence(QStringLiteral("polls"),
+                                 {QStringLiteral("v1.3")}, true);
+    QVERIFY(!polls.required);
+    QVERIFY(!polls.checked);
+    QVERIFY(!polls.supported);
+}
+
+void SessionDiagnosticsTest::callsAreNotBlockedByAnUnstableFeaturesFlag()
+{
+    const CapabilityServerEvidence calls =
+        capabilityServerEvidence(QStringLiteral("calls"),
+                                 {QStringLiteral("v1.4")}, true);
+    QVERIFY(calls.required);
+    QVERIFY(!calls.checked);
+    QVERIFY(!calls.supported);
+}
+
+void SessionDiagnosticsTest::unCheckedServerEvidenceRendersAsNotChecked()
+{
+    CapabilityEvidence e;
+    e.id = QStringLiteral("calls");
+    e.label = QStringLiteral("Calls");
+    e.implemented = true;
+    e.enabled = true;
+    e.serverRequired = true;
+    e.serverChecked = false;
+    e.verification = QStringLiteral("automated-only");
+    QCOMPARE(capabilityState(e), QStringLiteral("server-unchecked"));
+    const QString text = renderCapabilities({ e });
+    QVERIFY(text.contains(QLatin1String("state: server-unchecked")));
+    QVERIFY(text.contains(QLatin1String("server: not checked")));
+    QVERIFY(!text.contains(QLatin1String("state: server-blocked")));
+    QVERIFY(!text.contains(QLatin1String("server: blocked")));
+}
+
+void SessionDiagnosticsTest::theReportShowsCapabilitiesAsEvidenceNotOneLabel()
+{
+    Report r;
+    r.appVersion = QStringLiteral("0.11.0");
+    CapabilityEvidence built;
+    built.id = QStringLiteral("threads");
+    built.label = QStringLiteral("Threads");
+    built.implemented = true;
+    built.enabled = true;
+    built.serverRequired = true;
+    built.serverChecked = true;
+    built.serverSupported = true;
+    built.verification = QStringLiteral("automated-only");
+    r.capabilities.append(built);
+
+    CapabilityEvidence blocked;
+    blocked.id = QStringLiteral("calls");
+    blocked.label = QStringLiteral("Calls");
+    blocked.implemented = true;
+    blocked.enabled = true;
+    blocked.serverRequired = true;
+    blocked.serverChecked = true;
+    blocked.serverSupported = false;
+    blocked.verification = QStringLiteral("automated-only");
+    r.capabilities.append(blocked);
+
+    const QString text = renderReport(r);
+    QVERIFY(text.contains(QLatin1String("[capabilities]")));
+    QVERIFY(text.contains(QLatin1String(
+        "No capability is called working from compiled code alone")));
+    QVERIFY(text.contains(QLatin1String("Threads (threads)")));
+    QVERIFY(text.contains(QLatin1String("state: unverified")));
+    QVERIFY(text.contains(QLatin1String("state: server-blocked")));
+    QVERIFY(text.contains(QLatin1String("implementation: yes")));
+    QVERIFY(text.contains(QLatin1String("enablement: on")));
+    QVERIFY(text.contains(QLatin1String("server: blocked")));
+    QVERIFY(text.contains(QLatin1String("verification: automated-only")));
+}
+
+void SessionDiagnosticsTest::reportPendingReconnectSeparatesCapturedFromConfigured()
+{
+    Report toggled;
+    toggled.adoptedProfile = QStringLiteral("foreground");
+    toggled.strictTrustEffective = QStringLiteral("off");
+    toggled.strictTrustConfigured = QStringLiteral("on");
+
+    const QString out = renderReport(toggled);
+    QVERIFY2(out.contains(QLatin1String("strict_trust_effective: off")),
+             qPrintable(out));
+    QVERIFY2(out.contains(QLatin1String("strict_trust_configured: on")),
+             qPrintable(out));
+    QVERIFY2(out.contains(QLatin1String("strict_trust_pending_reconnect: yes")),
+             qPrintable(out));
+
+    Report settled = toggled;
+    settled.strictTrustEffective = QStringLiteral("on");
+    const QString settledOut = renderReport(settled);
+    QVERIFY2(settledOut.contains(QLatin1String("strict_trust_pending_reconnect: no")),
+             qPrintable(settledOut));
+}
+
+void SessionDiagnosticsTest::reportLeavesTrustUnknownWithoutABuiltClient()
+{
+    Report noClient;
+    noClient.adoptedProfile = QStringLiteral("foreground");
+    noClient.strictTrustConfigured = QStringLiteral("on");
+
+    const QString out = renderReport(noClient);
+    QVERIFY2(out.contains(QLatin1String("strict_trust_effective: unknown")),
+             qPrintable(out));
+    QVERIFY2(!out.contains(QLatin1String("strict_trust_effective: off")),
+             qPrintable(out));
+    QVERIFY2(!out.contains(QLatin1String("strict_trust_effective: on")),
+             qPrintable(out));
+    QVERIFY2(out.contains(QLatin1String("strict_trust_pending_reconnect: unknown")),
+             qPrintable(out));
+}
+
+void SessionDiagnosticsTest::reportKeepsAdoptedBackgroundPolicyAndRedactsIdentifiers()
+{
+    Report adopted;
+    adopted.adoptedProfile = QStringLiteral("background (adopted)");
+    adopted.strictTrustEffective = QStringLiteral("on");
+    adopted.strictTrustConfigured = QStringLiteral("on");
+    adopted.localSessionFailureReason = QStringLiteral(
+        "device SECRETDEVICE0123456789ABCDEF for @alice:example.org at "
+        "/home/alice/store");
+
+    const QString out = renderReport(adopted);
+    QVERIFY2(out.contains(QLatin1String("adopted_profile: background (adopted)")),
+             qPrintable(out));
+    QVERIFY2(out.contains(QLatin1String("strict_trust_pending_reconnect: no")),
+             qPrintable(out));
+    QVERIFY2(!out.contains(QLatin1String("alice")), qPrintable(out));
+    QVERIFY2(!out.contains(QLatin1String("SECRETDEVICE")), qPrintable(out));
+    QVERIFY2(!out.contains(QLatin1String("/home/")), qPrintable(out));
+}
+
+void SessionDiagnosticsTest::applyHandleTrustPolicyMapsTheLoginOkSnapshot()
+{
+    Report foreground;
+    applyHandleTrustPolicy(QJsonObject{
+        {QStringLiteral("source"), QStringLiteral("foreground_setting")},
+        {QStringLiteral("adopted"), false},
+        {QStringLiteral("client_built"), true},
+        {QStringLiteral("strict"), false},
+        {QStringLiteral("configured_strict"), false},
+    }, foreground);
+    QCOMPARE(foreground.adoptedProfile, QStringLiteral("foreground"));
+    QCOMPARE(foreground.strictTrustEffective, QStringLiteral("off"));
+    foreground.strictTrustConfigured = QStringLiteral("on");
+    const QString foregroundOut = renderReport(foreground);
+    QVERIFY2(foregroundOut.contains(QLatin1String("strict_trust_effective: off")),
+             qPrintable(foregroundOut));
+    QVERIFY2(foregroundOut.contains(
+                 QLatin1String("strict_trust_pending_reconnect: yes")),
+             qPrintable(foregroundOut));
+
+    Report adopted;
+    applyHandleTrustPolicy(QJsonObject{
+        {QStringLiteral("source"), QStringLiteral("background_profile")},
+        {QStringLiteral("adopted"), true},
+        {QStringLiteral("client_built"), true},
+        {QStringLiteral("strict"), true},
+        {QStringLiteral("configured_strict"), false},
+    }, adopted);
+    QCOMPARE(adopted.adoptedProfile, QStringLiteral("background (adopted)"));
+    QCOMPARE(adopted.strictTrustEffective, QStringLiteral("on"));
+    adopted.strictTrustConfigured = QStringLiteral("on");
+    const QString adoptedOut = renderReport(adopted);
+    QVERIFY2(adoptedOut.contains(QLatin1String("strict_trust_effective: on")),
+             qPrintable(adoptedOut));
+    QVERIFY2(adoptedOut.contains(
+                 QLatin1String("strict_trust_pending_reconnect: no")),
+             qPrintable(adoptedOut));
+
+    Report untouched;
+    applyHandleTrustPolicy(QJsonObject{}, untouched);
+    QVERIFY2(untouched.adoptedProfile.isEmpty(), qPrintable(untouched.adoptedProfile));
+    QVERIFY2(untouched.strictTrustEffective.isEmpty(),
+             qPrintable(untouched.strictTrustEffective));
+    QVERIFY2(untouched.strictTrustConfigured.isEmpty(),
+             qPrintable(untouched.strictTrustConfigured));
+    const QString untouchedOut = renderReport(untouched);
+    QVERIFY2(untouchedOut.contains(QLatin1String("strict_trust_effective: unknown")),
+             qPrintable(untouchedOut));
+
+    Report notBuilt;
+    applyHandleTrustPolicy(QJsonObject{
+        {QStringLiteral("source"), QStringLiteral("foreground_setting")},
+        {QStringLiteral("adopted"), false},
+        {QStringLiteral("strict"), false},
+        {QStringLiteral("configured_strict"), false},
+    }, notBuilt);
+    QVERIFY2(notBuilt.strictTrustEffective.isEmpty(),
+             qPrintable(notBuilt.strictTrustEffective));
+    const QString notBuiltOut = renderReport(notBuilt);
+    QVERIFY2(notBuiltOut.contains(QLatin1String("strict_trust_effective: unknown")),
+             qPrintable(notBuiltOut));
+    QVERIFY2(!notBuiltOut.contains(QLatin1String("strict_trust_effective: off")),
+             qPrintable(notBuiltOut));
 }
 
 QTEST_MAIN(SessionDiagnosticsTest)

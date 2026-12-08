@@ -1419,6 +1419,11 @@ private Q_SLOTS:
         QVERIFY(mock);
         auto *calls = app.calls();
         QVERIFY(calls);
+        const QString room = QStringLiteral("!dm-bob:mock.local");
+        MemberInfo self;
+        self.userId = QStringLiteral("@alice:mock.local");
+        calls->setOwnUserId(self.userId);
+        mock->setRoomMemberForTest(room, self);
         mock->indexAllHold = 0;
         mock->indexAllHoldCalls = 0;
 
@@ -1426,9 +1431,9 @@ private Q_SLOTS:
             const int before = mock->indexAllHoldCalls;
             CallSignal invite;
             invite.kind = CallSignal::Kind::Invite;
-            invite.roomId = QStringLiteral("!call:mock.local");
+            invite.roomId = room;
             invite.eventId = QStringLiteral("$invite-") + id;
-            invite.sender = QStringLiteral("@peer:mock.local");
+            invite.sender = QStringLiteral("@bob:mock.local");
             invite.callId = id;
             invite.partyId = QStringLiteral("peer-party");
             invite.lifetimeMs = 60000;

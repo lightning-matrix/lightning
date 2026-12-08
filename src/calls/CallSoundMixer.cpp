@@ -122,6 +122,17 @@ int CueEngine::reloadUnusable()
     return refreshReadiness();
 }
 
+void CueEngine::reloadSources()
+{
+    m_decodable.clear();
+    m_converted.clear();
+    m_undecodable.clear();
+    stopLoopVoice();
+    preload();
+    resumeLoop();
+    refreshReadiness();
+}
+
 void CueEngine::resumeLoop()
 {
     if (m_loopSound.isEmpty())
@@ -514,6 +525,17 @@ std::optional<callsound::Pcm> CueEngine::decoded(const QString &sound)
     const std::optional<QByteArray> wav = m_hooks.wav(sound);
     std::optional<callsound::Pcm> pcm =
         wav ? callsound::decodeWav(*wav) : std::nullopt;
+    bool fellBack = false;
+    if ((!pcm || pcm->format.sampleRate() != kSampleRate)
+        && m_hooks.bundledWav) {
+        const std::optional<QByteArray> bundled = m_hooks.bundledWav(sound);
+        std::optional<callsound::Pcm> bundledPcm =
+            bundled ? callsound::decodeWav(*bundled) : std::nullopt;
+        if (bundledPcm && bundledPcm->format.sampleRate() == kSampleRate) {
+            pcm = bundledPcm;
+            fellBack = true;
+        }
+    }
     if (pcm && pcm->format.sampleRate() != kSampleRate)
         pcm.reset();
     if (!pcm) {
@@ -521,6 +543,12 @@ std::optional<callsound::Pcm> CueEngine::decoded(const QString &sound)
         qCWarning(lcCallSound) << "call sound unusable sound=" << sound
                                << "(not bundled as 16-bit 48 kHz PCM)";
         return std::nullopt;
+    }
+    if (fellBack) {
+        qCWarning(lcCallSound)
+            << "custom call sound could not be decoded; using the bundled "
+               "sound event="
+            << sound;
     }
     m_decodable.insert(sound);
     return pcm;

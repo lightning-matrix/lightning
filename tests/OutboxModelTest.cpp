@@ -93,9 +93,16 @@ private Q_SLOTS:
         QTRY_COMPARE(m_model->rowCount(), 1);
 
         m_model->clear();
-        QCOMPARE(m_model->rowCount(), 0);
+        MockMatrixClient nextAccount;
+        nextAccount.setOutboxRowsForTest(
+            { outboxRow(kRoom, QStringLiteral("new-account-txn"),
+                        QStringLiteral("waiting_retry"), true) });
+        m_model->setClient(&nextAccount);
+        QTRY_COMPARE(m_model->rowCount(), 1);
         QVERIFY(!m_model->retry(kRoom, kTxn));
         QCOMPARE(m_client->outboxRetriesForTest().size(), 0);
+        QCOMPARE(nextAccount.outboxRetriesForTest().size(), 0);
+        m_model->setClient(nullptr);
     }
 
     void cancelShowsCancellingThenRemoved()
@@ -106,9 +113,11 @@ private Q_SLOTS:
         QTRY_COMPARE(m_model->rowCount(), 1);
 
         QVERIFY(m_model->cancel(kRoom, kTxn));
+        Q_EMIT m_client->outboxUpdated(0, 2, QStringLiteral("healthy"), { outboxRow() });
         QCOMPARE(m_model->data(m_model->index(0, 0), OutboxModel::StateRole)
                      .toString(),
                  QStringLiteral("cancelling"));
+        QVERIFY(!m_model->cancel(kRoom, kTxn));
         QTRY_COMPARE(m_model->rowCount(), 0);
         QCOMPARE(m_client->outboxCancelsForTest().size(), 1);
     }
@@ -163,10 +172,10 @@ private Q_SLOTS:
         m_model->setClient(m_client.get());
         QTRY_COMPARE(m_model->rowCount(), 1);
 
-        m_client->retryOutboxItem(kRoom, kTxn);
-        QTRY_COMPARE(m_model->rowCount(), 1);
-        m_client->retryOutboxItem(kRoom, kTxn);
-        QTRY_COMPARE(m_model->rowCount(), 1);
+        const QVariantList rows{ outboxRow(), outboxRow() };
+        Q_EMIT m_client->outboxUpdated(0, 2, QStringLiteral("healthy"), rows);
+        Q_EMIT m_client->outboxUpdated(0, 2, QStringLiteral("healthy"), rows);
+        QCOMPARE(m_model->rowCount(), 1);
         QCOMPARE(m_model->pendingCount(), 1);
     }
 

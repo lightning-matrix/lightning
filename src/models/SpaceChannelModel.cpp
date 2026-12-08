@@ -346,6 +346,13 @@ void SpaceChannelModel::setSettings(SettingsManager *settings)
         });
         connect(m_settings, &SettingsManager::roomNotificationModeChanged, this,
                 [this](const QString &) { scheduleRebuild(); });
+        connect(m_settings, &SettingsManager::spaceColoursChanged, this, [this] {
+            for (int i = 0; i < m_rows.size(); ++i) {
+                if (m_rows.at(i).kind == SpaceKind)
+                    Q_EMIT dataChanged(index(i, 0), index(i, 0),
+                                       { SpaceColourRole });
+            }
+        });
         connect(m_settings, &SettingsManager::sessionChanged, this, [this] {
             m_collapsedLoaded = false;
             m_collapsed.clear();
@@ -585,6 +592,37 @@ void SpaceChannelModel::toggleCollapsed(const QString &headerId)
     rebuild();
 }
 
+bool SpaceChannelModel::spaceColourTargetIsCurrent(const QString &accountId,
+                                                    const QString &spaceId) const
+{
+    if (!m_settings || !m_client || !m_spaces || accountId.isEmpty()
+        || !m_client->isLoggedIn() || m_client->currentUserId() != accountId
+        || m_settings->activeAccountUserId() != accountId
+        || !SpaceManager::isRealSpaceId(spaceId))
+        return false;
+    const RoomInfo info = m_client->roomInfo(spaceId);
+    return info.isSpace && info.membership == RoomInfo::Joined;
+}
+
+bool SpaceChannelModel::setSpaceColour(const QString &accountId,
+                                       const QString &spaceId,
+                                       const QString &key)
+{
+    if (!spaceColourTargetIsCurrent(accountId, spaceId))
+        return false;
+    m_settings->setSpaceColour(spaceId, key);
+    return m_settings->spaceColour(spaceId) == key;
+}
+
+bool SpaceChannelModel::clearSpaceColour(const QString &accountId,
+                                         const QString &spaceId)
+{
+    if (!spaceColourTargetIsCurrent(accountId, spaceId))
+        return false;
+    m_settings->clearSpaceColour(spaceId);
+    return m_settings->spaceColour(spaceId).isEmpty();
+}
+
 QStringList SpaceChannelModel::roomIdsBetween(int first, int last) const
 {
     QStringList ids;
@@ -628,6 +666,7 @@ QHash<int, QByteArray> SpaceChannelModel::roleNames() const
         { IconNameRole, "iconName" },
         { RawUnreadRole, "rawUnread" },
         { JoinRuleRole, "joinRule" },
+        { SpaceColourRole, "spaceColour" },
     };
 }
 
@@ -693,6 +732,9 @@ QVariant SpaceChannelModel::data(const QModelIndex &index, int role) const
         return row.rawUnread;
     case JoinRuleRole:
         return row.joinRule;
+    case SpaceColourRole:
+        return row.kind == SpaceKind && m_settings
+            ? m_settings->spaceColour(row.id) : QString();
     default:
         return {};
     }

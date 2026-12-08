@@ -220,14 +220,21 @@ QString renderPlainText(const QList<TimelineEvent> &events,
         if (!isExportable(event))
             continue;
         const QDateTime when = event.timestamp.toLocalTime();
-        if (when.isValid() && when.date() != lastDate) {
+        if (when.isValid() && (!lastDate.isValid() || when.date() > lastDate)) {
             lastDate = when.date();
             lines.append(QString());
             lines.append(fileLocale.toString(lastDate, QLocale::LongFormat));
         }
-        const QString stamp = when.isValid()
-            ? fileLocale.toString(when.time(), timeFormat)
-            : QStringLiteral("--:--");
+        const bool outOfOrder =
+            when.isValid() && lastDate.isValid() && when.date() < lastDate;
+        QString stamp = QStringLiteral("--:--");
+        if (when.isValid()) {
+            const QString clock = fileLocale.toString(when.time(), timeFormat);
+            stamp = outOfOrder
+                ? fileLocale.toString(when.date(), QStringLiteral("d MMM"))
+                      + QStringLiteral(", ") + clock
+                : clock;
+        }
         QString body = bodyFor(event, options);
         const QString caption = captionFor(event, options);
         if (!caption.isEmpty())
