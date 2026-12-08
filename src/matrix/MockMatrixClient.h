@@ -310,6 +310,8 @@ public:
             Q_EMIT roomUpdated(roomId);
         }
     }
+    void setRoomUnreadCountsForTest(const QString &roomId, int unreadCount,
+                                    int highlightCount = 0);
     void setAutoAcceptThreadReadsForTest(bool on) { m_autoAcceptThreadReads = on; }
     int markThreadReadCallsForTest() const { return m_markThreadReadCalls; }
     QList<quint64> threadReadOpIdsForTest() const { return m_threadReadOpIds; }
