@@ -1141,14 +1141,15 @@ device, and there is no stable equivalent in 0.18.
 There is no explicit in-call key repair in this build. A peer whose media
 cannot be decrypted gets a per-peer call-health row whose only action is Copy
 diagnostics (`SfuCallController::explainCallHealth`); no call exposes a
-user-triggered fresh publish or key resend, and the bridge's
-`publish_membership` has no fresh-session argument. Nothing sends a
-MatrixRTC key-request event or an `m.room_key_request` for call media keys,
-and nothing forces the public SDK's Olm session to reset. The SDK delivers an
-undecryptable to-device message as an encrypted envelope, not as the typed
-call-key event. The `rtc_key_discarded` diagnostic is paced per sender (60 s
-when a report mark is retained); the envelope may have carried a call key,
-but its contents and precise SDK decryption failure are unknown. The
+user-triggered fresh publish or key resend. The Rust `publish_membership`
+bridge and `MatrixClient::rtcPublishMembership` do take a fresh-session flag,
+but every call site leaves it false, so no repair can be requested. Nothing
+sends a MatrixRTC key-request event or an `m.room_key_request` for call media
+keys, and nothing forces the public SDK's Olm session to reset. The SDK
+delivers an undecryptable to-device message as an encrypted envelope, not as
+the typed call-key event. The `rtc_key_discarded` diagnostic is paced per
+sender (60 s when a report mark is retained); the envelope may have carried a
+call key, but its contents and precise SDK decryption failure are unknown. The
 reported identity-key mismatch or addressed-to-this-device category is a
 clue, not proof of the cause. This handler neither retries nor relaxes trust.
 
@@ -1157,14 +1158,27 @@ repair. A clean leave retracts the membership and forgets the in-process
 publish mark, and the next join omits `created_ts`; a matrix-js-sdk peer's
 `rolloutOutboundKey` then re-sends. The 60 s in-call refresh inherits
 `created_ts` by design, so it does not produce that re-send. Lightning's own
-sender tracks a device's SFU sid; changing its membership instance alone
-while retaining the sid does not mark the device as newly joined. Existing
-failed-delivery backoff is a separate sender-side mechanism, not a
+sender tracks a peer's SFU sid plus its membership instance (the stable member
+id, else the legacy join time), so a peer that rejoins or changes instance is
+re-sent the current key once; a refresh keeps the instance and is not re-sent.
+Existing failed-delivery backoff is a separate sender-side mechanism, not a
 receiver-triggered repair. The 2026-09-16 record in `docs/live-validation.md`
 shows clean-leave/rejoin and kill/rejoin against Element Web; it does not
 establish recovery on an unchanged SFU connection or for an Olm trust failure.
 The 2026-11-02 and 2026-12-01 items in `docs/open-items.md` record the
 unresolved half.
+
+At the bridge, a fresh write is a new membership instance: it omits
+`created_ts`, so the server assigns one, and later refreshes inherit that
+instance's origin. While a fresh write is pending, a normal refresh is
+refused; a newer join or leave supersedes it, and a superseded completion is
+cancelled. Writes are keyed by room and by the `(userId, deviceId)` state key,
+so one peer or account cannot settle another's. An indeterminate fresh write
+(network or rate-limited) is not retried: the next refresh must read the
+server's identity and either adopt it or be cancelled, so the pre-repair
+`created_ts` is never written back. A new `created_ts` also reorders
+`oldest_membership` focus selection; the bridge makes no decision about that,
+and an oldest-focus guard belongs to the unlanded controller.
 
 For missing or undecryptable media, copy the call diagnostics. A clean leave
 and rejoin may restore media with a peer that resends on a new membership,
@@ -1178,11 +1192,14 @@ crypto store, or fall back to cleartext media to make a call work.
 
 Retaining an inbound ring while the SFU still lists the peer and the
 membership read is unresolved (`pruneDepartedInboundRings`) keeps a key that
-arrived; it cannot recreate one that never did. The approved bounded repair
--- one pending attempt, at most once per 60 s and three attempts per call
-generation, with no automatic retry after an indeterminate send -- is not
-implemented here. No in-call repair has been measured. Before documenting it
-as supported, the integrated verification must establish the actual fresh
+arrived; it cannot recreate one that never did. The approved D17 bounded
+repair has no user action or measured result. The bridge enforces one pending
+fresh write and fail-closed reconciliation of an indeterminate one, but there
+is no cooldown, no three-attempt budget and no oldest-focus guard; a repair
+controller would own them. The only implemented cadences near repair are the
+60 s per-sender diagnostic and the 60 s membership refresh, and neither
+repairs. No in-call repair has been measured. Before documenting it as
+supported, the integrated verification must establish the actual fresh
 membership publication and oldest-focus safety, observed pacing and limits,
 authenticated media resumption on the same SFU connection, fail-closed trust
 failure, and isolation on peer leave or account switch. An accepted

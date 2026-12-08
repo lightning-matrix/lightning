@@ -4,8 +4,9 @@
 
 - No explicit repair action exists. The per-peer row for an undecryptable peer
   offers only Copy diagnostics, and there is no user-triggered fresh publish or
-  key resend; the FFI `publish_membership` has no fresh-session argument. The
-  2026-11-02 entry below still stands.
+  key resend. The Rust `publish_membership` bridge and
+  `MatrixClient::rtcPublishMembership` accept a fresh-session flag, but every
+  call site leaves it false. The 2026-11-02 entry below still stands.
 - No MatrixRTC key-request event and no `m.room_key_request` for call media
   keys is sent; no public SDK Olm reset is forced. The SDK exposes an
   undecryptable to-device envelope, not its contents or precise failure. The
@@ -17,17 +18,27 @@
   join omits `created_ts`; the 60 s refresh inherits it. The 2026-09-16 record
   in `docs/live-validation.md` is live evidence of rejoining against Element
   Web, not of repair on the same SFU connection. Lightning's sender keys a
-  device by its SFU sid (`mediaKeyTargets`/`distributeKeyIfNeeded`), so a
-  membership change on the same sid does not itself trigger a new-join resend.
+  peer by its SFU sid plus membership instance (`mediaKeyTargets`,
+  `keyTargetSession`), so a rejoin or instance change is re-sent the current
+  key once and a refresh is not.
+- A requested fresh write is a new instance: it omits `created_ts`, and later
+  refreshes inherit the server-assigned origin. One fresh write is pending at
+  a time (a refresh is refused while it is), a join or leave supersedes it,
+  and writes are keyed by room + `(userId, deviceId)`, so a peer-leave or
+  account-switch completion cannot settle another write. An indeterminate
+  fresh write is not retried: the next refresh reads the server identity or
+  is cancelled, never restoring the old `created_ts`. A new `created_ts`
+  reorders `oldest_membership`; no oldest-focus guard exists.
 - Retained rings (`pruneDepartedInboundRings`) and the 64-ring budget keep
   keys that arrived; they cannot recover a key that never did. At capacity a
   new sender is refused with `ring_capacity`.
 - Success is authenticated frames resuming (the received track decrypts,
   `dropped= 0`), never an accepted membership write. No in-call repair has
-  been measured; it is **NOT TESTED**. The D17 pacing (one pending attempt,
-  once per 60 s, three per call generation, no automatic retry after an
-  indeterminate send) belongs to the unlanded repair controller, not to this
-  build. The membership refresh and per-sender diagnostic do not repair.
+  been measured; it is **NOT TESTED**. The bridge enforces one pending fresh
+  write and fails closed on an unresolvable indeterminate one, but the D17
+  cooldown (once per 60 s), three-per-generation budget, user action and
+  oldest-focus guard belong to the unlanded repair controller. The 60 s
+  membership refresh and per-sender diagnostic do not repair.
 - For unresolved media loss, copy diagnostics; a clean leave/rejoin is a
   possible fallback, not a guarantee or an in-call fix. For a suspected
   identity/trust failure, check device identity and use the SDK-backed
