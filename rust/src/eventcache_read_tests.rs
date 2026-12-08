@@ -441,7 +441,7 @@ fn a_cached_page_reports_zero_requests_and_a_network_page_reports_the_real_one()
     let subscriber = tracing_subscriber::registry().with(crate::httptrace::HttpTraceLayer);
     tracing::subscriber::with_default(subscriber, || {
         runtime.block_on(async {
-            let _guard = crate::httptrace::TEST_LOCK.lock().unwrap();
+            let _guard = crate::httptrace::TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
             crate::httptrace::clear();
             let server = MatrixMockServer::new().await;
             let client = persistent_client(&server, &dir, Arc::clone(&stats)).await;
@@ -510,7 +510,7 @@ fn an_empty_network_page_reports_a_request_with_no_visible_rows() {
     let subscriber = tracing_subscriber::registry().with(crate::httptrace::HttpTraceLayer);
     tracing::subscriber::with_default(subscriber, || {
         runtime.block_on(async {
-            let _guard = crate::httptrace::TEST_LOCK.lock().unwrap();
+            let _guard = crate::httptrace::TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
             crate::httptrace::clear();
             let server = MatrixMockServer::new().await;
             let client = counted_client(&server, &dir, Arc::clone(&stats)).await;
@@ -564,7 +564,7 @@ fn a_duplicate_only_network_page_still_reports_the_request() {
     let subscriber = tracing_subscriber::registry().with(crate::httptrace::HttpTraceLayer);
     tracing::subscriber::with_default(subscriber, || {
         runtime.block_on(async {
-            let _guard = crate::httptrace::TEST_LOCK.lock().unwrap();
+            let _guard = crate::httptrace::TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
             crate::httptrace::clear();
             let server = MatrixMockServer::new().await;
             let client = counted_client(&server, &dir, Arc::clone(&stats)).await;

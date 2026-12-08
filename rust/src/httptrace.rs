@@ -96,12 +96,12 @@ mod tests {
     #[test]
     fn only_room_messages_sends_are_counted_and_ids_are_hashed() {
         use tracing_subscriber::layer::SubscriberExt;
-        let _guard = TEST_LOCK.lock().unwrap();
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         clear();
         let room = "!room:localhost";
         let subscriber = tracing_subscriber::registry().with(HttpTraceLayer);
         tracing::subscriber::with_default(subscriber, || {
-            let span = tracing::info_span!("send");
+            let span = tracing::info_span!("send", uri = tracing::field::Empty);
             let _enter = span.enter();
             span.record("uri", "https://hs/_matrix/client/v3/rooms/%21room:localhost/messages?from=p1");
             span.record("uri", "https://hs/_matrix/client/v3/rooms/%21room:localhost/sync");
