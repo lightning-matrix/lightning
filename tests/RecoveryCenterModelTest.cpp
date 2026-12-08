@@ -677,6 +677,8 @@ private Q_SLOTS:
             QStringLiteral("keyNotAcknowledged")));
 
         f.backup.runAction(QStringLiteral("enable"));
+        QVERIFY(issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
         Q_EMIT f.client.backupActionFinished(
             f.client.lastOp, QStringLiteral("enable"), true,
             QStringLiteral("NEW-RECOVERY-KEY"), QString(),
