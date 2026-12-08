@@ -29,9 +29,23 @@ class ComposerFocusShortcutQmlTest : public QObject
     QQmlEngine *m_engine = nullptr;
     QQuickWindow *m_window = nullptr;
 
+    static QQuickItem *findVisual(QQuickItem *root, const QString &name)
+    {
+        if (root->objectName() == name)
+            return root;
+        for (auto *child : root->childItems()) {
+            if (auto *match = findVisual(child, name))
+                return match;
+        }
+        return nullptr;
+    }
+
     QQuickItem *item(const char *name) const
     {
-        return m_window->findChild<QQuickItem *>(QString::fromLatin1(name));
+        const QString objectName = QString::fromLatin1(name);
+        if (auto *match = findVisual(m_window->contentItem(), objectName))
+            return match;
+        return m_window->findChild<QQuickItem *>(objectName);
     }
 
     QObject *switcher() const

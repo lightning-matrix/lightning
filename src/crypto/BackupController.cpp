@@ -47,6 +47,21 @@ BackupController::BackupController(QObject *parent)
 {
 }
 
+QString BackupController::setupInterruptedGuidance() const
+{
+    return m_setupInterrupted
+        ? failureText(QStringLiteral("setup_interrupted"))
+        : QString();
+}
+
+void BackupController::setSetupInterrupted(bool interrupted)
+{
+    if (m_setupInterrupted == interrupted)
+        return;
+    m_setupInterrupted = interrupted;
+    Q_EMIT setupInterruptedChanged();
+}
+
 bool BackupController::isSafeApprovalUrl(const QString &url)
 {
     const QUrl parsed(url, QUrl::StrictMode);
@@ -75,6 +90,7 @@ void BackupController::setClient(MatrixClient *client)
     m_error.clear();
     m_errorCategory.clear();
     m_notice.clear();
+    setSetupInterrupted(false);
     clearAuth();
     m_recoveryKey.clear();
     m_recoveryKeyId.clear();
@@ -142,6 +158,7 @@ void BackupController::setClient(MatrixClient *client)
         m_reconciliationInNotice = false;
         if (action == QLatin1String("ack_recovery_key")) {
             if (ok) {
+                setSetupInterrupted(false);
                 m_recoveryKey.clear();
                 m_recoveryKeyId.clear();
                 m_errorCategory.clear();
@@ -164,6 +181,7 @@ void BackupController::setClient(MatrixClient *client)
             }
             return;
         }
+        setSetupInterrupted(false);
         if (ok) {
             m_errorCategory.clear();
             m_error.clear();
@@ -217,7 +235,8 @@ void BackupController::setClient(MatrixClient *client)
     });
     connect(m_client, &MatrixClient::backupProgress, this,
             [this](const QString &backupState, const QString &uploadState,
-                   qint64 backedUp, qint64 total, quint64 requestId) {
+                   qint64 backedUp, qint64 total, quint64 requestId,
+                   bool countsObserved) {
         if (requestId != m_progressRequest)
             return;
         m_backupState = backupState;
@@ -225,6 +244,7 @@ void BackupController::setClient(MatrixClient *client)
         m_backedUp = backedUp;
         m_total = total;
         m_progressAnswered = true;
+        m_progressCountsObserved = countsObserved;
         Q_EMIT progressChanged();
         if (m_reconciliation == QLatin1String("recovery_partly_applied")) {
             if (m_reconciliationInNotice)
@@ -246,12 +266,14 @@ void BackupController::setClient(MatrixClient *client)
         m_error.clear();
         m_errorCategory.clear();
         m_notice.clear();
+        setSetupInterrupted(false);
         m_lastAction.clear();
         m_backupState.clear();
         m_uploadState.clear();
         m_backedUp = 0;
         m_total = 0;
         m_progressAnswered = false;
+        m_progressCountsObserved = false;
         m_progressRequest = 0;
         Q_EMIT stateChanged();
         Q_EMIT progressChanged();
@@ -422,6 +444,7 @@ void BackupController::showReconciliation(const QString &category)
 {
     m_pendingReconciliation.clear();
     if (reconciliationClears(category)) {
+        setSetupInterrupted(false);
         if (isReconciliationCategory(m_errorCategory)) {
             m_error.clear();
             m_errorCategory.clear();
@@ -435,6 +458,7 @@ void BackupController::showReconciliation(const QString &category)
         return;
     }
     m_reconciliation = category;
+    setSetupInterrupted(category == QLatin1String("setup_interrupted"));
     const QString text = reconciliationText(category);
     if (m_error.isEmpty() || isReconciliationCategory(m_errorCategory)) {
         if (m_reconciliationInNotice)
@@ -540,6 +564,7 @@ void BackupController::runAction(const QString &action)
     m_errorCategory.clear();
     m_notice.clear();
     m_reconciliationInNotice = false;
+    setSetupInterrupted(false);
     clearAuth();
     const quint64 opId = m_client->backupAction(action);
     if (opId == 0) {
@@ -575,6 +600,7 @@ void BackupController::runCrossSigning(const QString &action,
     m_errorCategory.clear();
     m_notice.clear();
     m_reconciliationInNotice = false;
+    setSetupInterrupted(false);
     clearAuth();
     const quint64 opId = m_client->crossSigningAction(
         action, haveKey ? currentRecoveryKey : QString(), replaceRecoveryKey);

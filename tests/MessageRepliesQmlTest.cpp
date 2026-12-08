@@ -1,0 +1,471 @@
+#include <QtTest/QtTest>
+
+#include <memory>
+
+#include <QDateTime>
+#include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QUrl>
+
+#include "app/AppController.h"
+#include "matrix/MockMatrixClient.h"
+#include "models/TimelineModel.h"
+
+class MessageRepliesQmlTest : public QObject
+{
+    Q_OBJECT
+
+private:
+    struct Delegate {
+        std::unique_ptr<QQmlApplicationEngine> engine;
+        std::unique_ptr<QQuickWindow> window;
+        QQuickItem *root = nullptr;
+    };
+
+    static QVariantMap baseFixture(AppController &controller)
+    {
+        QVariantMap fixture;
+        const auto roles = controller.timeline()->roleNames();
+        for (auto it = roles.cbegin(); it != roles.cend(); ++it)
+            fixture.insert(QString::fromUtf8(it.value()), QVariant{});
+        fixture.insert(QStringLiteral("isVirtual"), false);
+        fixture.insert(QStringLiteral("isStateActivity"), false);
+        fixture.insert(QStringLiteral("stateGroupEntries"), QVariantList{});
+        fixture.insert(QStringLiteral("showSenderIdentity"), true);
+        fixture.insert(QStringLiteral("eventId"), QStringLiteral("$fixture"));
+        fixture.insert(QStringLiteral("itemId"), QStringLiteral("fixture-item"));
+        fixture.insert(QStringLiteral("sender"),
+                       QStringLiteral("@fixture:mock.local"));
+        fixture.insert(QStringLiteral("senderDisplayName"),
+                       QStringLiteral("Fixture"));
+        fixture.insert(QStringLiteral("senderInitials"), QStringLiteral("F"));
+        fixture.insert(QStringLiteral("body"), QStringLiteral("question"));
+        fixture.insert(QStringLiteral("eventType"), 0);
+        fixture.insert(QStringLiteral("status"), 0);
+        fixture.insert(QStringLiteral("isOwn"), false);
+        fixture.insert(QStringLiteral("timestamp"),
+                       QDateTime::currentDateTimeUtc());
+        fixture.insert(QStringLiteral("redacted"), false);
+        fixture.insert(QStringLiteral("edited"), false);
+        fixture.insert(QStringLiteral("isEncrypted"), false);
+        fixture.insert(QStringLiteral("isDecrypted"), true);
+        fixture.insert(QStringLiteral("undecryptable"), false);
+        fixture.insert(QStringLiteral("errorKind"), QString{});
+        for (const char *flag : { "isImage", "isFile", "isVideo", "isAudio",
+                                  "isSticker", "mediaIsVoice", "isThreadRoot",
+                                  "mentionsMe", "mentionsRoom", "isLocalEcho",
+                                  "mediaSourceAvailable", "mediaThumbAvailable",
+                                  "replyToRedacted", "sentReceipt" })
+            fixture.insert(QString::fromLatin1(flag), false);
+        for (const char *zero : { "mediaDurationMs", "mediaWidth", "mediaHeight",
+                                  "mediaSize", "repliesCount" })
+            fixture.insert(QString::fromLatin1(zero), 0);
+        for (const char *empty : { "mediaKey", "mediaFilename", "mediaMimetype",
+                                   "replyToEventId", "replyToSender",
+                                   "replyToSenderId", "replyToPreview",
+                                   "replyToKind" })
+            fixture.insert(QString::fromLatin1(empty), QString{});
+        fixture.insert(QStringLiteral("mediaUrl"), QUrl{});
+        fixture.insert(QStringLiteral("mediaThumbUrl"), QUrl{});
+        fixture.insert(QStringLiteral("reactions"), QVariantList{});
+        fixture.insert(QStringLiteral("readReceipts"), QVariantList{});
+        return fixture;
+    }
+
+    bool createDelegate(AppController &controller, const QVariantMap &fixture,
+                        Delegate &out)
+    {
+        out.engine = std::make_unique<QQmlApplicationEngine>();
+        out.engine->rootContext()->setContextProperty("app", &controller);
+        out.engine->rootContext()->setContextProperty("model", fixture);
+        QSignalSpy created(out.engine.get(),
+                           &QQmlApplicationEngine::objectCreated);
+        out.engine->loadFromModule(QStringLiteral("MatrixClient"),
+                                   QStringLiteral("MessageDelegate"));
+        if (created.isEmpty() && !created.wait(3000))
+            return false;
+        out.root = qobject_cast<QQuickItem *>(
+            created.at(0).at(0).value<QObject *>());
+        if (!out.root)
+            return false;
+        out.window = std::make_unique<QQuickWindow>();
+        out.window->resize(760, 640);
+        out.root->setParentItem(out.window->contentItem());
+        out.root->setWidth(700);
+        out.window->show();
+        return settle();
+    }
+
+    static bool settle()
+    {
+        for (int i = 0; i < 4; ++i) {
+            QCoreApplication::processEvents();
+            QTest::qWait(20);
+        }
+        return true;
+    }
+
+    static QQuickItem *find(const Delegate &d, const char *name)
+    {
+        return d.root->findChild<QQuickItem *>(QLatin1String(name));
+    }
+
+    static QObject *objectNamed(const Delegate &d, const char *name)
+    {
+        return d.window->findChild<QObject *>(QLatin1String(name));
+    }
+
+    static QObject *repliesPopup(const Delegate &d)
+    {
+        QQuickItem *loader = find(d, "messageRepliesPopupLoader");
+        if (!loader)
+            return nullptr;
+        QObject *item = loader->property("item").value<QObject *>();
+        return item && item->objectName() == QStringLiteral("messageRepliesPopup")
+                   ? item : nullptr;
+    }
+
+    static QQuickItem *popupItem(QObject *popup, const char *name)
+    {
+        if (!popup)
+            return nullptr;
+        if (QObject *content = popup->property("contentItem").value<QObject *>()) {
+            if (QQuickItem *item = content->findChild<QQuickItem *>(
+                    QLatin1String(name)))
+                return item;
+        }
+        return popup->findChild<QQuickItem *>(QLatin1String(name));
+    }
+
+    static QObject *installTimelineModelStub(Delegate &d, QObject *model)
+    {
+        QQmlComponent component(d.engine.get());
+        component.setData(R"QML(
+import QtQuick
+QtObject {
+    property var timelineModel: null
+    property string navigatedEventId: ""
+    function navigateToEvent(eventId) { navigatedEventId = eventId }
+}
+)QML",
+                          QUrl());
+        QObject *stub = component.create();
+        if (!stub)
+            return nullptr;
+        stub->setParent(d.root);
+        stub->setProperty("timelineModel", QVariant::fromValue(model));
+        d.root->setProperty("timelineView", QVariant::fromValue(stub));
+        QCoreApplication::processEvents();
+        return stub;
+    }
+
+    static QObject *installTimelineStub(Delegate &d)
+    {
+        QQmlComponent component(d.engine.get());
+        component.setData(R"QML(
+import QtQuick
+QtObject {
+    property string navigatedEventId: ""
+    property QtObject timelineModel: QtObject {
+        property string roomId: "!fixture:mock.local"
+        property bool threadRepliesInline: false
+        property bool hideThreadReplies: false
+        property string threadFilterRootId: ""
+        function repliesForEvent(eventId) {
+            return [ { eventId: "$r1", sender: "@bob:example.org",
+                       senderDisplayName: "Bob", preview: "hello",
+                       timestamp: new Date(1700000000000) } ]
+        }
+        function realRoomIdForEvent(id) { return "!fixture:mock.local" }
+        function canRedactEvent(id, canOthers) { return false }
+        function copyTextForEvent(id) { return "" }
+        function messagePermalink(id) { return "" }
+        function messageDetails(id) {
+            return ({ redacted: false, threadRootId: "" })
+        }
+        function visibleTextForEvent(id) { return "" }
+        function sanitizedHtmlForEvent(id) { return "" }
+        function replyPreviewForEvent(id) { return "" }
+        function canCancelSend(row) { return false }
+    }
+    function navigateToEvent(eventId) { navigatedEventId = eventId }
+}
+)QML",
+                          QUrl());
+        QObject *stub = component.create();
+        if (!stub)
+            return nullptr;
+        stub->setParent(d.root);
+        d.root->setProperty("timelineView", QVariant::fromValue(stub));
+        QCoreApplication::processEvents();
+        return stub;
+    }
+
+    QTemporaryDir m_configHome;
+    QTemporaryDir m_dataHome;
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        QVERIFY(m_configHome.isValid());
+        QVERIFY(m_dataHome.isValid());
+        qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
+        qputenv("XDG_DATA_HOME", m_dataHome.path().toUtf8());
+        QCoreApplication::setOrganizationName(
+            QStringLiteral("MatrixClientTests"));
+        QCoreApplication::setApplicationName(
+            QStringLiteral("message-replies-qml-test"));
+    }
+
+    void init()
+    {
+        QSettings settings;
+        settings.clear();
+        settings.sync();
+    }
+
+    void aRowWithNoRepliesShowsNoChip()
+    {
+        AppController controller(AppController::MockBackend);
+        Delegate d;
+        QVERIFY(createDelegate(controller, baseFixture(controller), d));
+        QVERIFY(settle());
+        QQuickItem *chip = find(d, "messageRepliesChip");
+        QVERIFY2(!chip || !chip->isVisible(),
+                 "a message with no loaded replies must not show a reply chip");
+    }
+
+    void aRowWithLoadedRepliesShowsTheirCount()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("repliesCount"), 2);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        QVERIFY(settle());
+        QQuickItem *chip = find(d, "messageRepliesChip");
+        QVERIFY2(chip && chip->isVisible(),
+                 "a message with loaded replies must show the reply chip");
+        QQuickItem *label = find(d, "messageRepliesChipLabel");
+        QVERIFY(label);
+        const QString text = label->property("text").toString();
+        QVERIFY2(text.contains(QStringLiteral("2")),
+                 qPrintable(QStringLiteral("chip text %1 has no count").arg(text)));
+        QTRY_VERIFY(chip->width() > 0);
+        QTRY_VERIFY2(chip->width() < d.root->width() / 2,
+                     qPrintable(QStringLiteral("reply chip is %1px wide in a "
+                                               "%2px row: it is a bar, not a pill")
+                                    .arg(chip->width()).arg(d.root->width())));
+        QTRY_VERIFY2(qAbs(chip->width() - chip->implicitWidth()) < 2.0,
+                     qPrintable(QStringLiteral("reply chip width %1 differs "
+                                               "from its implicit width %2")
+                                    .arg(chip->width())
+                                    .arg(chip->implicitWidth())));
+    }
+
+    void theRepliesPopupIsCreatedOnlyWhenOpened()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("repliesCount"), 1);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        QVERIFY(settle());
+        QVERIFY2(!objectNamed(d, "messageRepliesPopup"),
+                 "the replies popup must not exist before it is opened");
+        QVERIFY2(!repliesPopup(d),
+                 "the replies popup loader must be empty before it is opened");
+        QVERIFY(installTimelineStub(d));
+        QQuickItem *chip = find(d, "messageRepliesChip");
+        QVERIFY(chip);
+        QVERIFY(QMetaObject::invokeMethod(chip, "activate"));
+        QTRY_VERIFY(repliesPopup(d) != nullptr);
+        QObject *popup = repliesPopup(d);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QQuickItem *list = popupItem(popup, "messageRepliesList");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+        QTRY_VERIFY(repliesPopup(d) == nullptr);
+    }
+
+    void aRepliesRowNavigatesAndClosesThePopup()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("repliesCount"), 1);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        QVERIFY(settle());
+        QObject *stub = installTimelineStub(d);
+        QVERIFY(stub);
+        QQuickItem *chip = find(d, "messageRepliesChip");
+        QVERIFY(chip);
+        QVERIFY(QMetaObject::invokeMethod(chip, "activate"));
+        QTRY_VERIFY(repliesPopup(d) != nullptr);
+        QObject *popup = repliesPopup(d);
+        QQuickItem *list = popupItem(popup, "messageRepliesList");
+        QVERIFY(list);
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(
+                        list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row),
+                        Q_ARG(int, 0))
+                    && row != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(row, "activate"));
+        QTRY_COMPARE(stub->property("navigatedEventId").toString(),
+                     QStringLiteral("$r1"));
+        QTRY_VERIFY(repliesPopup(d) == nullptr);
+    }
+
+    void popupFollowsReplyContentChanges()
+    {
+        const QString room = QStringLiteral("!replypopup:mock.local");
+        AppController controller(AppController::MockBackend);
+        MockMatrixClient client;
+        TimelineModel model;
+        model.setClient(&client);
+
+        const QDateTime base =
+            QDateTime::fromMSecsSinceEpoch(1700000000000);
+        TimelineEvent target;
+        target.eventId = QStringLiteral("$a");
+        target.roomId = room;
+        target.sender = QStringLiteral("@me:mock.local");
+        target.body = QStringLiteral("question");
+        target.timestamp = base;
+        TimelineEvent first;
+        first.eventId = QStringLiteral("$r1");
+        first.roomId = room;
+        first.sender = QStringLiteral("@bob:mock.local");
+        first.body = QStringLiteral("old secret");
+        first.replyToEventId = target.eventId;
+        first.timestamp = base.addSecs(1);
+        TimelineEvent second;
+        second.eventId = QStringLiteral("$r2");
+        second.roomId = room;
+        second.sender = QStringLiteral("@carol:mock.local");
+        second.body = QStringLiteral("second");
+        second.replyToEventId = target.eventId;
+        second.timestamp = base.addSecs(2);
+        client.resetTimelineForTest(room, { target, first, second }, 0);
+        model.setRoomId(room);
+        QCOMPARE(model.rowCount(), 3);
+
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("eventId"), target.eventId);
+        fixture.insert(QStringLiteral("itemId"), target.eventId);
+        fixture.insert(QStringLiteral("repliesCount"), 2);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        QVERIFY(settle());
+        QVERIFY(installTimelineModelStub(d, &model));
+        QQuickItem *chip = find(d, "messageRepliesChip");
+        QVERIFY(chip);
+        QVERIFY(QMetaObject::invokeMethod(chip, "activate"));
+        QTRY_VERIFY(repliesPopup(d) != nullptr);
+        QQuickItem *list = popupItem(repliesPopup(d), "messageRepliesList");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 2);
+        auto previewAt = [&list](int row) {
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(
+                list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item),
+                Q_ARG(int, row));
+            if (!item)
+                return QString{};
+            QQuickItem *label = item->findChild<QQuickItem *>(
+                QStringLiteral("messageRepliesRowPreview"));
+            return label ? label->property("text").toString() : QString{};
+        };
+        QTRY_COMPARE(previewAt(0), QStringLiteral("old secret"));
+
+        TimelineEvent edited = first;
+        edited.body = QStringLiteral("new secret");
+        client.changeEventAtForTest(room, 1, edited);
+        QTRY_COMPARE(previewAt(0), QStringLiteral("new secret"));
+        QTRY_COMPARE(list->property("count").toInt(), 2);
+        QVERIFY(!previewAt(0).contains(QStringLiteral("old secret")));
+
+        Q_EMIT client.eventRedacted(room, first.eventId);
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        QTRY_COMPARE(previewAt(0), QStringLiteral("second"));
+        QVERIFY(!previewAt(0).contains(QStringLiteral("old secret")));
+
+        client.resetTimelineForTest(room, { target, second }, 0);
+        QTRY_VERIFY(repliesPopup(d) == nullptr);
+
+        chip = find(d, "messageRepliesChip");
+        QVERIFY(chip);
+        QVERIFY(QMetaObject::invokeMethod(chip, "activate"));
+        QTRY_VERIFY(repliesPopup(d) != nullptr);
+        Q_EMIT client.eventRedacted(room, target.eventId);
+        QTRY_VERIFY(repliesPopup(d) == nullptr);
+    }
+
+    void keyboardActivatesARepliesRow()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("repliesCount"), 1);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        QVERIFY(settle());
+        QObject *stub = installTimelineStub(d);
+        QVERIFY(stub);
+        QQuickItem *chip = find(d, "messageRepliesChip");
+        QVERIFY(chip);
+        d.window->requestActivate();
+        chip->forceActiveFocus();
+        QVERIFY(QTest::qWaitFor([chip] { return chip->hasActiveFocus(); }, 2000));
+        QTest::keyClick(d.window.get(), Qt::Key_Return);
+        QTRY_VERIFY(repliesPopup(d) != nullptr);
+        QObject *popup = repliesPopup(d);
+        QTRY_VERIFY(popup->property("opened").toBool());
+
+        QQuickItem *row = nullptr;
+        for (int tries = 0; tries < 8 && !row; ++tries) {
+            if (auto *focus = qobject_cast<QQuickItem *>(
+                    d.window->activeFocusItem());
+                focus
+                && focus->objectName() == QStringLiteral("messageRepliesRow")) {
+                row = focus;
+                break;
+            }
+            QTest::keyClick(d.window.get(), Qt::Key_Tab);
+        }
+        QVERIFY2(row, "keyboard focus did not reach a replies row");
+        QTest::keyClick(d.window.get(), Qt::Key_Return);
+        QTRY_COMPARE(stub->property("navigatedEventId").toString(),
+                     QStringLiteral("$r1"));
+        QTRY_VERIFY(repliesPopup(d) == nullptr);
+    }
+
+    void reusingARowClosesTheRepliesPopup()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("repliesCount"), 1);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        QVERIFY(settle());
+        QVERIFY(installTimelineStub(d));
+        QQuickItem *chip = find(d, "messageRepliesChip");
+        QVERIFY(chip);
+        QVERIFY(QMetaObject::invokeMethod(chip, "activate"));
+        QTRY_VERIFY(repliesPopup(d) != nullptr);
+        QObject *popup = repliesPopup(d);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(d.root, "resetForReuse"));
+        QTRY_VERIFY(repliesPopup(d) == nullptr);
+    }
+};
+
+QTEST_MAIN(MessageRepliesQmlTest)
+#include "MessageRepliesQmlTest.moc"

@@ -71,6 +71,26 @@ assert_call_media_engine() {
     assert_share_audio_exclusion "$label" "$log"
 }
 
+# --- custom sound file decoders ---------------------------------------------
+#
+# Judges a `--sound-formats-status` transcript. The importer advertises WAV,
+# MP3, FLAC, OGG/Vorbis, Opus, M4A/AAC and AIFF, so every packaged artifact
+# must carry demuxers and decoders for all of them; only running the shipped
+# decoder can prove it.
+#
+#   $1  format label for the error message
+#   $2  path to the captured combined output
+#   $3  the command's exit status
+assert_sound_formats() {
+    local label="$1" log="$2" status="$3"
+    [[ -s "$log" ]] || die "$label: --sound-formats-status produced no output at all"
+    cat "$log"
+    grep -qxF 'RESULT: every advertised sound format is decodable' "$log" || die \
+        "$label: the packaged GStreamer cannot decode every advertised custom sound format -- see the MISSING elements above. WAV, MP3, FLAC, OGG/Vorbis, Opus, M4A/AAC and AIFF must all be decodable."
+    [[ "$status" == 0 ]] || die \
+        "$label: --sound-formats-status reported success but exited $status"
+}
+
 # --- screen-share sound must leave the call out (GitHub #26) ----------------
 #
 # Missing plugins once selected a monitor including call playback. Capture now

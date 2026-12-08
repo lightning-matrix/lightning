@@ -71,6 +71,9 @@ class NotificationManagerTest : public QObject
 private Q_SLOTS:
     void readingARoomWithdrawsItsGhostNotifications();
     void anActionCarriesTheAccountTheCardWasRaisedFor();
+    void aMergedCardActsForItsChosenAccount();
+    void anInlineReplyKeepsItsAccountAcrossPayloadReplacement();
+    void clearingTheChosenAccountInvalidatesAMergedReply();
     void anInlineReplyKeepsThePayloadUntilTheTextArrives();
     void anEmptyInlineReplySendsNothing();
     void withdrawingSparesTheIncomingCallRing();
@@ -130,6 +133,12 @@ private Q_SLOTS:
     void aMissedCallSurvivesTheReadWalk();
     void twoRoomsOfBalloonsOpenNeitherByGuess();
     void aDeliveredMessageAsksForAttention();
+    void aLockedAppRaisesPrivateCards();
+    void aLockedMessageIsPrivateAndActionless();
+    void aCardHeldBeforeLockIsPrivateWhenReleasedWhileLocked();
+    void replyAndMarkReadAreDroppedWhileLocked();
+    void aLockedCallCardIsPrivateAndHasNoAccept();
+    void lockingWithdrawsInvitesAndMissedCallsButKeepsTheCallCard();
     void anEmptyAccountKeepsTodaysPayloadsEvictionAndTombstones();
     void clearPendingIsExactlyTheForegroundAccountsClear();
     void everyOpenNamesItsAccountFirst();
@@ -1196,6 +1205,157 @@ void NotificationManagerTest::anActionCarriesTheAccountTheCardWasRaisedFor()
              "the action must report the account it was RAISED for, not the "
              "one that happens to be live when it arrives");
     QCOMPARE(spy.first().at(1).toString(), QStringLiteral("!room:example.org"));
+}
+
+void NotificationManagerTest::aMergedCardActsForItsChosenAccount()
+{
+    const QString room = QStringLiteral("!shared:example.org");
+    const QString ann = QStringLiteral("@ann:example.org");
+    const QString bea = QStringLiteral("@bea:example.org");
+    const QString cat = QStringLiteral("@cat:example.org");
+    NotificationManager manager;
+    manager.setLiveAccountsMode(true);
+    manager.setAccountUserId(bea);
+    manager.setAccountUserId(cat);
+
+    QVariantMap payload =
+        messagePayload(room, QStringLiteral("$shared"), QString(), ann);
+    payload.insert(QStringLiteral("accountUserIds"), QStringList{ ann, bea });
+
+    QSignalSpy opens(&manager, &NotificationManager::openRequestedForAccount);
+    QSignalSpy reads(&manager, &NotificationManager::markReadRequested);
+    QSignalSpy replies(&manager, &NotificationManager::replyRequested);
+
+    manager.recordPayloadForTest(21, payload);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onActionInvoked",
+                                      Q_ARG(quint32, 21u),
+                                      Q_ARG(QString,
+                                            QStringLiteral("mark-read"))));
+    QCOMPARE(reads.count(), 1);
+    QCOMPARE(reads.first().at(0).toString(), bea);
+
+    manager.recordPayloadForTest(22, payload);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onActionInvoked",
+                                      Q_ARG(quint32, 22u),
+                                      Q_ARG(QString,
+                                            QStringLiteral("inline-reply"))));
+    manager.setAccountUserId(ann);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onNotificationReplied",
+                                      Q_ARG(quint32, 22u),
+                                      Q_ARG(QString, QStringLiteral("hello"))));
+    QCOMPARE(replies.count(), 1);
+    QCOMPARE(replies.first().at(0).toString(), bea);
+
+    manager.setAccountUserId(bea);
+    manager.recordPayloadForTest(25, payload);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onActionInvoked",
+                                      Q_ARG(quint32, 25u),
+                                      Q_ARG(QString,
+                                            QStringLiteral("inline-reply"))));
+    manager.setAccountUserId(ann);
+    manager.setLiveAccountsMode(false);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onNotificationReplied",
+                                      Q_ARG(quint32, 25u),
+                                      Q_ARG(QString, QStringLiteral("still bea"))));
+    QCOMPARE(replies.count(), 2);
+    QCOMPARE(replies.at(1).at(0).toString(), bea);
+    manager.setLiveAccountsMode(true);
+
+    manager.setAccountUserId(ann);
+    manager.recordPayloadForTest(23, payload);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onActionInvoked",
+                                      Q_ARG(quint32, 23u),
+                                      Q_ARG(QString,
+                                            QStringLiteral("mark-read"))));
+    QCOMPARE(reads.count(), 2);
+    QCOMPARE(reads.at(1).at(0).toString(), ann);
+
+    manager.recordPayloadForTest(24, payload);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onActionInvoked",
+                                      Q_ARG(quint32, 24u),
+                                      Q_ARG(QString, QStringLiteral("default"))));
+    QCOMPARE(opens.count(), 1);
+    QCOMPARE(opens.first().at(0).toString(), ann);
+}
+
+void NotificationManagerTest::anInlineReplyKeepsItsAccountAcrossPayloadReplacement()
+{
+    struct Replacement {
+        QString field;
+        QString value;
+        bool keepsChoice;
+    };
+    const Replacement replacements[] = {
+        { QString(), QString(), true },
+        { QStringLiteral("eventId"), QStringLiteral("$next:example.org"), true },
+        { QStringLiteral("roomId"), QStringLiteral("!other:example.org"), false },
+        { QStringLiteral("threadRootId"), QStringLiteral("$other:example.org"), false },
+        { QStringLiteral("accountUserId"), QStringLiteral("@cat:example.org"), false },
+    };
+    for (const Replacement &replacement : replacements) {
+        const QString ann = QStringLiteral("@ann:example.org");
+        const QString bea = QStringLiteral("@bea:example.org");
+        NotificationManager manager;
+        manager.setLiveAccountsMode(true);
+        manager.setAccountUserId(bea);
+        QVariantMap payload = messagePayload(QStringLiteral("!shared:example.org"),
+                                             QStringLiteral("$shared:example.org"),
+                                             QStringLiteral("$root:example.org"), ann);
+        payload.insert(QStringLiteral("accountUserIds"), QStringList{ ann, bea });
+        manager.recordPayloadForTest(26, payload);
+        QVERIFY(QMetaObject::invokeMethod(&manager, "onActionInvoked",
+                                          Q_ARG(quint32, 26u),
+                                          Q_ARG(QString, QStringLiteral("inline-reply"))));
+
+        manager.setAccountUserId(ann);
+        if (!replacement.field.isEmpty())
+            payload.insert(replacement.field, replacement.value);
+        manager.notifyReplyForTest(QString(), manager.deliveryGenerationForTest(QString()),
+                                   26u, payload);
+        QSignalSpy replies(&manager, &NotificationManager::replyRequested);
+        QVERIFY(QMetaObject::invokeMethod(&manager, "onNotificationReplied",
+                                          Q_ARG(quint32, 26u),
+                                          Q_ARG(QString, QStringLiteral("after replacement"))));
+
+        QCOMPARE(replies.count(), 1);
+        QCOMPARE(replies.first().at(0).toString(), replacement.keepsChoice ? bea : ann);
+        QCOMPARE(replies.first().at(1).toString(), payload.value(QStringLiteral("roomId")).toString());
+        QCOMPARE(replies.first().at(2).toString(), payload.value(QStringLiteral("threadRootId")).toString());
+        QCOMPARE(replies.first().at(3).toString(), QStringLiteral("after replacement"));
+    }
+}
+
+void NotificationManagerTest::clearingTheChosenAccountInvalidatesAMergedReply()
+{
+    const QString ann = QStringLiteral("@ann:example.org");
+    const QString bea = QStringLiteral("@bea:example.org");
+    NotificationManager manager;
+    manager.setLiveAccountsMode(true);
+    manager.setAccountUserId(bea);
+    QVariantMap payload = messagePayload(QStringLiteral("!shared:example.org"),
+                                         QStringLiteral("$shared:example.org"),
+                                         QString(), ann);
+    payload.insert(QStringLiteral("accountUserIds"), QStringList{ ann, bea });
+    manager.recordPayloadForTest(ann, 27, payload);
+    manager.recordPayloadForTest(
+        ann, 28, messagePayload(QStringLiteral("!other:example.org"),
+                                QStringLiteral("$other:example.org"), QString(), ann));
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onActionInvoked",
+                                      Q_ARG(quint32, 27u),
+                                      Q_ARG(QString, QStringLiteral("inline-reply"))));
+
+    manager.clearPendingFor(bea);
+    QCOMPARE(manager.pendingPayloadCountForTest(ann), 1);
+    manager.setAccountUserId(bea);
+    const int before = manager.genericNoticeCountForTest();
+    QSignalSpy replies(&manager, &NotificationManager::replyRequested);
+    QVERIFY(QMetaObject::invokeMethod(&manager, "onNotificationReplied",
+                                      Q_ARG(quint32, 27u),
+                                      Q_ARG(QString, QStringLiteral("stale selection"))));
+
+    QCOMPARE(replies.count(), 0);
+    QCOMPARE(manager.genericNoticeCountForTest(), before + 1);
+    QCOMPARE(manager.pendingPayloadCountForTest(ann), 1);
 }
 
 void NotificationManagerTest::anInlineReplyKeepsThePayloadUntilTheTextArrives()
@@ -2594,6 +2754,170 @@ void NotificationManagerTest::twoRoomsOfBalloonsOpenNeitherByGuess()
     QVERIFY(QMetaObject::invokeMethod(&manager, "onFallbackMessageClicked"));
     QCOMPARE(opened.count(), 2);
     QCOMPARE(opened.at(1).at(0).toString(), QStringLiteral("!a:x"));
+}
+
+void NotificationManagerTest::aLockedMessageIsPrivateAndActionless()
+{
+    NotificationManager manager;
+    manager.setAppLocked(true);
+    auto context = baseContext();
+    context.previewMode = NotificationManager::SenderAndMessage;
+    context.avatarMxc = QStringLiteral("mxc://example.org/avatar");
+    manager.processEvent(incomingText(QStringLiteral("private body")), context);
+
+    QCOMPARE(manager.lastDeliveredTitleForTest(), QStringLiteral("Lightning"));
+    QCOMPARE(manager.lastDeliveredBodyForTest(),
+             QStringLiteral("New Matrix notification"));
+    QVERIFY(!manager.lastDeliveredHadAvatarForTest());
+    QVERIFY(!manager.lastDeliveredInlineReplyForTest());
+    const QStringList actions = manager.lastDeliveredActionsForTest();
+    QVERIFY(!actions.contains(QStringLiteral("mark-read")));
+    QVERIFY(!actions.contains(QStringLiteral("inline-reply")));
+    QVERIFY(actions.contains(QStringLiteral("default")));
+}
+
+void NotificationManagerTest::aCardHeldBeforeLockIsPrivateWhenReleasedWhileLocked()
+{
+    NotificationManager manager;
+    manager.setHoldCheck([](const QString &, bool, bool, const QString &) {
+        return QStringLiteral("quiet:test");
+    });
+    auto context = baseContext();
+    context.previewMode = NotificationManager::SenderAndMessage;
+    manager.processEvent(incomingText(QStringLiteral("held body")), context);
+    QCOMPARE(manager.heldCount(QStringLiteral("quiet:test")), 1);
+
+    manager.setAppLocked(true);
+    manager.releaseHeld(QStringLiteral("quiet"));
+    QCOMPARE(manager.lastDeliveredTitleForTest(), QStringLiteral("Lightning"));
+    QCOMPARE(manager.lastDeliveredBodyForTest(),
+             QStringLiteral("New Matrix notification"));
+    QVERIFY(!manager.lastDeliveredHadAvatarForTest());
+    QVERIFY(!manager.lastDeliveredActionsForTest().contains(
+        QStringLiteral("mark-read")));
+}
+
+void NotificationManagerTest::lockingWithdrawsInvitesAndMissedCallsButKeepsTheCallCard()
+{
+    NotificationManager manager;
+    manager.showGeneric(QStringLiteral("Room invitation"),
+                        QStringLiteral("Alice invited you to Secret project"),
+                        QStringLiteral("!invite:example.org"));
+    manager.showGeneric(QStringLiteral("Missed call"),
+                        QStringLiteral("Missed voice call from Alice"),
+                        QStringLiteral("!room:example.org"));
+    const QVariantMap invitePayload{
+        { QStringLiteral("roomId"), QStringLiteral("!invite:example.org") },
+        { QStringLiteral("eventId"), QString() },
+        { QStringLiteral("threadRootId"), QString() },
+    };
+    const QVariantMap missedPayload{
+        { QStringLiteral("roomId"), QStringLiteral("!room:example.org") },
+        { QStringLiteral("eventId"), QString() },
+        { QStringLiteral("threadRootId"), QString() },
+    };
+    manager.recordPayloadForTest(21, invitePayload);
+    manager.recordPayloadForTest(22, missedPayload);
+
+    manager.showIncomingCall(QStringLiteral("!ring:example.org"),
+                             QStringLiteral("call-keep"),
+                             QStringLiteral("Alice is calling"),
+                             QStringLiteral("Alice is calling"), false, 60,
+                             true, false, false);
+    manager.setActiveCallNotificationIdForTest(42);
+    manager.recordPayloadForTest(
+        42, QVariantMap{
+                { QStringLiteral("roomId"), QStringLiteral("!ring:example.org") },
+                { QStringLiteral("eventId"), QString() },
+                { QStringLiteral("threadRootId"), QString() },
+            });
+    QCOMPARE(manager.pendingPayloadCountForTest(), 3);
+
+    manager.setAppLocked(true);
+    QCOMPARE(manager.pendingPayloadCountForTest(), 1);
+    QCOMPARE(manager.activeCallNotificationIdForTest(), 42u);
+    QCOMPARE(manager.lastTrayTitleForTest(), QStringLiteral("Lightning"));
+    QCOMPARE(manager.lastTrayBodyForTest(), QStringLiteral("Incoming call"));
+    QVERIFY(!manager.lastCallActionsForTest().contains(
+        QStringLiteral("accept")));
+}
+
+void NotificationManagerTest::aLockedCallCardIsPrivateAndHasNoAccept()
+{
+    NotificationManager manager;
+    manager.showIncomingCall(QStringLiteral("!ring:example.org"),
+                             QStringLiteral("call-unlocked"),
+                             QStringLiteral("Alice is calling"),
+                             QStringLiteral("Alice is calling"), false, 60,
+                             true, false, false);
+    QVERIFY(manager.lastCallActionsForTest().contains(
+        QStringLiteral("accept")));
+    QCOMPARE(manager.lastTrayTitleForTest(), QStringLiteral("Alice is calling"));
+
+    manager.setAppLocked(true);
+    QVERIFY2(!manager.lastCallActionsForTest().contains(
+                 QStringLiteral("accept")),
+             "a pre-lock call card kept Accept after the lock");
+    QCOMPARE(manager.lastTrayTitleForTest(), QStringLiteral("Lightning"));
+    QCOMPARE(manager.lastTrayBodyForTest(),
+             QStringLiteral("Incoming call"));
+
+    manager.setAppLocked(false);
+    QVERIFY(manager.lastCallActionsForTest().contains(
+        QStringLiteral("accept")));
+
+    NotificationManager lockedFirst;
+    lockedFirst.setAppLocked(true);
+    lockedFirst.showIncomingCall(QStringLiteral("!ring:example.org"),
+                                 QStringLiteral("call-locked"),
+                                 QStringLiteral("Bob is calling"),
+                                 QStringLiteral("Bob is calling"), false, 60,
+                                 true, false, false);
+    QVERIFY(!lockedFirst.lastCallActionsForTest().contains(
+        QStringLiteral("accept")));
+    QCOMPARE(lockedFirst.lastTrayTitleForTest(), QStringLiteral("Lightning"));
+    QCOMPARE(lockedFirst.lastTrayBodyForTest(),
+             QStringLiteral("Incoming call"));
+}
+
+void NotificationManagerTest::replyAndMarkReadAreDroppedWhileLocked()
+{
+    NotificationManager manager;
+    manager.setAppLocked(true);
+    manager.recordPayloadForTest(
+        7, messagePayload(QStringLiteral("!room:example.org"),
+                          QStringLiteral("$event:example.org")));
+    QSignalSpy replies(&manager, &NotificationManager::replyRequested);
+    QSignalSpy marks(&manager, &NotificationManager::markReadRequested);
+    QVERIFY(QMetaObject::invokeMethod(
+        &manager, "onNotificationReplied", Q_ARG(quint32, 7),
+        Q_ARG(QString, QStringLiteral("reply text"))));
+    QVERIFY(QMetaObject::invokeMethod(
+        &manager, "onActionInvoked", Q_ARG(quint32, 7),
+        Q_ARG(QString, QStringLiteral("mark-read"))));
+    QCOMPARE(replies.count(), 0);
+    QCOMPARE(marks.count(), 0);
+}
+
+void NotificationManagerTest::aLockedAppRaisesPrivateCards()
+{
+    NotificationManager manager;
+    QSignalSpy delivered(&manager, &NotificationManager::messageDelivered);
+    const int genericBefore = manager.genericNoticeCountForTest();
+
+    manager.setAppLocked(true);
+    manager.processEvent(incomingText(), baseContext());
+    manager.showGeneric(QStringLiteral("Room invitation"),
+                        QStringLiteral("You were invited"));
+    QCOMPARE(delivered.count(), 1);
+    QCOMPARE(manager.genericNoticeCountForTest(), genericBefore + 1);
+    QCOMPARE(manager.lastDeliveredTitleForTest(), QStringLiteral("Lightning"));
+    QCOMPARE(manager.lastDeliveredBodyForTest(),
+             QStringLiteral("New Matrix notification"));
+
+    manager.setAppLocked(false);
+    manager.processEvent(incomingText(QStringLiteral("again")), baseContext());
+    QCOMPARE(delivered.count(), 2);
 }
 
 void NotificationManagerTest::aDeliveredMessageAsksForAttention()

@@ -222,6 +222,21 @@ ColumnLayout {
                     placeholderText: qsTr("Room ID (empty for account-wide)")
                     selectByMouse: true
                     onAccepted: loadButton.clicked()
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy)
+                                && !event.matches(StandardKey.Cut))
+                            return
+                        if (roomField.selectedText.length > 0) {
+                            if (event.matches(StandardKey.Cut))
+                                roomField.cut()
+                            else
+                                roomField.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                            event.accepted = true
+                        }
+                    }
                 }
                 AppButton {
                     id: loadButton
@@ -301,6 +316,7 @@ ColumnLayout {
                         }
                     }
                     TextEdit {
+                        id: entryDataText
                         visible: entry.expanded && !entry.modelData.redacted
                         Layout.fillWidth: true
                         Layout.leftMargin: AppTheme.spacing20
@@ -313,6 +329,17 @@ ColumnLayout {
                         color: AppTheme.stormText
                         font.family: AppTheme.monoFont
                         font.pixelSize: AppTheme.textMeta
+                        Keys.onPressed: (event) => {
+                            if (!event.matches(StandardKey.Copy))
+                                return
+                            if (entryDataText.selectedText.length > 0) {
+                                entryDataText.copy()
+                                if (typeof app !== "undefined"
+                                        && typeof app.noteClipboardCopy === "function")
+                                    app.noteClipboardCopy()
+                            }
+                            event.accepted = true
+                        }
                     }
                 }
             }
