@@ -1478,6 +1478,16 @@ int MediaBridge::heavyInflightCount() const
     return heavy;
 }
 
+int MediaBridge::saveInflightCount() const
+{
+    int saves = 0;
+    for (const Pending &p : m_inflight) {
+        if (p.saveRequest)
+            ++saves;
+    }
+    return saves;
+}
+
 bool MediaBridge::isInteractiveRequest(const Pending &request)
 {
     return !request.speculative && request.priority != 1;
@@ -1492,6 +1502,8 @@ bool MediaBridge::canDispatch(const Pending &request) const
         ? m_maxConcurrent
         : qMax(0, m_maxConcurrent - kInteractiveReserve);
     if (m_inflight.size() >= totalLimit)
+        return false;
+    if (request.saveRequest && saveInflightCount() >= kMaxConcurrentSaves)
         return false;
     if (request.priority >= 2) {
         const int heavyLimit = interactive
@@ -2364,13 +2376,16 @@ void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination)
         Q_EMIT saveFinished(false, tr("No destination selected."), mediaKey);
         return;
     }
-    const QByteArray cached = cachedBytes(fullContentCacheKey(mediaKey));
+    Pending request;
+    request.cacheKey = fullContentCacheKey(mediaKey);
+    m_activeSaves.append({mediaKey,
+                          sanitizedFileName(destination.fileName())});
+    Q_EMIT activeSavesChanged();
+    const QByteArray cached = cachedBytes(request.cacheKey);
     if (!cached.isEmpty()) {
         writeSaveFile(destination, cached, mediaKey);
         return;
     }
-    Pending request;
-    request.cacheKey = fullContentCacheKey(mediaKey);
     request.isMxc = mediaKey.startsWith(QLatin1String("mxc://"));
     request.mediaKey = mediaKey;
     request.kind = 0;
@@ -2378,9 +2393,6 @@ void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination)
     request.saveDestination = destination;
     request.timeoutClass = 2;
     request.priority = 0;
-    m_activeSaves.append({mediaKey,
-                          sanitizedFileName(destination.fileName())});
-    Q_EMIT activeSavesChanged();
     dispatch(request);
 }
 

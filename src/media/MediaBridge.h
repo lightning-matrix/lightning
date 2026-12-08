@@ -269,6 +269,7 @@ private:
     void promoteQueuedRequest(const QString &cacheKey, int priority,
                               int timeoutClass);
     int heavyInflightCount() const;
+    int saveInflightCount() const;
     // A homeserver that cannot thumbnail may return the original media under
     // the parent's mimetype, so the bytes decide whether it may enter the image
     // path.
@@ -464,6 +465,7 @@ private:
     bool m_prefetchAllowed = true;
     static constexpr int kMaxConcurrent = 8;
     static constexpr int kMaxHeavyConcurrent = 6;
+    static constexpr int kMaxConcurrentSaves = 4;
     static constexpr int kInteractiveReserve = 1;
     static constexpr int kMaxFailureMarks = 512;
     static constexpr int kMaxParked = 512;

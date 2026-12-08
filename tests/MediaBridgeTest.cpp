@@ -2979,6 +2979,61 @@ private Q_SLOTS:
         QCOMPARE(saved.count(), 1);
     }
 
+    void savesAreBoundedToFourAndQueueTheRest()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+
+        for (int i = 0; i < 6; ++i) {
+            bridge.saveInto(QStringLiteral("$s%1").arg(i), dir.path(),
+                            QStringLiteral("s%1.bin").arg(i));
+        }
+        QCOMPARE(client.fetches.size(), 4);
+        QCOMPARE(bridge.queuedCountForTest(), 2);
+        QCOMPARE(bridge.savingKeys().size(), 6);
+
+        bridge.cancelSave(QStringLiteral("$s0"));
+        QCOMPARE(client.fetches.size(), 5);
+        QCOMPARE(bridge.queuedCountForTest(), 1);
+        QCOMPARE(bridge.savingKeys().size(), 5);
+    }
+
+    void cancellingOneSaveLeavesTheOtherRunning()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy cancelled(&bridge, &MediaBridge::saveCancelled);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+
+        bridge.saveInto(QStringLiteral("$a"), dir.path(),
+                        QStringLiteral("a.bin"));
+        bridge.saveInto(QStringLiteral("$b"), dir.path(),
+                        QStringLiteral("b.bin"));
+        QCOMPARE(client.fetches.size(), 2);
+        const quint64 aOp = client.fetches.at(0).opId;
+
+        bridge.cancelSave(QStringLiteral("$a"));
+        QCOMPARE(cancelled.count(), 1);
+        QCOMPARE(client.cancels, QList<quint64>{aOp});
+        QCOMPARE(bridge.savingKeys(), QStringList{QStringLiteral("$b")});
+        QCOMPARE(saved.count(), 1);
+
+        client.succeed(client.fetches.at(1).opId, QByteArray("bbb"),
+                       QStringLiteral("application/octet-stream"));
+        QTRY_COMPARE(saved.count(), 2);
+        QCOMPARE(saved.at(1).at(0).toBool(), true);
+        QCOMPARE(saved.at(1).at(2).toString(), QStringLiteral("$b"));
+        QVERIFY(bridge.savingKeys().isEmpty());
+        QVERIFY(!QFileInfo::exists(dir.path() + QStringLiteral("/a.bin")));
+        QVERIFY(QFileInfo::exists(dir.path() + QStringLiteral("/b.bin")));
+    }
+
     void aPictureSavedBeforeItLoadedIsNamedFromItsBytes()
     {
         QTemporaryDir dir;
