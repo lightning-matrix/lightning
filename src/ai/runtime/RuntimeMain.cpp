@@ -3,6 +3,7 @@
 #include "ai/runtime/AiFrame.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonValue>
 
 #include <chrono>
@@ -79,26 +80,56 @@ void writeRequestReply(const OutputPtr &output, const QJsonValue &requestId,
     writeFrame(output, object);
 }
 
-QJsonObject resultHeader(const JobResult &result, qint64 job)
+constexpr qsizetype kResultHeaderBudget = kMaxHeaderBytes - 512;
+constexpr qsizetype kScalarBytes = 512;
+constexpr qsizetype kExtraBytes = 2048;
+
+qsizetype encodedSize(const QJsonObject &object)
+{
+    return QJsonDocument(object).toJson(QJsonDocument::Compact).size();
+}
+
+QString utf8Prefix(const QString &text, qsizetype maxBytes)
+{
+    const QByteArray bytes = text.toUtf8();
+    if (bytes.size() <= maxBytes)
+        return text;
+    qsizetype keep = qBound<qsizetype>(qsizetype(0), maxBytes, bytes.size());
+    while (keep > 0 && keep < bytes.size()
+           && (quint8(bytes.at(keep)) & 0xc0) == 0x80) {
+        --keep;
+    }
+    return QString::fromUtf8(bytes.constData(), keep);
+}
+
+QString scalar(const QString &value)
+{
+    return utf8Prefix(value, kScalarBytes);
+}
+
+QJsonObject buildHeader(const JobResult &result, qint64 job, const QString &text,
+                        int segmentCount, const QJsonObject &extra)
 {
     QJsonObject header;
     header.insert(QStringLiteral("job"), QJsonValue(double(job)));
     header.insert(QStringLiteral("ok"), result.error == ErrorCode::None);
-    header.insert(QStringLiteral("text"), result.text);
-    header.insert(QStringLiteral("language"), result.language);
+    header.insert(QStringLiteral("text"), text);
+    header.insert(QStringLiteral("language"), scalar(result.language));
     header.insert(QStringLiteral("confidence"), result.confidence);
-    header.insert(QStringLiteral("extra"), result.extra);
+    header.insert(QStringLiteral("extra"), extra);
     if (result.error != ErrorCode::None)
         header.insert(QStringLiteral("error"), errorId(result.error));
     if (!result.engineId.isEmpty())
-        header.insert(QStringLiteral("engine"), result.engineId);
+        header.insert(QStringLiteral("engine"), scalar(result.engineId));
     if (!result.engineVersion.isEmpty())
-        header.insert(QStringLiteral("engineVersion"), result.engineVersion);
+        header.insert(QStringLiteral("engineVersion"), scalar(result.engineVersion));
     if (!result.modelId.isEmpty())
-        header.insert(QStringLiteral("model"), result.modelId);
+        header.insert(QStringLiteral("model"), scalar(result.modelId));
 
     QJsonArray segments;
-    for (const Segment &segment : result.segments) {
+    const int count = qMin(segmentCount, int(result.segments.size()));
+    for (int index = 0; index < count; ++index) {
+        const Segment &segment = result.segments.at(index);
         QJsonObject entry;
         entry.insert(QStringLiteral("startMs"), segment.startMs);
         entry.insert(QStringLiteral("endMs"), segment.endMs);
@@ -118,6 +149,59 @@ struct WorkQueue {
 };
 
 } // namespace
+
+QJsonObject resultHeader(const JobResult &result, qint64 job)
+{
+    QJsonObject extra = result.extra;
+    if (encodedSize(extra) > kExtraBytes)
+        extra = QJsonObject{{QStringLiteral("truncated"), true}};
+
+    QJsonObject header =
+        buildHeader(result, job, result.text, int(result.segments.size()), extra);
+    if (encodedSize(header) <= kResultHeaderBudget)
+        return header;
+
+    extra.insert(QStringLiteral("truncated"), true);
+    const QByteArray fullText = result.text.toUtf8();
+    qsizetype low = 0;
+    qsizetype high = fullText.size();
+    while (low < high) {
+        const qsizetype middle = (low + high + 1) / 2;
+        const QJsonObject candidate =
+            buildHeader(result, job, utf8Prefix(result.text, middle), 0, extra);
+        if (encodedSize(candidate) <= kResultHeaderBudget)
+            low = middle;
+        else
+            high = middle - 1;
+    }
+    const QString text = utf8Prefix(result.text, low);
+
+    int segmentLow = 0;
+    int segmentHigh = int(result.segments.size());
+    while (segmentLow < segmentHigh) {
+        const int middle = (segmentLow + segmentHigh + 1) / 2;
+        const QJsonObject candidate = buildHeader(result, job, text, middle, extra);
+        if (encodedSize(candidate) <= kResultHeaderBudget)
+            segmentLow = middle;
+        else
+            segmentHigh = middle - 1;
+    }
+
+    header = buildHeader(result, job, text, segmentLow, extra);
+    if (encodedSize(header) <= kResultHeaderBudget)
+        return header;
+
+    QJsonObject fallback;
+    fallback.insert(QStringLiteral("job"), QJsonValue(double(job)));
+    fallback.insert(QStringLiteral("ok"), result.error == ErrorCode::None);
+    fallback.insert(QStringLiteral("text"), QString());
+    fallback.insert(QStringLiteral("segments"), QJsonArray{});
+    fallback.insert(QStringLiteral("extra"),
+                    QJsonObject{{QStringLiteral("truncated"), true}});
+    if (result.error != ErrorCode::None)
+        fallback.insert(QStringLiteral("error"), errorId(result.error));
+    return fallback;
+}
 
 int runtimeMain(int argc, char **argv, std::unique_ptr<EngineBackend> backend)
 {
@@ -165,13 +249,11 @@ int runtimeMain(int argc, char **argv, std::unique_ptr<EngineBackend> backend)
                 QString error;
                 bool ok = true;
                 if (!item.models.isEmpty()) {
-                    for (const QJsonValue &model : item.models) {
-                        if (!backendPtr->load(model.toString(), item.capability,
-                                              item.threads, &error)) {
-                            ok = false;
-                            break;
-                        }
-                    }
+                    QStringList paths;
+                    for (const QJsonValue &model : item.models)
+                        paths.append(model.toString());
+                    ok = backendPtr->loadModels(paths, item.capability,
+                                                item.threads, &error);
                 } else {
                     ok = backendPtr->load(item.modelPath, item.capability, item.threads,
                                           &error);
@@ -211,14 +293,25 @@ int runtimeMain(int argc, char **argv, std::unique_ptr<EngineBackend> backend)
                                    {QStringLiteral("text"), text}});
                 };
                 RunContext context{*cancelled, std::move(progress), std::move(partial)};
-                JobResult result =
-                    backendPtr->run(item.capability, item.params, item.payloadInfo,
-                                    item.payload, context);
+                JobResult result;
+                try {
+                    result = backendPtr->run(item.capability, item.params,
+                                             item.payloadInfo, item.payload, context);
+                } catch (...) {
+                    result.capability = item.capability;
+                    result.error = ErrorCode::EngineFailed;
+                }
                 // Clear the active job before publishing so a run accepted
                 // from the next read batch cannot be overwritten.
                 currentJob->store(0);
                 runActive->store(false);
-                if (!writeFrame(output, resultHeader(result, item.job))) {
+                // OCR keeps a flagged, truncated result; other capabilities
+                // fail with input_too_large instead of dropping content.
+                const QJsonObject terminal = item.capability == Capability::Ocr
+                    ? resultHeader(result, item.job)
+                    : buildHeader(result, item.job, result.text,
+                                  int(result.segments.size()), result.extra);
+                if (!writeFrame(output, terminal)) {
                     JobResult fallback;
                     fallback.capability = item.capability;
                     fallback.error = ErrorCode::InputTooLarge;
