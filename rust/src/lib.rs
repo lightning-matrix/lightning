@@ -19444,7 +19444,7 @@ mod tests {
         let bridge = test_bridge();
         let lifecycle = bridge.timelines.lifecycle();
         bridge.start_recovery_ack(lifecycle, 125, async {
-            Some(recovery::AckOutcome::ReconciliationPending)
+            Some(super::recovery::AckOutcome::ReconciliationPending)
         }).unwrap();
         let tasks = std::mem::take(&mut *bridge.room_action_tasks.lock().unwrap());
         bridge.runtime.block_on(async {
