@@ -1481,7 +1481,8 @@ private Q_SLOTS:
         const QString preview =
             ctl.reportDraft().value(QStringLiteral("previewText")).toString();
         QVERIFY(!preview.contains(QChar(0)));
-        QVERIFY(preview.contains(QChar::ReplacementCharacter));
+        QVERIFY(preview.contains(QStringLiteral("bad word")));
+        QVERIFY(preview.contains(QStringLiteral("note end")));
         QVERIFY(preview.contains(QStringLiteral("Category: Spam")));
 
         QSignalSpy finished(&ctl, &ModerationController::reportFinished);
