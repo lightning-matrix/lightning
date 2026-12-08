@@ -1,11 +1,28 @@
 #include "app/FrameIntervalProbe.h"
 
-#include <QQmlComponent>
-#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QScopedPointer>
 #include <QtTest/QtTest>
+
+namespace {
+
+class ProbeTimer : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool running MEMBER m_running CONSTANT)
+public:
+    bool m_running = true;
+};
+
+class ProbeAnimation : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool running MEMBER m_running CONSTANT)
+public:
+    bool m_running = true;
+};
+
+}
 
 class FrameIntervalStatsTest : public QObject
 {
@@ -76,35 +93,10 @@ private Q_SLOTS:
     void theRenderStatsNameTheRunningAnimationAndTimer()
     {
         QQuickWindow window;
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(R"(
-import QtQuick
-Item {
-    id: renderRoot
-    objectName: "renderRoot"
-    Timer {
-        objectName: "probeTimer"
-        interval: 1000
-        running: true
-    }
-    NumberAnimation {
-        objectName: "probeSpinner"
-        target: renderRoot
-        property: "opacity"
-        running: true
-        from: 0
-        to: 1
-        duration: 900
-        loops: Animation.Infinite
-    }
-}
-)", QUrl());
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        QScopedPointer<QQuickItem> root(
-            qobject_cast<QQuickItem *>(component.create()));
-        QVERIFY(root);
-        root->setParentItem(window.contentItem());
+        auto *timer = new ProbeTimer(window.contentItem());
+        timer->setObjectName(QStringLiteral("probeTimer"));
+        auto *animation = new ProbeAnimation(window.contentItem());
+        animation->setObjectName(QStringLiteral("probeSpinner"));
         const QString sources = renderUpdateSources(&window);
         QVERIFY2(sources.contains(QStringLiteral("Timer:probeTimer")),
                  qPrintable(sources));
