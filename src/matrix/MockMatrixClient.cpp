@@ -263,6 +263,18 @@ quint64 MockMatrixClient::fetchMedia(const QString &mediaKey, int kind,
                                      int timeoutClass)
 {
     Q_UNUSED(timeoutClass);
+    const auto injected = m_mediaBytesForTest.constFind(mediaKey);
+    if (injected != m_mediaBytesForTest.cend()) {
+        const quint64 op = ++m_mediaOpCounter;
+        const QByteArray bytes = injected->bytes;
+        const QString mime = injected->mime;
+        const QString filename = mediaKey;
+        QTimer::singleShot(0, this, [this, op, mediaKey, kind, bytes, mime,
+                                     filename] {
+            Q_EMIT mediaReady(op, mediaKey, kind, bytes, mime, filename);
+        });
+        return op;
+    }
     if (!m_screenshotDemoMode)
         return 0;
     QByteArray bytes;
@@ -3115,6 +3127,23 @@ void MockMatrixClient::setRoomMarkedUnread(const QString &roomId, bool unread)
     }
 }
 
+void MockMatrixClient::setRoomUnreadCountsForTest(const QString &roomId,
+                                                  int unreadCount,
+                                                  int highlightCount)
+{
+    for (RoomInfo &r : m_rooms) {
+        if (r.id != roomId)
+            continue;
+        r.unreadCount = qMax(0, unreadCount);
+        r.highlightCount = qMax(0, highlightCount);
+        r.hasUnreadMessages = r.unreadCount > 0 || r.highlightCount > 0;
+        r.unreadThreadsOnly = false;
+        r.mentionInThreads = false;
+        Q_EMIT roomUpdated(roomId);
+        return;
+    }
+}
+
 void MockMatrixClient::setRoomFavourite(const QString &roomId, bool favourite)
 {
     for (RoomInfo &r : m_rooms) {
@@ -3234,6 +3263,21 @@ void MockMatrixClient::appendEventForTest(const QString &roomId,
     stamped.roomId = roomId;
     m_timelines[roomId].append(stamped);
     Q_EMIT eventAppended(roomId, stamped);
+}
+
+void MockMatrixClient::replaceEventForTest(const QString &roomId,
+                                           const QString &oldEventId,
+                                           const TimelineEvent &newEvent)
+{
+    TimelineEvent *event = findEvent(roomId, oldEventId);
+    if (!event)
+        return;
+    TimelineEvent stamped = newEvent;
+    if (stamped.eventId.isEmpty())
+        stamped.eventId = oldEventId;
+    stamped.roomId = roomId;
+    *event = stamped;
+    Q_EMIT eventReplaced(roomId, oldEventId, stamped);
 }
 
 quint64 MockMatrixClient::resolveRoomTarget(const QString &input)
