@@ -149,6 +149,13 @@ void BackupController::setClient(MatrixClient *client)
             m_error.clear();
             m_recoveryKey = recoveryKey;
             m_recoveryKeyId = keyId;
+            if (!m_recoveryKey.isEmpty() && m_recoveryKeyId.isEmpty()) {
+                m_errorCategory = QStringLiteral("key_identity_unavailable");
+                m_error = tr("Lightning could not confirm the identity of this recovery "
+                             "key, so it cannot be marked as saved. Keep a safe copy of "
+                             "the key shown here, and check the recovery state before "
+                             "starting another setup.");
+            }
             if (cancelWasRequested) {
                 m_notice = tr("The approval had already gone through before "
                               "Cancel took effect, so the change was completed.");
@@ -178,7 +185,8 @@ void BackupController::setClient(MatrixClient *client)
     });
     connect(m_client, &MatrixClient::backupProgress, this,
             [this](const QString &backupState, const QString &uploadState,
-                   qint64 backedUp, qint64 total, quint64 requestId) {
+                   qint64 backedUp, qint64 total, quint64 requestId,
+                   bool countsObserved) {
         if (requestId != m_progressRequest)
             return;
         m_backupState = backupState;
@@ -186,6 +194,7 @@ void BackupController::setClient(MatrixClient *client)
         m_backedUp = backedUp;
         m_total = total;
         m_progressAnswered = true;
+        m_progressCountsObserved = countsObserved;
         Q_EMIT progressChanged();
     });
     connect(m_client, &MatrixClient::loggedOut, this, [this] {
@@ -205,6 +214,7 @@ void BackupController::setClient(MatrixClient *client)
         m_backedUp = 0;
         m_total = 0;
         m_progressAnswered = false;
+        m_progressCountsObserved = false;
         m_progressRequest = 0;
         Q_EMIT stateChanged();
         Q_EMIT progressChanged();
@@ -532,12 +542,14 @@ void BackupController::acknowledgeSavedRecoveryKey()
     m_errorCategory.clear();
     m_notice.clear();
     clearAuth();
-    const quint64 opId = m_client->ackRecoveryKey(m_recoveryKeyId);
+    const quint64 opId = m_recoveryKeyId.isEmpty()
+        ? 0 : m_client->ackRecoveryKey(m_recoveryKeyId);
     if (opId == 0) {
         m_errorCategory = QStringLiteral("key_identity_unavailable");
         m_error = tr("Lightning could not confirm which recovery key you saved, "
-                     "so it was not marked as saved. Sign out and in again, then "
-                     "show the key again.");
+                     "so it was not marked as saved. Keep a safe copy of the key "
+                     "shown here, and check the recovery state before starting "
+                     "another setup.");
         Q_EMIT stateChanged();
         return;
     }

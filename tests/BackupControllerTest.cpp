@@ -38,7 +38,7 @@ public:
     }
     void uiaCancel(quint64 uiaId) override { cancelledFor = uiaId; }
     void acknowledgeInterruptedSetup() override { ++acknowledged; }
-    quint64 ackRecoveryKey(const QString &keyId)
+    quint64 ackRecoveryKey(const QString &keyId) override
     {
         ++ackCalls;
         ackedKeyId = keyId;
@@ -204,9 +204,10 @@ private Q_SLOTS:
         Q_EMIT client.crossSigningApprovalRequired(
             op, QStringLiteral("https://mas.example/approve"));
         QVERIFY(c.approvalUrl().isEmpty());
-        Q_EMIT client.backupActionFinished(op, QStringLiteral("setup_cross_signing"),
-                                           true, QStringLiteral("EsTx late key"),
-                                           QString());
+        QVERIFY(showRecoveryKeyWithId(client, op,
+                                      QStringLiteral("setup_cross_signing"),
+                                      QStringLiteral("EsTx late key"),
+                                      QStringLiteral("public-key-a")));
         QVERIFY(!c.busy());
         QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx late key"));
         QVERIFY(c.error().isEmpty());
@@ -451,6 +452,27 @@ private Q_SLOTS:
         QVERIFY(c.progressAnswered());
     }
 
+    void theBridgeCountObservationReachesTheController()
+    {
+        FakeBackupClient client;
+        client.nextProgressId = 9;
+        BackupController c;
+        c.setClient(&client);
+        c.requestProgress();
+        Q_EMIT client.backupProgress(QStringLiteral("enabled"),
+                                     QStringLiteral("done"), 0, 0, 9, false);
+        QVERIFY(c.progressAnswered());
+        QVERIFY(!c.progressCountsObserved());
+        QCOMPARE(c.uploadState(), QStringLiteral("done"));
+
+        c.requestProgress();
+        Q_EMIT client.backupProgress(QStringLiteral("enabled"),
+                                     QStringLiteral("done"), 0, 0, 9, true);
+        QVERIFY(c.progressAnswered());
+        QVERIFY(c.progressCountsObserved());
+        QCOMPARE(c.uploadState(), QStringLiteral("done"));
+    }
+
     void signOutRiskNamesEachWayKeysCanBeLost()
     {
         FakeBackupClient client;
@@ -561,9 +583,10 @@ private Q_SLOTS:
         BackupController c;
         c.setClient(&client);
         c.runAction(QStringLiteral("enable"));
-        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("enable"),
-                                           true, QStringLiteral("EsTx saved key"),
-                                           QString());
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp,
+                                      QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
         QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx saved key"));
         QCOMPARE(client.ackCalls, 0);
         QCOMPARE(client.acknowledged, 0);
@@ -579,9 +602,10 @@ private Q_SLOTS:
         BackupController c;
         c.setClient(&client);
         c.runAction(QStringLiteral("enable"));
-        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("enable"),
-                                           true, QStringLiteral("EsTx saved key"),
-                                           QString());
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp,
+                                      QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
         c.acknowledgeSavedRecoveryKey();
         QCOMPARE(client.ackCalls, 1);
         QVERIFY(c.busy());
@@ -604,9 +628,10 @@ private Q_SLOTS:
         BackupController c;
         c.setClient(&client);
         c.runAction(QStringLiteral("enable"));
-        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("enable"),
-                                           true, QStringLiteral("EsTx saved key"),
-                                           QString());
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp,
+                                      QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
         c.acknowledgeSavedRecoveryKey();
         c.acknowledgeSavedRecoveryKey();
         QCOMPARE(client.ackCalls, 1);
@@ -620,9 +645,10 @@ private Q_SLOTS:
         BackupController c;
         c.setClient(&client);
         c.runAction(QStringLiteral("enable"));
-        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("enable"),
-                                           true, QStringLiteral("EsTx saved key"),
-                                           QString());
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp,
+                                      QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
         c.acknowledgeSavedRecoveryKey();
         QSignalSpy stale(&c, &BackupController::cryptoHealthStale);
         Q_EMIT client.backupActionFinished(client.lastOp,
@@ -643,9 +669,10 @@ private Q_SLOTS:
         BackupController c;
         c.setClient(&client);
         c.runAction(QStringLiteral("enable"));
-        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("enable"),
-                                           true, QStringLiteral("EsTx saved key"),
-                                           QString());
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp,
+                                      QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
         c.acknowledgeSavedRecoveryKey();
         Q_EMIT client.backupActionFinished(client.lastOp,
                                            QStringLiteral("ack_recovery_key"),
@@ -670,9 +697,10 @@ private Q_SLOTS:
         BackupController c;
         c.setClient(&client);
         c.runAction(QStringLiteral("enable"));
-        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("enable"),
-                                           true, QStringLiteral("EsTx saved key"),
-                                           QString());
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp,
+                                      QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
         c.acknowledgeSavedRecoveryKey();
         const quint64 ackOp = client.lastOp;
         Q_EMIT client.backupActionFinished(ackOp + 1,
@@ -706,6 +734,22 @@ private Q_SLOTS:
                                            QStringLiteral("ack_recovery_key"),
                                            true, QString(), QString());
         QVERIFY(c.recoveryKey().isEmpty());
+
+        c.runAction(QStringLiteral("enable"));
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp,
+                                      QStringLiteral("enable"),
+                                      QStringLiteral("EsTx unbound key"),
+                                      QString()));
+        QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx unbound key"));
+        QCOMPARE(c.errorCategory(), QStringLiteral("key_identity_unavailable"));
+        QVERIFY(c.error().contains(QStringLiteral("Keep a safe copy")));
+        c.acknowledgeSavedRecoveryKey();
+        QCOMPARE(client.ackCalls, 1);
+        QVERIFY(!c.busy());
+        QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx unbound key"));
+        QCOMPARE(c.errorCategory(), QStringLiteral("key_identity_unavailable"));
+        QVERIFY(c.error().contains(QStringLiteral("Keep a safe copy")));
+        QCOMPARE(client.acknowledged, 0);
     }
 
     void aRefusedSavedAckKeepsTheKeyAndExplainsIt()
@@ -714,9 +758,10 @@ private Q_SLOTS:
         BackupController c;
         c.setClient(&client);
         c.runAction(QStringLiteral("enable"));
-        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("enable"),
-                                           true, QStringLiteral("EsTx saved key"),
-                                           QString());
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp,
+                                      QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
         client.acceptAck = false;
         c.acknowledgeSavedRecoveryKey();
         QCOMPARE(client.ackCalls, 1);
@@ -724,6 +769,9 @@ private Q_SLOTS:
         QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx saved key"));
         QCOMPARE(c.errorCategory(), QStringLiteral("key_identity_unavailable"));
         QVERIFY(!c.error().isEmpty());
+        QVERIFY(c.error().contains(QStringLiteral("Keep a safe copy")));
+        QVERIFY(!c.error().contains(QStringLiteral("Sign out")));
+        QCOMPARE(client.acknowledged, 0);
     }
 
     void aSavedAckDoesNotSurviveLogout()
@@ -732,9 +780,10 @@ private Q_SLOTS:
         BackupController c;
         c.setClient(&client);
         c.runAction(QStringLiteral("enable"));
-        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("enable"),
-                                           true, QStringLiteral("EsTx saved key"),
-                                           QString());
+        QVERIFY(showRecoveryKeyWithId(client, client.lastOp,
+                                      QStringLiteral("enable"),
+                                      QStringLiteral("EsTx saved key"),
+                                      QStringLiteral("public-key-a")));
         c.acknowledgeSavedRecoveryKey();
         const quint64 ackOp = client.lastOp;
         QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx saved key"));

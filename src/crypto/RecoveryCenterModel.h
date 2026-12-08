@@ -4,6 +4,8 @@
 #include <QDateTime>
 #include <QString>
 #include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
 #include <QVector>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -27,6 +29,12 @@ class RecoveryCenterModel : public QAbstractListModel
     Q_PROPERTY(quint64 generation READ generation NOTIFY generationChanged)
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
     Q_PROPERTY(bool refreshing READ refreshing NOTIFY refreshingChanged)
+    // Observation only. SavedKeyChecked (not implemented) and
+    // FreshDeviceRestoreExercised (only from the parked acc-13 harness) are
+    // separate result types; this app never publishes either.
+    Q_PROPERTY(QVariantMap readiness READ readiness NOTIFY readinessChanged)
+    Q_PROPERTY(QString readinessResultType READ readinessResultType
+                   NOTIFY readinessChanged)
 
 public:
     enum Role {
@@ -58,14 +66,21 @@ public:
     quint64 generation() const { return m_generation; }
     int revision() const { return m_revision; }
     bool refreshing() const { return m_refreshing; }
+    QVariantMap readiness() const { return m_readiness; }
+    QString readinessResultType() const
+    {
+        return QStringLiteral("readinessObserved");
+    }
 
     Q_INVOKABLE void refresh();
+    void setSessionDevices(bool loaded, const QVariantList &devices);
 
 Q_SIGNALS:
     void accountUserIdChanged();
     void generationChanged();
     void revisionChanged();
     void refreshingChanged();
+    void readinessChanged();
 
 private:
     enum class Severity { Info, Warning, Critical };
@@ -92,6 +107,8 @@ private:
     void appendSetupRows(QVector<Row> &rows, const QDateTime &healthObserved,
                          const QDateTime &progressObserved) const;
     void publish(const QVector<Row> &rows);
+    QVariantMap buildReadiness() const;
+    static QVariantMap emptyReadiness();
     void abortRefresh();
     void onHealthChanged();
     void onProgressChanged();
@@ -104,6 +121,15 @@ private:
     std::function<QDateTime()> m_clock;
 
     QVector<Row> m_rows;
+    QVariantMap m_readiness;
+    QVariantList m_sessionDevices;
+    bool m_devicesLoaded = false;
+    QDateTime m_devicesObservedAt;
+    bool m_uploadAccepted = false;
+    qint64 m_uploadBackedUp = 0;
+    qint64 m_uploadTotal = 0;
+    bool m_uploadCountsObserved = false;
+    QDateTime m_progressObservedAt;
     QString m_accountUserId;
     quint64 m_generation = 0;
     int m_revision = 0;

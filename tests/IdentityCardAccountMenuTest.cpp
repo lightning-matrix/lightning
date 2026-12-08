@@ -31,6 +31,7 @@
 #include "crypto/CryptoHealthModel.h"
 #include "matrix/MatrixClient.h"
 #include "storage/SecretStore.h"
+#include "support/SettledClick.h"
 
 namespace {
 
@@ -1628,9 +1629,12 @@ Item {
             auto *x = bobCard->findChild<QQuickItem *>(
                 QStringLiteral("identityCardRemoveButton"));
             QVERIFY(x);
-            QTest::mouseMove(m_window, bobCard->mapToScene(QPointF(
-                bobCard->width() * 0.3, bobCard->height() * 0.5)).toPoint());
-            QTRY_VERIFY2(!qFuzzyIsNull(x->opacity()),
+            QPointF hoverPoint;
+            QVERIFY(testsupport::settledScenePoint(m_window, bobCard, &hoverPoint,
+                                                   QPointF(0.3, 0.5)));
+            QTest::mouseMove(m_window, QPoint(1, 1));
+            QTest::mouseMove(m_window, hoverPoint.toPoint());
+            QTRY_VERIFY2(!qFuzzyIsNull(x->opacity()) && x->isEnabled(),
                          "hovering the card must reveal the X");
 
             const QString renamed = live ? QStringLiteral("Bob Live")
@@ -1644,7 +1648,11 @@ Item {
             QVERIFY2(bobCard && findCard(kBob) == bobCard.data(),
                      "a profile change rebuilt the hovered row");
             QVERIFY2(!qFuzzyIsNull(x->opacity()) && x->isEnabled(),
-                     "a profile change hid the X under the pointer");
+                     qPrintable(QStringLiteral("profile change hid the X: "
+                                               "hover=%1 active=%2 enabled=%3")
+                                    .arg(bobCard->property("pointerWithin").toBool())
+                                    .arg(bobCard->property("active").toBool())
+                                    .arg(bobCard->isEnabled())));
 
             aliceCard->forceActiveFocus(Qt::TabFocusReason);
             QTRY_VERIFY(aliceCard->property("focusWithin").toBool());

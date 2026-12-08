@@ -268,11 +268,23 @@ AppDialog {
             font.pixelSize: AppTheme.textMeta
         }
         TextEdit {
+            id: typedIdText
             objectName: "roomCloseTypedId"
             Layout.fillWidth: true
             visible: typedField.visible
             readOnly: true
             selectByMouse: true
+            Keys.onPressed: (event) => {
+                if (!event.matches(StandardKey.Copy))
+                    return
+                if (typedIdText.selectedText.length > 0) {
+                    typedIdText.copy()
+                    if (typeof app !== "undefined"
+                            && typeof app.noteClipboardCopy === "function")
+                        app.noteClipboardCopy()
+                }
+                event.accepted = true
+            }
             textFormat: TextEdit.PlainText
             wrapMode: TextEdit.WrapAnywhere
             text: root.ctl ? root.ctl.targetId : ""

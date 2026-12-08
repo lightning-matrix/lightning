@@ -27,8 +27,8 @@
 //    reset when the foreground reports that homeserver reachable again.
 //    Permanent refusals get no retry until the account is pinned again.
 //  * Admission: the cap, fd headroom from configured maxima (about 56 per
-//    host against the soft limit with 30 % spare), and a memory guard that
-//    only REPORTS until the S5 scale run sets its thresholds (DECISION 9).
+//    host against the soft limit with 30 % spare), and a memory policy for
+//    new starts. The policy never stops a running host.
 #pragma once
 
 #include <QElapsedTimer>
@@ -43,6 +43,16 @@
 #include <functional>
 
 namespace lightning::accounts {
+
+struct MemorySample
+{
+    qint64 rssBytes = 0;
+    qint64 totalBytes = 0;
+    qint64 availableBytes = 0;
+    bool valid = false;
+};
+
+enum class MemoryState : quint8 { Unknown, Clear, Pressure };
 
 class CatchUpTracker
 {
@@ -78,6 +88,11 @@ public:
     static constexpr int kFdsPerHost = 56;
     static constexpr int kFdBaseline = 256;
     static constexpr double kFdSpare = 0.30;
+    static constexpr qint64 kMemoryRssFloorBytes = qint64(1536) * 1024 * 1024;
+    static constexpr int kMemoryAvailableEnterPercent = 10;
+    static constexpr int kMemoryReleaseRssPercent = 90;
+    static constexpr int kMemoryReleaseAvailablePercent = 12;
+    static constexpr int kMemoryReleaseSamples = 2;
 
     explicit SessionScheduler(std::function<qint64()> monotonicMs = {},
                               std::function<double()> jitterUnit = {},
@@ -127,6 +142,14 @@ public:
     qint64 fdSoftLimit() const;
     void setFdSoftLimitForTest(qint64 limit) { m_fdLimitOverride = limit; }
     bool fdHeadroomFor(int hostsAfterStart) const;
+
+    static MemorySample sampleSystemMemory();
+    void setMemorySampler(std::function<MemorySample()> sampler);
+    MemoryState refreshMemoryState();
+    MemoryState memoryState() const;
+    bool memoryPressure() const { return m_memoryPressure; }
+    // True while pressure is latched; an unknown sample keeps that latch and
+    // is never returned as healthy evidence.
     bool memoryGuardWouldPause();
 
 Q_SIGNALS:
@@ -137,6 +160,7 @@ private:
     std::function<qint64()> m_monotonicMs;
     std::function<double()> m_jitterUnit;
     std::function<qint64()> m_suspendAwareMs;
+    std::function<MemorySample()> m_memorySampler;
     QElapsedTimer m_clock;
     QTimer m_probe;
     qint64 m_lastProbeMs = -1;
@@ -160,7 +184,9 @@ private:
     QHash<QString, Backoff> m_backoff;
     int m_cap = 5;
     qint64 m_fdLimitOverride = -1;
-    bool m_memoryReported = false;
+    bool m_memorySampleValid = false;
+    bool m_memoryPressure = false;
+    int m_memoryReleaseSamples = 0;
 };
 
 }

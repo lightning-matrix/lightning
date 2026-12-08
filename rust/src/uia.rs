@@ -915,20 +915,6 @@ fn mark_mutation_started(job: &mut CrossSigningJob) -> Result<(), &'static str> 
     Ok(())
 }
 
-async fn lookup_public_key_id(client: &Client) -> Option<SsssKeyId> {
-    use matrix_sdk::ruma::events::secret_storage::default_key::SecretStorageDefaultKeyEventContent;
-
-    let raw = client
-        .account()
-        .fetch_account_data_static::<SecretStorageDefaultKeyEventContent>()
-        .await
-        .ok()
-        .flatten()?;
-    raw.deserialize()
-        .ok()
-        .and_then(|content| SsssKeyId::public(&content.key_id))
-}
-
 const LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// The attempt still owns its record and the account lifecycle is current
@@ -1044,20 +1030,14 @@ pub(crate) async fn run_cross_signing_pass(
     if !timelines.lifecycle_current(lifecycle) {
         return;
     }
-    let key_id = if matches!(&drive, Drive::Done(Some(_))) {
-        tokio::time::timeout(
-            crate::RECOVERY_FACTS_TIMEOUT,
-            crate::current_ssss_key_id(&client),
-        )
-        .await
-        .ok()
-        .flatten()
-    } else {
-        None
+    let key_id = match &drive {
+        Drive::Done(Some(key)) => crate::recovery::verified_ssss_key_id(&client, key).await,
+        _ => None,
     };
     if !timelines.lifecycle_current(lifecycle) {
         return;
     }
+    let post_key_id = key_id.clone();
     let action = job.action.clone();
     let result = move |ok: bool, key: Option<String>, category: &str| {
         json!({
@@ -1071,14 +1051,15 @@ pub(crate) async fn run_cross_signing_pass(
     match drive {
         Drive::Done(key) => {
             let delivered = match job.attempt.take() {
-                Some(mut attempt) => {
+                Some(mut attempt) if key.is_none() || post_key_id.is_some() => {
                     settle_attempt(
                         &mut attempt,
-                        lookup_public_key_id(&client),
+                        std::future::ready(post_key_id),
                         || timelines.lifecycle_current(lifecycle),
                     )
                     .await
                 }
+                Some(attempt) => attempt.is_current(),
                 None => timelines.lifecycle_current(lifecycle),
             };
             if delivered && timelines.lifecycle_current(lifecycle) {
@@ -2066,9 +2047,15 @@ mod cross_signing_server_tests {
         };
         let task = tokio::spawn(async move { settle_attempt(&mut first, lookup, || true).await });
         started_rx.await.expect("the lookup must start");
+        assert!(
+            SetupMarker::begin(&store, SetupAction::ResetKey, RecoveryFacts::unknown()).is_err(),
+            "a live local attempt excludes another claimant"
+        );
+        let other_store = test_store("superseding-attempt");
         let second =
-            SetupMarker::begin(&store, SetupAction::ResetKey, RecoveryFacts::unknown()).unwrap();
+            SetupMarker::begin(&other_store, SetupAction::ResetKey, RecoveryFacts::unknown()).unwrap();
         let second_attempt = second.attempt();
+        std::fs::rename(other_store.join(ATTEMPT_FILE), store.join(ATTEMPT_FILE)).unwrap();
         release.send(()).unwrap();
         assert!(
             !task.await.unwrap(),
@@ -2083,6 +2070,7 @@ mod cross_signing_server_tests {
             other => panic!("expected the second record, got {other:?}"),
         }
         drop(second);
+        let _ = std::fs::remove_dir_all(&other_store);
         let _ = std::fs::remove_dir_all(&store);
     }
 
