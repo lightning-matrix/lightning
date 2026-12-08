@@ -56,7 +56,7 @@ bool FrameIntervalStats::continuousMotion(double refreshHz) const
     return count() > 0 && percentile(50) <= 3.0 * 1000.0 / hz;
 }
 
-QString renderUpdateSources(const QQuickWindow *window)
+QString renderUpdateCandidates(const QQuickWindow *window)
 {
     if (!window)
         return QStringLiteral("none");
@@ -111,6 +111,7 @@ FrameIntervalProbe::FrameIntervalProbe(QQuickWindow *window, QObject *parent)
     connect(&m_reportTimer, &QTimer::timeout, this, [this] { report(); });
     m_reportTimer.start();
     if (renderStatsEnabledByEnvironment()) {
+        m_statsClock.start();
         m_statsTimer.setInterval(kStatsReportMs);
         connect(&m_statsTimer, &QTimer::timeout, this,
                 [this] { reportRenderStats(); });
@@ -163,7 +164,7 @@ void FrameIntervalProbe::report()
 void FrameIntervalProbe::reportRenderStats()
 {
     const int frames = m_rate.takeFrames();
-    const double seconds = kStatsReportMs / 1000.0;
+    const double seconds = m_statsClock.restart() / 1000.0;
     double hz = 60.0;
     if (m_window && m_window->screen())
         hz = m_window->screen()->refreshRate();
@@ -192,7 +193,7 @@ void FrameIntervalProbe::reportRenderStats()
     qInfo().noquote() << QStringLiteral(
         "render-stats fps=%1 frames=%2 window_s=%3 refresh_hz=%4 "
         "swap_interval=%5 render_loop=%6 vsync_off_env=%7 visible=%8 "
-        "exposed=%9 visibility=%10 sources=%11")
+        "exposed=%9 visibility=%10 candidates=%11")
         .arg(frames / seconds, 0, 'f', 1)
         .arg(frames)
         .arg(seconds, 0, 'f', 1)
@@ -204,5 +205,5 @@ void FrameIntervalProbe::reportRenderStats()
         .arg(visible ? 1 : 0)
         .arg(exposed ? 1 : 0)
         .arg(visibility)
-        .arg(renderUpdateSources(m_window));
+        .arg(renderUpdateCandidates(m_window));
 }

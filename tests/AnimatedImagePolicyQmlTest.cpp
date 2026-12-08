@@ -1110,25 +1110,58 @@ QtObject {
 
     void everyInfiniteAnimationHonoursTheWindowGate()
     {
-        const QStringList files = {
-            QStringLiteral("AppBusyIndicator.qml"),
-            QStringLiteral("AppProgressBar.qml"),
-            QStringLiteral("ImageViewerOverlay.qml"),
-            QStringLiteral("MessageComposerBar.qml"),
-            QStringLiteral("SettingsScreen.qml"),
-            QStringLiteral("Skeleton.qml"),
-            QStringLiteral("StormBand.qml"),
-            QStringLiteral("ThreadPanel.qml"),
-            QStringLiteral("VideoPlayerCard.qml"),
+        struct AnimationContract {
+            QString file;
+            QStringList guardedExpressions;
         };
-        for (const QString &file : files) {
-            const QString qml = readQml(file);
+        const QList<AnimationContract> contracts = {
+            { QStringLiteral("AppBusyIndicator.qml"),
+              { QStringLiteral("running: root.running && root.visible\n"
+                               "                     && !MotionPolicy.suspended") } },
+            { QStringLiteral("AppProgressBar.qml"),
+              { QStringLiteral("running: root.indeterminate && root.visible\n"
+                               "                         && !MotionPolicy.suspended") } },
+            { QStringLiteral("ImageViewerOverlay.qml"),
+              { QStringLiteral("running: viewerSpinner.visible\n"
+                               "                                 && !MotionPolicy.suspended") } },
+            { QStringLiteral("MessageComposerBar.qml"),
+              { QStringLiteral("running: root.voiceActive\n"
+                               "                                             && !MotionPolicy.suspended") } },
+            { QStringLiteral("SettingsScreen.qml"),
+              { QStringLiteral("running: keyImportProgress.indeterminate\n"
+                               "                                                         && keyImportProgress.visible\n"
+                               "                                                         && !MotionPolicy.suspended") } },
+            { QStringLiteral("Skeleton.qml"),
+              { QStringLiteral("readonly property bool animating: active && shimmer && visible\n"
+                               "                                      && !MotionPolicy.suspended"),
+                QStringLiteral("active: root.animating && root.pulseOnly"),
+                QStringLiteral("active: root.animating && !root.pulseOnly") } },
+            { QStringLiteral("StormBand.qml"),
+              { QStringLiteral("readonly property bool animating: root.onScreen\n"
+                               "                                      && !MotionPolicy.suspended"),
+                QStringLiteral("running: root.animating && item !== null"),
+                QStringLiteral("running: root.animating") } },
+            { QStringLiteral("ThreadPanel.qml"),
+              { QStringLiteral("running: panel.voiceActive\n"
+                               "                                                 && !MotionPolicy.suspended") } },
+            { QStringLiteral("VideoPlayerCard.qml"),
+              { QStringLiteral("running: cardSpinner.visible\n"
+                               "                                 && !MotionPolicy.suspended") } },
+        };
+        for (const AnimationContract &contract : contracts) {
+            const QString qml = readQml(contract.file);
             QVERIFY2(qml.contains(QStringLiteral("loops: Animation.Infinite")),
-                     qPrintable(file));
-            QVERIFY2(qml.contains(QStringLiteral("MotionPolicy.suspended")),
-                     qPrintable(QStringLiteral("%1 runs an infinite animation "
-                                               "without the window gate")
-                                    .arg(file)));
+                     qPrintable(contract.file));
+            for (const QString &expression : contract.guardedExpressions) {
+                QVERIFY2(qml.contains(expression),
+                         qPrintable(QStringLiteral("%1 is missing the window "
+                                                   "gate: %2")
+                                        .arg(contract.file, expression)));
+            }
+            if (contract.file == QLatin1String("StormBand.qml")) {
+                QCOMPARE(qml.count(QStringLiteral("running: root.animating\n")),
+                         2);
+            }
         }
     }
 

@@ -38,9 +38,8 @@ private:
     std::atomic<int> m_frames{0};
 };
 
-// Names the running animations, animators and timers under a window, so a
-// render-stats line says what keeps the scene graph updating.
-QString renderUpdateSources(const QQuickWindow *window);
+// Lists running animations, animated images and timers as redraw candidates.
+QString renderUpdateCandidates(const QQuickWindow *window);
 
 class FrameIntervalProbe : public QObject
 {
@@ -64,6 +63,7 @@ private:
     QPointer<QQuickWindow> m_window;
     QTimer m_reportTimer;
     QTimer m_statsTimer;
+    QElapsedTimer m_statsClock;
     FrameRateCounter m_rate;
     std::mutex m_mutex;
     QElapsedTimer m_clock;

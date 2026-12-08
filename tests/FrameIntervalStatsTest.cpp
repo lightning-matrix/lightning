@@ -92,18 +92,18 @@ private Q_SLOTS:
         QCOMPARE(counter.takeFrames(), 0);
     }
 
-    void theRenderStatsNameTheRunningAnimationAndTimer()
+    void theRenderStatsListRunningAnimationAndTimerCandidates()
     {
         QQuickWindow window;
         auto *timer = new ProbeTimer(window.contentItem());
         timer->setObjectName(QStringLiteral("probeTimer"));
         auto *animation = new ProbeAnimation(window.contentItem());
         animation->setObjectName(QStringLiteral("probeSpinner"));
-        const QString sources = renderUpdateSources(&window);
-        QVERIFY2(sources.contains(QStringLiteral("Timer:probeTimer")),
-                 qPrintable(sources));
-        QVERIFY2(sources.contains(QStringLiteral("Animation:probeSpinner")),
-                 qPrintable(sources));
+        const QString candidates = renderUpdateCandidates(&window);
+        QVERIFY2(candidates.contains(QStringLiteral("Timer:probeTimer")),
+                 qPrintable(candidates));
+        QVERIFY2(candidates.contains(QStringLiteral("Animation:probeSpinner")),
+                 qPrintable(candidates));
     }
 };
 
