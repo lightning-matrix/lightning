@@ -490,7 +490,9 @@ FocusScope {
                     y: -2.5
                 }
                 RotationAnimator on rotation {
-                    running: cardSpinner.visible && !AppTheme.reducedMotion
+                    running: cardSpinner.visible
+                             && !MotionPolicy.suspended
+                             && !AppTheme.reducedMotion
                     from: 0
                     to: 360
                     duration: 900

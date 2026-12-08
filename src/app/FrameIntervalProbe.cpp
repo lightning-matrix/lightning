@@ -1,5 +1,6 @@
 #include "app/FrameIntervalProbe.h"
 
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QtGlobal>
@@ -55,6 +56,47 @@ bool FrameIntervalStats::continuousMotion(double refreshHz) const
     return count() > 0 && percentile(50) <= 3.0 * 1000.0 / hz;
 }
 
+QString renderUpdateSources(const QQuickWindow *window)
+{
+    if (!window)
+        return QStringLiteral("none");
+    QStringList parts;
+    int dropped = 0;
+    const auto objects = window->findChildren<QObject *>();
+    for (QObject *object : objects) {
+        const QVariant playing = object->property("playing");
+        const QVariant running = object->property("running");
+        QString kind;
+        if (playing.isValid() && playing.toBool()) {
+            if (object->property("paused").toBool())
+                continue;
+            const QVariant source = object->property("source");
+            if (source.isValid() && source.toString().isEmpty())
+                continue;
+            kind = QStringLiteral("AnimatedImage");
+        } else if (running.isValid() && running.toBool()) {
+            const QByteArray cls = object->metaObject()->className();
+            kind = cls.contains("Timer") ? QStringLiteral("Timer")
+                                         : QStringLiteral("Animation");
+        } else {
+            continue;
+        }
+        if (parts.size() == 8) {
+            ++dropped;
+            continue;
+        }
+        QString name = object->objectName();
+        if (name.isEmpty() && object->parent())
+            name = object->parent()->objectName();
+        parts << (name.isEmpty() ? kind
+                                 : kind + QLatin1Char(':') + name);
+    }
+    if (dropped > 0)
+        parts << QStringLiteral("+%1").arg(dropped);
+    return parts.isEmpty() ? QStringLiteral("none")
+                           : parts.join(QLatin1Char(','));
+}
+
 FrameIntervalProbe::FrameIntervalProbe(QQuickWindow *window, QObject *parent)
     : QObject(parent)
     , m_window(window)
@@ -68,15 +110,28 @@ FrameIntervalProbe::FrameIntervalProbe(QQuickWindow *window, QObject *parent)
     m_reportTimer.setInterval(kReportMs);
     connect(&m_reportTimer, &QTimer::timeout, this, [this] { report(); });
     m_reportTimer.start();
+    if (renderStatsEnabledByEnvironment()) {
+        m_statsTimer.setInterval(kStatsReportMs);
+        connect(&m_statsTimer, &QTimer::timeout, this,
+                [this] { reportRenderStats(); });
+        m_statsTimer.start();
+    }
 }
 
 bool FrameIntervalProbe::enabledByEnvironment()
 {
-    return qEnvironmentVariableIsSet("LIGHTNING_FRAME_TRACE");
+    return qEnvironmentVariableIsSet("LIGHTNING_FRAME_TRACE")
+        || renderStatsEnabledByEnvironment();
+}
+
+bool FrameIntervalProbe::renderStatsEnabledByEnvironment()
+{
+    return qEnvironmentVariableIsSet("LIGHTNING_RENDER_TRACE");
 }
 
 void FrameIntervalProbe::onFrameSwapped()
 {
+    m_rate.addFrame();
     std::lock_guard<std::mutex> lock(m_mutex);
     const qint64 now = m_clock.nsecsElapsed();
     if (m_lastNs >= 0) {
@@ -103,4 +158,51 @@ void FrameIntervalProbe::report()
     if (!window.continuousMotion(hz))
         return;
     qInfo().noquote() << window.summary(hz, kReportMs / 1000.0);
+}
+
+void FrameIntervalProbe::reportRenderStats()
+{
+    const int frames = m_rate.takeFrames();
+    const double seconds = kStatsReportMs / 1000.0;
+    double hz = 60.0;
+    if (m_window && m_window->screen())
+        hz = m_window->screen()->refreshRate();
+    QString visibility = QStringLiteral("none");
+    int swapInterval = -1;
+    bool visible = false;
+    bool exposed = false;
+    if (m_window) {
+        switch (m_window->visibility()) {
+        case QWindow::Windowed: visibility = QStringLiteral("windowed"); break;
+        case QWindow::Minimized: visibility = QStringLiteral("minimized"); break;
+        case QWindow::Maximized: visibility = QStringLiteral("maximized"); break;
+        case QWindow::FullScreen: visibility = QStringLiteral("fullscreen"); break;
+        case QWindow::AutomaticVisibility:
+            visibility = QStringLiteral("automatic"); break;
+        case QWindow::Hidden: visibility = QStringLiteral("hidden"); break;
+        }
+        visible = m_window->isVisible();
+        exposed = m_window->isExposed();
+        swapInterval = m_window->format().swapInterval();
+    }
+    QByteArray loop = qgetenv("QSG_RENDER_LOOP");
+    if (loop.isEmpty())
+        loop = "qt-default";
+    QByteArray vsyncOff = qgetenv("QSG_NO_VSYNC");
+    qInfo().noquote() << QStringLiteral(
+        "render-stats fps=%1 frames=%2 window_s=%3 refresh_hz=%4 "
+        "swap_interval=%5 render_loop=%6 vsync_off_env=%7 visible=%8 "
+        "exposed=%9 visibility=%10 sources=%11")
+        .arg(frames / seconds, 0, 'f', 1)
+        .arg(frames)
+        .arg(seconds, 0, 'f', 1)
+        .arg(hz, 0, 'f', 1)
+        .arg(swapInterval)
+        .arg(QString::fromLatin1(loop))
+        .arg(vsyncOff.isEmpty() ? QStringLiteral("0")
+                                : QString::fromLatin1(vsyncOff))
+        .arg(visible ? 1 : 0)
+        .arg(exposed ? 1 : 0)
+        .arg(visibility)
+        .arg(renderUpdateSources(m_window));
 }

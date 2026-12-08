@@ -458,6 +458,7 @@ struct PreflightResult {
     bool mockAliasUsed = false;
     bool smokeTestRequested = false;
     bool consoleRequested = false;
+    bool renderStats = false;
     QString logFilePath;
     bool screenshotDemo = false;
     QString demoScenario;
@@ -534,6 +535,9 @@ PreflightResult preflightParse(int argc, char *argv[])
                 "  --console            Windows: open a visible diagnostic console\n"
                 "                       for the GUI-subsystem binary. No effect\n"
                 "                       elsewhere.\n"
+                "  --render-stats       Log rendered frames per second and the\n"
+                "                       animations/timers keeping the scene graph\n"
+                "                       updating (same as LIGHTNING_RENDER_TRACE=1).\n"
                 "  --mock               Alias for --backend=mock.\n"
                 "                       Note: --http and --rust are NOT accepted;\n"
                 "                       use --backend=http / --backend=rust instead.\n"
@@ -665,6 +669,10 @@ PreflightResult preflightParse(int argc, char *argv[])
         }
         if (a == QLatin1String("--console")) {
             r.consoleRequested = true;
+            continue;
+        }
+        if (a == QLatin1String("--render-stats")) {
+            r.renderStats = true;
             continue;
         }
         if (a == QLatin1String("--mock")) {
@@ -1830,6 +1838,8 @@ int main(int argc, char *argv[])
         lightning::sanitizeForeignQtEnvironment();
 
     const PreflightResult pf = preflightParse(argc, argv);
+    if (pf.renderStats && !qEnvironmentVariableIsSet("LIGHTNING_RENDER_TRACE"))
+        qputenv("LIGHTNING_RENDER_TRACE", "1");
 
 #ifdef Q_OS_WIN
     configureWindowsConsole(pf.consoleRequested);
@@ -2553,6 +2563,7 @@ int main(int argc, char *argv[])
         QGuiApplication::translate("main",
             "Windows: open a visible diagnostic console."));
     parser.addOption(consoleOpt);
+    parser.addOption(QCommandLineOption(QStringLiteral("render-stats")));
     QCommandLineOption logFileOpt(
         QStringLiteral("log-file"),
         QGuiApplication::translate("main",
@@ -2839,12 +2850,18 @@ int main(int argc, char *argv[])
                         }
                     }
                     const QScreen *screen = win->screen();
+                    QByteArray renderLoop = qgetenv("QSG_RENDER_LOOP");
+                    if (renderLoop.isEmpty())
+                        renderLoop = "qt-default";
                     qInfo("lightning: scene graph backend=%s software=%d "
-                          "platform=%s refreshHz=%.1f dpr=%.2f",
+                          "platform=%s refreshHz=%.1f dpr=%.2f "
+                          "swap_interval=%d render_loop=%s",
                           name, software ? 1 : 0,
                           qUtf8Printable(QGuiApplication::platformName()),
                           screen ? screen->refreshRate() : 0.0,
-                          win->effectiveDevicePixelRatio());
+                          win->effectiveDevicePixelRatio(),
+                          win->format().swapInterval(),
+                          renderLoop.constData());
                     controller.setSoftwareRenderer(software);
                 },
                 Qt::SingleShotConnection);

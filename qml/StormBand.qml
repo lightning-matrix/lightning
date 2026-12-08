@@ -16,7 +16,9 @@ Item {
                                      && Window.window.visible
                                      && Window.window.visibility
                                         !== Window.Minimized
-    readonly property bool animating: root.onScreen && !AppTheme.reducedMotion
+    readonly property bool animating: root.onScreen
+                                      && !MotionPolicy.suspended
+                                      && !AppTheme.reducedMotion
 
     function hex2(v) {
         var h = Math.max(0, Math.min(255, Math.round(v * 255))).toString(16)

@@ -4282,8 +4282,17 @@ void AppController::updateVoicePrefetch()
 
 void AppController::refreshAnimationsSuspended()
 {
-    const bool suspended =
+    bool suspended =
         QGuiApplication::applicationState() != Qt::ApplicationActive;
+    if (QQuickWindow *window = mainWindow()) {
+        const QWindow::Visibility visibility = window->visibility();
+        // Hidden, minimized and non-renderable windows present no frames; a
+        // running animation there only decodes and wakes the process.
+        if (!window->isVisible() || !window->isExposed()
+            || visibility == QWindow::Hidden
+            || visibility == QWindow::Minimized)
+            suspended = true;
+    }
     if (suspended == m_animationsSuspended)
         return;
     m_animationsSuspended = suspended;
@@ -7496,14 +7505,21 @@ void AppController::registerMainWindow(QObject *window)
     auto *quick = qobject_cast<QQuickWindow *>(window);
     if (!quick || quick == m_mainWindow)
         return;
-    if (m_mainWindow)
+    if (m_mainWindow) {
+        m_mainWindow->removeEventFilter(this);
         disconnect(m_mainWindow, nullptr, this, nullptr);
+    }
     m_mainWindow = quick;
+    quick->installEventFilter(this);
     connect(quick, &QWindow::activeChanged, this,
             &AppController::refreshMainWindowState);
     connect(quick, &QWindow::visibilityChanged, this,
-            [this](QWindow::Visibility) { refreshMainWindowState(); });
+            [this](QWindow::Visibility) {
+                refreshMainWindowState();
+                refreshAnimationsSuspended();
+            });
     refreshMainWindowState();
+    refreshAnimationsSuspended();
 }
 
 QQuickWindow *AppController::mainWindow()
@@ -9571,6 +9587,11 @@ bool AppController::activationRestoresWindow(bool hiddenByClose,
 
 bool AppController::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == m_mainWindow && event->type() == QEvent::Expose) {
+        // Observed after delivery: an Expose can change isExposed().
+        QTimer::singleShot(0, this,
+                           &AppController::refreshAnimationsSuspended);
+    }
     if (m_settingsNavigation && m_settingsNavigation->isVisible()
         && watched == m_settingsNavigation->window()
         && (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)

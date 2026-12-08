@@ -48,6 +48,7 @@ ProgressBar {
             x: AppTheme.reducedMotion ? 0 : -width
             XAnimator on x {
                 running: root.indeterminate && root.visible
+                         && !MotionPolicy.suspended
                          && !AppTheme.reducedMotion
                 from: -sweep.width
                 to: root.width

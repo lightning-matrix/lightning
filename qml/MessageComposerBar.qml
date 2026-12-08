@@ -3517,6 +3517,7 @@ Item {
                                          ? 1.0 : 0.35 + 0.65 * voiceDot.t
                                 SequentialAnimation on t {
                                     running: root.voiceActive
+                                             && !MotionPolicy.suspended
                                              && !AppTheme.reducedMotion
                                     loops: Animation.Infinite
                                     NumberAnimation { from: 0; to: 1; duration: 700 }

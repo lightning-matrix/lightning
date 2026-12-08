@@ -1055,6 +1055,83 @@ QtObject {
 #endif
     }
 
+    void aHiddenWindowSuspendsTheBusyIndicator()
+    {
+#ifndef LIGHTNING_HAVE_APP_STATE_SEAM
+        QSKIP("QtGui private headers are not available");
+#else
+        AppController controller(AppController::MockBackend);
+        setAppState(Qt::ApplicationActive);
+        QQuickWindow window;
+        controller.registerMainWindow(&window);
+        window.resize(96, 96);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy created(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("AppBusyIndicator"));
+        QVERIFY(!created.isEmpty() || created.wait(kTimeoutMs));
+        auto *busy = qobject_cast<QQuickItem *>(
+            created.at(0).at(0).value<QObject *>());
+        QVERIFY(busy);
+        busy->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.animationsSuspended(), false,
+                                  kTimeoutMs);
+
+        QObject *spinner = nullptr;
+        for (QObject *object : busy->findChildren<QObject *>()) {
+            if (QByteArray(object->metaObject()->className())
+                    .contains("RotationAnimator")) {
+                spinner = object;
+                break;
+            }
+        }
+        QVERIFY(spinner);
+        QTRY_VERIFY_WITH_TIMEOUT(spinner->property("running").toBool(),
+                                 kTimeoutMs);
+
+        window.hide();
+        QTRY_COMPARE_WITH_TIMEOUT(controller.animationsSuspended(), true,
+                                  kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(!spinner->property("running").toBool(),
+                                 kTimeoutMs);
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.animationsSuspended(), false,
+                                  kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(spinner->property("running").toBool(),
+                                 kTimeoutMs);
+#endif
+    }
+
+    void everyInfiniteAnimationHonoursTheWindowGate()
+    {
+        const QStringList files = {
+            QStringLiteral("AppBusyIndicator.qml"),
+            QStringLiteral("AppProgressBar.qml"),
+            QStringLiteral("ImageViewerOverlay.qml"),
+            QStringLiteral("MessageComposerBar.qml"),
+            QStringLiteral("SettingsScreen.qml"),
+            QStringLiteral("Skeleton.qml"),
+            QStringLiteral("StormBand.qml"),
+            QStringLiteral("ThreadPanel.qml"),
+            QStringLiteral("VideoPlayerCard.qml"),
+        };
+        for (const QString &file : files) {
+            const QString qml = readQml(file);
+            QVERIFY2(qml.contains(QStringLiteral("loops: Animation.Infinite")),
+                     qPrintable(file));
+            QVERIFY2(qml.contains(QStringLiteral("MotionPolicy.suspended")),
+                     qPrintable(QStringLiteral("%1 runs an infinite animation "
+                                               "without the window gate")
+                                    .arg(file)));
+        }
+    }
+
     void anAnimatedPackEmojiPlaysUnlessMotionIsReduced()
     {
         int checked = 0;
