@@ -1448,7 +1448,8 @@ fn install_panic_hook() {
 
 fn install_sdk_tracing() {
     use std::sync::Once;
-    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::filter::{LevelFilter, Targets};
+    use tracing_subscriber::layer::{Layer, SubscriberExt};
     use tracing_subscriber::util::SubscriberInitExt;
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
@@ -1480,18 +1481,22 @@ fn install_sdk_tracing() {
                 }
             }
         });
-        let layer = crate::httptrace::HttpTraceLayer;
-        let installed = if let Some(filter) = filter {
-            tracing_subscriber::fmt()
-                .with_env_filter(filter)
+        let fmt_layer = filter.map(|filter| {
+            tracing_subscriber::fmt::layer()
                 .with_writer(std::io::stderr)
-                .finish()
-                .with(layer)
-                .try_init()
-                .is_ok()
-        } else {
-            tracing_subscriber::registry().with(layer).try_init().is_ok()
-        };
+                .with_filter(filter)
+        });
+        // /messages is sent from its own span; keep it visible under any user filter.
+        let http_layer = timeline.then(|| {
+            crate::httptrace::HttpTraceLayer.with_filter(
+                Targets::new().with_target("matrix_sdk::http_client", LevelFilter::INFO),
+            )
+        });
+        let installed = tracing_subscriber::registry()
+            .with(fmt_layer)
+            .with(http_layer)
+            .try_init()
+            .is_ok();
         if installed && requested.is_some() {
             eprintln!("matrix-sdk tracing enabled");
         }

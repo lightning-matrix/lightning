@@ -302,6 +302,7 @@ private Q_SLOTS:
         }
         mock->setPaginationDelayForTest(3000);
         mock->setTimelineResetCachedItemsForTest(2);
+        mock->setTimelineResetOpenIdForTest(41);
         controller.setCurrentRoomId(kRoom);
         Pane pane;
         QVERIFY(createPane(controller, pane));
@@ -309,11 +310,26 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(
             pane.timeline->property("presentationReady").toBool(), 2000);
         QVERIFY(pane.timeline->property("cacheTracePresented").toBool());
-        QVERIFY(!pane.timeline->property("cacheTraceOpenId").isNull());
+        QCOMPARE(pane.timeline->property("cacheTraceOpenId").toDouble(), 41.0);
+        QCOMPARE(pane.timeline->property("cacheTraceSource").toString(),
+                 QStringLiteral("cache"));
 
+        // A reset during the same open does not arm the trace again.
+        mock->setTimelineResetOpenIdForTest(41);
         mock->resetTimelineForTest(kRoom, {events.last()}, 1);
         QTest::qWait(150);
         QVERIFY(pane.timeline->property("cacheTracePresented").toBool());
+        QCOMPARE(pane.timeline->property("cacheTraceOpenId").toDouble(), 41.0);
+
+        // A new open identifier is a new measurement.
+        mock->setTimelineResetCachedItemsForTest(2);
+        mock->setTimelineResetOpenIdForTest(42);
+        mock->resetTimelineForTest(kRoom, events, 1);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            pane.timeline->property("cacheTracePresented").toBool(), 2000);
+        QCOMPARE(pane.timeline->property("cacheTraceOpenId").toDouble(), 42.0);
+        QCOMPARE(pane.timeline->property("cacheTraceSource").toString(),
+                 QStringLiteral("cache"));
         QCOMPARE(pane.warnings, QStringList{});
     }
 
@@ -326,6 +342,7 @@ private Q_SLOTS:
         QVERIFY(mock);
         mock->setPaginationDelayForTest(3000);
         mock->setTimelineResetCachedItemsForTest(0);
+        mock->setTimelineResetOpenIdForTest(51);
         controller.setCurrentRoomId(kRoom);
         Pane pane;
         QVERIFY(createPane(controller, pane));
@@ -339,6 +356,9 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(
             pane.timeline->property("presentationReady").toBool(), 5000);
         QVERIFY(pane.timeline->property("cacheTracePresented").toBool());
+        QCOMPARE(pane.timeline->property("cacheTraceOpenId").toDouble(), 51.0);
+        QCOMPARE(pane.timeline->property("cacheTraceSource").toString(),
+                 QStringLiteral("fill"));
         QCOMPARE(pane.warnings, QStringList{});
     }
 

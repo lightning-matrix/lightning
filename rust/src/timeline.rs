@@ -4297,7 +4297,11 @@ send queue owes nothing for them: {in_flight:?}"
     let mut tail = LiveTail::new(items.clone());
     let mut send_order = crate::sendorder::SendOrder::new(&items);
     let cached_items = items.len();
-    let cached_gaps = crate::pagewalk::event_cache_gap_count(&room).await;
+    let cached_gaps = if trace {
+        crate::pagewalk::event_cache_gap_count(&room).await
+    } else {
+        None
+    };
     registry.enqueue_room_view_event(
         &room_id, room_gen, lifecycle,
         json!({
@@ -4311,9 +4315,9 @@ send queue owes nothing for them: {in_flight:?}"
             "trim_shrunk": trim_report.map(|(_, shrunk)| shrunk),
         }),
     );
-    if trace && registry.is_current(room_gen, lifecycle) {
+    if trace && registry.view_current(&room_id, room_gen, lifecycle) {
         crate::ectrace::timeline_trace(&events, format!(
-            "timeline-cache open room={} room_gen={room_gen} cached_items={cached_items} \
+            "timeline-cache open room={} open={room_gen} cached_items={cached_items} \
              limited_syncs={} gaps={} reset_ms={}",
             crate::redact_matrix_id(&room_id),
             registry.take_limited_syncs(&room_id, lifecycle),

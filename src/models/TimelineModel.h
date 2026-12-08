@@ -23,6 +23,7 @@ class TimelineModel : public QAbstractListModel
 
     Q_PROPERTY(QString roomId READ roomId WRITE setRoomId NOTIFY roomIdChanged)
     Q_PROPERTY(qulonglong resetOpenId READ resetOpenId NOTIFY resetOpenIdChanged)
+    Q_PROPERTY(int resetCachedItems READ resetCachedItems NOTIFY resetCachedItemsChanged)
     Q_PROPERTY(int count READ eventCount NOTIFY countChanged)
     Q_PROPERTY(QString latestCallEventId READ latestCallEventId
                NOTIFY latestCallEventIdChanged)
@@ -189,6 +190,7 @@ public:
 
     QString roomId() const { return m_roomId; }
     qulonglong resetOpenId() const { return m_resetOpenId; }
+    int resetCachedItems() const { return m_resetCachedItems; }
     void setRoomId(const QString &roomId);
     int eventCount() const { return static_cast<int>(m_events.size()); }
 
@@ -408,6 +410,7 @@ Q_SIGNALS:
                              const QString &json, const QVariantMap &encryption);
     void roomIdChanged();
     void resetOpenIdChanged();
+    void resetCachedItemsChanged();
     void countChanged();
     void firstUnreadShownChanged();
     void latestCallEventIdChanged();
@@ -546,6 +549,7 @@ private:
     MatrixClient *m_client = nullptr;
     QString m_roomId;
     qulonglong m_resetOpenId = 0;
+    int m_resetCachedItems = 0;
     // The room id every room-keyed lookup must use. A thread model's m_roomId
     // is the composite `room ␟ thread ␟ root` (what addresses its diff stream),
     // and nothing room-keyed (member cache, membersChanged) matches it. Equal

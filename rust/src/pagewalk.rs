@@ -206,7 +206,7 @@ const START_PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 /// The number of gap chunks the SDK has actually persisted for this room.
 /// `ChunkMetadata::num_items == 0` is the SDK's own gap convention.
 pub(crate) async fn event_cache_gap_count(room: &matrix_sdk::Room) -> Option<usize> {
-    use matrix_sdk_base::event_cache::store::{EventCacheStore, EventCacheStoreLockState};
+    use matrix_sdk_base::event_cache::store::EventCacheStoreLockState;
     let guard = match room.client().event_cache_store().lock().await {
         Ok(EventCacheStoreLockState::Clean(guard)) => guard,
         _ => return None,
@@ -359,7 +359,7 @@ async fn walk_once(
         let index = page_no;
         async move {
             let started = std::time::Instant::now();
-            let request_before = trace.map(|trace| {
+            let request_before = trace.map(|_| {
                 crate::httptrace::message_requests(timeline.room().room_id().as_str())
             });
             let gap_before = if trace.is_some() {
@@ -391,7 +391,7 @@ async fn walk_once(
                 let gap_after = event_cache_gap_count(timeline.room()).await;
                 if still_wanted() {
                     crate::ectrace::timeline_trace(trace.events, format!(
-                        "timeline-cache page room={room_hash} room_gen={} n={index} \
+                        "timeline-cache page room={room_hash} open={} n={index} \
                          requests={} store={} network={} sync={} shown={} lagged={} \
                          gap_before={} gap_after={} cached_before={cached_before} \
                          cached_after={cached_after} hit_start={hit_start} ms={}",

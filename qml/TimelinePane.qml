@@ -716,6 +716,7 @@ Rectangle {
                 timeline.cacheTraceOpenedAt = Date.now()
                 timeline.cacheTraceOpenId = 0
                 timeline.cacheTracePresented = false
+                timeline.cacheTraceSource = ""
             }
             refreshCurrentRoom()
             snapshotOpenedUnread()
@@ -4161,6 +4162,7 @@ Rectangle {
                 property double cacheTraceOpenedAt: 0
                 property double cacheTraceOpenId: 0
                 property bool cacheTracePresented: false
+                property string cacheTraceSource: ""
                 function noteCacheTracePresented() {
                     if (!cacheTrace || cacheTracePresented || !presentationReady
                             || count <= 0 || contentHeight <= 0)
@@ -4168,10 +4170,14 @@ Rectangle {
                     cacheTracePresented = true
                     var elapsed = cacheTraceOpenedAt > 0
                             ? Date.now() - cacheTraceOpenedAt : -1
+                    var cached = pane.timeline ? pane.timeline.resetCachedItems : 0
+                    cacheTraceSource = cached > 1 ? "cache" : "fill"
                     console.info("timeline-cache first-presented"
                         + " open=" + cacheTraceOpenId
                         + " ms=" + elapsed
                         + " rows=" + count
+                        + " cached=" + cached
+                        + " source=" + cacheTraceSource
                         + " contentH=" + Math.round(contentHeight)
                         + " height=" + Math.round(height))
                 }
@@ -5461,6 +5467,7 @@ Rectangle {
                         cacheTraceOpenId = pane.timeline
                                 ? pane.timeline.resetOpenId : 0
                         cacheTracePresented = false
+                        cacheTraceSource = ""
                     }
                     refreshMediaBand()
                     scrollToEndTimer.restart()
@@ -5483,7 +5490,7 @@ Rectangle {
                         timeline.cacheTraceOpenId = id
                         timeline.cacheTraceOpenedAt = Date.now()
                         timeline.cacheTracePresented = false
-                        timeline.noteCacheTracePresented()
+                        timeline.cacheTraceSource = ""
                     }
                     function onModelReset() {
                         timeline.cancelWheelMotion()

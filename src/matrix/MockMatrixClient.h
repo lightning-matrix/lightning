@@ -78,6 +78,7 @@ public:
     QList<RoomInfo> rooms() const override;
     QList<TimelineEvent> timeline(const QString &roomId) const override;
     int timelineResetCachedItems(const QString &roomId) const override;
+    quint64 timelineResetOpenId(const QString &roomId) const override;
 
     QString displayNameFor(const QString &roomId, const QString &userId) const override;
     QString avatarMxcFor(const QString &roomId, const QString &userId) const override;
@@ -380,6 +381,7 @@ public:
     void appendEventForTest(const QString &roomId, const TimelineEvent &event);
     void setPaginationDelayForTest(int ms) { m_paginationDelayMs = ms; }
     void setTimelineResetCachedItemsForTest(int items) { m_resetCachedItemsForTest = items; }
+    void setTimelineResetOpenIdForTest(quint64 id) { m_resetOpenIdForTest = id; }
     void setPaginationChunkForTest(const QList<TimelineEvent> &chunk)
     { m_paginationChunkOverride = chunk; }
     /// Serve the next `pages` back-paginations as fully filtered pages: the
@@ -500,6 +502,7 @@ private:
     bool m_nextPaginationFailureTransient = false;
     int m_paginationDelayMs = 300;
     int m_resetCachedItemsForTest = 0;
+    quint64 m_resetOpenIdForTest = 0;
     QList<TimelineEvent> m_paginationChunkOverride;
     int m_filteredPaginationPages = 0;
     QSet<QString> m_lastPaginationFiltered;

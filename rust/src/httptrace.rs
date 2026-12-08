@@ -78,7 +78,7 @@ impl<S> Layer<S> for HttpTraceLayer
 where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
-    fn on_record(&self, _id: &Id, values: &Record<'_>, _ctx: &Context<'_, S>) {
+    fn on_record(&self, _id: &Id, values: &Record<'_>, _ctx: Context<'_, S>) {
         let mut uri = UriField::default();
         values.record(&mut uri);
         let Some(uri) = uri.uri else { return };
