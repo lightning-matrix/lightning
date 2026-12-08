@@ -1813,6 +1813,21 @@ void TimelineModelDiffTest::aPollCanBeRepliedToAndQuotedByItsQuestion()
     QCOMPARE(m_model->data(m_model->index(row),
                            TimelineModel::ReplyToPreviewRole).toString(),
              QStringLiteral("Poll: Favourite colour?"));
+
+    poll.pollQuestion.clear();
+    m_client->mirror = { poll, quote };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->replyPreviewForEvent(poll.eventId),
+             QStringLiteral("Poll: Favourite colour?"));
+    row = -1;
+    for (int i = 0; i < m_model->rowCount(); ++i) {
+        if (m_model->eventIdAt(i) == quote.eventId)
+            row = i;
+    }
+    QVERIFY(row >= 0);
+    QCOMPARE(m_model->data(m_model->index(row),
+                           TimelineModel::ReplyToPreviewRole).toString(),
+             QStringLiteral("Poll: Favourite colour?"));
 }
 
 void TimelineModelDiffTest::readReceiptsRoleResolvesExcludesSelfAndSortsNewestFirst()

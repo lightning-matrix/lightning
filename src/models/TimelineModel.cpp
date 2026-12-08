@@ -3599,10 +3599,13 @@ QString TimelineModel::replyPreviewForEvent(const QString &eventId) const
         && event->mediaIsVoice)
         return QCoreApplication::translate("EventPreview", "Voice message");
     if (event && !event->redacted && event->type == TimelineEvent::Poll) {
-        return event->pollQuestion.isEmpty()
+        QString question = event->pollQuestion.trimmed();
+        if (question.isEmpty())
+            question = event->body.section(QLatin1Char('\n'), 0, 0).trimmed();
+        return question.isEmpty()
             ? QCoreApplication::translate("EventPreview", "Poll")
             : QCoreApplication::translate("EventPreview", "Poll: %1")
-                  .arg(event->pollQuestion);
+                  .arg(question);
     }
     if (event && !event->redacted
         && event->formattedBody.contains(QLatin1String("data-mx-spoiler"),
