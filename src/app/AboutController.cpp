@@ -161,10 +161,11 @@ void AboutController::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::userClientsListed, this,
                 &AboutController::onUserClients);
         connect(m_client, &MatrixClient::storedMediaCleared, this,
-                [this](quint64 opId, bool ok, qint64, qint64 keptBytes) {
+                [this](quint64 opId, bool ok, qint64, qint64 keptBytes,
+                       const QString &outcome) {
                     if (opId != 0 && opId == m_mediaOp && ok)
                         m_keptFilesFreed += keptBytes;
-                    onMediaCleared(opId, ok);
+                    onMediaCleared(opId, ok, outcome);
                 });
         connect(m_client, &MatrixClient::cacheCompacted, this,
                 &AboutController::onCacheCompacted);
@@ -329,6 +330,7 @@ void AboutController::copyVersion()
 {
     if (QClipboard *clipboard = QGuiApplication::clipboard())
         clipboard->setText(versionSummary());
+    Q_EMIT clipboardCopied();
 }
 
 void AboutController::refreshHomeserver()
@@ -364,6 +366,7 @@ void AboutController::resetLocalCache()
     m_eventCompaction = {};
     m_mediaCompaction = {};
     m_keptFilesFreed = 0;
+    m_mediaOutcome.clear();
     m_clearSummary.clear();
     m_compactionWatchdog.stop();
     if (!m_client) {
@@ -397,13 +400,15 @@ void AboutController::resetLocalCache()
         m_resetWatchdog.start();
 }
 
-void AboutController::onMediaCleared(quint64 opId, bool ok)
+void AboutController::onMediaCleared(quint64 opId, bool ok,
+                                     const QString &outcome)
 {
     if (opId == 0 || opId != m_mediaOp)
         return;
     if (ok && m_client && m_client->reportsCacheCompaction())
         m_mediaCompaction = {m_mediaOp, true, false, {}, 0, 0};
     m_mediaOp = 0;
+    m_mediaOutcome = outcome;
     stepFinished(tr("media cache"), ok);
 }
 
@@ -519,9 +524,20 @@ void AboutController::finishReset(bool timedOut)
                             "still be on disk; you can try again.");
     } else if (m_resetFailed.isEmpty() && !m_resetDone.isEmpty()) {
         m_resetState = QStringLiteral("done");
-        m_clearSummary = tr("Cleared the event cache, the media cache and "
-                            "the search index. Your sign-in and encryption "
-                            "keys were not touched.");
+        if (m_mediaOutcome == QLatin1String("nothing_to_clean")) {
+            m_clearSummary = tr("Cleared the event cache and the search index; "
+                                "the media cache had nothing to remove. Your "
+                                "sign-in and encryption keys were not touched.");
+        } else if (m_mediaOutcome == QLatin1String("clean_unverified")) {
+            m_clearSummary = tr("Cleared the event cache and the search index. "
+                                "The media cache clear could not be verified. "
+                                "Your sign-in and encryption keys were not "
+                                "touched.");
+        } else {
+            m_clearSummary = tr("Cleared the event cache, the media cache and "
+                                "the search index. Your sign-in and encryption "
+                                "keys were not touched.");
+        }
         m_resetSummary = m_clearSummary;
         const QString reclaimed = reclaimSummary();
         if (!reclaimed.isEmpty())
@@ -647,7 +663,13 @@ void AboutController::onUserClients(quint64 opId, const QVariantMap &result)
         userId, QVariantMap{
             {QStringLiteral("state"), result.value(QStringLiteral("ok")).toBool()
                  ? QStringLiteral("ready") : QStringLiteral("failed")},
-            {QStringLiteral("devices"), result.value(QStringLiteral("devices"))}});
+            {QStringLiteral("devices"), result.value(QStringLiteral("devices"))},
+            {QStringLiteral("identity"), result.value(QStringLiteral("identity"))},
+            {QStringLiteral("isOwnUser"), result.value(QStringLiteral("isOwnUser"))},
+            {QStringLiteral("accountUserId"),
+             result.value(QStringLiteral("accountUserId"))},
+            {QStringLiteral("identityQuery"),
+             result.value(QStringLiteral("identityQuery"))}});
     ++m_clientsRevision;
     Q_EMIT userClientsChanged();
 }
@@ -675,6 +697,7 @@ void AboutController::onLoggedOut()
     m_eventCompaction = {};
     m_mediaCompaction = {};
     m_mediaOp = 0;
+    m_mediaOutcome.clear();
     m_eventCacheOp = 0;
     m_resetState = QStringLiteral("idle");
     m_resetSummary.clear();

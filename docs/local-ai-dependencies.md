@@ -346,9 +346,9 @@ an SSE2-only host; this is part of the package lane's proof, not a QSKIP.
   corresponding source to be made available; the package lane must carry that
   source or a written offer. Do not describe the helper as MIT merely because
   most of its dependencies are permissive.
-- Unproven: no compile/link or model-load evidence exists on this base. PKG-AI-02
-  owns the real build; ARM64, the SSE4.1 floor and the Windows/macOS toolchains
-  are named missing items until it records compiler evidence.
+- Linux x86_64 compile/link, model loading and translation are proven by
+  PKG-AI-02 in section 9. ARM64, macOS and the Windows toolchains remain
+  unproven and are named missing items.
 
 ## 4. GUI link boundary
 
@@ -508,8 +508,8 @@ entries must go through the same compressed/unpacked hash and limit checks.
 | Item | Owner |
 |---|---|
 | No engine input exists in the current Nix dev shell/package; the source record is fixed but nothing is buildable until `lai-1`/`lai-7b` add the inputs or source derivations | implementation/packaging |
-| Bergamot has no nixpkgs package; compile/link and model-load proof on Linux x86_64, aarch64, Windows and macOS is not done | PKG-AI-02 |
-| No SSE2-compatible Bergamot/Int8 setup exists in the pinned revision. The shipped x86_64 Bergamot floor is SSE4.1 (Marian `-msse4.1`); an SSE2-only host must report translation unavailable, and that CPU lane is a named missing capability | PKG-AI-02 / packaging |
+| Bergamot itself has no nixpkgs package. Linux x86_64 compile/link and model-load proof is in section 9; aarch64, Windows and macOS are not done | PKG-AI-02 / packaging |
+| No SSE2-compatible Bergamot/Int8 setup exists in the pinned revision. The shipped x86_64 Bergamot floor is SSE4.1 (Marian `-msse4.1`); the section 9 smoke records the translation result on SSE4.1 and refuses a result below it, but an SSE2-only host run is still a named missing capability | PKG-AI-02 / packaging |
 | The package lane must prove the SSE4.1-only and SSE2-only Bergamot outcomes (CPUID/`lscpu` + probe result), not QSKIP them | PKG-AI-03 / packaging |
 | Qwen 1.1 GB downloaded-byte hash; whisper base/small downloaded-byte hashes; other Mozilla pairs | model catalog cards |
 | Per-file model terms for whisper, tessdata_fast and Mozilla models are repository-level only; no separate per-file grant was found | catalog review |
@@ -576,3 +576,104 @@ Re-checking a model file:
 4. Probe the installed file through the helper before exposing it. A hash or size
    mismatch, a missing file or a failed probe is `Unavailable`/`ModelIncompatible`;
    never a fallback to a different model or a cloud service.
+
+## 9. Bergamot Linux x86_64 proof (PKG-AI-02)
+
+**Decision.** The initial Linux x86_64 lane is proven with the exact Bergamot
+revision from section 3.4 through two registered tests in
+`tests/ai/bergamot-smoke/`. The build vehicle is the nixpkgs pin's
+`translatelocally` derivation, which vendors that revision as a submodule and
+builds it with `-DBUILD_ARCH=x86-64`. This is a proof vehicle only: the shipped
+engine remains the project's own `lightning-ai-bergamot` helper with the framed
+stdio protocol. `translateLocally` is not linked into the GUI and is not a
+fallback engine.
+
+**Exact source identity.**
+
+| Record | Value |
+|---|---|
+| flake.lock nixpkgs | `44a91898084f46797b5fac650c7e8c9ac38c43d4` |
+| nixpkgs attribute | `translatelocally` 0-unstable-2024-05-12 |
+| translateLocally revision | `27771d884d3607cf6331da16b15e27aba819573d` |
+| `3rd_party/bergamot-translator` gitlink | `9271618ebbdc5d21ac4dc4df9e72beb7ce644774` (matches section 3.4) |
+| build arch flag | `-DBUILD_ARCH=x86-64` (nixpkgs package default) |
+| compile/link test | `bergamot-source-build`: verifies the dev shell's from-source build log and engine path |
+
+The dev shell adds a distinct derivation attribute
+(`LIGHTNING_BERGAMOT_PROOF=1`) to the nixpkgs `translatelocally` recipe. That
+changes the output path, so Nix cannot substitute the `cache.nixos.org` copy and
+must compile the pinned source on the runner with `-DBUILD_ARCH=x86-64`. The
+`bergamot-source-build` test then requires the `translateLocally` on `PATH` to be
+inside that store path and reads the derivation's build log through `nix log`,
+failing unless it contains compiler lines. This is a fresh runner compile, not a
+cache run. Store paths observed at this pin are recorded in the test environment;
+the source path used for the API hashes is the same immutable fetch
+(`/nix/store/71m3k6cn4pjvspj3gac8j6n24irmk5lb-source` at this evaluation).
+
+The smoke also hashes six public API files under
+`3rd_party/bergamot-translator/src/translator/` (`service.h`, `service.cpp`,
+`translation_model.h`, `request.h`, `response.h`, `parser.h`); their expected
+SHA-256 values are in `tests/ai/bergamot-smoke/model-provenance.json`. A source
+tree that does not hash to those values is rejected before the engine runs.
+
+**Public service/model API read at the pin.** `BlockingService::translateMultiple`
+and `AsyncService::translate` take a `std::shared_ptr<TranslationModel>`, source
+text and a `ResponseOptions`; `Response` exposes the target text and annotations.
+`TranslationModel` is built from a Marian YAML/JSON config that names the model,
+vocabs and shortlist. The pinned API has `AsyncService::clear()`, which clears
+pending requests only; it has no per-request cancel and its destructor joins the
+worker threads. Therefore the helper's cancel strategy is process-level:
+terminate the isolated child, wait for exit within the caller's budget, and drop
+any late output by generation/operation id. The smoke proves SIGTERM exits within
+10 s on a large input and that no result is accepted from that process.
+
+**Model provenance.** The smoke uses the nixpkgs `translatelocally-models.fr-en-tiny`
+model (`nixpkgs` attribute, `fr-en-tiny` tarball). It is a real Bergamot model,
+not a fake engine output; the input text is the synthetic fixture.
+
+| Record | Value |
+|---|---|
+| URL | `https://data.statmt.org/bergamot/models/fren/fren.student.tiny11.v1.dccea16d03c0a389.tar.gz` |
+| compressed bytes / SHA-256 | 17819692 / `dccea16d03c0a3897b4ce085db676ae4bb2777f7e2b1755c04c0f92efa894b01` |
+| licence | CC-BY-SA-4.0 (`catalog-entry.yml`) |
+| short name / type | `fr-en-tiny` / `tiny` |
+| config | `config.intgemm8bitalpha.yml`, `gemm-precision: int8shiftAlphaAll`, `beam-size: 1` |
+| vocab / shortlist | `vocab.fren.spm` (source and target), `lex.s2t.bin` |
+| model file | `model.intgemm.alphas.bin` |
+
+The test verifies every file and size before loading; the per-file SHA-256 values
+are in `model-provenance.json`. A model that does not match is a failed smoke,
+never a substitute model.
+
+**CPU contract.** The Marian source appends `-msse4.1` to the x86-64 build, so
+SSE4.1 is the runtime floor (section 3.4.1). The smoke checks `/proc/cpuinfo`
+before launching the engine and fails the proof when the runner lacks
+`sse4_1`. On the SSE4.1 runner it requires the exact translation
+`Bonjour` -> `Hello`. CTest registers this proof in the pinned dev shell.
+
+**Lanes.** Only Linux x86_64 is executed here. Windows, macOS and ARM64 are
+NOT RUN: this environment has no such builder, and they belong to the parked
+`pkg-ai-08`/`pkg-ai-10` cards. macOS ARM's default Accelerate SGEMM choice and
+the Windows MinGW/MSVC `CMAKE_SYSTEM_PROCESSOR` behaviour are still unproven
+(section 6). No result from this lane is evidence for another one.
+
+**Rejected alternatives.**
+
+- **Hand-build a Bergamot/Marian derivation from the section 3.4 closure in this
+  card.** Rejected: the full closure needs a new derivation and repeated
+  iteration this card cannot execute locally; the locked nixpkgs derivation
+  already builds the exact revision and is verified with `--rebuild`.
+- **Use the cached `translatelocally` output without rebuilding.** Rejected: it
+  proves runtime, not compile/link on the runner.
+- **Ship `translateLocally` as the translation helper.** Rejected: it is a GUI
+  application, not the bounded binary-stdio helper; it has no job/operation
+  identity or generation-scoped result rejection.
+- **Cancel inside Bergamot.** Rejected: the pinned API has only `clear()` for
+  pending requests; an in-flight batch cannot be cancelled, so cancellation is
+  process termination.
+- **Use the archived `firefox-translations-models` repository as the model
+  source.** Rejected in section 5.4; the registry entry is mutable and the file
+  bytes must be pinned by the measured hash.
+- **Fall back to an SSE2 kernel, another model or a cloud service when the CPU
+  or model is unavailable.** Rejected: the honest state is translation
+  unavailable; no automatic fallback.

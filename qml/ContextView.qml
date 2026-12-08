@@ -27,6 +27,10 @@ Rectangle {
     property var closeTransientRowSurfaces: function() {}
     property var currentRoom: ({})
 
+    property string replySelectionTarget: ""
+    property var jumpFromReply: function(eventId, selectTarget) { pane.pagination.jumpToEvent(eventId) }
+    signal replySelectionConsumed()
+
     property string highlightEventId: ""
     property bool targetPositioned: false
     property bool targetBuilt: false
@@ -60,6 +64,10 @@ Rectangle {
             view.highlightEventId = app.eventContext.eventId
             highlightTimer.restart()
             list.positionViewAtIndex(row, ListView.Center)
+            if (view.replySelectionTarget === view.highlightEventId) {
+                view.replySelectionConsumed()
+                list.selectReplyTarget(view.highlightEventId)
+            }
         } else {
             view.anchorId = app.eventContext.model.stableIdAt(row)
             view.anchorScreenY = list.height + offset
@@ -87,6 +95,7 @@ Rectangle {
                 view.anchorId = ""
                 view.anchorFixPending = false
                 view.restoreFillPending = false
+                list.keyboardSelectedEventId = ""
             }
         }
         function onTargetLocated(row) {
@@ -423,7 +432,27 @@ Rectangle {
                 }
 
                 activeFocusOnTab: true
+                property string keyboardSelectedEventId: ""
+                function selectReplyTarget(eventId) {
+                    keyboardSelectedEventId = eventId
+                    forceActiveFocus()
+                }
+                Keys.onShortcutOverride: (event) => {
+                    const action = app.shortcuts.messageSelectionActionForKey(event.key, event.modifiers)
+                    if (activeFocus && keyboardSelectedEventId !== ""
+                            && (action === "timeline.jumpToRepliedMessage" || action === "timeline.showReplies"))
+                        event.accepted = true
+                }
                 Keys.onPressed: (event) => {
+                    const action = app.shortcuts.messageSelectionActionForKey(event.key, event.modifiers)
+                    if (keyboardSelectedEventId !== "" && (action === "timeline.jumpToRepliedMessage"
+                            || action === "timeline.showReplies")) {
+                        const row = timelineModel.rowForStableId(keyboardSelectedEventId)
+                        const item = row >= 0 ? itemAtIndex(row) : null
+                        if (item)
+                            event.accepted = item.runSelectionAction(action)
+                        return
+                    }
                     var step = 48
                     var page = Math.max(step, list.height - step)
                     var top = list.originY - list.topMargin
@@ -483,7 +512,7 @@ Rectangle {
                 property var openReceiptList: view.openReceiptList
                 property var closeTransientRowSurfaces: view.closeTransientRowSurfaces
                 property string navigationHighlightEventId: view.highlightEventId
-                property var navigateToEvent: function(eventId) {
+                property var navigateToEvent: function(eventId, selectTarget) {
                     if (!eventId)
                         return
                     var row = app.eventContext.model.rowForStableId(eventId)
@@ -491,8 +520,10 @@ Rectangle {
                         view.highlightEventId = eventId
                         highlightTimer.restart()
                         list.positionViewAtIndex(row, ListView.Center)
+                        if (selectTarget === true)
+                            list.selectReplyTarget(eventId)
                     } else {
-                        pane.pagination.jumpToEvent(eventId)
+                        view.jumpFromReply(eventId, selectTarget)
                     }
                 }
 

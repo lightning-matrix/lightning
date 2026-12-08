@@ -57,6 +57,7 @@ QtObject {
     property int surfaceDepth: 0
 
     property bool reducedMotion: false
+    property bool alwaysShowScrollbars: false
 
     readonly property int effectiveTheme: mode === 0
                                           ? (systemDark ? 9 : 8)

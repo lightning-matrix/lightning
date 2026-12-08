@@ -76,6 +76,8 @@ QString scrollPositionsFile(const QString &accountRootDir);
 
 QString remindersFile(const QString &accountRootDir);
 
+QString messageExpiryFile(const QString &accountRootDir);
+
 QString followUpsFile(const QString &accountRootDir);
 
 QString savedSearchesFile(const QString &accountRootDir);

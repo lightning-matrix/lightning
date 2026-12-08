@@ -88,8 +88,10 @@ Rectangle {
         if (!pinnedAvailable && section === "pinned")
             section = "overview"
     }
+    // Present whenever the controller exists, so a build that cannot read
+    // widgets still says so instead of the section being unreachable.
     readonly property bool widgetsAvailable:
-        app.widgets && app.widgets.supported
+        !!app.widgets
     onWidgetsAvailableChanged: {
         if (!widgetsAvailable && section === "widgets")
             section = "overview"
@@ -283,7 +285,7 @@ Rectangle {
         title: qsTr("Choose room avatar")
         currentFolder: app.defaultFileDialogFolder()
         fileMode: "open"
-        nameFilters: [ qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)") ]
+        nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)")) ]
         // The picker only chooses; the crop dialog is the gate: an SVG is converted
         // to a PNG locally first, never previewed or uploaded as SVG (CLAUDE.md §6).
         onAccepted: avatarCrop.openFor(selectedFile)
@@ -295,7 +297,7 @@ Rectangle {
         title: qsTr("Choose your avatar for this room")
         currentFolder: app.defaultFileDialogFolder()
         fileMode: "open"
-        nameFilters: [ qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)") ]
+        nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)")) ]
         onAccepted: myAvatarCrop.openFor(selectedFile)
     }
     ImageCropDialog {
@@ -744,6 +746,7 @@ Rectangle {
                             copyHelper.text = app.roomInfo.roomId
                             copyHelper.selectAll()
                             copyHelper.copy()
+                            if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
                         }
                         ToolTip.text: app.roomInfo.roomId
                         ToolTip.visible: hovered
@@ -2129,6 +2132,16 @@ Rectangle {
                 spacing: AppTheme.spacing8
 
                 Label {
+                    objectName: "roomInfoWidgetsUnsupported"
+                    visible: app.widgets && !app.widgets.supported
+                    Layout.fillWidth: true
+                    text: qsTr("Widgets are not supported by this build.")
+                    color: AppTheme.textMuted
+                    font.pixelSize: AppTheme.textMeta
+                    wrapMode: Text.Wrap
+                }
+                Label {
+                    objectName: "roomInfoNoWidgets"
                     visible: app.widgets.supported && app.widgets.count === 0
                     Layout.fillWidth: true
                     text: qsTr("No widgets in this room.")
@@ -2191,12 +2204,12 @@ Rectangle {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
                                 textFormat: Text.PlainText
-                                text: widgetRow.openable
-                                      ? widgetRow.kind
-                                      : app.widgets.refusalText(widgetRow.refusal)
-                                color: widgetRow.openable
-                                       ? AppTheme.textMuted
-                                       : AppTheme.danger
+                                text: widgetRow.refusal.length > 0
+                                      ? app.widgets.refusalText(widgetRow.refusal)
+                                      : widgetRow.kind
+                                color: widgetRow.refusal.length > 0
+                                       ? AppTheme.danger
+                                       : AppTheme.textMuted
                                 font.pixelSize: AppTheme.textMeta
                             }
                         }
@@ -2217,7 +2230,8 @@ Rectangle {
                         AppButton {
                             objectName: "roomInfoOpenWidget"
                             text: qsTr("Open")
-                            enabled: widgetRow.openable
+                            visible: widgetRow.openable
+                                     && widgetRow.refusal.length === 0
                             onClicked: {
                                 widgetSheet.returnFocusItem = this
                                 widgetSheet.openFor(widgetRow.index)
@@ -2246,6 +2260,7 @@ Rectangle {
         copyHelper.text = app.roomInfo.canonicalAlias
         copyHelper.selectAll()
         copyHelper.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
     }
     property var roomPermissionsDialog: null
     Component {

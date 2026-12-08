@@ -159,10 +159,19 @@ State detectLocalChanges(const QVariantMap &local, State state, qint64 now);
 
 State absorbLocal(State state, const QVariantMap &local);
 
+struct LostChoice
+{
+    QString name;
+    QVariant local;
+    QVariant server;
+    qint64 serverTs = 0;
+};
+
 struct MergeResult
 {
     QVariantMap applyLocal;
     QStringList lostLocal;
+    QList<LostChoice> lostChoices;
     Blob toWrite;
     QJsonObject keep;
     bool needsWrite = false;

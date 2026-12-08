@@ -106,6 +106,37 @@ place and the layout direction is applied; how it actually looks is NOT TESTED.
 That includes the main window's SplitView reorder, which has only a source-level
 test: no one has run it, and `moveItem` on a live SplitView is unverified.
 
+## Search normalization
+
+Search folding is for matching only: no surface ever rewrites a name, a Matrix
+ID or a message body, and the saved-messages room filter compares room IDs
+exactly. What each surface applies to the query AND the candidate:
+
+- `textfold::fold` (C++, `src/models/TextFold.h`): NFD, case-fold, and drop
+  every combining mark whose scalar is outside U+0900–U+0DFF. This is a
+  scalar-range test, not the Indic script property: it keeps the vowel signs
+  and viramas of Devanagari through Sinhala, and drops optional marks in every
+  other script too (Latin accents, Arabic harakat, Thai, Hebrew). Thai
+  combining vowels sit above U+0DFF, so they are removed as well: matching can
+  conflate distinct Thai words. Marks inside the range are kept because they
+  change the word (काम and कम are different queries). It works on Unicode
+  scalar values, so letters and numbers outside the BMP survive.
+  Used by the room list filter and the quick switcher's room and people
+  model. Punctuation is kept, so an identifier typed as displayed still
+  matches.
+- `textfold::foldForSearch` / `searchTokens`, reached from QML as
+  `app.foldForSearch(text)` (`AppController`): the same name fold, with
+  anything that is not a letter, digit or mark in U+0900–U+0DFF collapsed to
+  one space, so a reader never has to type punctuation and tokens match in any
+  order. The quick switcher's action search, Settings search and the
+  saved-messages search all use it; no surface reimplements the fold.
+- Neither fold is an identifier's identity: rows display and route the exact
+  values the models hold, and the human-readable fold is only a search aid.
+- `tests/SearchNormalizationCorpusTest.cpp` pins the shared corpus: Latin
+  accents, Arabic marks, distinct Indic vowel-sign pairs, supplementary-plane
+  letters and numbers, composed and decomposed forms, Greek final sigma,
+  reversed tokens and identifier exactness.
+
 ## Updating the catalogs
 
 After adding or changing user-visible strings:
