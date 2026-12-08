@@ -10,7 +10,7 @@ Dialog {
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
-    closePolicy: Popup.CloseOnEscape
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
     width: Math.min(620, parent ? parent.width - AppTheme.spacing24 * 2 : 620)
     height: Math.min(640, parent ? parent.height - AppTheme.spacing24 * 2 : 640)
@@ -487,6 +487,21 @@ Dialog {
                 Accessible.name: placeholderText
                 text: root.activity ? root.activity.searchQuery : ""
                 onTextEdited: if (root.activity) root.activity.searchQuery = text
+                Keys.onPressed: (event) => {
+                    if (!event.matches(StandardKey.Copy)
+                            && !event.matches(StandardKey.Cut))
+                        return
+                    if (activitySearch.selectedText.length > 0) {
+                        if (event.matches(StandardKey.Cut))
+                            activitySearch.cut()
+                        else
+                            activitySearch.copy()
+                        if (typeof app !== "undefined"
+                                && typeof app.noteClipboardCopy === "function")
+                            app.noteClipboardCopy()
+                        event.accepted = true
+                    }
+                }
                 Keys.onDownPressed: (event) => {
                     var activeList = root.showingFollowUps ? followUpList
                                    : root.showingThreads ? threadList : listView

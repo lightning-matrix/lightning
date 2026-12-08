@@ -556,19 +556,54 @@ private Q_SLOTS:
         QVERIFY2(next > grant, "the canRedactOthers binding has no end");
         const QString def = delegate.mid(grant, next - grant);
         QVERIFY2(def.contains(QStringLiteral(
-                     "app.openRoomPermissions.canRedactOthers === true")),
+                     "pane.openRoomPermissions.canRedactOthers === true")),
                  "the open room's answer is not read, strictly true");
         QVERIFY2(def.contains(QStringLiteral(
                      "app.roomInfo.canRedactOthers === true")),
                  "canRedactOthers is not the SDK's answer, strictly true");
         QVERIFY2(def.contains(QStringLiteral(
-                     "app.openRoomPermissions.roomId === app.currentRoomId")),
+                     "pane.openRoomPermissions.roomId === pane.roomId")),
                  "another room's open-room facts could offer Delete here");
         QVERIFY2(def.contains(QStringLiteral(
-                     "app.roomInfo.roomId === app.currentRoomId")),
+                     "app.roomInfo.roomId === pane.roomId")),
                  "another room's grant could offer Delete in the open room");
         QVERIFY2(!def.contains(QStringLiteral("powerLevel")),
                  "power levels are being computed in QML");
+    }
+
+    void linkRightClickOpensTheLinkMenuNotTheMessageMenu()
+    {
+        const QString delegate = read(QStringLiteral("MessageDelegate.qml"));
+        QVERIFY(!delegate.isEmpty());
+        QCOMPARE(delegate.count(QStringLiteral("root.linkEdit = ")), 2);
+        QVERIFY2(delegate.contains(QStringLiteral("edit.linkAt(ep.x, ep.y)")),
+                 "the link menu must probe the click point, not the last hover");
+        const QString menu = read(QStringLiteral("MessageLinkMenu.qml"));
+        QVERIFY(!menu.isEmpty());
+        const int open = delegate.indexOf(
+            QStringLiteral("function openContextMenu"));
+        const int linkPath = delegate.indexOf(
+            QStringLiteral("root.ensureLinkMenu()"), open);
+        const int messagePath = delegate.indexOf(
+            QStringLiteral("root.ensureContextMenu().popup"), open);
+        QVERIFY2(open >= 0 && linkPath > open && linkPath < messagePath,
+                 "the link menu must be tried before the message menu");
+        QVERIFY(menu.contains(QStringLiteral("objectName: \"copyLinkMenuItem\"")));
+        QVERIFY(menu.contains(QStringLiteral("qsTr(\"Copy address\")")));
+        QVERIFY(menu.contains(QStringLiteral("qsTr(\"Open in browser\")")));
+        QVERIFY(menu.contains(QStringLiteral("qsTr(\"Copy link text\")")));
+        QVERIFY2(read(QStringLiteral("LinkMenuLogic.js")).contains(
+                     QStringLiteral("\"spoiler:toggle\"")),
+                 "a spoiler toggle must not get a link menu");
+        QVERIFY2(delegate.contains(QStringLiteral(
+                     "onCopyRequested: (text) => root.copyInlineCode(text)")),
+                 "the timeline's link copy must report Copied like the thread panel's");
+        QVERIFY2(read(QStringLiteral("LinkMenuLogic.js")).contains(
+                     QStringLiteral("positionToRectangle(pos + 1)")),
+                 "link text must be probed mid-character, not at a fixed left offset");
+        const QString thread = read(QStringLiteral("ThreadPanel.qml"));
+        QVERIFY2(thread.contains(QStringLiteral("MessageLinkMenu {")),
+                 "the thread panel's root message has no link menu");
     }
 };
 

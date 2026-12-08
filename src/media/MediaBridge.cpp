@@ -91,24 +91,7 @@ QString fullContentCacheKey(const QString &mediaKey)
 
 bool previewBytesMatchMime(const QByteArray &bytes, const QString &mimetype)
 {
-    if (mimetype == QLatin1String("image/gif"))
-        return bytes.startsWith("GIF87a") || bytes.startsWith("GIF89a");
-    if (mimetype == QLatin1String("image/png"))
-        return bytes.startsWith("\x89PNG\r\n\x1a\n");
-    if (mimetype == QLatin1String("image/jpeg"))
-        return bytes.size() >= 3
-            && static_cast<unsigned char>(bytes.at(0)) == 0xff
-            && static_cast<unsigned char>(bytes.at(1)) == 0xd8
-            && static_cast<unsigned char>(bytes.at(2)) == 0xff;
-    if (mimetype == QLatin1String("image/webp"))
-        return bytes.size() >= 12 && bytes.startsWith("RIFF")
-            && bytes.mid(8, 4) == QByteArrayLiteral("WEBP");
-    if (mimetype == QLatin1String("image/jxl")) {
-        return bytes.startsWith(
-                   QByteArrayLiteral("\x00\x00\x00\x0CJXL \r\n\x87\n"))
-            || bytes.startsWith(QByteArrayLiteral("\xff\x0a"));
-    }
-    return false;
+    return lightning::imagefmt::sniffRasterMime(bytes) == mimetype;
 }
 }
 
@@ -814,9 +797,8 @@ QString MediaBridge::backdropAnimationSource(const QString &mxcUri)
     const QByteArray bytes = cachedBytes(mxcCacheKey(mxcUri, 0));
     if (bytes.isEmpty())
         return {};
-    if (bytes.size() <= kMotionMaxBytes
-        && lightning::animsniff::timingTooBusy(
-               lightning::animsniff::animationTiming(bytes)))
+    if (bytes.size() > kMotionMaxBytes
+        || !lightning::animsniff::backdropAnimationAllowed(bytes))
         return {};
     return wideAnimationSource(mxcUri);
 }
@@ -2114,6 +2096,11 @@ QString MediaBridge::animatedExtensionFor(const QByteArray &bytes)
         && std::memcmp(bytes.constData() + 12, "VP8X", 4) == 0
         && (static_cast<unsigned char>(bytes.at(20)) & 0x02u) != 0)
         return QStringLiteral("webp");
+    namespace sniff = lightning::animsniff;
+    if (sniff::isAnimatedAvif(bytes))
+        return QStringLiteral("avif");
+    if (sniff::isAnimatedJxl(bytes))
+        return QStringLiteral("jxl");
     return {};
 }
 
