@@ -55,6 +55,64 @@ function(lightning_add_ai_runtime)
     endif()
 endfunction()
 
+set(LIGHTNING_AI_WHISPER AUTO CACHE STRING
+    "Build the whisper.cpp transcription runtime (AUTO, ON, OFF)")
+set_property(CACHE LIGHTNING_AI_WHISPER PROPERTY STRINGS AUTO ON OFF)
+set(_lightning_whisper_version "1.9.2")
+if(NOT LIGHTNING_AI_WHISPER STREQUAL "OFF")
+    set(_whisper_lib "")
+    set(_whisper_reason
+        "whisper.cpp ${_lightning_whisper_version} was not found")
+    find_package(whisper CONFIG QUIET)
+    set(_whisper_cmake_target "")
+    if(TARGET whisper)
+        set(_whisper_cmake_target whisper)
+    elseif(TARGET whisper::whisper)
+        set(_whisper_cmake_target whisper::whisper)
+    endif()
+    if(_whisper_cmake_target)
+        if("${whisper_VERSION}" STREQUAL "${_lightning_whisper_version}")
+            set(_whisper_lib ${_whisper_cmake_target})
+            set(_whisper_reason "")
+        elseif("${whisper_VERSION}" STREQUAL "")
+            set(_whisper_reason
+                "whisper.cpp was found via CMake but its version could not be confirmed")
+        else()
+            set(_whisper_reason
+                "whisper.cpp ${whisper_VERSION} was found; ${_lightning_whisper_version} is required")
+        endif()
+    endif()
+    if(NOT _whisper_lib AND PkgConfig_FOUND)
+        pkg_check_modules(WHISPER QUIET IMPORTED_TARGET whisper)
+        if(TARGET PkgConfig::WHISPER)
+            if("${WHISPER_VERSION}" STREQUAL "${_lightning_whisper_version}")
+                set(_whisper_lib PkgConfig::WHISPER)
+                set(_whisper_reason "")
+            elseif(NOT "${WHISPER_VERSION}" STREQUAL "")
+                set(_whisper_reason
+                    "whisper.cpp ${WHISPER_VERSION} was found; ${_lightning_whisper_version} is required")
+            endif()
+        endif()
+    endif()
+
+    if(_whisper_lib)
+        lightning_add_ai_runtime(NAME whisper
+            SOURCES
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/whisper/main.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/whisper/WhisperBackend.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/whisper/WhisperCppEngine.cpp"
+            LIBS ${_whisper_lib})
+        message(STATUS
+            "whisper.cpp ${_lightning_whisper_version} interface found — building lightning-ai-whisper")
+    elseif(LIGHTNING_AI_WHISPER STREQUAL "ON")
+        message(FATAL_ERROR
+            "LIGHTNING_AI_WHISPER=ON but the whisper.cpp ${_lightning_whisper_version} interface cannot be built: ${_whisper_reason}")
+    else()
+        message(STATUS
+            "whisper.cpp ${_lightning_whisper_version} unavailable (${_whisper_reason}) — lightning-ai-whisper skipped")
+    endif()
+endif()
+
 if(BUILD_TESTING)
     add_executable(lightning-ai-mock
         "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/mock/main.cpp")
@@ -68,4 +126,43 @@ if(BUILD_TESTING)
         set_target_properties(lightning-ai-mock PROPERTIES
             "RUNTIME_OUTPUT_DIRECTORY_${_config_upper}" "${_mock_output_dir}")
     endforeach()
+endif()
+
+set(LIGHTNING_AI_TESSERACT "AUTO" CACHE STRING
+    "Build the Tesseract OCR runtime: AUTO (when found), ON (required) or OFF")
+set_property(CACHE LIGHTNING_AI_TESSERACT PROPERTY STRINGS AUTO ON OFF)
+string(TOUPPER "${LIGHTNING_AI_TESSERACT}" _lightning_ai_tesseract_mode)
+if(NOT _lightning_ai_tesseract_mode MATCHES "^(AUTO|ON|OFF)$")
+    message(FATAL_ERROR
+        "LIGHTNING_AI_TESSERACT must be AUTO, ON or OFF (got '${LIGHTNING_AI_TESSERACT}')")
+endif()
+
+if(NOT _lightning_ai_tesseract_mode STREQUAL "OFF")
+    if(NOT PkgConfig_FOUND)
+        find_package(PkgConfig QUIET)
+    endif()
+    if(PkgConfig_FOUND)
+        pkg_check_modules(TESSERACT QUIET IMPORTED_TARGET tesseract lept)
+    endif()
+    if(TESSERACT_FOUND)
+        add_library(lightning-ai-tesseract-backend STATIC
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/tesseract/TesseractBackend.h"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/tesseract/TesseractBackend.cpp")
+        target_include_directories(lightning-ai-tesseract-backend
+            PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        target_link_libraries(lightning-ai-tesseract-backend
+            PUBLIC lightning-ai-runtime-sdk PkgConfig::TESSERACT)
+        set_target_properties(lightning-ai-tesseract-backend PROPERTIES
+            POSITION_INDEPENDENT_CODE ON)
+        lightning_add_ai_runtime(NAME tesseract
+            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/tesseract/main.cpp"
+            LIBS lightning-ai-tesseract-backend)
+        set(LIGHTNING_AI_TESSERACT_BUILT ON CACHE INTERNAL "")
+        message(STATUS "Tesseract ${TESSERACT_VERSION} found - building lightning-ai-tesseract")
+    elseif(_lightning_ai_tesseract_mode STREQUAL "ON")
+        message(FATAL_ERROR
+            "LIGHTNING_AI_TESSERACT=ON but pkg-config tesseract/lept was not found")
+    else()
+        message(STATUS "Tesseract not found - lightning-ai-tesseract is not built")
+    endif()
 endif()

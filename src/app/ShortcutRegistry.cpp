@@ -207,7 +207,8 @@ QString ShortcutRegistry::blockingReservedOwner(const QString &portable,
             || portable == QStringLiteral("Ctrl+C")))
         return {};
     if (portable == QStringLiteral("Ctrl+C")) {
-        if (context == DialogContext && actionId == QStringLiteral("dialog.close"))
+        if ((context == DialogContext && actionId == QStringLiteral("dialog.close"))
+            || context == RepliesPopupContext)
             return {};
         // The menu exists only while its popup is open, which blocks window
         // shortcuts, so only app-wide ones conflict.
@@ -241,7 +242,8 @@ bool ShortcutRegistry::contextsClash(ActionContext a, ActionContext b)
         return a == b;
     if (a == SettingsContext || b == SettingsContext)
         return a == b;
-    if (a == DialogContext || b == DialogContext)
+    if (a == DialogContext || b == DialogContext
+        || a == RepliesPopupContext || b == RepliesPopupContext)
         return a == b;
 
     return a == b || a == TimelineContext || b == TimelineContext;
@@ -596,6 +598,13 @@ void ShortcutRegistry::buildTables()
           tr("Dismiss Activity, the quick switcher or Settings"),
           QStringLiteral("Ctrl+C"), DialogContext },
 
+        { QStringLiteral("replies.previousItem"), tr("Replies popup"),
+          tr("Select the previous reply"), {}, RepliesPopupContext },
+        { QStringLiteral("replies.nextItem"), tr("Replies popup"),
+          tr("Select the next reply"), {}, RepliesPopupContext },
+        { QStringLiteral("replies.close"), tr("Replies popup"),
+          tr("Close the replies popup"), {}, RepliesPopupContext },
+
         { QStringLiteral("settings.previousPage"), settingsCat,
           tr("Open the previous Settings page"), {}, SettingsContext },
         { QStringLiteral("settings.nextPage"), settingsCat,
@@ -658,6 +667,12 @@ void ShortcutRegistry::buildTables()
         { QStringLiteral("timeline.reply"), roomCat,
           tr("Reply to the selected message"), QStringLiteral("R"),
           MessageSelectionContext },
+        { QStringLiteral("timeline.jumpToRepliedMessage"), roomCat,
+          tr("Go to the message this replies to"), QStringLiteral("O"),
+          MessageSelectionContext },
+        { QStringLiteral("timeline.showReplies"), roomCat,
+          tr("Show replies to the selected message"), QStringLiteral("G"),
+          MessageSelectionContext },
         { QStringLiteral("timeline.replyInThread"), roomCat,
           tr("Open the selected message's thread"), QStringLiteral("T"),
           MessageSelectionContext },
@@ -682,6 +697,9 @@ void ShortcutRegistry::buildTables()
         { QStringLiteral("timeline.copyMessageText"), roomCat,
           tr("Copy the selected message's text"), QStringLiteral("Ctrl+C"),
           MessageSelectionContext },
+        { QStringLiteral("timeline.copyMessages"), roomCat,
+          tr("Copy the selected messages with sender and time"),
+          QStringLiteral("Shift+C"), MessageSelectionContext },
         { QStringLiteral("timeline.copyMessageLink"), roomCat,
           tr("Copy the selected message's link"), QStringLiteral("C"),
           MessageSelectionContext },
@@ -691,9 +709,6 @@ void ShortcutRegistry::buildTables()
         { QStringLiteral("timeline.extendSelectionNewer"), roomCat,
           tr("Extend the selection to the newer message"),
           QStringLiteral("Shift+J"), MessageSelectionContext },
-        { QStringLiteral("timeline.copyMessages"), roomCat,
-          tr("Copy the selected messages with sender and time"),
-          QStringLiteral("Shift+C"), MessageSelectionContext },
         { QStringLiteral("timeline.viewMessageSource"), roomCat,
           tr("View the selected message's source"), QStringLiteral("V"),
           MessageSelectionContext },
@@ -1039,6 +1054,18 @@ QString ShortcutRegistry::dialogActionForKey(int key, int modifiers,
     return actionForKeyIn(DialogContext, key, modifiers);
 }
 
+QString ShortcutRegistry::repliesPopupActionForKey(int key, int modifiers) const
+{
+    const QString scoped = actionForKeyIn(RepliesPopupContext, key, modifiers);
+    if (!scoped.isEmpty())
+        return scoped;
+    const QString inherited = dialogActionForKey(key, modifiers);
+    if (inherited.isEmpty())
+        return {};
+    const QString id = QStringLiteral("replies.") + inherited.mid(7);
+    return sequenceFor(id).isEmpty() ? id : QString();
+}
+
 QString ShortcutRegistry::settingsActionForKey(int key, int modifiers,
                                                bool copyingSelectedText) const
 {
@@ -1125,6 +1152,7 @@ QString ShortcutRegistry::validationError(const QString &actionId,
 
     const bool selectionOnly = action->context == MessageSelectionContext;
     const bool dialogOnly = action->context == DialogContext;
+    const bool repliesOnly = action->context == RepliesPopupContext;
     const bool settingsOnly = action->context == SettingsContext;
     const bool menuOnly = action->context == MessageMenuContext;
     const bool settingsPage = actionId == QStringLiteral("settings.previousPage")
@@ -1137,7 +1165,7 @@ QString ShortcutRegistry::validationError(const QString &actionId,
     if (dialogOnly && seq.count() != 1)
         return tr("Use a single key combination for dialog navigation.");
 
-    if (selectionOnly && seq.count() != 1)
+    if ((selectionOnly || repliesOnly) && seq.count() != 1)
         return tr("Use a single key combination for message selection.");
     if (menuOnly && seq.count() != 1)
         return tr("Use a single key combination for the message menu.");
@@ -1147,7 +1175,7 @@ QString ShortcutRegistry::validationError(const QString &actionId,
                   "shortcut on its own.")
             .arg(displayText(portable));
     }
-    const bool bareOk = selectionOnly || menuOnly || settingsTab || globalKey
+    const bool bareOk = selectionOnly || repliesOnly || menuOnly || settingsTab || globalKey
                        || (action->context == TimelineContext && isNonTextKey(seq));
     if (!hasCommandModifier(seq) && !bareOk) {
         if (action->context == TimelineContext) {
@@ -1174,7 +1202,7 @@ QString ShortcutRegistry::validationError(const QString &actionId,
                   "menu item.")
             .arg(displayText(portable));
     }
-    if (selectionOnly && isFocusOrNavigationKey(seq)) {
+    if ((selectionOnly || repliesOnly) && isFocusOrNavigationKey(seq)) {
         return tr("%1 moves focus or navigates the conversation, so it "
                   "cannot be used to select messages.")
             .arg(portable);

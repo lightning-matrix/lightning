@@ -360,6 +360,39 @@ private Q_SLOTS:
         QCOMPARE(toY, expected);
     }
 
+    void anOrderedRangeKeepsModelOrderEvenWhenTimestampsDisagree()
+    {
+        FakeClient client;
+        ForwardController fwd;
+        fwd.setClient(&client);
+        auto first = selectedText(QStringLiteral("$a"), QStringLiteral("first"));
+        auto second = selectedText(QStringLiteral("$b"), QStringLiteral("second"));
+        first.insert(QStringLiteral("timestampMs"), qint64(2000));
+        second.insert(QStringLiteral("timestampMs"), qint64(1000));
+        fwd.beginSelection(QStringLiteral("!src:example.org"), {first, second});
+        fwd.sendSelection({QVariantMap{
+            {QStringLiteral("roomId"), QStringLiteral("!x:e.org")},
+        }});
+        QCOMPARE(client.roomSends.size(), 2);
+        QCOMPARE(client.roomSends.at(0).body, QStringLiteral("first"));
+        QCOMPARE(client.roomSends.at(1).body, QStringLiteral("second"));
+    }
+
+    void aBatchCannotBeDispatchedTwice()
+    {
+        FakeClient client;
+        ForwardController fwd;
+        fwd.setClient(&client);
+        fwd.beginSelection(kRoomA, {selectedText(kEventA, QStringLiteral("one"))});
+        const QVariantList target{QVariantMap{{QStringLiteral("roomId"), kRoomB}}};
+        fwd.sendSelection(target);
+        fwd.sendSelection(target);
+        QCOMPARE(client.roomSends.size(), 1);
+        client.ackAll();
+        fwd.sendSelection(target);
+        QCOMPARE(client.roomSends.size(), 1);
+    }
+
     void aThreadDestinationSendsIntoThatThread()
     {
         FakeClient client;
@@ -607,6 +640,26 @@ private Q_SLOTS:
         second.ack(second.roomSends.at(0), true);
         QCOMPARE(fwd.progressDone(), 1);
         QCOMPARE(fwd.failureCount(), 0);
+    }
+
+    void aRangeCannotBeRetriedAfterChangingAccounts()
+    {
+        FakeClient first;
+        FakeClient second;
+        ForwardController fwd;
+        fwd.setClient(&first);
+        fwd.beginSelection(kRoomA, {selectedText(kEventA, QStringLiteral("hello"))});
+        const QVariantList target{QVariantMap{{QStringLiteral("roomId"), kRoomB}}};
+        fwd.sendSelection(target);
+        QCOMPARE(first.roomSends.size(), 1);
+        first.ack(first.roomSends.first(), false);
+        QCOMPARE(fwd.failureCount(), 1);
+
+        fwd.setClient(&second);
+        QVERIFY(!fwd.selectionActive());
+        fwd.sendSelection(target);
+        fwd.retryFailures();
+        QVERIFY(second.roomSends.isEmpty());
     }
 
     void anUnconfirmedCopyIsNeitherSentNorOfferedForRetry()
