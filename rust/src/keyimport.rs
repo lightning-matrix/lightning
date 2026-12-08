@@ -1,7 +1,8 @@
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use base64::alphabet;
 use base64::engine::{general_purpose::NO_PAD, DecodePaddingMode, GeneralPurpose};
@@ -24,8 +25,10 @@ const BASE64: GeneralPurpose = GeneralPurpose::new(
 
 static IMPORT_PERMIT_HELD: AtomicBool = AtomicBool::new(false);
 static STAGING_SERIAL: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
 static IMPORT_OWNER: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 
+#[cfg(test)]
 fn owner_runtime() -> &'static tokio::runtime::Runtime {
     IMPORT_OWNER.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
@@ -123,18 +126,152 @@ impl EncryptedSnapshot {
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+
+}
+
+struct SnapshotOwner(Option<EncryptedSnapshot>);
+
+impl Drop for SnapshotOwner {
+    fn drop(&mut self) {
+        if let Some(snapshot) = self.0.take() {
+            snapshot.cleanup();
+        }
+    }
 }
 
 pub(crate) struct ImportPermit {
-    _private: (),
+    _private: Arc<PermitGuard>,
+}
+
+struct PermitGuard;
+
+impl Drop for PermitGuard {
+    fn drop(&mut self) {
+        IMPORT_PERMIT_HELD.store(false, Ordering::SeqCst);
+    }
 }
 
 impl ImportPermit {
-    // Released only after the SDK import future returns: a dropped waiter may
-    // still have spawn_blocking work, so dropping the token deliberately keeps
-    // the permit held instead of admitting a second KDF.
+    // A detached blocking import can outlive its async waiter, so a share is
+    // moved into the blocking reader; the permit clears only with the last
+    // owner, after the work it guards has stopped.
+    pub(crate) fn share(&self) -> Self {
+        Self {
+            _private: Arc::clone(&self._private),
+        }
+    }
+
     pub(crate) fn release(self) {
-        IMPORT_PERMIT_HELD.store(false, Ordering::SeqCst);
+        drop(self);
+    }
+}
+
+// Ownership of an import reader that can outlive its handle: the async task
+// and every blocking reader hold a clone, so retirement only sees completion
+// after both the task and the actual decrypt have stopped.
+pub(crate) struct ImportReceipt {
+    async_done: AtomicBool,
+    blocking_active: AtomicUsize,
+    retired_token: AtomicU64,
+}
+
+impl ImportReceipt {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            async_done: AtomicBool::new(false),
+            blocking_active: AtomicUsize::new(0),
+            retired_token: AtomicU64::new(0),
+        })
+    }
+
+    pub(crate) fn ready(&self) -> bool {
+        self.async_done.load(Ordering::SeqCst)
+            && self.blocking_active.load(Ordering::SeqCst) == 0
+    }
+}
+
+// Dropped when the queued import task finishes or is cancelled, not when
+// its join handle is detached.
+pub(crate) struct AsyncReader {
+    receipt: Arc<ImportReceipt>,
+}
+
+impl AsyncReader {
+    pub(crate) fn new(receipt: Arc<ImportReceipt>) -> Self {
+        Self { receipt }
+    }
+}
+
+impl Drop for AsyncReader {
+    fn drop(&mut self) {
+        self.receipt.async_done.store(true, Ordering::SeqCst);
+    }
+}
+
+// Dropped by the blocking decrypt itself; a cancelled async waiter does not
+// clear it, so the receipt stays pending until the reader returns.
+pub(crate) struct BlockingReader {
+    receipt: Arc<ImportReceipt>,
+}
+
+impl ImportReceipt {
+    pub(crate) fn begin_blocking(self: &Arc<Self>) -> BlockingReader {
+        self.blocking_active.fetch_add(1, Ordering::SeqCst);
+        BlockingReader {
+            receipt: Arc::clone(self),
+        }
+    }
+}
+
+impl Drop for BlockingReader {
+    fn drop(&mut self) {
+        self.receipt
+            .blocking_active
+            .fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+static RETIRED_SERIAL: AtomicU64 = AtomicU64::new(1);
+
+fn retired_receipts() -> &'static Mutex<HashMap<u64, Arc<ImportReceipt>>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<u64, Arc<ImportReceipt>>>> =
+        OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+// Registers a receipt that outlived its handle's join budget and returns the
+// stable token the bridge polls after the handle is gone. Idempotent so a
+// second shutdown call cannot orphan an earlier token.
+pub(crate) fn register_retired_receipt(receipt: &Arc<ImportReceipt>) -> u64 {
+    let existing = receipt.retired_token.load(Ordering::SeqCst);
+    if existing != 0 {
+        return existing;
+    }
+    let token = RETIRED_SERIAL.fetch_add(1, Ordering::SeqCst);
+    if receipt
+        .retired_token
+        .compare_exchange(0, token, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return receipt.retired_token.load(Ordering::SeqCst);
+    }
+    if let Ok(mut guard) = retired_receipts().lock() {
+        guard.insert(token, Arc::clone(receipt));
+    }
+    token
+}
+
+pub(crate) fn retired_receipt_complete(token: u64) -> bool {
+    retired_receipts()
+        .lock()
+        .ok()
+        .and_then(|guard| guard.get(&token).map(|receipt| receipt.ready()))
+        .unwrap_or(false)
+}
+
+pub(crate) fn forget_retired_receipt(token: u64) {
+    if let Ok(mut guard) = retired_receipts().lock() {
+        guard.remove(&token);
     }
 }
 
@@ -144,14 +281,18 @@ pub(crate) fn try_acquire_import_permit() -> Option<ImportPermit> {
     IMPORT_PERMIT_HELD
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .ok()
-        .map(|_| ImportPermit { _private: () })
+        .map(|_| ImportPermit {
+            _private: Arc::new(PermitGuard),
+        })
 }
 
+#[cfg(test)]
 pub(crate) struct ImportJob {
     permit: Option<ImportPermit>,
     snapshot: Option<EncryptedSnapshot>,
 }
 
+#[cfg(test)]
 impl ImportJob {
     fn new(permit: ImportPermit, snapshot: EncryptedSnapshot) -> Self {
         Self {
@@ -176,12 +317,14 @@ impl ImportJob {
     }
 }
 
+#[cfg(test)]
 pub(crate) enum ImportOutcome<T, E> {
     Settled(Result<T, E>),
     CancelledBeforeStart,
     Indeterminate,
 }
 
+#[cfg(test)]
 pub(crate) async fn prepare_job(
     path: PathBuf,
     permit: ImportPermit,
@@ -201,6 +344,7 @@ pub(crate) async fn prepare_job(
     }
 }
 
+#[cfg(test)]
 pub(crate) async fn run_import_job<T, E, F, Fut>(
     job: ImportJob,
     still_current: impl Fn() -> bool,
@@ -225,12 +369,7 @@ where
     }
 }
 
-pub(crate) fn spawn_detached(
-    future: impl std::future::Future<Output = ()> + Send + 'static,
-) -> tokio::task::JoinHandle<()> {
-    owner_runtime().spawn(future)
-}
-
+#[cfg(test)]
 pub(crate) fn spawn_import_owner<T, E, F, Fut, D>(
     path: PathBuf,
     permit: ImportPermit,
@@ -319,6 +458,30 @@ pub(crate) fn prepare_bytes(bytes: &[u8]) -> Result<EncryptedSnapshot, ImportErr
     }
     validate_export(bytes)?;
     create_snapshot(bytes)
+}
+
+pub(crate) async fn with_snapshot_reader<T, F>(
+    path: &Path,
+    receipt: &Arc<ImportReceipt>,
+    permit: &ImportPermit,
+    read: F,
+) -> Result<Result<T, String>, ImportError>
+where
+    F: FnOnce(&Path) -> Result<T, String> + Send + 'static,
+    T: Send + 'static,
+{
+    let path = path.to_path_buf();
+    // Drop the snapshot and permit before reporting that the reader stopped.
+    let ownership = (permit.share(), receipt.begin_blocking());
+    tokio::task::spawn_blocking(move || {
+        let _ownership = ownership;
+        let snapshot = SnapshotOwner(Some(prepare_path(&path)?));
+        let file = snapshot.0.as_ref().expect("admitted snapshot").path();
+        test_reader_gate::enter_if_enabled(file);
+        Ok(read(file))
+    })
+    .await
+    .unwrap_or_else(|err| Ok(Err(err.to_string())))
 }
 
 pub(crate) fn validate_export(bytes: &[u8]) -> Result<u32, ImportError> {
@@ -439,6 +602,80 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         std::fs::set_permissions(path, permissions)?;
     }
     Ok(())
+}
+
+// Test-only deterministic gate for a reader that outlasts a shutdown budget.
+#[cfg(test)]
+pub(crate) mod test_reader_gate {
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Condvar, Mutex};
+    use std::time::{Duration, Instant};
+
+    static ENABLED: AtomicBool = AtomicBool::new(false);
+    static ENTERED: AtomicBool = AtomicBool::new(false);
+    static OPEN: AtomicBool = AtomicBool::new(false);
+    static LOCK: Mutex<bool> = Mutex::new(false);
+    static RELEASED: Condvar = Condvar::new();
+    static SNAPSHOT: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+    pub(crate) fn reset() {
+        ENABLED.store(false, Ordering::SeqCst);
+        ENTERED.store(false, Ordering::SeqCst);
+        OPEN.store(false, Ordering::SeqCst);
+        *LOCK.lock().unwrap_or_else(|p| p.into_inner()) = false;
+        *SNAPSHOT.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+
+    pub(crate) fn enable() {
+        reset();
+        ENABLED.store(true, Ordering::SeqCst);
+    }
+
+    pub(crate) fn release() {
+        OPEN.store(true, Ordering::SeqCst);
+        *LOCK.lock().unwrap_or_else(|p| p.into_inner()) = true;
+        RELEASED.notify_all();
+    }
+
+    pub(crate) fn enter_if_enabled(path: &Path) {
+        if !ENABLED.load(Ordering::SeqCst) {
+            return;
+        }
+        *SNAPSHOT.lock().unwrap_or_else(|p| p.into_inner()) =
+            Some(path.to_path_buf());
+        ENTERED.store(true, Ordering::SeqCst);
+        let mut open = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        while !*open {
+            open = RELEASED.wait(open).unwrap_or_else(|p| p.into_inner());
+        }
+    }
+
+    pub(crate) fn entered_path() -> Option<PathBuf> {
+        SNAPSHOT
+            .lock()
+            .ok()
+            .and_then(|guard| guard.clone())
+    }
+
+    pub(crate) fn wait_entered(budget: Duration) -> bool {
+        let deadline = Instant::now() + budget;
+        while Instant::now() < deadline {
+            if ENTERED.load(Ordering::SeqCst) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        ENTERED.load(Ordering::SeqCst)
+    }
+}
+
+#[cfg(not(test))]
+pub(crate) mod test_reader_gate {
+    use std::path::Path;
+
+    #[inline(always)]
+    pub(crate) fn enter_if_enabled(_path: &Path) {}
 }
 
 #[cfg(test)]
@@ -992,13 +1229,31 @@ GYW19pdjg0qdXNk/eqZsQTsNWVo6A
             .is_err());
         wrong.cleanup();
 
-        let snapshot = prepare_path(&file).unwrap();
-        let import = target
-            .encryption()
-            .import_room_keys(snapshot.path().to_path_buf(), PASSPHRASE)
+        let _lock = permit_lock();
+        let receipt = ImportReceipt::new();
+        let permit = try_acquire_import_permit().expect("permit");
+        let keys = with_snapshot_reader(
+            &file,
+            &receipt,
+            &permit,
+            |snapshot| {
+                let file = std::fs::File::open(snapshot)
+                    .map_err(|err| err.to_string())?;
+                matrix_sdk_base::crypto::decrypt_room_key_export(file, PASSPHRASE)
+                    .map_err(|err| err.to_string())
+            },
+        )
+        .await
+        .expect("preflight")
+        .expect("decrypt");
+        let machine = target.olm_machine_for_testing().await;
+        let machine = machine.as_ref().expect("olm machine");
+        let import = machine
+            .store()
+            .import_exported_room_keys(keys, |_, _| {})
             .await
             .expect("import");
-        snapshot.cleanup();
+        permit.release();
         assert_eq!((import.imported_count, import.total_count), (1, 1));
         let sessions: Vec<String> = import
             .keys
