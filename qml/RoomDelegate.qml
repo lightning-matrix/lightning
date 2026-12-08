@@ -578,6 +578,16 @@ Item {
                 onTriggered: root.openInviterProfile(null)
             }
             AppMenuItem {
+                objectName: "inviteReportRoomItem"
+                visible: root.rowRoomId !== ""
+                         && app.moderation.roomReportSupported
+                enabled: visible
+                danger: true
+                iconName: "flag"
+                text: qsTr("Report room…")
+                onTriggered: app.moderation.beginRoomReport(root.rowRoomId)
+            }
+            AppMenuItem {
                 objectName: "inviteIgnoreUserItem"
                 visible: root.inviterUserId !== ""
                 enabled: visible

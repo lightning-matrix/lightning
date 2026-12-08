@@ -1845,6 +1845,16 @@ Rectangle {
                             onTriggered: threadRepliesToggleButton.clicked()
                         }
                         AppMenuItem {
+                            objectName: "roomHeaderReportRoom"
+                            visible: pane.roomId !== ""
+                                     && app.moderation.roomReportSupported
+                            danger: true
+                            iconName: "flag"
+                            text: qsTr("Report room…")
+                            onTriggered: app.moderation.beginRoomReport(
+                                             pane.roomId)
+                        }
+                        AppMenuItem {
                             objectName: "roomHeaderChatBackground"
                             visible: !!app.backdrops
                             iconName: "image"

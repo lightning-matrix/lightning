@@ -6751,6 +6751,8 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         { "call_turn_servers", matrix::operations::Family::Calls, "turn_servers" },
         { "push_rules_write", matrix::operations::Family::SettingsSync, "" },
         { "report_message_result", matrix::operations::Family::Rooms, "" },
+        { "report_room_result", matrix::operations::Family::Rooms, "" },
+        { "report_user_result", matrix::operations::Family::Rooms, "" },
         { "event_cache_cleared", matrix::operations::Family::Rooms, "" },
         { "media_cache_cleared", matrix::operations::Family::Media, "" },
     };
@@ -12552,6 +12554,35 @@ quint64 RustSdkMatrixClient::reportMessage(const QString &roomId,
         });
 }
 
+quint64 RustSdkMatrixClient::reportRoom(const QString &roomId,
+                                       const QString &reason)
+{
+    if (roomId.isEmpty())
+        return 0;
+    return startLedgerOperation(matrix::operations::Family::Rooms,
+        { {}, roomId, QString(), 0, 0, QStringLiteral("report_room_result") }, [&](quint64 opId) {
+            const QByteArray room = roomId.toUtf8();
+            const QByteArray reasonBytes = reason.toUtf8();
+            return takeRustString(mx_rust_report_room(
+                m_rustHandle, room.constData(), reasonBytes.constData(), opId));
+        });
+}
+
+quint64 RustSdkMatrixClient::reportUser(const QString &userId,
+                                       const QString &reason)
+{
+    if (userId.isEmpty())
+        return 0;
+    return startLedgerOperation(matrix::operations::Family::Rooms,
+        { {}, QString(), userId, 0, 0, QStringLiteral("report_user_result") },
+        [&](quint64 opId) {
+            const QByteArray user = userId.toUtf8();
+            const QByteArray reasonBytes = reason.toUtf8();
+            return takeRustString(mx_rust_report_user(
+                m_rustHandle, user.constData(), reasonBytes.constData(), opId));
+        });
+}
+
 quint64 RustSdkMatrixClient::deleteDevices(const QStringList &deviceIds)
 {
     if (!m_rustHandle || deviceIds.isEmpty())
@@ -16341,6 +16372,22 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         Q_EMIT reportMessageFinished(
             opId(), event.value(QStringLiteral("room_id")).toString(),
             event.value(QStringLiteral("event_id")).toString(),
+            event.value(QStringLiteral("ok")).toBool(),
+            event.value(QStringLiteral("category")).toString());
+        return true;
+    }
+
+    if (type == QLatin1String("report_room_result")) {
+        Q_EMIT reportRoomFinished(
+            opId(), event.value(QStringLiteral("room_id")).toString(),
+            event.value(QStringLiteral("ok")).toBool(),
+            event.value(QStringLiteral("category")).toString());
+        return true;
+    }
+
+    if (type == QLatin1String("report_user_result")) {
+        Q_EMIT reportUserFinished(
+            opId(), event.value(QStringLiteral("user_id")).toString(),
             event.value(QStringLiteral("ok")).toBool(),
             event.value(QStringLiteral("category")).toString());
         return true;

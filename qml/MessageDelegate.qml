@@ -973,7 +973,8 @@ Item {
         root.timelineView.openSenderProfile({
             userId: userId,
             displayName: model.senderDisplayName || "",
-            avatarUrl: model.senderAvatarMxc || ""
+            avatarUrl: model.senderAvatarMxc || "",
+            eventId: model.eventId || ""
         }, anchor || root.pointerAnchor())
     }
     function pointerAnchor() {

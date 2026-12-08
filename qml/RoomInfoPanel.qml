@@ -1512,6 +1512,14 @@ Rectangle {
                     spacing: AppTheme.spacing8
 
                     AppButton {
+                        objectName: "roomInfoReportRoomButton"
+                        visible: app.moderation.roomReportSupported
+                        kind: "danger"
+                        text: qsTr("Report room…")
+                        onClicked: app.moderation.beginRoomReport(
+                                       app.roomInfo.roomId)
+                    }
+                    AppButton {
                         objectName: "roomInfoLeaveButton"
                         kind: "danger"
                         text: qsTr("Leave room")
