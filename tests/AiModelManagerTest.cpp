@@ -534,6 +534,18 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(target));
         QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
 
+        QByteArray alteredSha = file.sha256.toLatin1();
+        alteredSha[0] = alteredSha.at(0) == '0' ? '1' : '0';
+        downloader.deliverForTest(QUrl(file.url), mockBytes().size(), alteredSha,
+                                  target, mockBytes());
+        QCOMPARE(downloadSpy.count(), 1);
+        const QList<QVariant> alteredDigestArgs = downloadSpy.takeFirst();
+        QVERIFY(!alteredDigestArgs.at(0).toBool());
+        QCOMPARE(alteredDigestArgs.at(1).toInt(),
+                 int(lightning::update::TransferError::HashMismatch));
+        QVERIFY(!QFile::exists(target));
+        QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
+
         m_manager->setOfflineBytesForTest(id, mockBytes());
         QSignalSpy managerSpy(m_manager.get(), &AiModelManager::downloadFinished);
         QVERIFY(m_manager->startDownload(id));
