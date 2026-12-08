@@ -177,6 +177,7 @@ private:
         backdrop::ImageStats stats;
         QString imageUrl;
         bool animated = false;
+        bool animationDropped = false;
     };
 
     void handleReceived(quint64 opId, const QString &roomId,

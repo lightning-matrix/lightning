@@ -511,10 +511,12 @@ Item {
         id: l
         objectName: "list"
         anchors.fill: parent
+        anchors.bottomMargin: attention.bottomBand
         model: 30
         delegate: Item { width: 300; height: 40 }
     }
     RoomListAttentionLocator {
+        id: attention
         anchors.fill: parent
         list: l
         attentionModel: QtObject {
@@ -582,6 +584,76 @@ Item {
         QTest::mouseMove(&window, QPoint(150, 10));
         QTRY_VERIFY(!label->isVisible());
         QCOMPARE(unread->width(), idleWidth);
+    }
+
+    void theAttentionPillsSitOutsideTheRowViewport()
+    {
+        QQmlEngine engine;
+        QQmlComponent c(&engine);
+        c.setData(QStringLiteral(R"QML(
+import QtQuick
+import MatrixClient
+Item {
+    width: 300; height: 400
+    ListView {
+        id: l
+        objectName: "list"
+        anchors.fill: parent
+        anchors.topMargin: attention.topBand
+        anchors.bottomMargin: attention.bottomBand
+        model: 30
+        delegate: Item { width: 300; height: 40 }
+    }
+    RoomListAttentionLocator {
+        id: attention
+        anchors.fill: parent
+        list: l
+        attentionModel: QtObject {
+            function attentionRowFrom(from, step, mentionsOnly) { return 20 }
+        }
+    }
+}
+)QML").toUtf8(), QUrl(QStringLiteral("file:///attn-band.qml")));
+        QQuickWindow window;
+        window.resize(300, 400);
+        window.show();
+        std::unique_ptr<QObject> root(c.create());
+        if (!root)
+            qWarning("%s", qPrintable(c.errorString()));
+        auto *scene = qobject_cast<QQuickItem *>(root.get());
+        QVERIFY(scene);
+        scene->setParentItem(window.contentItem());
+        QQuickItem *list = scene->findChild<QQuickItem *>(QStringLiteral("list"));
+        QQuickItem *above = scene->findChild<QQuickItem *>(QStringLiteral("roomListAttentionAbove"));
+        QQuickItem *below = scene->findChild<QQuickItem *>(QStringLiteral("roomListAttentionBelow"));
+        QVERIFY(list && above && below);
+
+        const auto sceneRect = [](QQuickItem *item) {
+            return QRectF(item->mapToScene(QPointF(0, 0)),
+                          QSizeF(item->width(), item->height()));
+        };
+        const auto disjointFromViewport = [&](QQuickItem *pill) {
+            return !sceneRect(pill).intersects(sceneRect(list));
+        };
+
+        QTRY_VERIFY(below->isVisible());
+        QVERIFY2(!above->isVisible(), "nothing is above the first row at the top");
+        QCOMPARE(list->height(), 400.0 - 22.0);
+        QVERIFY2(disjointFromViewport(below), "the below pill draws over the last row");
+
+        list->setProperty("contentY", 200.0);
+        QTRY_VERIFY(above->isVisible());
+        QCOMPARE(list->y(), 22.0);
+        QVERIFY2(disjointFromViewport(above), "the above pill draws over the first row");
+        QVERIFY2(disjointFromViewport(below), "the below pill draws over the last row");
+
+        QTest::mouseMove(&window, sceneRect(above).center().toPoint());
+        QTRY_VERIFY(above->property("expanded").toBool());
+        QVERIFY2(disjointFromViewport(above), "the expanded above pill draws over the first row");
+
+        QTest::mouseMove(&window, sceneRect(below).center().toPoint());
+        QTRY_VERIFY(below->property("expanded").toBool());
+        QVERIFY2(disjointFromViewport(below), "the expanded below pill draws over the last row");
     }
 
     void aRowsTimeBecomesYesterdayWhenTheDateChanges()

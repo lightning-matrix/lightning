@@ -664,6 +664,32 @@ private Q_SLOTS:
         QVERIFY(model.complete());
     }
 
+    void aPendingPageAfterRedactionOverflowCannotRestoreARow()
+    {
+        DeferredMediaClient client;
+        QVERIFY(login(client));
+        MediaHistoryModel model;
+        model.setClient(&client);
+        const QString room = QStringLiteral("!r:example.org");
+        model.setRoomId(room);
+        model.loadMore();
+        QVERIFY(model.loading());
+
+        const QString secret = QStringLiteral("$secret");
+        for (int i = 0; i < 5000; ++i) {
+            Q_EMIT client.eventRedacted(
+                room, i == 0 ? secret : QStringLiteral("$r%1").arg(i));
+        }
+        client.answer(room,
+                      QVariantList{ keyedEntry(secret, QStringLiteral("image")),
+                                    keyedEntry(QStringLiteral("$keep"),
+                                               QStringLiteral("image")) },
+                      2, true);
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.entryAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$keep"));
+    }
+
     void aViewThatCannotScrollFillsItselfWithinABound()
     {
         WalkingClient client;

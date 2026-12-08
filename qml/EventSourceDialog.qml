@@ -10,7 +10,7 @@ Dialog {
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
-    closePolicy: Popup.CloseOnEscape
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
     width: Math.min(680, parent ? parent.width - AppTheme.spacing24 * 2 : 680)
     height: Math.min(600, parent ? parent.height - AppTheme.spacing24 * 2 : 600)
@@ -52,6 +52,7 @@ Dialog {
         clipboardHelper.text = value
         clipboardHelper.selectAll()
         clipboardHelper.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         clipboardHelper.text = ""
     }
     Connections {
@@ -161,6 +162,17 @@ Dialog {
                     }
                     selectByMouse: true
                     selectByKeyboard: true
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy))
+                            return
+                        if (sourceText.selectedText.length > 0) {
+                            sourceText.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                        }
+                        event.accepted = true
+                    }
                     textFormat: TextEdit.PlainText
                     color: AppTheme.stormText
                     font.family: AppTheme.monoFont

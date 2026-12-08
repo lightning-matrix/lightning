@@ -1,0 +1,8 @@
+add_library(subdir_helper INTERFACE)
+target_link_libraries(subdir_helper INTERFACE whisper)
+
+add_library(scoped_engine INTERFACE IMPORTED)
+set_target_properties(scoped_engine PROPERTIES INTERFACE_LINK_LIBRARIES whisper)
+
+add_library(scoped_helper INTERFACE)
+target_link_libraries(scoped_helper INTERFACE scoped_engine)

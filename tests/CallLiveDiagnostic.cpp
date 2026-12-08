@@ -1,3 +1,4 @@
+#include "calls/CallMediaStatusFormat.h"
 #include "calls/RtcController.h"
 #include "calls/SfuCallController.h"
 #include "calls/SfuMediaEngine.h"
@@ -7,7 +8,12 @@
 #include <QSignalSpy>
 #include <QVideoFrame>
 #include <QVideoSink>
+#include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
@@ -16,6 +22,56 @@ namespace {
 QString env(const char *name)
 {
     return QString::fromLocal8Bit(qgetenv(name));
+}
+
+QString lightningBinary()
+{
+    const QString sibling = QCoreApplication::applicationDirPath()
+        + QStringLiteral("/lightning-matrix");
+    if (QFileInfo(sibling).isExecutable())
+        return sibling;
+    return QStandardPaths::findExecutable(QStringLiteral("lightning-matrix"));
+}
+
+struct MediaStatusRun {
+    bool started = false;
+    int exitCode = -1;
+    QString out;
+    QString err;
+};
+
+MediaStatusRun runMediaStatus(const QString &seamValue = QString())
+{
+    MediaStatusRun r;
+    QProcess p;
+    QProcessEnvironment e = QProcessEnvironment::systemEnvironment();
+    e.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+    e.remove(QStringLiteral("LIGHTNING_TEST_CALL_MEDIA_LANES"));
+    if (!seamValue.isEmpty())
+        e.insert(QStringLiteral("LIGHTNING_TEST_CALL_MEDIA_LANES"),
+                 seamValue);
+    p.setProcessEnvironment(e);
+    p.start(lightningBinary(), {QStringLiteral("--call-media-status")});
+    if (!p.waitForStarted(5000) || !p.waitForFinished(120000))
+        return r;
+    r.started = true;
+    r.exitCode = p.exitCode();
+    r.out = QString::fromUtf8(p.readAllStandardOutput());
+    r.err = QString::fromUtf8(p.readAllStandardError());
+    return r;
+}
+
+QStringList verdictLines(const QString &out)
+{
+    QStringList lines;
+    for (const QString &line : out.split(QLatin1Char('\n'))) {
+        if (line.startsWith(QStringLiteral("1:1 call engine: "))
+            || line.startsWith(QStringLiteral("group call (SFU) engine: "))
+            || line.startsWith(QStringLiteral("RESULT: "))
+            || line.startsWith(QStringLiteral("STATUS PROBE: ")))
+            lines << line;
+    }
+    return lines;
 }
 }
 
@@ -26,10 +82,6 @@ class CallLiveDiagnostic : public QObject
 private slots:
     void initTestCase()
     {
-        if (env("LIGHTNING_LIVE_USER").isEmpty()
-            || env("LIGHTNING_LIVE_ROOM").isEmpty()) {
-            QSKIP("live call diagnostic: set LIGHTNING_LIVE_* to run");
-        }
         m_storePath = env("LIGHTNING_LIVE_STORE");
         if (m_storePath.isEmpty()) {
             QVERIFY(m_store.isValid());
@@ -43,8 +95,162 @@ private slots:
                            "lightning.rtc*.debug=true\n"));
     }
 
+    void mixedStateReportsBothLanesAndKeepsThePackageContract()
+    {
+        namespace ms = lightning::calls::media_status;
+        const ms::LaneStatus legacy{ms::LaneState::MissingPlugin,
+                                    QStringLiteral("webrtcbin")};
+        const ms::LaneStatus sfu{ms::LaneState::Available, {}};
+        QCOMPARE(ms::laneStatusText(legacy),
+                 QStringLiteral("unavailable (missing GStreamer element "
+                                "webrtcbin)"));
+        QCOMPARE(ms::laneStatusText(sfu), QStringLiteral("available"));
+        QCOMPARE(ms::packageResult(sfu),
+                 QStringLiteral("calls can be placed and answered."));
+        QCOMPARE(ms::exitCode(sfu), 0);
+    }
+
+    void mixedStateReportsBothLanesAndFailsThePackageContract()
+    {
+        namespace ms = lightning::calls::media_status;
+        const ms::LaneStatus legacy{ms::LaneState::Available, {}};
+        const ms::LaneStatus sfu{ms::LaneState::MissingPlugin,
+                                 QStringLiteral("vp8enc")};
+        QCOMPARE(ms::laneStatusText(legacy), QStringLiteral("available"));
+        QCOMPARE(ms::laneStatusText(sfu),
+                 QStringLiteral("unavailable (missing GStreamer element "
+                                "vp8enc)"));
+        QCOMPARE(ms::packageResult(sfu),
+                 QStringLiteral("calls will be refused by this build."));
+        QCOMPARE(ms::exitCode(sfu), 1);
+    }
+
+    void notBuiltAndMissingPluginReadDifferently()
+    {
+        namespace ms = lightning::calls::media_status;
+        const ms::LaneStatus notBuilt{ms::LaneState::NotBuilt, {}};
+        QCOMPARE(ms::laneStatusText(notBuilt),
+                 QStringLiteral("not built into this binary"));
+        const ms::LaneStatus missing{ms::LaneState::MissingPlugin,
+                                     QStringLiteral("webrtcbin")};
+        QCOMPARE(ms::laneStatusText(missing),
+                 QStringLiteral("unavailable (missing GStreamer element "
+                                "webrtcbin)"));
+        QCOMPARE(ms::packageResult(notBuilt),
+                 QStringLiteral("calls will be refused by this build."));
+        QCOMPARE(ms::exitCode(notBuilt), 1);
+    }
+
+    void runtimeUnavailableIsAFullTranscript()
+    {
+        namespace ms = lightning::calls::media_status;
+        const ms::LaneStatus runtime{ms::LaneState::RuntimeUnavailable, {}};
+        QCOMPARE(ms::laneLine(QStringLiteral("1:1 call engine"), runtime),
+                 QStringLiteral("1:1 call engine: unavailable (the media "
+                                "runtime did not initialise)\n"));
+        QCOMPARE(ms::laneLine(QStringLiteral("group call (SFU) engine"),
+                              runtime),
+                 QStringLiteral("group call (SFU) engine: unavailable (the "
+                                "media runtime did not initialise)\n"));
+        QCOMPARE(ms::packageResult(runtime),
+                 QStringLiteral("calls will be refused by this build."));
+        QCOMPARE(ms::exitCode(runtime), 1);
+        QVERIFY2(ms::statusProbeNotice().contains(
+                     QStringLiteral("STATUS PROBE: no call was placed")),
+                 qUtf8Printable(ms::statusProbeNotice()));
+        QVERIFY2(ms::statusProbeNotice().contains(
+                     QStringLiteral("Runtime probes skipped")),
+                 qUtf8Printable(ms::statusProbeNotice()));
+    }
+
+    void bothLanesAvailableExitZeroAndSayItIsOnlyAProbe()
+    {
+        namespace ms = lightning::calls::media_status;
+        const ms::LaneStatus available{ms::LaneState::Available, {}};
+        QCOMPARE(ms::exitCode(available), 0);
+        QCOMPARE(ms::packageResult(available),
+                 QStringLiteral("calls can be placed and answered."));
+    }
+
+    void productionLaneMappingKeepsReasonsFinite()
+    {
+        namespace ms = lightning::calls::media_status;
+        const ms::LaneStatus available =
+            ms::laneFromProbe(true, QString());
+        QVERIFY(available.state == ms::LaneState::Available);
+        QVERIFY(available.detail.isEmpty());
+
+        const ms::LaneStatus colon =
+            ms::laneFromProbe(false, QStringLiteral("missing_element:webrtcbin"));
+        QVERIFY(colon.state == ms::LaneState::MissingPlugin);
+        QCOMPARE(colon.detail, QStringLiteral("webrtcbin"));
+
+        const ms::LaneStatus underscore = ms::laneFromProbe(
+            false, QStringLiteral("missing_element_vp8enc"));
+        QVERIFY(underscore.state == ms::LaneState::MissingPlugin);
+        QCOMPARE(underscore.detail, QStringLiteral("vp8enc"));
+
+        const ms::LaneStatus init =
+            ms::laneFromProbe(false, QStringLiteral("gstreamer_init_failed"));
+        QVERIFY(init.state == ms::LaneState::RuntimeUnavailable);
+        QVERIFY(init.detail.isEmpty());
+
+        const ms::LaneStatus hostile = ms::laneFromProbe(
+            false, QStringLiteral("missing_element:/home/alice/secret"));
+        QVERIFY(hostile.state == ms::LaneState::RuntimeUnavailable);
+        QVERIFY(hostile.detail.isEmpty());
+        QVERIFY2(!ms::laneStatusText(hostile).contains(QStringLiteral("alice")),
+                 qUtf8Printable(ms::laneStatusText(hostile)));
+    }
+
+    void theRealProbeUsesTheProductionLaneFormat()
+    {
+        const MediaStatusRun r = runMediaStatus();
+        QVERIFY2(r.started, qUtf8Printable("the built binary did not run: " + r.err));
+        const QString lane = QStringLiteral(
+            "(?m)^%1: (available|"
+            "unavailable \\(missing GStreamer element [A-Za-z0-9_-]+\\)|"
+            "unavailable \\(the media runtime did not initialise\\)|"
+            "not built into this binary)$");
+        QVERIFY2(QRegularExpression(lane.arg(
+                     QStringLiteral("1:1 call engine"))).match(r.out).hasMatch(),
+                 qUtf8Printable(r.out));
+        QVERIFY2(QRegularExpression(lane.arg(
+                     QStringLiteral("group call \\(SFU\\) engine")))
+                     .match(r.out).hasMatch(),
+                 qUtf8Printable(r.out));
+        QVERIFY2(r.out.contains(QStringLiteral(
+                     "RESULT: calls can be placed and answered."))
+                     || r.out.contains(QStringLiteral(
+                         "RESULT: calls will be refused by this build.")),
+                 qUtf8Printable(r.out));
+        QVERIFY2(r.out.contains(QStringLiteral("STATUS PROBE: no call was placed")),
+                 qUtf8Printable(r.out));
+    }
+
+    void theFormerOverrideCannotChangeTheShippedProbe()
+    {
+        const MediaStatusRun plain = runMediaStatus();
+        const MediaStatusRun forced = runMediaStatus(
+            QStringLiteral("legacy=available;sfu=available;ECHOED-MARKER-1234"));
+        QVERIFY2(plain.started,
+                 qUtf8Printable("the built binary did not run: " + plain.err));
+        QVERIFY2(forced.started,
+                 qUtf8Printable("the built binary did not run: " + forced.err));
+        QCOMPARE(verdictLines(forced.out), verdictLines(plain.out));
+        QCOMPARE(forced.exitCode, plain.exitCode);
+        QVERIFY2(!forced.out.contains(QStringLiteral("ECHOED-MARKER-1234")),
+                 qUtf8Printable(forced.out));
+        QVERIFY2(!forced.out.contains(QStringLiteral("legacy=available")),
+                 qUtf8Printable(forced.out));
+    }
+
     void aRealCallCarriesMedia()
     {
+        if (env("LIGHTNING_LIVE_USER").isEmpty()
+            || env("LIGHTNING_LIVE_ROOM").isEmpty()) {
+            QSKIP("live call diagnostic: set LIGHTNING_LIVE_* to run");
+        }
         SettingsManager settings;
         RustSdkMatrixClient client(&settings);
         RtcController rtc;

@@ -1,0 +1,634 @@
+{
+  "models": [
+    {
+      "id": "tessdata-fast-ara",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Arabic (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "ara.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/ara.traineddata",
+          "size": 1432056,
+          "sha256": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-ces",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Czech (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "ces.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/ces.traineddata",
+          "size": 3795684,
+          "sha256": "934bcaf97ef3348413263331131c9fa7f55f30db333c711929c124fb635f7e1b"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "cs"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-chi_sim",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Simplified Chinese (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "chi_sim.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/chi_sim.traineddata",
+          "size": 2469156,
+          "sha256": "a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "zh-Hans"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-deu",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "German (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "deu.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/deu.traineddata",
+          "size": 1525436,
+          "sha256": "19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "de"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-eng",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "English (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "eng.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/eng.traineddata",
+          "size": 4113088,
+          "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "en"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": true
+    },
+    {
+      "id": "tessdata-fast-est",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Estonian (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "est.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/est.traineddata",
+          "size": 4458101,
+          "sha256": "515d4a773682b286369511e83fe412bcff16a92a886f99c761c1d760a7e30456"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "et"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-fin",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Finnish (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "fin.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/fin.traineddata",
+          "size": 7865732,
+          "sha256": "61a04cd62b507c3d9ae0e1cda399e6715ebf49dea9df47897c8acdcd3bd3e13c"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "fi"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-fra",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "French (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "fra.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/fra.traineddata",
+          "size": 1130365,
+          "sha256": "ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-heb",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Hebrew (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "heb.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/heb.traineddata",
+          "size": 961404,
+          "sha256": "11f9e43ab227f786352a50f75c94c2e9906f1baba86d93276da19da7ce0904db"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "he"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-ita",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Italian (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "ita.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/ita.traineddata",
+          "size": 2701314,
+          "sha256": "b8f89e1e785118dac4d51ae042c029a64edb5c3ee42ef73027a6d412748d8827"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "it"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-jpn",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Japanese (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "jpn.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/jpn.traineddata",
+          "size": 2471260,
+          "sha256": "1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "ja"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-lav",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Latvian (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "lav.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/lav.traineddata",
+          "size": 2717247,
+          "sha256": "7d9eaf22254b381f18b806cd6cb647862a397a7221adbce3e22cc421793a8847"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "lv"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-lit",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Lithuanian (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "lit.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/lit.traineddata",
+          "size": 3154896,
+          "sha256": "1e383df5b055583bc01cb5764ecdf74c540753f2cb3f8205e7105361da4bc989"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "lt"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-nld",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Dutch (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "nld.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/nld.traineddata",
+          "size": 6050296,
+          "sha256": "ced0e5e046a84c908a6aa7accbef9a232c4a5d9a8276691b81c6ee64d02963f6"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "nl"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-pol",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Polish (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "pol.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/pol.traineddata",
+          "size": 4765518,
+          "sha256": "c4476cdbc0e33d898d32345122b7be1cbf85ace15f920f06c7714756e1ef79b2"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "pl"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-por",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Portuguese (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "por.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/por.traineddata",
+          "size": 1982756,
+          "sha256": "c4932b937207a9514b7514d518b931a99938c02a28a5a5a553f8599ed58b7deb"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "pt"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-rus",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Russian (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "rus.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/rus.traineddata",
+          "size": 3861738,
+          "sha256": "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "ru"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-spa",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Spanish (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "spa.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/spa.traineddata",
+          "size": 2294433,
+          "sha256": "6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "es"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-swe",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Swedish (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "swe.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/swe.traineddata",
+          "size": 4167034,
+          "sha256": "f7304988d41f833efebcc2d529df54b1903ecebbc3da1faabd19a0fddd4fe586"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "sv"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-tur",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Turkish (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "tur.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/tur.traineddata",
+          "size": 4550554,
+          "sha256": "7393381111e1152420fc4092cb44eef4237580d21b92bf30d7d221aad192c6b7"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "tr"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    },
+    {
+      "id": "tessdata-fast-ukr",
+      "capabilities": [
+        "ocr"
+      ],
+      "engine": "tesseract",
+      "format": "tessdata",
+      "displayName": "Ukrainian (tessdata_fast)",
+      "publisher": "Tesseract OCR project (tessdata_fast)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE",
+      "homepage": "https://github.com/tesseract-ocr/tessdata_fast",
+      "files": [
+        {
+          "name": "ukr.traineddata",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/ukr.traineddata",
+          "size": 3825102,
+          "sha256": "d59e53e2bded32f4445f124b4b00240fcac7e8044c003ab822ccb94f0b3db59b"
+        }
+      ],
+      "allowedHosts": [
+        "raw.githubusercontent.com"
+      ],
+      "languages": [
+        "uk"
+      ],
+      "languagePairs": [],
+      "minEngineVersion": "5.0.0",
+      "recommended": false
+    }
+  ]
+}
