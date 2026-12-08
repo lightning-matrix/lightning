@@ -11,7 +11,17 @@ Dialog {
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
-    closePolicy: Popup.CloseOnEscape
+    closePolicy: sending ? Popup.NoAutoClose : Popup.CloseOnEscape
+    property bool rangeSelection: false
+    property bool submitted: false
+    onOpened: filterField.forceActiveFocus()
+    onClosed: {
+        submitted = false
+        if (rangeSelection || finished) {
+            rangeSelection = false
+            app.forward.cancelSelecting()
+        }
+    }
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(520, parent ? parent.width - AppTheme.spacing24 * 2 : 520)
@@ -22,9 +32,6 @@ Dialog {
 
     property var targets: []
     property string filter: ""
-    // A shrunken filtered list must start at its top, not at the stale
-    // offset of the longer one (a blank band above the first row).
-    onFilterChanged: destList.positionViewAtBeginning()
 
     readonly property bool sending: app.forward.busy
     readonly property bool finished:
@@ -35,7 +42,58 @@ Dialog {
         targets = []
         filter = ""
         filterField.text = ""
+        submitted = false
+        pickerKeys.resetHighlight()
+        app.forward.setForwardMode(app.settings?.forwardWithSenderByDefault === true
+                                   ? "context" : "content")
         open()
+    }
+
+    function sendTo(destinations) {
+        if (!root.visible || submitted || sending || finished
+                || !app.forward.selectionActive || destinations.length === 0)
+            return
+        if (destinations.some(target => !destList.model.canForwardTo(target.roomId)))
+            return
+        submitted = true
+        app.forward.sendSelection(destinations)
+    }
+
+    function dismiss() {
+        if (!sending)
+            root.close()
+    }
+
+    Connections {
+        target: app.forward
+        ignoreUnknownSignals: true
+        function onChanged() {
+            if (root.visible && root.submitted
+                    && app.settings?.autoCloseSuccessfulForward === true
+                    && !app.forward.busy && app.forward.progressTotal > 0
+                    && app.forward.progressDone === app.forward.progressTotal
+                    && app.forward.failureCount === 0 && app.forward.unconfirmedCount === 0)
+                root.close()
+        }
+    }
+
+    ForwardRoomPickerKeys {
+        id: pickerKeys
+        parent: root.background
+        list: destList
+        searchField: filterField
+        ready: root.visible && !root.submitted && !root.sending && !root.finished
+        canToggle: true
+        confirmWithoutHighlight: true
+        handlesDismiss: root.visible
+        onDismissRequested: root.dismiss()
+        onToggleRequested: (roomId) => root.toggleTarget(roomId)
+        onActivated: (roomId) => {
+            if (root.targets.length > 0)
+                root.sendTo(root.targets)
+            else if (roomId !== "")
+                root.sendTo([{ roomId: roomId, threadRootId: "" }])
+        }
     }
 
     function isChosen(roomId) {
@@ -45,7 +103,7 @@ Dialog {
         }
         return false
     }
-    function toggleTarget(roomId, name) {
+    function toggleTarget(roomId) {
         var next = []
         var removed = false
         for (var i = 0; i < targets.length; ++i) {
@@ -56,7 +114,7 @@ Dialog {
             next.push(targets[i])
         }
         if (!removed)
-            next.push({ roomId: roomId, name: name, threadRootId: "" })
+            next.push({ roomId: roomId, threadRootId: "" })
         targets = next
     }
 
@@ -67,6 +125,11 @@ Dialog {
     }
 
     contentItem: ColumnLayout {
+        Keys.onShortcutOverride: (event) => {
+            if (pickerKeys.claims(event))
+                event.accepted = true
+        }
+        Keys.onPressed: (event) => pickerKeys.handleDismiss(event)
         spacing: AppTheme.spacing12
 
         Label {
@@ -77,6 +140,16 @@ Dialog {
             font.weight: AppTheme.weightStrong
         }
 
+        Label {
+            Layout.fillWidth: true
+            visible: root.rangeSelection && !app.forward.selectionActive
+                     && app.forward.error.length > 0
+            text: visible ? app.forward.error : ""
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: AppTheme.danger
+        }
+
         // ── Mode ──
         // Including context is an explicit choice that says what it discloses:
         // the sender and source room name go to recipients who may not be in
@@ -85,7 +158,9 @@ Dialog {
             Layout.fillWidth: true
             spacing: AppTheme.spacing4
             visible: !root.sending && !root.finished
-            RowLayout {
+            Flow {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 spacing: AppTheme.spacing8
                 AppButton {
                     text: qsTr("Just the message")
@@ -104,7 +179,7 @@ Dialog {
             }
             Label {
                 Layout.fillWidth: true
-                wrapMode: Text.WordWrap
+                wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 text: app.forward.forwardMode === "context"
                       ? qsTr("Each copy will name the original sender, this "
@@ -119,6 +194,10 @@ Dialog {
 
         AppTextField {
             id: filterField
+            objectName: "forwardDestinationSearchField"
+            Keys.forwardTo: [pickerKeys]
+            searchIcon: true
+            clearButton: true
             Layout.fillWidth: true
             visible: !root.sending && !root.finished
             placeholderText: qsTr("Search rooms…")
@@ -134,41 +213,100 @@ Dialog {
             Layout.fillHeight: true
             visible: !root.sending && !root.finished
             clip: true
+            keyNavigationEnabled: false
+            currentIndex: -1
+            Keys.forwardTo: [pickerKeys]
             model: RoomPickerModel {
                 sourceModel: app.allRooms
                 query: root.filter
+                onQueryChanged: pickerKeys.resetHighlight()
             }
             ScrollBar.vertical: AppScrollBar {}
             SmoothWheelArea {}
+            readonly property int rowHeight:
+                Math.max(36, Math.ceil(destNameMetrics.lineSpacing
+                                       + destAddressMetrics.lineSpacing)
+                             + AppTheme.spacing4 * 2)
+            FontMetrics {
+                id: destNameMetrics
+                font.family: AppTheme.uiFont
+                font.pixelSize: AppTheme.textBody
+            }
+            FontMetrics {
+                id: destAddressMetrics
+                font.family: AppTheme.uiFont
+                font.pixelSize: AppTheme.textMeta
+            }
             delegate: ItemDelegate {
+                id: destRow
                 required property int index
                 required property string roomId
                 required property string name
+                required property string canonicalAlias
                 required property bool isSpace
                 required property string membership
+                readonly property string visibleName: name.length > 0 ? name : roomId
+                // Rooms can share a display name; the alias or the room id tells them apart.
+                readonly property string addressLine:
+                    canonicalAlias.length > 0 ? canonicalAlias : roomId
                 width: ListView.view.width
-                height: 38
+                height: destList.rowHeight
+                topPadding: 0
+                bottomPadding: 0
+                leftPadding: AppTheme.spacing8
+                rightPadding: AppTheme.spacing8
                 activeFocusOnTab: visible
-                highlighted: visualFocus
+                Keys.forwardTo: [pickerKeys]
+                highlighted: visualFocus || pickerKeys.highlightedRoomId === roomId
                 onActiveFocusChanged: {
-                    if (activeFocus)
+                    if (activeFocus) {
+                        pickerKeys.highlight(index)
                         destList.positionViewAtIndex(index, ListView.Contain)
+                    }
                 }
-                onClicked: root.toggleTarget(roomId, name)
+                onClicked: root.toggleTarget(roomId)
+                Accessible.name: addressLine === visibleName
+                                 ? visibleName
+                                 : qsTr("%1 (%2)").arg(visibleName).arg(addressLine)
+                background: Rectangle {
+                    objectName: "forwardDestinationBackground"
+                    radius: AppTheme.radiusMd
+                    color: destRow.highlighted ? AppTheme.stormSelection
+                           : destRow.hovered ? AppTheme.hover : "transparent"
+                }
                 contentItem: RowLayout {
                     spacing: AppTheme.spacing8
                     CheckBox {
                         objectName: "forwardDestinationCheck"
-                        checked: root.isChosen(roomId)
+                        padding: 0
+                        checked: root.isChosen(destRow.roomId)
                         enabled: false
                         opacity: 1
                     }
-                    Label {
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        textFormat: Text.PlainText
-                        text: name
-                        color: AppTheme.textPrimary
-                        elide: Label.ElideRight
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 0
+                        Label {
+                            objectName: "forwardDestinationName"
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            text: destRow.visibleName
+                            color: AppTheme.textPrimary
+                            font.family: AppTheme.uiFont
+                            font.pixelSize: AppTheme.textBody
+                            elide: Label.ElideRight
+                        }
+                        Label {
+                            objectName: "forwardDestinationAddress"
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            text: destRow.addressLine
+                            color: AppTheme.textMuted
+                            font.family: AppTheme.uiFont
+                            font.pixelSize: AppTheme.textMeta
+                            elide: Label.ElideMiddle
+                        }
                     }
                 }
             }
@@ -239,35 +377,38 @@ Dialog {
 
         RowLayout {
             Layout.fillWidth: true
+            visible: !root.sending && !root.finished && root.targets.length > 0
             spacing: AppTheme.spacing8
             Label {
                 objectName: "forwardChosenCount"
-                visible: !root.sending && !root.finished
-                         && root.targets.length > 0
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.Wrap
                 text: qsTr("%n room(s) selected", "", root.targets.length)
                 color: AppTheme.textMuted
                 font.pixelSize: AppTheme.textMeta
             }
             AppButton {
                 objectName: "forwardClearSelection"
-                visible: !root.sending && !root.finished
-                         && root.targets.length > 0
                 text: qsTr("Clear selection")
                 kind: "ghost"
                 onClicked: root.targets = []
             }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: AppTheme.spacing8
             Item { Layout.fillWidth: true }
             AppButton {
                 text: root.finished ? qsTr("Done") : qsTr("Cancel")
                 kind: "ghost"
-                onClicked: {
-                    if (root.finished)
-                        app.forward.cancelSelecting()
-                    root.close()
-                }
+                enabled: !root.sending
+                onClicked: root.dismiss()
             }
             AppButton {
-                visible: root.finished && app.forward.failureCount > 0
+                visible: root.finished && app.forward.selectionActive
+                         && app.forward.failureCount > 0
                 text: qsTr("Retry failed")
                 onClicked: app.forward.retryFailures()
             }
@@ -277,7 +418,7 @@ Dialog {
                 kind: "primary"
                 enabled: root.targets.length > 0
                          && app.forward.selectedCount > 0
-                onClicked: app.forward.sendSelection(root.targets)
+                onClicked: root.sendTo(root.targets)
             }
         }
     }

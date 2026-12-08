@@ -1753,7 +1753,6 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
 {
     Q_UNUSED(mediaKey);
     Q_UNUSED(kind);
-    Q_UNUSED(filename);
     const auto it = m_inflight.find(opId);
     if (it == m_inflight.end()) {
         ++m_statDroppedStale;
@@ -1769,7 +1768,8 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
         ? m_failureClock.elapsed() - request.dispatchedAtMs : -1;
 
     if (request.saveRequest) {
-        writeSaveFile(request.saveDestination, bytes, request.mediaKey);
+        writeSaveFile(request.saveDestination, bytes, request.mediaKey,
+                      request.saveHints, filename, mimetype);
         return;
     }
     if (request.starRequest) {
@@ -2344,21 +2344,35 @@ QString MediaBridge::suggestedSaveName(const QString &rawName) const
 
 void MediaBridge::saveAs(const QString &mediaKey, const QUrl &destination)
 {
-    startSave(mediaKey, destination);
+    startSave(mediaKey, destination, MediaSaveHints{});
+}
+
+void MediaBridge::saveAs(const QString &mediaKey, const QUrl &destination,
+                         const SaveHints &hints)
+{
+    startSave(mediaKey, destination, hints);
 }
 
 void MediaBridge::saveInto(const QString &mediaKey, const QString &folder,
                            const QString &leaf)
+{
+    saveInto(mediaKey, folder, leaf, MediaSaveHints{});
+}
+
+void MediaBridge::saveInto(const QString &mediaKey, const QString &folder,
+                           const QString &leaf, const SaveHints &hints)
 {
     if (folder.isEmpty() || leaf.isEmpty()) {
         Q_EMIT saveFinished(false, tr("No destination selected."), mediaKey);
         return;
     }
     startSave(mediaKey,
-              QUrl::fromLocalFile(QDir(folder).filePath(sanitizedFileName(leaf))));
+              QUrl::fromLocalFile(QDir(folder).filePath(sanitizedFileName(leaf))),
+              hints);
 }
 
-void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination)
+void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination,
+                            const SaveHints &hints)
 {
     if (mediaKey.isEmpty() || !supported() || !destination.isLocalFile()) {
         Q_EMIT saveFinished(false, tr("No destination selected."), mediaKey);
@@ -2366,7 +2380,7 @@ void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination)
     }
     const QByteArray cached = cachedBytes(fullContentCacheKey(mediaKey));
     if (!cached.isEmpty()) {
-        writeSaveFile(destination, cached, mediaKey);
+        writeSaveFile(destination, cached, mediaKey, hints);
         return;
     }
     Pending request;
@@ -2376,6 +2390,7 @@ void MediaBridge::startSave(const QString &mediaKey, const QUrl &destination)
     request.kind = 0;
     request.saveRequest = true;
     request.saveDestination = destination;
+    request.saveHints = hints;
     request.timeoutClass = 2;
     request.priority = 0;
     m_activeSaves.append({mediaKey,
@@ -2682,17 +2697,34 @@ SaveWriteResult writeSaveFileBlocking(const QString &folder, const QString &leaf
 }
 
 void MediaBridge::writeSaveFile(const QUrl &destination, const QByteArray &bytes,
-                                const QString &mediaKey)
+                                const QString &mediaKey, const SaveHints &hints,
+                                const QString &hydratedName,
+                                const QString &hydratedMime)
 {
     const QFileInfo chosen(destination.toLocalFile());
     const QString folder = chosen.absolutePath();
-    QString leaf = sanitizedFileName(chosen.fileName());
-    // A save started before the picture loaded had no type to name it from.
-    if (savenaming::extensionOf(leaf).isEmpty()) {
-        const QString ext = savenaming::extensionForMime(
-            lightning::imagefmt::sniffRasterMime(bytes));
-        if (!ext.isEmpty())
-            leaf += QLatin1Char('.') + ext;
+    QString leaf;
+    if (hints.hasSenderMetadata) {
+        const auto generic = [](const QString &mime) {
+            const QString type = mime.section(QLatin1Char(';'), 0, 0)
+                                     .trimmed().toLower();
+            return type.isEmpty()
+                || type == QLatin1String("application/octet-stream");
+        };
+        const QString name = hints.useSenderName && !hydratedName.isEmpty()
+            ? hydratedName : chosen.fileName();
+        const QString mime = generic(hints.mime) && !generic(hydratedMime)
+            ? hydratedMime : hints.mime;
+        leaf = savenaming::suggestedFileName(name, mime, hints.msgtype, bytes);
+    } else {
+        leaf = sanitizedFileName(chosen.fileName());
+        // A save started before the picture loaded had no type to name it from.
+        if (savenaming::extensionOf(leaf).isEmpty()) {
+            const QString ext = savenaming::extensionForMime(
+                lightning::imagefmt::sniffRasterMime(bytes));
+            if (!ext.isEmpty())
+                leaf += QLatin1Char('.') + ext;
+        }
     }
     const quint64 serial = m_nextSaveWrite++;
     auto cancelled = std::make_shared<std::atomic<bool>>(false);
