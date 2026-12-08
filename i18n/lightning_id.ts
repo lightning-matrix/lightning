@@ -22193,7 +22193,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
 <context>
     <name>RecoveryCenterModel</name>
     <message>
-        <location filename="../src/crypto/RecoveryCenterModel.cpp" line="+366"/>
+        <location filename="../src/crypto/RecoveryCenterModel.cpp" line="+417"/>
         <source>Recovery is not available</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22340,17 +22340,37 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="-177"/>
         <source>Recovery setup is incomplete</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-24"/>
+        <source>Recovery setup state is not known yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>An earlier recovery setup did not finish, and Lightning has not yet read what it left on your account. Check again before changing anything.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>A recovery key may not have been saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Recovery is set up on this account, but a previous setup was interrupted before its new recovery key was shown. Lightning cannot display that key now. Show the setup again to create a recovery key you hold.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>A previous recovery setup may have been partly applied. Lightning does not reset or reconcile it automatically; check the recovery controls.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+190"/>
         <source>Unlock the credential store</source>
         <translation type="unfinished"></translation>
     </message>

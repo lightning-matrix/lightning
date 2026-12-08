@@ -379,6 +379,7 @@ struct KeyAcknowledgement {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AckOutcome {
     Recorded,
+    ReconciliationPending,
     KeyChanged,
     FactsUnavailable,
     StaleAttempt,
@@ -387,12 +388,13 @@ pub(crate) enum AckOutcome {
 
 impl AckOutcome {
     pub(crate) fn recorded(self) -> bool {
-        self == Self::Recorded
+        matches!(self, Self::Recorded | Self::ReconciliationPending)
     }
 
     pub(crate) fn category(self) -> &'static str {
         match self {
             Self::Recorded => "saved",
+            Self::ReconciliationPending => "reconcile_required",
             Self::KeyChanged => "key_changed",
             Self::FactsUnavailable => "facts_unavailable",
             Self::StaleAttempt => "stale_attempt",
@@ -1287,19 +1289,29 @@ pub(crate) fn record_key_acknowledgement(
     if write_json_atomic(&path, &record).is_err() {
         return AckOutcome::Storage;
     }
+    let mut reconciliation_pending = matches!(&marker, MarkerState::Unknown);
     if let Some(marker) = own {
         let same_key = marker.phase == SetupPhase::ResultKnown
             && marker.post_key_id.as_ref() == Some(expected);
         if same_key {
-            if let Some(path) = marker_path(store) {
-                let _ = fs::remove_file(path);
+            let Some(path) = marker_path(store) else {
+                return AckOutcome::ReconciliationPending;
+            };
+            if fs::remove_file(path).is_err() {
+                return AckOutcome::ReconciliationPending;
             }
             if let Ok(mut reported) = SETUP_REPORTED.lock() {
                 reported.remove(store);
             }
+        } else {
+            reconciliation_pending = true;
         }
     }
-    AckOutcome::Recorded
+    if reconciliation_pending {
+        AckOutcome::ReconciliationPending
+    } else {
+        AckOutcome::Recorded
+    }
 }
 
 #[cfg(test)]
@@ -2889,7 +2901,12 @@ mod tests {
             drop(marker);
             assert_eq!(
                 record_key_acknowledgement(&store, &a, Some(&a), attempt),
-                AckOutcome::Recorded
+                AckOutcome::ReconciliationPending
+            );
+            assert!(AckOutcome::ReconciliationPending.recorded());
+            assert_eq!(
+                AckOutcome::ReconciliationPending.category(),
+                "reconcile_required"
             );
             assert_eq!(acknowledged_key(&store), Some(a.clone()));
             assert_eq!(marker_bytes(&store), before, "phase: {phase:?}");
@@ -3520,8 +3537,9 @@ mod tests {
 
                 assert_eq!(
                     record_key_acknowledgement(&store, &key, Some(&key), Some(attempt)),
-                    AckOutcome::Recorded
+                    AckOutcome::ReconciliationPending
                 );
+                assert!(AckOutcome::ReconciliationPending.recorded());
                 assert_eq!(acknowledged_key(&store), Some(key));
                 assert_eq!(marker_bytes(&store), before);
                 assert_eq!(phase_on_disk(&store), Some(phase));
