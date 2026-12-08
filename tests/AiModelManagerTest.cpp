@@ -30,6 +30,7 @@ using lightning::ai::AiRuntimeFactory;
 using lightning::ai::AiSettings;
 using lightning::ai::Capability;
 using lightning::ai::CatalogEntry;
+using lightning::ai::CatalogFile;
 using lightning::ai::JobRequest;
 using lightning::ai::JobResult;
 
@@ -401,7 +402,7 @@ private Q_SLOTS:
         makeManager();
         const auto info = m_manager->model(entry.id);
         QVERIFY(info.has_value());
-        QCOMPARE(info->state, lightning::ai::ModelInfo::State::Available);
+        QVERIFY(info->state == lightning::ai::ModelInfo::State::Available);
         QCOMPARE(info->sizeBytes, file.size);
         QCOMPARE(info->license, entry.license);
         QCOMPARE(info->publisher, entry.publisher);
