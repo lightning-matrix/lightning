@@ -10,7 +10,7 @@ Dialog {
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
-    closePolicy: Popup.CloseOnEscape
+    closePolicy: root.editing ? Popup.CloseOnEscape : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     parent: Overlay.overlay
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
     anchors.centerIn: parent

@@ -41,6 +41,8 @@ QString roleFor(const ShortcutRegistry &registry, const QString &actionId,
 
 bool paletteOnly(const QString &id)
 {
+    if (id.startsWith(QStringLiteral("replies.")))
+        return true;
     static const QStringList ids = {
         QStringLiteral("nav.threadsActivity"),
         QStringLiteral("view.toggleLayoutPreset"),
@@ -227,6 +229,30 @@ private Q_SLOTS:
                                            QStringLiteral("Esc")).isEmpty());
     }
 
+    void repliesPopupInheritsDialogKeysUntilOverridden()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        QCOMPARE(registry.repliesPopupActionForKey(Qt::Key_J, Qt::ControlModifier),
+                 QStringLiteral("replies.nextItem"));
+        QCOMPARE(registry.setBinding(QStringLiteral("replies.nextItem"),
+                                     QStringLiteral("J")), QString());
+        QVERIFY(registry.repliesPopupActionForKey(Qt::Key_J, Qt::ControlModifier).isEmpty());
+        QCOMPARE(registry.repliesPopupActionForKey(Qt::Key_J, Qt::NoModifier),
+                 QStringLiteral("replies.nextItem"));
+        QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_J, Qt::NoModifier),
+                 QStringLiteral("timeline.newerMessage"));
+        QCOMPARE(registry.dialogActionForKey(Qt::Key_J, Qt::ControlModifier),
+                 QStringLiteral("dialog.nextItem"));
+        QCOMPARE(registry.setBinding(QStringLiteral("replies.close"),
+                                     QStringLiteral("X")), QString());
+        const QString error = registry.setBinding(QStringLiteral("replies.close"),
+                                                  QStringLiteral("J"));
+        QVERIFY2(error.contains(QStringLiteral("Select the next reply")), qPrintable(error));
+        QCOMPARE(registry.repliesPopupActionForKey(Qt::Key_X, Qt::NoModifier),
+                 QStringLiteral("replies.close"));
+    }
+
     void dialogRebindingsPersistAndLeaveOtherContextsAlone()
     {
         SettingsManager settings;
@@ -268,6 +294,8 @@ private Q_SLOTS:
                  QStringLiteral("timeline.reply"));
         QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_T, Qt::NoModifier),
                  QStringLiteral("timeline.replyInThread"));
+        QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_G, Qt::NoModifier),
+                 QStringLiteral("timeline.showReplies"));
         QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_E, Qt::NoModifier),
                  QStringLiteral("timeline.editMessage"));
         QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_A, Qt::NoModifier),
@@ -297,6 +325,37 @@ private Q_SLOTS:
         QCOMPARE(registry.conflictCount(), 0);
     }
 
+    void jumpToRepliedMessageCanBeReboundButNotToAConflictingKey()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        const QString id = QStringLiteral("timeline.jumpToRepliedMessage");
+        QCOMPARE(registry.sequenceFor(id), QStringLiteral("O"));
+        QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_O, Qt::NoModifier), id);
+        QCOMPARE(registry.setBinding(QStringLiteral("timeline.reply"),
+                                     QStringLiteral("Y")), QString());
+        const QString error = registry.setBinding(id, QStringLiteral("Y"));
+        QVERIFY2(error.contains(QStringLiteral("Reply to the selected message")),
+                 qPrintable(error));
+        QCOMPARE(registry.sequenceFor(id), QStringLiteral("O"));
+        QCOMPARE(registry.setBinding(id, QStringLiteral("B")), QString());
+        QVERIFY(registry.messageSelectionActionForKey(Qt::Key_O, Qt::NoModifier).isEmpty());
+        QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_B, Qt::NoModifier), id);
+        QVERIFY(registry.editorActionForKey(Qt::Key_B, Qt::NoModifier).isEmpty());
+    }
+
+    void timelineCopyFormatsAreAdjacentInSettings()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        QStringList ids;
+        for (int row = 0; row < registry.rowCount(); ++row)
+            ids.append(registry.data(registry.index(row), ShortcutRegistry::IdRole).toString());
+        const int bodies = ids.indexOf(QStringLiteral("timeline.copyMessageText"));
+        QVERIFY(bodies >= 0);
+        QCOMPARE(ids.value(bodies + 1), QStringLiteral("timeline.copyMessages"));
+    }
+
     void noSelectionDefaultTakesAKeyAnotherContextHolds()
     {
         SettingsManager settings;
@@ -317,7 +376,7 @@ private Q_SLOTS:
                 == ShortcutRegistry::MessageSelectionContext)
                 selection.append(id);
         }
-        QCOMPARE(selection.size(), 18);
+        QCOMPARE(selection.size(), 20);
         for (const QString &id : selection) {
             const QString seq = registry.sequenceFor(id);
             QCOMPARE(bySequence.value(seq).size(), 1);
@@ -722,7 +781,7 @@ private Q_SLOTS:
                                     .arg(id, seq)));
         }
         QVERIFY2(checkedRows > 0, "no rows at all — the sweep is inert");
-        QCOMPARE(selectionRows, 18);
+        QCOMPARE(selectionRows, 20);
     }
 
     void theDiscordStyleAdditionsShipOnExactlyTheseKeys()

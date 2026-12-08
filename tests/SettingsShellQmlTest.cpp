@@ -2925,6 +2925,48 @@ private slots:
         QCOMPARE(resolved, index.size());
     }
 
+    void replyPreferencesAndTheirShortcutHelpAreFindable()
+    {
+        m_controller->showSettingsSection(QStringLiteral("chat"));
+        QTRY_VERIFY(item("selectReplyJumpTargetCheck"));
+        QVERIFY(item("skipSingleReplyPickerCheck"));
+        auto *screen = item("settingsScreenRoot");
+        QVERIFY(screen);
+        QStringList anchors;
+        for (const auto &entry : screen->property("searchIndex").toList()) {
+            const auto hit = entry.toMap();
+            if (hit.value(QStringLiteral("breadcrumb")).toString()
+                == QStringLiteral("Chat · Replying"))
+                anchors.append(hit.value(QStringLiteral("anchor")).toString());
+        }
+        QCOMPARE(anchors, (QStringList{QStringLiteral("selectReplyJumpTargetCheck"),
+                                      QStringLiteral("skipSingleReplyPickerCheck")}));
+        m_controller->showSettingsSection(QStringLiteral("shortcuts"));
+        QTRY_VERIFY(item("shortcutUsageHelp_timeline.showReplies"));
+        QVERIFY(item("shortcutUsageHelp_timeline.showReplies")->property("text")
+                    .toString().contains(QStringLiteral("Chat → Replying")));
+        QTRY_VERIFY(item("shortcutUsageHelp_timeline.jumpToRepliedMessage"));
+        QCOMPARE(item("shortcutName_timeline.jumpToRepliedMessage")->property("text").toString(),
+                 QStringLiteral("Go to the message this replies to"));
+    }
+
+    void settingsSearchReturnsBothReplyPreferences()
+    {
+        m_controller->showSettingsSection(QStringLiteral("chat"));
+        QTRY_VERIFY(item("settingsSearchField"));
+        auto *screen = item("settingsScreenRoot");
+        QVERIFY(screen);
+        auto *search = item("settingsSearchField");
+        QVERIFY(search->setProperty("text", QStringLiteral("replying")));
+        const QVariantList hits = screen->property("matchedSearchResults").toList();
+        search->setProperty("text", QString());
+        QStringList anchors;
+        for (const auto &hit : hits)
+            anchors.append(hit.toMap().value(QStringLiteral("anchor")).toString());
+        QVERIFY(anchors.contains(QStringLiteral("selectReplyJumpTargetCheck")));
+        QVERIFY(anchors.contains(QStringLiteral("skipSingleReplyPickerCheck")));
+    }
+
     void settingsSearchFindsShortcutActionsAndTheirKeys()
     {
         m_controller->showSettingsSection(QStringLiteral("appearance"));
