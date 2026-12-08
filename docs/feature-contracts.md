@@ -953,12 +953,15 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   THE MODEL by `TimelineModel::plainTextForMessages`, the same formatter as
   the Shift+J/K / Shift+C keyboard range: a `Name — time` line at the start
   and whenever the sender or the day changes (the date is added unless it is
-  today), then each message's text. An end copies only its selected part when
-  that part is a prefix/suffix of the model text; otherwise (a pill or inline
-  image painted differently) it copies the whole message. Media without a
-  caption, state and virtual rows are left out. A new left press in the view,
-  Escape, or a room/thread change clears it; a click outside the view does
-  not. Disabled while forwarding or bulk-deleting. Live GUI NOT TESTED.
+  today), then each message's text. Without a drag, keyboard Ctrl+C copies
+  just the bodies in timeline order with a blank line between messages;
+  both keyboard formats also work on a single selected message. An end of
+  a drag copies only its selected part when that part is a prefix/suffix of
+  the model text; otherwise (a pill or inline image painted differently) it
+  copies the whole message. Media without a caption, state and virtual rows
+  are left out. A new left press in the view, Escape, or a room/thread change
+  clears it; a click outside the view does not. Disabled while forwarding or
+  bulk-deleting. Live GUI NOT TESTED.
 
 ### Threads
 
@@ -4241,6 +4244,12 @@ live, and the server answers presence. Research and design: vault note
 - **Disable cursor blinking** (Settings > Appearance): `ui/disableCursorBlink`,
   device-global, export-only (never synced), applied through
   `QStyleHints::setCursorFlashTime(0)`.
+- **Always show scrollbars** (Settings > Appearance > Motion and time):
+  `ui/alwaysShowScrollbars`, off by default, per account on this device and
+  export-only (never synced), like smooth scrolling. Read through `AppTheme.alwaysShowScrollbars`
+  by `AppScrollBar`: the handle stays visible at hover width whenever the view
+  overflows, instead of fading out; `thin` bars stay thin, and a view whose
+  content fits still shows nothing.
 - NOT TESTED: a screen reader announcing the selection. The selection is a
   drawn outline on a timeline that keeps keyboard focus, so assistive
   technology is not told which message is selected (open item).
