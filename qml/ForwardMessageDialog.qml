@@ -32,6 +32,8 @@ Dialog {
         list: targetList
         searchField: searchField
         ready: root.visible && root.active && !app.forward.busy
+        handlesDismiss: root.visible
+        onDismissRequested: if (!app.forward.busy) root.close()
         onActivated: (roomId) => root.sendTo(roomId)
     }
 
@@ -80,9 +82,10 @@ Dialog {
 
     contentItem: ColumnLayout {
         Keys.onShortcutOverride: (event) => {
-            if (pickerKeys.claims(event))
+            if (pickerKeys.claims(event, false))
                 event.accepted = true
         }
+        Keys.onPressed: (event) => pickerKeys.handle(event, false)
         spacing: AppTheme.spacing12
 
         RowLayout {
@@ -215,7 +218,8 @@ Dialog {
                     width: targetList.width
                     height: 64
                     radius: AppTheme.radiusMd
-                    color: rowHover.hovered || pickerKeys.highlightedRoomId === roomId
+                    color: pickerKeys.highlightedRoomId === roomId
+                           || (pickerKeys.showPointerHover && rowHover.hovered)
                            ? AppTheme.stormSelection : "transparent"
                     HoverHandler { id: rowHover; enabled: !app.forward.busy }
 

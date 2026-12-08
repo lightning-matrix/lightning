@@ -127,6 +127,91 @@ private slots:
         delete m_controller;
     }
 
+    void sharedFocusTextFieldReturnsToSettingsSearch()
+    {
+        auto *shortcuts = m_controller->shortcuts();
+        const QString action = QStringLiteral("dialog.focusInput");
+        const auto restore = qScopeGuard([&] { shortcuts->resetToDefault(action); });
+        QCOMPARE(shortcuts->setBinding(action, QStringLiteral("Ctrl+L")), QString());
+        openSection(QStringLiteral("appearance"));
+        auto *search = item("settingsSearchField");
+        auto *content = item("settingsContentFlick");
+        QVERIFY(search && content);
+        QVERIFY(search->setProperty("text", QStringLiteral("theme")));
+        QVERIFY(search->setProperty("cursorPosition", 2));
+        content->forceActiveFocus();
+        QTRY_VERIFY(content->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_L, Qt::ControlModifier);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QCOMPARE(search->property("text").toString(), QStringLiteral("theme"));
+        QCOMPARE(search->property("cursorPosition").toInt(), 2);
+        QVERIFY(search->property("selectedText").toString().isEmpty());
+        search->setProperty("text", QString());
+    }
+
+    void selectedCutTakesPriorityOverSharedFocus()
+    {
+        auto *shortcuts = m_controller->shortcuts();
+        const QString action = QStringLiteral("dialog.focusInput");
+        const auto restore = qScopeGuard([&] { shortcuts->resetToDefault(action); });
+        QCOMPARE(shortcuts->setBinding(action, QStringLiteral("Ctrl+X")), QString());
+        openSection(QStringLiteral("appearance"));
+        auto *search = item("settingsSearchField");
+        QVERIFY(search);
+        search->forceActiveFocus();
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_G);
+        QTest::keyClick(m_window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(search->property("selectedText").toString(), QStringLiteral("g"));
+        QGuiApplication::clipboard()->setText(QStringLiteral("before"));
+        QTest::keyClick(m_window, Qt::Key_X, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("g"));
+        QCOMPARE(search->property("text").toString(), QString());
+        QCOMPARE(m_controller->currentScreen(), AppController::SettingsScreen);
+    }
+
+    void focusingSearchRevealsItInTheSidebar_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::addColumn<bool>("narrow");
+        QTest::newRow("open Settings shortcut") << int(Qt::Key_Comma) << false;
+        QTest::newRow("shared Focus shortcut") << int(Qt::Key_L) << false;
+        QTest::newRow("collapsed sidebar") << int(Qt::Key_L) << true;
+    }
+
+    void focusingSearchRevealsItInTheSidebar()
+    {
+        QFETCH(int, key);
+        QFETCH(bool, narrow);
+        const QSize previousSize = m_window->size();
+        auto *shortcuts = m_controller->shortcuts();
+        const QString action = QStringLiteral("dialog.focusInput");
+        const auto restore = qScopeGuard([&] {
+            shortcuts->resetToDefault(action);
+            m_window->resize(previousSize);
+        });
+        QCOMPARE(shortcuts->setBinding(action, QStringLiteral("Ctrl+L")), QString());
+        m_window->resize(narrow ? 680 : previousSize.width(), 420);
+        openSection(QStringLiteral("appearance"));
+        auto *search = item("settingsSearchField");
+        auto *nav = item("settingsNavFlick");
+        auto *content = item("settingsContentFlick");
+        QVERIFY(search && nav && content);
+        content->forceActiveFocus();
+        QTRY_VERIFY(content->hasActiveFocus());
+        const qreal bottom = nav->property("contentHeight").toReal() - nav->height();
+        QVERIFY(bottom > 0.0);
+        QVERIFY(nav->setProperty("contentY", bottom));
+        const auto searchTop = [=] { return search->mapToItem(nav, QPointF()).y(); };
+        QCOMPARE(search->isVisible(), !narrow);
+        if (!narrow)
+            QVERIFY(searchTop() + search->height() < 0.0);
+
+        QTest::keyClick(m_window, static_cast<Qt::Key>(key), Qt::ControlModifier);
+        QTRY_VERIFY(search->isVisible() && search->hasActiveFocus());
+        QTRY_VERIFY(searchTop() >= 0.0 && searchTop() + search->height() <= nav->height());
+    }
+
     void theNavColumnScrollsToReachAbout()
     {
         m_window->setHeight(420);

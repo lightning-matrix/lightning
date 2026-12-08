@@ -1,4 +1,5 @@
 import QtQuick
+import "DialogListKeys.js" as DialogListKeys
 
 Item {
     id: root
@@ -6,41 +7,34 @@ Item {
     required property Item searchField
     required property bool ready
     property bool canToggle: false
-    property bool confirmWithoutHighlight: false
+    property bool hasCheckedRecipients: false
     property bool handlesDismiss: false
     signal dismissRequested()
     signal activated(string roomId)
     signal toggleRequested(string roomId)
     property string highlightedRoomId: ""
+    readonly property bool showPointerHover: highlightedRoomId === ""
 
     function dialogAction(event) {
+        if (searchField.activeFocus && searchField.inputMethodComposing)
+            return ""
         const copying = searchField.activeFocus && searchField.selectedText.length > 0
-                        && event.matches(StandardKey.Copy)
-        return app.shortcuts?.dialogActionForKey(event.key, event.modifiers, copying)
+                        && (event.matches(StandardKey.Copy) || event.matches(StandardKey.Cut))
+        return app.shortcuts?.dialogActionForKey(event.key, event.modifiers, copying) || ""
     }
 
-    function isDismiss(event) {
-        return handlesDismiss && dialogAction(event) === "dialog.close"
-    }
-
-    function handleDismiss(event) {
-        if (!isDismiss(event))
-            return false
-        event.accepted = true
-        if (!event.isAutoRepeat)
-            dismissRequested()
-        return true
-    }
-
-    function stepFor(event) {
-        if (event.modifiers === Qt.NoModifier) {
+    function stepFor(event, action, nativeKeys) {
+        if (action === "dialog.nextItem")
+            return 1
+        if (action === "dialog.previousItem")
+            return -1
+        if (nativeKeys && event.modifiers === Qt.NoModifier) {
             if (event.key === Qt.Key_Down)
                 return 1
             if (event.key === Qt.Key_Up)
                 return -1
         }
-        const action = dialogAction(event)
-        return action === "dialog.nextItem" ? 1 : action === "dialog.previousItem" ? -1 : 0
+        return 0
     }
 
     function isConfirm(event) {
@@ -59,6 +53,12 @@ Item {
         return roomId === highlightedRoomId ? roomId : ""
     }
 
+    function visibleRoomId() {
+        if (root.currentRoomId() === "" || !DialogListKeys.visibleOrRevealCurrent(list, true))
+            return ""
+        return root.currentRoomId()
+    }
+
     function highlight(row) {
         highlightedRoomId = list.model.roomIdAt(row)
         list.currentIndex = highlightedRoomId !== "" ? row : -1
@@ -69,19 +69,25 @@ Item {
         list.positionViewAtBeginning()
     }
 
-    function claims(event) {
-        return isDismiss(event) || (ready && (stepFor(event) !== 0
-                                           || isConfirm(event) || isToggle(event)))
+    function claims(event, nativeKeys) {
+        const action = dialogAction(event)
+        return (handlesDismiss && action === "dialog.close")
+            || (ready && (action === "dialog.focusInput" || action === "dialog.activate"
+                          || stepFor(event, action, nativeKeys) !== 0
+                          || (nativeKeys && (isConfirm(event) || isToggle(event)))))
     }
 
-    Keys.onShortcutOverride: (event) => {
-        if (root.claims(event))
+    function handle(event, nativeKeys) {
+        const action = root.dialogAction(event)
+        if (root.handlesDismiss && action === "dialog.close") {
             event.accepted = true
-    }
-    Keys.onPressed: (event) => {
-        if (root.handleDismiss(event) || !root.ready)
+            if (!event.isAutoRepeat)
+                root.dismissRequested()
             return
-        const step = root.stepFor(event)
+        }
+        if (!root.ready)
+            return
+        const step = root.stepFor(event, action, nativeKeys)
         if (step !== 0) {
             event.accepted = true
             if (list.count > 0) {
@@ -90,16 +96,33 @@ Item {
                 list.positionViewAtIndex(list.currentIndex, ListView.Contain)
                 searchField.forceActiveFocus()
             }
-        } else if (root.isToggle(event)) {
+        } else if (action === "dialog.focusInput") {
             event.accepted = true
-            const roomId = root.currentRoomId()
-            if (!event.isAutoRepeat && roomId !== "")
+            searchField.forceActiveFocus(Qt.ShortcutFocusReason)
+        } else if (action === "dialog.activate" || (nativeKeys && root.isConfirm(event))) {
+            event.accepted = true
+            if (event.isAutoRepeat)
+                return
+            if (root.hasCheckedRecipients) {
+                root.activated("")
+            } else {
+                const roomId = root.visibleRoomId()
+                if (roomId !== "")
+                    root.activated(roomId)
+            }
+        } else if (nativeKeys && root.isToggle(event)) {
+            event.accepted = true
+            if (event.isAutoRepeat)
+                return
+            const roomId = root.visibleRoomId()
+            if (roomId !== "")
                 root.toggleRequested(roomId)
-        } else if (root.isConfirm(event)) {
-            event.accepted = true
-            const roomId = root.currentRoomId()
-            if (!event.isAutoRepeat && (roomId !== "" || root.confirmWithoutHighlight))
-                root.activated(roomId)
         }
     }
+
+    Keys.onShortcutOverride: (event) => {
+        if (root.claims(event, true))
+            event.accepted = true
+    }
+    Keys.onPressed: (event) => root.handle(event, true)
 }

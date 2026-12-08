@@ -57,6 +57,13 @@ bool paletteOnly(const QString &id)
     };
     return ids.contains(id);
 }
+
+bool allowsUnboundDefault(const QString &id, int context)
+{
+    return context == ShortcutRegistry::SettingsContext || paletteOnly(id)
+           || id == QStringLiteral("dialog.activate")
+           || id == QStringLiteral("dialog.focusInput");
+}
 }
 
 class ShortcutRegistryTest : public QObject
@@ -227,6 +234,33 @@ private Q_SLOTS:
                                            QStringLiteral("Ctrl+X, Ctrl+Y")).isEmpty());
         QVERIFY(!registry.validationError(QStringLiteral("dialog.close"),
                                            QStringLiteral("Esc")).isEmpty());
+    }
+
+    void dialogActivationAndInputFocusAreOptInAndPersist()
+    {
+        SettingsManager settings;
+        const QString activate = QStringLiteral("dialog.activate");
+        const QString focus = QStringLiteral("dialog.focusInput");
+        {
+            ShortcutRegistry registry(&settings);
+            const auto context = QString::number(int(ShortcutRegistry::DialogContext));
+            QCOMPARE(roleFor(registry, activate, ShortcutRegistry::ContextRole), context);
+            QCOMPARE(roleFor(registry, focus, ShortcutRegistry::ContextRole), context);
+            QVERIFY(registry.defaultSequenceFor(activate).isEmpty());
+            QVERIFY(registry.defaultSequenceFor(focus).isEmpty());
+            QVERIFY(!registry.validationError(focus, QStringLiteral("J")).isEmpty());
+            QCOMPARE(registry.setBinding(activate, QStringLiteral("Alt+Return")), QString());
+            QCOMPARE(registry.setBinding(focus, QStringLiteral("Alt+F")), QString());
+            QVERIFY(!registry.validationError(focus, QStringLiteral("Alt+Return")).isEmpty());
+        }
+        ShortcutRegistry reopened(&settings);
+        QCOMPARE(reopened.dialogActionForKey(Qt::Key_Return, Qt::AltModifier), activate);
+        QCOMPARE(reopened.dialogActionForKey(Qt::Key_F, Qt::AltModifier), focus);
+        QVERIFY(reopened.dialogActionForKey(Qt::Key_F, Qt::AltModifier, true).isEmpty());
+        QVERIFY(reopened.settingsActionForKey(Qt::Key_Return, Qt::AltModifier).isEmpty());
+        QCOMPARE(reopened.settingsActionForKey(Qt::Key_F, Qt::AltModifier), focus);
+        QCOMPARE(reopened.repliesPopupActionForKey(Qt::Key_Return, Qt::AltModifier), activate);
+        QVERIFY(reopened.repliesPopupActionForKey(Qt::Key_F, Qt::AltModifier).isEmpty());
     }
 
     void repliesPopupInheritsDialogKeysUntilOverridden()
@@ -570,8 +604,7 @@ private Q_SLOTS:
             const QString id =
                 registry.data(idx, ShortcutRegistry::IdRole).toString();
             if (seq.isEmpty()) {
-                if (!paletteOnly(id))
-                    QCOMPARE(ctx, QString::number(int(ShortcutRegistry::SettingsContext)));
+                QVERIFY2(allowsUnboundDefault(id, ctx.toInt()), qPrintable(id));
                 continue;
             }
             auto &seen = seenPerContext[ctx];
@@ -710,10 +743,8 @@ private Q_SLOTS:
             const QString seq =
                 registry.data(idx, ShortcutRegistry::DefaultSequenceRole)
                     .toString();
-            if (seq.isEmpty()
-                && (registry.data(idx, ShortcutRegistry::ContextRole).toInt()
-                        == ShortcutRegistry::SettingsContext
-                    || paletteOnly(id)))
+            if (seq.isEmpty() && allowsUnboundDefault(
+                    id, registry.data(idx, ShortcutRegistry::ContextRole).toInt()))
                 continue;
             QVERIFY2(!seq.isEmpty(),
                      qPrintable(QStringLiteral("%1 has an unparseable default")
@@ -738,10 +769,8 @@ private Q_SLOTS:
             const QString seq =
                 registry.data(idx, ShortcutRegistry::DefaultSequenceRole)
                     .toString();
-            if (seq.isEmpty()
-                && (registry.data(idx, ShortcutRegistry::ContextRole).toInt()
-                        == ShortcutRegistry::SettingsContext
-                    || paletteOnly(id)))
+            if (seq.isEmpty() && allowsUnboundDefault(
+                    id, registry.data(idx, ShortcutRegistry::ContextRole).toInt()))
                 continue;
             if (registry.data(idx, ShortcutRegistry::ContextRole).toInt()
                     == ShortcutRegistry::MessageMenuContext) {

@@ -1927,7 +1927,15 @@ Item {
             section = mapLegacySection(requested)
         root.setOutlineExpanded(root.section, true)
         if (app.takeSettingsSearchFocusRequested())
-            settingsSearchField.forceActiveFocus()
+            root.focusSettingsSearch()
+    }
+    function focusSettingsSearch() {
+        if (root.navCollapsed)
+            root.navOpenAtNarrow = true
+        navWheelArea.stopGlide()
+        navFlick.cancelFlick()
+        navFlick.contentY = 0
+        settingsSearchField.forceActiveFocus(Qt.ShortcutFocusReason)
     }
     Connections {
         target: app
@@ -1937,7 +1945,7 @@ Item {
             app.takeRequestedSettingsSection()
         }
         function onSettingsSearchFocusRequested() {
-            settingsSearchField.forceActiveFocus()
+            root.focusSettingsSearch()
         }
     }
 
@@ -2051,6 +2059,8 @@ Item {
         function onSettingsDialogActionRequested(action) {
             if (action === "dialog.close")
                 root.dismissLayer()
+            else if (action === "dialog.focusInput")
+                root.focusSettingsSearch()
             else if (action === "dialog.previousItem" || action === "dialog.nextItem"
                      || action === "settings.previousPage" || action === "settings.nextPage")
                 root.moveSection(action === "dialog.previousItem" || action === "settings.previousPage" ? -1 : 1)
@@ -2157,7 +2167,7 @@ Item {
             return [app.shortcuts.sequenceFor("app.openSettings")]
         }
         enabled: (!app.appLock.locked) && (root.visible)
-        onActivated: settingsSearchField.forceActiveFocus()
+        onActivated: root.focusSettingsSearch()
     }
 
     Connections {
@@ -2327,7 +2337,7 @@ Item {
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
                     ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
-                    SmoothWheelArea {}
+                    SmoothWheelArea { id: navWheelArea }
                     function ensureVisibleItem(it) {
                         var top = it.mapToItem(navFlick.contentItem, 0, 0).y
                         var bottom = top + it.height

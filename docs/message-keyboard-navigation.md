@@ -19,6 +19,8 @@ switcher keeps its keyboard focus while open.
 | Ctrl+Shift+W | `timeline.resumeMessageSelection` | Resume selection in the current viewport. |
 | K | `timeline.olderMessage` | Select the older message. |
 | J | `timeline.newerMessage` | Select the newer message. |
+| Shift+K | `timeline.extendSelectionOlder` | Extend the range toward older messages. |
+| Shift+J | `timeline.extendSelectionNewer` | Extend the range toward newer messages. |
 | U | `timeline.halfPageUp` | Immediately scroll up half a viewport. |
 | D | `timeline.halfPageDown` | Immediately scroll down half a viewport. |
 | R | `timeline.reply` | Reply to the selected message and focus compose. |
@@ -33,8 +35,8 @@ selection direction. The bodies-only format puts a blank line between
 messages. Copying text selected in the editor or by dragging across messages
 still uses that text selection.
 
-The plain letters (lowercase k/j/u/d/r, nvim style) run only while the room
-timeline itself has focus, which a click on the timeline gives it. No text
+These plain-letter shortcuts run only while the timeline itself has
+focus, which a click on the timeline gives it. No text
 field is involved, so typing is unaffected: the message editor never receives
 them, and the composer keeps every ordinary typing and formatting shortcut.
 They shadow no global or composer binding, which is why they are bare keys:
@@ -57,6 +59,7 @@ that existing row focus keeps its own actions. Room timeline selection
 remains outlined while active, but selection shortcuts do not act on it
 when an individual row has focus.
 Use Ctrl+Shift+W to return to message selection before replying with R.
+
 Redacted messages, local echoes, call cards and room-activity rows are
 skipped as reply targets. O does nothing on a message without a reply quote.
 It also works in the thread panel, using the thread's own navigation rather
@@ -71,7 +74,8 @@ focus. From the thread panel, G only lists quotes within that thread; in the
 room timeline it does not list thread replies. **T** still opens a thread.
 The **Replies popup** shortcut category can override the shared previous,
 next, and close bindings for this popup alone. For example, bare **J/K**
-there can coexist with the timeline keys. **Escape** still closes it.
+there can coexist with the timeline keys. Shared **Activate** opens the
+highlighted reply. **Escape** still closes the popup.
 
 In **Settings → Chat → Replying**, **Select the destination after keyboard reply jumps**
 moves the keyboard selection after O or a jump from the Replies popup.
@@ -106,6 +110,23 @@ composer caret behavior remain available. Escape keeps its contextual
 dismissal behavior and never closes the open room; use Ctrl+Shift+W to resume
 selection without cancelling a reply.
 
+## Work with a message range
+
+Start on one selected message and use **Shift+J/K** to extend the range.
+The first message stays the anchor; the message you move to is the active
+end. This works in both room and thread timelines. Plain **J/K** moves to
+one message again instead of extending the range.
+
+- **R** replies only to the active end. For example, start on B and press
+  **Shift+K** to include the older A: **R** replies to A, not to both
+  messages. A Matrix reply has one target.
+- **Delete** opens a confirmation for the active message only, even with
+  a keyboard range. To delete a batch in a room, use **Select messages**
+  in the message menu, then **Delete…** in the selection bar. **Delete
+  messages…** in the bulk bar opens the batch confirmation.
+- **Shift+C** (`timeline.copyMessages`) copies a range in conversation
+  order with sender and time. **F** forwards the range as described below.
+
 ## Forward a range
 
 With a message selected in a room timeline or thread, extend the selection
@@ -119,35 +140,61 @@ picker. Right-click multi-select is a separate mode.
 Both pickers focus **Search rooms** on open. Search by words from the room
 name, alias or ID, in any order. **Ctrl+J/K** (the rebindable Dialogs
 next/previous actions) or **Down/Up** highlight a destination without
-sending. In the bulk picker, **Ctrl+Space** checks or unchecks the highlighted
-room without leaving search. **Enter** sends to all checked rooms or to the
-highlighted room if none are checked. In the single picker, **Enter** sends to
-the highlighted room.
+sending. **Focus the text field** returns to room search at its caret. In
+the bulk picker, **Ctrl+Space** checks or unchecks the highlighted room
+without leaving search. **Enter** or **Activate** sends to all checked rooms,
+or to the highlighted room if none are checked. In the single picker,
+either sends to the highlighted room. If that room is even partly clipped,
+the first press reveals the whole row without sending or checking it; press
+again to act. Checked rooms stay selected even if scrolled away or filtered out.
+Hover alone never picks a send destination. When a destination is
+highlighted, other rooms don't show a competing hover fill.
 
 In **Settings → Chat → Forwarding**, you can opt into including original
 sender, room and time by default for bulk copies, or closing the bulk
 dialog after every copy is confirmed sent. Both options are off by default.
 Partial failures and unconfirmed copies still leave the results open.
-In the bulk picker, **Esc** or the shared **Dialogs → Close** shortcut
-(**Ctrl+C** by default) dismisses the picker or its results, but not a
-send in progress. With search text selected, **Ctrl+C** copies it instead.
+**Dismiss** (**Ctrl+C** by default) closes either picker, or the bulk
+results, unless a send is in progress. With search text selected, **Ctrl+C**
+copies it instead. In the bulk picker, **Esc** still dismisses when not
+sending.
 
 ## Activity, the quick switcher and Settings
 
 The Activity Center is a modal dialog; the quick switcher is a modal
-popup. Settings is an in-shell screen. All three use these actions,
-listed under **Dialogs** in Settings → Keyboard shortcuts:
+popup. Settings is an in-shell screen. Their shared shortcuts are listed
+under **Dialogs** in Settings → Keyboard shortcuts:
 
 | Default | Action ID | Behavior |
 | --- | --- | --- |
 | Ctrl+K | `dialog.previousItem` | Select the previous item or Settings section. |
 | Ctrl+J | `dialog.nextItem` | Select the next item or Settings section. |
 | Ctrl+C | `dialog.close` | Dismiss the current surface or Settings layer. |
+| Unbound | `dialog.activate` | Activate the highlighted result, command or menu item. |
+| Unbound | `dialog.focusInput` | Return focus to the search field without changing the query. |
 
-Activity focuses its list on opening. In the switcher, selection moves
-while the query keeps focus, including in command mode. The shortcuts
-scroll the selected row into view and stop at the ends of the list.
-They apply only inside these surfaces; main-window and timeline
+Activity opens with its list focused. From search, **Next item** moves
+focus to the first result and **Previous item** to the last. Down still
+focuses the first result. **Focus the text field** returns to search at
+its existing caret, without selecting the text. The existing Find shortcut
+(Ctrl+F by default) still focuses search and selects its text.
+
+In Quick Switcher, **Previous item** and **Next item** step the highlight
+while search keeps focus, including in command mode. They don't jump to
+the first or last result just because the field is focused.
+
+In Activity, moving through results with the keyboard shows an outline and
+suppresses hover fill under a parked pointer. Moving the pointer over a row
+shows the fill instead and makes that row the activation target. **Activate**
+doesn't open a result that isn't highlighted. In Activity, Quick Switcher,
+and Replies, shared **Activate** reveals an offscreen result before it can
+open it on a second press.
+
+A shared shortcut applies only in a surface that handles it. If a
+surface has no text field, it ignores `dialog.focusInput`. In Activity's
+options menu, previous/next and activate apply to the menu items, not the
+Activity list. Dismiss closes the menu first and returns focus to its
+button; pressing it again closes Activity. Main-window and timeline
 bindings can reuse the same combinations.
 
 Copying selected query text takes priority over closing: Ctrl+C copies
@@ -158,10 +205,22 @@ or Super for these actions; plain letters stay available for searching.
 
 In Settings, previous/next follow the visible sidebar sections and stop
 at either end. Search filtering hides sections from this navigation.
-Tab and Shift+Tab still move between individual controls. The close action
-uses the existing Escape behavior: clear the search, close an inline
-picker, leave a content editor, then return to the room. Selected-text
-Copy, shortcut capture and nested popups keep their own key handling.
+Tab and Shift+Tab still move between individual controls. **Focus the
+text field** and **Open Settings** (Ctrl+, by default) both reveal Settings
+search and focus its existing caret. Settings has no shared Activate
+action. Dismiss follows Escape: clear the search, close an inline picker,
+leave a content editor, then return to the room. Selected-text Copy,
+shortcut capture and nested popups keep their own key handling.
+
+The message context menu uses shared previous/next, activate and dismiss.
+Its own shortcuts win on overlaps: for example, with default bindings,
+Ctrl+C runs Copy text there, not shared Dismiss.
+
+The message Delete/Remove confirmation starts on **Cancel**. **Focus the
+text field** moves to the optional reason. **Previous item** focuses Cancel
+and **Next item** focuses Delete or Remove. **Activate** clicks only the
+focused button; it does not delete from the reason field. Selected reason
+text still copies before dismissing.
 
 Settings also offers six unbound actions under **Settings navigation**:
 `settings.previousPage`, `settings.nextPage`,
