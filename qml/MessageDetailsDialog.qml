@@ -9,7 +9,6 @@ AppDialog {
     property var details: ({})
     property var labels: []
     property var values: []
-    // The label column fits the longest label, capped at 40% of the dialog.
     readonly property real labelColumnWidth: Math.min(root.availableWidth * 0.4, longestLabel)
     readonly property real longestLabel: {
         var widest = 0
@@ -55,7 +54,6 @@ AppDialog {
                     id: detailRow
                     required property int index
                     readonly property string value: root.values[index] || ""
-                    // A label wider than its column gets its own full-width line above the value.
                     readonly property bool stacked: measure.itemAt(index).implicitWidth > root.labelColumnWidth
                     visible: value !== ""
                     width: parent.width

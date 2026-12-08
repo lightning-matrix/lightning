@@ -6861,8 +6861,6 @@ if(BUILD_TESTING)
     set_tests_properties(attachment-rename-dialog-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-    # The message details dialog: long translated labels wrap instead of
-    # running under their values, at 100% and 200% text scale.
     qt_add_executable(message-details-dialog-qml-test
         tests/MessageDetailsDialogQmlTest.cpp
     )
