@@ -1608,7 +1608,7 @@ async fn successive_edits_report_their_effective_replacement_id() {
 
     for (id, ts, pos) in [("$edit1", 1500, "2"), ("$edit2", 2000, "3")] {
         sync(&client, vec![edit(id, ts)], pos).await;
-        let row = wait_body(&timeline, "$same", "same.png").await;
+        let row = wait_field(&timeline, "$same", "replacement_event_id", id).await;
         assert_eq!(row["media_key"], "$same", "media changed: {row}");
         assert_eq!(
             row["replacement_event_id"], id,
