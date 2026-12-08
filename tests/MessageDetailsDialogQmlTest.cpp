@@ -13,6 +13,7 @@ namespace {
 struct Rect {
     QString text;
     QRectF r;
+    qreal paintedWidth;
 };
 
 void collectText(QQuickItem *item, QList<Rect> &out)
@@ -23,7 +24,8 @@ void collectText(QQuickItem *item, QList<Rect> &out)
         const QString text = item->property("text").toString();
         if (!text.isEmpty())
             out.append({ text, QRectF(item->mapToScene(QPointF(0, 0)),
-                                      QSizeF(item->width(), item->height())) });
+                                      QSizeF(item->width(), item->height())),
+                         item->property("paintedWidth").toReal() });
     }
     for (QQuickItem *child : item->childItems())
         collectText(child, out);
@@ -75,6 +77,7 @@ class MessageDetailsDialogQmlTest : public QObject
         const QVariantList labels{
             QStringLiteral("Sender"),
             QStringLiteral("Sender ID that is far longer than the label column can hold"),
+            QStringLiteral("UnbreakableSenderIdentifierLabelThatNeedsWrapping"),
             QStringLiteral("Timestamp"), QStringLiteral("Room ID"),
             QStringLiteral("Event ID"), QStringLiteral("Type"),
             QStringLiteral("Delivery"), QStringLiteral("Encryption"),
@@ -84,6 +87,7 @@ class MessageDetailsDialogQmlTest : public QObject
         const QVariantList values{
             QStringLiteral("Alice"),
             QStringLiteral("@alice.with.a.very.long.localpart:matrix.example.org"),
+            QStringLiteral("Bob"),
             QStringLiteral("2026-12-04T10:15:30.000Z"),
             QStringLiteral("!roomwithaverylongidentifier0123456789:matrix.example.org"),
             QStringLiteral("$eventwithaverylongidentifier0123456789abcdef"),
@@ -104,15 +108,19 @@ class MessageDetailsDialogQmlTest : public QObject
         QVERIFY(content);
         QList<Rect> texts;
         collectText(content, texts);
-        QVERIFY2(texts.size() >= 12, "fewer label and value rows than expected");
+        QCOMPARE(texts.size(), 26);
 
-        for (int i = 0; i < texts.size(); ++i)
+        for (int i = 0; i < texts.size(); ++i) {
+            QVERIFY2(texts[i].paintedWidth <= texts[i].r.width() + 0.5,
+                     qPrintable(QStringLiteral("text exceeds its width: %1")
+                                    .arg(texts[i].text)));
             for (int j = i + 1; j < texts.size(); ++j) {
                 const QRectF overlap = texts[i].r.intersected(texts[j].r);
                 QVERIFY2(overlap.width() <= 0.5 || overlap.height() <= 0.5,
                          qPrintable(QStringLiteral("'%1' overlaps '%2'")
                                         .arg(texts[i].text, texts[j].text)));
             }
+        }
 
         // The body scrolls: every row must fit the viewport horizontally and be reachable by scrolling.
         const QRectF viewport(content->mapToScene(QPointF(0, 0)),

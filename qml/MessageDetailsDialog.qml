@@ -64,7 +64,7 @@ AppDialog {
                         font.pixelSize: AppTheme.textBody
                         text: root.labels[detailRow.index]
                         color: AppTheme.textMuted
-                        wrapMode: Text.WordWrap
+                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                         width: detailRow.stacked ? detailRow.width : root.labelColumnWidth
                     }
                     Label {
