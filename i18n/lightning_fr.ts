@@ -10367,7 +10367,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3598"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3600"/>
         <source>Voice message</source>
         <translation>Message vocal</translation>
     </message>
@@ -10383,11 +10383,13 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+2"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+6"/>
         <source>Poll</source>
         <translation>Sondage</translation>
     </message>
     <message>
         <location line="+2"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+1"/>
         <source>Poll: %1</source>
         <translation>Sondage : %1</translation>
     </message>
@@ -42784,7 +42786,7 @@ Audience proposée
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2059"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2068"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 a changé son nom affiché de « %2 » en « %3 » et a changé son avatar.</translation>
     </message>
@@ -42834,7 +42836,7 @@ Audience proposée
         <translation>%1 a démarré un appel.</translation>
     </message>
     <message>
-        <location line="+1653"/>
+        <location line="+1655"/>
         <source>%1 is typing…</source>
         <translation>%1 est en train d&apos;écrire…</translation>
     </message>
