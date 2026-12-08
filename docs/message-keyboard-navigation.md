@@ -7,8 +7,9 @@ Sequences below are the defaults; Shift is written when required.
 
 Ctrl+L (`composer.focus`) focuses the active Markdown or rich-text
 message editor without changing the draft or reply/edit target. It
-does nothing when compose is hidden, read-only, or a thread owns
-the keyboard. The quick switcher keeps its keyboard focus while open.
+does nothing when compose is hidden or a thread owns the keyboard; a
+Vim Normal-mode composer takes focus and stays Normal. The quick
+switcher keeps its keyboard focus while open.
 
 ## Select and reply
 
