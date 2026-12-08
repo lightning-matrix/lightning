@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import MatrixClient
 import "ComposerBehavior.js" as ComposerBehavior
 import "VimEditing.js" as VimEditing
+import "LinkMenuLogic.js" as LinkLogic
 
 Rectangle {
     id: panel
@@ -119,7 +120,7 @@ Rectangle {
     }
     property var openImage: function(mediaKey, httpUrl) {}
     property var openArtwork: function(source, title) {}
-    property var saveMedia: function(mediaKey, filename, mime, ask) {}
+    property var saveMedia: function(mediaKey, filename, mime, ask, msgtype) {}
 
     property var rootData: ({})
     function refreshRoot() { rootData = pane.thread.rootInfo() }
@@ -173,6 +174,7 @@ Rectangle {
     readonly property bool rootHasHiddenSpoiler:
         /spoiler:toggle[^>]*><span[^>]*;color:/.test(rootBodyHtml)
     signal openInRoomRequested(string eventId)
+    signal forwardRangeRequested(var ids)
     function openRootLink(link) {
         if (link === "spoiler:toggle") {
             pane.thread.model.toggleSpoilers(rootData.eventId || "")
@@ -406,6 +408,21 @@ Rectangle {
         target: pane.thread
         function onNavigationTargetLocated(row) {
             replyList.positionAtNavigationRow(row)
+            if (replyList.replySelectionTarget !== ""
+                    && replyList.replySelectionTarget === pane.thread.model.eventIdAt(row)) {
+                replyList.replySelectionTarget = ""
+                replyList.rangeAnchorEventId = ""
+                replyList.selectedEventId = pane.thread.model.eventIdAt(row)
+                replyList.takeSelectionFocus()
+            }
+        }
+        function onStateChanged() {
+            if (pane.thread.state !== ThreadController.Ready)
+                replyList.replySelectionTarget = ""
+        }
+        function onNavigationChanged() {
+            if (pane.thread.navigationMessage !== "")
+                replyList.replySelectionTarget = ""
         }
     }
     Component.onCompleted: {
@@ -1194,6 +1211,27 @@ Rectangle {
                         onLinkActivated: function(link) {
                             panel.openRootLink(link)
                         }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onTapped: (eventPoint) => {
+                                var pos = eventPoint.position
+                                var link = rootBody.linkAt(pos.x, pos.y)
+                                if (LinkLogic.target(link) === "")
+                                    return
+                                rootLinkMenu.link = link
+                                rootLinkMenu.linkText = LinkLogic.textAt(
+                                    rootBody, pos.x, pos.y)
+                                var p = rootBody.mapToItem(
+                                    Overlay.overlay, pos.x, pos.y)
+                                rootLinkMenu.popup(Overlay.overlay, p.x, p.y)
+                            }
+                        }
+                        MessageLinkMenu {
+                            id: rootLinkMenu
+                            onOpenRequested: (link) => panel.openRootLink(link)
+                            onCopyRequested: (text) => panel.copyInlineCode(text)
+                        }
                         QuoteBars {
                             id: rootQuotes
                             document: rootBody.textDocument
@@ -1498,7 +1536,10 @@ Rectangle {
                 }
                 property string navigationHighlightEventId:
                     pane.thread.navigationHighlightEventId
-                property var navigateToEvent: function(eventId) {
+                property string replySelectionTarget: ""
+                property var navigateToEvent: function(eventId, selectTarget) {
+                    replySelectionTarget = selectTarget === true && eventId !== pane.thread.rootEventId
+                        ? eventId : ""
                     pane.thread.navigateToEvent(eventId || "")
                 }
                 property bool landedSinceRestore: false
@@ -1619,6 +1660,7 @@ Rectangle {
                 property string rangeAnchorEventId: ""
                 property bool extendingRange: false
                 onSelectedEventIdChanged: {
+                    replySelectionTarget = ""
                     if (!extendingRange)
                         rangeAnchorEventId = ""
                 }
@@ -1768,12 +1810,19 @@ Rectangle {
                         pane.thread.beginReply(selectedEventId)
                         panel.focusComposer()
                         break
+                    case "timeline.forwardMessage":
+                    case "timeline.jumpToRepliedMessage":
+                    case "timeline.showReplies":
                     case "timeline.deleteMessage":
                     case "timeline.saveMessage":
                     case "timeline.reactToMessage":
                     case "timeline.copyMessageText":
                     case "timeline.copyMessageLink":
                     case "timeline.copyMessages":
+                        if (action === "timeline.forwardMessage" && messageRangeIds.length > 1) {
+                            panel.forwardRangeRequested(messageRangeIds)
+                            break
+                        }
                         var selected = rowForEvent(selectedEventId)
                         var rowItem = selected >= 0 ? itemAtIndex(selected) : null
                         if (rowItem && rowItem.runSelectionAction)
