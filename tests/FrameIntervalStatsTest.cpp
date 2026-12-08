@@ -11,6 +11,7 @@ class ProbeTimer : public QObject
     Q_OBJECT
     Q_PROPERTY(bool running MEMBER m_running CONSTANT)
 public:
+    using QObject::QObject;
     bool m_running = true;
 };
 
@@ -19,6 +20,7 @@ class ProbeAnimation : public QObject
     Q_OBJECT
     Q_PROPERTY(bool running MEMBER m_running CONSTANT)
 public:
+    using QObject::QObject;
     bool m_running = true;
 };
 
