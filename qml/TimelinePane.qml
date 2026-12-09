@@ -127,12 +127,14 @@ Rectangle {
         ignoreUnknownSignals: true
         function onSpacesChanged() { root.spacesTick++ }
     }
-    readonly property bool composerFocusable:
+    readonly property bool composerFocusTarget:
         app.currentScreen === 1 && app.loggedIn && !app.accountSwitching
         && currentRoom.membership === "joined" && currentRoom.isSpace !== true
         && !pane.thread.active
         && messageComposer.visible && messageComposer.enabled
         && messageComposer.activeEditor().enabled
+    readonly property bool composerFocusable:
+        root.composerFocusTarget
         && !messageComposer.activeEditor().readOnly
 
     readonly property bool threadPanelHoldsKeys:
@@ -141,13 +143,20 @@ Rectangle {
     readonly property bool composerShortcutAvailable:
         root.composerFocusable
         || (root.threadPanelHoldsKeys && threadPanel.composerFocusable)
+    readonly property bool composerFocusShortcutAvailable:
+        root.composerFocusTarget
+        || (root.threadPanelHoldsKeys && threadPanel.composerFocusable)
     readonly property bool selectionShortcutAvailable:
         root.timelineFocusable
         || (root.threadPanelHoldsKeys && threadPanel.selectionFocusable)
     function focusComposerShortcut() {
         if (root.threadPanelHoldsKeys)
             return threadPanel.focusComposer()
-        return root.focusComposerForTyping()
+        if (!root.composerFocusTarget)
+            return false
+        root.engageComposer()
+        messageComposer.focusEditor()
+        return true
     }
     function focusTimelineShortcut() {
         if (root.threadPanelHoldsKeys)

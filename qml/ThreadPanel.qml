@@ -2866,10 +2866,10 @@ Rectangle {
                                         panel.sendComposerText()
                                         event.accepted = true
                                     } else if (event.key === Qt.Key_Escape) {
-                                        if (pane.thread.inReply)
-                                            pane.thread.cancelReply()
-                                        else if (panel.vimEnabled && !panel.vimNormal)
+                                        if (panel.vimEnabled && !panel.vimNormal)
                                             VimEditing.enterNormal(pane.composer.threadVim, threadRichInput)
+                                        else if (pane.thread.inReply)
+                                            pane.thread.cancelReply()
                                         else
                                             panel.closeRequested()
                                         event.accepted = true
@@ -3182,10 +3182,10 @@ Rectangle {
                                     panel.sendComposerText()
                                     event.accepted = true
                                 } else if (event.key === Qt.Key_Escape) {
-                                    if (pane.thread.inReply)
-                                        pane.thread.cancelReply()
-                                    else if (panel.vimEnabled && !panel.vimNormal)
+                                    if (panel.vimEnabled && !panel.vimNormal)
                                         VimEditing.enterNormal(pane.composer.threadVim, threadComposerInput)
+                                    else if (pane.thread.inReply)
+                                        pane.thread.cancelReply()
                                     else
                                         panel.closeRequested()
                                     event.accepted = true
