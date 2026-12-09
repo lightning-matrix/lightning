@@ -73,6 +73,7 @@ public:
         /// fine and only another menu key conflicts; window shortcuts are
         /// blocked while a popup is open, app-wide ones are not.
         MessageMenuContext = 6,
+        RepliesPopupContext = 7,
     };
     Q_ENUM(ActionContext)
 
@@ -126,6 +127,8 @@ public:
 
     Q_INVOKABLE QString dialogActionForKey(int key, int modifiers,
                                           bool copyingSelectedText = false) const;
+
+    Q_INVOKABLE QString repliesPopupActionForKey(int key, int modifiers) const;
 
     QString settingsActionForKey(int key, int modifiers,
                                  bool copyingSelectedText = false) const;

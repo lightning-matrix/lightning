@@ -1,0 +1,28 @@
+{
+  "models": [
+    {
+      "id": "mock-model",
+      "capabilities": ["transcription", "ocr", "translation", "dictation", "summarization"],
+      "engine": "mock",
+      "format": "mock",
+      "displayName": "Mock model",
+      "publisher": "Lightning tests",
+      "license": "MIT",
+      "licenseUrl": "https://example.org/licenses/mit",
+      "homepage": "https://example.org/mock",
+      "files": [
+        {
+          "name": "mock-model.bin",
+          "url": "https://example.org/mock-model.bin",
+          "size": 9,
+          "sha256": "f1894a19458a6f66d50575ed1378388944515a3de2d927f8038eb802135ec5a5"
+        }
+      ],
+      "allowedHosts": ["example.org"],
+      "languages": ["en", "de"],
+      "languagePairs": [],
+      "minEngineVersion": "1.0.0",
+      "recommended": true
+    }
+  ]
+}

@@ -120,11 +120,9 @@ public:
                 return cancelledResult(capability);
         }
         if (mode == QLatin1String("hold")) {
-            for (int step = 0; step < 500; ++step) {
-                if (context.cancelled.load())
-                    return cancelledResult(capability);
+            while (!context.cancelled.load())
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
-            }
+            return cancelledResult(capability);
         }
         if (mode == QLatin1String("errorafter")) {
             context.partial(QStringLiteral("running"));

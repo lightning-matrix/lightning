@@ -15,6 +15,7 @@
 #include <QUrl>
 
 #include "app/AppController.h"
+#include "app/ShortcutRegistry.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/TimelineModel.h"
 
@@ -173,6 +174,7 @@ QtObject {
 import QtQuick
 QtObject {
     property string navigatedEventId: ""
+    property int replyCount: 1
     property QtObject timelineModel: QtObject {
         property string roomId: "!fixture:mock.local"
         property bool threadRepliesInline: false
@@ -181,7 +183,9 @@ QtObject {
         function repliesForEvent(eventId) {
             return [ { eventId: "$r1", sender: "@bob:example.org",
                        senderDisplayName: "Bob", preview: "hello",
-                       timestamp: new Date(1700000000000) } ]
+                       timestamp: new Date(1700000000000) },
+                     { eventId: "$r2", senderDisplayName: "Carol", preview: "second",
+                       timestamp: new Date(1700000001000) } ].slice(0, replyCount)
         }
         function realRoomIdForEvent(id) { return "!fixture:mock.local" }
         function canRedactEvent(id, canOthers) { return false }
@@ -429,22 +433,63 @@ private Q_SLOTS:
         QObject *popup = repliesPopup(d);
         QTRY_VERIFY(popup->property("opened").toBool());
 
-        QQuickItem *row = nullptr;
-        for (int tries = 0; tries < 8 && !row; ++tries) {
-            if (auto *focus = qobject_cast<QQuickItem *>(
-                    d.window->activeFocusItem());
-                focus
-                && focus->objectName() == QStringLiteral("messageRepliesRow")) {
-                row = focus;
-                break;
-            }
-            QTest::keyClick(d.window.get(), Qt::Key_Tab);
-        }
-        QVERIFY2(row, "keyboard focus did not reach a replies row");
+        auto *list = popupItem(popup, "messageRepliesList");
+        QVERIFY(list);
+        QTRY_VERIFY(list->hasActiveFocus());
+        QCOMPARE(list->property("currentIndex").toInt(), 0);
+        QVERIFY(stub->property("navigatedEventId").toString().isEmpty());
         QTest::keyClick(d.window.get(), Qt::Key_Return);
         QTRY_COMPARE(stub->property("navigatedEventId").toString(),
                      QStringLiteral("$r1"));
         QTRY_VERIFY(repliesPopup(d) == nullptr);
+    }
+
+    void repliesPopupUsesReboundNavigationAndEscapeRestoresFocus()
+    {
+        AppController controller(AppController::MockBackend);
+        QCOMPARE(controller.shortcuts()->setBinding(QStringLiteral("replies.nextItem"),
+                                                     QStringLiteral("J")), QString());
+        QCOMPARE(controller.shortcuts()->setBinding(QStringLiteral("dialog.previousItem"),
+                                                     QStringLiteral("Alt+P")), QString());
+        QCOMPARE(controller.shortcuts()->setBinding(QStringLiteral("replies.close"),
+                                                     QStringLiteral("X")), QString());
+        Delegate d;
+        auto fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("repliesCount"), 2);
+        QVERIFY(createDelegate(controller, fixture, d));
+        auto *stub = installTimelineStub(d);
+        QVERIFY(stub && stub->setProperty("replyCount", 2));
+        auto *chip = find(d, "messageRepliesChip");
+        QVERIFY(chip);
+        d.window->requestActivate();
+        chip->forceActiveFocus();
+        QTRY_VERIFY(chip->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_Return);
+        QTRY_VERIFY(repliesPopup(d));
+        auto *list = popupItem(repliesPopup(d), "messageRepliesList");
+        QVERIFY(list);
+        QTRY_VERIFY(list->hasActiveFocus());
+        QCOMPARE(list->property("currentIndex").toInt(), 0);
+        QTest::keyClick(d.window.get(), Qt::Key_J);
+        QCOMPARE(list->property("currentIndex").toInt(), 1);
+        QTest::keyClick(d.window.get(), Qt::Key_P, Qt::AltModifier);
+        QCOMPARE(list->property("currentIndex").toInt(), 0);
+        QTest::keyClick(d.window.get(), Qt::Key_End);
+        QTest::keyClick(d.window.get(), Qt::Key_Home);
+        QCOMPARE(list->property("currentIndex").toInt(), 0);
+        QTest::keyClick(d.window.get(), Qt::Key_End);
+        QCOMPARE(list->property("currentIndex").toInt(), 1);
+        QVERIFY(stub->property("navigatedEventId").toString().isEmpty());
+        QTest::keyClick(d.window.get(), Qt::Key_Escape);
+        QTRY_VERIFY(!repliesPopup(d));
+        QTRY_VERIFY(chip->hasActiveFocus());
+        QVERIFY(stub->property("navigatedEventId").toString().isEmpty());
+        QTest::keyClick(d.window.get(), Qt::Key_Return);
+        QTRY_VERIFY(repliesPopup(d));
+        QTRY_VERIFY(repliesPopup(d)->property("opened").toBool());
+        QTest::keyClick(d.window.get(), Qt::Key_X);
+        QTRY_VERIFY(!repliesPopup(d));
+        QTRY_VERIFY(chip->hasActiveFocus());
     }
 
     void reusingARowClosesTheRepliesPopup()

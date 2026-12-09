@@ -185,7 +185,9 @@ Item {
         id: roomList
         objectName: "roomListView"
         anchors.fill: parent
-        anchors.topMargin: viewScopeHost.visible ? viewScopeHost.height : 0
+        anchors.topMargin: (viewScopeHost.visible ? viewScopeHost.height : 0)
+                           + attentionLocator.topBand
+        anchors.bottomMargin: attentionLocator.bottomBand
         // The SplitView divider beside this column (MainScreen's handle) has
         // a 9px grab mask reaching 4px back into it, which is exactly where
         // the scrollbar lives: a press on the thumb or the track went to the
@@ -376,6 +378,7 @@ Item {
     }
 
     RoomListAttentionLocator {
+        id: attentionLocator
         z: 30
         anchors.fill: parent
         list: roomList
