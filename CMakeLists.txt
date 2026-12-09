@@ -2205,6 +2205,33 @@ if(BUILD_TESTING)
         set_tests_properties(ai-frame PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        qt_add_executable(ai-llama-pure-test
+            tests/LlamaPureTest.cpp
+            tests/llama-stub/LlamaStub.cpp
+            src/ai/runtimes/llama/LlamaDriver.cpp
+            src/ai/runtimes/llama/LlamaPure.cpp)
+        target_include_directories(ai-llama-pure-test PRIVATE
+            tests/llama-stub src)
+        target_link_libraries(ai-llama-pure-test PRIVATE Qt6::Core Qt6::Test)
+        add_test(NAME ai-llama-pure COMMAND ai-llama-pure-test)
+        set_tests_properties(ai-llama-pure PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        if(TARGET lightning-ai-llama)
+            qt_add_executable(ai-llama-protocol-test
+                tests/AiRuntimeLlamaProtocolTest.cpp
+                src/ai/runtimes/llama/LlamaBackend.cpp
+                src/ai/runtimes/llama/LlamaPure.cpp)
+            target_include_directories(ai-llama-protocol-test PRIVATE src)
+            target_compile_definitions(ai-llama-protocol-test PRIVATE
+                AI_LLAMA_RUNTIME="$<TARGET_FILE:lightning-ai-llama>")
+            target_link_libraries(ai-llama-protocol-test
+                PRIVATE lightning-ai-runtime-sdk Qt6::Test)
+            add_dependencies(ai-llama-protocol-test lightning-ai-llama)
+            add_test(NAME ai-llama-protocol COMMAND ai-llama-protocol-test)
+            set_tests_properties(ai-llama-protocol PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        endif()
         qt_add_executable(ai-scripted-runtime tests/AiScriptedRuntime.cpp
             src/ai/runtime/AiFrame.cpp)
         target_include_directories(ai-scripted-runtime PRIVATE src)

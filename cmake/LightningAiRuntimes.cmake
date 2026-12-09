@@ -55,6 +55,52 @@ function(lightning_add_ai_runtime)
     endif()
 endfunction()
 
+set(LIGHTNING_AI_LLAMA "AUTO" CACHE STRING
+    "Build the llama.cpp summarization runtime (AUTO, ON, OFF)")
+set_property(CACHE LIGHTNING_AI_LLAMA PROPERTY STRINGS AUTO ON OFF)
+
+if(NOT LIGHTNING_AI_LLAMA STREQUAL "OFF")
+    if(NOT PkgConfig_FOUND)
+        find_package(PkgConfig QUIET)
+    endif()
+    if(PkgConfig_FOUND)
+        pkg_check_modules(LIGHTNING_LLAMA QUIET IMPORTED_TARGET llama)
+    endif()
+    if(NOT LIGHTNING_LLAMA_FOUND)
+        find_package(llama CONFIG QUIET)
+    endif()
+
+    if(LIGHTNING_LLAMA_FOUND)
+        set(_lightning_llama_libs PkgConfig::LIGHTNING_LLAMA)
+    elseif(TARGET llama)
+        set(_lightning_llama_libs llama)
+    else()
+        unset(_lightning_llama_libs)
+    endif()
+
+    if(_lightning_llama_libs)
+        lightning_add_ai_runtime(NAME llama
+            SOURCES
+                src/ai/runtimes/llama/main.cpp
+                src/ai/runtimes/llama/LlamaBackend.cpp
+                src/ai/runtimes/llama/LlamaDriver.cpp
+                src/ai/runtimes/llama/LlamaPure.cpp
+            LIBS ${_lightning_llama_libs})
+        # DT_RPATH outranks LD_LIBRARY_PATH so a second ggml cannot be loaded.
+        if(UNIX AND NOT APPLE AND LIGHTNING_LLAMA_LIBRARY_DIRS)
+            string(JOIN ":" _lightning_llama_rpath
+                ${LIGHTNING_LLAMA_LIBRARY_DIRS})
+            target_link_options(lightning-ai-llama PRIVATE
+                "-Wl,--disable-new-dtags"
+                "-Wl,-rpath,${_lightning_llama_rpath}")
+        endif()
+    elseif(LIGHTNING_AI_LLAMA STREQUAL "ON")
+        message(FATAL_ERROR "LIGHTNING_AI_LLAMA=ON but llama.cpp was not found")
+    else()
+        message(STATUS "llama.cpp not found — lightning-ai-llama is not built")
+    endif()
+endif()
+
 set(LIGHTNING_AI_WHISPER AUTO CACHE STRING
     "Build the whisper.cpp transcription runtime (AUTO, ON, OFF)")
 set_property(CACHE LIGHTNING_AI_WHISPER PROPERTY STRINGS AUTO ON OFF)
