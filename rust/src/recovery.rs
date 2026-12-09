@@ -2665,12 +2665,14 @@ mod tests {
             );
 
             drop(version_none);
-            server
-                .mock_room_keys_version()
-                .expect_any_access_token()
-                .error500()
-                .mount()
-                .await;
+            bridge.runtime.block_on(async {
+                server
+                    .mock_room_keys_version()
+                    .expect_any_access_token()
+                    .error500()
+                    .mount()
+                    .await;
+            });
             let key = CString::new(recovery_key).unwrap();
             let dispatched = take(unsafe {
                 crate::mx_rust_recover_from_backup(test.handle, key.as_ptr())
