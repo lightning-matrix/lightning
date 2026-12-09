@@ -2075,6 +2075,87 @@ ApplicationWindow {
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
+    void aSelectedCodeBlockCopiesVerbatimAndFenced()
+    {
+        openJoinedRoom();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = m_controller->currentRoomId();
+        const QString longLine = QStringLiteral("let v = ")
+                                 + QString(200, QLatin1Char('x'))
+                                 + QStringLiteral(";");
+        const QString code = QStringLiteral("int x = 1;\n    return x;\n")
+                             + longLine;
+        TimelineEvent message;
+        message.eventId = QStringLiteral("$one-code-selection:lightning.example");
+        message.sender = QStringLiteral("@peer:example.org");
+        message.timestamp = QDateTime::currentDateTimeUtc().addSecs(-1);
+        message.body = QStringLiteral("Before the code\n") + code
+                       + QStringLiteral("\nAfter");
+        message.formattedBody = QStringLiteral(
+            "<p>Before the code</p><pre><code class=\"language-cpp\">")
+            + code.toHtmlEscaped() + QStringLiteral("</code></pre><p>After</p>");
+        mock->resetTimelineForTest(room, {message}, 0);
+        auto *view = item("timelineListView");
+        QVERIFY(view);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+
+        QQuickItem *codeText = nullptr;
+        QQuickItem *scroll = nullptr;
+        QList<QQuickItem *> prose;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            codeText = item("codeBlockText");
+            scroll = item("codeBlockScroll");
+            prose = itemsNamed(QStringLiteral("messageSegmentText"));
+            if (!codeText || !scroll || !codeText->isVisible()
+                    || codeText->height() <= 4 || prose.size() != 2)
+                return false;
+            std::sort(prose.begin(), prose.end(),
+                      [](QQuickItem *a, QQuickItem *b) {
+                          return a->mapToScene(QPointF(0, 0)).y()
+                                 < b->mapToScene(QPointF(0, 0)).y();
+                      });
+            return prose.first()->height() > 4 && prose.last()->height() > 4;
+        })(), 5000);
+
+        QQuickItem *row = codeText->parentItem();
+        while (row && row->objectName() != QLatin1String("messageDelegateRoot"))
+            row = row->parentItem();
+        QVERIFY(row);
+        QQuickItem *block = codeText->parentItem();
+        while (block && !block->property("horizontalOverflow").isValid())
+            block = block->parentItem();
+        QVERIFY(block);
+        QTRY_VERIFY(block->property("horizontalOverflow").toBool());
+
+        for (QQuickItem *text : prose)
+            QVERIFY(QMetaObject::invokeMethod(text, "selectAll"));
+        QVERIFY(QMetaObject::invokeMethod(codeText, "selectAll"));
+        scroll->setProperty("contentX",
+                            scroll->property("contentWidth").toReal());
+        QVERIFY(scroll->property("contentX").toReal() > 0);
+
+        QString selected;
+        QVERIFY(QMetaObject::invokeMethod(row, "dragSelectedText",
+                                          Q_RETURN_ARG(QString, selected)));
+        const QString fenced = QStringLiteral("```cpp\n") + code
+                               + QStringLiteral("\n```");
+        QVERIFY2(selected.contains(fenced), qPrintable(selected));
+        const int before = selected.indexOf(QStringLiteral("Before the code"));
+        const int fence = selected.indexOf(fenced);
+        const int after = selected.indexOf(QStringLiteral("After"));
+        QVERIFY(before >= 0 && before < fence && fence < after);
+
+        for (QQuickItem *text : prose)
+            QVERIFY(QMetaObject::invokeMethod(text, "deselect"));
+        QVERIFY(QMetaObject::invokeMethod(codeText, "select", Q_ARG(int, 4),
+                                          Q_ARG(int, int(code.size()))));
+        QVERIFY(QMetaObject::invokeMethod(row, "dragSelectedText",
+                                          Q_RETURN_ARG(QString, selected)));
+        QCOMPARE(selected, QStringLiteral("```cpp\n") + code.mid(4)
+                               + QStringLiteral("\n```"));
+    }
+
     void aModelResetAfterTheTouchedRowsAreDestroyedClearsTheSelection()
     {
         QQmlEngine engine;

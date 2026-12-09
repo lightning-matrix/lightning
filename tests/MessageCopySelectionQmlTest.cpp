@@ -5,7 +5,6 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
-#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -31,7 +30,6 @@ private:
     struct Delegate {
         std::unique_ptr<QQmlApplicationEngine> engine;
         std::unique_ptr<QQuickWindow> window;
-        std::unique_ptr<QObject> hostOwner;
         QQuickItem *root = nullptr;
     };
 
@@ -109,66 +107,11 @@ private:
         }, kSignalTimeoutMs);
     }
 
-    // The roleNames-loop fixture does not build the segmented path; this one does.
-    static QVariantMap segmentsFixture(AppController &controller,
-                                       const QVariantList &segments)
-    {
-        QVariantMap f;
-        const auto roles = controller.timeline()->roleNames();
-        for (auto it = roles.cbegin(); it != roles.cend(); ++it)
-            f.insert(QString::fromUtf8(it.value()), QVariant{});
-        f.insert(QStringLiteral("isVirtual"), false);
-        f.insert(QStringLiteral("isStateActivity"), false);
-        f.insert(QStringLiteral("isCallEvent"), false);
-        f.insert(QStringLiteral("stateGroupEntries"), QVariantList{});
-        f.insert(QStringLiteral("showSenderIdentity"), false);
-        f.insert(QStringLiteral("eventId"), kEvent);
-        f.insert(QStringLiteral("itemId"), QStringLiteral("uid-copysel"));
-        f.insert(QStringLiteral("sender"), QStringLiteral("@alice:mock.local"));
-        f.insert(QStringLiteral("senderDisplayName"), QStringLiteral("Alice"));
-        f.insert(QStringLiteral("senderInitials"), QStringLiteral("A"));
-        f.insert(QStringLiteral("body"), kBody);
-        f.insert(QStringLiteral("eventType"), 0);
-        f.insert(QStringLiteral("status"), 0);
-        f.insert(QStringLiteral("isOwn"), false);
-        f.insert(QStringLiteral("timestamp"), QDateTime::currentDateTimeUtc());
-        f.insert(QStringLiteral("redacted"), false);
-        f.insert(QStringLiteral("edited"), false);
-        f.insert(QStringLiteral("isEncrypted"), false);
-        f.insert(QStringLiteral("isDecrypted"), true);
-        f.insert(QStringLiteral("undecryptable"), false);
-        f.insert(QStringLiteral("errorKind"), QString{});
-        f.insert(QStringLiteral("isImage"), false);
-        f.insert(QStringLiteral("isFile"), false);
-        f.insert(QStringLiteral("isVideo"), false);
-        f.insert(QStringLiteral("isAudio"), false);
-        f.insert(QStringLiteral("isSticker"), false);
-        f.insert(QStringLiteral("mediaIsVoice"), false);
-        f.insert(QStringLiteral("mediaDurationMs"), 0);
-        f.insert(QStringLiteral("mediaWidth"), 0);
-        f.insert(QStringLiteral("mediaHeight"), 0);
-        f.insert(QStringLiteral("mediaSize"), 0);
-        f.insert(QStringLiteral("mediaSourceAvailable"), false);
-        f.insert(QStringLiteral("mediaMimetype"), QString{});
-        f.insert(QStringLiteral("reactions"), QVariantList{});
-        f.insert(QStringLiteral("replyToEventId"), QString{});
-        f.insert(QStringLiteral("isThreadRoot"), false);
-        f.insert(QStringLiteral("mentionsMe"), false);
-        f.insert(QStringLiteral("mentionsRoom"), false);
-        f.insert(QStringLiteral("isLocalEcho"), false);
-        f.insert(QStringLiteral("readReceipts"), QVariantList{});
-        f.insert(QStringLiteral("readReceiptsTotal"), 0);
-        f.insert(QStringLiteral("sentReceipt"), false);
-        f.insert(QStringLiteral("messageSegments"), segments);
-        return f;
-    }
-
     bool createDelegate(AppController &controller, Delegate &out)
     {
         out.engine = std::make_unique<QQmlApplicationEngine>();
         out.engine->rootContext()->setContextProperty("app", &controller);
-        out.engine->rootContext()->setContextProperty(
-            "model", fixture(controller));
+        out.engine->rootContext()->setContextProperty("model", fixture(controller));
         QSignalSpy createdSpy(out.engine.get(),
                               &QQmlApplicationEngine::objectCreated);
         out.engine->loadFromModule(QStringLiteral("MatrixClient"),
@@ -187,56 +130,6 @@ private:
         out.window->requestActivate();
         QTest::qWaitForWindowExposed(out.window.get());
         return true;
-    }
-
-    bool createSegmentedDelegate(AppController &controller, Delegate &out,
-                                 const QVariantList &segments)
-    {
-        out.engine = std::make_unique<QQmlApplicationEngine>();
-        out.engine->rootContext()->setContextProperty("app", &controller);
-        out.engine->rootContext()->setContextProperty(
-            "model", segmentsFixture(controller, segments));
-        QQmlComponent component(out.engine.get());
-        component.setData(R"QML(
-import QtQuick
-import MatrixClient
-Item {
-    id: host
-    width: 640
-    height: 900
-    MessageDelegate {
-        objectName: "segmentedMessageRow"
-        width: host.width
-    }
-}
-)QML", QUrl(QStringLiteral("qrc:/message-copy-selection-code-host.qml")));
-        if (!component.errors().isEmpty())
-            return false;
-        std::unique_ptr<QObject> host(component.create());
-        if (!host)
-            return false;
-        out.root = host->findChild<QQuickItem *>(
-            QStringLiteral("segmentedMessageRow"));
-        if (!out.root)
-            return false;
-        out.window = std::make_unique<QQuickWindow>();
-        out.window->resize(700, 900);
-        auto *hostItem = qobject_cast<QQuickItem *>(host.get());
-        if (!hostItem)
-            return false;
-        hostItem->setParentItem(out.window->contentItem());
-        out.hostOwner = std::move(host);
-        out.window->show();
-        out.window->requestActivate();
-        QTest::qWaitForWindowExposed(out.window.get());
-        return true;
-    }
-
-    static QString plainLines(QString text)
-    {
-        text.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
-        text.replace(QChar::LineSeparator, QLatin1Char('\n'));
-        return text;
     }
 
     static QQuickItem *bodyOf(const Delegate &d)
@@ -448,79 +341,6 @@ private Q_SLOTS:
         QTRY_COMPARE(body->property("selectionEnd").toInt(), expected);
         QVERIFY(body->property("selectedText").toString()
                     .startsWith(QStringLiteral("hello ")));
-    }
-
-    void aSelectionAcrossACodeBlockCopiesTheCodeFenced()
-    {
-        AppController controller(AppController::MockBackend);
-        QVERIFY(seedTimeline(controller));
-        const QString longLine = QStringLiteral("let v = ")
-                                 + QString(200, QLatin1Char('x'))
-                                 + QStringLiteral(";");
-        const QString code = QStringLiteral("int x = 1;\n    return x;\n") + longLine;
-        const QVariantList segments{
-            QVariantMap{{QStringLiteral("kind"), 0},
-                        {QStringLiteral("text"), QStringLiteral("Before the code")},
-                        {QStringLiteral("language"), QString()}},
-            QVariantMap{{QStringLiteral("kind"), 1},
-                        {QStringLiteral("text"), code},
-                        {QStringLiteral("language"), QStringLiteral("cpp")}},
-            QVariantMap{{QStringLiteral("kind"), 0},
-                        {QStringLiteral("text"), QStringLiteral("After")},
-                        {QStringLiteral("language"), QString()}}};
-        Delegate d;
-        QVERIFY(createSegmentedDelegate(controller, d, segments));
-
-        QQuickItem *codeText = nullptr;
-        QTest::qWaitFor([&] {
-            codeText = d.root->findChild<QQuickItem *>(
-                QStringLiteral("codeBlockText"));
-            return codeText != nullptr;
-        }, kSignalTimeoutMs);
-        QVERIFY(codeText);
-        const auto prose = d.root->findChildren<QQuickItem *>(
-            QStringLiteral("messageSegmentText"));
-        QCOMPARE(int(prose.size()), 2);
-
-        auto *scroll = d.root->findChild<QQuickItem *>(
-            QStringLiteral("codeBlockScroll"));
-        QVERIFY(scroll);
-        QQuickItem *block = codeText->parentItem();
-        while (block && !block->property("horizontalOverflow").isValid())
-            block = block->parentItem();
-        QVERIFY(block);
-        QTRY_VERIFY(block->property("horizontalOverflow").toBool());
-
-        for (QQuickItem *text : prose)
-            QVERIFY(QMetaObject::invokeMethod(text, "selectAll"));
-        QVERIFY(QMetaObject::invokeMethod(codeText, "selectAll"));
-        QCOMPARE(plainLines(codeText->property("selectedText").toString()),
-                 code);
-        scroll->setProperty("contentX",
-                            scroll->property("contentWidth").toReal());
-        QVERIFY(scroll->property("contentX").toReal() > 0);
-        QCOMPARE(plainLines(codeText->property("selectedText").toString()),
-                 code);
-
-        QString selected;
-        QVERIFY(QMetaObject::invokeMethod(d.root, "dragSelectedText",
-                                          Q_RETURN_ARG(QString, selected)));
-        const QString fenced = QStringLiteral("```cpp\n") + code
-                               + QStringLiteral("\n```");
-        QVERIFY2(selected.contains(fenced), qPrintable(selected));
-        const int before = selected.indexOf(QStringLiteral("Before the code"));
-        const int fence = selected.indexOf(fenced);
-        const int after = selected.indexOf(QStringLiteral("After"));
-        QVERIFY(before >= 0 && before < fence && fence < after);
-
-        for (QQuickItem *text : prose)
-            QVERIFY(QMetaObject::invokeMethod(text, "deselect"));
-        QVERIFY(QMetaObject::invokeMethod(codeText, "select", Q_ARG(int, 4),
-                                          Q_ARG(int, int(code.size()))));
-        QVERIFY(QMetaObject::invokeMethod(d.root, "dragSelectedText",
-                                          Q_RETURN_ARG(QString, selected)));
-        QCOMPARE(selected, QStringLiteral("```cpp\n") + code.mid(4)
-                               + QStringLiteral("\n```"));
     }
 };
 
