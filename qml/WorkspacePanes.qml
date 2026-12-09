@@ -19,6 +19,7 @@ Item {
     readonly property bool narrowPanes:
         paneCount > 1 && width < paneCount * narrowPaneThreshold
     property int slotGeneration: 0
+    property string initialFocusId: ""
     readonly property Item focusedPaneItem: {
         const focusedId = app.panes.focusedPaneId
         if (slotGeneration < 0)
@@ -101,7 +102,27 @@ Item {
     }
     Component.onCompleted: {
         applyDirection()
+        initialFocusId = app.panes.focusedPaneId
         updateRenderedPanes()
+    }
+    function focusSavedPane() {
+        const wanted = initialFocusId !== ""
+            ? initialFocusId : app.panes.focusedPaneId
+        for (var i = 0; i < paneRepeater.count; ++i) {
+            var slot = paneRepeater.itemAt(i)
+            if (slot && slot.paneId === wanted && slot.timeline) {
+                slot.timeline.forceActiveFocus()
+                return
+            }
+        }
+    }
+    // The first QML frame gives focus to the last delegate; reassert the
+    // pane the workspace saved before the user can have moved focus.
+    Timer {
+        interval: 50
+        running: true
+        repeat: false
+        onTriggered: root.focusSavedPane()
     }
     Connections {
         target: app.localization
