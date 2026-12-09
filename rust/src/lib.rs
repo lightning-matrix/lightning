@@ -6652,6 +6652,36 @@ fn sync_identity_views(bridge: &RustClient, client: Option<&Client>) {
     }
 }
 
+/// Reconciles subscriptions, then replays the stored state to a room whose
+/// view just opened, since a reused subscription emits nothing on its own.
+fn open_identity_view(bridge: &RustClient, client: &Client, room_id: &str) {
+    sync_identity_views(bridge, Some(client));
+    if let Some(event) = bridge.identities.replay_snapshot(room_id) {
+        bridge.enqueue(event);
+    }
+}
+
+/// "<lifecycle>:<generation>" of the room's open identity subscription, read
+/// right after a view opens so its warnings can be bound before any snapshot.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_identity_warning_binding(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        if room_id.trim().is_empty() {
+            return Err("empty room id".to_owned());
+        }
+        let (lifecycle, generation) = bridge
+            .identities
+            .binding(&room_id)
+            .ok_or_else(|| "error: no identity subscription".to_owned())?;
+        Ok(format!("{lifecycle}:{generation}"))
+    })
+}
+
 fn start_identity_subscription(
     bridge: &RustClient,
     client: &Client,
@@ -6742,7 +6772,7 @@ pub unsafe extern "C" fn mx_rust_timeline_open(
             apply_room_subscription(bridge);
         }
         bridge.timelines.open_room(&bridge.runtime, client.clone(), room_id.clone());
-        sync_identity_views(bridge, Some(&client));
+        open_identity_view(bridge, &client, &room_id);
         Ok(String::new())
     })
 }
@@ -6793,7 +6823,7 @@ pub unsafe extern "C" fn mx_rust_timeline_reload_at_live(
         bridge
             .timelines
             .reload_room_at_live(&bridge.runtime, client.clone(), room_id.clone());
-        sync_identity_views(bridge, Some(&client));
+        open_identity_view(bridge, &client, &room_id);
         Ok(String::new())
     })
 }
@@ -6835,7 +6865,7 @@ pub unsafe extern "C" fn mx_rust_timeline_view_open(
             }
             apply_room_subscription(bridge);
         }
-        sync_identity_views(bridge, Some(&client));
+        open_identity_view(bridge, &client, &room_id);
         Ok(String::new())
     })
 }
