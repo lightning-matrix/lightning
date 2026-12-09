@@ -15284,7 +15284,7 @@ fn install_event_handlers(
                     u64::from(ev.origin_server_ts.get()),
                     unsigned_age_ms(ev.unsigned.age),
                 );
-                if let Some((evicted_room, evicted_id)) =
+                if let (_, Some((evicted_room, evicted_id))) =
                     notify.remember_utd(room.room_id(), &ev.event_id, backlog)
                 {
                     enqueue(
