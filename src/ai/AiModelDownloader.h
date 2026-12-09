@@ -32,6 +32,12 @@ public:
                         const QByteArray &expectedSha256, const QString &targetPath,
                         const std::optional<QByteArray> &bytes);
     qint64 bytesReceived() const { return receivedBytes(); }
+    void writePartialForTest(const QByteArray &chunk) { onChunk(chunk); }
+    void setTargetForTest(const QString &targetPath)
+    {
+        m_targetPath = targetPath;
+        m_partPath = targetPath + QStringLiteral(".part");
+    }
     QString partPath() const { return m_partPath; }
 
 protected:

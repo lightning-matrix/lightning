@@ -231,6 +231,7 @@ private Q_SLOTS:
     void anImageGridRowHostsItsMembersReceipts();
     void removedMessagesLeaveNoRowWithThePlaceholderOff();
     void aRootRedactedInPlaceStaysAThreadEntry();
+    void isThreadRootEventAnswersForARootAndNotForAPlainEventOrAnUnknownOne();
     void init();
     void cleanup();
 
@@ -1231,6 +1232,19 @@ void TimelineModelDiffTest::removedMessagesLeaveNoRowWithThePlaceholderOff()
     QCOMPARE(QList<bool>({ leader(1), leader(4), leader(6), leader(7) }),
              QList<bool>({ true, true, true, false }));
     QCOMPARE(role(6, TimelineModel::DeletedGroupCountRole).toInt(), 2);
+}
+
+void TimelineModelDiffTest::isThreadRootEventAnswersForARootAndNotForAPlainEventOrAnUnknownOne()
+{
+    auto root = makeEvent(QStringLiteral("$root"), QStringLiteral("root"));
+    root.isThreadRoot = true;
+    root.threadReplyCount = 2;
+    m_client->mirror = { root, makeEvent(QStringLiteral("$plain"), QStringLiteral("plain")) };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QVERIFY(m_model->isThreadRootEvent(QStringLiteral("$root")));
+    QVERIFY(!m_model->isThreadRootEvent(QStringLiteral("$plain")));
+    QVERIFY(!m_model->isThreadRootEvent(QStringLiteral("$nowhere")));
+    QVERIFY(!m_model->isThreadRootEvent(QString()));
 }
 
 void TimelineModelDiffTest::aRootRedactedInPlaceStaysAThreadEntry()
@@ -4309,7 +4323,7 @@ void TimelineModelDiffTest::markVisibleAsReadNeverSendsARoomReceiptForAThread()
 
 void TimelineModelDiffTest::copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedMedia()
 {
-    auto text = makeEvent(QStringLiteral("$t"), QStringLiteral("hello"));
+    auto text = makeEvent(QStringLiteral("$t"), QStringLiteral("hello\nagain"));
     auto spoiler = makeEvent(QStringLiteral("$s"),
                              QStringLiteral("a secret b"));
     spoiler.formattedBody =
@@ -4332,6 +4346,14 @@ void TimelineModelDiffTest::copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedM
 
     const QStringList all = { text.eventId, spoiler.eventId, bare.eventId,
                               captioned.eventId, last.eventId };
+    const QStringList reverse = m_model->messageIdsBetween(last.eventId, text.eventId);
+    QCOMPARE(reverse, ids);
+    QCOMPARE(m_model->bodyTextForMessages(reverse),
+             QStringLiteral("hello\nagain\n\na \u2588\u2588\u2588\u2588\u2588 b\n\nlook\n\nbye"));
+    QCOMPARE(m_model->bodyTextForMessages(all), m_model->bodyTextForMessages(reverse));
+    QCOMPARE(m_model->bodyTextForMessages({last.eventId}), QStringLiteral("bye"));
+    QCOMPARE(m_model->bodyTextForMessages({bare.eventId, QStringLiteral("$missing")}),
+             QString());
     const QString copied =
         m_model->plainTextForMessages(all, QStringLiteral("HH:mm"));
     QVERIFY2(!copied.contains(QStringLiteral("secret")), qPrintable(copied));
@@ -4346,6 +4368,7 @@ void TimelineModelDiffTest::copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedM
     QCOMPARE(m_model->copyTextForEvent(bare.eventId), QString());
 
     m_model->toggleSpoilers(spoiler.eventId);
+    QCOMPARE(m_model->bodyTextForMessages({spoiler.eventId}), QStringLiteral("a secret b"));
     QVERIFY(m_model->plainTextForMessages(all, QStringLiteral("HH:mm"))
                 .contains(QStringLiteral("a secret b")));
 }

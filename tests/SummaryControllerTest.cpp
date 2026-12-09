@@ -349,6 +349,19 @@ private:
         return value;
     }
 
+    static void connectResults(AiController *ai, SummaryController *controller)
+    {
+        QObject::connect(
+            ai, &AiController::resultReady, controller,
+            [ai, controller](quint64 jobId) {
+                if (jobId == 0)
+                    return;
+                if (const auto result = ai->submitResult(jobId))
+                    controller->onJobResult(*result);
+            },
+            Qt::QueuedConnection);
+    }
+
 private Q_SLOTS:
     void initTestCase()
     {
@@ -518,11 +531,9 @@ private Q_SLOTS:
             resolved.sessionGeneration = ai->sessionGeneration();
             return std::optional<SummarySource>(resolved);
         });
-        connect(ai, &AiController::jobResult, &controller,
-                &SummaryController::onJobResult);
+        connectResults(ai, &controller);
         QSignalSpy changed(&controller, &SummaryController::stateChanged);
 
-        QVERIFY(!controller.available());
         QCOMPARE(controller.modelLabel(), QStringLiteral("mock-s"));
         QCOMPARE(providerCalls, 0);
         QCOMPARE(ai->spawnCountForTest(), 0);
@@ -566,8 +577,7 @@ private Q_SLOTS:
             ++providerCalls;
             return std::optional<SummarySource>();
         });
-        connect(ai, &AiController::jobResult, &controller,
-                &SummaryController::onJobResult);
+        connectResults(ai, &controller);
         QSignalSpy changed(&controller, &SummaryController::stateChanged);
 
         QVERIFY(!controller.available());
@@ -1056,8 +1066,7 @@ private Q_SLOTS:
             resolved.sessionGeneration = ai->sessionGeneration();
             return std::optional<SummarySource>(resolved);
         });
-        connect(ai, &AiController::jobResult, &controller,
-                &SummaryController::onJobResult);
+        connectResults(ai, &controller);
         QSignalSpy changed(&controller, &SummaryController::stateChanged);
         const auto summarize = [&controller] {
             controller.summarizeSelection(QStringLiteral("!r:example.org"),

@@ -2,6 +2,7 @@
 
 #include "ai/AiJobManager.h"
 #include "ai/AiLog.h"
+#include "ai/DictationController.h"
 #include "ai/AiRuntimeClient.h"
 #include "ai/AiSettings.h"
 
@@ -9,6 +10,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace lightning::ai {
@@ -37,6 +39,14 @@ bool isUncertain(const Segment &segment)
     return segment.confidence >= 0.0 && segment.confidence < 0.6;
 }
 
+qint64 resultTextBytes(const JobResult &result)
+{
+    qint64 bytes = result.text.toUtf8().size();
+    for (const Segment &segment : result.segments)
+        bytes += segment.text.toUtf8().size();
+    return bytes;
+}
+
 } // namespace
 
 AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory)
@@ -59,15 +69,10 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory)
             return resolveSelection(capability);
         },
         this);
-    m_models->setInUseChecker([this](const QString &id) {
-        for (auto it = m_pending.constBegin(); it != m_pending.constEnd(); ++it) {
-            if (it->state == QLatin1String("queued")
-                || it->state == QLatin1String("running")) {
-                if (it->modelIds.contains(id))
-                    return true;
-            }
-        }
-        return false;
+    m_models->setInUseChecker([this](const QString &id) { return modelInUse(id); });
+    m_models->setImportAllowed([this](Capability capability) {
+        return m_settings->enabled()
+            && m_settings->capabilityEnabled(capability);
     });
 
     connect(m_settings, &AiSettings::changed, this, [this] {
@@ -91,19 +96,27 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory)
                     if (it->jobId != 0)
                         m_jobs->cancel(it->jobId);
                     if (!it->roomId.isEmpty())
-                        m_results.removeEvent(it->roomId, it->eventId);
+                        m_results.removeEventCapability(it->roomId, it->eventId,
+                                                       capability);
                     m_pending.erase(it);
                 }
+                removeDirectJobsFor(capability, true);
+                removeDirectResultsFor(capability);
             }
             if (!anyEnabled && m_ownedRuntimes)
                 m_ownedRuntimes->shutdownAll();
+            else if (m_settings->enabled())
+                shutdownUnusedEngines();
         }
         if (m_settings->enabled() && m_labsVisible && !m_registryScanned)
             refreshRegistry();
+        m_models->invalidateDisabledImports();
         Q_EMIT settingsChanged();
         bump();
     });
     connect(m_registry, &AiEngineRegistry::enginesChanged, this, [this] { bump(); });
+    connect(m_registry, &AiEngineRegistry::runtimeRestarted, this,
+            [this](const QString &) { m_jobs->forgetLoadedModels(); });
     connect(m_models, &AiModelManager::modelsChanged, this, [this] { bump(); });
     connect(m_models, &AiModelManager::downloadProgress, this,
             [this](const QString &id, qint64 received, qint64 total) {
@@ -124,12 +137,12 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory)
             [this](const JobResult &result) { onJobFinished(result); });
     connect(m_jobs, &AiJobManager::jobProgress, this,
             [this](quint64 jobId, double fraction) {
-                const auto slot = m_jobSlots.constFind(jobId);
-                if (slot == m_jobSlots.constEnd()
-                    || !pendingMatches(slot->key, slot->pendingId))
+                const auto identity = m_jobKeys.constFind(jobId);
+                if (identity == m_jobKeys.constEnd())
                     return;
-                auto it = m_pending.find(slot->key);
-                if (it == m_pending.end())
+                auto it = m_pending.find(identity->key);
+                if (it == m_pending.end() || it->attempt != identity->attempt
+                    || identity->generation != m_generation)
                     return;
                 it->progress = fraction;
                 bump();
@@ -141,6 +154,18 @@ AiController::~AiController() = default;
 int AiController::spawnCountForTest() const
 {
     return m_registry ? m_registry->spawnCountForTest() : 0;
+}
+
+QObject *AiController::dictationObject()
+{
+    return dictation();
+}
+
+DictationController *AiController::dictation()
+{
+    if (!m_dictation)
+        m_dictation = std::make_unique<DictationController>(this);
+    return m_dictation.get();
 }
 
 bool AiController::enabled() const
@@ -189,6 +214,8 @@ void AiController::importModel(const QUrl &localPath, const QString &capability)
     const auto cap = capabilityFromId(capability);
     if (!cap)
         return;
+    if (!m_settings->enabled() || !m_settings->capabilityEnabled(*cap))
+        return;
     m_jobRequested = true;
     m_models->importModel(localPath.toLocalFile(), *cap);
     bump();
@@ -208,21 +235,90 @@ void AiController::setLabsVisible(bool visible)
         refreshRegistry();
 }
 
+void AiController::shutdownUnusedEngines()
+{
+    if (!m_runtimes)
+        return;
+    QSet<QString> used;
+    for (Capability capability : kAllCapabilities) {
+        if (!m_settings->capabilityEnabled(capability))
+            continue;
+        const auto selected = selectedInfo(capability);
+        if (selected)
+            used.insert(selected->engine);
+    }
+    for (auto it = m_pending.constBegin(); it != m_pending.constEnd(); ++it) {
+        if (it->state != QLatin1String("queued")
+            && it->state != QLatin1String("running"))
+            continue;
+        for (const QString &id : it->modelIds) {
+            if (const auto info = m_models->model(id))
+                used.insert(info->engine);
+        }
+    }
+    for (const DirectJob &job : std::as_const(m_directJobs))
+        used.insert(job.engineId);
+    for (const EngineInfo &engine : m_registry->allEngines()) {
+        if (!used.contains(engine.id))
+            m_runtimes->shutdownEngine(engine.id);
+    }
+}
+
+bool AiController::modelInUse(const QString &modelId) const
+{
+    for (auto it = m_pending.constBegin(); it != m_pending.constEnd(); ++it) {
+        if ((it->state == QLatin1String("queued")
+             || it->state == QLatin1String("running"))
+            && it->modelIds.contains(modelId))
+            return true;
+    }
+    for (const DirectJob &job : m_directJobs) {
+        if (job.modelIds.contains(modelId))
+            return true;
+    }
+    return false;
+}
+
+void AiController::ensureEngineVerified(
+    const QString &engineId, Capability capability,
+    std::function<void(std::optional<EngineInfo>)> done)
+{
+    const auto current = m_registry->engine(engineId);
+    if (!current) {
+        done(std::nullopt);
+        return;
+    }
+    const QString path = current->path;
+    m_registry->ensureHello(
+        engineId, [this, engineId, capability, path, done = std::move(done)](
+                      const EngineInfo &answer) {
+            const auto now = m_registry->engine(engineId);
+            if (!now || !now->verified || !answer.verified
+                || now->path != path || answer.path != path
+                || !answer.capabilities.contains(capability)) {
+                done(std::nullopt);
+                return;
+            }
+            done(answer);
+        });
+}
+
 void AiController::refreshRegistry()
 {
     if (!m_settings->enabled() || !(m_labsVisible || m_jobRequested))
         return;
     m_registryScanned = true;
     m_registry->refresh();
-    for (const EngineInfo &engine : m_registry->allEngines()) {
-        m_registry->ensureHello(engine.id, [this](const EngineInfo &) { bump(); });
-    }
 }
 
 QString AiController::availabilityFor(Capability capability) const
 {
     if (!m_settings->enabled() || !m_settings->capabilityEnabled(capability))
         return QStringLiteral("disabled");
+    if (!m_registryScanned) {
+        m_registry->refresh();
+        m_registryScanned = true;
+    }
     if (!hasEngineFor(capability))
         return QStringLiteral("runtime_missing");
     if (installedFor(capability).isEmpty())
@@ -255,15 +351,14 @@ QString AiController::availabilityText(const QString &capability) const
 
 bool AiController::hasEngineFor(Capability capability) const
 {
-    for (const EngineInfo &engine : m_registry->allEngines()) {
-        if (!engine.installed)
-            continue;
-        if (engine.capabilities.isEmpty() || engine.capabilities.contains(capability))
+    for (const EngineInfo &engine : m_registry->engines(capability)) {
+        if (engine.installed)
             return true;
-        for (const CatalogEntry &entry : m_models->catalog().entries(capability)) {
-            if (entry.engine == engine.id)
-                return true;
-        }
+    }
+    for (const CatalogEntry &entry : m_models->catalog().entries(capability)) {
+        const auto engine = m_registry->engine(entry.engine);
+        if (engine && engine->installed)
+            return true;
     }
     return false;
 }
@@ -283,18 +378,29 @@ std::optional<ModelInfo> AiController::selectedInfo(Capability capability) const
     const QList<ModelInfo> installed = installedFor(capability);
     if (installed.isEmpty())
         return std::nullopt;
-    for (const QString &id : m_settings->selectedModels(capability)) {
+    QList<ModelInfo> candidates = installed;
+    const QString preferredEngine = m_settings->engine(capability);
+    if (!preferredEngine.isEmpty()) {
+        QList<ModelInfo> filtered;
         for (const ModelInfo &info : installed) {
+            if (info.engine == preferredEngine)
+                filtered.append(info);
+        }
+        if (!filtered.isEmpty())
+            candidates = filtered;
+    }
+    for (const QString &id : m_settings->selectedModels(capability)) {
+        for (const ModelInfo &info : candidates) {
             if (info.id == id)
                 return info;
         }
     }
     const QString single = m_settings->model(capability);
-    for (const ModelInfo &info : installed) {
+    for (const ModelInfo &info : candidates) {
         if (info.id == single)
             return info;
     }
-    return installed.first();
+    return candidates.first();
 }
 
 std::optional<std::pair<EngineInfo, QString>>
@@ -318,17 +424,8 @@ QVariantList AiController::engines(const QString &capability) const
     if (!cap || !m_settings->enabled())
         return {};
     QVariantList result;
-    for (const EngineInfo &engine : m_registry->allEngines()) {
+    for (const EngineInfo &engine : m_registry->engines(*cap)) {
         if (!engine.installed)
-            continue;
-        bool matches = engine.capabilities.isEmpty()
-            || engine.capabilities.contains(*cap);
-        if (!matches) {
-            for (const CatalogEntry &entry : m_models->catalog().entries(*cap)) {
-                matches = matches || entry.engine == engine.id;
-            }
-        }
-        if (!matches)
             continue;
         QVariantMap map;
         map.insert(QStringLiteral("id"), engine.id);
@@ -349,6 +446,15 @@ void AiController::selectEngine(const QString &capability, const QString &id)
     if (!cap)
         return;
     m_settings->setEngine(*cap, id);
+    if (id.isEmpty())
+        return;
+    for (const ModelInfo &info : installedFor(*cap)) {
+        if (info.engine != id)
+            continue;
+        m_settings->setSelectedModels(*cap, { info.id });
+        m_settings->setModel(*cap, info.id);
+        return;
+    }
 }
 
 QVariantList AiController::models(const QString &capability) const
@@ -443,14 +549,17 @@ bool AiController::setModelSelected(const QString &capability, const QString &id
             m_settings->setModel(*cap, QString());
         return true;
     }
+    if (maximum == 1) {
+        m_settings->setSelectedModels(*cap, { id });
+        m_settings->setModel(*cap, id);
+        return true;
+    }
     if (current.contains(id))
         return true;
     if (current.size() >= maximum)
         return false;
     current.append(id);
     m_settings->setSelectedModels(*cap, current);
-    if (maximum == 1)
-        m_settings->setModel(*cap, id);
     return true;
 }
 
@@ -501,6 +610,15 @@ QString AiController::resultKey(const QString &eventId, const QString &capabilit
     return scope.accountId + QChar(0x1f) + roomId + QChar(0x1f) + scope.paneId
         + QChar(0x1f) + scope.threadRootId + QChar(0x1f) + eventId
         + QChar(0x1f) + capability;
+}
+
+bool AiController::attemptCurrent(const QString &key, quint64 attempt,
+                                  quint64 generation) const
+{
+    if (generation != m_generation)
+        return false;
+    const auto it = m_pending.constFind(key);
+    return it != m_pending.constEnd() && it->attempt == attempt;
 }
 
 quint64 AiController::runForEvent(const QString &capability, const QString &roomId,
@@ -563,22 +681,21 @@ quint64 AiController::startForEvent(const QString &paneId,
     const quint64 previousJob = existing == m_pending.constEnd()
         ? 0 : existing->jobId;
     if (previousJob != 0)
-        m_jobSlots.remove(previousJob);
-    const quint64 pendingId = ++m_nextPendingId;
+        m_jobKeys.remove(previousJob);
     PendingResult pending;
     pending.state = QStringLiteral("queued");
     pending.roomId = roomId;
     pending.eventId = eventId;
     pending.params = params;
     pending.capability = capability;
+    pending.attempt = ++m_nextAttempt;
     pending.scope = scope;
-    pending.pendingId = pendingId;
     m_pending.insert(key, pending);
     bump();
     if (previousJob != 0)
         m_jobs->cancel(previousJob);
 
-    if (m_admissionBlocked || !pendingQueued(key, pendingId))
+    if (m_admissionBlocked || !pendingQueued(key, pending.attempt))
         return 0;
     if (sourceStale(scope)) {
         finishWithError(key, ErrorCode::SourceChanged);
@@ -587,16 +704,17 @@ quint64 AiController::startForEvent(const QString &paneId,
     if (scope.isValid())
         Q_EMIT operationStarted(scope, eventId);
     const quint64 generation = m_generation;
+    const quint64 attempt = pending.attempt;
     const QString room = roomId;
     const QString event = eventId;
     preparer->prepareForSource(
         scope, roomId, eventId, params,
-        [this, key, room, event, generation, scope, pendingId](
+        [this, key, room, event, generation, attempt, scope](
             std::optional<JobRequest> request, ErrorCode error) {
             // A later request for the same event owns the key now, and a lock or
             // account change already dropped this one.
-            if (m_admissionBlocked || generation != m_generation
-                || !pendingQueued(key, pendingId))
+            if (m_admissionBlocked || !attemptCurrent(key, attempt, generation)
+                || !pendingQueued(key, attempt))
                 return;
             if (!request || error != ErrorCode::None) {
                 finishWithError(key, error == ErrorCode::None
@@ -612,120 +730,283 @@ quint64 AiController::startForEvent(const QString &paneId,
                 ? room : request->source.roomId;
             if (request->source.eventIds.isEmpty())
                 request->source.eventIds = {event};
-            QTimer::singleShot(0, this, [this, key, pendingId,
-                                         request = *request] {
-                submitRequest(key, pendingId, request);
+            QTimer::singleShot(0, this, [this, key, request = *request,
+                                          attempt, generation] {
+                if (m_admissionBlocked
+                    || !attemptCurrent(key, attempt, generation))
+                    return;
+                submitRequest(key, request, attempt, generation);
             });
         });
-    return pendingId;
+    return pending.attempt;
 }
 
-bool AiController::pendingMatches(const QString &key, quint64 pendingId) const
+void AiController::setSourceValidator(SourceValidator validator)
 {
-    if (pendingId == 0)
+    m_sourceValidator = std::move(validator);
+}
+
+bool AiController::pendingMatches(const QString &key, quint64 attempt) const
+{
+    if (attempt == 0)
         return false;
     const auto it = m_pending.constFind(key);
-    return it != m_pending.constEnd() && it->pendingId == pendingId;
+    return it != m_pending.constEnd() && it->attempt == attempt;
 }
 
-bool AiController::pendingQueued(const QString &key, quint64 pendingId) const
+bool AiController::pendingQueued(const QString &key, quint64 attempt) const
 {
-    if (pendingId == 0)
-        return false;
-    const auto it = m_pending.constFind(key);
-    return it != m_pending.constEnd() && it->pendingId == pendingId
-        && it->state == QLatin1String("queued");
+    return pendingMatches(key, attempt)
+        && m_pending.constFind(key)->state == QLatin1String("queued");
 }
 
-void AiController::submitRequest(const QString &key, quint64 pendingId,
-                                 JobRequest request)
+void AiController::setDirectResultLimitsForTest(int maxEntries,
+                                                qint64 maxTextBytes)
 {
-    if (m_admissionBlocked || !pendingQueued(key, pendingId))
-        return;
-    auto pendingIt = m_pending.find(key);
-    if (sourceStale(pendingIt->scope)) {
-        finishWithError(key, ErrorCode::SourceChanged);
-        return;
-    }
-    const auto capabilityValue = capabilityFromId(pendingIt->capability);
-    if (!capabilityValue)
-        return;
-    const Capability capability = *capabilityValue;
+    m_maxDirectEntries = std::max(1, maxEntries);
+    m_maxDirectBytes = std::max<qint64>(1, maxTextBytes);
+    trimDirectResults();
+}
 
-    QStringList ids;
-    const QJsonValue overrideValue =
-        request.params.value(QStringLiteral("modelIds"));
-    if (!overrideValue.isUndefined() && !overrideValue.isNull()) {
-        ids = overrideValue.toVariant().toStringList();
-        if (ids.isEmpty()) {
-            finishWithError(key, ErrorCode::ModelMissing);
-            return;
+void AiController::insertDirectResult(quint64 jobId, const JobResult &result)
+{
+    eraseDirectResult(jobId);
+    m_submitResults.insert(jobId, result);
+    m_directUsed.insert(jobId, ++m_directClock);
+    m_directBytes += resultTextBytes(result);
+    trimDirectResults();
+}
+
+void AiController::eraseDirectResult(quint64 jobId)
+{
+    const auto it = m_submitResults.find(jobId);
+    if (it == m_submitResults.end())
+        return;
+    m_directBytes -= resultTextBytes(it.value());
+    m_submitResults.erase(it);
+    m_directUsed.remove(jobId);
+}
+
+void AiController::trimDirectResults()
+{
+    while (!m_submitResults.isEmpty()
+           && (m_submitResults.size() > m_maxDirectEntries
+               || m_directBytes > m_maxDirectBytes)) {
+        quint64 oldestId = 0;
+        quint64 oldest = std::numeric_limits<quint64>::max();
+        for (auto it = m_directUsed.constBegin(); it != m_directUsed.constEnd();
+             ++it) {
+            if (it.value() < oldest) {
+                oldest = it.value();
+                oldestId = it.key();
+            }
         }
-    } else {
-        ids = selectedModels(pendingIt->capability);
+        if (oldestId == 0)
+            break;
+        eraseDirectResult(oldestId);
     }
+}
 
-    QStringList paths;
-    QString engineId;
+bool AiController::validateSource(const JobSource &source,
+                                  Capability capability) const
+{
+    if (m_sourceValidator && !m_sourceValidator(source))
+        return false;
+    const auto preparer = m_preparers.constFind(capability);
+    return preparer == m_preparers.constEnd() || !preparer.value()
+        || preparer.value()->sourceCurrent(source);
+}
+
+bool AiController::modelsCompatible(const QStringList &ids, Capability capability,
+                                    const QString &engineId,
+                                    ErrorCode *error) const
+{
     for (const QString &id : ids) {
         const auto info = m_models->model(id);
         if (!info || info->state != ModelInfo::State::Installed
             || !info->capabilities.contains(capability)) {
-            finishWithError(key, ErrorCode::ModelMissing);
-            return;
+            *error = ErrorCode::ModelMissing;
+            return false;
+        }
+        if (info->engine != engineId
+            || info->compatibility != QLatin1String("ok")) {
+            *error = ErrorCode::ModelIncompatible;
+            return false;
+        }
+    }
+    return true;
+}
+
+bool AiController::resolveModels(const JobRequest &request, EngineInfo *engine,
+                                 QStringList *paths, QStringList *ids,
+                                 ErrorCode *error) const
+{
+    const Capability capability = request.capability;
+    const QJsonValue overrideValue =
+        request.params.value(QStringLiteral("modelIds"));
+    if (!overrideValue.isUndefined() && !overrideValue.isNull())
+        *ids = overrideValue.toVariant().toStringList();
+    else
+        *ids = selectedModels(capabilityId(capability));
+    if (ids->isEmpty()) {
+        *error = ErrorCode::ModelMissing;
+        return false;
+    }
+
+    QString engineId;
+    for (const QString &id : *ids) {
+        const auto info = m_models->model(id);
+        if (!info || info->state != ModelInfo::State::Installed
+            || !info->capabilities.contains(capability)) {
+            *error = ErrorCode::ModelMissing;
+            return false;
         }
         const QString path = m_models->modelPath(id);
         if (path.isEmpty()) {
-            finishWithError(key, ErrorCode::ModelMissing);
-            return;
+            *error = ErrorCode::ModelMissing;
+            return false;
         }
-        paths.append(path);
-        if (engineId.isEmpty())
-            engineId = info->engine;
+        if (!engineId.isEmpty() && info->engine != engineId) {
+            *error = ErrorCode::ModelIncompatible;
+            return false;
+        }
+        engineId = info->engine;
+        paths->append(path);
+        if (info->compatibility != QLatin1String("ok")) {
+            *error = ErrorCode::ModelIncompatible;
+            return false;
+        }
+        const auto candidate = m_registry->engine(engineId);
+        if (candidate && !candidate->modelFormats.isEmpty()
+            && !candidate->modelFormats.contains(info->format)) {
+            *error = ErrorCode::ModelIncompatible;
+            return false;
+        }
     }
-    if (paths.isEmpty()) {
-        finishWithError(key, ErrorCode::ModelMissing);
+
+    const auto resolved = m_registry->engine(engineId);
+    if (!resolved || !resolved->installed) {
+        *error = ErrorCode::RuntimeMissing;
+        return false;
+    }
+    if (resolved->verified && !resolved->capabilities.contains(capability)) {
+        *error = ErrorCode::RuntimeMissing;
+        return false;
+    }
+    *engine = *resolved;
+    return true;
+}
+
+void AiController::submitRequest(const QString &key, JobRequest request,
+                                 quint64 attempt, quint64 generation)
+{
+    if (!attemptCurrent(key, attempt, generation))
+        return;
+    if (m_admissionBlocked)
+        return;
+    auto pendingIt = m_pending.find(key);
+    if (pendingIt != m_pending.end() && sourceStale(pendingIt->scope)) {
+        finishWithError(key, ErrorCode::SourceChanged);
         return;
     }
-    if (m_jobs->queuedCount(capability) >= 4) {
-        finishWithError(key, ErrorCode::Busy);
-        return;
-    }
-
-    const auto engine = m_registry->engine(engineId);
-    if (!engine || !engine->installed) {
-        finishWithError(key, ErrorCode::RuntimeMissing);
-        return;
-    }
-
-    request.capability = capability;
-    request.source.sessionGeneration = m_generation;
-    if (pendingIt->scope.isValid()) {
-        request.source.accountId = pendingIt->scope.accountId;
-        request.source.roomId = pendingIt->scope.roomId;
-        request.source.threadRootId = pendingIt->scope.threadRootId;
-        request.source.paneId = pendingIt->scope.paneId;
-    }
-    if (request.source.eventIds.isEmpty())
-        request.source.eventIds = {pendingIt->eventId};
-    request.params.insert(QStringLiteral("models"),
-                          QJsonArray::fromStringList(paths));
-
-    m_resolveOverride.insert(capability, std::make_pair(*engine, paths.first()));
-    const quint64 jobId = m_jobs->submit(request);
-    m_resolveOverride.remove(capability);
-
-    m_jobSlots.insert(jobId, JobSlot{ key, pendingId });
-    pendingIt = m_pending.find(key);
     if (pendingIt == m_pending.end())
         return;
-    pendingIt->jobId = jobId;
-    pendingIt->state = QStringLiteral("running");
-    pendingIt->progress = 0;
-    pendingIt->accountId = request.source.accountId;
-    pendingIt->modelIds = ids;
-    bump();
-    Q_EMIT resultReady(jobId);
+
+    EngineInfo engine;
+    QStringList paths;
+    QStringList ids;
+    ErrorCode error = ErrorCode::None;
+    if (!resolveModels(request, &engine, &paths, &ids, &error)) {
+        finishWithError(key, error);
+        return;
+    }
+    pendingIt = m_pending.find(key);
+    if (pendingIt != m_pending.end())
+        pendingIt->modelIds = ids;
+    ensureEngineVerified(
+        engine.id, request.capability,
+        [this, key, request, attempt, generation, paths, ids](
+            std::optional<EngineInfo> verified) mutable {
+            if (!attemptCurrent(key, attempt, generation))
+                return;
+            if (!m_settings->enabled()
+                || !m_settings->capabilityEnabled(request.capability)) {
+                finishWithError(key, ErrorCode::FeatureDisabled);
+                return;
+            }
+            if (!verified) {
+                finishWithError(key, ErrorCode::RuntimeMissing);
+                return;
+            }
+            ErrorCode modelError = ErrorCode::None;
+            if (!modelsCompatible(ids, request.capability, verified->id,
+                                  &modelError)) {
+                finishWithError(key, modelError);
+                return;
+            }
+            if (m_jobs->queuedCount(request.capability) >= 4) {
+                finishWithError(key, ErrorCode::Busy);
+                return;
+            }
+
+            request.source.sessionGeneration = generation;
+            const auto scoped = m_pending.constFind(key);
+            if (scoped != m_pending.constEnd() && scoped->scope.isValid()) {
+                request.source.accountId = scoped->scope.accountId;
+                request.source.roomId = scoped->scope.roomId;
+                request.source.threadRootId = scoped->scope.threadRootId;
+                request.source.paneId = scoped->scope.paneId;
+            }
+            if (request.source.eventIds.isEmpty()) {
+                const auto pending = m_pending.constFind(key);
+                if (pending != m_pending.constEnd())
+                    request.source.eventIds = { pending->eventId };
+            }
+            request.params.insert(QStringLiteral("models"),
+                                  QJsonArray::fromStringList(paths));
+
+            m_resolveOverride.insert(request.capability,
+                                     std::make_pair(*verified, paths.first()));
+            m_earlyResults.clear();
+            const QMetaObject::Connection early = connect(
+                m_jobs, &AiJobManager::jobFinished, this,
+                [this](const JobResult &result) {
+                    m_earlyResults.insert(result.jobId, result);
+                });
+            const quint64 jobId = m_jobs->submit(request);
+            disconnect(early);
+            m_resolveOverride.remove(request.capability);
+
+            JobIdentity identity;
+            identity.key = key;
+            identity.attempt = attempt;
+            identity.generation = generation;
+            m_jobKeys.insert(jobId, identity);
+
+            auto pendingIt = m_pending.find(key);
+            if (pendingIt != m_pending.end()) {
+                pendingIt->jobId = jobId;
+                pendingIt->accountId = request.source.accountId;
+                pendingIt->modelIds = ids;
+                pendingIt->revision = request.source.revision;
+            }
+            if (m_earlyResults.contains(jobId)) {
+                const JobResult rejected = m_earlyResults.take(jobId);
+                onJobFinished(rejected);
+                return;
+            }
+
+            pendingIt = m_pending.find(key);
+            if (pendingIt == m_pending.end())
+                return;
+            pendingIt->jobId = jobId;
+            pendingIt->state = QStringLiteral("running");
+            pendingIt->progress = 0;
+            pendingIt->accountId = request.source.accountId;
+            pendingIt->modelIds = ids;
+            bump();
+            Q_EMIT resultReady(jobId);
+        });
 }
 
 void AiController::finishWithError(const QString &key, ErrorCode error)
@@ -741,34 +1022,74 @@ void AiController::finishWithError(const QString &key, ErrorCode error)
 
 void AiController::onJobFinished(const JobResult &result)
 {
-    if (m_admissionBlocked) {
-        m_jobSlots.remove(result.jobId);
+    const auto identity = m_jobKeys.find(result.jobId);
+    if (identity == m_jobKeys.end()) {
+        const auto internal = m_directInternal.find(result.jobId);
+        if (internal == m_directInternal.end())
+            return;
+        const quint64 publicId = internal.value();
+        m_directInternal.erase(internal);
+        auto directIt = m_directJobs.find(publicId);
+        if (directIt == m_directJobs.end())
+            return;
+        const DirectJob direct = directIt.value();
+        m_directJobs.erase(directIt);
+        if (m_admissionBlocked || direct.generation != m_generation
+            || result.source.sessionGeneration != m_generation
+            || !m_settings->enabled()
+            || !m_settings->capabilityEnabled(direct.capability))
+            return;
+        JobResult stored = result;
+        stored.jobId = publicId;
+        stored.capability = direct.capability;
+        if (stored.error == ErrorCode::None
+            && !validateSource(direct.source, direct.capability)) {
+            stored.error = ErrorCode::SourceChanged;
+            stored.text.clear();
+            stored.segments.clear();
+            stored.language.clear();
+        }
+        if (stored.source.roomId.isEmpty())
+            stored.source.roomId = direct.source.roomId;
+        if (stored.source.eventIds.isEmpty())
+            stored.source.eventIds = direct.source.eventIds;
+        if (stored.engineId.isEmpty())
+            stored.engineId = direct.engineId;
+        if (stored.modelId.isEmpty() && !direct.modelIds.isEmpty())
+            stored.modelId = direct.modelIds.first();
+        insertDirectResult(publicId, stored);
+        Q_EMIT resultReady(publicId);
         return;
     }
-    QMetaObject::invokeMethod(
-        this, [this, result] { Q_EMIT jobResult(result); },
-        Qt::QueuedConnection);
-    const auto slot = m_jobSlots.find(result.jobId);
-    if (slot == m_jobSlots.end())
+
+    const JobIdentity job = identity.value();
+    m_jobKeys.erase(identity);
+    if (m_admissionBlocked || job.generation != m_generation
+        || result.source.sessionGeneration != m_generation
+        || !attemptCurrent(job.key, job.attempt, job.generation))
         return;
-    const QString key = slot->key;
-    const quint64 pendingId = slot->pendingId;
-    m_jobSlots.erase(slot);
-    if (!pendingMatches(key, pendingId))
+
+    auto it = m_pending.find(job.key);
+    if (it == m_pending.end() || it->attempt != job.attempt)
         return;
-    auto it = m_pending.find(key);
-    if (it == m_pending.end())
+    if (sourceStale(it->scope)) {
+        m_pending.erase(it);
+        bump();
         return;
-    if (result.source.sessionGeneration != m_generation
-        || sourceStale(it->scope)) {
+    }
+    if (m_sourceRevision && !it->revision.isEmpty()
+        && m_sourceRevision(it->scope, it->eventId) != it->revision) {
         m_pending.erase(it);
         bump();
         return;
     }
     it->progress = 1;
-    if (result.error != ErrorCode::None) {
+    const auto capability = capabilityFromId(it->capability);
+    if (result.error != ErrorCode::None
+        || (capability && !validateSource(result.source, *capability))) {
         it->state = QStringLiteral("failed");
-        it->error = result.error;
+        it->error = result.error != ErrorCode::None
+            ? result.error : ErrorCode::SourceChanged;
     } else {
         it->state = QStringLiteral("done");
         it->error = ErrorCode::None;
@@ -918,7 +1239,68 @@ QVariantMap AiController::resultForPane(const QString &paneId,
 
 void AiController::cancel(quint64 jobId)
 {
+    const auto directInternal = m_directInternal.find(jobId);
+    if (directInternal != m_directInternal.end()) {
+        const quint64 publicId = directInternal.value();
+        m_directInternal.erase(directInternal);
+        const auto direct = m_directJobs.find(publicId);
+        if (direct != m_directJobs.end()) {
+            if (direct->internalJobId != 0)
+                m_jobs->cancel(direct->internalJobId);
+            m_directJobs.erase(direct);
+        }
+        return;
+    }
+    const auto direct = m_directJobs.find(jobId);
+    if (direct != m_directJobs.end()) {
+        if (direct->internalJobId != 0)
+            m_jobs->cancel(direct->internalJobId);
+        m_directJobs.erase(direct);
+        return;
+    }
+
+    const auto identity = m_jobKeys.find(jobId);
+    if (identity == m_jobKeys.end()) {
+        m_jobs->cancel(jobId);
+        return;
+    }
+    const JobIdentity job = identity.value();
+    m_jobKeys.erase(identity);
+    auto it = m_pending.find(job.key);
+    if (it != m_pending.end() && it->attempt == job.attempt) {
+        it->state = QStringLiteral("failed");
+        it->error = ErrorCode::Cancelled;
+        it->progress = 0;
+        it->attempt = 0;
+        bump();
+    }
     m_jobs->cancel(jobId);
+}
+
+void AiController::cancelEvent(const QString &eventId, const QString &capability)
+{
+    QList<quint64> cancel;
+    const QStringList keys = m_pending.keys();
+    for (const QString &key : keys) {
+        auto it = m_pending.find(key);
+        if (it == m_pending.end() || it->eventId != eventId
+            || it->capability != capability)
+            continue;
+        for (auto job = m_jobKeys.begin(); job != m_jobKeys.end();) {
+            if (job->key == key)
+                job = m_jobKeys.erase(job);
+            else
+                ++job;
+        }
+        if (it->jobId != 0)
+            cancel.append(it->jobId);
+        removeStoredResult(*it);
+        m_pending.erase(it);
+    }
+    for (const quint64 jobId : cancel)
+        m_jobs->cancel(jobId);
+    Q_EMIT resultReady(0);
+    bump();
 }
 
 void AiController::discard(const QString &eventId, const QString &capability)
@@ -943,12 +1325,16 @@ void AiController::discardForPane(const QString &paneId,
     if (it == m_pending.end())
         return;
     const PendingResult discarded = *it;
+    for (auto job = m_jobKeys.begin(); job != m_jobKeys.end();) {
+        if (job->key == key)
+            job = m_jobKeys.erase(job);
+        else
+            ++job;
+    }
     removeStoredResult(discarded);
     m_pending.erase(it);
-    if (discarded.jobId != 0) {
-        m_jobSlots.remove(discarded.jobId);
+    if (discarded.jobId != 0)
         m_jobs->cancel(discarded.jobId);
-    }
     const SourceScope &scope = discarded.scope;
     const bool sourceStillUsed = std::any_of(
         m_pending.cbegin(), m_pending.cend(), [&](const PendingResult &other) {
@@ -1011,18 +1397,219 @@ quint64 AiController::submit(JobRequest request)
     if (!m_settings->enabled()
         || !m_settings->capabilityEnabled(request.capability))
         return 0;
+
+    EngineInfo engine;
+    QStringList paths;
+    QStringList ids;
+    ErrorCode error = ErrorCode::None;
+    const quint64 publicId = ++m_nextDirectId;
+    if (!resolveModels(request, &engine, &paths, &ids, &error)) {
+        JobResult refused;
+        refused.jobId = publicId;
+        refused.capability = request.capability;
+        refused.error = error;
+        refused.source = request.source;
+        insertDirectResult(publicId, refused);
+        Q_EMIT resultReady(publicId);
+        return publicId;
+    }
+
+    DirectJob direct;
+    direct.capability = request.capability;
+    direct.source = request.source;
+    direct.engineId = engine.id;
+    direct.modelIds = ids;
+    direct.generation = m_generation;
+    m_directJobs.insert(publicId, direct);
+
     request.source.sessionGeneration = m_generation;
-    return m_jobs->submit(request);
+    const quint64 generation = m_generation;
+    ensureEngineVerified(
+        engine.id, request.capability,
+        [this, publicId, request, generation, paths](std::optional<EngineInfo> verified) mutable {
+            auto directIt = m_directJobs.find(publicId);
+            if (directIt == m_directJobs.end())
+                return;
+            if (directIt->generation != m_generation
+                || generation != m_generation
+                || !m_settings->enabled()
+                || !m_settings->capabilityEnabled(directIt->capability)) {
+                m_directJobs.erase(directIt);
+                return;
+            }
+            if (!verified) {
+                JobResult failed;
+                failed.jobId = publicId;
+                failed.capability = directIt->capability;
+                failed.error = ErrorCode::RuntimeMissing;
+                failed.source = directIt->source;
+                insertDirectResult(publicId, failed);
+                m_directJobs.erase(directIt);
+                Q_EMIT resultReady(publicId);
+                return;
+            }
+            ErrorCode modelError = ErrorCode::None;
+            if (!modelsCompatible(directIt->modelIds, directIt->capability,
+                                  verified->id, &modelError)) {
+                JobResult failed;
+                failed.jobId = publicId;
+                failed.capability = directIt->capability;
+                failed.error = modelError;
+                failed.source = directIt->source;
+                insertDirectResult(publicId, failed);
+                m_directJobs.erase(directIt);
+                Q_EMIT resultReady(publicId);
+                return;
+            }
+            if (m_jobs->queuedCount(request.capability) >= 4) {
+                JobResult failed;
+                failed.jobId = publicId;
+                failed.capability = directIt->capability;
+                failed.error = ErrorCode::Busy;
+                failed.source = directIt->source;
+                insertDirectResult(publicId, failed);
+                m_directJobs.erase(directIt);
+                Q_EMIT resultReady(publicId);
+                return;
+            }
+
+            request.params.insert(QStringLiteral("models"),
+                                  QJsonArray::fromStringList(paths));
+            m_resolveOverride.insert(request.capability,
+                                     std::make_pair(*verified, paths.first()));
+            m_earlyResults.clear();
+            const QMetaObject::Connection early = connect(
+                m_jobs, &AiJobManager::jobFinished, this,
+                [this](const JobResult &result) {
+                    m_earlyResults.insert(result.jobId, result);
+                });
+            const quint64 jobId = m_jobs->submit(request);
+            disconnect(early);
+            m_resolveOverride.remove(request.capability);
+
+            directIt = m_directJobs.find(publicId);
+            if (directIt == m_directJobs.end()) {
+                if (jobId != 0)
+                    m_jobs->cancel(jobId);
+                return;
+            }
+            directIt->internalJobId = jobId;
+            m_directInternal.insert(jobId, publicId);
+            if (m_earlyResults.contains(jobId)) {
+                const JobResult rejected = m_earlyResults.take(jobId);
+                onJobFinished(rejected);
+            }
+        });
+    return publicId;
+}
+
+std::optional<JobResult> AiController::submitResult(quint64 jobId) const
+{
+    const auto it = m_submitResults.constFind(jobId);
+    if (it == m_submitResults.constEnd())
+        return std::nullopt;
+    return it.value();
+}
+
+QVariantMap AiController::submittedResult(quint64 jobId) const
+{
+    QVariantMap map;
+    const auto result = submitResult(jobId);
+    if (!result)
+        return map;
+    map.insert(QStringLiteral("state"),
+               result->error == ErrorCode::None ? QStringLiteral("done")
+                                                : QStringLiteral("failed"));
+    map.insert(QStringLiteral("text"), result->text);
+    map.insert(QStringLiteral("errorId"), errorId(result->error));
+    map.insert(QStringLiteral("errorText"), errorText(result->error, result->capability));
+    map.insert(QStringLiteral("language"), result->language);
+    map.insert(QStringLiteral("extra"), result->extra.toVariantMap());
+    return map;
+}
+
+void AiController::removeDirectJobsFor(Capability capability, bool cancel)
+{
+    for (auto it = m_directJobs.begin(); it != m_directJobs.end();) {
+        if (it->capability != capability) {
+            ++it;
+            continue;
+        }
+        const quint64 internalJobId = it->internalJobId;
+        if (internalJobId != 0)
+            m_directInternal.remove(internalJobId);
+        it = m_directJobs.erase(it);
+        if (cancel && internalJobId != 0)
+            m_jobs->cancel(internalJobId);
+    }
+}
+
+void AiController::removeDirectResultsFor(Capability capability)
+{
+    for (auto it = m_submitResults.begin(); it != m_submitResults.end();) {
+        if (it->capability == capability) {
+            const quint64 id = it.key();
+            m_directBytes -= resultTextBytes(it.value());
+            m_directUsed.remove(id);
+            it = m_submitResults.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void AiController::removeDirectJobsForSource(const QString &roomId,
+                                             const QString &eventId)
+{
+    for (auto it = m_directJobs.begin(); it != m_directJobs.end();) {
+        if (it->source.roomId != roomId
+            || !it->source.eventIds.contains(eventId)) {
+            ++it;
+            continue;
+        }
+        const quint64 internalJobId = it->internalJobId;
+        if (internalJobId != 0)
+            m_directInternal.remove(internalJobId);
+        it = m_directJobs.erase(it);
+        if (internalJobId != 0)
+            m_jobs->cancel(internalJobId);
+    }
+}
+
+void AiController::removeDirectResultsForSource(const QString &roomId,
+                                                const QString &eventId)
+{
+    for (auto it = m_submitResults.begin(); it != m_submitResults.end();) {
+        if (it->source.roomId == roomId && it->source.eventIds.contains(eventId)) {
+            const quint64 id = it.key();
+            m_directBytes -= resultTextBytes(it.value());
+            m_directUsed.remove(id);
+            it = m_submitResults.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void AiController::clearAll()
 {
     ++m_generation;
+    if (m_dictation) {
+        m_dictation->interrupt(m_settings && m_settings->enabled()
+                                   ? QStringLiteral("account_changed")
+                                   : QStringLiteral("capability_disabled"));
+    }
     m_pending.clear();
-    m_jobSlots.clear();
+    m_jobKeys.clear();
     m_results.clearAll();
     if (m_jobs)
         m_jobs->cancelAll();
+    m_directJobs.clear();
+    m_directInternal.clear();
+    m_submitResults.clear();
+    m_directUsed.clear();
+    m_directBytes = 0;
+    m_earlyResults.clear();
     if (m_ownedRuntimes)
         m_ownedRuntimes->shutdownAll();
     bump();
@@ -1036,6 +1623,9 @@ void AiController::accountChanged()
 void AiController::invalidateSource(const QString &roomId, const QString &eventId,
                                     bool redacted)
 {
+    removeDirectJobsForSource(roomId, eventId);
+    removeDirectResultsForSource(roomId, eventId);
+
     const QStringList keys = m_pending.keys();
     QList<quint64> cancel;
     for (const QString &key : keys) {
@@ -1043,15 +1633,21 @@ void AiController::invalidateSource(const QString &roomId, const QString &eventI
         if (it == m_pending.end() || it->roomId != roomId
             || it->eventId != eventId)
             continue;
-        if (it->jobId != 0) {
+        if (it->jobId != 0)
             cancel.append(it->jobId);
-            m_jobSlots.remove(it->jobId);
+        for (auto job = m_jobKeys.begin(); job != m_jobKeys.end();) {
+            if (job->key == key)
+                job = m_jobKeys.erase(job);
+            else
+                ++job;
         }
         if (redacted) {
             m_pending.erase(it);
         } else {
             it->state = QStringLiteral("failed");
             it->error = ErrorCode::SourceChanged;
+            it->attempt = 0;
+            it->jobId = 0;
         }
     }
     m_results.removeEvent(roomId, eventId);
@@ -1067,6 +1663,11 @@ void AiController::setSourceResolver(SourceCapture capture,
 {
     m_captureSource = std::move(capture);
     m_sourceIsCurrent = std::move(isCurrent);
+}
+
+void AiController::setSourceRevision(SourceRevision revision)
+{
+    m_sourceRevision = std::move(revision);
 }
 
 void AiController::setAdmissionBlocked(bool blocked)
@@ -1094,7 +1695,7 @@ void AiController::revalidateSources()
             continue;
         if (it->jobId != 0) {
             cancel.append(it->jobId);
-            m_jobSlots.remove(it->jobId);
+            m_jobKeys.remove(it->jobId);
         }
         removeStoredResult(*it);
         m_pending.erase(it);
@@ -1120,7 +1721,7 @@ void AiController::invalidateRoom(const QString &roomId)
             continue;
         if (it->jobId != 0) {
             cancel.append(it->jobId);
-            m_jobSlots.remove(it->jobId);
+            m_jobKeys.remove(it->jobId);
         }
         m_pending.erase(it);
     }

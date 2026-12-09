@@ -26,8 +26,8 @@
 #include "models/OutboxModel.h"
 
 #include <algorithm>
-#include <QCryptographicHash>
 #include <functional>
+#include <QCryptographicHash>
 
 #include "app/CustomAppIcon.h"
 #include "app/ApplicationBadge.h"
@@ -35,7 +35,9 @@
 #include "app/SettingsManager.h"
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
 #include "ai/AiController.h"
+#include "ai/DictationController.h"
 #include "ai/AiPreparers.h"
+#include "ai/TranscriptionPreparer.h"
 #endif
 #include "app/ScratchpadController.h"
 #include "app/ClipboardWriteNotifier.h"
@@ -3199,16 +3201,16 @@ true, ringSeconds, acceptOffered,
             [this](const QString &id) { m_autoMarkRead->setAccount(id); });
     connect(this, &AppController::accountSwitchingChanged, m_autoMarkRead.get(),
             [this] { if (m_accountSwitching) m_autoMarkRead->setAccount({}); });
-    connect(this, &AppController::accountSwitchingChanged, this, [this] {
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
+    connect(this, &AppController::accountSwitchingChanged, this, [this] {
         updateAiAdmission();
         if (m_accountSwitching) {
             m_aiSourceContent.clear();
             if (m_ai)
                 m_ai->clearAll();
         }
-#endif
     });
+#endif
     m_spaceModeration->setClient(m_client.get());
     m_roomClosure->setClient(m_client.get());
     m_mediaBridge->setClient(m_client.get());
@@ -4290,6 +4292,10 @@ void AppController::refreshAnimationsSuspended()
 
 AppController::~AppController()
 {
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_ai)
+        m_ai->clearAll();
+#endif
     lightning::clipboard::writeNotifier() = {};
     if (m_workspaces)
         m_workspaces->flushNow();
@@ -4436,6 +4442,12 @@ ConversationPane *AppController::createExtraPane(const QString &paneId)
     return pane;
 }
 
+void AppController::refreshResourcePolicyInteraction()
+{
+    if (m_resourcePolicy && focusedPane())
+        m_resourcePolicy->setInteracting(focusedPane()->timelineScroll()->motionActive());
+}
+
 void AppController::wireAiPane(ConversationPane *pane)
 {
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
@@ -4450,8 +4462,10 @@ void AppController::wireAiPane(ConversationPane *pane)
             else
                 ++it;
         }
-        if (m_ai)
+        if (m_ai) {
             m_ai->revalidateSources();
+            m_ai->dictation()->revalidate();
+        }
     };
     connect(pane, &ConversationPane::targetChanged, this, invalidatePane);
     connect(pane, &QObject::destroyed, this, invalidatePane);
@@ -4466,8 +4480,10 @@ void AppController::wireAiPane(ConversationPane *pane)
                 else
                     ++it;
             }
-            if (m_ai)
+            if (m_ai) {
                 m_ai->revalidateSources();
+                m_ai->dictation()->revalidate();
+            }
         });
     }
 #else
@@ -4499,12 +4515,6 @@ ConversationPane *AppController::paneForAiEvent(const QString &roomId,
             fallback = pane;
     }
     return fallback;
-}
-
-void AppController::refreshResourcePolicyInteraction()
-{
-    if (m_resourcePolicy && focusedPane())
-        m_resourcePolicy->setInteracting(focusedPane()->timelineScroll()->motionActive());
 }
 
 void AppController::wireExtraPane(ConversationPane *pane)
@@ -5040,6 +5050,130 @@ void AppController::playNextVoiceMessage(const QString &roomId,
         m_voicePlayback->setUpNext(run.mid(1));
 }
 
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+void AppController::configureDictation()
+{
+    if (!m_ai)
+        return;
+    auto *dictation = m_ai->dictation();
+    dictation->setSettingsManager(m_settings.get());
+    dictation->setOwnerValidator(
+        [this](const lightning::ai::DictationOwner &owner) {
+            return dictationOwnerInvalidReason(owner.accountId, owner.paneId,
+                                               owner.roomId, owner.threadRootId,
+                                               owner.composerGeneration);
+        });
+    dictation->setMicrophoneAcquire([this](const QString &key) -> QString {
+        if (anyCallActive())
+            return QStringLiteral("call_active");
+        if (m_voiceRecorder
+            && (m_voiceRecorder->recording() || m_voiceRecorder->processing()))
+            return QStringLiteral("microphone_busy");
+        if (!m_voiceOwner.isEmpty() && m_voiceOwner != key)
+            return QStringLiteral("microphone_busy");
+        m_voiceOwner = key;
+        Q_EMIT voiceOwnerChanged();
+        return {};
+    });
+    dictation->setMicrophoneRelease([this](const QString &key) {
+        if (m_voiceOwner != key)
+            return;
+        m_voiceOwner.clear();
+        Q_EMIT voiceOwnerChanged();
+    });
+    dictation->setPlaybackPause([this] {
+        if (m_voicePlayback)
+            m_voicePlayback->pause();
+    });
+
+    if (m_appLock) {
+        connect(m_appLock.get(), &AppLockController::stateChanged, this, [this] {
+            if (m_ai && m_appLock && m_appLock->locked())
+                m_ai->dictation()->interrupt(QStringLiteral("app_locked"));
+        });
+    }
+    if (m_calls) {
+        connect(m_calls.get(), &CallController::stateChanged, this, [this] {
+            if (m_ai && anyCallActive())
+                m_ai->dictation()->callStateChanged();
+        });
+    }
+    if (m_groupCall) {
+        connect(m_groupCall.get(), &SfuCallController::stateChanged, this,
+                [this] {
+                    if (m_ai && anyCallActive())
+                        m_ai->dictation()->callStateChanged();
+                });
+    }
+    connect(this, &AppController::applicationQuitIntended, this, [this] {
+        if (m_ai)
+            m_ai->dictation()->interrupt(QStringLiteral("window_closed"));
+    });
+}
+
+QVariantMap AppController::dictationOwner(const QString &kind,
+                                          const QString &paneId) const
+{
+    lightning::ai::DictationOwner owner;
+    if (!m_panes || !m_client)
+        return owner.toVariantMap();
+    const QString id = paneId.isEmpty() ? m_panes->focusedPaneId() : paneId;
+    const PaneSourceRef ref = kind == QLatin1String("thread")
+        ? m_panes->captureThreadSource(id)
+        : m_panes->captureSource(id);
+    if (ref.paneId.isEmpty())
+        return owner.toVariantMap();
+    if (kind == QLatin1String("thread") && !ref.threadSource)
+        return owner.toVariantMap();
+    owner.accountId = ref.accountUserId;
+    owner.paneId = ref.paneId;
+    owner.roomId = ref.roomId;
+    owner.threadRootId = ref.threadSource ? ref.threadRootId : QString();
+    owner.composerGeneration = ref.composerGeneration;
+    return owner.toVariantMap();
+}
+
+QString AppController::dictationOwnerInvalidReason(
+    const QString &accountId, const QString &paneId, const QString &roomId,
+    const QString &threadRootId, quint64 composerGeneration) const
+{
+    const QString account = m_client ? m_client->currentUserId() : QString();
+    if (accountId.isEmpty() || accountId != account || m_accountSwitching)
+        return QStringLiteral("account_changed");
+    if (m_appLock && m_appLock->locked())
+        return QStringLiteral("app_locked");
+    ConversationPane *pane = m_panes ? m_panes->paneForId(paneId) : nullptr;
+    if (!pane && m_primaryPane && paneId == m_primaryPane->paneId())
+        pane = m_primaryPane.get();
+    if (!pane)
+        return QStringLiteral("pane_closed");
+    if (roomId != pane->roomId())
+        return QStringLiteral("room_changed");
+    if (!threadRootId.isEmpty()) {
+        ThreadController *thread = pane->thread();
+        const bool threadOpen = pane->threadRootId() == threadRootId
+            || (thread && thread->active() && thread->roomId() == roomId
+                && thread->rootEventId() == threadRootId);
+        if (!threadOpen)
+            return QStringLiteral("thread_changed");
+        if (composerGeneration != pane->threadComposerGeneration())
+            return QStringLiteral("composer_changed");
+        return {};
+    }
+    if (composerGeneration != pane->composerGeneration())
+        return QStringLiteral("composer_changed");
+    return {};
+}
+
+bool AppController::anyCallActive() const
+{
+    const bool legacy =
+        m_calls && m_calls->state() != CallController::State::Idle
+        && m_calls->state() != CallController::State::Ended;
+    return legacy || (m_groupCall && m_groupCall->active());
+}
+#endif
+
 bool AppController::startVoiceRecording(const QString &owner)
 {
     if (owner != QLatin1String("room") && owner != QLatin1String("thread"))
@@ -5076,7 +5210,8 @@ bool AppController::voiceRecordingBusy() const
 
 void AppController::endVoiceRecording()
 {
-    if (m_voiceOwner.isEmpty())
+    if (m_voiceOwner != QLatin1String("room")
+        && m_voiceOwner != QLatin1String("thread"))
         return;
     m_voiceOwner.clear();
     Q_EMIT voiceOwnerChanged();
@@ -5093,7 +5228,8 @@ bool AppController::discardPreparedVoice(const QString &localPath)
 
 void AppController::cancelVoiceRecording()
 {
-    if (m_voiceOwner.isEmpty())
+    if (m_voiceOwner != QLatin1String("room")
+        && m_voiceOwner != QLatin1String("thread"))
         return;
     if (m_voiceRecorder)
         m_voiceRecorder->cancel();
@@ -5225,6 +5361,7 @@ SpaceChannelModel *AppController::spaceChannels() const
 { return m_spaceChannels.get(); }
 QuickSwitcherModel *AppController::quickSwitcher() const
 { return m_quickSwitcher.get(); }
+QObject *AppController::scratchpad() const { return m_scratchpad.get(); }
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
 namespace {
 bool modelContainsEvent(TimelineModel *model, const QString &eventId)
@@ -5453,6 +5590,7 @@ QObject *AppController::ai()
             return aiModelForSource(scope, eventId);
         };
         lightning::ai::registerAvailablePreparers(*m_ai, context);
+        configureDictation();
 
         m_ai->setSourceResolver(
             [this](const QString &paneId, const QString &viewRootId,
@@ -5504,6 +5642,18 @@ QObject *AppController::ai()
             },
             [this](const lightning::ai::SourceScope &scope) {
                 return aiPaneForSource(scope) != nullptr;
+            });
+        m_ai->setSourceRevision(
+            [this](const lightning::ai::SourceScope &scope,
+                   const QString &eventId) -> QString {
+                TimelineModel *model = aiModelForSource(scope, eventId);
+                if (!model)
+                    return {};
+                return lightning::ai::TranscriptionPreparer::sourceRevision(
+                    model,
+                    scope.accountId.isEmpty() && m_client
+                        ? m_client->currentUserId() : scope.accountId,
+                    scope.roomId, eventId);
             });
 
         connect(m_ai.get(), &lightning::ai::AiController::operationStarted,
@@ -5624,16 +5774,8 @@ QObject *AppController::ai()
                         }
                     });
         }
-    }
-    if (m_summaries) {
-        connect(m_ai.get(), &lightning::ai::AiController::jobResult,
-                m_summaries.get(), &summaries::SummaryController::onJobResult);
-        connect(m_ai.get(), &lightning::ai::AiController::settingsChanged,
-                m_summaries.get(),
-                &summaries::SummaryController::refreshAvailability);
-        connect(m_ai.get(), &lightning::ai::AiController::revisionChanged,
-                m_summaries.get(),
-                &summaries::SummaryController::refreshAvailability);
+        if (m_summaries)
+            connectSummariesToAi();
     }
     return m_ai.get();
 #else
@@ -5691,16 +5833,7 @@ QObject *AppController::summaries()
             return resolveSummarySource(query);
         });
 
-    if (m_ai) {
-        connect(m_ai.get(), &lightning::ai::AiController::jobResult,
-                m_summaries.get(), &summaries::SummaryController::onJobResult);
-        connect(m_ai.get(), &lightning::ai::AiController::settingsChanged,
-                m_summaries.get(),
-                &summaries::SummaryController::refreshAvailability);
-        connect(m_ai.get(), &lightning::ai::AiController::revisionChanged,
-                m_summaries.get(),
-                &summaries::SummaryController::refreshAvailability);
-    }
+    connectSummariesToAi();
     if (m_client) {
         connect(m_client.get(), &MatrixClient::loggedOut, m_summaries.get(),
                 [this] {
@@ -5737,7 +5870,30 @@ QObject *AppController::summaries()
 #endif
 }
 
+
+void AppController::connectSummariesToAi()
+{
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (!m_ai || !m_summaries)
+        return;
+    connect(m_ai.get(), &lightning::ai::AiController::resultReady,
+            m_summaries.get(),
+            [this](quint64 jobId) {
+                if (!m_ai || jobId == 0)
+                    return;
+                if (const auto result = m_ai->submitResult(jobId))
+                    m_summaries->onJobResult(*result);
+            },
+            Qt::QueuedConnection);
+    connect(m_ai.get(), &lightning::ai::AiController::settingsChanged,
+            m_summaries.get(),
+            &summaries::SummaryController::refreshAvailability);
+    connect(m_ai.get(), &lightning::ai::AiController::revisionChanged,
+            m_summaries.get(),
+            &summaries::SummaryController::refreshAvailability);
+#endif
+}
+
 std::optional<summaries::SummarySource> AppController::resolveSummarySource(
     const summaries::SummaryQuery &query) const
 {
@@ -5827,8 +5983,6 @@ std::optional<summaries::SummarySource> AppController::resolveSummarySource(
     return source;
 }
 #endif
-
-QObject *AppController::scratchpad() const { return m_scratchpad.get(); }
 QObject *AppController::backup() const { return m_backup.get(); }
 QObject *AppController::accountPrefs() const { return m_accountPrefs.get(); }
 QObject *AppController::scheduledSends() const { return m_scheduledSends.get(); }

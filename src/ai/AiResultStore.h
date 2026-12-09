@@ -21,6 +21,8 @@ public:
                                  const QString &paneId = {});
 
     void removeEvent(const QString &roomId, const QString &eventId);
+    void removeEventCapability(const QString &roomId, const QString &eventId,
+                               Capability capability);
     void removeEventView(const QString &roomId, const QString &eventId,
                          const QString &viewRootId);
     void removeEventViewCapability(const QString &accountId, const QString &roomId,

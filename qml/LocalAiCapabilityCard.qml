@@ -37,6 +37,7 @@ Rectangle {
         : capability
 
     objectName: "localAiCard_" + capability
+    Layout.fillWidth: true
     color: AppTheme.stormPanel
     radius: AppTheme.radiusMd
     border.color: AppTheme.stormBorder
@@ -132,6 +133,7 @@ Rectangle {
                     Label {
                         Layout.fillWidth: true
                         text: modelData.displayName || modelData.id
+                        textFormat: Text.PlainText
                         color: AppTheme.stormText
                         font.pixelSize: AppTheme.settingsOptionSize
                         wrapMode: Text.WordWrap
@@ -239,6 +241,7 @@ Rectangle {
                         visible: modelData.state === "installed"
                         text: qsTr("Use")
                         enabled: {
+                            root.revision
                             if (modelData.state !== "installed")
                                 return false
                             if (root.maximumSelected <= 1)
@@ -246,30 +249,37 @@ Rectangle {
                             return root.isSelected(modelData.id)
                                    || root.selectedCount() < root.maximumSelected
                         }
-                        checked: root.isSelected(modelData.id)
+                        checked: {
+                            root.revision
+                            return root.isSelected(modelData.id)
+                        }
                         Accessible.role: root.maximumSelected <= 1
                                          ? Accessible.RadioButton
                                          : Accessible.CheckBox
                         Accessible.checked: checked
                         Accessible.name: qsTr("Use %1").arg(modelData.displayName)
-                        onToggled: {
+                        onClicked: {
                             if (!root.ai)
                                 return
-                            if (root.maximumSelected <= 1 && !checked) {
-                                checked = true
+                            if (root.maximumSelected <= 1) {
+                                root.ai.setModelSelected(root.capability,
+                                                         modelData.id, true)
                                 return
                             }
-                            if (!root.ai.setModelSelected(
-                                    root.capability, modelData.id, checked))
-                                checked = !checked
+                            const want = !root.isSelected(modelData.id)
+                            if (!root.ai.setModelSelected(root.capability,
+                                                          modelData.id, want))
+                                checked = root.isSelected(modelData.id)
                         }
                     }
                 }
 
                 Dialog {
                     id: removeDialog
+                    objectName: "localAiRemoveDialog_" + modelData.id
                     title: qsTr("Remove this model?")
                     modal: true
+                    width: Math.max(280, Math.min(420, root.width - AppTheme.spacing16 * 2))
                     anchors.centerIn: parent
                     contentItem: ColumnLayout {
                         Label {
@@ -298,6 +308,21 @@ Rectangle {
                     }
                 }
             }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            objectName: "localAiMaxHint_" + root.capability
+            visible: {
+                root.revision
+                return root.maximumSelected > 1
+                    && root.selectedCount() >= root.maximumSelected
+            }
+            text: qsTr("Up to %1 models run together. Remove one to choose another.")
+                      .arg(root.maximumSelected)
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
+            wrapMode: Text.WordWrap
         }
 
         Loader {

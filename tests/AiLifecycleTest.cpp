@@ -311,7 +311,6 @@ class FakeRuntime final : public AiRuntime
     Q_OBJECT
 
 public:
-    quint64 m_requestId = 0;
     quint64 hello() override
     {
         QJsonArray capabilities;
@@ -325,12 +324,23 @@ public:
             { QStringLiteral("capabilities"), capabilities },
             { QStringLiteral("modelFormats"), QJsonArray{ QStringLiteral("mock") } },
         };
-        const quint64 request = ++m_requestId;
-        emit helloFinished(request, true, helloValue);
-        return request;
+        const quint64 id = ++m_nextRequest;
+        emit helloFinished(id, true, helloValue);
+        return id;
     }
     quint64 probe(const QString &, Capability) override { return 0; }
-    quint64 load(const QString &, Capability, int) override { return 0; }
+    quint64 load(const QString &path, Capability capability, int threads) override
+    {
+        return loadModels({ path }, capability, threads);
+    }
+    quint64 loadModels(const QStringList &paths, Capability, int) override
+    {
+        const quint64 id = ++m_nextRequest;
+        m_loadedModel = paths.value(0);
+        emit loadFinished(id, true, QString());
+        return id;
+    }
+    QString loadedModel() const override { return m_loadedModel; }
     void run(quint64 jobId, const JobRequest &request) override
     {
         runs.append(request);
@@ -363,12 +373,17 @@ public:
         pending.clear();
         cancels.clear();
         requests.clear();
+        m_loadedModel.clear();
     }
 
     QList<JobRequest> runs;
     QList<quint64> pending;
     QList<quint64> cancels;
     QHash<quint64, JobRequest> requests;
+
+private:
+    quint64 m_nextRequest = 0;
+    QString m_loadedModel;
 };
 
 class FakeFactory final : public AiRuntimeFactory
@@ -1330,7 +1345,7 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(ai->availability(QStringLiteral("transcription")),
                                   QStringLiteral("ready"), 10000);
 
-        const QVariantMap params{ { QStringLiteral("mock"), QStringLiteral("slow") } };
+        const QVariantMap params{ { QStringLiteral("mock"), QStringLiteral("hold") } };
         QVERIFY(QMetaObject::invokeMethod(
             &app, "runLocalAiForModel",
             Q_ARG(QString, QStringLiteral("transcription")),
@@ -1349,7 +1364,7 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 1, 3000);
 
         Q_EMIT mock->eventChangedAt(kRoomA, index, alreadyEdited);
-        QTest::qWait(300);
+        QTest::qWait(1500);
         QCOMPARE(aiState(ai, eventId), QStringLiteral("running"));
 
         TimelineEvent realEdit = alreadyEdited;

@@ -19,6 +19,7 @@
 #include <QPointer>
 #include <QStorageInfo>
 #include <QThreadPool>
+#include <QTimer>
 #include <QUuid>
 
 #include <algorithm>
@@ -27,8 +28,6 @@
 namespace lightning::ai {
 
 namespace {
-
-constexpr qint64 kMaxImportBytes = 8LL * 1024 * 1024 * 1024;
 
 QString sizeText(qint64 bytes)
 {
@@ -64,11 +63,6 @@ bool versionAtLeast(const QString &have, const QString &need)
     return true;
 }
 
-QString storedNameFor(const QString &localPath)
-{
-    const QFileInfo info(localPath);
-    return info.isDir() ? info.fileName() : info.fileName();
-}
 
 QByteArray hashFile(const QString &path)
 {
@@ -92,30 +86,78 @@ qint64 directorySize(const QString &path)
     return total;
 }
 
-bool copyRecursively(const QString &from, const QString &to)
+
+
+bool copyFileStreaming(const QString &from, const QString &to, qint64 *remaining,
+                       QByteArray *fileHash, QString *errorId)
 {
-    QDir source(from);
-    if (!source.exists())
+    QFile source(from);
+    if (!source.open(QIODevice::ReadOnly)) {
+        *errorId = QStringLiteral("file_error");
         return false;
-    if (!QDir().mkpath(to))
+    }
+    if (!QDir().mkpath(QFileInfo(to).absolutePath())) {
+        *errorId = QStringLiteral("file_error");
         return false;
-    QDirIterator it(from, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot,
-                    QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        it.next();
-        const QFileInfo info = it.fileInfo();
-        const QString relative = source.relativeFilePath(info.absoluteFilePath());
-        const QString target = to + QLatin1Char('/') + relative;
-        if (info.isDir()) {
-            if (!QDir().mkpath(target))
-                return false;
-        } else {
-            if (!QDir().mkpath(QFileInfo(target).absolutePath()))
-                return false;
-            if (!QFile::copy(info.absoluteFilePath(), target))
-                return false;
+    }
+    QFile target(to);
+    if (!target.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        *errorId = QStringLiteral("file_error");
+        return false;
+    }
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    while (!source.atEnd()) {
+        const QByteArray chunk = source.read(64 * 1024);
+        if (chunk.isEmpty())
+            break;
+        if (chunk.size() > *remaining) {
+            *errorId = QStringLiteral("input_too_large");
+            return false;
+        }
+        *remaining -= chunk.size();
+        hash.addData(chunk);
+        if (target.write(chunk) != chunk.size()) {
+            *errorId = QStringLiteral("file_error");
+            return false;
         }
     }
+    if (!target.flush()) {
+        *errorId = QStringLiteral("file_error");
+        return false;
+    }
+    if (fileHash)
+        *fileHash = hash.result();
+    return true;
+}
+
+bool copyDirectoryStreaming(const QString &from, const QString &to,
+                            qint64 *remaining, QByteArray *hash,
+                            QString *errorId)
+{
+    QStringList files;
+    QDirIterator it(from, QDir::Files, QDirIterator::Subdirectories);
+    const QDir root(from);
+    while (it.hasNext()) {
+        it.next();
+        files.append(root.relativeFilePath(it.filePath()));
+    }
+    if (files.isEmpty()) {
+        *errorId = QStringLiteral("source_unavailable");
+        return false;
+    }
+    files.sort();
+    QCryptographicHash directoryHash(QCryptographicHash::Sha256);
+    for (const QString &relative : files) {
+        QByteArray fileHash;
+        if (!copyFileStreaming(from + QLatin1Char('/') + relative,
+                               to + QLatin1Char('/') + relative, remaining,
+                               &fileHash, errorId)) {
+            return false;
+        }
+        directoryHash.addData(fileHash);
+    }
+    if (hash)
+        *hash = directoryHash.result();
     return true;
 }
 
@@ -130,7 +172,12 @@ AiModelManager::AiModelManager(AiEngineRegistry *registry, AiSettings *settings,
 {
 }
 
-AiModelManager::~AiModelManager() = default;
+AiModelManager::~AiModelManager()
+{
+    const auto keys = m_imports.keys();
+    for (const QString &stagingDir : keys)
+        dropImport(stagingDir);
+}
 
 QString AiModelManager::storeRoot() const
 {
@@ -344,6 +391,18 @@ QList<ModelInfo> AiModelManager::allModels() const
     return result;
 }
 
+QString AiModelManager::modelDirectory(const QString &engine,
+                                       const QString &id) const
+{
+    if (!isSafePathComponent(engine) || !isSafePathComponent(id))
+        return {};
+    const QString root = QDir(storeRoot()).absolutePath();
+    const QString directory = QDir(root).filePath(engine + QLatin1Char('/') + id);
+    if (directory != root && !directory.startsWith(root + QLatin1Char('/')))
+        return {};
+    return directory;
+}
+
 QString AiModelManager::compatibilityFor(const QString &engine, const QString &format,
                                          const QString &minVersion) const
 {
@@ -407,8 +466,14 @@ bool AiModelManager::startDownload(const QString &modelId)
 
     Download &state = m_downloads[modelId];
     const CatalogFile &file = entry->files.first();
-    const QString directory =
-        root + QLatin1Char('/') + entry->engine + QLatin1Char('/') + entry->id;
+    const QString directory = modelDirectory(entry->engine, entry->id);
+    if (directory.isEmpty()) {
+        m_downloads.remove(modelId);
+        Q_EMIT modelsChanged();
+        Q_EMIT downloadFinished(modelId, false, QStringLiteral("file_error"),
+                                tr("The downloaded file could not be written."));
+        return false;
+    }
     QDir().mkpath(directory);
     auto *downloader = new AiModelDownloader(
         m_network, entry->allowedHosts, this);
@@ -428,6 +493,7 @@ bool AiModelManager::startDownload(const QString &modelId)
             });
     const QString target = directory + QLatin1Char('/') + file.name;
     if (m_offlineBytes.contains(modelId)) {
+        downloader->setTargetForTest(target);
         if (!m_offlinePaused)
             downloader->deliverForTest(QUrl(file.url), file.size,
                                        file.sha256.toLatin1(), target,
@@ -506,8 +572,12 @@ void AiModelManager::finishDownloadFile(const QString &id, bool ok,
     }
     const CatalogFile &file = it->entry.files.at(it->fileIndex);
     it->currentFile = file.name;
-    const QString directory = storeRoot() + QLatin1Char('/') + it->entry.engine
-        + QLatin1Char('/') + id;
+    const QString directory = modelDirectory(it->entry.engine, id);
+    if (directory.isEmpty()) {
+        finishDownloadFile(id, false, lightning::update::TransferError::FileError,
+                           QString());
+        return;
+    }
     it->downloader->start(QUrl(file.url), file.size, file.sha256.toLatin1(),
                           directory + QLatin1Char('/') + file.name);
 }
@@ -521,14 +591,25 @@ void AiModelManager::finishDownload(const QString &id)
     if (it->downloader)
         it->downloader->deleteLater();
     m_downloads.remove(id);
-    writeInstalledRecord(id, entry);
+
+    if (!writeInstalledRecord(id, entry)) {
+        const QString directory = modelDirectory(entry.engine, id);
+        if (!directory.isEmpty())
+            QDir(directory).removeRecursively();
+        m_storeScanned = false;
+        ensureStore();
+        Q_EMIT downloadFinished(id, false, QStringLiteral("file_error"),
+                                tr("The downloaded file could not be written."));
+        Q_EMIT modelsChanged();
+        return;
+    }
     m_storeScanned = false;
     ensureStore();
     Q_EMIT downloadFinished(id, true, QString(), QString());
     Q_EMIT modelsChanged();
 }
 
-void AiModelManager::writeInstalledRecord(const QString &id, const CatalogEntry &entry)
+bool AiModelManager::writeInstalledRecord(const QString &id, const CatalogEntry &entry)
 {
     QJsonObject record;
     record.insert(QStringLiteral("id"), entry.id);
@@ -564,11 +645,34 @@ void AiModelManager::writeInstalledRecord(const QString &id, const CatalogEntry 
     record.insert(QStringLiteral("files"), files);
     record.insert(QStringLiteral("size"), total);
 
-    const QString directory =
-        storeRoot() + QLatin1Char('/') + entry.engine + QLatin1Char('/') + id;
-    QFile file(directory + QStringLiteral("/model.json"));
-    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        file.write(QJsonDocument(record).toJson(QJsonDocument::Indented));
+    const QString directory = modelDirectory(entry.engine, id);
+    if (directory.isEmpty())
+        return false;
+    return writeMetadataFile(directory + QStringLiteral("/model.json"), record);
+}
+
+bool AiModelManager::writeMetadataFile(const QString &path,
+                                       const QJsonObject &record) const
+{
+    if (m_metadataWriteFailure)
+        return false;
+    const QString part = path + QStringLiteral(".part");
+    QFile file(part);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    const QByteArray bytes = QJsonDocument(record).toJson(QJsonDocument::Indented);
+    if (file.write(bytes) != bytes.size()) {
+        file.close();
+        QFile::remove(part);
+        return false;
+    }
+    file.close();
+    QFile::remove(path);
+    if (!QFile::rename(part, path)) {
+        QFile::remove(part);
+        return false;
+    }
+    return true;
 }
 
 bool AiModelManager::remove(const QString &modelId)
@@ -580,6 +684,12 @@ bool AiModelManager::remove(const QString &modelId)
     if (it == m_installed.end())
         return false;
     const QString path = it->path;
+    const QString root = QDir(storeRoot()).absolutePath();
+    const QString canonicalRoot = QFileInfo(root).canonicalFilePath();
+    const QString canonicalPath = QFileInfo(path).canonicalFilePath();
+    if (canonicalRoot.isEmpty() || canonicalPath.isEmpty()
+        || !canonicalPath.startsWith(canonicalRoot + QLatin1Char('/')))
+        return false;
     m_installed.erase(it);
     if (!QDir(path).removeRecursively()) {
         m_storeScanned = false;
@@ -643,156 +753,263 @@ QString AiModelManager::engineForFormat(const QString &format) const
 
 void AiModelManager::importModel(const QString &localPath, Capability capability)
 {
-    const QFileInfo info(localPath);
-    if (!info.exists()) {
+    const QFileInfo sourceInfo(localPath);
+    if (!sourceInfo.exists()) {
         Q_EMIT importFinished(QString(), false, QStringLiteral("source_unavailable"),
-                              QCoreApplication::translate("Ai", "The file could not be read."));
+                              tr("The file could not be read."));
         return;
     }
-    const qint64 size = info.isDir() ? directorySize(localPath) : info.size();
-    if (size <= 0 || size > kMaxImportBytes) {
-        Q_EMIT importFinished(QString(), false,
-                              size > kMaxImportBytes ? QStringLiteral("input_too_large")
-                                                     : QStringLiteral("source_unavailable"),
-                              QCoreApplication::translate("Ai", "The file could not be read."));
+    const qint64 sourceSize = sourceInfo.isDir() ? directorySize(localPath)
+                                                 : sourceInfo.size();
+    if (sourceSize <= 0) {
+        Q_EMIT importFinished(QString(), false, QStringLiteral("source_unavailable"),
+                              tr("The file could not be read."));
         return;
     }
-
-    const QString format = sniffFormat(localPath);
-    if (format.isEmpty()) {
-        Q_EMIT importFinished(QString(), false,
-                              QStringLiteral("model_incompatible"),
-                              QCoreApplication::translate(
-                                  "Ai", "This file format is not supported."));
+    if (sourceSize > m_maxImportBytes) {
+        Q_EMIT importFinished(QString(), false, QStringLiteral("input_too_large"),
+                              tr("This is too large to process locally."));
         return;
     }
 
-    if (m_registry)
-        m_registry->refresh();
-    QString engineId = engineForFormat(format);
-    std::optional<EngineInfo> installed;
-    if (m_registry)
-        installed = m_registry->engine(engineId);
-    if (!installed || !installed->installed) {
-        Q_EMIT importFinished(QString(), false, QStringLiteral("runtime_missing"),
-                              QCoreApplication::translate(
-                                  "Ai", "This build of Lightning does not include the engine for this file."));
-        return;
-    }
-    const EngineInfo engine = *m_registry->engine(engineId);
-
-    const QString originalName = storedNameFor(localPath);
-    const QString storeEngineDir = storeRoot() + QLatin1Char('/') + engineId;
-    const QString tempDir = storeEngineDir + QStringLiteral("/.import-")
+    const QString stagingDir = storeRoot() + QStringLiteral("/staging-")
         + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    QDir().mkpath(tempDir);
+    if (!QDir().mkpath(stagingDir)) {
+        Q_EMIT importFinished(QString(), false, QStringLiteral("file_error"),
+                              tr("The file could not be read."));
+        return;
+    }
+    ImportOperation operation;
+    operation.stagingDir = stagingDir;
+    operation.capability = capability;
+    m_imports.insert(stagingDir, operation);
+
+    const QString originalName = sourceInfo.isDir()
+        ? sourceInfo.fileName() : sourceInfo.fileName();
+    const QString storedName = originalName.isEmpty()
+        ? QStringLiteral("model") : originalName;
+    const qint64 budget = m_maxImportBytes;
+    const auto gate = m_importGate;
 
     QPointer<AiModelManager> self(this);
-    QThreadPool::globalInstance()->start([self, localPath, tempDir, engineId,
-                                         enginePath = engine.path, capability,
-                                         format, originalName, size] {
-        auto cleanup = [&tempDir] { QDir(tempDir).removeRecursively(); };
-
+    QThreadPool::globalInstance()->start([self, localPath, stagingDir, storedName,
+                                         originalName, sourceInfo, budget,
+                                         capability, sourceSize, gate] {
+        const QString payload = sourceInfo.isDir()
+            ? stagingDir : stagingDir + QLatin1Char('/') + storedName;
+        qint64 remaining = budget;
         QByteArray hash;
-        QString storedName = originalName;
-        QString copiedFile;
-        if (QFileInfo(localPath).isDir()) {
-            if (!copyRecursively(localPath, tempDir)) {
-                cleanup();
-                if (self) {
-                    QMetaObject::invokeMethod(self, [self, originalName] {
-                        if (self)
-                            Q_EMIT self->importFinished(
-                                originalName, false, QStringLiteral("file_error"),
-                                QCoreApplication::translate("Ai", "The file could not be read."));
-                    }, Qt::QueuedConnection);
-                }
-                return;
+        QString errorId;
+        bool ok = false;
+        if (sourceInfo.isDir())
+            ok = copyDirectoryStreaming(localPath, payload, &remaining, &hash,
+                                        &errorId);
+        else
+            ok = copyFileStreaming(localPath, payload, &remaining, &hash, &errorId);
+        if (!ok) {
+            if (self) {
+                QMetaObject::invokeMethod(self, [self, stagingDir, errorId] {
+                    if (self)
+                        self->failImport(QString(), stagingDir, errorId,
+                                         errorId == QLatin1String("input_too_large")
+                                             ? QCoreApplication::translate(
+                                                   "Ai", "This is too large to process locally.")
+                                             : QCoreApplication::translate(
+                                                   "Ai", "The file could not be read."));
+                }, Qt::QueuedConnection);
+            } else {
+                QDir(stagingDir).removeRecursively();
             }
-            // The hash of a directory is its member hashes, in name order.
-            QCryptographicHash directoryHash(QCryptographicHash::Sha256);
-            QDirIterator it(localPath, QDir::Files, QDirIterator::Subdirectories);
-            QStringList files;
-            while (it.hasNext()) {
-                it.next();
-                files.append(it.filePath());
-            }
-            files.sort();
-            for (const QString &file : files)
-                directoryHash.addData(hashFile(file));
-            hash = directoryHash.result();
-        } else {
-            QFile source(localPath);
-            if (!source.open(QIODevice::ReadOnly)) {
-                cleanup();
-                return;
-            }
-            storedName = QFileInfo(localPath).fileName();
-            copiedFile = tempDir + QLatin1Char('/') + storedName;
-            QFile target(copiedFile);
-            if (!target.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                cleanup();
-                return;
-            }
-            QCryptographicHash fileHash(QCryptographicHash::Sha256);
-            qint64 written = 0;
-            while (!source.atEnd()) {
-                const QByteArray chunk = source.read(64 * 1024);
-                if (chunk.isEmpty())
-                    break;
-                written += chunk.size();
-                if (written > kMaxImportBytes) {
-                    cleanup();
-                    return;
-                }
-                fileHash.addData(chunk);
-                if (target.write(chunk) != chunk.size()) {
-                    cleanup();
-                    return;
-                }
-            }
-            target.close();
-            hash = fileHash.result();
+            return;
         }
 
-        const QString id = QStringLiteral("import-")
-            + QString::fromLatin1(hash.toHex().left(12));
-        const QString finalDir = QFileInfo(tempDir).absolutePath() + QLatin1Char('/') + id;
-        QDir().mkpath(QFileInfo(finalDir).absolutePath());
-        QDir(tempDir).removeRecursively();
-        // Recreate under the id with the copied payload.
-        if (QFileInfo(localPath).isDir()) {
-            if (!copyRecursively(localPath, finalDir)) {
-                QDir(finalDir).removeRecursively();
-                return;
-            }
-            copiedFile = finalDir;
+        QString format;
+        if (sourceInfo.isDir()) {
+            const QDir dir(payload);
+            const QStringList bins = dir.entryList({QStringLiteral("*.bin")}, QDir::Files);
+            const QStringList vocabs = dir.entryList({QStringLiteral("*.spm")}, QDir::Files);
+            if (!bins.isEmpty() && !vocabs.isEmpty())
+                format = QStringLiteral("bergamot");
         } else {
-            QDir().mkpath(finalDir);
-            copiedFile = finalDir + QLatin1Char('/') + storedName;
-            QFile source(localPath);
-            if (!source.open(QIODevice::ReadOnly)) {
-                QDir(finalDir).removeRecursively();
-                return;
-            }
-            source.close();
-            if (!QFile::copy(localPath, copiedFile)) {
-                QDir(finalDir).removeRecursively();
-                return;
+            if (sourceInfo.suffix() == QLatin1String("traineddata")) {
+                format = QStringLiteral("tessdata");
+            } else {
+                QFile file(payload);
+                if (file.open(QIODevice::ReadOnly)) {
+                    const QByteArray magic = file.read(12);
+                    if (magic.startsWith("lmgg"))
+                        format = QStringLiteral("ggml-whisper");
+                    else if (magic.startsWith("GGUF"))
+                        format = QStringLiteral("gguf");
+                    else if (magic.startsWith("MOCKMODEL"))
+                        format = QStringLiteral("mock");
+                }
             }
         }
-        cleanup();
+
+        if (gate)
+            gate();
 
         if (!self)
             return;
-        QMetaObject::invokeMethod(self, [self, id, finalDir, copiedFile, storedName,
-                                         originalName, format, engineId, enginePath,
-                                         capability, size, hash] {
-            if (self)
-                self->probeImport(engineId, enginePath, capability, format, id,
-                                  finalDir, copiedFile, originalName, size, hash);
+        QMetaObject::invokeMethod(self, [self, stagingDir, payload, storedName,
+                                         originalName, format, capability, hash,
+                                         sourceSize] {
+            if (!self)
+                return;
+            const auto operation = self->m_imports.constFind(stagingDir);
+            if (operation == self->m_imports.constEnd()) {
+                QDir(stagingDir).removeRecursively();
+                return;
+            }
+            if (format.isEmpty()) {
+                self->failImport(QString(), stagingDir,
+                                 QStringLiteral("model_incompatible"),
+                                 QCoreApplication::translate(
+                                     "Ai", "This file format is not supported."));
+                return;
+            }
+            const QString id = QStringLiteral("import-")
+                + QString::fromLatin1(hash.toHex().left(12));
+            if (auto op = self->m_imports.find(stagingDir);
+                op != self->m_imports.end())
+                op->id = id;
+            const QString engineId = self->engineForFormat(format);
+            if (engineId.isEmpty()) {
+                self->failImport(id, stagingDir, QStringLiteral("runtime_missing"),
+                                 QCoreApplication::translate(
+                                     "Ai", "This build of Lightning does not include the engine for this file."));
+                return;
+            }
+            const QString finalDir = self->storeRoot() + QLatin1Char('/') + engineId
+                + QLatin1Char('/') + id;
+            if (QDir(finalDir).exists()) {
+                QDir(stagingDir).removeRecursively();
+                Q_EMIT self->importFinished(id, true, QString(), QString());
+                return;
+            }
+            if (self->m_registry)
+                self->m_registry->refresh();
+            const auto installed = self->m_registry
+                ? self->m_registry->engine(engineId) : std::nullopt;
+            if (!installed || !installed->installed) {
+                self->failImport(id, stagingDir, QStringLiteral("runtime_missing"),
+                                 QCoreApplication::translate(
+                                     "Ai", "This build of Lightning does not include the engine for this file."));
+                return;
+            }
+            if (self->m_importAllowed && !self->m_importAllowed(capability)) {
+                self->failImport(id, stagingDir,
+                                 QStringLiteral("feature_disabled"), QString());
+                return;
+            }
+            self->probeImportWhenVerified(engineId, installed->path, capability,
+                                          format, id, stagingDir, payload,
+                                          originalName, sourceSize, hash);
         }, Qt::QueuedConnection);
     });
+}
+
+void AiModelManager::failImport(const QString &id, const QString &stagingDir,
+                                const QString &errorId, const QString &message)
+{
+    dropImport(stagingDir);
+    Q_EMIT importFinished(id, false, errorId, message);
+    Q_EMIT modelsChanged();
+}
+
+void AiModelManager::dropImport(const QString &stagingDir)
+{
+    const auto it = m_imports.find(stagingDir);
+    if (it != m_imports.end()) {
+        if (it->probeConnection)
+            disconnect(it->probeConnection);
+        if (it->runtimeConnection)
+            disconnect(it->runtimeConnection);
+        m_imports.erase(it);
+    }
+    QDir(stagingDir).removeRecursively();
+}
+
+void AiModelManager::cancelImport(const QString &stagingDir,
+                                  const QString &errorId, bool notify)
+{
+    const auto it = m_imports.constFind(stagingDir);
+    if (it == m_imports.constEnd())
+        return;
+    const QString id = it->id;
+    dropImport(stagingDir);
+    if (notify) {
+        Q_EMIT importFinished(id, false, errorId, QString());
+        Q_EMIT modelsChanged();
+    }
+}
+
+void AiModelManager::invalidateDisabledImports()
+{
+    const auto keys = m_imports.keys();
+    for (const QString &stagingDir : keys) {
+        const auto it = m_imports.constFind(stagingDir);
+        if (it == m_imports.constEnd())
+            continue;
+        if (m_importAllowed && !m_importAllowed(it->capability))
+            cancelImport(stagingDir, QStringLiteral("feature_disabled"), true);
+    }
+}
+
+void AiModelManager::probeImportWhenVerified(
+    const QString &engineId, const QString &enginePath, Capability capability,
+    const QString &format, const QString &id, const QString &dir,
+    const QString &filePath, const QString &originalName, qint64 size,
+    const QByteArray &hash)
+{
+    if (!m_registry) {
+        failImport(id, dir, QStringLiteral("runtime_missing"), QString());
+        return;
+    }
+    if (!m_imports.contains(dir)) {
+        QDir(dir).removeRecursively();
+        return;
+    }
+    QPointer<AiModelManager> self(this);
+    m_registry->ensureHello(
+        engineId,
+        [self, engineId, enginePath, capability, format, id, dir, filePath,
+         originalName, size, hash](const EngineInfo &answer) {
+            if (!self) {
+                QDir(dir).removeRecursively();
+                return;
+            }
+            if (!self->m_imports.contains(dir)) {
+                QDir(dir).removeRecursively();
+                return;
+            }
+            if (!answer.verified || !answer.capabilities.contains(capability)) {
+                self->failImport(id, dir, QStringLiteral("runtime_missing"),
+                                 QString());
+                return;
+            }
+            if (!answer.modelFormats.isEmpty()
+                && !answer.modelFormats.contains(format)) {
+                self->failImport(id, dir,
+                                 QStringLiteral("model_incompatible"), QString());
+                return;
+            }
+            const auto current = self->m_registry->engine(engineId);
+            if (!current || !current->verified || current->path != enginePath
+                || answer.path != enginePath) {
+                self->failImport(id, dir, QStringLiteral("runtime_missing"),
+                                 QString());
+                return;
+            }
+            if (self->m_importAllowed && !self->m_importAllowed(capability)) {
+                self->failImport(id, dir, QStringLiteral("feature_disabled"),
+                                 QString());
+                return;
+            }
+            self->probeImport(engineId, enginePath, capability, format, id, dir,
+                              filePath, originalName, size, hash);
+        });
 }
 
 void AiModelManager::probeImport(const QString &engineId, const QString &enginePath,
@@ -801,12 +1018,15 @@ void AiModelManager::probeImport(const QString &engineId, const QString &engineP
                                  const QString &filePath, const QString &originalName,
                                  qint64 size, const QByteArray &hash)
 {
+    if (!m_imports.contains(dir)) {
+        QDir(dir).removeRecursively();
+        return;
+    }
     AiRuntime *runtime = m_runtimes
         ? m_runtimes->runtimeFor(engineId, enginePath)
         : nullptr;
     if (!runtime) {
-        QDir(dir).removeRecursively();
-        Q_EMIT importFinished(id, false, QStringLiteral("runtime_missing"), QString());
+        failImport(id, dir, QStringLiteral("runtime_missing"), QString());
         return;
     }
 
@@ -819,7 +1039,7 @@ void AiModelManager::probeImport(const QString &engineId, const QString &engineP
     auto pending = std::make_shared<Pending>();
     pending->connection = connect(
         runtime, &AiRuntime::probeFinished, this,
-        [this, pending, engineId, capability, format, id, dir, filePath,
+        [this, pending, engineId, enginePath, capability, format, id, dir, filePath,
          originalName, size, hash](quint64 finishedId, bool ok,
                                    const QJsonObject &result) {
             if (pending->done)
@@ -828,12 +1048,23 @@ void AiModelManager::probeImport(const QString &engineId, const QString &engineP
                 return;
             pending->done = true;
             disconnect(pending->connection);
-            if (!ok) {
+            if (!m_imports.contains(dir)) {
                 QDir(dir).removeRecursively();
-                Q_EMIT importFinished(
-                    id, false, QStringLiteral("model_incompatible"),
-                    QCoreApplication::translate(
-                        "Ai", "This model does not work with the installed engine."));
+                return;
+            }
+            if (m_importAllowed && !m_importAllowed(capability)) {
+                cancelImport(dir, QStringLiteral("feature_disabled"), true);
+                return;
+            }
+            const auto current = m_registry ? m_registry->engine(engineId)
+                                            : std::nullopt;
+            if (!current || !current->verified || current->path != enginePath) {
+                cancelImport(dir, QStringLiteral("runtime_missing"), true);
+                return;
+            }
+            if (!ok) {
+                failImport(id, dir, QStringLiteral("model_incompatible"),
+                           tr("This model does not work with the installed engine."));
                 return;
             }
 
@@ -852,32 +1083,68 @@ void AiModelManager::probeImport(const QString &engineId, const QString &engineP
             }
             const QString reportedFormat =
                 result.value(QStringLiteral("format")).toString();
-            if (!persistImported(
-                    engineId, id, QFileInfo(filePath).fileName(), size, hash,
-                    originalName, reportedFormat.isEmpty() ? format : reportedFormat,
-                    capability, languages, pairs,
-                    m_registry && m_registry->engine(engineId)
-                        ? m_registry->engine(engineId)->version : QString())) {
-                return;
-            }
-            m_storeScanned = false;
-            ensureStore();
-            Q_EMIT importFinished(id, true, QString(), QString());
-            Q_EMIT modelsChanged();
+            finishImportSuccess(
+                engineId, id, dir,
+                format == QLatin1String("bergamot")
+                    ? dir : filePath,
+                QFileInfo(filePath).fileName(), size, hash, originalName,
+                reportedFormat.isEmpty() ? format : reportedFormat, capability,
+                languages, pairs,
+                m_registry && m_registry->engine(engineId)
+                    ? m_registry->engine(engineId)->version : QString());
         });
-    pending->requestId = runtime->probe(filePath, capability);
+    auto op = m_imports.find(dir);
+    if (op == m_imports.end()) {
+        QDir(dir).removeRecursively();
+        return;
+    }
+    op->probeConnection = pending->connection;
+    op->runtime = runtime;
+    op->probeStarted = true;
+    op->runtimeConnection = connect(runtime, &QObject::destroyed, this,
+                                    [this, dir] {
+                                        cancelImport(
+                                            dir,
+                                            QStringLiteral("runtime_crashed"),
+                                            true);
+                                    });
+    const quint64 requestId = runtime->probe(filePath, capability);
+    pending->requestId = requestId;
+    op = m_imports.find(dir);
+    if (op != m_imports.end())
+        op->probeRequest = requestId;
+    if (m_probeTimeoutMs > 0) {
+        QTimer::singleShot(m_probeTimeoutMs, this, [this, dir] {
+            const auto it = m_imports.constFind(dir);
+            if (it == m_imports.constEnd() || !it->probeStarted)
+                return;
+            cancelImport(dir, QStringLiteral("timeout"), true);
+        });
+    }
 }
 
-bool AiModelManager::persistImported(const QString &engine, const QString &id,
-                                     const QString &storedName, qint64 size,
-                                     const QByteArray &hash,
-                                     const QString &originalName,
-                                     const QString &format, Capability capability,
-                                     const QStringList &languages,
-                                     const QList<QPair<QString, QString>> &pairs,
-                                     const QString &engineVersion)
+void AiModelManager::finishImportSuccess(
+    const QString &engine, const QString &id, const QString &stagingDir,
+    const QString &payloadPath, const QString &storedName, qint64 size,
+    const QByteArray &hash, const QString &originalName, const QString &format,
+    Capability capability, const QStringList &languages,
+    const QList<QPair<QString, QString>> &pairs, const QString &engineVersion)
 {
-    const QString dir = storeRoot() + QLatin1Char('/') + engine + QLatin1Char('/') + id;
+    Q_UNUSED(payloadPath);
+    const QString finalDir = modelDirectory(engine, id);
+    if (finalDir.isEmpty()) {
+        dropImport(stagingDir);
+        Q_EMIT importFinished(id, false, QStringLiteral("file_error"),
+                              tr("The model could not be saved."));
+        Q_EMIT modelsChanged();
+        return;
+    }
+    if (QDir(finalDir).exists()) {
+        dropImport(stagingDir);
+        Q_EMIT importFinished(id, true, QString(), QString());
+        return;
+    }
+
     QJsonObject record;
     record.insert(QStringLiteral("id"), id);
     record.insert(QStringLiteral("engine"), engine);
@@ -890,14 +1157,12 @@ bool AiModelManager::persistImported(const QString &engine, const QString &id,
     record.insert(QStringLiteral("size"), size);
     record.insert(QStringLiteral("sha256"), QString::fromLatin1(hash.toHex()));
     record.insert(QStringLiteral("engineVersion"), engineVersion);
-    record.insert(QStringLiteral("capabilities"),
-                  QJsonArray{capabilityId(capability)});
+    record.insert(QStringLiteral("capabilities"), QJsonArray{capabilityId(capability)});
     record.insert(QStringLiteral("languages"), QJsonArray::fromStringList(languages));
     QJsonArray pairArray;
     for (const auto &pair : pairs)
         pairArray.append(QJsonArray{pair.first, pair.second});
     record.insert(QStringLiteral("languagePairs"), pairArray);
-
     if (format != QLatin1String("bergamot")) {
         QJsonObject file;
         file.insert(QStringLiteral("name"), QFileInfo(storedName).fileName());
@@ -908,14 +1173,32 @@ bool AiModelManager::persistImported(const QString &engine, const QString &id,
         record.insert(QStringLiteral("files"), QJsonArray());
     }
 
-    QFile file(dir + QStringLiteral("/model.json"));
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)
-        || file.write(QJsonDocument(record).toJson(QJsonDocument::Indented)) < 0) {
-        QDir(dir).removeRecursively();
-        Q_EMIT importFinished(id, false, QStringLiteral("file_error"), QString());
-        return false;
+    if (!writeMetadataFile(stagingDir + QStringLiteral("/model.json"), record)) {
+        dropImport(stagingDir);
+        Q_EMIT importFinished(id, false, QStringLiteral("file_error"),
+                              tr("The model could not be saved."));
+        Q_EMIT modelsChanged();
+        return;
     }
-    return true;
+
+    QDir().mkpath(QFileInfo(finalDir).absolutePath());
+    if (!QDir().rename(stagingDir, finalDir)) {
+        if (QDir(finalDir).exists()) {
+            dropImport(stagingDir);
+            Q_EMIT importFinished(id, true, QString(), QString());
+            return;
+        }
+        dropImport(stagingDir);
+        Q_EMIT importFinished(id, false, QStringLiteral("file_error"),
+                              tr("The model could not be saved."));
+        Q_EMIT modelsChanged();
+        return;
+    }
+    dropImport(stagingDir);
+    m_storeScanned = false;
+    ensureStore();
+    Q_EMIT importFinished(id, true, QString(), QString());
+    Q_EMIT modelsChanged();
 }
 
 void AiModelManager::setInUseChecker(std::function<bool(const QString &)> checker)
@@ -923,10 +1206,23 @@ void AiModelManager::setInUseChecker(std::function<bool(const QString &)> checke
     m_inUse = std::move(checker);
 }
 
+void AiModelManager::setImportAllowed(std::function<bool(Capability)> allowed)
+{
+    m_importAllowed = std::move(allowed);
+}
+
 void AiModelManager::setFreeSpaceFunctionForTest(
     std::function<qint64(const QString &)> freeSpace)
 {
     m_freeSpace = std::move(freeSpace);
+}
+
+void AiModelManager::writePartialForTest(const QString &modelId,
+                                         const QByteArray &bytes)
+{
+    const auto it = m_downloads.constFind(modelId);
+    if (it != m_downloads.constEnd() && it->downloader)
+        it->downloader->writePartialForTest(bytes);
 }
 
 bool AiModelManager::isDownloading(const QString &modelId) const

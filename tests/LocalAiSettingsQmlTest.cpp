@@ -6,8 +6,12 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QRegularExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -91,6 +95,39 @@ private:
 
     QQuickItem *item(const QString &name) const { return findItem(m_root, name); }
 
+    QString storeRoot() const
+    {
+        return QString(m_dataHome.path())
+            + QStringLiteral("/MatrixClient/matrix-client/ai/models");
+    }
+
+    void writeModel(const QString &id, const QString &capability)
+    {
+        const QString dir = storeRoot() + QStringLiteral("/mock/") + id;
+        QVERIFY(QDir().mkpath(dir));
+        QFile file(dir + QStringLiteral("/model.bin"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("MOCKMODEL");
+        file.close();
+        QJsonObject record{
+            { QStringLiteral("id"), id },
+            { QStringLiteral("engine"), QStringLiteral("mock") },
+            { QStringLiteral("format"), QStringLiteral("mock") },
+            { QStringLiteral("displayName"), id },
+            { QStringLiteral("size"), 9 },
+            { QStringLiteral("capabilities"),
+              QJsonArray{ capability } },
+            { QStringLiteral("languages"), QJsonArray{ QStringLiteral("en") } },
+            { QStringLiteral("files"),
+              QJsonArray{ QJsonObject{ { QStringLiteral("name"),
+                                        QStringLiteral("model.bin") },
+                                      { QStringLiteral("size"), 9 } } } },
+        };
+        QFile modelJson(dir + QStringLiteral("/model.json"));
+        QVERIFY(modelJson.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        modelJson.write(QJsonDocument(record).toJson());
+    }
+
     lightning::ai::AiController *ai() const
     {
         return qobject_cast<lightning::ai::AiController *>(m_controller->ai());
@@ -129,6 +166,7 @@ private Q_SLOTS:
         m_window = nullptr;
         m_root = nullptr;
         QSettings().clear();
+        QDir(storeRoot()).removeRecursively();
     }
 
     void masterSwitchStartsOffAndCardsStayAway()
@@ -184,6 +222,10 @@ private Q_SLOTS:
 
         QQuickItem *row = nullptr;
         QTRY_VERIFY((row = item(QStringLiteral("localAiModelRow_mock-model"))));
+        auto *card = item(QStringLiteral("localAiCard_transcription"));
+        QVERIFY(card);
+        QTRY_VERIFY(card->width() > 0);
+        QTRY_VERIFY(row->width() > 0);
         QVERIFY(item(QStringLiteral("localAiDownload_mock-model")));
         QVERIFY(item(QStringLiteral("localAiDownload_mock-model"))
                     ->property("activeFocusOnTab").toBool());
@@ -209,6 +251,61 @@ private Q_SLOTS:
         QVERIFY(languages);
     }
 
+    void singleSelectReplacesTheChosenModel()
+    {
+        writeModel(QStringLiteral("ts-a"), QStringLiteral("transcription"));
+        writeModel(QStringLiteral("ts-b"), QStringLiteral("transcription"));
+        QSettings().clear();
+        load();
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(ai());
+        ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
+        setMasterOn();
+        ai()->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        QQuickItem *first = nullptr;
+        QQuickItem *second = nullptr;
+        QTRY_VERIFY((first = item(QStringLiteral("localAiUse_ts-a"))));
+        QTRY_VERIFY((second = item(QStringLiteral("localAiUse_ts-b"))));
+        QVERIFY(QMetaObject::invokeMethod(second, "clicked"));
+        QTRY_COMPARE(ai()->selectedModel(QStringLiteral("transcription")),
+                     QStringLiteral("ts-b"));
+        QCOMPARE(first->property("checked").toBool(), false);
+        QVERIFY(QMetaObject::invokeMethod(first, "clicked"));
+        QTRY_COMPARE(ai()->selectedModel(QStringLiteral("transcription")),
+                     QStringLiteral("ts-a"));
+    }
+
+    void ocrMultiSelectEnablesThreeAndDisablesTheFourth()
+    {
+        for (int i = 0; i < 4; ++i)
+            writeModel(QStringLiteral("ocr-%1").arg(i), QStringLiteral("ocr"));
+        QSettings().clear();
+        load();
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(ai());
+        ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
+        setMasterOn();
+        ai()->setCapabilityEnabled(QStringLiteral("ocr"), true);
+        for (int i = 0; i < 3; ++i) {
+            QVERIFY(ai()->setModelSelected(
+                QStringLiteral("ocr"), QStringLiteral("ocr-%1").arg(i), true));
+        }
+        for (int i = 0; i < 3; ++i) {
+            QQuickItem *box = nullptr;
+            QTRY_VERIFY((box = item(QStringLiteral("localAiUse_ocr-%1").arg(i))));
+            QVERIFY(box->property("checked").toBool());
+            QVERIFY(box->property("enabled").toBool());
+        }
+        QQuickItem *fourth = nullptr;
+        QTRY_VERIFY((fourth = item(QStringLiteral("localAiUse_ocr-3"))));
+        QVERIFY(!fourth->property("enabled").toBool());
+        QQuickItem *hint = nullptr;
+        QTRY_VERIFY((hint = item(QStringLiteral("localAiMaxHint_ocr"))));
+        QVERIFY(hint->isVisible());
+    }
+
     void settingsSearchFindsTranslateMessages()
     {
         QSettings().clear();
@@ -222,6 +319,34 @@ private Q_SLOTS:
         QTRY_VERIFY((title = item(QStringLiteral("settingsSearchResultTitle_0"))));
         QVERIFY(title->property("text").toString().contains(
             QStringLiteral("Translate")));
+    }
+
+    void removalDialogDoesNotLoopAtNarrowWidth()
+    {
+        writeModel(QStringLiteral("dialog-a"), QStringLiteral("transcription"));
+        QSettings().clear();
+        load();
+        if (QTest::currentTestFailed())
+            return;
+        m_window->setWidth(420);
+        QVERIFY(ai());
+        ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("Binding loop")));
+        setMasterOn();
+        ai()->setCapabilityEnabled(QStringLiteral("transcription"), true);
+
+        QQuickItem *remove = nullptr;
+        QTRY_VERIFY((remove = item(QStringLiteral("localAiRemove_dialog-a"))));
+        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+        QObject *dialog = m_window->findChild<QObject *>(
+            QStringLiteral("localAiRemoveDialog_dialog-a"));
+        for (QObject *host = remove->parentItem(); host && !dialog;
+             host = host->parent()) {
+            dialog = host->findChild<QObject *>(
+                QStringLiteral("localAiRemoveDialog_dialog-a"));
+        }
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
     }
 };
 

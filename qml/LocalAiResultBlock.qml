@@ -67,7 +67,15 @@ Rectangle {
                 visible: root.state.state === "queued"
                          || root.state.state === "running"
                 text: qsTr("Cancel")
-                onClicked: if (root.ai) root.ai.cancel(root.state.jobId)
+                onClicked: {
+                    if (!root.ai)
+                        return
+                    if (root.state.state === "queued")
+                        root.ai.discardForPane(root.paneId, root.eventId,
+                                               root.capability, root.viewRootId)
+                    else
+                        root.ai.cancel(root.state.jobId)
+                }
             }
         }
 
@@ -114,11 +122,12 @@ Rectangle {
 
         ColumnLayout {
             Layout.fillWidth: true
-            visible: root.segments.length > 0
+            visible: root.capability === "transcription"
+                     && root.segments.length > 0
             spacing: AppTheme.spacing4
             Repeater {
                 objectName: "localAiSegments"
-                model: root.segments
+                model: root.capability === "transcription" ? root.segments : []
                 delegate: AppButton {
                     id: segmentButton
                     required property var modelData
@@ -132,22 +141,26 @@ Rectangle {
                                             ? qsTr("Uncertain") : ""
                     activeFocusOnTab: true
                     font.italic: modelData.uncertain === true
-                    palette.buttonText: modelData.uncertain
-                                        ? AppTheme.stormTextMuted : AppTheme.stormText
+                    inkOverride: modelData.uncertain
+                                 ? AppTheme.stormTextMuted : "transparent"
                     onClicked: {
                         if (root.capability !== "transcription"
                                 || !root.ai || modelData.startMs < 0)
                             return
                         var playback = (typeof app !== "undefined" && app)
                                        ? app.voicePlayback : null
-                        if (!playback)
+                        if (!playback || root.mediaKey.length === 0)
                             return
-                        if (!playback.isCurrent(root.eventId))
-                            playback.play(root.eventId, root.roomId,
-                                          root.mediaKey,
-                                          ({ roomId: root.roomId,
-                                             isVoice: true }))
-                        playback.seek(modelData.startMs)
+                        if (playback.isCurrent(root.eventId)
+                                && playback.mediaKey === root.mediaKey) {
+                            playback.seek(modelData.startMs)
+                            return
+                        }
+                        playback.play(root.eventId, root.roomId,
+                                      root.mediaKey,
+                                      ({ roomId: root.roomId,
+                                         isVoice: true,
+                                         startAtMs: modelData.startMs }))
                     }
                 }
             }

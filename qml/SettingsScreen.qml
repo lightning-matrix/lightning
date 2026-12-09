@@ -245,6 +245,14 @@ Item {
           keywords: QT_TR_NOOP("selection outline highlight return reopen keyboard"),
           section: "chat", breadcrumb: qsTr("Chat · Timeline"),
           anchor: "showSelectionOnReturnCheck" },
+        { title: qsTr("Select the destination after keyboard reply jumps"),
+          keywords: "",
+          section: "chat", breadcrumb: qsTr("Chat · Replying"),
+          anchor: "selectReplyJumpTargetCheck" },
+        { title: qsTr("Skip the replies popup when there is only one reply"),
+          keywords: "",
+          section: "chat", breadcrumb: qsTr("Chat · Replying"),
+          anchor: "skipSingleReplyPickerCheck" },
         { title: qsTr("Joins, leaves and invites"),
           keywords: QT_TR_NOOP("membership join leave invite kick ban activity hide"),
           section: "chat", breadcrumb: qsTr("Chat · Timeline"),
@@ -359,6 +367,13 @@ Item {
           breadcrumb: qsTr("Appearance · Motion and time"),
           control: "smoothScrolling",
           anchor: "smoothScrollingCheck" },
+        { title: qsTr("Always show scrollbars"),
+          keywords: QT_TR_NOOP("scrollbar scrollbars scroll bar always visible show hide "
+                         + "overlay fade thin accessibility"),
+          section: "appearance",
+          breadcrumb: qsTr("Appearance · Motion and time"),
+          control: "alwaysShowScrollbars",
+          anchor: "alwaysShowScrollbarsCheck" },
         { title: qsTr("Clock"),
           keywords: QT_TR_NOOP("clock 24 hour time format am pm timestamp"),
           section: "appearance",
@@ -860,19 +875,19 @@ Item {
         { title: qsTr("Transcribe voice messages"),
           keywords: QT_TR_NOOP("transcription voice message audio speech whisper"),
           section: "labs", breadcrumb: qsTr("Labs · Local AI"),
-          anchor: "localAiCard_transcription" },
+          anchor: "localAiMasterSwitch" },
         { title: qsTr("Extract text from images"),
           keywords: QT_TR_NOOP("ocr image text tesseract extract"),
           section: "labs", breadcrumb: qsTr("Labs · Local AI"),
-          anchor: "localAiCard_ocr" },
+          anchor: "localAiMasterSwitch" },
         { title: qsTr("Translate messages"),
           keywords: QT_TR_NOOP("translation translate language bergamot"),
           section: "labs", breadcrumb: qsTr("Labs · Local AI"),
-          anchor: "localAiCard_translation" },
+          anchor: "localAiMasterSwitch" },
         { title: qsTr("Dictation"),
           keywords: QT_TR_NOOP("dictation speech to text microphone voice typing"),
           section: "labs", breadcrumb: qsTr("Labs · Local AI"),
-          anchor: "localAiCard_dictation" },
+          anchor: "localAiMasterSwitch" },
         { title: qsTr("Game activity"),
           keywords: QT_TR_NOOP("playing game status steam presence activity"),
           section: "labs", breadcrumb: qsTr("Labs"),
@@ -1179,6 +1194,8 @@ Item {
         ],
         "chat": [
             { label: qsTr("Timeline"), anchors: ["showRoomActivityCheck"] },
+            { label: qsTr("Forwarding"), anchors: ["forwardWithSenderByDefaultCheck"] },
+            { label: qsTr("Replying"), anchors: ["selectReplyJumpTargetCheck"] },
             { label: qsTr("Message box"),
               anchors: ["enterInsertsNewlineCheck"] },
             { label: qsTr("Emoji and sticker packs"),
@@ -2658,6 +2675,14 @@ Item {
                                         Accessible.name: qsTr("Smooth scrolling")
                                         onToggled: app.settings.smoothScrolling =
                                             !app.settings.smoothScrolling
+                                    }
+                                    AppSwitch {
+                                        objectName: "settingsSearchInlineAlwaysShowScrollbars_" + resultRow.index
+                                        visible: resultRow.modelData.control === "alwaysShowScrollbars"
+                                        checked: app.settings.alwaysShowScrollbars
+                                        Accessible.name: qsTr("Always show scrollbars")
+                                        onToggled: app.settings.alwaysShowScrollbars =
+                                            !app.settings.alwaysShowScrollbars
                                     }
                                     AppSwitch {
                                         objectName: "settingsSearchInlineSpaceBanners_" + resultRow.index
@@ -4449,6 +4474,15 @@ Item {
                                     Accessible.description: qsTr(
                                         "Glide the view when you turn the mouse wheel. Turning this off moves the same distance instantly.")
                                 }
+                                SettingsCheckBox {
+                                    palette.windowText: AppTheme.stormText
+                                    objectName: "alwaysShowScrollbarsCheck"
+                                    text: qsTr("Always show scrollbars")
+                                    checked: app.settings.alwaysShowScrollbars
+                                    onToggled: app.settings.alwaysShowScrollbars = checked
+                                    Accessible.description: qsTr(
+                                        "Keep scrollbars visible at full width wherever a view can scroll, instead of fading them out when you stop scrolling.")
+                                }
                                 Label {
                                     Layout.fillWidth: true
                                     Layout.leftMargin: AppTheme.spacing4
@@ -5614,6 +5648,72 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 Label {
+                                    text: qsTr("Forwarding")
+                                    color: AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    font.weight: AppTheme.weightStrong
+                                }
+                                SettingsCheckBox {
+                                    palette.windowText: AppTheme.stormText
+                                    objectName: "forwardWithSenderByDefaultCheck"
+                                    text: qsTr("Include original sender by default")
+                                    checked: app.settings.forwardWithSenderByDefault
+                                    onToggled: app.settings.forwardWithSenderByDefault = checked
+                                    Accessible.description: forwardingContextHint.text
+                                }
+                                Label {
+                                    id: forwardingContextHint
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: AppTheme.spacing4
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("When forwarding multiple messages, include the original sender, room name, and time in each copy.")
+                                }
+                                SettingsCheckBox {
+                                    palette.windowText: AppTheme.stormText
+                                    objectName: "autoCloseSuccessfulForwardCheck"
+                                    text: qsTr("Close the Forward dialog after all copies are sent")
+                                    checked: app.settings.autoCloseSuccessfulForward
+                                    onToggled: app.settings.autoCloseSuccessfulForward = checked
+                                }
+                            }
+                        }
+
+                        SettingsCard {
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+                                Label {
+                                    text: qsTr("Replying")
+                                    color: AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    font.weight: AppTheme.weightStrong
+                                }
+                                SettingsCheckBox {
+                                    palette.windowText: AppTheme.stormText
+                                    objectName: "selectReplyJumpTargetCheck"
+                                    text: qsTr("Select the destination after keyboard reply jumps")
+                                    checked: app.settings.selectReplyJumpTarget
+                                    onToggled: app.settings.selectReplyJumpTarget = checked
+                                }
+                                SettingsCheckBox {
+                                    palette.windowText: AppTheme.stormText
+                                    objectName: "skipSingleReplyPickerCheck"
+                                    text: qsTr("Skip the replies popup when there is only one reply")
+                                    checked: app.settings.skipSingleReplyPicker
+                                    onToggled: app.settings.skipSingleReplyPicker = checked
+                                }
+                            }
+                        }
+
+                        SettingsCard {
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+                                Label {
                                     text: qsTr("Message box")
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsOptionSize
@@ -6203,32 +6303,6 @@ Item {
                                         pressed.length > 0 ? "wrong" : "none"
                                 return true
                             }
-                            Item {
-                                id: practiceSink
-                                objectName: "shortcutPracticeSink"
-                                width: 0
-                                height: 0
-                                focus: false
-                                activeFocusOnTab: false
-                                Keys.onShortcutOverride: (event) => {
-                                    if (practiceCard.practicing)
-                                        event.accepted = true
-                                }
-                                Keys.onPressed: (event) => {
-                                    if (!practiceCard.practicing)
-                                        return
-                                    event.accepted = true
-                                    if (event.isAutoRepeat)
-                                        return
-                                    if (practiceCard.practicePress(
-                                            event.key, event.modifiers))
-                                        event.accepted = true
-                                }
-                                onActiveFocusChanged: {
-                                    if (!activeFocus && practiceCard.practicing)
-                                        practiceCard.stop()
-                                }
-                            }
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
@@ -6240,6 +6314,32 @@ Item {
                                     onToggled: practiceCard.practicing
                                         ? practiceCard.stop()
                                         : practiceCard.start()
+                                    Item {
+                                        id: practiceSink
+                                        objectName: "shortcutPracticeSink"
+                                        width: 0
+                                        height: 0
+                                        focus: false
+                                        activeFocusOnTab: false
+                                        Keys.onShortcutOverride: (event) => {
+                                            if (practiceCard.practicing)
+                                                event.accepted = true
+                                        }
+                                        Keys.onPressed: (event) => {
+                                            if (!practiceCard.practicing)
+                                                return
+                                            event.accepted = true
+                                            if (event.isAutoRepeat)
+                                                return
+                                            if (practiceCard.practicePress(
+                                                    event.key, event.modifiers))
+                                                event.accepted = true
+                                        }
+                                        onActiveFocusChanged: {
+                                            if (!activeFocus && practiceCard.practicing)
+                                                practiceCard.stop()
+                                        }
+                                    }
                                 }
                                 Label {
                                     Layout.fillWidth: true

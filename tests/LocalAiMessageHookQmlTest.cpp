@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -11,6 +12,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlExpression>
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -25,7 +27,9 @@
 #include "ai/AiEngineRegistry.h"
 #include "ai/AiModelManager.h"
 #include "app/AppController.h"
+#include "app/SettingsManager.h"
 #include "auth/AuthManager.h"
+#include "media/MediaVisibilityStore.h"
 #include "media/VoicePlaybackController.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/TimelineModel.h"
@@ -195,7 +199,8 @@ private:
         modelJson.write(QJsonDocument(record).toJson());
     }
 
-    void loadRow(bool withPreparers, bool threadView = false)
+    void loadRow(bool withPreparers, bool withTranscriptionPreparer = true,
+                 bool threadView = false)
     {
         m_controller = std::make_unique<AppController>(AppController::MockBackend);
         QSignalSpy loginSpy(m_controller->auth(), &AuthManager::loginSucceeded);
@@ -270,9 +275,11 @@ private:
             ai()->registerPreparer(
                 Capability::Translation,
                 std::make_unique<TestPreparer>(Capability::Translation));
-            ai()->registerPreparer(
-                Capability::Transcription,
-                std::make_unique<TestPreparer>(Capability::Transcription));
+            if (withTranscriptionPreparer) {
+                ai()->registerPreparer(
+                    Capability::Transcription,
+                    std::make_unique<TestPreparer>(Capability::Transcription));
+            }
         }
 
         QVariantMap fixture;
@@ -386,6 +393,40 @@ private Q_SLOTS:
         QDir(storeRoot()).removeRecursively();
     }
 
+    void roomMenuUsesTheCapturedModel()
+    {
+#ifdef LIGHTNING_AI_SOURCE_SCOPED_PREPARERS
+        loadRow(true, true, false);
+        QVERIFY(m_row);
+        QVERIFY(!m_controller->accountSwitching());
+        QCOMPARE(ai()->availability(QStringLiteral("transcription")),
+                 QStringLiteral("ready"));
+        QVERIFY(ai()->canRunInView(QStringLiteral("transcription"), m_roomId,
+                                   m_rowEventId, QString()));
+        QCOMPARE(m_controller->focusedPane()->roomId(), m_roomId);
+        QVERIFY(m_controller->focusedPane()->timeline()
+                == m_controller->timeline());
+        QVERIFY(m_controller->canRunLocalAiForModel(
+            QStringLiteral("transcription"), m_controller->timeline(),
+            m_rowEventId));
+        openContextMenu();
+        QQuickItem *item = m_row->findChild<QQuickItem *>(
+            QStringLiteral("localAiTranscribeMenuItem"));
+        QVERIFY(item);
+        QTRY_VERIFY_WITH_TIMEOUT(item->isVisible(), 3000);
+
+        const QString paneId = m_controller->focusedPane()->paneId();
+        QVERIFY(QMetaObject::invokeMethod(item, "triggered"));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            ai()->resultForPane(paneId, m_rowEventId,
+                                QStringLiteral("transcription"), QString())
+                .value(QStringLiteral("state")).toString(),
+            QStringLiteral("done"), 20000);
+#else
+        QSKIP("captured-source preparer API is not on this tree");
+#endif
+    }
+
     void menuHidesAnEventOutsideTheCapturedModel()
     {
         loadRow(false, false);
@@ -406,7 +447,7 @@ private Q_SLOTS:
     void threadReplyMenuUsesTheCapturedView()
     {
 #ifdef LIGHTNING_AI_SOURCE_SCOPED_PREPARERS
-        loadRow(true, true);
+        loadRow(true, true, true);
         QVERIFY(m_row);
         openContextMenu();
         QQuickItem *item = m_row->findChild<QQuickItem *>(
@@ -445,8 +486,7 @@ private Q_SLOTS:
 
     void onlyTheRegisteredPreparerIsOffered()
     {
-        loadRow(true);
-        enableOnlyTranslation();
+        loadRow(true, false);
         openMenu();
         QTRY_VERIFY(m_row->findChild<QQuickItem *>(
                         QStringLiteral("localAiTranslateMenuItem"))->isVisible());
@@ -454,6 +494,30 @@ private Q_SLOTS:
                      QStringLiteral("localAiTranscribeMenuItem"))->isVisible());
         QVERIFY(!m_row->findChild<QQuickItem *>(
                      QStringLiteral("localAiExtractTextMenuItem"))->isVisible());
+    }
+
+    void hiddenOrCollapsedMediaHidesTranscription()
+    {
+        loadRow(true);
+        openMenu();
+        auto *transcribe = m_row->findChild<QQuickItem *>(
+            QStringLiteral("localAiTranscribeMenuItem"));
+        QVERIFY(transcribe);
+        QTRY_VERIFY(transcribe->isVisible());
+
+        const QString key = m_row->property("mediaVisibilityKey").toString();
+        QVERIFY(!key.isEmpty());
+        m_controller->mediaVisibility()->setHidden(key, true);
+        QTRY_VERIFY(m_row->property("mediaHidden").toBool());
+        QTRY_VERIFY(!transcribe->isVisible());
+
+        m_controller->mediaVisibility()->setHidden(key, false);
+        QTRY_VERIFY(transcribe->isVisible());
+
+        m_controller->settings()->setCollapseEmbeds(true);
+        QTRY_VERIFY(m_row->property("collapseEmbedsSetting").toBool());
+        QTRY_VERIFY(!transcribe->isVisible());
+        m_controller->settings()->setCollapseEmbeds(false);
     }
 
     void doneResultLoadsTheBlockAndDiscardUnloadsIt()
@@ -509,12 +573,25 @@ private Q_SLOTS:
         QVERIFY(repeater);
         QTRY_COMPARE(repeater->property("count").toInt(), 2);
         QQuickItem *segments = nullptr;
-        QTRY_VERIFY(block->findChild<QQuickItem *>(
-            QStringLiteral("localAiSegment_0")));
-        QTRY_VERIFY((segments = block->findChild<QQuickItem *>(
-                              QStringLiteral("localAiSegment_1"))));
+        QTRY_VERIFY((segments = [&]() -> QQuickItem * {
+            QQmlExpression expression(qmlContext(repeater), repeater,
+                                      QStringLiteral("itemAt(1)"));
+            return expression.evaluate().value<QQuickItem *>();
+        }()));
         QCOMPARE(accessibleName(segments, QStringLiteral("Accessible.description")),
                  QStringLiteral("Uncertain"));
+        QQuickItem *firstSegment = nullptr;
+        QTRY_VERIFY((firstSegment = [&]() -> QQuickItem * {
+            QQmlExpression expression(qmlContext(repeater), repeater,
+                                      QStringLiteral("itemAt(0)"));
+            return expression.evaluate().value<QQuickItem *>();
+        }()));
+        const QFont uncertainFont = segments->property("font").value<QFont>();
+        const QFont plainFont = firstSegment->property("font").value<QFont>();
+        QVERIFY(uncertainFont.italic());
+        QVERIFY(!plainFont.italic());
+        QVERIFY(segments->property("_ink").value<QColor>()
+                != firstSegment->property("_ink").value<QColor>());
 
         QMetaObject::invokeMethod(segments, "clicked");
         QTRY_COMPARE(m_controller->voicePlayback()->position(), qint64(1000));
