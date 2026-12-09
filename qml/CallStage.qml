@@ -24,12 +24,20 @@ Rectangle {
         visible: app.groupCall.streamInfoVisible && !root.fullScreenActive
         controller: app.groupCall
         stats: app.groupCall.streamInfo
+        health: app.groupCall.callHealth
     }
 
     signal participantsRequested()
 
     property bool collapsed: false
     signal collapseToggled()
+
+    // The meeting-notes panel (local agenda and follow-ups for this room).
+    // Below this width the 320 px panel would cover most of the stage, so the
+    // affordance stays out of the header too (the row is already crowded
+    // there).
+    readonly property bool agendaAvailable: root.width >= 700
+    property bool agendaOpen: false
 
     // ── Data layer ──
     // Models are bound directly, never copied into a JS array: reassigning an
@@ -38,6 +46,9 @@ Rectangle {
     readonly property var participantModel: app.groupCall.participantModel
     readonly property var shareModel: app.groupCall.shareModel
     readonly property var stageState: app.groupCall.stageState
+    readonly property var captions: (typeof app !== "undefined" && app
+                                     && typeof app.callCaptions !== "undefined")
+                                    ? app.callCaptions : null
 
     readonly property int peopleCount:
         root.participantModel ? root.participantModel.count : 0
@@ -90,6 +101,11 @@ Rectangle {
         // The host's Loader rebuilds the stage on every room change while the
         // call outlives it, so full screen may already be on at creation.
         root.syncFullScreenWindow();
+    }
+
+    Connections {
+        target: app.appLock
+        function onLockedChanged() { root.syncFullScreenWindow() }
     }
 
     readonly property bool voiceOnly:
@@ -198,7 +214,9 @@ Rectangle {
     function syncFullScreenWindow() {
         if (!fullScreenWindow)
             return;
-        if (root.fullScreenActive) {
+        const locked = typeof app !== "undefined" && app.appLock
+            && app.appLock.locked;
+        if (root.fullScreenActive && !locked) {
             root.placeOnThisApplicationsScreen();
             fullScreenWindow.showFullScreen();
             fullScreenSurface.forceActiveFocus();
@@ -551,6 +569,18 @@ Rectangle {
             }
 
             CallControlButton {
+                objectName: "callAgendaToggle"
+                iconName: "format_list_bulleted"
+                diameter: 30
+                glyphSize: 16
+                visible: root.agendaAvailable
+                role: root.agendaOpen ? "active" : "neutral"
+                tooltip: root.agendaOpen ? qsTr("Hide meeting notes")
+                                         : qsTr("Meeting notes")
+                onClicked: root.agendaOpen = !root.agendaOpen
+            }
+
+            CallControlButton {
                 objectName: "callCollapseButton"
                 iconName: root.collapsed ? "expand_more" : "expand_less"
                 diameter: 30
@@ -606,6 +636,22 @@ Rectangle {
             Layout.fillHeight: true
             visible: !root.collapsed
             clip: true
+
+            // Local-first meeting notes for this room's call. Over the tiles,
+            // docked right; never in the full-screen window, whose surface is
+            // for the focused share only.
+            CallAgendaPanel {
+                objectName: "callAgendaPanel"
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                anchors.margins: AppTheme.spacing8
+                width: 320
+                visible: root.agendaOpen && !root.fullScreenActive
+                         && root.agendaAvailable
+                roomId: app.groupCall.roomId
+                onCloseRequested: root.agendaOpen = false
+            }
 
             // Grid: every surface the same size, shares first. Stood down in
             // full screen so two tiles never compete for one routing key.
@@ -690,6 +736,7 @@ Rectangle {
 
                             CallControlButton {
                                 objectName: "callStreamInfoButton"
+                                toggle: true
                                 iconName: "speed"
                                 diameter: 30
                                 glyphSize: 16
@@ -892,6 +939,18 @@ Rectangle {
                 }
             }
         }
+
+        Loader {
+            objectName: "callCaptionsHost"
+            Layout.fillWidth: true
+            Layout.preferredHeight: active && item ? item.implicitHeight : 0
+            active: !root.collapsed && !!root.captions
+                    && (root.captions.active
+                        || root.captions.state === "failed"
+                        || root.captions.state === "unsupported_language")
+            visible: active
+            sourceComponent: CallCaptions {}
+        }
     }
 
     Window {
@@ -989,6 +1048,7 @@ Rectangle {
                 visible: app.groupCall.streamInfoVisible && root.fullScreenActive
                 controller: app.groupCall
                 stats: app.groupCall.streamInfo
+                health: app.groupCall.callHealth
             }
 
             RowLayout {
@@ -1005,6 +1065,7 @@ Rectangle {
 
                 CallControlButton {
                     objectName: "callFullScreenStreamInfoButton"
+                    toggle: true
                     iconName: "speed"
                     diameter: 36
                     glyphSize: 18

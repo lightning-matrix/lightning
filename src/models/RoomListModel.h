@@ -22,6 +22,10 @@ class RoomListModel : public QAbstractListModel
     Q_PROPERTY(QString searchQuery READ searchQuery WRITE setSearchQuery NOTIFY searchQueryChanged)
     Q_PROPERTY(quint64 filterGeneration READ filterGeneration NOTIFY filterGenerationChanged)
     Q_PROPERTY(int filterMode READ filterMode WRITE setFilterMode NOTIFY filterModeChanged)
+    Q_PROPERTY(QVariantList scopeFilters READ scopeFilters NOTIFY filterScopeChanged)
+    Q_PROPERTY(QString scopeSummary READ scopeSummary NOTIFY filterScopeChanged)
+    Q_PROPERTY(QString openRoomHiddenReason READ openRoomHiddenReason
+                   NOTIFY openRoomHiddenReasonChanged)
     // False on a backend that cannot write room tags; the action is then not
     // offered, since a device-local favourite would disagree with other
     // clients.
@@ -95,6 +99,18 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
+    struct TagSnapshot {
+        QString roomId;
+        bool favourite = false;
+        bool lowPriority = false;
+        bool archived = false;
+    };
+    enum TagField {
+        FavouriteField = 1,
+        LowPriorityField = 2,
+        ArchiveField = 4,
+    };
+
     Q_INVOKABLE QVariantMap findRoom(const QString &roomId) const;
     Q_INVOKABLE QStringList roomIdsBetween(int first, int last) const;
 
@@ -117,6 +133,16 @@ public:
     Q_INVOKABLE void setRoomLowPriority(const QString &roomId, bool lowPriority);
     Q_INVOKABLE bool isRoomArchived(const QString &roomId) const;
     Q_INVOKABLE void setRoomArchived(const QString &roomId, bool archived);
+
+    // Last tag change only, in memory and scoped to the account. Undoing one
+    // writes the previous favourite/low-priority/archived values back through
+    // the same setters; it never touches anything else.
+    bool canUndoTagChange() const { return !m_tagUndo.isEmpty(); }
+    Q_INVOKABLE bool undoTagChange();
+    Q_INVOKABLE void clearTagUndoHistory();
+    void beginTagUndoBatch();
+    void endTagUndoBatch();
+    void discardTagUndoBatch();
     static constexpr int kArchivedFilter = 5;
     Q_INVOKABLE static QString roomPermalink(const QString &roomId,
                                              const QString &canonicalAlias = QString());
@@ -125,6 +151,12 @@ public:
     quint64 filterGeneration() const { return m_filterGeneration; }
     int filterMode() const { return m_filterMode; }
     void setFilterMode(int mode);
+    QVariantList scopeFilters() const;
+    QString scopeSummary() const;
+    QString openRoomHiddenReason() const { return m_openRoomHiddenReason; }
+    Q_INVOKABLE QString filterReasonFor(const QString &roomId) const;
+    Q_INVOKABLE bool revealRoom(const QString &roomId);
+    Q_INVOKABLE void clearViewFilters();
     void setPinnedRoomId(const QString &roomId);
     void setCallRoomId(const QString &roomId);
     QString callRoomId() const { return m_callRoomId; }
@@ -170,8 +202,14 @@ private Q_SLOTS:
 
 private:
     QString effectiveAvatarUrl(const RoomInfo &room) const;
+    bool matchesSearch(const RoomInfo &r) const;
+    bool matchesSpace(const RoomInfo &r) const;
+    bool matchesCategory(const RoomInfo &r) const;
     bool passesScopeFilter(const RoomInfo &r) const;
     bool passesFilter(const RoomInfo &r) const;
+    static QString filterModeLabel(int mode);
+    void accountBoundaryChanged();
+    void updateOpenRoomHiddenReason();
     bool openRoomListsAsUnread() const;
     QList<RoomInfo> desiredRooms(const QList<RoomInfo> &all,
                                  const QSet<QString> &superseded);
@@ -214,8 +252,10 @@ private:
     QSet<QString> m_supersededRoomIds;
     QString m_searchQuery;
     QString m_pendingSearchQuery;
+    QString m_queryAccount;
     int m_filterMode = 0;
     QString m_pinnedRoomId;
+    QString m_openRoomHiddenReason;
     QString m_unreadKeepId;
     QString m_callRoomId;
     quint64 m_filterGeneration = 1;
@@ -231,12 +271,29 @@ private:
     bool m_reconciling = false;
     QTimer m_holdCap;
     QHash<QString, BridgeBadge> m_advertisedBridges;
+    struct TagUndoStep {
+        QList<TagSnapshot> rooms;
+        QString label;
+        int fields = 0;
+    };
+    bool tagSnapshotFor(const QString &roomId, TagSnapshot &out) const;
+    void recordTagUndo(const QString &roomId, const QString &label,
+                       int fields);
+    void applyTagUndo(const TagUndoStep &step);
+    QList<TagUndoStep> m_tagUndo;
+    QHash<QString, TagSnapshot> m_tagBatch;
+    QString m_tagBatchLabel;
+    int m_tagBatchFields = 0;
+    bool m_tagBatchOpen = false;
+    static constexpr int kMaxTagUndoEntries = 20;
 
 Q_SIGNALS:
     void roomMarkedRead(const QString &roomId);
     void searchQueryChanged();
     void filterGenerationChanged();
     void filterModeChanged();
+    void filterScopeChanged();
+    void openRoomHiddenReasonChanged();
     void roomFavouritesSupportedChanged();
     void favouritesBoundaryRoomIdChanged();
     void unreadTotalsChanged();
@@ -244,4 +301,7 @@ Q_SIGNALS:
     void orderHeldChanged();
     void sortModeChanged();
     void callRoomIdChanged();
+    void undoChanged();
+    void undoOffered(const QString &label);
+    void undoHistoryCleared();
 };

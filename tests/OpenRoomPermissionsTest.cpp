@@ -85,12 +85,14 @@ const QString kRoom = QStringLiteral("!a:example.org");
 const QString kOther = QStringLiteral("!b:example.org");
 
 QVariantMap facts(const QString &membership, const QVariant &send,
-                  const QVariant &redact)
+                  const QVariant &redact, const QVariant &call = {})
 {
     QVariantMap out;
     out.insert(QStringLiteral("ownMembership"), membership);
     if (send.isValid())
         out.insert(QStringLiteral("canSendMessages"), send);
+    if (call.isValid())
+        out.insert(QStringLiteral("canSendCallInvite"), call);
     if (redact.isValid())
         out.insert(QStringLiteral("canRedactOthers"), redact);
     return out;
@@ -280,11 +282,15 @@ private slots:
         perms.setRoomId(kRoom);
         client.answer(client.lastOpId, kRoom,
                       facts(QStringLiteral("joined"), false, true));
+        const quint64 start = perms.answerRevision();
         QSignalSpy changed(&perms, &OpenRoomPermissions::changed);
+        QSignalSpy answers(&perms, &OpenRoomPermissions::answerReceived);
         client.poke(kRoom);
         client.answer(client.lastOpId, kRoom,
                       facts(QStringLiteral("joined"), false, true));
         QCOMPARE(changed.count(), 0);
+        QCOMPARE(answers.count(), 1);
+        QCOMPARE(perms.answerRevision(), start + 1);
         client.poke(kRoom);
         client.answer(client.lastOpId, kRoom,
                       facts(QStringLiteral("joined"), false, false));
@@ -295,6 +301,55 @@ private slots:
                       facts(QStringLiteral("joined"), false, {}));
         QCOMPARE(changed.count(), 2);
         QVERIFY(!perms.redactKnown());
+    }
+
+    void onlyAnAcceptedCurrentAnswerAdvancesTheCallRevision()
+    {
+        FakeClient client;
+        OpenRoomPermissions perms;
+        perms.setClient(&client);
+        perms.setRoomId(kRoom);
+        QSignalSpy answers(&perms, &OpenRoomPermissions::answerReceived);
+        const quint64 start = perms.answerRevision();
+
+        QVariantMap answer =
+            facts(QStringLiteral("joined"), true, {}, false);
+        client.answer(client.lastOpId, kRoom, answer);
+        QVERIFY(answers.count() == 1);
+        QVERIFY(perms.callSendKnown());
+        QVERIFY(!perms.canSendCallInvite());
+        QVERIFY(perms.canSendMessages());
+        QCOMPARE(perms.answerRevision(), start + 1);
+
+        client.poke(kRoom);
+        client.answer(client.lastOpId, kRoom, answer);
+        QVERIFY(answers.count() == 2);
+        QCOMPARE(perms.answerRevision(), start + 2);
+
+        const quint64 superseded = client.lastOpId;
+        client.poke(kRoom);
+        client.answer(superseded, kRoom,
+                      facts(QStringLiteral("joined"), true, {}, true));
+        QVERIFY2(answers.count() == 2,
+                 "a superseded answer advanced the revision");
+        QCOMPARE(perms.answerRevision(), start + 2);
+        QVERIFY(!perms.canSendCallInvite());
+
+        const quint64 otherRoomOp = client.lastOpId;
+        perms.setRoomId(kOther);
+        client.answer(otherRoomOp, kRoom,
+                      facts(QStringLiteral("joined"), false, {}, true));
+        QVERIFY2(answers.count() == 2,
+                 "another room's answer advanced the revision");
+        QCOMPARE(perms.answerRevision(), start + 2);
+
+        client.answer(client.lastOpId, kOther,
+                      facts(QStringLiteral("joined"), false, {}, true));
+        QVERIFY(answers.count() == 3);
+        QCOMPARE(perms.answerRevision(), start + 3);
+        QVERIFY(perms.callSendKnown());
+        QVERIFY(perms.canSendCallInvite());
+        QVERIFY(!perms.canSendMessages());
     }
 
     void aRefusedRequestStaysUnknown()

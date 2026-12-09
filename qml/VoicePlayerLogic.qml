@@ -3,6 +3,7 @@ import MatrixClient
 
 QtObject {
     id: logic
+    property var pane: app.focusedPane
 
     readonly property var voice: app.voicePlayback
 
@@ -68,6 +69,11 @@ QtObject {
             return qsTr("This audio cannot be played")
         if (logic.voice.pausedForCall)
             return qsTr("Paused for the call")
+        if (logic.voice.pausedForDeviceLoss)
+            return logic.voice.newOutputName.length > 0
+                ? qsTr("Paused · audio now on %1")
+                      .arg(logic.voice.newOutputName)
+                : qsTr("Paused · audio output disconnected")
         var remaining = logic.voice.duration - logic.voice.position
         if (logic.voice.hasNext && logic.voice.playing
             && logic.voice.duration > 0 && remaining < 2500) {
@@ -76,6 +82,8 @@ QtObject {
                 .arg(next && next.senderName ? next.senderName
                                              : qsTr("Voice message"))
         }
+        if (logic.voice.silenceSkippedRecently)
+            return qsTr("Long silences are being skipped")
         return ""
     }
 
@@ -91,12 +99,12 @@ QtObject {
         if (threadRootId.length > 0 && threadRootId !== eventId) {
             Qt.callLater(function() {
                 app.showThread(roomId, threadRootId)
-                if (app.timeline.threadRepliesInline === true
+                if (pane.timeline.threadRepliesInline === true
                         && eventId.length > 0)
-                    app.pagination.jumpToEvent(eventId)
+                    pane.pagination.jumpToEvent(eventId)
             })
         } else if (eventId.length > 0) {
-            Qt.callLater(function() { app.pagination.jumpToEvent(eventId) })
+            Qt.callLater(function() { pane.pagination.jumpToEvent(eventId) })
         }
     }
 

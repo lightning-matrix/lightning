@@ -12,13 +12,18 @@ gap is filled after a newer one already covered it. Events stored before the
 gap, as the send queue's are, keep upstream's behaviour.
 
 `matrix-sdk-crypto-0.18.0-lightning/` is the crates.io `matrix-sdk-crypto`
-0.18.0 package with one local change: its to-device trust filter also decrypts
-`io.element.call.encryption_keys` from an unverified sender, which upstream
-refuses before the handler sees the event type or room. `rust/src/rtc.rs`
-applies the same `TrustRequirement` afterwards, never installs a refused key,
-and reports the refusal only for the live call's room. The SDK already
-decrypted the event to classify it; no cryptography changes.
+0.18.0 package with one local change: when a MatrixRTC call media key is refused
+because its sender device does not meet the trust requirement, the crypto layer
+reports the authenticated room, sender and device to a receipt hook the app
+registers, without exposing the key. Upstream drops the event before any handler
+can see its type or room. `rust/src/rtc.rs` turns a receipt for the live call
+registration into that call's media-block warning and never installs a refused
+key. No cryptography changes.
 
 Remove the local changes and both `[patch.crates-io]` entries in
 `rust/Cargo.toml` when a matrix-sdk release includes the commit, the pagination
-change and the call-key trust hook.
+change and the call-key receipt hook.
+
+MSC4354 sticky events / the MSC4480 sliding-sync extension are NOT patched
+here. The 0.18 path has no receive or send seam; the supported implementation
+first ships in matrix-sdk 0.20.0. See `docs/matrixrtc-sdk-adapter.md`.

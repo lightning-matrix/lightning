@@ -6,7 +6,7 @@ use crate::rooms::{
     classify_preview_payload, image_dimensions, read_rest, require_client,
     response_mime, safe_open_following_redirects, MAX_IMAGE_BYTES,
 };
-use crate::RustClient;
+use crate::{opoutcome, RustClient};
 
 pub(crate) const LINK_IMAGE_MAX_BYTES: usize = 25 * 1024 * 1024;
 pub(crate) const LINK_IMAGE_MAX_PIXELS: u64 = 50_000_000;
@@ -187,7 +187,7 @@ pub(crate) fn link_media_fetch(
     let lifecycle = timelines.lifecycle();
     let timeout = std::time::Duration::from_secs(
         crate::rooms::media_timeout_secs(timeout_class.min(2)));
-    bridge.spawn_media_fetch(op_id, async move {
+    let action = async move {
         // One bound for the whole exchange, redirects included: `timeout`
         // applies per hop inside, and five hops of it would outlive the C++
         // watchdog, which then reclaims the slot before this answers.
@@ -228,7 +228,11 @@ pub(crate) fn link_media_fetch(
                 }));
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_media_fetch(
+        "link_media_fetch", opoutcome::Family::LinkMedia, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 

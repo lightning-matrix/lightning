@@ -2946,6 +2946,70 @@ private Q_SLOTS:
         }
     }
 
+    void anArabicCardWithMixedIdsStaysInItsBubbleAtDoubleTextScale()
+    {
+        AppController app(AppController::MockBackend);
+        QVERIFY(app.settings());
+        app.settings()->setMessageLayout(1);
+
+        const QString idLine = QStringLiteral(
+            "Ping @bob:example.org about ticket #402");
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("body"),
+                 arabic() + QStringLiteral("\n\n") + idLine);
+        f.insert(QStringLiteral("formattedBody"),
+                 QStringLiteral("<p>%1</p><p>%2</p>").arg(arabic(), idLine));
+        Delegate d;
+        QVERIFY(build(app, f, d, kRowWidth, true));
+        QVERIFY(QQmlProperty::read(d.root, QStringLiteral("bubbleMode")).toBool());
+
+        QQmlExpression scaleUp(qmlContext(d.root), nullptr,
+                               QStringLiteral("AppTheme.textScale = 2.0"));
+        scaleUp.evaluate();
+        QVERIFY2(!scaleUp.hasError(), qPrintable(scaleUp.error().toString()));
+        const auto restore = qScopeGuard([&d] {
+            QQmlExpression undo(qmlContext(d.root), nullptr,
+                                QStringLiteral("AppTheme.textScale = 1.0"));
+            undo.evaluate();
+        });
+        d.root->polish();
+        for (int i = 0; i < 8; ++i)
+            QCoreApplication::processEvents();
+
+        auto *column = d.root->findChild<QQuickItem *>(
+            QStringLiteral("messageContentColumn"));
+        auto *body = d.root->findChild<QQuickItem *>(
+            QStringLiteral("messageBody"));
+        QVERIFY(column && body && body->isVisible());
+        QTextDocument *doc = documentOf(body);
+        QVERIFY(doc);
+        QCOMPARE(doc->blockCount(), 2);
+        QVERIFY2(doc->firstBlock().textDirection() == Qt::RightToLeft
+                     && doc->lastBlock().textDirection() == Qt::LeftToRight,
+                 "200% text broke the per-paragraph direction of the card");
+        for (int i = 0; i < doc->blockCount(); ++i) {
+            QTextBlock b = doc->firstBlock();
+            for (int k = 0; k < i; ++k)
+                b = b.next();
+            const qreal start = paragraphStartIn(body, b, d.root);
+            const bool rtl = b.textDirection() == Qt::RightToLeft;
+            const qreal edge = rtl ? innerRight(d.root, column)
+                                   : leftEdgeIn(body, d.root);
+            QVERIFY2(qAbs(start - edge) <= 1.5,
+                     qPrintable(QStringLiteral(
+                         "block %1 starts at %2, not at the %3 edge %4 at "
+                         "200% text").arg(i).arg(start)
+                             .arg(rtl ? QStringLiteral("right")
+                                      : QStringLiteral("left"))
+                             .arg(edge)));
+        }
+        QVERIFY2(rightEdgeIn(body, d.root) <= innerRight(d.root, column) + 0.6,
+                 qPrintable(QStringLiteral("the body ends at %1, past the "
+                                           "bubble's inner edge %2")
+                                .arg(rightEdgeIn(body, d.root))
+                                .arg(innerRight(d.root, column))));
+    }
+
     void aRightToLeftBodyStartsAtItsBubblesInnerRightEdge()
     {
         AppController app(AppController::MockBackend);

@@ -5,14 +5,28 @@ import MatrixClient
 
 Item {
     id: root
+    property ConversationPane pane: app.focusedPane
+    property ConversationPane reviewPane: null
+    property string reviewRoomId: ""
+    property string reviewAccountId: ""
+    property ConversationPane photoPane: null
     signal archiveStaged()
     function chooseFolder() {
-        folderPicker.room = app.currentRoomId
+        if (!pane)
+            return
+        reviewPane = pane
+        reviewRoomId = pane.roomId
+        reviewAccountId = app.accounts ? app.accounts.activeUserId : ""
+        folderPicker.room = reviewRoomId
         folderPicker.open()
     }
     function inspect(row) {
+        photoPane = pane
+        if (!photoPane)
+            return
         photoDialog.summary = ({})
-        photoDialog.request = app.composer.attachments.inspectPhoto(row, app.composer.imageMetadataMode)
+        photoDialog.request = photoPane.composer.attachments.inspectPhoto(
+            row, photoPane.composer.imageMetadataMode)
         if (photoDialog.request) photoDialog.open()
     }
     AppDialog {
@@ -24,7 +38,7 @@ Item {
         property var request: 0
         property var summary: ({})
         Connections {
-            target: app.composer.attachments
+            target: root.photoPane ? root.photoPane.composer.attachments : null
             ignoreUnknownSignals: true
             function onPhotoInspected(request, result) {
                 if (photoDialog.request === request) photoDialog.summary = result
@@ -32,7 +46,7 @@ Item {
             function onModelAboutToBeReset() { photoDialog.close() }
         }
         Connections {
-            target: app.composer
+            target: root.photoPane ? root.photoPane.composer : null
             ignoreUnknownSignals: true
             function onImageMetadataModeChanged() { photoDialog.close() }
         }
@@ -40,9 +54,14 @@ Item {
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             text: photoDialog.summary.error || (photoDialog.summary.location
-                ? qsTr("EXIF GPS: %1\nEXIF timestamp: %2\nCamera make or model: %3\nEXIF orientation: %4")
-                    .arg(photoDialog.summary.location).arg(photoDialog.summary.timestamp)
-                    .arg(photoDialog.summary.device).arg(photoDialog.summary.orientation)
+                ? (photoDialog.summary.filename
+                   ? qsTr("%1 will be sent as:\nEXIF GPS: %2\nEXIF timestamp: %3\nCamera make or model: %4\nEXIF orientation: %5")
+                       .arg(photoDialog.summary.filename).arg(photoDialog.summary.location)
+                       .arg(photoDialog.summary.timestamp)
+                       .arg(photoDialog.summary.device).arg(photoDialog.summary.orientation)
+                   : qsTr("EXIF GPS: %1\nEXIF timestamp: %2\nCamera make or model: %3\nEXIF orientation: %4")
+                       .arg(photoDialog.summary.location).arg(photoDialog.summary.timestamp)
+                       .arg(photoDialog.summary.device).arg(photoDialog.summary.orientation))
                 : qsTr("Inspecting photo…"))
         }
     }
@@ -54,7 +73,12 @@ Item {
         title: qsTr("Choose a folder to archive")
         currentFolder: app.defaultFileDialogFolder()
         onAccepted: {
-            if (room !== app.currentRoomId || !app.composer.attachmentsSupported)
+            if (!root.reviewPane || root.reviewPane !== pane
+                    || room !== root.reviewRoomId || !pane
+                    || root.reviewRoomId !== pane.roomId
+                    || root.reviewAccountId
+                       !== (app.accounts ? app.accounts.activeUserId : "")
+                    || !root.reviewPane.composer.attachmentsSupported)
                 return
             archiveDialog.files = []
             archiveDialog.omissions = []
@@ -63,7 +87,7 @@ Item {
             archiveDialog.errorText = ""
             archiveDialog.busy = true
             archiveDialog.open()
-            app.composer.attachments.reviewFolder(selectedFile)
+            root.reviewPane.composer.attachments.reviewFolder(selectedFile)
         }
     }
     AppDialog {
@@ -79,16 +103,17 @@ Item {
         property bool busy: false
         property string errorText: ""
         property bool reviewFailed: false
-        onClosed: app.composer.attachments.cancelFolderReview()
+        onClosed: if (root.reviewPane) root.reviewPane.composer.attachments.cancelFolderReview()
         Connections {
-            target: app
-            function onCurrentRoomIdChanged() {
+            target: pane
+            function onTargetChanged() {
                 folderPicker.room = ""
                 archiveDialog.close()
+                photoDialog.close()
             }
         }
         Connections {
-            target: app.composer.attachments
+            target: root.reviewPane ? root.reviewPane.composer.attachments : null
             ignoreUnknownSignals: true
             function onFolderReviewed(files, omissions, error) {
                 archiveDialog.files = files
@@ -167,8 +192,14 @@ Item {
                     enabled: !archiveDialog.busy && !archiveDialog.reviewFailed
                              && archiveDialog.selected.length > 0
                     onClicked: {
+                        if (!root.reviewPane || root.reviewPane !== pane
+                                || root.reviewRoomId !== pane.roomId
+                                || root.reviewAccountId
+                                   !== (app.accounts ? app.accounts.activeUserId : ""))
+                            return
                         archiveDialog.busy = true
-                        app.composer.attachments.createFolderArchive(archiveDialog.selected)
+                        root.reviewPane.composer.attachments.createFolderArchive(
+                            archiveDialog.selected)
                     }
                 }
             }

@@ -476,6 +476,11 @@ QVariantMap ActivityModel::entryAt(int row) const
 
 bool ActivityModel::isSeen(const Entry &e) const
 {
+    // A dm row is derived from the room's unread state on every start and is
+    // not persisted, so the persisted bell marker cannot speak for it: only
+    // opening or reading the room does.
+    if (e.kind == QLatin1String("dm"))
+        return e.seenMark;
     return e.seenMark
         || (e.timestampMs > 0 && e.timestampMs <= m_seenLoadedUpToMs);
 }
@@ -528,10 +533,22 @@ int ActivityModel::unseenCount() const
     return n;
 }
 
+bool ActivityModel::roomStillUnread(const QString &roomId) const
+{
+    if (!m_client || roomId.isEmpty())
+        return false;
+    const RoomInfo info = m_client->roomInfo(roomId);
+    return info.id == roomId
+        && (info.unreadCount > 0 || info.highlightCount > 0
+            || info.hasUnreadMessages || info.markedUnread);
+}
+
 void ActivityModel::markAllSeen()
 {
     qint64 newest = m_seenUpToMs;
     for (Entry &e : m_entries) {
+        if (e.kind == QLatin1String("dm") && roomStillUnread(e.roomId))
+            continue;
         e.seenMark = true;
         newest = std::max(newest, e.timestampMs);
     }

@@ -1,10 +1,13 @@
 #include "app/SavedMessagesController.h"
+#include "app/UrlLauncher.h"
 #include "matrix/MatrixClient.h"
 #include "matrix/TimelineEvent.h"
 
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest/QtTest>
 
 class SavedFakeClient final : public MatrixClient
@@ -51,10 +54,11 @@ public:
                                        { QStringLiteral("editUnreadable"), editUnreadable },
                                    });
     }
-    void fail(const QString &eventId)
+    void fail(const QString &eventId, bool retryable = false)
     {
         Q_EMIT eventSourceReceived(QStringLiteral("!room:example.org"), eventId, false, {},
-                                   QVariantMap{{QStringLiteral("opId"), opFor.value(eventId)}});
+                                   QVariantMap{{QStringLiteral("opId"), opFor.value(eventId)},
+                                               {QStringLiteral("retryable"), retryable}});
     }
     void answerAll(int from = 0)
     {
@@ -91,6 +95,10 @@ public:
 };
 
 namespace {
+QString ucs4(uint codePoint)
+{
+    return QString::fromUcs4(&codePoint, 1);
+}
 QVariantMap savedRef(const QString &room, const QString &event, qint64 at)
 {
     return {{QStringLiteral("room_id"), room}, {QStringLiteral("event_id"), event},
@@ -130,6 +138,148 @@ class SavedMessagesControllerTest : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    void collectionsAndNotesAreLocalAndNeverJoinAccountData()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        SavedFakeClient client;
+        SavedMessagesController saved;
+        saved.openMetaStore(dir.filePath(QStringLiteral("saved-message-meta.json")));
+        saved.setClient(&client);
+        Q_EMIT client.accountPrefRead(client.lastType, true, manyRefs(1));
+        QVERIFY(saved.isSaved(QStringLiteral("!room:example.org"),
+                              QStringLiteral("$0")));
+        QVERIFY(saved.setCollectionsFor(QStringLiteral("!room:example.org"),
+                                        QStringLiteral("$0"),
+                                        { QStringLiteral("Project Alpha") }));
+        QVERIFY(saved.setNoteFor(QStringLiteral("!room:example.org"),
+                                 QStringLiteral("$0"),
+                                 QStringLiteral("Ask about the launch date")));
+        QCOMPARE(saved.collectionsFor(QStringLiteral("!room:example.org"),
+                                      QStringLiteral("$0")),
+                 QStringList{ QStringLiteral("Project Alpha") });
+        QCOMPARE(saved.noteFor(QStringLiteral("!room:example.org"),
+                               QStringLiteral("$0")),
+                 QStringLiteral("Ask about the launch date"));
+        const QVariantMap row = entryFor(saved, QStringLiteral("$0"));
+        QCOMPARE(row.value(QStringLiteral("collections")).toStringList(),
+                 QStringList{ QStringLiteral("Project Alpha") });
+        QCOMPARE(row.value(QStringLiteral("note")).toString(),
+                 QStringLiteral("Ask about the launch date"));
+
+        const QString accountData =
+            QString::fromUtf8(QJsonDocument(
+                QJsonObject::fromVariantMap(client.lastWrite))
+                .toJson(QJsonDocument::Compact));
+        QVERIFY(!accountData.contains(QStringLiteral("Project Alpha")));
+        QVERIFY(!accountData.contains(QStringLiteral("launch date")));
+
+        QFile file(saved.metaStorePath());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray local = file.readAll();
+        QVERIFY(local.contains("Project Alpha"));
+        QVERIFY(local.contains("launch date"));
+        QCOMPARE(file.permissions() & (QFileDevice::ReadOwner
+                                       | QFileDevice::WriteOwner),
+                 QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        QCOMPARE(file.permissions() & (QFileDevice::ReadGroup
+                                       | QFileDevice::WriteGroup
+                                       | QFileDevice::ReadOther
+                                       | QFileDevice::WriteOther),
+                 QFileDevice::Permissions{});
+    }
+
+    void collectionsSurviveAnotherDeviceDroppingAndReaddingTheReference()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        SavedFakeClient client;
+        SavedMessagesController saved;
+        saved.openMetaStore(dir.filePath(QStringLiteral("saved-message-meta.json")));
+        saved.setClient(&client);
+        const auto one = manyRefs(1);
+        Q_EMIT client.accountPrefRead(client.lastType, true, one);
+        QVERIFY(saved.setCollectionsFor(QStringLiteral("!room:example.org"),
+                                        QStringLiteral("$0"),
+                                        { QStringLiteral("Reading") }));
+        QVERIFY(saved.setNoteFor(QStringLiteral("!room:example.org"),
+                                 QStringLiteral("$0"),
+                                 QStringLiteral("keep me")));
+        Q_EMIT client.accountPrefRead(client.lastType, true, savedList({}));
+        QVERIFY(saved.entries().isEmpty());
+        Q_EMIT client.accountPrefRead(client.lastType, true, one);
+        QCOMPARE(saved.entries().size(), 1);
+        QCOMPARE(entryFor(saved, QStringLiteral("$0"))
+                     .value(QStringLiteral("collections")).toStringList(),
+                 QStringList{ QStringLiteral("Reading") });
+        QCOMPARE(entryFor(saved, QStringLiteral("$0"))
+                     .value(QStringLiteral("note")).toString(),
+                 QStringLiteral("keep me"));
+    }
+
+    void aRedactedSavedMessageKeepsItsNoteAndDropsItsPreview()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        SavedFakeClient client;
+        SavedMessagesController saved;
+        saved.openMetaStore(dir.filePath(QStringLiteral("saved-message-meta.json")));
+        saved.setClient(&client);
+        Q_EMIT client.accountPrefRead(client.lastType, true, manyRefs(1));
+        QVERIFY(saved.setNoteFor(QStringLiteral("!room:example.org"),
+                                 QStringLiteral("$0"),
+                                 QStringLiteral("my own words")));
+        Q_EMIT client.eventRedacted(QStringLiteral("!room:example.org"),
+                                    QStringLiteral("$0"));
+        const QVariantMap row = entryFor(saved, QStringLiteral("$0"));
+        QCOMPARE(row.value(QStringLiteral("note")).toString(),
+                 QStringLiteral("my own words"));
+        QCOMPARE(row.value(QStringLiteral("available")).toBool(), false);
+        QCOMPARE(row.value(QStringLiteral("resolved")).toBool(), true);
+    }
+
+    void collectionFilterNarrowsTheListAndNothingElse()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        SavedFakeClient client;
+        SavedMessagesController saved;
+        saved.openMetaStore(dir.filePath(QStringLiteral("saved-message-meta.json")));
+        saved.setClient(&client);
+        Q_EMIT client.accountPrefRead(client.lastType, true, manyRefs(2));
+        QVERIFY(saved.setCollectionsFor(QStringLiteral("!room:example.org"),
+                                        QStringLiteral("$0"),
+                                        { QStringLiteral("Reading") }));
+        QCOMPARE(saved.entries().size(), 2);
+        QCOMPARE(saved.collectionNames(), QStringList{ QStringLiteral("Reading") });
+        saved.setCollectionFilter(QStringLiteral("Reading"));
+        QCOMPARE(saved.entries().size(), 1);
+        QCOMPARE(saved.entries().first().toMap()
+                     .value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$0"));
+        saved.clearFilters();
+        QCOMPARE(saved.entries().size(), 2);
+        QVERIFY(saved.collectionFilter().isEmpty());
+    }
+
+    void collectionsCannotAttachToAMessageThatIsNotSaved()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        SavedFakeClient client;
+        SavedMessagesController saved;
+        saved.openMetaStore(dir.filePath(QStringLiteral("saved-message-meta.json")));
+        saved.setClient(&client);
+        Q_EMIT client.accountPrefRead(client.lastType, true, manyRefs(1));
+        QVERIFY(!saved.setCollectionsFor(QStringLiteral("!room:example.org"),
+                                         QStringLiteral("$missing"),
+                                         { QStringLiteral("Reading") }));
+        QVERIFY(!saved.setNoteFor(QStringLiteral("!room:example.org"),
+                                  QStringLiteral("$missing"),
+                                  QStringLiteral("x")));
+        QVERIFY(saved.collectionNames().isEmpty());
+    }
+
     void nearCapacityFeedbackUsesBothLimits()
     {
         SavedFakeClient client;
@@ -459,6 +609,36 @@ private Q_SLOTS:
         QVERIFY(ref.value(QStringLiteral("preview")).toString().isEmpty());
     }
 
+    void aRedactedRowIsNotRestoredByAReferenceReread()
+    {
+        SavedFakeClient client;
+        SavedMessagesController saved;
+        saved.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        const QString event = QStringLiteral("$event");
+        Q_EMIT client.accountPrefRead(
+            client.lastType, true, savedList({ savedRef(room, event, 1000) }));
+        QCOMPARE(saved.count(), 1);
+        saved.resolveVisible();
+        client.answer(event, client.opFor.value(event),
+                      QStringLiteral("secret body"));
+        QCOMPARE(entryFor(saved, event).value(QStringLiteral("preview")).toString(),
+                 QStringLiteral("secret body"));
+
+        Q_EMIT client.eventRedacted(room, event);
+        QVERIFY(!entryFor(saved, event).value(QStringLiteral("available")).toBool());
+        QVERIFY(entryFor(saved, event).value(QStringLiteral("preview"))
+                    .toString().isEmpty());
+
+        Q_EMIT client.accountPrefRead(
+            client.lastType, true, savedList({ savedRef(room, event, 1000) }));
+        QCOMPARE(saved.count(), 1);
+        const QVariantMap after = entryFor(saved, event);
+        QVERIFY(after.value(QStringLiteral("resolved")).toBool());
+        QVERIFY(!after.value(QStringLiteral("available")).toBool());
+        QVERIFY(after.value(QStringLiteral("preview")).toString().isEmpty());
+    }
+
     void aReplacementRequestGetsItsOwnTimeoutBudget()
     {
         SavedFakeClient client;
@@ -568,6 +748,82 @@ private Q_SLOTS:
         QCOMPARE(saved.entries().size(), 0);
         QVERIFY(QMetaObject::invokeMethod(&saved, "clearFilters"));
         QCOMPARE(saved.entries().size(), 1);
+    }
+
+    void aFoldedQueryFindsAccentedAndMarkedPreviews()
+    {
+        SavedFakeClient client;
+        client.useOps = true;
+        SavedMessagesController saved;
+        saved.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        Q_EMIT client.accountPrefRead(client.lastType, true,
+                                      savedList({savedRef(room, QStringLiteral("$1"), 9)}));
+        saved.resolveVisible();
+        client.answer(QStringLiteral("$1"), client.opFor.value(QStringLiteral("$1")),
+                      QStringLiteral("Café Zürich"));
+        saved.resolveVisible();
+        client.answer(QStringLiteral("$1"), client.opFor.value(QStringLiteral("$1")),
+                      QString::fromUtf8("\xd8\xb3\xd9\x8e\xd9\x84\xd8\xa7\xd9\x85"));
+
+        saved.setQuery(QStringLiteral("cafe"));
+        QCOMPARE(saved.entries().size(), 1);
+        saved.setQuery(QStringLiteral("zurich"));
+        QCOMPARE(saved.entries().size(), 1);
+        // Word tokens in any order, and punctuation never has to be typed.
+        saved.setQuery(QStringLiteral("zurich cafe"));
+        QCOMPARE(saved.entries().size(), 1);
+        // The preview keeps the exact text; the fold is matching only.
+        QCOMPARE(entryFor(saved, QStringLiteral("$1"))
+                     .value(QStringLiteral("preview")).toString(),
+                 QStringLiteral("Caf\u00e9 Z\u00fcrich"));
+        saved.setQuery(QStringLiteral("cafe:zurich!"));
+        QCOMPARE(saved.entries().size(), 1);
+        saved.setQuery(QStringLiteral("zurich rome"));
+        QCOMPARE(saved.entries().size(), 0);
+
+        Q_EMIT client.eventEdited(room, QStringLiteral("$1"));
+        client.answer(QStringLiteral("$1"), client.opFor.value(QStringLiteral("$1")),
+                      QString::fromUtf8("\xd8\xb3\xd9\x8e\xd9\x84\xd8\xa7\xd9\x85"));
+        saved.setQuery(QString::fromUtf8("\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85"));
+        QCOMPARE(saved.entries().size(), 1);
+        saved.setQuery(QStringLiteral("salah"));
+        QCOMPARE(saved.entries().size(), 0);
+    }
+
+    void aSupplementaryLetterQueryMatchesOnlyItsRow()
+    {
+        SavedFakeClient client;
+        client.useOps = true;
+        SavedMessagesController saved;
+        saved.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        Q_EMIT client.accountPrefRead(client.lastType, true,
+                                      savedList({savedRef(room, QStringLiteral("$1"), 9),
+                                                 savedRef(room, QStringLiteral("$2"), 8)}));
+        saved.resolveVisible();
+        // Deseret long I, outside the BMP: one row has it, one does not.
+        client.answer(QStringLiteral("$1"), client.opFor.value(QStringLiteral("$1")),
+                      ucs4(0x10400) + QStringLiteral(" note"));
+        client.answer(QStringLiteral("$2"), client.opFor.value(QStringLiteral("$2")),
+                      QStringLiteral("plain note"));
+
+        saved.setQuery(ucs4(0x10400));
+        QCOMPARE(saved.entries().size(), 1);
+        QCOMPARE(saved.entries().first().toMap()
+                     .value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$1"));
+        // The same letter typed in its other case still finds it.
+        saved.setQuery(ucs4(0x10428));
+        QCOMPARE(saved.entries().size(), 1);
+        QCOMPARE(saved.entries().first().toMap()
+                     .value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$1"));
+        saved.setQuery(QStringLiteral("plain"));
+        QCOMPARE(saved.entries().size(), 1);
+        QCOMPARE(saved.entries().first().toMap()
+                     .value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$2"));
     }
 
     void anEditReplacesTheResolvedPreviewAndItsFilterMatch()
@@ -747,6 +1003,116 @@ private Q_SLOTS:
         QVERIFY(!saved.property("searchLoading").toBool());
     }
 
+    void linkShelfListsResolvedLinksAndPersistsOnlyReadState()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("reading-shelf.json"));
+        SavedFakeClient client;
+        client.useOps = true;
+        SavedMessagesController saved;
+        saved.setReadStatePath(path);
+        saved.setClient(&client);
+        Q_EMIT client.accountPrefRead(client.lastType, true,
+            savedList({savedRef(QStringLiteral("!room:example.org"),
+                                QStringLiteral("$link"), 42),
+                       savedRef(QStringLiteral("!room:example.org"),
+                                QStringLiteral("$plain"), 41)}));
+        QCOMPARE(saved.links().size(), 0);
+        saved.setTypeFilter(QStringLiteral("links"));
+        saved.resolveVisible();
+        QCOMPARE(client.requested.size(), 2);
+        client.answer(QStringLiteral("$link"), client.opFor.value(QStringLiteral("$link")),
+                      QStringLiteral("Read https://github.com/octo/repo/issues/7 now"));
+        client.answer(QStringLiteral("$plain"), client.opFor.value(QStringLiteral("$plain")),
+                      QStringLiteral("ordinary words"));
+        QCOMPARE(saved.links().size(), 1);
+        const QVariantMap link = saved.links().first().toMap();
+        QCOMPARE(link.value(QStringLiteral("roomId")).toString(),
+                 QStringLiteral("!room:example.org"));
+        QCOMPARE(link.value(QStringLiteral("eventId")).toString(), QStringLiteral("$link"));
+        QCOMPARE(link.value(QStringLiteral("url")).toString(),
+                 QStringLiteral("https://github.com/octo/repo/issues/7"));
+        QCOMPARE(link.value(QStringLiteral("read")).toBool(), false);
+        QVERIFY(lightning::urls::isOpenableExternally(
+            QUrl(link.value(QStringLiteral("url")).toString())));
+        QVERIFY(!saved.linkRead(QStringLiteral("!room:example.org"),
+                                QStringLiteral("$link")));
+        saved.setLinkRead(QStringLiteral("!room:example.org"),
+                          QStringLiteral("$link"), true);
+        QVERIFY(saved.linkRead(QStringLiteral("!room:example.org"),
+                               QStringLiteral("$link")));
+        QCOMPARE(saved.links().first().toMap().value(QStringLiteral("read")).toBool(),
+                 true);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray stored = file.readAll();
+        QVERIFY(!stored.contains("github"));
+        QVERIFY(!stored.contains("Read "));
+        QVERIFY(stored.contains("$link"));
+        file.close();
+
+        SavedFakeClient restartedClient;
+        SavedMessagesController restarted;
+        restarted.setReadStatePath(path);
+        restarted.setClient(&restartedClient);
+        Q_EMIT restartedClient.accountPrefRead(restartedClient.lastType, true,
+            savedList({savedRef(QStringLiteral("!room:example.org"),
+                                QStringLiteral("$link"), 42)}));
+        QVERIFY(restarted.linkRead(QStringLiteral("!room:example.org"),
+                                   QStringLiteral("$link")));
+        restarted.setLinkRead(QStringLiteral("!room:example.org"),
+                              QStringLiteral("$link"), false);
+        QVERIFY(!QFile::exists(path));
+    }
+
+    void aRedactedLinkLeavesTheShelfAndItsReadState()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("reading-shelf.json"));
+        SavedFakeClient client;
+        client.useOps = true;
+        SavedMessagesController saved;
+        saved.setReadStatePath(path);
+        saved.setClient(&client);
+        Q_EMIT client.accountPrefRead(client.lastType, true,
+            savedList({savedRef(QStringLiteral("!room:example.org"),
+                                QStringLiteral("$link"), 42)}));
+        saved.resolveVisible();
+        client.answer(QStringLiteral("$link"), client.opFor.value(QStringLiteral("$link")),
+                      QStringLiteral("https://github.com/octo/repo/pull/9"));
+        QCOMPARE(saved.links().size(), 1);
+        saved.setLinkRead(QStringLiteral("!room:example.org"),
+                          QStringLiteral("$link"), true);
+        QVERIFY(QFile::exists(path));
+        Q_EMIT client.eventRedacted(QStringLiteral("!room:example.org"),
+                                    QStringLiteral("$link"));
+        QVERIFY(saved.links().isEmpty());
+        QVERIFY(!saved.linkRead(QStringLiteral("!room:example.org"),
+                                QStringLiteral("$link")));
+        QVERIFY(!QFile::exists(path));
+    }
+
+    void aLinkTheReaderCannotOpenStaysANormalReference()
+    {
+        SavedFakeClient client;
+        client.useOps = true;
+        SavedMessagesController saved;
+        saved.setClient(&client);
+        Q_EMIT client.accountPrefRead(client.lastType, true,
+            savedList({savedRef(QStringLiteral("!room:example.org"),
+                                QStringLiteral("$private"), 42)}));
+        saved.resolveVisible();
+        client.answer(QStringLiteral("$private"),
+                      client.opFor.value(QStringLiteral("$private")),
+                      QStringLiteral("https://user:secret@github.com/o/r/issues/1"));
+        QVERIFY(saved.links().isEmpty());
+        QVERIFY(!saved.openLink(QStringLiteral("!room:example.org"),
+                                QStringLiteral("$private")));
+        QCOMPARE(saved.count(), 1);
+    }
+
     void unavailableReferencesAreEachAskedOnce()
     {
         SavedFakeClient client;
@@ -762,6 +1128,57 @@ private Q_SLOTS:
         QCOMPARE(QSet<QString>(client.requested.cbegin(), client.requested.cend()).size(), 100);
         QCOMPARE(saved.property("unsearchedCount").toInt(), 0);
         QVERIFY(!saved.property("searchLoading").toBool());
+    }
+
+    void aTransientLookupFailureOffersRetryAndIsNotReportedAsRedacted()
+    {
+        SavedFakeClient client;
+        client.useOps = true;
+        SavedMessagesController saved;
+        saved.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        const QString event = QStringLiteral("$1");
+        Q_EMIT client.accountPrefRead(client.lastType, true,
+                                      savedList({savedRef(room, event, 9)}));
+        saved.resolveVisible();
+        client.fail(event, true);
+        const QVariantMap failed = entryFor(saved, event);
+        QVERIFY2(failed.value(QStringLiteral("failed")).toBool(),
+                 "a transport failure must be retryable, not read as redacted");
+        QVERIFY(failed.value(QStringLiteral("resolved")).toBool());
+        QVERIFY(!failed.value(QStringLiteral("available")).toBool());
+
+        const int before = client.requested.size();
+        QVERIFY(QMetaObject::invokeMethod(&saved, "retryPreview", Q_ARG(QString, room),
+                                          Q_ARG(QString, event)));
+        QCOMPARE(client.requested.size(), before + 1);
+        QVERIFY(!entryFor(saved, event).value(QStringLiteral("failed")).toBool());
+        client.answer(event, client.opFor.value(event), QStringLiteral("now readable"));
+        QCOMPARE(entryFor(saved, event).value(QStringLiteral("preview")).toString(),
+                 QStringLiteral("now readable"));
+        QVERIFY(!entryFor(saved, event).value(QStringLiteral("failed")).toBool());
+    }
+
+    void aPermanentLookupFailureIsUnavailableAndIsNotRetried()
+    {
+        SavedFakeClient client;
+        client.useOps = true;
+        SavedMessagesController saved;
+        saved.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        const QString event = QStringLiteral("$1");
+        Q_EMIT client.accountPrefRead(client.lastType, true,
+                                      savedList({savedRef(room, event, 9)}));
+        saved.resolveVisible();
+        client.fail(event, false);
+        const QVariantMap gone = entryFor(saved, event);
+        QVERIFY(!gone.value(QStringLiteral("failed")).toBool());
+        QVERIFY(gone.value(QStringLiteral("resolved")).toBool());
+        QVERIFY(!gone.value(QStringLiteral("available")).toBool());
+        const int before = client.requested.size();
+        QVERIFY(QMetaObject::invokeMethod(&saved, "retryPreview", Q_ARG(QString, room),
+                                          Q_ARG(QString, event)));
+        QCOMPARE(client.requested.size(), before);
     }
 };
 

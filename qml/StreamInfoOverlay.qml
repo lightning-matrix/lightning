@@ -7,6 +7,7 @@ Rectangle {
     id: root
     objectName: "streamInfoOverlay"
     property var stats: []
+    property var health: []
     property var controller: null
     Timer {
         interval: 1000
@@ -37,6 +38,28 @@ Rectangle {
         return value === undefined || value === null ? "—" : String(value)
     }
 
+    function copyText(value) {
+        if (!value || value.length === 0)
+            return
+        var helper = Qt.createQmlObject(
+                    "import QtQuick; TextEdit { visible: false }", root)
+        helper.text = value
+        helper.selectAll()
+        helper.copy()
+        helper.destroy()
+    }
+
+    function runHealthAction(action) {
+        if (!root.controller || !action)
+            return
+        if (action === "unmute") {
+            root.controller.setMicrophoneMuted(false)
+        } else if (action === "copy_diagnostics") {
+            if (typeof root.controller.callHealthReport === "function")
+                copyText(root.controller.callHealthReport())
+        }
+    }
+
     ScrollView {
         anchors.fill: parent
         anchors.margins: AppTheme.spacing12
@@ -47,6 +70,64 @@ Rectangle {
             spacing: AppTheme.spacing8
             Label {
                 text: qsTr("Stream Info")
+                color: AppTheme.textPrimary
+                font.bold: true
+            }
+            Label {
+                text: qsTr("Call health")
+                color: AppTheme.textPrimary
+                font.bold: true
+            }
+            Label {
+                visible: root.health.length === 0
+                text: qsTr("No call problems to report")
+                color: AppTheme.textSecondary
+            }
+            Repeater {
+                model: root.health
+                delegate: ColumnLayout {
+                    objectName: "streamHealthRow"
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: AppTheme.spacing4
+                    Label {
+                        objectName: "streamHealthLabel"
+                        Layout.fillWidth: true
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: modelData.state === "ok"
+                               ? AppTheme.textSecondary : AppTheme.textPrimary
+                        text: modelData.label || ""
+                    }
+                    Label {
+                        objectName: "streamHealthDetail"
+                        visible: (modelData.detail || "").length > 0
+                        Layout.fillWidth: true
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: AppTheme.textSecondary
+                        font.pixelSize: AppTheme.textMeta
+                        text: modelData.detail || ""
+                    }
+                    AppButton {
+                        objectName: "streamHealthAction"
+                        visible: (modelData.action || "").length > 0
+                        text: modelData.actionLabel || ""
+                        kind: "secondary"
+                        size: "sm"
+                        onClicked: root.runHealthAction(modelData.action)
+                    }
+                }
+            }
+            AppButton {
+                objectName: "streamInfoCopyReport"
+                text: qsTr("Copy diagnostics")
+                kind: "secondary"
+                size: "sm"
+                onClicked: root.runHealthAction("copy_diagnostics")
+            }
+            Label {
+                text: qsTr("Video streams")
                 color: AppTheme.textPrimary
                 font.bold: true
             }

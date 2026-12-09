@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use matrix_sdk::SqliteStoreConfig;
+use matrix_sdk_base::crypto::{CollectStrategy, TrustRequirement};
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -213,13 +214,80 @@ pub(crate) fn sqlite_config(path: &Path, low_memory: bool) -> SqliteStoreConfig 
     }
 }
 
+/// The strict-trust policy a handle captures once, at construction. A later
+/// setting change cannot alter a live client; it only becomes a pending change
+/// for the next handle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TrustPolicy {
+    strict: bool,
+    source: TrustPolicySource,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TrustPolicySource {
+    ForegroundSetting,
+    BackgroundProfile,
+}
+
+impl Default for TrustPolicy {
+    fn default() -> Self {
+        Self::from_setting(false)
+    }
+}
+
+impl TrustPolicy {
+    pub(crate) fn from_setting(strict: bool) -> Self {
+        Self { strict, source: TrustPolicySource::ForegroundSetting }
+    }
+
+    pub(crate) fn from_background_profile(strict: bool) -> Self {
+        Self { strict, source: TrustPolicySource::BackgroundProfile }
+    }
+
+    pub(crate) fn strict(self) -> bool {
+        self.strict
+    }
+
+    pub(crate) fn room_key_recipient_strategy(self) -> CollectStrategy {
+        if self.strict {
+            CollectStrategy::IdentityBasedStrategy
+        } else {
+            CollectStrategy::AllDevices
+        }
+    }
+
+    pub(crate) fn sender_device_trust_requirement(self) -> TrustRequirement {
+        if self.strict {
+            TrustRequirement::CrossSignedOrLegacy
+        } else {
+            TrustRequirement::Untrusted
+        }
+    }
+
+    /// Safe diagnostics: the captured policy and whether a rebuild would change it.
+    pub(crate) fn report(self, configured_strict: bool) -> serde_json::Value {
+        serde_json::json!({
+            "strict": self.strict,
+            "source": match self.source {
+                TrustPolicySource::ForegroundSetting => "foreground_setting",
+                TrustPolicySource::BackgroundProfile => "background_profile",
+            },
+            "room_key_recipients": if self.strict { "identity_based" } else { "all_devices" },
+            "sender_device_trust":
+                if self.strict { "cross_signed_or_legacy" } else { "untrusted" },
+            "configured_strict": configured_strict,
+            "pending_change": self.strict != configured_strict,
+        })
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct OpenContext {
     pub serial: u64,
     pub require_account: Option<(String, String)>,
     pub low_memory_sqlite: bool,
     pub request_limits: Option<(usize, u64)>,
-    pub strict_trust: Option<bool>,
+    pub trust: TrustPolicy,
     /// The store refusal this open hit, if any (`refuse_store`). Out of band
     /// on purpose: the restore's `login_failed` is given `"stage":"store"`
     /// from HERE, never from its message text, which also carries the
@@ -488,14 +556,19 @@ const CLASSES: &[(&str, EventClass)] = {
         ("reaction_event", Notify),
         ("event_decrypted", Notify),
         ("event_redacted", Notify),
+        ("event_utd_expired", Notify),
         ("rejected_edit_highlight", Notify),
         ("room_gap", Notify),
         ("unread_fetch_done", Notify),
         ("session_tokens_refreshed", Custody),
+        ("op_outcome", CommandResult),
+        ("test_typed_result", CommandResult),
         ("custom", Foreign),
         ("jitsi", Foreign),
+        ("legacy", Foreign),
         ("livekit", Foreign),
         ("noise", Foreign),
+        ("test_noise", Foreign),
         ("account_data_listing", UiOnly),
         ("account_pref", UiOnly),
         ("acked_send_result", UiOnly),
@@ -543,6 +616,8 @@ const CLASSES: &[(&str, EventClass)] = {
         ("gif_download_result", UiOnly),
         ("gif_response", UiOnly),
         ("homeserver_info", UiOnly),
+        ("identity_action_result", UiOnly),
+        ("identity_warnings", UiOnly),
         ("ignore_user_result", UiOnly),
         ("invite_policy_support", UiOnly),
         ("invite_state_update", UiOnly),
@@ -570,6 +645,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("oauth_registration_retry", UiOnly),
         ("oauth_url", UiOnly),
         ("own_avatar_result", UiOnly),
+        ("outbox_update", UiOnly),
         ("own_display_name_result", UiOnly),
         ("password_change_probe", UiOnly),
         ("password_change_result", UiOnly),
@@ -582,6 +658,8 @@ const CLASSES: &[(&str, EventClass)] = {
         ("policy_rules", UiOnly),
         ("policy_rule_written", UiOnly),
         ("policy_subscriptions", UiOnly),
+        ("product_event", UiOnly),
+        ("product_event_result", UiOnly),
         ("presence_batch", UiOnly),
         ("presence_publish_failed", UiOnly),
         ("presence_published", UiOnly),
@@ -623,11 +701,15 @@ const CLASSES: &[(&str, EventClass)] = {
         ("room_invite_done", UiOnly),
         ("room_invite_result", UiOnly),
         ("room_join_result", UiOnly),
+        ("room_key_auth_done", UiOnly),
+        ("room_key_auth_failed", UiOnly),
+        ("room_key_auth_started", UiOnly),
         ("room_key_export_progress", UiOnly),
         ("room_key_export_result", UiOnly),
         ("room_key_import_done", UiOnly),
         ("room_key_import_failed", UiOnly),
         ("room_key_import_progress", UiOnly),
+        ("room_key_import_refused", UiOnly),
         ("room_key_import_started", UiOnly),
         ("room_knock_result", UiOnly),
         ("room_leave_result", UiOnly),
@@ -683,8 +765,10 @@ const CLASSES: &[(&str, EventClass)] = {
         ("rtc_transports", UiOnly),
         ("scheduled_send_result", UiOnly),
         ("scheduled_media_prepared", UiOnly),
+        ("scheduled_redaction_finished", UiOnly),
         ("scheduled_update_result", UiOnly),
         ("search_index_all", UiOnly),
+        ("search_index_control", UiOnly),
         ("search_index_deepened", UiOnly),
         ("room_search_coverage", UiOnly),
         ("search_index_stats", UiOnly),
@@ -1048,6 +1132,7 @@ mod tests {
     fn the_background_allow_list_is_session_and_notify_only() {
         assert!(flows_in_background(classify("status")));
         assert!(flows_in_background(classify("timeline_event")));
+        assert!(flows_in_background(classify("event_utd_expired")));
         assert!(flows_in_background(classify("verification_request_received")));
         assert!(!flows_in_background(classify("session_tokens_refreshed")), "tokens via custody only");
         assert!(!flows_in_background(classify("room_list_reset")));

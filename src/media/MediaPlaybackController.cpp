@@ -1,10 +1,24 @@
 #include "media/MediaPlaybackController.h"
 
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLoggingCategory>
+#include <QSaveFile>
 
 #include <algorithm>
 
 Q_LOGGING_CATEGORY(lcPlayback, "matrix.media.playback")
+
+namespace {
+constexpr qint64 kDuplicateWindowMs = 750;
+constexpr int kMaxBookmarkFileBytes = 64 * 1024;
+const QString kBookmarksVersion = QStringLiteral("version");
+}
 
 MediaPlaybackController::MediaPlaybackController(QObject *parent)
     : QObject(parent)
@@ -152,4 +166,222 @@ void MediaPlaybackController::forgetResumePositions()
     m_resumeOrder.clear();
     ++m_resumeRevision;
     Q_EMIT resumePositionsChanged();
+}
+
+bool MediaPlaybackController::validMediaKey(const QString &roomId,
+                                            const QString &eventId)
+{
+    return roomId.startsWith(QLatin1Char('!')) && roomId.size() <= 255
+        && !roomId.contains(QChar(0x1f))
+        && eventId.startsWith(QLatin1Char('$')) && eventId.size() <= 255
+        && !eventId.contains(QChar(0x1f));
+}
+
+QString MediaPlaybackController::mediaBookmarkKey(const QString &roomId,
+                                                  const QString &eventId)
+{
+    return roomId + QChar(0x1f) + eventId;
+}
+
+void MediaPlaybackController::openMediaBookmarksFor(const QString &path)
+{
+    if (m_bookmarksPath == path && !path.isEmpty())
+        return;
+    m_bookmarksPath = path;
+    m_mediaBookmarks.clear();
+    loadMediaBookmarks();
+    notifyMediaBookmarksChanged();
+}
+
+void MediaPlaybackController::closeMediaBookmarks()
+{
+    const bool had = !m_bookmarksPath.isEmpty() || !m_mediaBookmarks.isEmpty();
+    m_bookmarksPath.clear();
+    m_mediaBookmarks.clear();
+    if (had)
+        notifyMediaBookmarksChanged();
+}
+
+void MediaPlaybackController::loadMediaBookmarks()
+{
+    if (m_bookmarksPath.isEmpty())
+        return;
+    QFile file(m_bookmarksPath);
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    if (file.size() > kMaxBookmarkFileBytes) {
+        qCWarning(lcPlayback) << "ignoring an oversized media bookmark file";
+        return;
+    }
+    const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+    const QJsonArray items = root.value(QStringLiteral("bookmarks")).toArray();
+    for (const QJsonValue &value : items) {
+        if (m_mediaBookmarks.size() >= kMaxMediaBookmarks)
+            break;
+        const QJsonObject o = value.toObject();
+        MediaBookmark bookmark{
+            o.value(QStringLiteral("room")).toString(),
+            o.value(QStringLiteral("event")).toString(),
+            qint64(o.value(QStringLiteral("position")).toDouble()),
+            qint64(o.value(QStringLiteral("created")).toDouble()),
+            o.value(QStringLiteral("label")).toString()
+                .left(kMediaBookmarkLabelChars) };
+        if (!validMediaKey(bookmark.roomId, bookmark.eventId)
+            || bookmark.positionMs < 0 || bookmark.createdAtMs <= 0)
+            continue;
+        bookmark.label.remove(QChar(0x1f));
+        m_mediaBookmarks.append(bookmark);
+    }
+    if (m_mediaBookmarks.size() > kMaxMediaBookmarks)
+        m_mediaBookmarks = m_mediaBookmarks.mid(0, kMaxMediaBookmarks);
+}
+
+void MediaPlaybackController::writeMediaBookmarks()
+{
+    if (m_bookmarksPath.isEmpty())
+        return;
+    if (m_mediaBookmarks.isEmpty()) {
+        QFile::remove(m_bookmarksPath);
+        return;
+    }
+    QJsonArray items;
+    for (const MediaBookmark &bookmark : std::as_const(m_mediaBookmarks)) {
+        QJsonObject o{ { QStringLiteral("room"), bookmark.roomId },
+                       { QStringLiteral("event"), bookmark.eventId },
+                       { QStringLiteral("position"), double(bookmark.positionMs) },
+                       { QStringLiteral("created"), double(bookmark.createdAtMs) } };
+        if (!bookmark.label.isEmpty())
+            o.insert(QStringLiteral("label"), bookmark.label);
+        items.append(o);
+    }
+    QDir().mkpath(QFileInfo(m_bookmarksPath).absolutePath());
+    QSaveFile file(m_bookmarksPath);
+    if (!file.open(QIODevice::WriteOnly))
+        return;
+    file.write(QJsonDocument(QJsonObject{
+        { kBookmarksVersion, 1 }, { QStringLiteral("bookmarks"), items } })
+                   .toJson(QJsonDocument::Compact));
+    if (!file.commit())
+        qCWarning(lcPlayback) << "could not write the media bookmark file";
+}
+
+void MediaPlaybackController::notifyMediaBookmarksChanged()
+{
+    ++m_bookmarksRevision;
+    Q_EMIT mediaBookmarksChanged();
+}
+
+bool MediaPlaybackController::addMediaBookmark(const QString &roomId,
+                                               const QString &eventId,
+                                               qint64 positionMs,
+                                               qint64 durationMs,
+                                               const QString &label)
+{
+    if (!validMediaKey(roomId, eventId) || positionMs < 0)
+        return false;
+    if (durationMs > 0)
+        positionMs = std::clamp<qint64>(positionMs, 0, durationMs);
+    const QString cleanLabel =
+        label.left(kMediaBookmarkLabelChars).remove(QChar(0x1f)).trimmed();
+    auto sameEvent = [&](const MediaBookmark &bookmark) {
+        return bookmark.roomId == roomId && bookmark.eventId == eventId;
+    };
+    for (MediaBookmark &bookmark : m_mediaBookmarks) {
+        if (!sameEvent(bookmark))
+            continue;
+        if (qAbs(bookmark.positionMs - positionMs) <= kDuplicateWindowMs) {
+            bookmark.positionMs = positionMs;
+            bookmark.createdAtMs = QDateTime::currentMSecsSinceEpoch();
+            bookmark.label = cleanLabel;
+            writeMediaBookmarks();
+            notifyMediaBookmarksChanged();
+            return true;
+        }
+    }
+    int forEvent = 0;
+    for (const MediaBookmark &bookmark : std::as_const(m_mediaBookmarks))
+        forEvent += sameEvent(bookmark) ? 1 : 0;
+    if (forEvent >= kMaxMediaBookmarksPerEvent)
+        return false;
+    if (m_mediaBookmarks.size() >= kMaxMediaBookmarks)
+        m_mediaBookmarks.removeFirst();
+    m_mediaBookmarks.append(
+        { roomId, eventId, positionMs,
+          QDateTime::currentMSecsSinceEpoch(), cleanLabel });
+    writeMediaBookmarks();
+    notifyMediaBookmarksChanged();
+    return true;
+}
+
+QVariantList MediaPlaybackController::mediaBookmarks(
+    const QString &roomId, const QString &eventId) const
+{
+    QVariantList out;
+    for (const MediaBookmark &bookmark : m_mediaBookmarks) {
+        if (bookmark.roomId != roomId || bookmark.eventId != eventId)
+            continue;
+        out.append(QVariantMap{
+            { QStringLiteral("positionMs"), bookmark.positionMs },
+            { QStringLiteral("createdAtMs"), bookmark.createdAtMs },
+            { QStringLiteral("label"), bookmark.label },
+        });
+    }
+    return out;
+}
+
+qint64 MediaPlaybackController::mediaBookmarkPosition(
+    const QString &roomId, const QString &eventId, int index,
+    qint64 durationMs) const
+{
+    int seen = 0;
+    for (const MediaBookmark &bookmark : m_mediaBookmarks) {
+        if (bookmark.roomId != roomId || bookmark.eventId != eventId)
+            continue;
+        if (seen++ != index)
+            continue;
+        return durationMs > 0
+            ? std::clamp<qint64>(bookmark.positionMs, 0, durationMs)
+            : bookmark.positionMs;
+    }
+    return -1;
+}
+
+bool MediaPlaybackController::removeMediaBookmark(const QString &roomId,
+                                                  const QString &eventId,
+                                                  int index)
+{
+    int seen = 0;
+    for (auto it = m_mediaBookmarks.begin(); it != m_mediaBookmarks.end(); ++it) {
+        if (it->roomId != roomId || it->eventId != eventId)
+            continue;
+        if (seen++ != index)
+            continue;
+        m_mediaBookmarks.erase(it);
+        writeMediaBookmarks();
+        notifyMediaBookmarksChanged();
+        return true;
+    }
+    return false;
+}
+
+void MediaPlaybackController::forgetMediaBookmarks(const QString &roomId,
+                                                   const QString &eventId)
+{
+    const auto before = m_mediaBookmarks.size();
+    m_mediaBookmarks.removeIf([&](const MediaBookmark &bookmark) {
+        return bookmark.roomId == roomId && bookmark.eventId == eventId;
+    });
+    if (m_mediaBookmarks.size() == before)
+        return;
+    writeMediaBookmarks();
+    notifyMediaBookmarksChanged();
+}
+
+int MediaPlaybackController::mediaBookmarkCount(const QString &roomId,
+                                                const QString &eventId) const
+{
+    int count = 0;
+    for (const MediaBookmark &bookmark : m_mediaBookmarks)
+        count += bookmark.roomId == roomId && bookmark.eventId == eventId ? 1 : 0;
+    return count;
 }

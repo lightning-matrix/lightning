@@ -5,7 +5,10 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <QUrl>
 #include <QVariantMap>
+
+#include <functional>
 
 class MatrixClient;
 
@@ -26,12 +29,13 @@ public:
         CreatorRole,
         KindRole,
         NameRole,
-        UrlRole,
         RefusalRole,
         DisclosesRole,
         OpenableRole,
         StateKeyRole,
         RemovableRole,
+        AdaptedRole,
+        OriginalOriginRole,
     };
     Q_ENUM(Roles)
 
@@ -62,14 +66,28 @@ public:
     static QJsonObject widgetContent(const QString &kind, const QString &name,
                                      const QString &url,
                                      const QString &creatorUserId);
-    /// Open one widget in the user's browser, by row. QML never names an
-    /// address, so no QML path can hand the desktop a URL that is not from this
-    /// model's validated list. The URL is re-checked on the way out as a second
-    /// gate. Returns false when the row cannot be opened.
-    Q_INVOKABLE bool openWidget(int row);
-    Q_INVOKABLE QVariantMap rowAt(int row) const;
+    /// Review one widget's resolved address and disclosures before opening it.
+    /// QML holds only the opaque ticket; the full URL never leaves this class.
+    Q_INVOKABLE QVariantMap prepareOpen(int row);
+    /// The changed-target preview for the last reviewed snapshot; no ticket is
+    /// armed, and it is empty once that room or generation has moved on.
+    Q_INVOKABLE QVariantMap previewOpen();
+    /// Re-review the widget last prepared, by stable id, after it changed.
+    /// Arms a ticket only when the replacement is actually openable.
+    Q_INVOKABLE QVariantMap reprepareOpen();
+    /// Open the record a ticket names, but only if the room, session, stable
+    /// widget id, resolved URL and disclosures still match what was reviewed.
+    /// Returns "opened", "stale", "changed", "gone", "refused" or
+    /// "launch_failed".
+    Q_INVOKABLE QString confirmOpen(const QString &ticket);
+    Q_INVOKABLE void cancelOpen();
+    Q_INVOKABLE QString openOutcomeText(const QString &category) const;
+    QVariantMap rowAt(int row) const;
     Q_INVOKABLE QString disclosureText(const QString &key) const;
     Q_INVOKABLE QString refusalText(const QString &reason) const;
+
+    using Opener = std::function<bool(const QUrl &)>;
+    void setOpenerForTest(Opener opener);
 
 Q_SIGNALS:
     void roomIdChanged();
@@ -78,8 +96,21 @@ Q_SIGNALS:
     void lastWriteErrorChanged();
 
 private:
+    struct PendingOpen {
+        quint64 ticket = 0;
+        QString roomId;
+        quint64 generation = 0;
+        QString stateKey;
+        QString url;
+        QStringList discloses;
+        QString terminal;
+    };
+
     void setState(const QString &state);
     void clear();
+    void invalidatePending();
+    void notePendingAgainstSnapshot();
+    QVariantMap buildReview(int row, bool armTicket, bool requireOpenable);
 
     MatrixClient *m_client = nullptr;
     QString m_themeName;
@@ -91,4 +122,11 @@ private:
     quint64 m_writeOp = 0;
     QString m_lastWriteError;
     bool m_canManage = false;
+    Opener m_opener;
+    PendingOpen m_pending;
+    QString m_lastReviewKey;
+    QString m_lastReviewRoomId;
+    quint64 m_lastReviewGeneration = 0;
+    quint64 m_nextTicket = 1;
+    quint64 m_generation = 0;
 };

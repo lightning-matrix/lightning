@@ -27,6 +27,7 @@ struct Result;
 class MatrixClient;
 class StagedImageStore;
 class VideoPosterExtractor;
+class AttachmentArtifactStore;
 
 class AttachmentQueueModel : public QAbstractListModel
 {
@@ -100,6 +101,23 @@ public:
         QByteArray reviewedData;
         std::shared_ptr<QTemporaryDir> reviewedFolder;
         QString reviewedPath;
+        // Owned immutable copy of the reviewed bytes; every preparation reads
+        // this, never the user's path again.
+        QString artifactId;
+        quint64 artifactRevision = 0;
+        QString artifactPath;
+        bool artifactPending = false;
+        // Bumped for each accepted transformed output so stale results are
+        // distinguishable from the current one.
+        quint64 preparedRevision = 0;
+        QString stripSourceId;
+        quint64 stripSourceRevision = 0;
+        QString posterSourceId;
+        quint64 posterSourceRevision = 0;
+        QString inspectionSourceId;
+        quint64 inspectionSourceRevision = 0;
+        QString editSourceId;
+        quint64 editSourceRevision = 0;
     };
 
     explicit AttachmentQueueModel(QObject *parent = nullptr);
@@ -117,6 +135,11 @@ public:
     Q_INVOKABLE void reviewFolder(const QUrl &folder);
     Q_INVOKABLE void cancelFolderReview();
     Q_INVOKABLE void createFolderArchive(const QStringList &selected);
+    // Edits the name the room sees, keeping the entry's extension and the
+    // source file untouched; "" on success, else the refusal.
+    Q_INVOKABLE QString renameAt(int row, const QString &baseName);
+    // The base name the entry was attached under, for the rename's reset.
+    Q_INVOKABLE QString originalBaseNameAt(int row) const;
     static QString detectMime(const QString &path);
 
     // --- Dropped and pasted files -------------------------------------------
@@ -168,6 +191,9 @@ public:
     void discardEntries(const QList<Entry> &entries);
 
     static QString humanSize(qint64 bytes);
+    // The name a path send goes out under: the edited entry name, else the
+    // sent file's own (the SDK derives it from the path when none is given).
+    static QString outgoingName(const Entry &entry, const QString &sendPath);
 
     enum class SendImage { Ready, Deferred, Refused };
     // What to send for an image under `mode`. A large one is stripped on a
@@ -193,6 +219,9 @@ public:
     // Where a poster or conversion lands for an entry taken out by takeAll().
     using TakenEntryLookup = std::function<Entry *(const QString &tag)>;
     void setTakenEntryLookup(TakenEntryLookup lookup) { m_takenLookup = std::move(lookup); }
+    using TakenArtifactLookup = std::function<Entry *(const QString &id)>;
+    void setTakenArtifactLookup(TakenArtifactLookup lookup) { m_takenArtifactLookup = std::move(lookup); }
+    AttachmentArtifactStore *artifactStoreForTest() { return m_artifacts.get(); }
 
 Q_SIGNALS:
     void photoInspected(quint64 request, const QVariantMap &summary);
@@ -205,6 +234,13 @@ Q_SIGNALS:
 
 private:
     void startPosterJob(int row);
+    void startArtifactCapture(int row);
+    void classifyFromArtifact(Entry &entry);
+    void onArtifactReady(const QString &id, quint64 revision, qint64 byteLength,
+                         const QByteArray &sha256);
+    void onArtifactFailed(const QString &id, const QString &category);
+    Entry *entryForArtifactId(const QString &id, int *row);
+    QString preparedSourcePath(const Entry &entry) const;
     void cancelPosterJob(const Entry &entry);
     void startStripJob(const Entry &entry);
     void finishStrip(const QString &tag, const ImageSendPrep::Prepared &result);
@@ -231,6 +267,8 @@ private:
     PosterRequestHook m_posterHook;
     PosterCancelHook m_posterCancelHook;
     TakenEntryLookup m_takenLookup;
+    TakenArtifactLookup m_takenArtifactLookup;
+    std::unique_ptr<AttachmentArtifactStore> m_artifacts;
     Entry *entryForTag(const QString &tag, int *row);
     void notifyPrepared(int row);
     quint64 m_nextPosterTag = 1;

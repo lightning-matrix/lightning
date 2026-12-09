@@ -72,7 +72,11 @@ AuthManager::AuthManager(MatrixClient *client, QObject *parent)
             [this](const QString &homeserver, bool password, bool oauth, bool sso) {
         const bool haveDetails = std::exchange(m_detailsFor, QString()) == homeserver;
         const QVariantMap details = std::exchange(m_details, QVariantMap());
-        if (std::exchange(m_dropNextDiscovery, false))
+        // A reply may describe only the server the field names now; none may
+        // after the field was cleared or became invalid.
+        if (m_ignoreDiscoveryReplies)
+            return;
+        if (!m_probingHomeserver.isEmpty() && homeserver != m_probingHomeserver)
             return;
         m_discoveredHomeserver = homeserver;
         m_browserLoginUnavailable = false;
@@ -363,10 +367,7 @@ void AuthManager::discoverAuthMethods(const QString &homeserver, bool force)
         && (m_discoveryState == QLatin1String("probing")
             || (m_discoveryState == QLatin1String("done") && !force)))
         return;
-    if (!hs.isEmpty())
-        m_dropNextDiscovery = false;
-    else if (m_discoveryState == QLatin1String("probing"))
-        m_dropNextDiscovery = true;
+    m_ignoreDiscoveryReplies = hs.isEmpty();
     if (hs != m_discoveredHomeserver)
         setLastError({});
     m_discoveredHomeserver = hs;
@@ -381,11 +382,13 @@ void AuthManager::discoverAuthMethods(const QString &homeserver, bool force)
     m_discoveryState = typed.isEmpty() ? QStringLiteral("idle")
                        : hs.isEmpty()  ? QStringLiteral("failed")
                                        : QStringLiteral("probing");
+    m_probingHomeserver = m_discoveryState == QLatin1String("probing") ? hs : QString();
     // A backend that has no browser sign-in has nothing to ask either: it
     // signs in with a password (the mock and the HTTP backends).
     if (!hs.isEmpty() && !m_client->supportsOAuthLogin() && !m_client->supportsSsoLogin()) {
         m_serverPassword = true;
         m_discoveryState = QStringLiteral("done");
+        m_probingHomeserver.clear();
         Q_EMIT discoveryChanged();
         return;
     }
