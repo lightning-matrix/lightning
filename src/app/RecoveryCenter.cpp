@@ -196,6 +196,13 @@ bool RecoveryCenter::hasResolved() const
     return false;
 }
 
+void RecoveryCenter::reset()
+{
+    m_health.clear();
+    m_items.clear();
+    Q_EMIT itemsChanged();
+}
+
 void RecoveryCenter::perform(const QString &id)
 {
     if (id.isEmpty() || !m_action)

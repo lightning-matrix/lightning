@@ -112,6 +112,28 @@ private Q_SLOTS:
         QVERIFY(again.value(QStringLiteral("lastSuccess")).toDateTime().isValid());
     }
 
+    void aNewAccountStartsWithoutThePreviousAccountsHistory()
+    {
+        RecoveryCenter::Inputs inputs = healthyInputs();
+        inputs.sync = RecoveryCenter::SyncError;
+        RecoveryCenter center;
+        center.setInputsProvider([&inputs] { return inputs; });
+        center.refresh();
+        inputs.sync = RecoveryCenter::SyncHealthy;
+        center.refresh();
+        QVERIFY(center.hasResolved());
+
+        center.reset();
+        QVERIFY(!center.hasResolved());
+        QVERIFY(center.items().isEmpty());
+
+        inputs.sync = RecoveryCenter::SyncError;
+        center.refresh();
+        const QVariantMap failed = rowFor(center.items(), QStringLiteral("sync"));
+        QVERIFY(!failed.value(QStringLiteral("resolved")).toBool());
+        QVERIFY(!failed.value(QStringLiteral("hasLastSuccess")).toBool());
+    }
+
     void onlyAnActionableRowInvokesItsAction()
     {
         RecoveryCenter::Inputs inputs = healthyInputs();

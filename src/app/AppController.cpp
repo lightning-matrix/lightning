@@ -774,7 +774,14 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         }
         in.notificationsEnabled =
             m_settings && m_settings->notificationsEnabled();
-        in.failedDownloads = m_downloads ? m_downloads->failedCount() : 0;
+        if (m_downloads) {
+            for (const QVariant &value : m_downloads->items()) {
+                if (value.toMap().value(QStringLiteral("state")).toString()
+                    == QLatin1String("failed")) {
+                    ++in.failedDownloads;
+                }
+            }
+        }
         return in;
     });
     m_recovery->setActionHandler([this](const QString &id) {
@@ -782,12 +789,22 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             if (m_client)
                 m_client->startSync();
         } else if (id == QLatin1String("open_recovery")) {
-            showSettingsSection(QStringLiteral("security"));
+            showSettingsSection(QStringLiteral("privacy"));
         } else if (id == QLatin1String("open_notifications")) {
             showSettingsSection(QStringLiteral("notifications"));
         } else if (id == QLatin1String("retry_downloads")) {
-            if (m_downloads)
-                m_downloads->retryFailed();
+            QList<int> failed;
+            if (m_downloads) {
+                for (const QVariant &value : m_downloads->items()) {
+                    const QVariantMap item = value.toMap();
+                    if (item.value(QStringLiteral("state")).toString()
+                        == QLatin1String("failed")) {
+                        failed.append(item.value(QStringLiteral("id")).toInt());
+                    }
+                }
+            }
+            for (const int downloadId : failed)
+                m_downloads->retry(downloadId);
         }
         if (m_recovery)
             m_recovery->refresh();
@@ -804,6 +821,10 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             refreshRecovery);
     connect(m_settings.get(), &SettingsManager::notificationsEnabledChanged,
             this, refreshRecovery);
+    connect(m_settings.get(), &SettingsManager::sessionChanged, this, [this] {
+        if (m_recovery)
+            m_recovery->reset();
+    });
     m_accountPrefs = std::make_unique<AccountPrefsController>(this);
     m_privacyOverview = std::make_unique<PrivacyOverview>(this);
     m_privacyOverview->setSettings(m_settings.get());

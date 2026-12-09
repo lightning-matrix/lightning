@@ -62,6 +62,8 @@ public:
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void perform(const QString &id);
+    // The active account changed: no row or last-success time carries over.
+    Q_INVOKABLE void reset();
 
     static QVariantList evaluate(const Inputs &inputs);
 
