@@ -69,7 +69,7 @@ ColumnLayout {
                 text: link.modelData.text
                 color: AppTheme.link
                 font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 font.underline: link.hovered || link.visualFocus
                 verticalAlignment: Text.AlignVCenter
             }
@@ -87,7 +87,7 @@ ColumnLayout {
             textFormat: Text.PlainText
             color: AppTheme.textMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
             height: AppTheme.scaled(24)
             verticalAlignment: Text.AlignVCenter
         }
@@ -106,7 +106,7 @@ ColumnLayout {
             textFormat: Text.PlainText
             color: AppTheme.textMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
             height: AppTheme.scaled(24)
             verticalAlignment: Text.AlignVCenter
         }

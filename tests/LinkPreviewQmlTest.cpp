@@ -9,6 +9,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSignalSpy>
 
 #include "ObjectCensus.h"
@@ -175,6 +176,87 @@ QtObject {
     }
 
 private Q_SLOTS:
+    void aTimestampWithAnExplicitOffsetGetsALocalTimeChip()
+    {
+        const QDateTime parsed = QDateTime::fromString(
+            QStringLiteral("2026-11-28T14:00+02:00"), Qt::ISODate);
+        QVERIFY(parsed.isValid());
+
+        AppController controller(AppController::MockBackend);
+        Delegate d;
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(
+            QStringLiteral("body"),
+            QStringLiteral("standup at 2026-11-28T14:00+02:00 today"));
+        QVERIFY(createDelegate(controller, fixture, d));
+
+        auto *body = d.root->findChild<QQuickItem *>(
+            QStringLiteral("messageBody"));
+        QVERIFY(body != nullptr);
+        const QString rendered = body->property("text").toString();
+
+        if (parsed.offsetFromUtc() == parsed.toLocalTime().offsetFromUtc()) {
+            // The source already reads as this reader's zone; no chip.
+            QVERIFY2(!rendered.contains(QStringLiteral("\u2192")),
+                     qPrintable(rendered));
+        } else {
+            QVERIFY2(rendered.contains(QStringLiteral("2026-11-28T14:00+02:00")),
+                     qPrintable(rendered));
+            QVERIFY2(rendered.contains(QStringLiteral("\u2192")),
+                     qPrintable(rendered));
+            QVERIFY2(rendered.contains(QStringLiteral("(UTC+02:00)")),
+                     qPrintable(rendered));
+            const QString local = parsed.toLocalTime().toString(
+                QStringLiteral("HH:mm"));
+            QVERIFY2(rendered.contains(QRegularExpression(
+                         QStringLiteral("\u2192[^<]*%1").arg(local))),
+                     qPrintable(QStringLiteral("no chip for local %1 in %2")
+                                   .arg(local, rendered)));
+            // The message text itself is not rewritten: the token stands.
+            QVERIFY2(rendered.contains(QStringLiteral(
+                         ">standup at 2026-11-28T14:00+02:00")),
+                     qPrintable(rendered));
+        }
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
+    void aTimestampWithoutAnOffsetStaysUntouched()
+    {
+        AppController controller(AppController::MockBackend);
+        Delegate d;
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("body"),
+                       QStringLiteral("standup at 2026-11-28 14:00, maybe"));
+        QVERIFY(createDelegate(controller, fixture, d));
+
+        auto *body = d.root->findChild<QQuickItem *>(
+            QStringLiteral("messageBody"));
+        QVERIFY(body != nullptr);
+        const QString rendered = body->property("text").toString();
+        QVERIFY2(!rendered.contains(QStringLiteral("\u2192")),
+                 qPrintable(rendered));
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
+    void aTimestampInsideALinkNeverBecomesAChip()
+    {
+        AppController controller(AppController::MockBackend);
+        Delegate d;
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(
+            QStringLiteral("body"),
+            QStringLiteral("https://example.org/?t=2026-11-28T14:00+02:00"));
+        QVERIFY(createDelegate(controller, fixture, d));
+
+        auto *body = d.root->findChild<QQuickItem *>(
+            QStringLiteral("messageBody"));
+        QVERIFY(body != nullptr);
+        const QString rendered = body->property("text").toString();
+        QVERIFY2(!rendered.contains(QStringLiteral("background-color")),
+                 qPrintable(rendered));
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
     void consentGateIsASingleBand()
     {
         AppController controller(AppController::MockBackend);

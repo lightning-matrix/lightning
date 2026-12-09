@@ -7,6 +7,7 @@
 #include <QIODevice>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QStringList>
 #include <QUrl>
 
 #include <cstring>
@@ -475,7 +476,7 @@ qsizetype HtmlWriter::beginEvent(const TimelineEvent &event,
 
     QString h;
     const QDateTime when = event.timestamp.toLocalTime();
-    if (when.isValid() && when.date() != m_lastDate) {
+    if (when.isValid() && (!m_lastDate.isValid() || when.date() > m_lastDate)) {
         if (m_dayOpen)
             h += QStringLiteral("</section>\n");
         m_lastDate = when.date();
@@ -487,9 +488,16 @@ qsizetype HtmlWriter::beginEvent(const TimelineEvent &event,
     const QString timeFormat = m_options.use24HourClock
         ? QStringLiteral("HH:mm")
         : QStringLiteral("h:mm AP");
-    const QString stamp = when.isValid()
-        ? QLocale::c().toString(when.time(), timeFormat)
-                                         : QStringLiteral("--:--");
+    const bool outOfOrder =
+        when.isValid() && m_lastDate.isValid() && when.date() < m_lastDate;
+    QString stamp = QStringLiteral("--:--");
+    if (when.isValid()) {
+        const QString clock = QLocale::c().toString(when.time(), timeFormat);
+        stamp = outOfOrder
+            ? QLocale::c().toString(when.date(), QStringLiteral("d MMM"))
+                  + QStringLiteral(", ") + clock
+            : clock;
+    }
 
     h += QStringLiteral("<article class=\"msg\" id=\"e-") + esc(event.eventId)
         + QStringLiteral("\">\n<div class=\"meta\">");
@@ -525,6 +533,7 @@ qsizetype HtmlWriter::beginEvent(const TimelineEvent &event,
             state = AttachmentState::Svg;
         if (state == AttachmentState::Embedded && attachment.bytes.isEmpty())
             state = AttachmentState::Failed;
+        m_attachmentStates[int(state)] += 1;
 
         const auto placeholderLine = [&](const QString &why) -> QString {
             return QStringLiteral("\n<p class=\"file\">[")
@@ -633,9 +642,68 @@ bool HtmlWriter::writeFooter()
     if (m_dayOpen)
         h += QStringLiteral("</section>\n");
     m_dayOpen = false;
-    h += QStringLiteral("</main>\n<footer>Exported from Lightning.</footer>\n"
+    h += QStringLiteral("</main>\n");
+    h += coverageHtml();
+    h += QStringLiteral("<footer>Exported from Lightning.</footer>\n"
                         "</body>\n</html>\n");
     return write(h);
+}
+
+QString HtmlWriter::coverageHtml() const
+{
+    QString out = QStringLiteral("<section class=\"coverage\">\n"
+                                 "<h2>Coverage</h2>\n");
+    const QString why = terminationText(m_options.termination);
+    if (!why.isEmpty()) {
+        out += QStringLiteral("<p>The export %1.</p>\n").arg(esc(why));
+    } else {
+        out += QStringLiteral("<p>This export carries %1.</p>\n")
+                   .arg(esc(m_options.rangeDescription.isEmpty()
+                                ? QStringLiteral("the messages Lightning had loaded")
+                                : m_options.rangeDescription));
+    }
+    if (m_options.reachesStartOfRoom
+        || m_options.termination == QLatin1String("start")) {
+        out += QStringLiteral("<p>Complete: it reached the start of the room's "
+                              "accessible history.</p>\n");
+    }
+    if (m_options.undecryptableCount > 0) {
+        out += QStringLiteral("<p>Not decrypted: %1.</p>\n")
+                   .arg(m_options.undecryptableCount);
+    }
+    if (m_options.editsUnresolved > 0) {
+        out += QStringLiteral("<p>Edits not applied: %1.</p>\n")
+                   .arg(m_options.editsUnresolved);
+    }
+    const bool textAllowed =
+        !m_options.encrypted || m_options.allowEncryptedPlaintext;
+    if (m_options.includeAttachments && textAllowed) {
+        const auto count = [this](AttachmentState state) {
+            return m_attachmentStates[int(state)];
+        };
+        out += QStringLiteral("<p>Attachments embedded: %1.</p>\n")
+                   .arg(count(AttachmentState::Embedded));
+        const struct { AttachmentState state; const char *label; } missing[] = {
+            { AttachmentState::OverLimit, "over the size limit" },
+            { AttachmentState::Svg, "SVG refused" },
+            { AttachmentState::Failed, "download failed" },
+            { AttachmentState::Unavailable, "not available" },
+            { AttachmentState::NotIncluded, "not requested" },
+        };
+        QStringList reasons;
+        for (const auto &row : missing) {
+            const int n = count(row.state);
+            if (n > 0)
+                reasons << QStringLiteral("%1: %2")
+                               .arg(QString::fromLatin1(row.label))
+                               .arg(n);
+        }
+        if (!reasons.isEmpty())
+            out += QStringLiteral("<p>Attachments not embedded: %1.</p>\n")
+                       .arg(esc(reasons.join(QStringLiteral(", "))));
+    }
+    out += QStringLiteral("</section>\n");
+    return out;
 }
 
 QByteArray renderHtml(const QList<TimelineEvent> &events,

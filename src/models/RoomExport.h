@@ -26,6 +26,9 @@ struct Options {
 
     QString scope = QStringLiteral("loaded-timeline");
     QString rangeDescription;
+    /// Why the walk stopped: start/history_end/limit/date/cap/stalled, or
+    /// "loaded" for a loaded-timeline export.
+    QString termination;
     bool reachesStartOfRoom = false;
     /// Messages present but unreadable (no key). -1 when not counted.
     int undecryptableCount = -1;
@@ -51,6 +54,10 @@ QString render(const QList<TimelineEvent> &events, const Options &options,
                Format format);
 
 QString placeholderBody(const TimelineEvent &event);
+
+/// Human sentence for a walk's termination token, without a leading article;
+/// empty when the token is unknown.
+QString terminationText(const QString &termination);
 
 QString stateOrBody(const TimelineEvent &event);
 

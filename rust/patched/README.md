@@ -13,3 +13,7 @@ gap, as the send queue's are, keep upstream's behaviour.
 
 Remove it, and the `[patch.crates-io]` entry in `rust/Cargo.toml`, when a
 matrix-sdk release includes that commit and the pagination change.
+
+MSC4354 sticky events / the MSC4480 sliding-sync extension are NOT patched
+here. The 0.18 path has no receive or send seam; the supported implementation
+first ships in matrix-sdk 0.20.0. See `docs/matrixrtc-sdk-adapter.md`.

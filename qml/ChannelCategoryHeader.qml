@@ -15,7 +15,7 @@ ItemDelegate {
     property int hiddenHighlight: 0
 
     height: Math.max(AppTheme.channelRowMinHeight,
-                    2 * AppTheme.scaled(AppTheme.textMeta))
+                    2 * AppTheme.textMeta)
     padding: 0
     hoverEnabled: true
     activeFocusOnTab: true
@@ -99,7 +99,7 @@ ItemDelegate {
                 text: root.headerName
                 elide: Text.ElideRight
                 maximumLineCount: 1
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 font.weight: AppTheme.weightBold
                 color: AppTheme.channelCategoryText
             }

@@ -125,7 +125,55 @@ else()
     endif()
 endif()
 
-# --- 4. One canonical release version ---------------------------------------
+# --- 4. Update disclosures match src/update ---------------------------------
+#
+# The signing policy and the README make the same privacy promise as the
+# updater: an anonymous check, on by default, reading GitHub, then gitlab.com,
+# then the project's GitLab. A policy that denies the check or a README that
+# drops a fallback host is a claim a reader would rely on.
+if(_policy_text MATCHES "[Nn]o update check")
+    _fail("docs/code-signing-policy.md says there is no update check, "
+          "but src/update enables one by default")
+else()
+    _ok("code signing policy does not deny the update check")
+endif()
+
+macro(_check_update_disclosure label text)
+    if("${text}" MATCHES "connecting IP")
+        _ok("${label} states that update hosts see the connecting IP")
+    else()
+        _fail("${label} must state that update hosts see the connecting IP")
+    endif()
+
+    string(FIND "${text}" "GitHub" _github_pos)
+    string(FIND "${text}" "gitlab.com" _gitlab_com_pos)
+    string(FIND "${text}" "gitlab.smetonis.net" _gitlab_pos)
+    if(_github_pos GREATER_EQUAL 0 AND _gitlab_com_pos GREATER _github_pos
+       AND _gitlab_pos GREATER _gitlab_com_pos)
+        _ok("${label} names the update order GitHub, gitlab.com, gitlab.smetonis.net")
+    else()
+        _fail("${label} must name the update order GitHub, gitlab.com, "
+              "gitlab.smetonis.net")
+    endif()
+endmacro()
+
+string(FIND "${_policy_text}" "Summary for this policy" _policy_start)
+if(_policy_start GREATER_EQUAL 0)
+    string(SUBSTRING "${_policy_text}" ${_policy_start} -1 _policy_disclosure)
+else()
+    set(_policy_disclosure "")
+endif()
+string(FIND "${_readme}" "## Security and privacy" _readme_start)
+if(_readme_start GREATER_EQUAL 0)
+    string(SUBSTRING "${_readme}" ${_readme_start} -1 _readme_disclosure)
+else()
+    set(_readme_disclosure "")
+endif()
+
+_check_update_disclosure("docs/code-signing-policy.md" "${_policy_disclosure}")
+_check_update_disclosure("README.md" "${_readme_disclosure}")
+
+# --- 5. One canonical release version ---------------------------------------
 
 _read_file(_cmake_text "${SOURCE_ROOT}/CMakeLists.txt")
 set(_cmake_version "")
@@ -171,7 +219,7 @@ else()
     _ok("HTTP user agent is derived from the crate version")
 endif()
 
-# --- 5. No SignPath secret material is committed ------------------------------
+# --- 6. No SignPath secret material is committed ------------------------------
 #
 # Placeholder NAMES are expected and fine; a value assigned to one is not.
 file(GLOB_RECURSE _scan_files

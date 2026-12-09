@@ -30,6 +30,8 @@ class RailLayoutStore : public QObject
     Q_PROPERTY(QStringList order READ order NOTIFY layoutChanged)
     Q_PROPERTY(int sortMode READ sortMode WRITE setSortMode
                    NOTIFY layoutChanged)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoChanged)
+    Q_PROPERTY(QString undoLabel READ undoLabel NOTIFY undoChanged)
 
 public:
     explicit RailLayoutStore(SettingsManager *settings,
@@ -90,11 +92,22 @@ public:
 
     Q_INVOKABLE QString folderOf(const QString &spaceId) const;
 
+    // Local arrangement only: a short in-memory history, cleared when the
+    // account changes. Collapsing and expanding are view state, not history.
+    bool canUndo() const { return !m_undo.isEmpty(); }
+    QString undoLabel() const;
+    Q_INVOKABLE bool undo();
+    Q_INVOKABLE void clearUndoHistory();
+
     static constexpr int kMaxFolders = 32;
     static constexpr int kMaxNameLength = 40;
+    static constexpr int kMaxUndoEntries = 20;
 
 Q_SIGNALS:
     void layoutChanged();
+    void undoChanged();
+    void undoOffered(const QString &label);
+    void undoHistoryCleared();
 
 private:
     struct Folder {
@@ -121,12 +134,25 @@ private:
         /// someone else's Space and reorder it for every member.
         QHash<QString, QStringList> childOrder;
         QHash<QString, QStringList> roomOrder;
+
+        bool operator==(const Layout &other) const
+        {
+            return folders == other.folders && order == other.order
+                   && expanded == other.expanded
+                   && childOrder == other.childOrder
+                   && roomOrder == other.roomOrder;
+        }
+    };
+
+    struct UndoStep {
+        Layout before;
     };
 
     QHash<QString, QVariantMap> sortKeys(
         const Layout &layout, const QHash<QString, QVariantMap> &byId) const;
     const Layout &load() const;
-    void save(const Layout &layout);
+    void save(const Layout &layout, bool undoable = true);
+    void recordUndo(const Layout &before);
     Layout dropEmptiedFolders(const Layout &layout) const;
     static QString makeFolderId(const Layout &layout);
 
@@ -136,5 +162,7 @@ private:
     MatrixClient *m_client = nullptr;
     mutable Layout m_cache;
     mutable bool m_loaded = false;
+    QList<UndoStep> m_undo;
+    bool m_applyingUndo = false;
     int m_sortMode = 0;
 };

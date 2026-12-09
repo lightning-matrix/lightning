@@ -17,8 +17,10 @@
         open failure, an "Invalid window handle" shutdown warning, a QML
         binding loop, a pagination storm, or a startup failure;
       * the app exits on a normal close request, without being killed;
-      * a per-run diagnostic ZIP lists its entries in bundle-files.txt.
-        Review the raw app log, stdout and installed paths before sharing.
+      * a per-run diagnostic ZIP lists its entries with purpose and size in
+        bundle-manifest.txt and by name in bundle-files.txt. Nothing is
+        uploaded; the captured app log and stdout are raw (not sanitized) and
+        are marked for review before sharing.
 
     Every check ends PASS, FAIL or NOT TESTED. The verdict is FAIL (exit 1)
     on any failure, INCONCLUSIVE (exit 2) when a required check could not be
@@ -148,8 +150,19 @@ function Invoke-AcceptanceChecks {
             Select-Object Name, CurrentHorizontalResolution, CurrentVerticalResolution |
             Format-List | Out-File -LiteralPath (Join-Path $runDir "display.txt")
     } catch { }
-    Get-ChildItem -Recurse -LiteralPath $InstallDir | Select-Object FullName, Length |
-        Export-Csv -NoTypeInformation -LiteralPath (Join-Path $runDir "installed-files.csv")
+    # Relative names only: a shared bundle must not carry the operator's paths.
+    if (Test-Path -LiteralPath $exe) {
+        $installRoot = (Get-Item -LiteralPath $InstallDir).FullName
+        Get-ChildItem -Recurse -LiteralPath $InstallDir | ForEach-Object {
+            $rel = $_.FullName
+            if ($rel.StartsWith($installRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $rel = $rel.Substring($installRoot.Length).TrimStart('\', '/')
+            }
+            [pscustomobject]@{ Path = $rel; Bytes = $_.Length }
+        } | Export-Csv -NoTypeInformation -LiteralPath (Join-Path $runDir "installed-files.csv")
+    } else {
+        Record "install-tree inventory (needs the install dir with Lightning.exe)" "NOT TESTED" -Optional
+    }
 }
 
 $completed = $false
@@ -181,8 +194,37 @@ try {
                "os-version.txt", "display.txt", "installed-files.csv") | Where-Object {
         [System.IO.File]::Exists((Join-Path $runDir $_))
     }
-    $files = @($files) + "bundle-files.txt"
+    $files = @($files) + "bundle-files.txt", "bundle-manifest.txt"
     $files | Set-Content -LiteralPath (Join-Path $runDir "bundle-files.txt")
+    # The manifest is the review surface: purpose and size per entry, raw logs
+    # marked, omitted content named; written last, so its own size is "-".
+    $rawLogs = @("lightning-app.log", "stdout.log")
+    $purpose = @{
+        "acceptance-results.txt" = "verdict, counts and every check result"
+        "build-info.txt"         = "build identity: backend, secret store, source commit"
+        "lightning-app.log"      = "captured app log; raw, review before sharing"
+        "stdout.log"             = "captured app stdout; raw, review before sharing"
+        "os-version.txt"         = "Windows version string"
+        "display.txt"            = "GPU name and current resolution"
+        "installed-files.csv"    = "install-tree inventory, relative names and sizes only"
+        "bundle-files.txt"       = "plain list of the entries in this bundle"
+        "bundle-manifest.txt"    = "this manifest"
+    }
+    $manifest = [System.Collections.Generic.List[string]]::new()
+    $manifest.Add("# Lightning Windows acceptance diagnostics")
+    $manifest.Add("# Nothing was uploaded: the bundle is a local ZIP and sharing is a manual step.")
+    $manifest.Add("# Entries are standalone files; removing one does not affect the others.")
+    $manifest.Add("# 'raw log' entries are captured as-is and are not sanitized; review them first.")
+    $manifest.Add("")
+    $manifest.Add(("{0,-22} {1,7}  {2,-9} {3}" -f "name", "bytes", "status", "purpose"))
+    foreach ($name in $files) {
+        $bytes = if ($name -eq "bundle-manifest.txt") { "-" } else { (Get-Item -LiteralPath (Join-Path $runDir $name)).Length }
+        $status = if ($rawLogs -ccontains $name) { "raw log" } else { "generated" }
+        $manifest.Add(("{0,-22} {1,7}  {2,-9} {3}" -f $name, $bytes, $status, $purpose[$name]))
+    }
+    $manifest.Add("")
+    $manifest.Add("omitted: anything outside this run directory (including pre-existing files in the output folder) and the install tree's file contents; installed-files.csv carries relative names and sizes only.")
+    $manifest | Set-Content -LiteralPath (Join-Path $runDir "bundle-manifest.txt") -Encoding UTF8
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [System.IO.Compression.ZipFile]::Open("$zip.partial", "Create")
@@ -195,6 +237,8 @@ try {
         $archive.Dispose()
     }
     [System.IO.File]::Move("$zip.partial", $zip)
+    Write-Host ""
+    $manifest | ForEach-Object { Write-Host $_ }
     Write-Host "Diagnostic bundle: $zip"
 }
 

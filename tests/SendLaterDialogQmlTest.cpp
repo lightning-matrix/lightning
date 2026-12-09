@@ -27,6 +27,8 @@
 #include <QTemporaryDir>
 
 #include "app/AppController.h"
+#include "matrix/MatrixClient.h"
+#include "matrix/MockMatrixClient.h"
 #include "models/ScheduledSendController.h"
 
 namespace {
@@ -192,6 +194,70 @@ private slots:
         clearPending();
     }
 
+    void aRepeatNeverPresentsServerMode()
+    {
+        auto *client = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(client);
+        Q_EMIT client->delayedEventsSupportReceived(true, true);
+        QCOMPARE(scheduler()->serverScheduling(), 1);
+
+        QVariantMap m;
+        m.insert(QStringLiteral("roomId"), QStringLiteral("!general:mock.local"));
+        m.insert(QStringLiteral("body"), QStringLiteral("repeat me"));
+        openFor(m);
+        QVERIFY(m_dialog->property("serverMode").toBool());
+        m_dialog->setProperty("repeatChoice", QStringLiteral("daily"));
+        QCoreApplication::processEvents();
+        QVERIFY(!m_dialog->property("serverMode").toBool());
+        auto *mode = item("sendLaterModeLine");
+        QVERIFY(mode);
+        QVERIFY2(mode->property("text").toString().contains(
+                     QStringLiteral("Lightning")),
+                 qPrintable(mode->property("text").toString()));
+    }
+
+    void theListShowsEveryConversationAndARepeatStaysLocal()
+    {
+        QVariantMap first;
+        first.insert(QStringLiteral("roomId"), QStringLiteral("!one:test"));
+        first.insert(QStringLiteral("body"), QStringLiteral("first room"));
+        QVariantMap second;
+        second.insert(QStringLiteral("roomId"), QStringLiteral("!two:test"));
+        second.insert(QStringLiteral("body"), QStringLiteral("second room"));
+        QVERIFY(!scheduler()->schedule(
+                     first, QDateTime::currentMSecsSinceEpoch() + 3600 * 1000)
+                     .isEmpty());
+        QVERIFY(!scheduler()->schedule(
+                     second, QDateTime::currentMSecsSinceEpoch() + 7200 * 1000)
+                     .isEmpty());
+
+        openFor({});
+        QObject *list = m_window->findChild<QObject *>(
+            QStringLiteral("sendLaterPendingList"));
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 2);
+        QCOMPARE(m_dialog->property("listedPending").toList().size(), 2);
+        closeDialog();
+
+        openFor(message(QStringLiteral("repeat me")));
+        m_dialog->setProperty("repeatChoice", QStringLiteral("weekly"));
+        QVERIFY(QMetaObject::invokeMethod(m_dialog, "submit"));
+        QCoreApplication::processEvents();
+        bool found = false;
+        for (const QVariant &value : scheduler()->property("pending").toList()) {
+            const QVariantMap row = value.toMap();
+            if (row.value(QStringLiteral("body")).toString()
+                != QStringLiteral("repeat me"))
+                continue;
+            found = true;
+            QCOMPARE(row.value(QStringLiteral("repeat")).toString(),
+                     QStringLiteral("weekly"));
+            QCOMPARE(row.value(QStringLiteral("mode")).toString(),
+                     QStringLiteral("local"));
+        }
+        QVERIFY(found);
+    }
+
     void returnInTheDateFieldSchedules()
     {
         openCustom(QStringLiteral("date field"));
@@ -287,6 +353,28 @@ private slots:
         QCOMPARE(scheduler()->property("pending").toList().first().toMap()
                      .value(QStringLiteral("body")).toString(),
                  QStringLiteral("after"));
+    }
+
+    void aRetargetedDialogDoesNotSendOrClearTheNewRoomsDraft()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        QTest::qWait(20);
+        m_controller->composer()->setText(QStringLiteral("old room draft"));
+        QVariantMap snapshot = message(QStringLiteral("scheduled in the old room"));
+        snapshot.insert(QStringLiteral("roomId"),
+                        QStringLiteral("!general:mock.local"));
+        openFor(snapshot);
+        QCOMPARE(pendingCount(), 0);
+
+        m_controller->setCurrentRoomId(QStringLiteral("!devs:mock.local"));
+        QTest::qWait(20);
+        m_controller->composer()->setText(QStringLiteral("new room draft"));
+        QVERIFY(QMetaObject::invokeMethod(m_dialog, "submit"));
+        QTest::qWait(80);
+        QCOMPARE(pendingCount(), 0);
+        QCOMPARE(m_controller->composer()->text(),
+                 QStringLiteral("new room draft"));
+        QVERIFY(m_dialog->property("visible").toBool());
     }
 
     void thePrefillIsOneHourAheadAsASingleInstant()

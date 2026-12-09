@@ -53,6 +53,13 @@ QString userIdFromLink(const QString &link);
 QString markRoomMention(const QString &safeHtml, const QString &color,
                         const QString &fill = QString());
 
+// Wraps every inline <code> run of a sanitize() result (never one inside a
+// <pre>, which is a code block with its own copy button, and never one inside
+// an anchor, whose link owns the click) in an internal "copycode:" anchor
+// carrying the run's visible text percent-encoded. Display-only: the edit and
+// history paths keep the unwrapped html.
+QString markInlineCodeCopies(const QString &safeHtml);
+
 inline constexpr int kInlineEmojiHeight = 20;
 inline constexpr int kInlineEmojiMinWidth = 6;
 inline constexpr int kInlineEmojiMaxWidth = 60;
@@ -65,6 +72,13 @@ std::function<double(const QString &source)> rememberingAspect(
     std::function<QSize(const QString &source)> sizeOf);
 
 QString markEmoji(const QString &safeHtml);
+
+// Appends a chip with the reader's local time after every ISO-8601 timestamp
+// that carries an explicit UTC offset, in text nodes only (never inside code
+// blocks or attributes). Zone-less times are left untouched: they stay
+// ambiguous on purpose.
+QString markDateTimeChips(const QString &safeHtml, const QString &clockFormat,
+                          const QString &ink, const QString &fill);
 
 QList<Segment> segments(
     const QString &html,

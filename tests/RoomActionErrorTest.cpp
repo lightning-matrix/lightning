@@ -151,7 +151,7 @@ private Q_SLOTS:
         QVERIFY2(body.contains(QStringLiteral("mx_rust_resync_rooms")),
                  "an overflow leaves the room-list index base unrepaired, so "
                  "a dropped index diff silently addresses the wrong room");
-        QVERIFY2(body.contains(QStringLiteral("openRoomTimeline(")),
+        QVERIFY2(body.contains(QStringLiteral("reopenRoomView(")),
                  "an overflow leaves the open room's timeline unrepaired, so "
                  "a dropped Set or insert stays invisible until a room "
                  "switch");

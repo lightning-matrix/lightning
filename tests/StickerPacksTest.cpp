@@ -1053,6 +1053,35 @@ private Q_SLOTS:
         QCOMPARE(client.createUsage, QStringLiteral("emoticon"));
     }
 
+    void aTakenCreateKeyRetriesWithTheNextKeyAndKeepsTheTypedName()
+    {
+        FakeClient client;
+        StickerPackManager manager;
+        manager.setClient(&client);
+        manager.applySnapshotForTest(kRoom, true, {});
+        QSignalSpy finished(&manager, &StickerPackManager::editFinished);
+
+        manager.createRoomPack(kRoom, QStringLiteral("Animals"),
+                               QStringLiteral("emoticon"));
+        QCOMPARE(client.createCalls, 1);
+        QCOMPARE(client.createKey, QStringLiteral("stickers"));
+        QCOMPARE(client.createName, QStringLiteral("Animals"));
+
+        Q_EMIT client.stickerPackEditFinished(client.lastEditOp, false,
+                                              QStringLiteral("pack_exists"),
+                                              QString());
+        QCOMPARE(client.createCalls, 2);
+        QCOMPARE(client.createKey, QStringLiteral("stickers-2"));
+        QCOMPARE(client.createName, QStringLiteral("Animals"));
+        QCOMPARE(client.createUsage, QStringLiteral("emoticon"));
+        QCOMPARE(finished.size(), 0);
+
+        Q_EMIT client.stickerPackEditFinished(client.lastEditOp, true,
+                                              QString(), QStringLiteral("stickers-2"));
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(finished.at(0).at(0).toBool());
+    }
+
     void openingAPackSurfaceAfterNavigationReadsTheRoomDeeply()
     {
         FakeClient client;
@@ -2201,7 +2230,7 @@ private Q_SLOTS:
         QVERIFY(!delegate.contains(QStringLiteral("ask(model.mediaKey || \"\", model.body")));
 
         QVERIFY(thread.contains(QStringLiteral("onChosen: (entry) => panel.acceptThreadEmoji(entry)")));
-        QVERIFY(thread.contains(QStringLiteral("app.composer.emojiCompletionEdit(")));
+        QVERIFY(thread.contains(QStringLiteral("pane.composer.emojiCompletionEdit(")));
         const int accept = thread.indexOf(QStringLiteral("function acceptThreadEmoji(entry)"));
         QVERIFY(accept >= 0);
         QVERIFY(thread.mid(accept, 400).contains(QStringLiteral("editor.cursorPosition, entry)")));

@@ -101,9 +101,13 @@ Rectangle {
         readonly property bool _offline:
             dot.presenceState !== "online"
             && dot.presenceState !== "unavailable"
-        color: dot.presenceState === "online" ? AppTheme.presenceDot
-             : dot.presenceState === "unavailable" ? AppTheme.presenceAway
-                                                   : "transparent"
+        // Away keeps its hue but at half weight, so online/away survive
+        // grayscale; offline is the hollow ring below.
+        color: dot.presenceState === "online"
+                   ? AppTheme.presenceDot
+                   : dot.presenceState === "unavailable"
+                     ? Qt.alpha(AppTheme.presenceAway, 0.55)
+                     : "transparent"
         border.width: _offline ? Math.max(1, Math.round(dot.dotSize * 0.2)) : 0
         border.color: AppTheme.presenceOffline
     }

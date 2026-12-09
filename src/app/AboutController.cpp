@@ -7,6 +7,8 @@
 #include <QGuiApplication>
 #include <QLocale>
 #include <QClipboard>
+#include <QCryptographicHash>
+#include <QSettings>
 #include <QSysInfo>
 
 namespace {
@@ -26,6 +28,96 @@ QString categoryText(const QString &category)
     if (category == QLatin1String("too_large"))
         return AboutController::tr("The answer was too large to show.");
     return AboutController::tr("The homeserver did not give a usable answer.");
+}
+
+const QVariantList &featureCatalog()
+{
+    static const QVariantList tips = {
+        QVariantMap{
+            { QStringLiteral("id"), QStringLiteral("saved-messages") },
+            { QStringLiteral("task"), QStringLiteral("save") },
+            { QStringLiteral("title"), AboutController::tr("Keep a message for later") },
+            { QStringLiteral("body"),
+              AboutController::tr("Save any message to find it again without "
+                                  "scrolling back. Saved messages stay on your "
+                                  "account and are not a separate chat.") },
+            { QStringLiteral("where"), AboutController::tr("Right-click a message, then Save") },
+        },
+        QVariantMap{
+            { QStringLiteral("id"), QStringLiteral("threads") },
+            { QStringLiteral("task"), QStringLiteral("threads") },
+            { QStringLiteral("title"), AboutController::tr("Follow one conversation inside a room") },
+            { QStringLiteral("body"),
+              AboutController::tr("Reply in a thread to keep side discussions out "
+                                  "of the main timeline. Threads activity lists "
+                                  "the ones you take part in.") },
+            { QStringLiteral("where"), AboutController::tr("Open a message's menu, then Reply in thread") },
+        },
+        QVariantMap{
+            { QStringLiteral("id"), QStringLiteral("search") },
+            { QStringLiteral("task"), QStringLiteral("search") },
+            { QStringLiteral("title"), AboutController::tr("Search everything you can read") },
+            { QStringLiteral("body"),
+              AboutController::tr("Search covers encrypted rooms too, because "
+                                  "Lightning indexes them on this device. The "
+                                  "index takes a moment to build after sign-in.") },
+            { QStringLiteral("where"), AboutController::tr("Search message history in the room list") },
+        },
+        QVariantMap{
+            { QStringLiteral("id"), QStringLiteral("privacy") },
+            { QStringLiteral("task"), QStringLiteral("privacy") },
+            { QStringLiteral("title"), AboutController::tr("Decide what leaves this computer") },
+            { QStringLiteral("body"),
+              AboutController::tr("Privacy and security settings control read "
+                                  "receipts, typing notices, link previews and "
+                                  "notification text. They stay on this device "
+                                  "and are never synced.") },
+            { QStringLiteral("where"), AboutController::tr("Settings, Privacy & security") },
+        },
+        QVariantMap{
+            { QStringLiteral("id"), QStringLiteral("shortcuts") },
+            { QStringLiteral("task"), QStringLiteral("shortcuts") },
+            { QStringLiteral("title"), AboutController::tr("Learn the keys you actually use") },
+            { QStringLiteral("body"),
+              AboutController::tr("Keyboard shortcuts can be changed and "
+                                  "practised without sending or deleting "
+                                  "anything. The quick switcher shows the key "
+                                  "for each command.") },
+            { QStringLiteral("where"), AboutController::tr("Settings, Keyboard shortcuts") },
+        },
+        QVariantMap{
+            { QStringLiteral("id"), QStringLiteral("support") },
+            { QStringLiteral("task"), QStringLiteral("support") },
+            { QStringLiteral("title"), AboutController::tr("Share a problem without sharing secrets") },
+            { QStringLiteral("body"),
+              AboutController::tr("The troubleshooting bundle removes "
+                                  "messages, passwords and keys, and you can "
+                                  "read every file before you export it.") },
+            { QStringLiteral("where"), AboutController::tr("Settings, Troubleshooting") },
+        },
+        QVariantMap{
+            { QStringLiteral("id"), QStringLiteral("settings-sync") },
+            { QStringLiteral("task"), QStringLiteral("settings-sync") },
+            { QStringLiteral("title"), AboutController::tr("Keep simple choices the same everywhere") },
+            { QStringLiteral("body"),
+              AboutController::tr("Settings sync is opt-in and leaves window "
+                                  "size, zoom, volumes, hardware devices and "
+                                  "privacy switches on each computer.") },
+            { QStringLiteral("where"), AboutController::tr("Settings, Account") },
+        },
+    };
+    return tips;
+}
+
+QString featureStoreKey(const QString &account)
+{
+    const QString scope = account.isEmpty()
+        ? QStringLiteral("anonymous")
+        : QString::fromLatin1(
+              QCryptographicHash::hash(account.toUtf8(), QCryptographicHash::Sha256)
+                  .toHex()
+                  .left(16));
+    return QStringLiteral("featureDiscovery/%1/dismissed").arg(scope);
 }
 
 }
@@ -69,10 +161,11 @@ void AboutController::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::userClientsListed, this,
                 &AboutController::onUserClients);
         connect(m_client, &MatrixClient::storedMediaCleared, this,
-                [this](quint64 opId, bool ok, qint64, qint64 keptBytes) {
+                [this](quint64 opId, bool ok, qint64, qint64 keptBytes,
+                       const QString &outcome) {
                     if (opId != 0 && opId == m_mediaOp && ok)
                         m_keptFilesFreed += keptBytes;
-                    onMediaCleared(opId, ok);
+                    onMediaCleared(opId, ok, outcome);
                 });
         connect(m_client, &MatrixClient::cacheCompacted, this,
                 &AboutController::onCacheCompacted);
@@ -82,6 +175,9 @@ void AboutController::setClient(MatrixClient *client)
                 &AboutController::onLoggedOut);
     }
     onLoggedOut();
+    m_loadedFeatureScope.clear();
+    m_shownTipsThisSession.clear();
+    Q_EMIT featureTipsChanged();
 }
 
 void AboutController::setPackageKind(const QString &label)
@@ -90,6 +186,127 @@ void AboutController::setPackageKind(const QString &label)
         return;
     m_packageKind = label;
     Q_EMIT versionSummaryChanged();
+}
+
+QVariantList AboutController::featureTips()
+{
+    ensureFeatureState();
+    QVariantList out;
+    for (const QVariant &v : featureCatalog()) {
+        QVariantMap row = v.toMap();
+        row.insert(QStringLiteral("dismissed"),
+                   m_dismissedTips.contains(row.value(QStringLiteral("id")).toString()));
+        out.append(row);
+    }
+    return out;
+}
+
+QStringList AboutController::dismissedTips()
+{
+    ensureFeatureState();
+    return m_dismissedTips;
+}
+
+QString AboutController::featureAccountKey() const
+{
+    if (!m_featureAccountKeyOverride.isEmpty())
+        return m_featureAccountKeyOverride;
+    return m_client ? m_client->currentUserId() : QString();
+}
+
+void AboutController::ensureFeatureState()
+{
+    const QString scope = m_featureStorePath + QLatin1Char('\n')
+        + featureAccountKey();
+    if (scope == m_loadedFeatureScope)
+        return;
+    m_loadedFeatureScope = scope;
+    m_dismissedTips = loadDismissedTips();
+    m_shownTipsThisSession.clear();
+}
+
+QStringList AboutController::loadDismissedTips() const
+{
+    const QString key = featureStoreKey(featureAccountKey());
+    if (!m_featureStorePath.isEmpty()) {
+        QSettings store(m_featureStorePath, QSettings::IniFormat);
+        return store.value(key).toStringList();
+    }
+    QSettings store;
+    return store.value(key).toStringList();
+}
+
+void AboutController::saveDismissedTips(const QStringList &ids)
+{
+    const QString key = featureStoreKey(featureAccountKey());
+    if (!m_featureStorePath.isEmpty()) {
+        QSettings store(m_featureStorePath, QSettings::IniFormat);
+        store.setValue(key, ids);
+        store.sync();
+        return;
+    }
+    QSettings store;
+    store.setValue(key, ids);
+    store.sync();
+}
+
+QVariantMap AboutController::tipForTask(const QString &task)
+{
+    ensureFeatureState();
+    for (const QVariant &v : featureCatalog()) {
+        const QVariantMap row = v.toMap();
+        const QString id = row.value(QStringLiteral("id")).toString();
+        if (row.value(QStringLiteral("task")).toString() != task
+            || m_dismissedTips.contains(id)
+            || m_shownTipsThisSession.contains(id))
+            continue;
+        m_shownTipsThisSession.insert(id);
+        QVariantMap out = row;
+        out.insert(QStringLiteral("dismissed"), false);
+        return out;
+    }
+    return {};
+}
+
+void AboutController::dismissTip(const QString &id)
+{
+    ensureFeatureState();
+    bool known = false;
+    for (const QVariant &v : featureCatalog()) {
+        if (v.toMap().value(QStringLiteral("id")).toString() == id) {
+            known = true;
+            break;
+        }
+    }
+    if (!known || m_dismissedTips.contains(id))
+        return;
+    m_dismissedTips.append(id);
+    m_dismissedTips.sort();
+    saveDismissedTips(m_dismissedTips);
+    Q_EMIT featureTipsChanged();
+}
+
+void AboutController::resetTips()
+{
+    ensureFeatureState();
+    m_dismissedTips.clear();
+    m_shownTipsThisSession.clear();
+    saveDismissedTips(m_dismissedTips);
+    Q_EMIT featureTipsChanged();
+}
+
+void AboutController::setFeatureStorePathForTesting(const QString &path)
+{
+    m_featureStorePath = path;
+    m_loadedFeatureScope.clear();
+    Q_EMIT featureTipsChanged();
+}
+
+void AboutController::setFeatureAccountKeyForTesting(const QString &key)
+{
+    m_featureAccountKeyOverride = key;
+    m_loadedFeatureScope.clear();
+    Q_EMIT featureTipsChanged();
 }
 
 QString AboutController::versionSummary() const
@@ -113,6 +330,7 @@ void AboutController::copyVersion()
 {
     if (QClipboard *clipboard = QGuiApplication::clipboard())
         clipboard->setText(versionSummary());
+    Q_EMIT clipboardCopied();
 }
 
 void AboutController::refreshHomeserver()
@@ -148,6 +366,7 @@ void AboutController::resetLocalCache()
     m_eventCompaction = {};
     m_mediaCompaction = {};
     m_keptFilesFreed = 0;
+    m_mediaOutcome.clear();
     m_clearSummary.clear();
     m_compactionWatchdog.stop();
     if (!m_client) {
@@ -181,13 +400,15 @@ void AboutController::resetLocalCache()
         m_resetWatchdog.start();
 }
 
-void AboutController::onMediaCleared(quint64 opId, bool ok)
+void AboutController::onMediaCleared(quint64 opId, bool ok,
+                                     const QString &outcome)
 {
     if (opId == 0 || opId != m_mediaOp)
         return;
     if (ok && m_client && m_client->reportsCacheCompaction())
         m_mediaCompaction = {m_mediaOp, true, false, {}, 0, 0};
     m_mediaOp = 0;
+    m_mediaOutcome = outcome;
     stepFinished(tr("media cache"), ok);
 }
 
@@ -303,9 +524,20 @@ void AboutController::finishReset(bool timedOut)
                             "still be on disk; you can try again.");
     } else if (m_resetFailed.isEmpty() && !m_resetDone.isEmpty()) {
         m_resetState = QStringLiteral("done");
-        m_clearSummary = tr("Cleared the event cache, the media cache and "
-                            "the search index. Your sign-in and encryption "
-                            "keys were not touched.");
+        if (m_mediaOutcome == QLatin1String("nothing_to_clean")) {
+            m_clearSummary = tr("Cleared the event cache and the search index; "
+                                "the media cache had nothing to remove. Your "
+                                "sign-in and encryption keys were not touched.");
+        } else if (m_mediaOutcome == QLatin1String("clean_unverified")) {
+            m_clearSummary = tr("Cleared the event cache and the search index. "
+                                "The media cache clear could not be verified. "
+                                "Your sign-in and encryption keys were not "
+                                "touched.");
+        } else {
+            m_clearSummary = tr("Cleared the event cache, the media cache and "
+                                "the search index. Your sign-in and encryption "
+                                "keys were not touched.");
+        }
         m_resetSummary = m_clearSummary;
         const QString reclaimed = reclaimSummary();
         if (!reclaimed.isEmpty())
@@ -431,7 +663,13 @@ void AboutController::onUserClients(quint64 opId, const QVariantMap &result)
         userId, QVariantMap{
             {QStringLiteral("state"), result.value(QStringLiteral("ok")).toBool()
                  ? QStringLiteral("ready") : QStringLiteral("failed")},
-            {QStringLiteral("devices"), result.value(QStringLiteral("devices"))}});
+            {QStringLiteral("devices"), result.value(QStringLiteral("devices"))},
+            {QStringLiteral("identity"), result.value(QStringLiteral("identity"))},
+            {QStringLiteral("isOwnUser"), result.value(QStringLiteral("isOwnUser"))},
+            {QStringLiteral("accountUserId"),
+             result.value(QStringLiteral("accountUserId"))},
+            {QStringLiteral("identityQuery"),
+             result.value(QStringLiteral("identityQuery"))}});
     ++m_clientsRevision;
     Q_EMIT userClientsChanged();
 }
@@ -459,6 +697,7 @@ void AboutController::onLoggedOut()
     m_eventCompaction = {};
     m_mediaCompaction = {};
     m_mediaOp = 0;
+    m_mediaOutcome.clear();
     m_eventCacheOp = 0;
     m_resetState = QStringLiteral("idle");
     m_resetSummary.clear();

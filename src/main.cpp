@@ -1,6 +1,8 @@
 #include "app/AppController.h"
 #include "app/DesktopEntryQuoting.h"
 #include "calls/CallSoundPlayer.h"
+#include "calls/SoundRegistry.h"
+#include "calls/CallMediaStatusFormat.h"
 #ifdef HAVE_LIGHTNING_WEBRTC
 #include "calls/GstBootstrap.h"
 #ifdef HAVE_LIGHTNING_MAC_SYSTEM_AUDIO
@@ -26,6 +28,7 @@
 #include <functional>
 #include <QQuickItem>
 #include "app/FontManager.h"
+#include "app/StorageController.h"
 #include "app/QuitSignalBridge.h"
 #include "app/SingleInstanceGuard.h"
 #include "app/StartupChecks.h"
@@ -43,6 +46,7 @@
 #include "media/StagedImageProvider.h"
 #include "app/AsyncLogSink.h"
 #include "app/LogExport.h"
+#include "app/ProcessMemory.h"
 #include "app/GuiStallTracer.h"
 #include "app/FrameIntervalProbe.h"
 #include "app/WindowFrameTheme.h"
@@ -442,6 +446,7 @@ struct PreflightResult {
         RunCallQueueSelfTest,
         RunCallSoundsStatus,
         RunCallSoundsDemo,
+        RunSoundFormatsStatus,
         RunImageFormatStatus,
         RunSpellStatus,
         RunSpellSelfTest,
@@ -558,12 +563,22 @@ PreflightResult preflightParse(int argc, char *argv[])
                 "                       isolated storage. Rejected unless compiled with\n"
                 "                       -DLIGHTNING_ENABLE_SCREENSHOT_DEMO=ON (never a\n"
                 "                       release build). See docs/screenshot-demo.md.\n"
+                "  --sound-formats-status\n"
+                "                       Probe the elements custom sound files are\n"
+                "                       decoded with, then exit. Exit 0 only when\n"
+                "                       every advertised format is decodable. No\n"
+                "                       network, no GUI, no window.\n"
                 "  --call-media-status  Probe the call media engines exactly as a\n"
-                "                       normal launch does and print the result, then\n"
-                "                       exit. Exit 0 only when the group-call (SFU)\n"
-                "                       engine is available. Names the first missing\n"
-                "                       GStreamer element when it is not. No network,\n"
-                "                       no GUI, no window.\n"
+                "                       normal launch does and print a separate\n"
+                "                       verdict for the 1:1 (legacy) and group-call\n"
+                "                       (SFU) lanes, then exit. Exit 0 only when\n"
+                "                       the group-call (SFU) lane is available; the\n"
+                "                       1:1 lane is reported separately. Names a\n"
+                "                       lane as available, missing a plugin, not\n"
+                "                       built into this binary, or unable to start\n"
+                "                       its media runtime.\n"
+                "                       This is a status probe, not a call result.\n"
+                "                       No network, no GUI, no window.\n"
                 "  --call-queue-selftest\n"
                 "                       Measure the voice-delay property directly: run\n"
                 "                       every queue this build's publish pipeline uses\n"
@@ -759,6 +774,10 @@ PreflightResult preflightParse(int argc, char *argv[])
         }
         if (a == QLatin1String("--call-sounds-demo")) {
             r.action = PreflightResult::RunCallSoundsDemo;
+            return r;
+        }
+        if (a == QLatin1String("--sound-formats-status")) {
+            r.action = PreflightResult::RunSoundFormatsStatus;
             return r;
         }
         if (a == QLatin1String("--call-media-status")) {
@@ -1694,27 +1713,35 @@ static int printCallMediaStatus()
                                  "it is not installed>")
                 : scanner)
         << "\n";
+    namespace media_status = lightning::calls::media_status;
     if (!inited) {
-        out << "gstreamer: FAILED (" << whyNot << ")\n"
-            << "\nRESULT: calls will be refused by this build.\n";
-        return 1;
+        const media_status::LaneStatus failed{
+            media_status::LaneState::RuntimeUnavailable, {}};
+        out << "gstreamer: FAILED (the media runtime did not initialise)\n"
+            << media_status::laneLine(QStringLiteral("1:1 call engine"),
+                                      failed)
+            << media_status::laneLine(
+                   QStringLiteral("group call (SFU) engine"), failed)
+            << "\nRESULT: " << media_status::packageResult(failed) << "\n"
+            << media_status::statusProbeNotice() << "\n";
+        return media_status::exitCode(failed);
     }
     out << "gstreamer: initialised, " << lightning::gst::versionString()
         << "\n";
 
     QString oneToOneWhy;
-    const bool oneToOne = GstCallMediaBackend::runtimeAvailable(&oneToOneWhy);
-    out << "1:1 call engine: "
-        << (oneToOne ? QStringLiteral("available")
-                     : QStringLiteral("unavailable (%1)").arg(oneToOneWhy))
-        << "\n";
+    media_status::LaneStatus oneToOne = media_status::laneFromProbe(
+        GstCallMediaBackend::runtimeAvailable(&oneToOneWhy), oneToOneWhy);
 
     QString sfuWhy;
-    const bool sfu = SfuMediaEngine::runtimeAvailable(&sfuWhy);
-    out << "group call (SFU) engine: "
-        << (sfu ? QStringLiteral("available")
-                : QStringLiteral("unavailable (%1)").arg(sfuWhy))
-        << "\n";
+    media_status::LaneStatus sfu = media_status::laneFromProbe(
+        SfuMediaEngine::runtimeAvailable(&sfuWhy), sfuWhy);
+    const bool sfuAvailable =
+        sfu.state == media_status::LaneState::Available;
+
+    out << media_status::laneLine(QStringLiteral("1:1 call engine"), oneToOne)
+        << media_status::laneLine(
+               QStringLiteral("group call (SFU) engine"), sfu);
 
     {
         QStringList modes;
@@ -1722,7 +1749,7 @@ static int printCallMediaStatus()
              {calls::noise::Mode::Off, calls::noise::Mode::WebRtc,
               calls::noise::Mode::RNNoise,
               calls::noise::Mode::DeepFilterNet}) {
-            const auto reason = calls::noise::availability(mode, sfu);
+            const auto reason = calls::noise::availability(mode, sfuAvailable);
             modes << QStringLiteral("%1=%2").arg(
                 QLatin1String(calls::noise::modeKey(mode)),
                 reason == calls::noise::Unavailable::None
@@ -1788,11 +1815,9 @@ static int printCallMediaStatus()
                lightning::shareaudio::systemExclusion())
         << "\n";
 
-    out << "\nRESULT: "
-        << (sfu ? QStringLiteral("calls can be placed and answered.")
-                : QStringLiteral("calls will be refused by this build."))
-        << "\n";
-    return sfu ? 0 : 1;
+    out << "\nRESULT: " << media_status::packageResult(sfu) << "\n"
+        << media_status::statusProbeNotice() << "\n";
+    return media_status::exitCode(sfu);
 }
 #endif
 
@@ -1906,11 +1931,18 @@ int main(int argc, char *argv[])
         QCoreApplication probeApp(argc, argv);
         return printCallMediaStatus();
 #else
+        namespace media_status = lightning::calls::media_status;
+        const media_status::LaneStatus notBuilt{
+            media_status::LaneState::NotBuilt, {}};
         DiagnosticStream(stdout)
             << "call media engine built in: no\n"
-            << "\nRESULT: calls will be refused by this build "
-               "(configured without GStreamer).\n";
-        return 1;
+            << media_status::laneLine(QStringLiteral("1:1 call engine"),
+                                      notBuilt)
+            << media_status::laneLine(
+                   QStringLiteral("group call (SFU) engine"), notBuilt)
+            << "\nRESULT: " << media_status::packageResult(notBuilt) << "\n"
+            << media_status::statusProbeNotice() << "\n";
+        return media_status::exitCode(notBuilt);
 #endif
     }
     if (pf.action == PreflightResult::RunCallQueueSelfTest) {
@@ -1937,6 +1969,67 @@ int main(int argc, char *argv[])
             << "\nRESULT: nothing was measured — this build has no media "
                "engine (configured\nwithout GStreamer).\n"
             << "VERDICT: unmeasurable\n";
+        return 2;
+#endif
+    }
+    if (pf.action == PreflightResult::RunSoundFormatsStatus) {
+        QCoreApplication::setOrganizationName(QStringLiteral("MatrixClient"));
+        QCoreApplication::setApplicationName(QStringLiteral("matrix-client"));
+        QCoreApplication probeApp(argc, argv);
+        DiagnosticStream out(stdout);
+#ifdef HAVE_LIGHTNING_WEBRTC
+        const QStringList missing = SoundRegistry::missingDecoderElements();
+        for (const QString &element : SoundRegistry::decoderElements()) {
+            out << "  " << element << ": "
+                << (missing.contains(element) ? "MISSING" : "available")
+                << "\n";
+        }
+        struct Fixture {
+            const char *name;
+            const char *file;
+        };
+        const Fixture fixtures[] = {
+            { "WAV", "tone.wav" },     { "MP3", "tone.mp3" },
+            { "FLAC", "tone.flac" },   { "OGG/Vorbis", "tone.ogg" },
+            { "Opus", "tone.opus" },   { "M4A/AAC", "tone.m4a" },
+            { "AAC (ADTS)", "tone.aac" }, { "AIFF", "tone.aiff" },
+        };
+        bool decodeFailed = false;
+        for (const Fixture &fixture : fixtures) {
+            QFile file(QStringLiteral(":/sound-fixtures/%1")
+                           .arg(QLatin1String(fixture.file)));
+            if (!file.open(QIODevice::ReadOnly)) {
+                out << "  " << fixture.name << ": MISSING fixture\n";
+                decodeFailed = true;
+                continue;
+            }
+            qint64 pcm = 0;
+            const SoundRegistry::ImportError error =
+                SoundRegistry::decodeProbe(file.readAll(), 30000, &pcm);
+            if (error == SoundRegistry::ImportError::None && pcm > 0) {
+                out << "  " << fixture.name << ": decoded " << pcm
+                    << " PCM bytes\n";
+            } else {
+                out << "  " << fixture.name << ": "
+                    << (error == SoundRegistry::ImportError::None
+                            ? QStringLiteral("produced no PCM")
+                            : SoundRegistry::errorText(error))
+                    << "\n";
+                decodeFailed = true;
+            }
+        }
+        if (missing.isEmpty() && !decodeFailed) {
+            out << "\nRESULT: every advertised sound format is decodable\n";
+            return 0;
+        }
+        out << "\nRESULT: sound formats missing: "
+            << (missing.isEmpty() ? QStringLiteral("a fixture did not decode")
+                                  : missing.join(QStringLiteral(", ")))
+            << "\n";
+        return 1;
+#else
+        out << "sound decoding: unavailable (configured without GStreamer)\n"
+            << "\nRESULT: sound formats missing: this build has no decoder\n";
         return 2;
 #endif
     }
@@ -2573,6 +2666,21 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("app", &controller);
     engine.rootContext()->setContextProperty(
         "qtAudio", &lightning::media::QtAudioGate::install());
+    StorageController storageController;
+    storageController.setAccountProvider([settings = controller.settings()] {
+        const QString root = matrix::app_data::primaryRoot();
+        if (!settings || root.isEmpty() || QFileInfo(root).isSymLink())
+            return QString();
+        const QString slug = settings->storeSlugFor(settings->activeAccountUserId());
+        if (slug.isEmpty() || slug.contains(QLatin1Char('/'))
+            || slug == QLatin1String(".") || slug == QLatin1String(".."))
+            return QString();
+        return root + QLatin1Char('/') + slug;
+    });
+    storageController.setDownloadsProvider([downloads = controller.downloads()] {
+        return downloads ? downloads->downloadFolder() : QString();
+    });
+    engine.rootContext()->setContextProperty("storage", &storageController);
     lightning::calls::releaseQtAudioBackendVariable(g_qtAudioBackendSetHere);
     engine.rootContext()->setContextProperty("fonts", &fontManager);
     engine.addImageProvider(QStringLiteral("lightning-media"),
@@ -2763,21 +2871,7 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsSet("LIGHTNING_SCROLL_MEMORY_TRACE")) {
         QObject::connect(&scrollMemoryTimer, &QTimer::timeout, &app,
                          [&controller] {
-            qint64 rssKiB = -1;
-#ifdef Q_OS_LINUX
-            QFile status(QStringLiteral("/proc/self/status"));
-            if (status.open(QIODevice::ReadOnly)) {
-                while (!status.atEnd()) {
-                    const QByteArray line = status.readLine();
-                    if (line.startsWith("VmRSS:")) {
-                        const QList<QByteArray> fields = line.simplified().split(' ');
-                        if (fields.size() >= 2)
-                            rssKiB = fields.at(1).toLongLong();
-                        break;
-                    }
-                }
-            }
-#endif
+            const qint64 rssKiB = lightning::residentSetKiB();
             qInfo("scroll-memory rssKiB=%lld bridgeBytes=%lld "
                   "qtPixmapLimitKiB=%d rows=%d sourceRows=%d",
                   static_cast<long long>(rssKiB),

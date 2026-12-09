@@ -170,7 +170,7 @@ Item {
                 text: root.visibleName
                 color: AppTheme.legibleInkOn(AppTheme.stormText, root.rowFill)
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                font.pixelSize: AppTheme.textBody
                 font.weight: root.active ? AppTheme.weightBold
                                          : AppTheme.weightStrong
                 elide: Label.ElideRight
@@ -186,7 +186,7 @@ Item {
                                              : AppTheme.stormTextMuted,
                                              root.rowFill)
                 font.family: AppTheme.monoFont
-                font.pixelSize: AppTheme.scaled(AppTheme.fontMonoXS)
+                font.pixelSize: AppTheme.fontMonoXS
                 elide: Label.ElideMiddle
             }
         }

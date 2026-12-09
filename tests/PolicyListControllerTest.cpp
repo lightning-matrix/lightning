@@ -415,6 +415,41 @@ private Q_SLOTS:
         QVERIFY(dialog->property("pendingBroadEntity").toString().isEmpty());
     }
 
+    void aRuleBeingTypedStopsTheBackdropFromClosingTheDialog()
+    {
+        PolicyClient client;
+        PolicyListController policy;
+        policy.setClient(&client);
+        policy.openRoom(kRoomA);
+        Q_EMIT client.policyRulesReceived(client.lastOp, true, kRoomA, true,
+                                          false, {});
+
+        QQmlEngine engine;
+        AppStub app(&policy);
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &app);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport MatrixClient\nPolicyListDialog {}\n",
+                          QUrl(QStringLiteral("qrc:/policyListDialogTest.qml")));
+        QVERIFY2(component.errors().isEmpty(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> dialog(component.create(engine.rootContext()));
+        QVERIFY(dialog);
+        QObject *entity = nullptr;
+        if (auto *content = dialog->property("contentItem").value<QObject *>())
+            entity = content->findChild<QObject *>(QStringLiteral("policyEntityField"));
+        QVERIFY2(entity, "the entity field is gone, re-anchor this case");
+
+        constexpr int kCloseOnPressOutside = 0x1;
+        constexpr int kCloseOnEscape = 0x10;
+        auto policyFlags = [&] { return dialog->property("closePolicy").toInt(); };
+        QVERIFY(policyFlags() & kCloseOnPressOutside);
+        QVERIFY(policyFlags() & kCloseOnEscape);
+        entity->setProperty("text", QStringLiteral("@spam:bad.example"));
+        QVERIFY(!(policyFlags() & kCloseOnPressOutside));
+        QVERIFY(policyFlags() & kCloseOnEscape);
+        entity->setProperty("text", QString());
+        QVERIFY(policyFlags() & kCloseOnPressOutside);
+    }
+
     void rulesListInADeterministicOrder()
     {
         PolicyClient client;

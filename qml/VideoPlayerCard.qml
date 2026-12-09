@@ -69,23 +69,48 @@ FocusScope {
         switch (category) {
         case "network": case "timeout": case "server_unreachable":
         case "server_error": case "rate_limited": case "request_failure":
+        case "unrecognized":
             return "network"
         case "not_found":
             return "unavailable"
         case "too_large":
             return "too_large"
-        case "rejected":
-        case "unsupported_mime": case "invalid": case "unrecognized":
+        case "rejected": case "blocked": case "forbidden": case "refused":
+            return "refused"
+        case "resource":
+        case "unavailable":
+            return "resource"
+        case "unsupported_mime": case "invalid": case "format":
             return "format"
         }
-        return ""
+        return "failed"
+    }
+    function localReasonForError(error) {
+        switch (error) {
+        case MediaPlayer.ResourceError:
+            return "resource"
+        case MediaPlayer.FormatError:
+            return "format"
+        case MediaPlayer.NetworkError:
+            return "network"
+        case MediaPlayer.AccessDeniedError:
+            return "refused"
+        }
+        // Qt has one bucket for an unsupported or undecodable container.
+        return "format"
     }
     readonly property bool failureRetryable:
         failureReason !== "unavailable" && failureReason !== "format"
-        && failureReason !== "too_large"
+        && failureReason !== "too_large" && failureReason !== "noPicture" && failureReason !== "refused"
     readonly property bool failureOffersDownload:
-        canSave && (failureReason === "format" || failureReason === "too_large")
+        canSave && (failureReason === "format" || failureReason === "too_large"
+                    || failureReason === "noPicture")
     property bool ended: false
+    // A file can play its sound while its picture never arrives (a video
+    // stream the decoder produces no frames for); name that after a grace
+    // period instead of showing a black card.
+    property bool pictureSeen: false
+    property int noPictureGraceMs: 8000
     // Pulse-backend SIGABRT protection (pwcrash): with the `qtAudio` context
     // property, play only once Qt's PulseAudio connection is ready. A card or
     // bar loaded alone (tests) has no qtAudio and plays directly.
@@ -103,6 +128,7 @@ FocusScope {
             fetchState = "idle"
             failureReason = ""
             fetchingKey = ""
+            pictureSeen = false
             sourceKey = root.mediaKey
             var picked = app.playback.videoTracks
                     ? app.playback.videoTracks(root.mediaKey) : null
@@ -201,6 +227,7 @@ FocusScope {
         cancelFetch()
         fetchState = "idle"
         failureReason = ""
+        pictureSeen = false
         app.playback.release(root.ownerKey)
     }
     // Reached at end of playback. Some backends clear the video sink once the
@@ -330,9 +357,9 @@ FocusScope {
             property bool userUnmuted: false
             volume: app.settings.mediaVolume
         }
-        onErrorOccurred: {
+        onErrorOccurred: function(error, errorString) {
             if (root.failureReason === "")
-                root.failureReason = "format"
+                root.failureReason = root.localReasonForError(error)
             root.fetchState = "failed"
         }
         onMediaStatusChanged: {
@@ -346,6 +373,36 @@ FocusScope {
         onPlaybackStateChanged: {
             if (playbackState === MediaPlayer.PlayingState)
                 root.ended = false
+        }
+    }
+
+    // Sound going on for this long with no frame ever delivered is not a slow
+    // start; say so rather than leave a black card playing.
+    Timer {
+        id: noPictureTimer
+        interval: root.noPictureGraceMs
+        running: root.ready && !!output.videoSink && !root.pictureSeen
+                 && !root.ended && root.fetchState !== "failed"
+                 && !videoOverlay.opened
+                 && player.playbackState === MediaPlayer.PlayingState
+        onTriggered: {
+            if (root.pictureSeen || root.ended || root.fetchState === "failed"
+                    || videoOverlay.opened)
+                return
+            root.failureReason = "noPicture"
+            root.fetchState = "failed"
+        }
+    }
+    Connections {
+        target: output.videoSink ? output.videoSink : null
+        function onVideoFrameChanged(frame) {
+            root.pictureSeen = true
+            // A frame that arrives late is still a picture; take the notice
+            // back rather than leave it over a working video.
+            if (root.failureReason === "noPicture") {
+                root.failureReason = ""
+                root.fetchState = "idle"
+            }
         }
     }
 
@@ -472,7 +529,13 @@ FocusScope {
                     case "too_large":
                         return qsTr("This video is too large to play here")
                     case "format":
-                        return qsTr("This video's format cannot be played on this device")
+                        return qsTr("This video's format could not be decoded on this device")
+                    case "refused":
+                        return qsTr("This video cannot be played here: the server or a safety check refused it")
+                    case "resource":
+                        return qsTr("This video could not be opened on this device. Check it is still there and try again.")
+                    case "noPicture":
+                        return qsTr("This video's picture cannot be shown. The sound still plays.")
                     }
                     return qsTr("This video cannot be played")
                 }

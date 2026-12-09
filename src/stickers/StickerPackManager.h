@@ -310,7 +310,9 @@ private:
         QString ns;
     };
     RoomPackTarget roomSaveTarget(const QString &roomId) const;
-    QString freshStateKey(const QString &roomId) const;
+    QString freshStateKey(const QString &roomId,
+                          const QSet<QString> &alsoTaken = {}) const;
+    void dispatchRoomPackCreate();
     void onLoggedOut();
     void applySnapshot(const QString &roomId, bool roomCanManage,
                        const QVariantList &packs,
@@ -341,6 +343,11 @@ private:
     quint64 m_fetchOp = 0;
     quint64 m_saveOp = 0;
     quint64 m_editOp = 0;
+    quint64 m_createOp = 0;
+    QString m_createRoomId;
+    QString m_createName;
+    QString m_createUsage;
+    QSet<QString> m_createTried;
     QString m_saveScope;
     quint64 m_roomsOp = 0;
     quint64 m_migrateOp = 0;

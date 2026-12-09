@@ -205,6 +205,56 @@ private Q_SLOTS:
                     .value(QStringLiteral("inlineTarget")).toBool());
     }
 
+    void aHeadingToggleMarksTheBlockComposesAsH1AndKeepsTheMarkdownFallback()
+    {
+        using RichComposition::formatState;
+        using RichComposition::toggleFormat;
+        QTextDocument doc;
+        QTextCursor(&doc).insertText(QStringLiteral("Announcement"));
+        toggleFormat(&doc, 0, 0, QStringLiteral("heading"));
+        QCOMPARE(doc.begin().blockFormat().headingLevel(), 1);
+        QCOMPARE(formatState(doc, 0, 0)
+                     .value(QStringLiteral("heading")).toInt(), 1);
+
+        const Composed c = compose(doc);
+        QCOMPARE(c.html, QStringLiteral("<h1>Announcement</h1>"));
+        QCOMPARE(c.plainBody, QStringLiteral("# Announcement"));
+
+        // The plain-box mirror keeps the heading a heading.
+        QVERIFY(RichComposition::markdownForPlainBox(doc)
+                    .startsWith(QStringLiteral("# Announcement")));
+    }
+
+    void aHeadingToggleReturnsToAPlainParagraphAndTheFallbackLosesItsMarker()
+    {
+        using RichComposition::toggleFormat;
+        QTextDocument doc;
+        QTextCursor(&doc).insertText(QStringLiteral("Announcement"));
+        toggleFormat(&doc, 0, 0, QStringLiteral("heading"));
+        toggleFormat(&doc, 0, 0, QStringLiteral("heading"));
+        QCOMPARE(doc.begin().blockFormat().headingLevel(), 0);
+        const Composed c = compose(doc);
+        // A plain paragraph is not formatting: no html is emitted at all.
+        QVERIFY(c.html.isEmpty());
+        QCOMPARE(c.plainBody, QStringLiteral("Announcement"));
+    }
+
+    void anExplicitHeadingLevelIsHonouredAndReported()
+    {
+        using RichComposition::formatState;
+        using RichComposition::toggleFormat;
+        QTextDocument doc;
+        QTextCursor(&doc).insertText(QStringLiteral("Section"));
+        toggleFormat(&doc, 0, 0, QStringLiteral("heading"),
+                     QStringLiteral("3"));
+        QCOMPARE(doc.begin().blockFormat().headingLevel(), 3);
+        QCOMPARE(formatState(doc, 0, 0)
+                     .value(QStringLiteral("heading")).toInt(), 3);
+        const Composed c = compose(doc);
+        QCOMPARE(c.html, QStringLiteral("<h3>Section</h3>"));
+        QCOMPARE(c.plainBody, QStringLiteral("### Section"));
+    }
+
     void unsafeLinkTargetsSerializeAsPlainText()
     {
         QTextDocument doc;

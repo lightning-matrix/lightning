@@ -65,6 +65,9 @@ QML_DEPENDS="qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtqu
 #   alsa         : alsasink, a separate Debian package. Without it a host with
 #                  neither PipeWire nor PulseAudio has no audio output, and
 #                  --call-media-status cannot tell (it only probes autodetect).
+#   base/good/bad also carry the custom sound decoders: wavparse/wavenc,
+#   mpg123, flac, ogg/vorbis, opus, qtdemux (M4A), faad (AAC) and aiffparse.
+#   --sound-formats-status in validate-deb checks every advertised format.
 # Fedora ships alsa/pulse in plugins-base/good, so the spec needs no equivalent.
 CALL_DEPENDS="gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-nice, gstreamer1.0-pipewire, gstreamer1.0-alsa"
 

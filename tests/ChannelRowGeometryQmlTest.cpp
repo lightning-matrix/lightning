@@ -626,11 +626,11 @@ private Q_SLOTS:
             QQuickItem *row = h.item();
             QVERIFY2(row, c.label);
             QQmlExpression px(qmlContext(h.root), nullptr,
-                              QStringLiteral("AppTheme.scaled(%1)")
+                              QStringLiteral("AppTheme.%1")
                                   .arg(QLatin1String(
                                       QByteArray(c.label) == "group header"
-                                          ? "AppTheme.textMeta"
-                                          : "AppTheme.textBody")));
+                                          ? "textMeta"
+                                          : "textBody")));
             const int scaledPx = px.evaluate().toInt();
             QVERIFY2(scaledPx > (QByteArray(c.label) == "group header" ? 12 : 14),
                      "the harness did not apply the text scale");

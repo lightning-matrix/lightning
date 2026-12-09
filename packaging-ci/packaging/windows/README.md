@@ -31,9 +31,13 @@ check could not run, such as an unreadable PE header. Runtime checks need
 positive log lines (the `windows` platform, the Rust backend, the Windows
 credential store), not just the absence of errors, and a normal close must end
 the process without a kill. `acceptance-results.txt` records the counts, the
-SHA-256 of the `Lightning.exe` it ran and the build's source commit. Run it in
-a disposable Windows user account: the account cache opens only after a
-sign-in, so that check stays NOT TESTED on a fresh profile and is optional.
+SHA-256 of the `Lightning.exe` it ran and the build's source commit. Its
+diagnostic ZIP stays local and is never uploaded; `bundle-manifest.txt` lists
+every entry with purpose and size, the install-tree inventory uses relative
+names only, and the captured app log and stdout are raw, marked for review
+before sharing. Run it in a disposable Windows user account: the account cache
+opens only after a sign-in, so that check stays NOT TESTED on a fresh profile
+and is optional.
 
 Component inventory: `write-build-info.sh` records one for each `.deb` only
 (every ELF file in the payload mapped to a component or `unknown`, the declared

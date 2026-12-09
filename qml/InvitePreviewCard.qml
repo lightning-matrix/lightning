@@ -90,7 +90,7 @@ Rectangle {
             textFormat: Text.PlainText
             color: AppTheme.text
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textDisplay)
+            font.pixelSize: AppTheme.textDisplay
             font.weight: AppTheme.weightDisplay
             elide: Label.ElideRight
         }
@@ -111,7 +111,7 @@ Rectangle {
                      : qsTr("You have been invited to join"))
             color: AppTheme.textMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+            font.pixelSize: AppTheme.textBody
             font.underline: inviterMouse.containsMouse || activeFocus
             activeFocusOnTab: inviterMouse.enabled
             Keys.onReturnPressed: card.inviterProfileRequested(inviterLabel)
@@ -140,7 +140,7 @@ Rectangle {
             text: card.commonRoomsText
             color: AppTheme.textMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
         }
         Label {
             Layout.fillWidth: true
@@ -153,7 +153,7 @@ Rectangle {
             text: card.topic
             color: AppTheme.textMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
         }
         Label {
             Layout.fillWidth: true
@@ -162,7 +162,7 @@ Rectangle {
             text: qsTr("You can read and send messages here after you accept.")
             color: AppTheme.textMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
         }
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
@@ -197,7 +197,7 @@ Rectangle {
             text: card.errorText
             color: AppTheme.error
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
         }
     }
 }

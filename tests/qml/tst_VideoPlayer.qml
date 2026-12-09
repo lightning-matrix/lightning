@@ -700,6 +700,60 @@ TestCase {
         compare(tickedRows(barOf(again)), "videoAudioTrack1,videoSubtitleTrack1")
     }
 
+    function test_aResetDropsThePickAndReturnsToTheContainerDefaults() {
+        var card = tracksCard({ width: 480, height: 270, y: 300 })
+        var bar = barOf(card)
+        var player = playerOf(card)
+        pickTrack(bar, "videoAudioTrack1")
+        pickTrack(bar, "videoSubtitleTrack1")
+        tryCompare(player, "activeAudioTrack", 1)
+        tryCompare(player, "activeSubtitleTrack", 1)
+
+        pickTrack(bar, "videoTracksReset")
+        tryCompare(player, "activeAudioTrack", 0, 5000,
+                   "the reset did not return to the first audio track")
+        tryCompare(player, "activeSubtitleTrack", -1, 5000,
+                   "the reset did not turn the subtitles off")
+        compare(tickedRows(bar), "videoAudioTrack0,videoSubtitleOff")
+        compare(playback.tracks["$tracks"], [-1, -2],
+                "the reset did not drop the remembered pick")
+
+        var again = tracksCard({ width: 480, height: 270, y: 300 })
+        tryCompare(playerOf(again), "activeAudioTrack", 0, 5000,
+                   "a replay after the reset kept the old pick")
+        tryCompare(playerOf(again), "activeSubtitleTrack", -1, 5000,
+                   "a replay after the reset turned the subtitles on")
+    }
+
+    function test_aPickedTrackSurvivesAPauseAndASeek() {
+        var card = tracksCard({ width: 480, height: 270, y: 300 })
+        var bar = barOf(card)
+        var player = playerOf(card)
+        pickTrack(bar, "videoAudioTrack1")
+        tryCompare(player, "activeAudioTrack", 1)
+        player.pause()
+        tryVerify(function() { return player.seekable && player.duration > 0 },
+                  10000)
+        player.position = Math.floor(player.duration / 2)
+        tryVerify(function() { return player.activeAudioTrack === 1 }, 5000,
+                  "a pause and a seek reverted the picked audio track")
+        pickTrack(bar, "videoSubtitleTrack1")
+        tryCompare(player, "activeSubtitleTrack", 1)
+        player.position = 0
+        tryVerify(function() { return player.activeSubtitleTrack === 1 }, 5000,
+                  "a seek reverted the picked subtitle track")
+    }
+
+    function test_anUnavailableRememberedTrackIsIgnored() {
+        playback.tracks = { "$tracks": [5, 9] }
+        var card = tracksCard({ width: 480, height: 270, y: 300 })
+        var player = playerOf(card)
+        tryCompare(player, "activeAudioTrack", 0, 5000,
+                   "an out-of-range remembered audio pick was applied")
+        tryCompare(player, "activeSubtitleTrack", -1, 5000,
+                   "an out-of-range remembered subtitle pick was applied")
+    }
+
     function test_aShownSubtitleIsLiftedAboveTheBar() {
         var card = tracksCard({ width: 480, height: 270, y: 300 })
         var bar = barOf(card)
@@ -731,15 +785,70 @@ TestCase {
         verify(!findChild(card, "videoRetryButton").visible,
                "a permanent failure offers a Retry that cannot help")
     }
-    function test_bytesTheBridgeRefusesReadAsAFormatProblem() {
+    function test_bytesTheBridgeRefusesReadAsAPolicyRefusal() {
         bridge.holdFetch = true
         var card = createTemporaryObject(cardComponent, test,
                                          { width: 480, height: 270, y: 300,
                                            canSave: true })
         bridge.mediaFetchFailed("full:$video", "rejected")
+        compare(card.fetchState, "failed")
+        verify(failureText(card).indexOf("refused") >= 0, failureText(card))
+        verify(!findChild(card, "videoRetryButton").visible,
+               "a policy refusal offered a Retry that cannot help")
+        verify(!findChild(card, "videoFailedDownloadButton").visible,
+               "a policy refusal offered the refused bytes as a download")
+    }
+    function test_aLocalResourceErrorSaysWhyAndKeepsRetry() {
+        bridge.holdFetch = true
+        var card = createTemporaryObject(cardComponent, test,
+                                         { width: 480, height: 270, y: 300,
+                                           canSave: true })
+        playerOf(card).errorOccurred(MediaPlayer.ResourceError, "gone")
+        compare(card.fetchState, "failed")
+        verify(failureText(card).indexOf("opened on this device") >= 0,
+               failureText(card))
+        verify(findChild(card, "videoRetryButton").visible,
+               "a local resource error cannot be retried")
+        verify(!findChild(card, "videoFailedDownloadButton").visible)
+    }
+    function test_aLocalFormatErrorSaysItCouldNotBeDecoded() {
+        bridge.holdFetch = true
+        var card = createTemporaryObject(cardComponent, test,
+                                         { width: 480, height: 270, y: 300,
+                                           canSave: true })
+        playerOf(card).errorOccurred(MediaPlayer.FormatError, "bad container")
+        compare(card.fetchState, "failed")
+        verify(failureText(card).indexOf("decoded") >= 0, failureText(card))
         verify(failureText(card).indexOf("format") >= 0, failureText(card))
-        verify(!findChild(card, "videoRetryButton").visible)
-        verify(findChild(card, "videoFailedDownloadButton").visible)
+        verify(!findChild(card, "videoRetryButton").visible,
+               "a decode/format failure offered a Retry that cannot help")
+        verify(findChild(card, "videoFailedDownloadButton").visible,
+               "a decode/format failure should still allow saving the file")
+    }
+    function test_aFailedDispatchSaysWhyAndKeepsRetry() {
+        bridge.holdFetch = true
+        var card = createTemporaryObject(cardComponent, test,
+                                         { width: 480, height: 270, y: 300,
+                                           canSave: true })
+        bridge.mediaFetchFailed("full:$video", "unavailable")
+        compare(card.fetchState, "failed")
+        verify(failureText(card).indexOf("opened on this device") >= 0,
+               failureText(card))
+        verify(findChild(card, "videoRetryButton").visible,
+               "a failed local dispatch cannot be retried")
+        verify(!findChild(card, "videoFailedDownloadButton").visible)
+    }
+    function test_aLocalAccessDeniedErrorIsShownAsARefusal() {
+        bridge.holdFetch = true
+        var card = createTemporaryObject(cardComponent, test,
+                                         { width: 480, height: 270, y: 300,
+                                           canSave: true })
+        playerOf(card).errorOccurred(MediaPlayer.AccessDeniedError, "denied")
+        compare(card.fetchState, "failed")
+        verify(failureText(card).indexOf("refused") >= 0, failureText(card))
+        verify(!findChild(card, "videoRetryButton").visible,
+               "a local access refusal offered a Retry that cannot help")
+        verify(!findChild(card, "videoFailedDownloadButton").visible)
     }
     function test_aNetworkFailureKeepsItsRetry() {
         bridge.holdFetch = true
@@ -757,9 +866,37 @@ TestCase {
                                          { width: 480, height: 270, y: 300,
                                            canSave: true })
         tryCompare(card, "fetchState", "failed", 10000)
+        verify(failureText(card).indexOf("decoded") >= 0, failureText(card))
         verify(failureText(card).indexOf("format") >= 0, failureText(card))
         verify(!findChild(card, "videoRetryButton").visible)
         verify(findChild(card, "videoFailedDownloadButton").visible)
+    }
+    function test_aFileWhosePictureNeverArrivesSaysSoAndKeepsItsSound() {
+        var card = loadedCard({ width: 480, height: 270, y: 300,
+                                canSave: true })
+        card.noPictureGraceMs = 600
+        var player = playerOf(card)
+        tryCompare(player, "playbackState", MediaPlayer.PlayingState)
+        tryCompare(card, "fetchState", "failed", 5000)
+        compare(card.failureReason, "noPicture")
+        verify(failureText(card).indexOf("picture cannot be shown") >= 0,
+               failureText(card))
+        verify(!findChild(card, "videoRetryButton").visible,
+               "a missing picture offers a Retry that cannot help")
+        verify(findChild(card, "videoFailedDownloadButton").visible)
+        compare(player.playbackState, MediaPlayer.PlayingState,
+                "the sound was stopped with the picture")
+    }
+    function test_aPausedFileIsNotCalledPictureless() {
+        var card = loadedCard({ width: 480, height: 270, y: 300 })
+        card.noPictureGraceMs = 300
+        var player = playerOf(card)
+        tryCompare(player, "playbackState", MediaPlayer.PlayingState)
+        player.pause()
+        tryCompare(player, "playbackState", MediaPlayer.PausedState)
+        wait(700)
+        compare(card.fetchState, "idle")
+        compare(card.failureReason, "")
     }
 
     function test_theExpandedViewIsNotPausedWhenItsRowLeavesTheScreen() {

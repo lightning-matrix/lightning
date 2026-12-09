@@ -742,6 +742,11 @@ void RailEntryModel::revealSpace(const QString &spaceId)
     if (spaceId.isEmpty() || !m_spaces || !m_layout)
         return;
     const QStringList ancestors = m_spaces->ancestorSpaceIds(spaceId);
+    // A shut folder hides the whole tree under it, however deep the reveal.
+    const QString root = ancestors.isEmpty() ? spaceId : ancestors.last();
+    const QString folderId = m_layout->folderOf(root);
+    if (!folderId.isEmpty())
+        m_layout->setFolderCollapsed(folderId, false);
     for (int i = ancestors.size() - 1; i >= 0; --i) {
         if (!m_layout->spaceExpanded(ancestors.at(i)))
             m_layout->setSpaceExpanded(ancestors.at(i), true);

@@ -1594,12 +1594,16 @@ impl QueueStorage {
     async fn cancel_event(
         &self,
         transaction_id: &TransactionId,
+        redact_if_in_flight: bool,
     ) -> Result<bool, RoomSendQueueStorageError> {
         let guard = self.store.lock().await;
 
         if guard.being_sent.as_ref().map(|info| info.transaction_id.as_ref())
             == Some(transaction_id)
         {
+            if !redact_if_in_flight {
+                return Ok(false);
+            }
             // Save the intent to redact the event.
             guard
                 .client()?
@@ -2712,6 +2716,11 @@ pub struct SendHandle {
 }
 
 impl SendHandle {
+    /// The transaction ID assigned to this queued event.
+    pub fn transaction_id(&self) -> &TransactionId {
+        &self.transaction_id
+    }
+
     /// Creates a new [`SendHandle`].
     #[cfg(test)]
     pub(crate) fn new(
@@ -2736,6 +2745,15 @@ impl SendHandle {
     /// event had already been sent).
     #[instrument(skip(self), fields(room_id = %self.room.inner.room.room_id(), txn_id = %self.transaction_id))]
     pub async fn abort(&self) -> Result<bool, RoomSendQueueStorageError> {
+        self.abort_inner(true).await
+    }
+
+    /// Cancel a queued request or upload without scheduling an event redaction.
+    pub async fn abort_if_unsent(&self) -> Result<bool, RoomSendQueueStorageError> {
+        self.abort_inner(false).await
+    }
+
+    async fn abort_inner(&self, redact_if_in_flight: bool) -> Result<bool, RoomSendQueueStorageError> {
         trace!("received an abort request");
 
         let queue = &self.room.inner.queue;
@@ -2755,7 +2773,7 @@ impl SendHandle {
             // code path below, that handles aborting sending of an event.
         }
 
-        if queue.cancel_event(&self.transaction_id).await? {
+        if queue.cancel_event(&self.transaction_id, redact_if_in_flight).await? {
             trace!("successful abort");
 
             // Propagate a cancelled update too.
@@ -3016,7 +3034,7 @@ impl SendRedactionHandle {
 
         let queue = &self.room.inner.queue;
 
-        if queue.cancel_event(&self.transaction_id).await? {
+        if queue.cancel_event(&self.transaction_id, true).await? {
             trace!("successful redaction abort");
 
             // Propagate a cancelled update too.

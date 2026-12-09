@@ -21,14 +21,15 @@
 
 namespace {
 constexpr int kSignalTimeoutMs = 3000;
-const QString kRoom = QStringLiteral("!general:mock.local");
+const QString kRoom = QStringLiteral("!dm-bob:mock.local");
 
 CallSignal invite(const QString &callId,
-                  const QString &sender = QStringLiteral("@peer:mock.local"))
+                  const QString &sender = QStringLiteral("@bob:mock.local"),
+                  const QString &roomId = kRoom)
 {
     CallSignal s;
     s.kind = CallSignal::Kind::Invite;
-    s.roomId = kRoom;
+    s.roomId = roomId;
     s.eventId = QStringLiteral("$invite-") + callId;
     s.sender = sender;
     s.callId = callId;
@@ -58,7 +59,14 @@ private:
 
     static MockMatrixClient *mock(AppController &controller)
     {
-        return controller.findChild<MockMatrixClient *>();
+        auto *client = controller.findChild<MockMatrixClient *>();
+        if (client) {
+            MemberInfo self;
+            self.userId = controller.auth()->currentUserId();
+            self.displayName = QStringLiteral("Alice");
+            client->setRoomMemberForTest(kRoom, self);
+        }
+        return client;
     }
 
 private Q_SLOTS:
@@ -206,8 +214,9 @@ private Q_SLOTS:
         auto *client = mock(controller);
         QVERIFY(client);
         client->emitCallSignalForTest(invite(QStringLiteral("call-1")));
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing,
+                                  kSignalTimeoutMs);
         // The mock reports initialSyncDone after login, so the wired backlog
         // gate is open.
         QVERIFY(controller.calls()->shouldRing());
@@ -221,11 +230,28 @@ private Q_SLOTS:
         QVERIFY(client);
         controller.settings()->setRoomNotificationMode(kRoom, 2);
         client->emitCallSignalForTest(invite(QStringLiteral("call-1")));
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing,
+                                  kSignalTimeoutMs);
         QVERIFY(!controller.calls()->shouldRing());
         controller.settings()->setRoomNotificationMode(kRoom, 0);
         QVERIFY(controller.calls()->shouldRing());
+    }
+
+    void aLegacyInviteInAThreeMemberRoomDoesNotRing()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *client = mock(controller);
+        QVERIFY(client);
+        QSignalSpy started(controller.calls(),
+                           &CallController::incomingCallStarted);
+        client->emitCallSignalForTest(invite(
+            QStringLiteral("call-3"), QStringLiteral("@bob:mock.local"),
+            QStringLiteral("!general:mock.local")));
+        QTest::qWait(100);
+        QCOMPARE(controller.calls()->state(), CallController::State::Idle);
+        QCOMPARE(started.size(), 0);
     }
 
     void ignoredSenderNeverEvenRings()
@@ -235,10 +261,10 @@ private Q_SLOTS:
         auto *client = mock(controller);
         QVERIFY(client);
         Q_EMIT client->ignoredUsersChanged(
-            QStringList{ QStringLiteral("@peer:mock.local") });
+            QStringList{ QStringLiteral("@bob:mock.local") });
         QTRY_VERIFY_WITH_TIMEOUT(
             controller.moderation()->isIgnored(
-                QStringLiteral("@peer:mock.local")),
+                QStringLiteral("@bob:mock.local")),
             kSignalTimeoutMs);
         client->emitCallSignalForTest(invite(QStringLiteral("call-1")));
         QCOMPARE(controller.calls()->state(), CallController::State::Idle);
@@ -290,14 +316,15 @@ private Q_SLOTS:
         auto *notices = controller.notificationsForTest();
 
         client->emitCallSignalForTest(invite(QStringLiteral("call-1")));
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing,
+                                  kSignalTimeoutMs);
         const int before = notices->genericNoticeCountForTest();
         CallSignal hangup;
         hangup.kind = CallSignal::Kind::Hangup;
         hangup.roomId = kRoom;
         hangup.eventId = QStringLiteral("$hangup-1");
-        hangup.sender = QStringLiteral("@peer:mock.local");
+        hangup.sender = QStringLiteral("@bob:mock.local");
         hangup.callId = QStringLiteral("call-1");
         hangup.partyId = QStringLiteral("peer-party");
         hangup.reason = QStringLiteral("user_hangup");
@@ -307,14 +334,15 @@ private Q_SLOTS:
         controller.settings()->setRoomNotificationMode(kRoom, 2);
         client->emitCallSignalForTest(
             invite(QStringLiteral("call-2"),
-                   QStringLiteral("@peer2:mock.local")));
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+                   QStringLiteral("@bob:mock.local")));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing,
+                                  kSignalTimeoutMs);
         const int muted = notices->genericNoticeCountForTest();
         CallSignal hangup2 = hangup;
         hangup2.eventId = QStringLiteral("$hangup-2");
         hangup2.callId = QStringLiteral("call-2");
-        hangup2.sender = QStringLiteral("@peer2:mock.local");
+        hangup2.sender = QStringLiteral("@bob:mock.local");
         client->emitCallSignalForTest(hangup2);
         QCOMPARE(notices->genericNoticeCountForTest(), muted);
     }
@@ -328,16 +356,21 @@ private Q_SLOTS:
         auto *notices = controller.notificationsForTest();
         for (int i = 1; i <= 3; ++i) {
             client->emitCallSignalForTest(invite(QStringLiteral("call-%1").arg(i)));
+            QTRY_VERIFY_WITH_TIMEOUT(
+                controller.calls()->state() == CallController::State::Ringing,
+                kSignalTimeoutMs);
             QVERIFY(controller.calls()->rejectIncoming());
         }
         client->emitCallSignalForTest(invite(QStringLiteral("call-4")));
-        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing,
+                                  kSignalTimeoutMs);
         const int before = notices->genericNoticeCountForTest();
         CallSignal hangup;
         hangup.kind = CallSignal::Kind::Hangup;
         hangup.roomId = kRoom;
         hangup.eventId = QStringLiteral("$hangup-x");
-        hangup.sender = QStringLiteral("@peer:mock.local");
+        hangup.sender = QStringLiteral("@bob:mock.local");
         hangup.callId = QStringLiteral("call-4");
         hangup.partyId = QStringLiteral("peer-party");
         hangup.reason = QStringLiteral("user_hangup");
@@ -352,12 +385,14 @@ private Q_SLOTS:
         auto *client = mock(controller);
         QVERIFY(client);
         client->emitCallSignalForTest(invite(QStringLiteral("call-1")));
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing,
+                                  kSignalTimeoutMs);
         Q_EMIT controller.notificationsForTest()->callDeclineRequested(
             QStringLiteral("some-other-call"));
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing,
+                                  kSignalTimeoutMs);
         Q_EMIT controller.notificationsForTest()->callDeclineRequested(
             QStringLiteral("call-1"));
         QCOMPARE(controller.calls()->state(), CallController::State::Ended);
@@ -453,13 +488,15 @@ private Q_SLOTS:
         QVERIFY(client);
         QCOMPARE(controller.currentRoomId(), QString());
         client->emitCallSignalForTest(invite(QStringLiteral("call-1")));
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing,
+                                  kSignalTimeoutMs);
         Q_EMIT controller.notificationsForTest()->callAcceptRequested(
             QStringLiteral("some-other-call"));
         QCOMPARE(controller.currentRoomId(), QString());
-        QCOMPARE(controller.calls()->state(),
-                 CallController::State::Ringing);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(),
+                                  CallController::State::Ringing,
+                                  kSignalTimeoutMs);
         Q_EMIT controller.notificationsForTest()->callAcceptRequested(
             QStringLiteral("call-1"));
         QVERIFY2(!controller.currentRoomId().isEmpty(),
