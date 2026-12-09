@@ -1290,8 +1290,8 @@ pub(crate) fn create_dm(bridge: &RustClient, user_id: String, op_id: u64) -> Res
             }
         }
     };
-    if !bridge.spawn_correlated_action(
-        "create_dm", opoutcome::Family::Rooms, op_id, action) {
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
         return Err("the operation queue is busy".to_owned());
     }
     Ok(())
@@ -1596,8 +1596,8 @@ pub(crate) fn create_room(
             }
         }
     };
-    if !bridge.spawn_correlated_action(
-        "create_room", opoutcome::Family::Rooms, op_id, action) {
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
         return Err("the operation queue is busy".to_owned());
     }
     Ok(())
@@ -1971,8 +1971,8 @@ pub(crate) fn invite_users(
             lease.abandon();
         }
     };
-    if !bridge.spawn_correlated_action(
-        "invite_users", opoutcome::Family::Rooms, op_id, action) {
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
         return Err("the operation queue is busy".to_owned());
     }
     Ok(())
@@ -5656,8 +5656,8 @@ pub(crate) fn leave_room(
         }));
         crate::enqueue_rooms(&events, &client).await;
     };
-    if !bridge.spawn_correlated_action(
-        "leave_room", opoutcome::Family::Rooms, op_id, action) {
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
         return Err("the operation queue is busy".to_owned());
     }
     Ok(())

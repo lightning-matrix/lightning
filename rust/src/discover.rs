@@ -369,8 +369,8 @@ pub(crate) fn join_room(
             }
         }
     };
-    if !bridge.spawn_correlated_action(
-        "join_room", opoutcome::Family::Rooms, op_id, action) {
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
         return Err("the operation queue is busy".to_owned());
     }
     Ok(())
