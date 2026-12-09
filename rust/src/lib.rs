@@ -2503,7 +2503,7 @@ async fn run_crypto_bootstrap_observer(
         run_backup_download_pass(&client, &timelines).await;
     }
 
-    loop {
+    'observer: loop {
         tokio::select! {
             _ = &mut cancel_rx => break,
             state = verification.next() => {
@@ -2676,6 +2676,9 @@ async fn run_crypto_bootstrap_observer(
                             &events, lifecycle, "utds_resolved", "",
                             resolved.len() as u64,
                         );
+                        if !timelines.lifecycle_current(lifecycle) {
+                            break 'observer;
+                        }
                         let ids: Vec<String> =
                             resolved.iter().map(|id| id.to_string()).collect();
                         let missing = timelines
@@ -2683,6 +2686,9 @@ async fn run_crypto_bootstrap_observer(
                                 &client, room_id.as_str(), &ids,
                             )
                             .await;
+                        if !timelines.lifecycle_current(lifecycle) {
+                            break 'observer;
+                        }
                         if missing > 0 {
                             emit_crypto_bootstrap(
                                 &events, lifecycle, "thread_reply_out_of_view", "",
@@ -2699,6 +2705,9 @@ async fn run_crypto_bootstrap_observer(
                         // the redecryptor already replaced the event in the cache.
                         if let Some(room) = client.get_room(&room_id) {
                             for event_id in &resolved {
+                                if !timelines.lifecycle_current(lifecycle) {
+                                    break 'observer;
+                                }
                                 let backlog = match sync_notify.resolve_gap_utd(
                                     &room_id, event_id,
                                 ) {
@@ -2721,11 +2730,15 @@ async fn run_crypto_bootstrap_observer(
                                         backlog
                                     }
                                 };
-                                let Some(event) = decrypted_event_json(
+                                let event = decrypted_event_json(
                                     &room, event_id, backlog, &decrypted_verdicts,
                                 )
-                                .await
-                                else {
+                                .await;
+                                if !timelines.lifecycle_current(lifecycle) {
+                                    sync_notify.abandon_gap_utd(&room_id, event_id);
+                                    break 'observer;
+                                }
+                                let Some(event) = event else {
                                     enqueue(
                                         &events,
                                         json!({
@@ -31793,12 +31806,13 @@ mod utd_recovery_tests {
             .await;
 
         let bridge = gap_bridge(&client);
+        let lifecycle = bridge.timelines.lifecycle();
         let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
         let observer = tokio::spawn(super::run_crypto_bootstrap_observer(
             client.clone(),
             Arc::clone(&bridge.events),
             Arc::clone(&bridge.timelines),
-            7,
+            lifecycle,
             Arc::new(Mutex::new(None)),
             Arc::clone(&bridge.sync_notify),
             cancel_rx,
@@ -31820,7 +31834,7 @@ mod utd_recovery_tests {
         import_room_keys(&client, &alice).await;
         let decrypted = wait_emitted(&bridge.events, "event_decrypted", 1).await;
         assert_eq!(decrypted.len(), 1);
-        assert_eq!(decrypted[0]["lifecycle"], 7);
+        assert_eq!(decrypted[0]["lifecycle"], lifecycle);
         assert_eq!(decrypted[0]["room_id"], GAP_ROOM_ID);
         assert_eq!(decrypted[0]["event"]["event_id"], "$gap-utd");
         assert_eq!(decrypted[0]["event"]["body"], "the recovered line");
@@ -31861,6 +31875,74 @@ mod utd_recovery_tests {
 
         let _ = cancel_tx.send(());
         let _ = tokio::time::timeout(Duration::from_secs(2), observer).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_stale_key_import_cannot_replace_a_gap_row() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as_built(&server).await;
+        client.event_cache().subscribe().expect("event cache");
+        sync_encrypted_room(&client).await;
+        let alice = OlmMachine::new(user_id!("@alice:localhost"), device_id!("GAPDEVICE")).await;
+        alice
+            .share_room_key(
+                gap_room(),
+                std::iter::empty(),
+                EncryptionSettings::default(),
+            )
+            .await
+            .expect("room key");
+        let encrypted =
+            sealed(&alice, gap_message("$stale-key", "a recovered line", 1_700_000_000_000))
+                .await;
+        server
+            .mock_room_messages()
+            .ok(RoomMessagesResponseTemplate::default().events(vec![timeline_raw(encrypted)]))
+            .mount()
+            .await;
+
+        let bridge = gap_bridge(&client);
+        let lifecycle = bridge.timelines.lifecycle();
+        let (_cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+        let observer = tokio::spawn(super::run_crypto_bootstrap_observer(
+            client.clone(),
+            Arc::clone(&bridge.events),
+            Arc::clone(&bridge.timelines),
+            lifecycle,
+            Arc::new(Mutex::new(None)),
+            Arc::clone(&bridge.sync_notify),
+            cancel_rx,
+        ));
+        super::fetch_unread_events(&bridge, gap_room().to_owned()).expect("fetch queued");
+        wait_emitted(&bridge.events, "timeline_event", 1).await;
+
+        bridge.timelines.advance_lifecycle();
+        import_room_keys(&client, &alice).await;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if emitted(&bridge.events, "crypto_bootstrap")
+                .iter()
+                .any(|event| event["kind"] == "utds_resolved")
+            {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the SDK did not report the imported key");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        tokio::time::timeout(Duration::from_secs(2), observer)
+            .await
+            .expect("the stale observer did not stop")
+            .expect("the stale observer panicked");
+
+        assert!(
+            emitted(&bridge.events, "event_decrypted").is_empty(),
+            "a stale key report replaced the fetched row"
+        );
+        assert_eq!(
+            bridge.sync_notify.take_utd(gap_room(), event_id!("$stale-key")),
+            Some(true),
+            "a stale key report consumed the fetched row's UTD ownership"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -32074,12 +32156,13 @@ mod utd_recovery_tests {
             .await;
 
         let bridge = gap_bridge(&client);
+        let lifecycle = bridge.timelines.lifecycle();
         let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
         let observer = tokio::spawn(super::run_crypto_bootstrap_observer(
             client.clone(),
             Arc::clone(&bridge.events),
             Arc::clone(&bridge.timelines),
-            7,
+            lifecycle,
             Arc::new(Mutex::new(None)),
             Arc::clone(&bridge.sync_notify),
             cancel_rx,
@@ -32185,7 +32268,7 @@ mod utd_recovery_tests {
             client.clone(),
             Arc::clone(&bridge.events),
             Arc::clone(&bridge.timelines),
-            7,
+            bridge.timelines.lifecycle(),
             Arc::new(Mutex::new(None)),
             Arc::clone(&bridge.sync_notify),
             cancel_rx,
