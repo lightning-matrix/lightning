@@ -1302,6 +1302,22 @@ QString ShortcutRegistry::categoryFor(const QString &actionId) const
     return action ? action->category : QString();
 }
 
+QVariantList ShortcutRegistry::categoryOutline() const
+{
+    QVariantList out;
+    QStringList categories;
+    for (const Action &action : m_actions) {
+        if (categories.contains(action.category))
+            continue;
+        categories.append(action.category);
+        out.append(QVariantMap{
+            { QStringLiteral("label"), action.category },
+            { QStringLiteral("anchors"), QStringList{QStringLiteral("shortcutCategory_") + action.id} },
+        });
+    }
+    return out;
+}
+
 QVariantList ShortcutRegistry::searchEntries() const
 {
     QVariantList out;

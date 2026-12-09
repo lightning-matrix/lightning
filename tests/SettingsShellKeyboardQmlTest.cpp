@@ -155,6 +155,42 @@ private slots:
                 <= previous->mapToScene(QPointF()).y());
     }
 
+    void shortcutOutlineRevealsTheActualCategoryCard()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *outline = item("settingsNavOutline_shortcuts");
+        auto *screen = item("settingsScreenRoot");
+        auto *nav = item("settingsNavFlick");
+        auto *contents = item("settingsContentFlick");
+        QVERIFY(outline && screen && nav && contents);
+        QTRY_VERIFY(outline->isVisible());
+        const auto entries = outline->property("entries").toList();
+        const auto categories = m_controller->shortcuts()->categories();
+        QCOMPARE(entries.size(), categories.size());
+        QVERIFY(categories.contains(QStringLiteral("Panes")));
+        QVERIFY(categories.contains(QStringLiteral("View")));
+        for (int i = 0; i < entries.size(); ++i) {
+            const auto entry = entries.at(i).toMap();
+            QCOMPARE(entry.value(QStringLiteral("label")).toString(), categories.at(i));
+            const auto anchors = entry.value(QStringLiteral("anchors")).toStringList();
+            QCOMPARE(anchors.size(), 1);
+            QVERIFY(item(anchors.first().toUtf8().constData()));
+        }
+        const int selected = categories.indexOf(QStringLiteral("Dialogs"));
+        QVERIFY(selected >= 0);
+        auto *entry = findItem(outline, QStringLiteral("settingsNavOutlineEntry_%1").arg(selected));
+        QVERIFY(entry);
+        entry->forceActiveFocus();
+        const auto center = [&] { return entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)); };
+        QTRY_VERIFY(nav->contains(nav->mapFromScene(center())));
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, center().toPoint());
+        QTRY_COMPARE(screen->property("outlineActive").toInt(), selected);
+        auto *heading = item("shortcutDialogsHeading");
+        QVERIFY(heading);
+        const auto headingTop = [&] { return heading->mapToItem(contents, QPointF()).y(); };
+        QTRY_VERIFY(headingTop() >= 0 && headingTop() < contents->height());
+    }
+
     void sharedFocusTextFieldReturnsToSettingsSearch()
     {
         auto *shortcuts = m_controller->shortcuts();

@@ -1164,7 +1164,12 @@ Item {
         return ""
     }
 
+    readonly property var shortcutOutline: {
+        app.shortcuts.bindingRevision
+        return app.shortcuts.categoryOutline()
+    }
     readonly property var pageOutlines: ({
+        shortcuts: root.shortcutOutline,
         "account": [
             { label: qsTr("Profile"), anchors: ["accountIdentityCard"] },
             { label: qsTr("About you"), anchors: ["ownBioSection"] },
@@ -2848,6 +2853,7 @@ Item {
                         iconName: "keyboard"
                         navLabel: qsTr("Keyboard shortcuts")
                     }
+                    SettingsNavOutlineFor { sectionKey: "shortcuts" }
 
                     SettingsNavGroupLabel {
                         objectName: "settingsNavGroup_behavior"
@@ -6522,17 +6528,14 @@ Item {
                         }
 
                         Repeater {
-                            model: {
-                                app.shortcuts.bindingRevision
-                                return root.shortcutRowsBuilt
-                                       ? app.shortcuts.categories() : []
-                            }
+                            model: root.shortcutRowsBuilt ? root.shortcutOutline : []
                             delegate: SettingsCard {
                                 id: shortcutCategoryCard
-                                required property string modelData
+                                required property var modelData
+                                objectName: modelData.anchors[0]
                                 readonly property bool isDialogCategory: {
                                     app.shortcuts.bindingRevision
-                                    return modelData === app.shortcuts.categoryFor("dialog.previousItem")
+                                    return modelData.label === app.shortcuts.categoryFor("dialog.previousItem")
                                 }
                                 ColumnLayout {
                                     width: parent.width
@@ -6540,7 +6543,7 @@ Item {
                                     Label {
                                         objectName: shortcutCategoryCard.isDialogCategory
                                             ? "shortcutDialogsHeading" : ""
-                                        text: shortcutCategoryCard.modelData
+                                        text: shortcutCategoryCard.modelData.label
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
                                         font.weight: AppTheme.weightStrong
@@ -6570,7 +6573,7 @@ Item {
                                             id: shortcutRowLoader
                                             required property var model
                                             active: model.shortcutCategory
-                                                    === shortcutCategoryCard.modelData
+                                                    === shortcutCategoryCard.modelData.label
                                             visible: active
                                             asynchronous: root.section !== "shortcuts"
                                             Layout.fillWidth: true
