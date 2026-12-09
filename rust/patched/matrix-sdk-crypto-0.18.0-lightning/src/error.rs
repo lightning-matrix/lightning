@@ -93,6 +93,14 @@ pub enum OlmError {
         verified and 'exclude insecure devices' is enabled."
     )]
     UnverifiedSenderDevice,
+
+    /// As [`OlmError::UnverifiedSenderDevice`], for an authenticated call
+    /// media key. Carries no key material.
+    #[error(
+        "refusing to decrypt the call key because the sender device was not \
+        verified and 'exclude insecure devices' is enabled."
+    )]
+    UnverifiedCallKeySender(Box<crate::CallKeyReceipt>),
 }
 
 /// Error representing a failure during a group encryption operation.

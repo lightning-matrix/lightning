@@ -12491,6 +12491,11 @@ async fn run_authoritative_sync(
         .is_none()
         .then(|| rtc::register_rtc_handlers(
             &client, &events, &timelines, &rtc_call));
+    let _call_key_hook = background
+        .is_none()
+        .then(|| rtc::register_call_key_hook(
+            &client, &events, &timelines, &rtc_call))
+        .flatten();
     let _aggregator = background.as_ref().map(|bg| {
         let task = tokio::spawn(bgsession::run_aggregator(client.clone(), Arc::clone(bg)));
         bg.set_aggregator(Some(task.abort_handle()));

@@ -1589,17 +1589,29 @@ impl OlmMachine {
         e: ToDeviceEvent<ToDeviceEncryptedEventContent>,
         decryption_settings: &DecryptionSettings,
     ) -> Option<ProcessedToDeviceEvent> {
+        let receive = crate::call_key_receipts::CallKeyReceiveScope::begin(
+            self.user_id(),
+            self.device_id(),
+        );
+
         let decrypted = match self
             .decrypt_to_device_event(transaction, &e, changes, decryption_settings)
             .await
         {
             Ok(decrypted) => decrypted,
             Err(DecryptToDeviceError::OlmError(err)) => {
-                let reason = if let OlmError::UnverifiedSenderDevice = &err {
-                    ToDeviceUnableToDecryptReason::UnverifiedSenderDevice
-                } else {
-                    ToDeviceUnableToDecryptReason::DecryptionFailure
+                let reason = match &err {
+                    OlmError::UnverifiedSenderDevice | OlmError::UnverifiedCallKeySender(_) => {
+                        ToDeviceUnableToDecryptReason::UnverifiedSenderDevice
+                    }
+                    _ => ToDeviceUnableToDecryptReason::DecryptionFailure,
                 };
+
+                if let OlmError::UnverifiedCallKeySender(receipt) = &err
+                    && let Some(receive) = receive
+                {
+                    receive.finish((**receipt).clone());
+                }
 
                 if let OlmError::SessionWedged(sender, curve_key) = err
                     && let Err(e) =

@@ -19,6 +19,7 @@
 #![cfg_attr(target_family = "wasm", allow(clippy::arc_with_non_send_sync))]
 
 pub mod backups;
+mod call_key_receipts;
 mod ciphers;
 pub mod dehydrated_devices;
 mod error;
@@ -77,6 +78,10 @@ impl RoomKeyImportResult {
     }
 }
 
+pub use call_key_receipts::{
+    CallKeyOutcome, CallKeyReceipt, CallKeyReceiptHook, CallKeyReceiptRegistration,
+    CallKeyReceive, register_call_key_receipt_hook,
+};
 pub use error::{
     EventError, MegolmError, OlmError, SessionCreationError, SessionRecipientCollectionError,
     SetRoomSettingsError, SignatureError,

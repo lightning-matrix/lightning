@@ -4,15 +4,16 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use matrix_sdk::deserialized_responses::{
-    EncryptionInfo, RawAnySyncOrStrippedState, VerificationLevel, VerificationState,
-};
+use matrix_sdk::deserialized_responses::{EncryptionInfo, RawAnySyncOrStrippedState};
 use matrix_sdk::event_handler::EventHandlerDropGuard;
 use matrix_sdk::ruma::events::macros::EventContent;
 use matrix_sdk::ruma::events::relation::Reference;
 use matrix_sdk::ruma::events::{Mentions, StateEventType};
 use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedEventId};
-use matrix_sdk_base::crypto::{CollectStrategy, TrustRequirement};
+use matrix_sdk_base::crypto::{
+    CallKeyOutcome, CallKeyReceipt, CallKeyReceiptHook, CallKeyReceiptRegistration,
+    CallKeyReceive, CollectStrategy, register_call_key_receipt_hook,
+};
 use matrix_sdk::config::RequestConfig;
 use matrix_sdk::ruma::api::client::state::get_state_events;
 use matrix_sdk::{Client, Room};
@@ -3189,6 +3190,70 @@ pub(crate) struct RtcHandlerGuards {
     _guards: Vec<EventHandlerDropGuard>,
 }
 
+struct LiveCallKeyHook {
+    events: crate::EventQueueRef,
+    timelines: Arc<crate::timeline::TimelineRegistry>,
+    rtc_call: RtcCallRegistry,
+}
+
+impl CallKeyReceiptHook for LiveCallKeyHook {
+    fn begin(&self) -> Option<CallKeyReceive> {
+        let call = current_rtc_call(&self.rtc_call)?;
+        Some(CallKeyReceive {
+            room_id: call.room_id,
+            call_generation: call.generation,
+            lifecycle: self.timelines.lifecycle(),
+        })
+    }
+
+    fn finish(&self, receive: CallKeyReceive, receipt: CallKeyReceipt) {
+        if receipt.outcome != CallKeyOutcome::TrustRefused
+            || receipt.room_id != receive.room_id
+        {
+            return;
+        }
+        let call = RtcCallContext {
+            room_id: receive.room_id,
+            generation: receive.call_generation,
+        };
+        if !rtc_call_is_current(&self.rtc_call, &call) {
+            return;
+        }
+        if let Some(event) = media_key_refusal_event(
+            &call,
+            receipt.sender.as_str(),
+            receipt.device_id.as_str(),
+            &receipt.room_id,
+            receive.lifecycle,
+        ) {
+            enqueue(&self.events, event);
+        }
+    }
+}
+
+/// Keeps the SDK receipt hook registered for as long as the sync session lives.
+pub(crate) struct CallKeyHookGuard {
+    _registration: CallKeyReceiptRegistration,
+}
+
+pub(crate) fn register_call_key_hook(
+    client: &Client,
+    events: &crate::EventQueueRef,
+    timelines: &Arc<crate::timeline::TimelineRegistry>,
+    rtc_call: &RtcCallRegistry,
+) -> Option<CallKeyHookGuard> {
+    let user_id = client.user_id()?;
+    let device_id = client.device_id()?;
+    let hook = Arc::new(LiveCallKeyHook {
+        events: Arc::clone(events),
+        timelines: Arc::clone(timelines),
+        rtc_call: Arc::clone(rtc_call),
+    });
+    Some(CallKeyHookGuard {
+        _registration: register_call_key_receipt_hook(user_id, device_id, hook),
+    })
+}
+
 pub(crate) fn register_rtc_handlers(
     client: &Client,
     events: &Arc<std::sync::Mutex<std::collections::VecDeque<String>>>,
@@ -3325,13 +3390,10 @@ pub(crate) fn register_rtc_handlers(
     {
         let events = Arc::clone(events);
         let timelines = Arc::clone(timelines);
-        let rtc_call = Arc::clone(rtc_call);
         let handle = client.add_event_handler(
-            move |ev: CallEncryptionKeysEvent, encryption: Option<EncryptionInfo>,
-                  client: Client| {
+            move |ev: CallEncryptionKeysEvent, encryption: Option<EncryptionInfo>| {
                 let events = Arc::clone(&events);
                 let timelines = Arc::clone(&timelines);
-                let rtc_call = Arc::clone(&rtc_call);
                 async move {
                     macro_rules! discard {
                         ($reason:expr) => {{
@@ -3356,45 +3418,6 @@ pub(crate) fn register_rtc_handlers(
                     };
                     if encryption.sender != ev.sender {
                         discard!("olm sender does not match the envelope");
-                    }
-                    let requirement = &client.decryption_settings()
-                        .sender_device_trust_requirement;
-                    if !media_key_trust_allows(&encryption, requirement) {
-                        // The typed event is the only place the SDK exposes the
-                        // decrypted event type and room. Attribute it to the
-                        // call registration captured before the key queue, and
-                        // drop it if that registration is no longer current.
-                        let captured = current_rtc_call(&rtc_call);
-                        let Some(call) = captured else {
-                            discard!("no live call");
-                        };
-                        let Some(room_id) = sane(
-                            &ev.content.room_id, MAX_WIRE_LEN)
-                            .map(str::to_owned) else {
-                            discard!("room id is not usable");
-                        };
-                        if room_id != call.room_id {
-                            discard!("for another room");
-                        }
-                        let Some(claimed) = sane(
-                            &ev.content.member.claimed_device_id, MAX_WIRE_LEN)
-                        else {
-                            discard!("claimed device id is not usable");
-                        };
-                        if claimed != sender_device.as_str() {
-                            discard!("claimed device does not match the olm device");
-                        }
-                        if !rtc_call_is_current(&rtc_call, &call) {
-                            return;
-                        }
-                        let Some(refusal) = media_key_refusal_event(
-                            &call, ev.sender.as_str(),
-                            sender_device.as_str(), &room_id,
-                            timelines.lifecycle()) else {
-                            return;
-                        };
-                        enqueue(&events, refusal);
-                        return;
                     }
                     let valid = match validate_media_key(
                         &ev.content, sender_device.as_str())
@@ -3429,10 +3452,10 @@ pub(crate) fn register_rtc_handlers(
     //   * the sender device is unknown and the message lacked MSC4147
     //     `sender_device_keys` (`MissingSigningKey`).
     //
-    // A device-trust refusal is different: the crypto layer decrypts the
-    // call key and the typed handler above applies the same trust requirement,
-    // so it can name the room and call. Refusals of any other to-device type
-    // stay out of the call presentation.
+    // A device-trust refusal is different: the crypto layer reports the
+    // authenticated room, sender and device to the receipt hook without
+    // exposing the key, and `LiveCallKeyHook` names the live call. Refusals of
+    // any other to-device type stay out of the call presentation.
     //
     // Sender only (server-asserted here, fine for a diagnostic). lib.rs has a
     // second, general handler on this type (`ToDeviceRoomEncryptedEvent`); both
@@ -3533,24 +3556,6 @@ fn media_key_refusal_event(
         "device_id": device_id,
         "category": "device_trust_refused",
     }))
-}
-
-/// Mirrors the SDK's to-device trust check for the decrypted call key.
-/// The crypto hook decrypts this type even for an unverified sender, so the
-/// decision must be repeated here before the key is installed.
-fn media_key_trust_allows(
-    encryption: &EncryptionInfo,
-    requirement: &TrustRequirement,
-) -> bool {
-    match (&encryption.verification_state, requirement) {
-        (_, TrustRequirement::Untrusted) => true,
-        (VerificationState::Verified, _) => true,
-        (
-            VerificationState::Unverified(VerificationLevel::UnverifiedIdentity),
-            TrustRequirement::CrossSignedOrLegacy | TrustRequirement::CrossSigned,
-        ) => true,
-        _ => false,
-    }
 }
 
 fn olm_envelope_cause(
@@ -3659,56 +3664,109 @@ mod tests {
         assert!(event.get("call_generation").is_none());
     }
 
+    fn receipt(outcome: CallKeyOutcome, room_id: &str) -> CallKeyReceipt {
+        CallKeyReceipt {
+            outcome,
+            room_id: room_id.to_owned(),
+            sender: matrix_sdk::ruma::owned_user_id!("@alice:example.org"),
+            device_id: matrix_sdk::ruma::owned_device_id!("ALICEDEV"),
+        }
+    }
+
+    fn live_hook(
+        registry: &RtcCallRegistry,
+    ) -> (LiveCallKeyHook, crate::EventQueueRef) {
+        let events: crate::EventQueueRef =
+            Arc::new(Mutex::new(std::collections::VecDeque::new()));
+        let timelines = Arc::new(crate::timeline::TimelineRegistry::new(
+            Arc::clone(&events),
+        ));
+        (
+            LiveCallKeyHook {
+                events: Arc::clone(&events),
+                timelines,
+                rtc_call: Arc::clone(registry),
+            },
+            events,
+        )
+    }
+
+    #[test]
+    fn a_refused_call_key_is_reported_for_the_live_generation() {
+        let registry: RtcCallRegistry = Arc::new(Mutex::new(None));
+        note_rtc_call(&registry, "!call:example.org", 7);
+        let (hook, events) = live_hook(&registry);
+        let receive = hook.begin().expect("a live call stamps the event");
+        hook.finish(
+            receive,
+            receipt(CallKeyOutcome::TrustRefused, "!call:example.org"),
+        );
+        let raw = events
+            .lock()
+            .expect("events queue")
+            .pop_front()
+            .expect("the live call is told about its refused key");
+        let event: serde_json::Value =
+            serde_json::from_str(&raw).expect("an event, not raw key material");
+        assert_eq!(event["type"], "rtc_media_key_trust_refused");
+        assert_eq!(event["room_id"], "!call:example.org");
+        assert_eq!(event["call_generation"], 7u64);
+        assert_eq!(event["sender"], "@alice:example.org");
+        assert_eq!(event["device_id"], "ALICEDEV");
+        assert!(event.get("key").is_none());
+    }
+
+    #[test]
+    fn a_refused_call_key_for_another_room_is_dropped() {
+        let registry: RtcCallRegistry = Arc::new(Mutex::new(None));
+        note_rtc_call(&registry, "!call:example.org", 7);
+        let (hook, events) = live_hook(&registry);
+        let receive = hook.begin().expect("a live call stamps the event");
+        hook.finish(
+            receive,
+            receipt(CallKeyOutcome::TrustRefused, "!other:example.org"),
+        );
+        assert!(
+            events.lock().expect("events queue").is_empty(),
+            "another room's key must not warn the live call",
+        );
+    }
+
     #[test]
     fn a_refusal_is_not_current_after_leaving_and_rejoining() {
         let registry: RtcCallRegistry = Arc::new(Mutex::new(None));
         note_rtc_call(&registry, "!call:example.org", 7);
-        let captured = current_rtc_call(&registry)
-            .expect("the first call registers before the refusal");
+        let (hook, events) = live_hook(&registry);
+        let receive = hook.begin().expect("the first call stamps the event");
         note_rtc_call(&registry, "!call:example.org", 8);
+        hook.finish(
+            receive,
+            receipt(CallKeyOutcome::TrustRefused, "!call:example.org"),
+        );
         assert!(
-            !rtc_call_is_current(&registry, &captured),
-            "a refusal captured before the rejoin must not mutate the new call",
+            events.lock().expect("events queue").is_empty(),
+            "a refusal captured before the rejoin must not warn the new call",
+        );
+        assert!(
+            !rtc_call_is_current(
+                &registry,
+                &RtcCallContext { room_id: "!call:example.org".to_owned(), generation: 7 },
+            ),
+            "the capture must be stale after a rejoin",
         );
     }
 
-    fn encryption_info(verification_state: VerificationState) -> EncryptionInfo {
-        use matrix_sdk::deserialized_responses::AlgorithmInfo;
-        EncryptionInfo {
-            sender: matrix_sdk::ruma::owned_user_id!("@alice:example.org"),
-            sender_device: Some(matrix_sdk::ruma::owned_device_id!("ALICEDEV")),
-            forwarder: None,
-            algorithm_info: AlgorithmInfo::OlmV1Curve25519AesSha2 {
-                curve25519_public_key_base64: "sender".to_owned(),
-            },
-            verification_state,
-        }
-    }
-
     #[test]
-    fn call_key_trust_matches_the_sdk_requirement() {
-        use matrix_sdk::deserialized_responses::VerificationLevel;
-        let verified = encryption_info(VerificationState::Verified);
-        let linked = encryption_info(VerificationState::Unverified(
-            VerificationLevel::UnverifiedIdentity,
-        ));
-        let unsigned = encryption_info(VerificationState::Unverified(
-            VerificationLevel::UnsignedDevice,
-        ));
-        let violation = encryption_info(VerificationState::Unverified(
-            VerificationLevel::VerificationViolation,
-        ));
-        assert!(media_key_trust_allows(
-            &unsigned, &TrustRequirement::Untrusted));
-        for requirement in [
-            TrustRequirement::CrossSignedOrLegacy,
-            TrustRequirement::CrossSigned,
-        ] {
-            assert!(media_key_trust_allows(&verified, &requirement));
-            assert!(media_key_trust_allows(&linked, &requirement));
-            assert!(!media_key_trust_allows(&unsigned, &requirement));
-            assert!(!media_key_trust_allows(&violation, &requirement));
-        }
+    fn an_accepted_call_key_is_not_a_refusal() {
+        let registry: RtcCallRegistry = Arc::new(Mutex::new(None));
+        note_rtc_call(&registry, "!call:example.org", 7);
+        let (hook, events) = live_hook(&registry);
+        let receive = hook.begin().expect("a live call stamps the event");
+        hook.finish(
+            receive,
+            receipt(CallKeyOutcome::Accepted, "!call:example.org"),
+        );
+        assert!(events.lock().expect("events queue").is_empty());
     }
 
     #[tokio::test]

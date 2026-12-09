@@ -1528,7 +1528,15 @@ impl Account {
 
             // Return an error if the sender is unverified (and we care)
             if !self.is_from_verified_device_or_allowed_type(decryption_settings, &result) {
-                Err(OlmError::UnverifiedSenderDevice)
+                match crate::call_key_receipts::call_key_receipt(
+                    result.event.event_type(),
+                    &result.raw_event,
+                    &result.encryption_info,
+                    crate::CallKeyOutcome::TrustRefused,
+                ) {
+                    Some(refusal) => Err(OlmError::UnverifiedCallKeySender(Box::new(refusal))),
+                    None => Err(OlmError::UnverifiedSenderDevice),
+                }
             } else {
                 // Sender is ok - return the decrypted event
                 Ok(result)
@@ -1654,11 +1662,6 @@ impl Account {
                 // not verified.
                 true
             }
-            // Lightning's call media key: decrypt it so the RTC handler can name
-            // the refusing call and room. The handler applies the same
-            // TrustRequirement and never installs the key from an unverified
-            // device.
-            "io.element.call.encryption_keys" => true,
             _ => {
                 // This is not an exception type - check for "exclude insecure devices" mode,
                 // and whether the sender is verified.
