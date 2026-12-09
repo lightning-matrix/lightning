@@ -33,6 +33,11 @@
 #include "storage/SecretStore.h"
 
 #include <QDateTime>
+#include <QTimeZone>
+
+#ifdef Q_OS_UNIX
+#include <ctime>
+#endif
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
@@ -278,6 +283,15 @@ QVariantMap message(const QString &roomId, const QString &body,
 
 qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
 
+QDateTime inZone(qint64 ms, const QString &timeZone, int utcOffsetSeconds)
+{
+    const QTimeZone zone(timeZone.toUtf8());
+    if (zone.isValid())
+        return QDateTime::fromMSecsSinceEpoch(ms, zone);
+    return QDateTime::fromMSecsSinceEpoch(
+        ms, QTimeZone::fromSecondsAheadOfUtc(utcOffsetSeconds));
+}
+
 // The Rust sync's states: offline, then starting/retrying (reported as Syncing),
 // and only "running" announces the homeserver as reachable.
 void goOffline(FakeClient &c)
@@ -394,6 +408,10 @@ private Q_SLOTS:
     {
         QVERIFY(m_configHome.isValid());
         qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
+        qputenv("TZ", QByteArrayLiteral("CET-1CEST,M3.5.0,M10.5.0/3"));
+#ifdef Q_OS_UNIX
+        tzset();
+#endif
         QCoreApplication::setOrganizationName(QStringLiteral("MatrixClientTests"));
         QCoreApplication::setApplicationName(QStringLiteral("scheduled-send-test"));
     }
@@ -1453,6 +1471,267 @@ private Q_SLOTS:
         QTest::qWait(250);
         QCOMPARE(h.client.roomSends.size(), 5);
     }
+
+    void aDailyRepeatStaysLocalAndAdvancesWithoutDuplicating()
+    {
+        Harness h;
+        h.enableServer();
+        QVariantMap m = message(kPlain, QStringLiteral("daily note"));
+        m.insert(QStringLiteral("repeat"), QStringLiteral("daily"));
+        const qint64 at = nowMs() + 60;
+        const QString id = h.scheduler.schedule(m, at);
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(h.entry(id).value(QStringLiteral("mode")).toString(),
+                 QStringLiteral("local"));
+        QCOMPARE(h.entry(id).value(QStringLiteral("repeat")).toString(),
+                 QStringLiteral("daily"));
+        QVERIFY(h.client.scheduleCalls.isEmpty());
+
+        QTRY_COMPARE_WITH_TIMEOUT(h.client.roomSends.size(), 1, 3000);
+        h.answerRoomSend(true);
+        const QVariantMap e = h.entry(id);
+        QVERIFY(!e.isEmpty());
+        QCOMPARE(e.value(QStringLiteral("status")).toString(),
+                 QStringLiteral("pending"));
+        QVERIFY(e.value(QStringLiteral("sendAtMs")).toLongLong() > at);
+        QCOMPARE(h.scheduler.pendingCount(), 1);
+        QCOMPARE(h.settings.scheduledSends().size(), 1);
+        QCOMPARE(h.settings.scheduledSends().first().toMap()
+                     .value(QStringLiteral("repeat")).toString(),
+                 QStringLiteral("daily"));
+        QTest::qWait(150);
+        QCOMPARE(h.client.roomSends.size(), 1);
+
+        h.scheduler.cancel(id);
+        QVERIFY(h.entry(id).isEmpty());
+        QVERIFY(h.settings.scheduledSends().isEmpty());
+    }
+
+    void aRepeatingEntryWaitsForTheConnectionAndFiresOnce()
+    {
+        Harness h;
+        goOffline(h.client);
+        QVariantMap m = message(kPlain, QStringLiteral("repeat after outage"));
+        m.insert(QStringLiteral("repeat"), QStringLiteral("weekly"));
+        const QString id = h.scheduler.schedule(m, nowMs() + 60);
+        QVERIFY(!id.isEmpty());
+        QTest::qWait(250);
+        QVERIFY(h.client.roomSends.isEmpty());
+        QCOMPARE(h.entry(id).value(QStringLiteral("status")).toString(),
+                 QStringLiteral("pending"));
+
+        goRunning(h.client);
+        QTRY_COMPARE_WITH_TIMEOUT(h.client.roomSends.size(), 1, 3000);
+        h.answerRoomSend(true);
+        QCOMPARE(h.entry(id).value(QStringLiteral("status")).toString(),
+                 QStringLiteral("pending"));
+        QTest::qWait(150);
+        QCOMPARE(h.client.roomSends.size(), 1);
+    }
+
+    void sendNowOnARepeatingEntryKeepsFutureOccurrences()
+    {
+        Harness h;
+        QVariantMap m = message(kPlain, QStringLiteral("send now once"));
+        m.insert(QStringLiteral("repeat"), QStringLiteral("daily"));
+        const qint64 at = nowMs() + 120000;
+        const QString id = h.scheduler.schedule(m, at);
+        QVERIFY(!id.isEmpty());
+        h.scheduler.sendNow(id);
+        QTRY_COMPARE_WITH_TIMEOUT(h.client.roomSends.size(), 1, 3000);
+        QCOMPARE(h.client.roomSends.first().body,
+                 QStringLiteral("send now once"));
+        h.answerRoomSend(true);
+        const QVariantMap e = h.entry(id);
+        QVERIFY(!e.isEmpty());
+        QCOMPARE(e.value(QStringLiteral("repeat")).toString(),
+                 QStringLiteral("daily"));
+        QVERIFY(e.value(QStringLiteral("sendAtMs")).toLongLong() > at);
+        QCOMPARE(h.settings.scheduledSends().size(), 1);
+        QCOMPARE(h.settings.scheduledSends().first().toMap()
+                     .value(QStringLiteral("repeat")).toString(),
+                 QStringLiteral("daily"));
+    }
+
+    void sendNowOnARepeatingEntryOfflineKeepsTransactionAndSeries()
+    {
+        Harness h;
+        QVariantMap m = message(kPlain, QStringLiteral("offline send now"));
+        m.insert(QStringLiteral("repeat"), QStringLiteral("weekly"));
+        const qint64 at = nowMs() + 120000;
+        const QString id = h.scheduler.schedule(m, at);
+        QVERIFY(!id.isEmpty());
+        const QString txn = h.settings.scheduledSends().first().toMap()
+                                .value(QStringLiteral("txnId")).toString();
+        QVERIFY(!txn.isEmpty());
+        goOffline(h.client);
+        h.scheduler.sendNow(id);
+        QTest::qWait(100);
+        QVERIFY(h.client.roomSends.isEmpty());
+        QCOMPARE(h.entry(id).value(QStringLiteral("status")).toString(),
+                 QStringLiteral("pending"));
+        QCOMPARE(h.settings.scheduledSends().first().toMap()
+                     .value(QStringLiteral("txnId")).toString(),
+                 txn);
+
+        goRunning(h.client);
+        QTRY_COMPARE_WITH_TIMEOUT(h.client.roomSends.size(), 1, 3000);
+        QCOMPARE(h.client.roomSends.first().txnId, txn);
+        h.answerRoomSend(true);
+        const QVariantMap e = h.entry(id);
+        QVERIFY(!e.isEmpty());
+        QCOMPARE(e.value(QStringLiteral("repeat")).toString(),
+                 QStringLiteral("weekly"));
+        QVERIFY(e.value(QStringLiteral("sendAtMs")).toLongLong() > at);
+        QVERIFY(h.settings.scheduledSends().first().toMap()
+                    .value(QStringLiteral("txnId")).toString() != txn);
+
+        goOffline(h.client);
+        h.scheduler.sendNow(id);
+        const qint64 rescheduledAt = nowMs() + 120000;
+        h.scheduler.reschedule(id, rescheduledAt);
+        QCOMPARE(h.settings.scheduledSends().first().toMap()
+                     .value(QStringLiteral("sendNowRequested")).toBool(),
+                 false);
+        goRunning(h.client);
+        QCOMPARE(h.client.roomSends.size(), 1);
+        QCOMPARE(h.entry(id).value(QStringLiteral("sendAtMs")).toLongLong(),
+                 rescheduledAt);
+    }
+
+    void repeatingAttachmentsAreRefused()
+    {
+        Harness h;
+        QVariantMap m = withMedia(message(kPlain, QStringLiteral("caption")),
+                                  { 41 });
+        m.insert(QStringLiteral("repeat"), QStringLiteral("daily"));
+        QVERIFY(h.scheduler.schedule(m, nowMs() + 60000).isEmpty());
+        QCOMPARE(h.scheduler.pendingCount(), 0);
+        QVERIFY(h.settings.scheduledSends().isEmpty());
+    }
+
+    void nextOccurrenceKeepsTheZonesWallClockAcrossDST()
+    {
+        const qint64 baseMs = QDateTime(QDate(2026, 3, 28), QTime(9, 30))
+                                  .toMSecsSinceEpoch();
+        const QDateTime base =
+            QDateTime::fromMSecsSinceEpoch(baseMs);
+        const qint64 dailyMs = ScheduledSendController::nextOccurrence(
+            baseMs, QStringLiteral("daily"), baseMs + 1000, QString(),
+            base.offsetFromUtc());
+        const QDateTime daily = QDateTime::fromMSecsSinceEpoch(dailyMs);
+        QCOMPARE(daily.date(), QDate(2026, 3, 29));
+        QCOMPARE(daily.time(), QTime(9, 30));
+        QCOMPARE(daily.offsetFromUtc(), base.offsetFromUtc() + 3600);
+
+        const qint64 weeklyMs = ScheduledSendController::nextOccurrence(
+            baseMs, QStringLiteral("weekly"), baseMs + 1000, QString(),
+            base.offsetFromUtc());
+        const QDateTime weekly = QDateTime::fromMSecsSinceEpoch(weeklyMs);
+        QCOMPARE(weekly.date(), QDate(2026, 4, 4));
+        QCOMPARE(weekly.time(), QTime(9, 30));
+
+        const qint64 threeDaysLater = base.addDays(3).toMSecsSinceEpoch();
+        const qint64 caughtUpMs = ScheduledSendController::nextOccurrence(
+            baseMs, QStringLiteral("daily"), threeDaysLater, QString(),
+            base.offsetFromUtc());
+        const QDateTime caughtUp = QDateTime::fromMSecsSinceEpoch(caughtUpMs);
+        QCOMPARE(caughtUp.date(), QDate(2026, 4, 1));
+        QCOMPARE(caughtUp.time(), QTime(9, 30));
+    }
+
+    void recurrenceFollowsTheEntriesZoneNotTheHost()
+    {
+        const QString zoneId = QStringLiteral("UTC+09:00");
+        const int offset = 9 * 3600;
+        const QDateTime at(QDate(2026, 3, 29), QTime(9, 0),
+                           QTimeZone::fromSecondsAheadOfUtc(offset));
+        const qint64 next = ScheduledSendController::nextOccurrence(
+            at.toMSecsSinceEpoch(), QStringLiteral("daily"),
+            at.toMSecsSinceEpoch() + 1000, zoneId, offset);
+        const QDateTime occurrence = inZone(next, zoneId, offset);
+        QCOMPARE(occurrence.date(), QDate(2026, 3, 30));
+        QCOMPARE(occurrence.time(), QTime(9, 0));
+        QCOMPARE(occurrence.offsetFromUtc(), offset);
+    }
+
+    void aMissedRecurrenceWaitsForReconnectAndSkipsMissedDays()
+    {
+        Harness h;
+        const qint64 missedAt = nowMs() - 3LL * 24 * 60 * 60 * 1000;
+        const QString localZone =
+            QString::fromUtf8(QTimeZone::systemTimeZoneId());
+        h.settings.setScheduledSends({ QVariantMap{
+            { QStringLiteral("id"), QStringLiteral("missed-repeat") },
+            { QStringLiteral("roomId"), kPlain },
+            { QStringLiteral("body"), QStringLiteral("repeating overdue") },
+            { QStringLiteral("sendAtMs"), missedAt },
+            { QStringLiteral("mode"), QStringLiteral("local") },
+            { QStringLiteral("status"), QStringLiteral("pending") },
+            { QStringLiteral("repeat"), QStringLiteral("daily") },
+            { QStringLiteral("timeZone"), localZone },
+            { QStringLiteral("utcOffsetSeconds"),
+              QDateTime::fromMSecsSinceEpoch(missedAt).offsetFromUtc() },
+        } });
+        h.client.state = MatrixClient::Offline;
+        h.client.running = false;
+        Q_EMIT h.client.connectionStateChanged(MatrixClient::Offline);
+        Q_EMIT h.client.homeserverReachable();
+        QTest::qWait(100);
+        QVERIFY(h.client.roomSends.isEmpty());
+        QCOMPARE(h.entry(QStringLiteral("missed-repeat"))
+                     .value(QStringLiteral("status")).toString(),
+                 QStringLiteral("pending"));
+
+        goRunning(h.client);
+        QTRY_COMPARE_WITH_TIMEOUT(h.client.roomSends.size(), 1, 3000);
+        QCOMPARE(h.client.roomSends.first().body,
+                 QStringLiteral("repeating overdue"));
+        h.answerRoomSend(true);
+        const QVariantMap e = h.entry(QStringLiteral("missed-repeat"));
+        QCOMPARE(e.value(QStringLiteral("status")).toString(),
+                 QStringLiteral("pending"));
+        const qint64 next = e.value(QStringLiteral("sendAtMs")).toLongLong();
+        QVERIFY(next > nowMs());
+        QCOMPARE(QDateTime::fromMSecsSinceEpoch(next).time(),
+                 QDateTime::fromMSecsSinceEpoch(missedAt).time());
+        QCOMPARE(h.settings.scheduledSends().first().toMap()
+                     .value(QStringLiteral("sendAtMs")).toLongLong(),
+                 next);
+    }
+
+    void aRepeatingEntryCarriesItsZoneThroughAcceptance()
+    {
+        Harness h;
+        QVariantMap m = message(kPlain, QStringLiteral("zoned note"));
+        m.insert(QStringLiteral("repeat"), QStringLiteral("daily"));
+        m.insert(QStringLiteral("timeZone"), QStringLiteral("UTC+09:00"));
+        const qint64 at = nowMs() + 60;
+        const QString id = h.scheduler.schedule(m, at);
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(h.entry(id).value(QStringLiteral("timeZone")).toString(),
+                 QStringLiteral("UTC+09:00"));
+        QTRY_COMPARE_WITH_TIMEOUT(h.client.roomSends.size(), 1, 3000);
+        h.answerRoomSend(true);
+
+        const QVariantMap e = h.entry(id);
+        QCOMPARE(e.value(QStringLiteral("timeZone")).toString(),
+                 QStringLiteral("UTC+09:00"));
+        QCOMPARE(e.value(QStringLiteral("utcOffsetSeconds")).toInt(), 9 * 3600);
+        QCOMPARE(e.value(QStringLiteral("repeat")).toString(),
+                 QStringLiteral("daily"));
+        const qint64 next = e.value(QStringLiteral("sendAtMs")).toLongLong();
+        QVERIFY(next > at);
+        QCOMPARE(inZone(next, QStringLiteral("UTC+09:00"), 9 * 3600).time(),
+                 inZone(at, QStringLiteral("UTC+09:00"), 9 * 3600).time());
+        QCOMPARE(h.settings.scheduledSends().first().toMap()
+                     .value(QStringLiteral("timeZone")).toString(),
+                 QStringLiteral("UTC+09:00"));
+        QCOMPARE(h.settings.scheduledSends().first().toMap()
+                     .value(QStringLiteral("utcOffsetSeconds")).toInt(),
+                 9 * 3600);
+    }
+
 };
 
 QTEST_GUILESS_MAIN(ScheduledSendTest)

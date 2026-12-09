@@ -66,8 +66,8 @@ inline QList<ReceiveVideoCodec> receivableVideoCodecs(
     return out;
 }
 
-/// `encrypted` gates VP9: livekit-client cannot encrypt it, and an unencrypted
-/// publisher has a VP8 backup.
+/// `encrypted` gates VP9: an unencrypted publisher has a VP8 backup, so VP9 is
+/// only answered on an encrypted call.
 inline QList<ReceiveVideoCodec> receivableVideoCodecs(
     const std::function<bool(const QByteArray &)> &has, bool encrypted)
 {

@@ -158,6 +158,18 @@ public:
     int writes = 0;
     bool markerSeen = false;
 };
+
+class CountingSecrets : public InMemorySecretStore
+{
+public:
+    bool storeSecret(const QString &user, const QString &key,
+                     const QString &value) override
+    {
+        ++writes;
+        return InMemorySecretStore::storeSecret(user, key, value);
+    }
+    int writes = 0;
+};
 }
 
 class BrowserSignInEdgeTest : public QObject
@@ -429,6 +441,49 @@ private Q_SLOTS:
         QVERIFY(client.currentUserId().isEmpty());
         QVERIFY(!settings.hasSavedAccount(homeserver.loginUserId));
         QVERIFY(settings.activeAccountUserId() != homeserver.loginUserId);
+    }
+
+    void aCancelledBrowserSignInBeforeTheCallbackLeavesNothingBehind()
+    {
+        DiscoveryHomeserver homeserver;
+        homeserver.offerSso = true;
+        const quint16 port = homeserver.listen();
+        QVERIFY(port != 0);
+        const QString hs = QStringLiteral("http://127.0.0.1:%1").arg(port);
+        const QStringList rootsBefore =
+            QDir(matrix::app_data::primaryRoot())
+                .entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+
+        CountingSecrets secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy failed(&client, &MatrixClient::loginFailed);
+
+        client.beginSsoLogin(hs, QString());
+        QVERIFY(client.m_ssoInFlight);
+        QVERIFY(client.m_ssoCallback);
+        QVERIFY(client.m_ssoCallback->isListening());
+        const QString redirect = client.m_ssoCallback->redirectUri();
+        QVERIFY(!redirect.isEmpty());
+
+        client.cancelSsoLogin();
+
+        QCOMPARE(failed.count(), 1);
+        QVERIFY2(failed.last().at(0).toString().contains(QStringLiteral("cancelled")),
+                 qPrintable(failed.last().at(0).toString()));
+        QVERIFY(!client.m_ssoInFlight);
+        QVERIFY2(!client.m_ssoCallback,
+                 "the callback listener outlived the cancelled attempt");
+        QCOMPARE(secrets.writes, 0);
+        QVERIFY(!settings.hasSession());
+        QCOMPARE(QDir(matrix::app_data::primaryRoot())
+                     .entryList(QDir::Dirs | QDir::NoDotAndDotDot),
+                 rootsBefore);
+
+        QTcpServer probe;
+        QVERIFY2(probe.listen(QHostAddress::LocalHost, quint16(QUrl(redirect).port())),
+                 "the cancelled attempt still holds its loopback port");
     }
 
     void leavingTheSignInScreenCancelsTheBrowserSignIn()

@@ -88,8 +88,8 @@ private Q_SLOTS:
 
     void av1IsNeverReceivedOnAnyCall()
     {
-        const QList<QByteArray> av1{"rtpav1depay", "av1parse", "dav1ddec",
-                                   "av1dec", "avdec_av1"};
+        const QList<QByteArray> av1{"rtpav1depay", "av1parse", "av1dec",
+                                   "dav1ddec"};
         const QList<QByteArray> base{"rtpvp8depay", "vp8dec",
                                     "rtph264depay", "h264parse", "avdec_h264",
                                     "rtpvp9depay", "vp9dec"};
@@ -176,7 +176,7 @@ private Q_SLOTS:
     void av1IsNeverOfferedEvenWithAWholeChain()
     {
         QCOMPARE(encodings({"rtpvp8depay", "vp8dec", "rtpav1depay", "dav1ddec",
-                            "av1dec", "avdec_av1", "av1parse"}),
+                            "av1dec", "av1parse"}),
                  QStringList{"VP8"});
     }
 

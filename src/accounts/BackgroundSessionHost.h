@@ -6,6 +6,7 @@
 
 #include <QElapsedTimer>
 #include <QHash>
+#include <QList>
 #include <QJsonObject>
 #include <QObject>
 #include <QSet>
@@ -104,7 +105,11 @@ private:
     void handleQueued(const QString &raw);
     void handleTimelineEvent(const QJsonObject &event, bool decrypted);
     void rememberForwardedUtd(const QString &eventId);
-    void feedInbox(const TimelineEvent &event, const NotificationManager::Context &context);
+    void rememberPendingDecryption(const QString &eventId);
+    void forgetPendingDecryption(const QString &eventId);
+    bool isPendingDecryption(const QString &eventId) const;
+    void feedInbox(const TimelineEvent &event, const NotificationManager::Context &context,
+                   bool isDecryption);
     NotificationManager::Context contextFor(const QString &roomId, const QJsonObject &bg,
                                             const TimelineEvent &event);
     int modeFor(const QString &roomId);
@@ -154,6 +159,9 @@ private:
     int m_notifyEvents = 0;
     int m_lateDecryptedEvents = 0;
     QHash<QString, qint64> m_forwardedUtds;
+    // Ids the producer still holds pending or in flight; removed only by its
+    // event_utd_expired / event_decrypted terminal events or host retirement.
+    QSet<QString> m_pendingDecryption;
     QSet<QString> m_verificationCards;
 };
 
