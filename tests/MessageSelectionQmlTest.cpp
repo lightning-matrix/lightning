@@ -2135,9 +2135,10 @@ ApplicationWindow {
                             scroll->property("contentWidth").toReal());
         QVERIFY(scroll->property("contentX").toReal() > 0);
 
-        QString selected;
+        QVariant selectedValue;
         QVERIFY(QMetaObject::invokeMethod(row, "dragSelectedText",
-                                          Q_RETURN_ARG(QString, selected)));
+                                          Q_RETURN_ARG(QVariant, selectedValue)));
+        QString selected = selectedValue.toString();
         const QString fenced = QStringLiteral("```cpp\n") + code
                                + QStringLiteral("\n```");
         QVERIFY2(selected.contains(fenced), qPrintable(selected));
@@ -2151,9 +2152,10 @@ ApplicationWindow {
         QVERIFY(QMetaObject::invokeMethod(codeText, "select", Q_ARG(int, 4),
                                           Q_ARG(int, int(code.size()))));
         QVERIFY(QMetaObject::invokeMethod(row, "dragSelectedText",
-                                          Q_RETURN_ARG(QString, selected)));
-        QCOMPARE(selected, QStringLiteral("```cpp\n") + code.mid(4)
-                               + QStringLiteral("\n```"));
+                                          Q_RETURN_ARG(QVariant, selectedValue)));
+        QCOMPARE(selectedValue.toString(),
+                 QStringLiteral("```cpp\n") + code.mid(4)
+                 + QStringLiteral("\n```"));
     }
 
     void aModelResetAfterTheTouchedRowsAreDestroyedClearsTheSelection()
