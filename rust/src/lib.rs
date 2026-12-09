@@ -3116,11 +3116,13 @@ pub unsafe extern "C" fn mx_rust_send_read_receipt(
                 ReceiptThread::Main => "main",
                 ReceiptThread::Unthreaded => "unthreaded",
                 ReceiptThread::Thread(_) => "thread",
+                _ => "unknown",
             };
             let receipt_kind = match &receipt_type {
                 ReceiptType::Read => "read",
                 ReceiptType::ReadPrivate => "read_private",
                 ReceiptType::FullyRead => "fully_read",
+                _ => "unknown",
             };
             let mut sent = room
                 .send_single_receipt(receipt_type.clone(), thread.clone(), event_id.clone())
@@ -17556,7 +17558,9 @@ async fn room_payload(room: &Room) -> serde_json::Value {
         .read_receipts()
         .latest_active
         .is_some_and(|receipt| {
-            latest_event_id.is_some_and(|latest| receipt.event_id.as_str() == latest.as_str())
+            latest_event_id
+                .as_deref()
+                .is_some_and(|latest| receipt.event_id.as_str() == latest.as_str())
         });
     let notifications = room.unread_notification_counts();
     let (unread_count, highlight_count) = unread_and_highlight_counts(
