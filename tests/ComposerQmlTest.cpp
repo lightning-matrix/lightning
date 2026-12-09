@@ -1519,8 +1519,9 @@ private slots:
         m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
         auto *input = item("composerInput");
         QVERIFY(input);
-        openMention(input, QStringLiteral("ali"));
+        openMention(input, QString());
         QVERIFY(popupVisible());
+        QTest::keyClick(m_window, Qt::Key_Down);
         QTest::keyClick(m_window, Qt::Key_Return);
         QTest::qWait(20);
         const QString inserted = input->property("text").toString();
