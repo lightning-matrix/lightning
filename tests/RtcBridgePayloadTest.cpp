@@ -717,7 +717,8 @@ private slots:
         RustSdkMatrixClient client(&settings);
         QCOMPARE(client.admitOperationForTest(
                      7, matrix::operations::Family::Calls,
-                     QStringLiteral("rtc_publish")),
+                     QStringLiteral("rtc_publish"),
+                     QStringLiteral("!r:example.org")),
                  7ull);
         QSignalSpy spy(&client, &MatrixClient::rtcMembershipPublished);
         client.handleRustEventForTest(
@@ -791,7 +792,8 @@ private slots:
         RustSdkMatrixClient client(&settings);
         QCOMPARE(client.admitOperationForTest(
                      7, matrix::operations::Family::Calls,
-                     QStringLiteral("rtc_publish")),
+                     QStringLiteral("rtc_publish"),
+                     QStringLiteral("!r:example.org")),
                  7ull);
         QSignalSpy spy(&client, &MatrixClient::rtcMembershipPublished);
         client.handleRustEventForTest(
@@ -960,6 +962,11 @@ private slots:
 #else
         SettingsManager settings;
         RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitOperationForTest(
+                     7, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_publish"),
+                     QStringLiteral("!r:example.org")),
+                 7ull);
         QSignalSpy outcome(&client, &MatrixClient::rtcMembershipPublishOutcome);
         QSignalSpy published(&client, &MatrixClient::rtcMembershipPublished);
 
