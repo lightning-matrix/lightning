@@ -4360,7 +4360,7 @@ Item {
         if (roomId === "")
             return
         app.summaries.summarizeSelection(
-            roomId, ids, root.inThreadPanel ? (app.thread.rootEventId || "") : "")
+            roomId, ids, root.inThreadPanel ? (pane.thread.rootEventId || "") : "")
     }
     function summarizeFromHere() {
         if (root.menuEventId === "")
@@ -4370,7 +4370,7 @@ Item {
             return
         app.summaries.summarizeFrom(
             roomId, root.menuEventId,
-            root.inThreadPanel ? (app.thread.rootEventId || "") : "")
+            root.inThreadPanel ? (pane.thread.rootEventId || "") : "")
     }
     function copyMessageLink() {
         if (root.menuEventId !== "")

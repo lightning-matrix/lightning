@@ -1850,11 +1850,11 @@ Rectangle {
                             iconName: "description"
                             text: qsTr("Summarize unread… (experimental)")
                             visible: !!app.summaries && app.summaries.available
-                                     && (app.timeline.firstUnreadRow >= 0
+                                     && (pane.timeline.firstUnreadRow >= 0
                                          || (root.currentRoom.unreadCount || 0) > 0)
                             enabled: visible
                             onTriggered: app.summaries.summarizeUnread(
-                                             app.currentRoomId)
+                                             pane.roomId)
                         }
                         AppMenuItem {
                             objectName: "overflowRoomKnowledge"
@@ -2792,7 +2792,7 @@ Rectangle {
                     return false
                 var revision = app.summaries.revision
                 return app.summaries.available && app.summaries.state !== "idle"
-                    && app.summaries.result.roomId === app.currentRoomId
+                    && app.summaries.result.roomId === pane.roomId
                     && (app.summaries.result.threadRootId || "") === ""
             }
             visible: active
