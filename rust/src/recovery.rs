@@ -455,6 +455,13 @@ fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "marker has no directory"))?;
+    #[cfg(test)]
+    if take_injected_write_failure(parent) {
+        return Err(io::Error::new(
+            io::ErrorKind::Other,
+            "injected write failure",
+        ));
+    }
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "marker has no name"))?;
@@ -569,6 +576,34 @@ fn fail_next_replace() {
 #[cfg(test)]
 fn take_replace_failure() -> bool {
     REPLACE_FAILURE.with(|flag| flag.replace(false))
+}
+
+#[cfg(test)]
+static INJECTED_WRITE: std::sync::Mutex<Option<(PathBuf, usize)>> =
+    std::sync::Mutex::new(None);
+
+/// Test seam: fail the `nth` `write_json_atomic` call made for this store.
+#[cfg(test)]
+pub(crate) fn fail_write_number(store: &Path, nth: usize) {
+    *INJECTED_WRITE.lock().unwrap() = Some((store.to_path_buf(), nth));
+}
+
+#[cfg(test)]
+fn take_injected_write_failure(parent: &Path) -> bool {
+    let mut guard = INJECTED_WRITE.lock().unwrap();
+    let Some((store, remaining)) = guard.as_mut() else {
+        return false;
+    };
+    if store != parent || *remaining == 0 {
+        return false;
+    }
+    *remaining -= 1;
+    if *remaining == 0 {
+        *guard = None;
+        true
+    } else {
+        false
+    }
 }
 
 
@@ -2444,6 +2479,309 @@ mod tests {
         fn the_verified_key_result_can_be_acknowledged() {
             run_key_result("enable", Publication::Unchanged, "enable-result-verified");
             run_key_result("setup_cross_signing", Publication::Unchanged, "cross-signing-result-verified");
+        }
+
+        fn operation_bridge(
+            store_name: &str,
+        ) -> (TestBridge, MatrixMockServer, Arc<Mutex<BTreeMap<String, Value>>>) {
+            let user = user_id!("@alice:example.org");
+            let data: Arc<Mutex<BTreeMap<String, Value>>> =
+                Arc::new(Mutex::new(BTreeMap::new()));
+            let store = test_store(store_name);
+            let store_arg = CString::new(store.to_string_lossy().as_bytes()).unwrap();
+            let handle = crate::mx_rust_create(store_arg.as_ptr());
+            assert!(!handle.is_null());
+            let test = TestBridge { handle, store };
+            let bridge = unsafe { crate::bridge(handle) }.expect("bridge");
+            let server = bridge.runtime.block_on(MatrixMockServer::new());
+            let client = bridge.runtime.block_on(async {
+                server.mock_crypto_endpoints_preset().await;
+                server.mock_room_keys_version().expect_any_access_token().none().mount().await;
+                server.mock_add_room_keys_version().ok().mount().await;
+                server.mock_global_account_data(user, Arc::clone(&data), |_, _| {}).await;
+                let client = server
+                    .client_builder_for_crypto_end_to_end(user, device_id!("OWNER"))
+                    .on_builder(|builder| builder.with_encryption_settings(crate::encryption_settings()))
+                    .build()
+                    .await;
+                client.encryption().wait_for_e2ee_initialization_tasks().await;
+                server.mock_sync().ok_and_run(&client, |_| {}).await;
+                client
+            });
+            *bridge.client.lock().unwrap() = Some(client);
+            (test, server, data)
+        }
+
+        fn wait_for_recover_status(handle: *mut c_void) -> Vec<Value> {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let mut seen = Vec::new();
+            while Instant::now() < deadline {
+                let text = take(unsafe { crate::mx_rust_poll_event(handle) });
+                if text.is_empty() {
+                    std::thread::sleep(Duration::from_millis(20));
+                    continue;
+                }
+                let event: Value = serde_json::from_str(&text).expect("polled JSON");
+                if event["type"] != "key_backup_status" {
+                    continue;
+                }
+                let terminal = matches!(
+                    event["state"].as_str(),
+                    Some("failed" | "ok" | "ok_no_backup" | "nothing_restored")
+                );
+                seen.push(event);
+                if terminal {
+                    return seen;
+                }
+            }
+            panic!("recover did not finish: {seen:?}");
+        }
+
+        #[test]
+        fn recovery_interruption_result_known_write_failure_keeps_the_started_marker() {
+            let (test, _server, data) = operation_bridge("result-known-write-failure");
+            crate::recovery::fail_write_number(&test.store, 3);
+            let action = CString::new("enable").unwrap();
+            let started =
+                take(unsafe { crate::mx_rust_backup_action(test.handle, action.as_ptr(), 41) });
+            assert!(started.is_empty(), "the operation must start");
+            let result = wait_for_result(test.handle, 41);
+            assert_eq!(result["ok"], true);
+            assert!(
+                result["key_id"].is_null(),
+                "a key whose result could not be recorded is not offered for saving"
+            );
+            assert!(!result["recovery_key"].as_str().unwrap_or_default().is_empty());
+            let MarkerState::Recorded(record) = read_marker(&test.store) else {
+                panic!("the started marker must survive a failed result write");
+            };
+            assert_eq!(record.phase, SetupPhase::MutationStarted);
+            assert_eq!(record.post_key_id, None);
+            assert_eq!(acknowledged_key(&test.store), None);
+            assert!(
+                data.lock().unwrap().contains_key(DEFAULT_KEY),
+                "the SDK did mint the secret-storage key"
+            );
+        }
+
+        #[test]
+        fn recovery_interruption_ack_write_failure_keeps_the_saved_marker() {
+            let (test, _server, _data) = operation_bridge("ack-write-failure");
+            let action = CString::new("enable").unwrap();
+            let started =
+                take(unsafe { crate::mx_rust_backup_action(test.handle, action.as_ptr(), 41) });
+            assert!(started.is_empty());
+            let result = wait_for_result(test.handle, 41);
+            assert_eq!(result["ok"], true);
+            let key_id = result["key_id"].as_str().expect("verified key id").to_owned();
+            assert!(matches!(
+                read_marker(&test.store),
+                MarkerState::Recorded(record) if record.phase == SetupPhase::ResultKnown
+            ));
+            crate::recovery::fail_write_number(&test.store, 1);
+            let submitted = CString::new(key_id).unwrap();
+            let refusal = take(unsafe {
+                crate::mx_rust_ack_recovery_key(test.handle, submitted.as_ptr(), 42)
+            });
+            assert!(refusal.is_empty(), "the acknowledgement must be dispatched");
+            let ack = wait_for_result(test.handle, 42);
+            assert_eq!(ack["ok"], false);
+            assert_eq!(ack["category"], "local_storage");
+            assert_eq!(acknowledged_key(&test.store), None);
+            assert!(matches!(
+                read_marker(&test.store),
+                MarkerState::Recorded(record) if record.phase == SetupPhase::ResultKnown
+            ));
+        }
+
+        #[test]
+        fn recovery_interruption_restore_imports_before_backup_recovery_fails() {
+            let user = user_id!("@alice:example.org");
+            let data: Arc<Mutex<BTreeMap<String, Value>>> =
+                Arc::new(Mutex::new(BTreeMap::new()));
+            let store = test_store("restore-import-backup-failure");
+            let store_arg = CString::new(store.to_string_lossy().as_bytes()).unwrap();
+            let handle = crate::mx_rust_create(store_arg.as_ptr());
+            assert!(!handle.is_null());
+            let test = TestBridge { handle, store };
+            let bridge = unsafe { crate::bridge(handle) }.expect("bridge");
+            let server = bridge.runtime.block_on(MatrixMockServer::new());
+            let version_none = bridge.runtime.block_on(async {
+                server.mock_crypto_endpoints_preset().await;
+                let guard = server
+                    .mock_room_keys_version()
+                    .expect_any_access_token()
+                    .none()
+                    .mount_as_scoped()
+                    .await;
+                server.mock_add_room_keys_version().ok().mount().await;
+                server.mock_global_account_data(user, Arc::clone(&data), |_, _| {}).await;
+                let client = server
+                    .client_builder_for_crypto_end_to_end(user, device_id!("OWNER"))
+                    .on_builder(|builder| builder.with_encryption_settings(crate::encryption_settings()))
+                    .build()
+                    .await;
+                client.encryption().wait_for_e2ee_initialization_tasks().await;
+                server.mock_sync().ok_and_run(&client, |_| {}).await;
+                client
+                    .encryption()
+                    .bootstrap_cross_signing(None)
+                    .await
+                    .expect("cross-signing identity");
+                *bridge.client.lock().unwrap() = Some(client);
+                guard
+            });
+            let action = CString::new("enable").unwrap();
+            let started =
+                take(unsafe { crate::mx_rust_backup_action(test.handle, action.as_ptr(), 41) });
+            assert!(started.is_empty());
+            let enabled = wait_for_result(test.handle, 41);
+            assert_eq!(enabled["ok"], true);
+            let recovery_key =
+                enabled["recovery_key"].as_str().expect("recovery key").to_owned();
+            assert!(!recovery_key.is_empty());
+
+            let requests = bridge
+                .runtime
+                .block_on(server.received_requests())
+                .unwrap_or_default();
+            let backup_created = requests
+                .iter()
+                .position(|request| {
+                    request.method.as_str() == "POST"
+                        && request.url.path().ends_with("/room_keys/version")
+                })
+                .expect("the backup version must be created");
+            let secret_uploaded = requests
+                .iter()
+                .position(|request| {
+                    request.method.as_str() == "PUT"
+                        && request.url.path().contains("/account_data/m.secret_storage.")
+                })
+                .expect("the secret storage must be uploaded");
+            assert!(
+                backup_created < secret_uploaded,
+                "backup creation precedes the secret-storage upload"
+            );
+
+            drop(version_none);
+            server
+                .mock_room_keys_version()
+                .expect_any_access_token()
+                .error500()
+                .mount()
+                .await;
+            let key = CString::new(recovery_key).unwrap();
+            let dispatched = take(unsafe {
+                crate::mx_rust_recover_from_backup(test.handle, key.as_ptr())
+            });
+            assert!(dispatched.is_empty(), "the restore must be dispatched");
+            let statuses = wait_for_recover_status(test.handle);
+            assert_eq!(statuses[0]["state"], "attempted");
+            let failed = statuses
+                .iter()
+                .find(|event| event["state"] == "failed")
+                .expect("the restore must fail");
+            assert_eq!(failed["category"], "network");
+            assert_eq!(
+                failed["session_verified"].as_bool(),
+                Some(true),
+                "the secret import verified this session before the backup step failed"
+            );
+            assert_eq!(failed["backup_usable"].as_bool(), Some(false));
+            let MarkerState::Recorded(record) = read_marker(&test.store) else {
+                panic!("the restore attempt must survive its backup failure");
+            };
+            assert_eq!(record.action, SetupAction::Recover);
+            assert_eq!(record.phase, SetupPhase::MutationStarted);
+            assert_eq!(acknowledged_key(&test.store), None);
+            assert!(interrupted_setup_to_report(
+                &test.store,
+                next_bridge_id(),
+                1
+            ));
+        }
+
+        #[test]
+        fn recovery_interruption_retired_during_secret_storage_upload_keeps_the_started_marker() {
+            use std::sync::atomic::{AtomicBool, Ordering};
+
+            let user = user_id!("@alice:example.org");
+            let data: Arc<Mutex<BTreeMap<String, Value>>> =
+                Arc::new(Mutex::new(BTreeMap::new()));
+            let store = test_store("retired-during-ssss");
+            let store_arg = CString::new(store.to_string_lossy().as_bytes()).unwrap();
+            let handle = crate::mx_rust_create(store_arg.as_ptr());
+            assert!(!handle.is_null());
+            let test = TestBridge { handle, store };
+            let bridge = unsafe { crate::bridge(handle) }.expect("bridge");
+            let timelines = Arc::clone(&bridge.timelines);
+            let retired = Arc::new(AtomicBool::new(false));
+            let server = bridge.runtime.block_on(MatrixMockServer::new());
+            let client = bridge.runtime.block_on(async {
+                server.mock_crypto_endpoints_preset().await;
+                server.mock_room_keys_version().expect_any_access_token().none().mount().await;
+                server.mock_add_room_keys_version().ok().mount().await;
+                let retired = Arc::clone(&retired);
+                let timelines = Arc::clone(&timelines);
+                server
+                    .mock_global_account_data(user, Arc::clone(&data), move |event_type, _| {
+                        if event_type.starts_with("m.secret_storage.")
+                            && !retired.swap(true, Ordering::SeqCst)
+                        {
+                            timelines.advance_lifecycle();
+                        }
+                    })
+                    .await;
+                let client = server
+                    .client_builder_for_crypto_end_to_end(user, device_id!("OWNER"))
+                    .on_builder(|builder| builder.with_encryption_settings(crate::encryption_settings()))
+                    .build()
+                    .await;
+                client.encryption().wait_for_e2ee_initialization_tasks().await;
+                server.mock_sync().ok_and_run(&client, |_| {}).await;
+                client
+            });
+            *bridge.client.lock().unwrap() = Some(client);
+
+            let action = CString::new("enable").unwrap();
+            let started =
+                take(unsafe { crate::mx_rust_backup_action(test.handle, action.as_ptr(), 41) });
+            assert!(started.is_empty());
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < deadline {
+                let text = take(unsafe { crate::mx_rust_poll_event(test.handle) });
+                if !text.is_empty() {
+                    let event: Value = serde_json::from_str(&text).unwrap();
+                    assert!(
+                        !(event["type"] == "backup_action_result" && event["op_id"] == 41),
+                        "a retired account must not receive a result: {event}"
+                    );
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let MarkerState::Recorded(record) = read_marker(&test.store) else {
+                panic!("the interrupted attempt must keep its marker");
+            };
+            assert_eq!(record.phase, SetupPhase::MutationStarted);
+            let requests = bridge
+                .runtime
+                .block_on(server.received_requests())
+                .unwrap_or_default();
+            assert!(
+                requests.iter().any(|request| {
+                    request.method.as_str() == "POST"
+                        && request.url.path().ends_with("/room_keys/version")
+                }),
+                "the backup version must be created before the interruption"
+            );
+            assert!(
+                requests.iter().any(|request| {
+                    request.method.as_str() == "PUT"
+                        && request.url.path().contains("/account_data/m.secret_storage.")
+                }),
+                "the secret-storage upload must have started"
+            );
         }
     }
 
