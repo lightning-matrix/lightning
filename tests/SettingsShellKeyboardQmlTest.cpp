@@ -144,7 +144,7 @@ private slots:
             QVERIFY2(text.contains(QString::fromLatin1(surface)), surface);
         QVERIFY(text.contains(QStringLiteral("Enter keeps its usual behavior")));
         QVERIFY(text.contains(QStringLiteral("can do something different from Activate")));
-        QVERIFY(text.contains(QStringLiteral("Ctrl+C copies selected text instead of dismissing")));
+        QVERIFY(text.contains(QStringLiteral("Copy and Cut take priority over Dismiss")));
         QVERIFY(!text.contains(QLatin1Char('\n')));
         auto *hint = item("shortcutShadow_dialog.previousItem");
         QVERIFY(hint);

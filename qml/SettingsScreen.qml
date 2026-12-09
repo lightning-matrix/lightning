@@ -6565,7 +6565,7 @@ Item {
                                                    + "reaction pickers, and the Select messages bar. Each surface "
                                                    + "only uses the actions it supports. Enter keeps its usual behavior "
                                                    + "without a binding and can do something different from Activate. "
-                                                   + "In a focused field, Ctrl+C copies selected text instead of dismissing.")
+                                                   + "In a field with selected text, Copy and Cut take priority over Dismiss.")
                                     }
                                     Repeater {
                                         model: app.shortcuts
