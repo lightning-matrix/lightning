@@ -6,6 +6,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QRegularExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QJsonArray>
@@ -336,6 +337,34 @@ private Q_SLOTS:
         QTRY_VERIFY((title = item(QStringLiteral("settingsSearchResultTitle_0"))));
         QVERIFY(title->property("text").toString().contains(
             QStringLiteral("Translate")));
+    }
+
+    void removalDialogDoesNotLoopAtNarrowWidth()
+    {
+        writeModel(QStringLiteral("dialog-a"), QStringLiteral("transcription"));
+        QSettings().clear();
+        load();
+        if (QTest::currentTestFailed())
+            return;
+        m_window->setWidth(420);
+        QVERIFY(ai());
+        ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("Binding loop")));
+        setMasterOn();
+        ai()->setCapabilityEnabled(QStringLiteral("transcription"), true);
+
+        QQuickItem *remove = nullptr;
+        QTRY_VERIFY((remove = item(QStringLiteral("localAiRemove_dialog-a"))));
+        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+        QObject *dialog = m_window->findChild<QObject *>(
+            QStringLiteral("localAiRemoveDialog_dialog-a"));
+        for (QObject *host = remove->parentItem(); host && !dialog;
+             host = host->parent()) {
+            dialog = host->findChild<QObject *>(
+                QStringLiteral("localAiRemoveDialog_dialog-a"));
+        }
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
     }
 };
 

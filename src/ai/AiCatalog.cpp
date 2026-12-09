@@ -23,6 +23,47 @@ bool isValidSha256(const QString &value)
     return pattern.match(value).hasMatch();
 }
 
+bool isImmutableRevision(const QString &value)
+{
+    static const QRegularExpression commit(
+        QStringLiteral("^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"));
+    static const QRegularExpression release(
+        QStringLiteral("^v?[0-9]+(\\.[0-9]+){0,3}$"));
+    return commit.match(value).hasMatch() || release.match(value).hasMatch();
+}
+
+bool hasImmutableRevision(const QUrl &url)
+{
+    static const QSet<QString> revisionTokens = {
+        QStringLiteral("resolve"), QStringLiteral("blob"), QStringLiteral("raw"),
+    };
+    const QStringList segments =
+        url.path().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    const QString host = url.host();
+    if (host == QLatin1String("raw.githubusercontent.com")) {
+        if (segments.value(2) == QLatin1String("refs")
+            && segments.value(3) == QLatin1String("tags"))
+            return segments.size() >= 6 && isImmutableRevision(segments.at(4));
+        return segments.size() >= 4 && isImmutableRevision(segments.at(2));
+    }
+    if (host == QLatin1String("github.com")
+        && segments.value(2) == QLatin1String("releases")) {
+        return segments.size() >= 6 && segments.at(3) == QLatin1String("download")
+            && isImmutableRevision(segments.at(4));
+    }
+    for (int i = 0; i + 1 < segments.size(); ++i) {
+        if (segments.at(i) == QLatin1String("refs")
+            && (segments.at(i + 1) == QLatin1String("heads")
+                || segments.at(i + 1) == QLatin1String("remotes")))
+            return false;
+        if (!revisionTokens.contains(segments.at(i).toLower()))
+            continue;
+        if (!isImmutableRevision(segments.at(i + 1)))
+            return false;
+    }
+    return true;
+}
+
 bool hostAllowed(const QUrl &url, const QStringList &allowedHosts)
 {
     const QString host = url.host().toLower();
@@ -163,8 +204,12 @@ std::optional<CatalogEntry> AiCatalog::parseEntry(const QJsonObject &object,
 
     if (entry.id.isEmpty())
         return reject("missing id");
+    if (!isSafePathComponent(entry.id))
+        return reject("unsafe id");
     if (entry.engine.isEmpty())
         return reject("missing engine");
+    if (!isSafePathComponent(entry.engine))
+        return reject("unsafe engine");
     if (entry.format.isEmpty())
         return reject("missing format");
     if (entry.publisher.isEmpty())
@@ -197,6 +242,12 @@ std::optional<CatalogEntry> AiCatalog::parseEntry(const QJsonObject &object,
         const QUrl url(file.url);
         if (file.url.isEmpty() || url.scheme() != QLatin1String("https"))
             return reject("insecure url");
+        if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
+            || url.port(-1) != -1 || !url.query().isEmpty()
+            || !url.fragment().isEmpty())
+            return reject("mutable url");
+        if (!hasImmutableRevision(url))
+            return reject("mutable revision");
         if (file.size <= 0)
             return reject("missing size");
         if (!isValidSha256(file.sha256))
@@ -205,6 +256,8 @@ std::optional<CatalogEntry> AiCatalog::parseEntry(const QJsonObject &object,
             return reject("host not allowed");
         if (file.name.isEmpty())
             return reject("missing file name");
+        if (!isSafePathComponent(file.name))
+            return reject("unsafe file name");
         entry.files.append(file);
     }
 

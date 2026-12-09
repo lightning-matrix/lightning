@@ -32,6 +32,7 @@ public:
     void cancelAll();
     void invalidateEvent(const QString &roomId, const QString &eventId);
     void setCapabilityEnabled(Capability capability, bool enabled);
+    void forgetLoadedModels() { m_loaded.clear(); }
     int queuedCount(Capability capability) const;
     bool isRunning(quint64 jobId) const;
 
@@ -48,6 +49,7 @@ private:
         QString modelPath;
         QStringList modelPaths;
         AiRuntime *runtime = nullptr;
+        bool cancelled = false;
     };
 
     struct LoadState
@@ -55,6 +57,7 @@ private:
         quint64 jobId = 0;
         Capability capability = Capability::Transcription;
         QStringList paths;
+        quint64 requestId = 0;
     };
 
     static constexpr int kMaxQueuedPerCapability = 4;
@@ -63,8 +66,11 @@ private:
     void startJob(quint64 jobId);
     void schedule();
     void connectRuntime(AiRuntime *runtime);
+    void onLoadFinished(AiRuntime *runtime, quint64 requestId, bool ok,
+                        const QString &errorId);
     void onRuntimeFinished(AiRuntime *runtime, const JobResult &result);
-    void onLoadFinished(AiRuntime *runtime, bool ok, const QString &errorId);
+    void onRuntimeExited(AiRuntime *runtime);
+    void onRuntimeDestroyed(AiRuntime *runtime);
     void cancelRunning(AiRuntime *runtime, quint64 jobId);
     void dropQueued(quint64 jobId);
     static bool matchesEvent(const Job &job, const QString &roomId,

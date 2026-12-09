@@ -14,13 +14,17 @@ ColumnLayout {
     readonly property var inbox: typeof app !== "undefined" ? app.unifiedInbox : null
     readonly property int savedAccounts: typeof app !== "undefined" && app.accounts
                                          ? app.accounts.knownUserIds.length : 0
-    readonly property bool hintShown: typeof app !== "undefined"
-        && app.liveAccountsLabsAvailable === true && savedAccounts > 1
+    readonly property bool labsAvailable: typeof app !== "undefined"
+        && app.liveAccountsLabsAvailable === true
+    readonly property bool labsActive: typeof app !== "undefined"
+        && app.liveAccountsActive === true
+    readonly property bool backgroundRunning: typeof app !== "undefined"
+        && !!app.accountActivity && app.accountActivity.hasRunningBackgroundAccount === true
+    readonly property bool hintShown: labsAvailable && savedAccounts > 1
         && (!inbox || inbox.count === 0)
-        && (app.liveAccountsActive !== true || app.liveAccountCount < 2)
-    readonly property bool liveAndEmpty: typeof app !== "undefined"
-        && app.liveAccountsActive === true && app.liveAccountCount >= 2
-        && savedAccounts > 1 && !!inbox && inbox.count === 0
+        && (!labsActive || !backgroundRunning)
+    readonly property bool nothingNewShown: labsActive && savedAccounts > 1
+        && !!inbox && inbox.count === 0 && backgroundRunning
     property int maxVisibleRows: 3
 
     signal entryOpened()
@@ -59,7 +63,7 @@ ColumnLayout {
     }
 
     readonly property bool hasContent: (!!inbox && inbox.count > 0)
-                                       || hintShown || liveAndEmpty
+                                       || hintShown || nothingNewShown
 
     RowLayout {
         Layout.fillWidth: true
@@ -68,10 +72,13 @@ ColumnLayout {
         Label {
             objectName: "unifiedInboxHint"
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textMeta
-            text: qsTr("Activity from your other accounts shows up here while they stay signed in. Choose which ones in Settings, under Labs.")
+            text: section.labsActive
+                  ? qsTr("No background accounts are running. Choose which ones stay signed in, in Settings under Labs.")
+                  : qsTr("Activity from your other accounts shows up here while they stay signed in. Choose which ones in Settings, under Labs.")
         }
         AppButton {
             objectName: "unifiedInboxOpenLabs"
@@ -87,23 +94,24 @@ ColumnLayout {
     }
 
     Label {
+        objectName: "unifiedInboxNothingNew"
+        visible: section.nothingNewShown
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        wrapMode: Text.WordWrap
+        color: AppTheme.stormTextMuted
+        font.pixelSize: AppTheme.textMeta
+        text: qsTr("Nothing new from your other accounts.")
+    }
+
+    Label {
         objectName: "unifiedInboxHeader"
         visible: !!section.inbox
-                 && (section.inbox.count > 0 || section.liveAndEmpty)
+                 && (section.inbox.count > 0 || section.nothingNewShown)
         text: qsTr("From your other accounts")
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.textMeta
         font.weight: AppTheme.weightStrong
-    }
-
-    Label {
-        objectName: "unifiedInboxEmpty"
-        visible: section.liveAndEmpty
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-        text: qsTr("No new activity from your other accounts yet. Mentions and messages there will show up here.")
     }
 
     ListView {
@@ -116,10 +124,26 @@ ColumnLayout {
         spacing: AppTheme.spacing4
         model: section.inbox
         boundsBehavior: Flickable.StopAtBounds
+        activeFocusOnTab: true
+        keyNavigationEnabled: true
+        currentIndex: count > 0 ? 0 : -1
+        Keys.onReturnPressed: inboxList.openCurrent()
+        Keys.onEnterPressed: inboxList.openCurrent()
+        Keys.onSpacePressed: inboxList.openCurrent()
+        onActiveFocusChanged: if (activeFocus && count > 0)
+            positionViewAtIndex(Math.max(0, currentIndex), ListView.Contain)
+        function openCurrent() {
+            if (currentIndex < 0 || currentIndex >= count || !currentItem)
+                return
+            var item = currentItem
+            section.open(item.accountUserId, item.roomId, item.eventId,
+                         item.threadRootId)
+        }
         Accessible.role: Accessible.List
         Accessible.name: qsTr("From your other accounts")
         delegate: Rectangle {
             id: row
+            required property int index
             required property string accountUserId
             required property string accountLabel
             required property string roomId
@@ -142,17 +166,30 @@ ColumnLayout {
             readonly property string bodyText: row.undecryptable
                 ? qsTr("Encrypted message")
                 : section.isolate(section.senderLabel(row.senderName, row.senderId))
-                  + ": " + row.preview
-            Accessible.role: Accessible.Button
-            Accessible.name: section.fill(qsTr("%1 account, %2: %3"),
+                  + ": " + section.isolate(row.preview)
+            readonly property string a11yName: section.fill(qsTr("%1 account, %2: %3"),
                 [section.isolate(row.accountLabel), section.isolate(row.roomName), row.bodyText])
+            Accessible.role: Accessible.Button
+            Accessible.name: row.a11yName
             Accessible.onPressAction: section.open(row.accountUserId, row.roomId,
                                                    row.eventId, row.threadRootId)
+            Rectangle {
+                objectName: "unifiedInboxRowFocusRing"
+                anchors.fill: parent
+                radius: parent.radius
+                color: "transparent"
+                border.width: 2
+                border.color: AppTheme.stormBorderStrong
+                visible: row.ListView.isCurrentItem && inboxList.activeFocus
+            }
             HoverHandler { id: rowHover }
             TapHandler {
                 gesturePolicy: TapHandler.WithinBounds
-                onTapped: section.open(row.accountUserId, row.roomId,
-                                       row.eventId, row.threadRootId)
+                onTapped: {
+                    inboxList.currentIndex = row.index
+                    section.open(row.accountUserId, row.roomId,
+                                 row.eventId, row.threadRootId)
+                }
             }
             ColumnLayout {
                 id: rowContent
@@ -170,6 +207,9 @@ ColumnLayout {
                         border.color: AppTheme.stormBorder
                         implicitWidth: Math.min(160, chipLabel.implicitWidth + AppTheme.spacing6 * 2)
                         implicitHeight: chipLabel.implicitHeight + 2
+                        Layout.preferredWidth: implicitWidth
+                        Layout.minimumWidth: Math.min(96, implicitWidth)
+                        Layout.maximumWidth: 128
                         Label {
                             id: chipLabel
                             objectName: "unifiedInboxAccountLabel"
@@ -191,7 +231,10 @@ ColumnLayout {
                         color: AppTheme.stormText
                     }
                     Label {
+                        objectName: "unifiedInboxRoomName"
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 0
                         text: row.roomName
                         // Attacker-chosen: never rendered as markup.
                         textFormat: Text.PlainText
@@ -201,13 +244,19 @@ ColumnLayout {
                         elide: Text.ElideRight
                     }
                     Label {
+                        objectName: "unifiedInboxTime"
+                        Layout.minimumWidth: Math.min(implicitWidth, 40)
+                        Layout.maximumWidth: 64
                         text: section.timeLabel(row.timestampMs)
                         color: AppTheme.stormTextMuted
                         font.pixelSize: AppTheme.textMeta
+                        elide: Text.ElideRight
                     }
                 }
                 Label {
+                    objectName: "unifiedInboxPreview"
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: row.bodyText
                     textFormat: Text.PlainText
                     color: row.undecryptable ? AppTheme.stormTextMuted

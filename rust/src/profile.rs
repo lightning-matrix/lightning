@@ -6,7 +6,7 @@ use matrix_sdk::ruma::RoomId;
 use serde_json::json;
 
 use crate::rooms::{require_client, sniff_image_mime, MAX_AVATAR_BYTES};
-use crate::{enqueue, RustClient};
+use crate::{enqueue, enqueue_terminal_routed, opoutcome, RustClient};
 
 /// Runs on the room-action pool (joined at sign-out); bounded so a hung
 /// request becomes a reported failure instead of stalling teardown.
@@ -399,10 +399,10 @@ pub(crate) fn mutual_rooms(
     let client = require_client(bridge)?;
     let target = matrix_sdk::ruma::UserId::parse(user_id.as_str())
         .map_err(|_| "invalid user id".to_owned())?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let mut rooms: Vec<serde_json::Value> = Vec::new();
         // False when a room's member list is not fully loaded or the cap was hit:
         // the target may share rooms the local store cannot show yet.
@@ -437,8 +437,10 @@ pub(crate) fn mutual_rooms(
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
-        enqueue(
-            &events,
+        enqueue_terminal_routed(
+            &terminal,
+            None,
+            None,
             json!({
                 "type": "mutual_rooms_result",
                 "op_id": op_id,
@@ -448,7 +450,11 @@ pub(crate) fn mutual_rooms(
                 "complete": complete,
             }),
         );
-    });
+    };
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -508,10 +514,10 @@ pub(crate) fn member_join_date(
     let room = client
         .get_room(&room_id_parsed)
         .ok_or_else(|| "unknown room".to_owned())?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let mut joined_at: Option<u64> = None;
         let raw = room
             .get_state_event(
@@ -577,8 +583,10 @@ pub(crate) fn member_join_date(
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
-        enqueue(
-            &events,
+        enqueue_terminal_routed(
+            &terminal,
+            None,
+            None,
             json!({
                 "type": "member_join_date_result",
                 "op_id": op_id,
@@ -588,7 +596,11 @@ pub(crate) fn member_join_date(
                 "joined_at_ms": joined_at,
             }),
         );
-    });
+    };
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
