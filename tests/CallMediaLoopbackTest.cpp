@@ -2467,9 +2467,60 @@ private Q_SLOTS:
                  CallMediaBackend::TransportHealth::Connected);
         pair.caller.requestTransportHealth(QStringLiteral("other-call"));
         QCOMPARE(health.count(), 1);
+
+        pair.caller.setMicrophoneMuted(pair.callId, true);
+        pair.callee.setMicrophoneMuted(pair.callId, true);
+
+        // The retained property still says Connected, but a probe must not
+        // take that as peer reachability. Suppress the peer's RTCP reports so
+        // no fresh transport evidence can arrive.
+        pair.caller.setTransportLivenessSuppressedForTest(true);
+        QSignalSpy probe(&pair.caller,
+                         &CallMediaBackend::transportHealthProbeResult);
+        pair.caller.requestTransportHealthAfterResume(pair.callId, 77);
+        // Longer than the peer's RTCP interval, so a live report would have
+        // arrived and been dropped here.
+        QTest::qWait(8000);
+        QCOMPARE(probe.count(), 0);
+        QCOMPARE(health.count(), 1);
+
+        // RTCP received after the request proves the transport is live even
+        // with both microphones muted.
+        pair.caller.setTransportLivenessSuppressedForTest(false);
+        pair.caller.requestTransportHealthAfterResume(pair.callId, 78);
+        QTRY_VERIFY_WITH_TIMEOUT(probe.count() > 0, 12000);
+        QCOMPARE(probe.at(0).at(0).toString(), pair.callId);
+        QCOMPARE(probe.at(0).at(1).toULongLong(), quint64(78));
+        QCOMPARE(probe.at(0).at(2).value<CallMediaBackend::TransportHealth>(),
+                 CallMediaBackend::TransportHealth::Connected);
+
         pair.caller.close(pair.callId);
         pair.caller.requestTransportHealth(pair.callId);
         QCOMPARE(health.count(), 1);
+    }
+
+    void anUntaggedPreWakeConnectionStateCannotAnswerTheResumeProbe()
+    {
+        using Health = CallMediaBackend::TransportHealth;
+        const QString callId = QStringLiteral("stale-resume-health");
+        GstCallMediaBackend engine;
+        engine.setTestToneMode(true);
+        engine.createOffer(callId);
+        const quintptr token = engine.mediaTokenForTest();
+        QVERIFY(token != 0);
+        QSignalSpy results(&engine,
+                           &CallMediaBackend::transportHealthProbeResult);
+        engine.requestTransportHealthAfterResume(callId, 91);
+        engine.reportConnectionStateForTest(
+            token,
+            static_cast<int>(GST_WEBRTC_PEER_CONNECTION_STATE_CONNECTED));
+        QCOMPARE(results.count(), 0);
+        engine.reportTransportLivenessForTest(token);
+        QCOMPARE(results.count(), 1);
+        QCOMPARE(results.at(0).at(0).toString(), callId);
+        QCOMPARE(results.at(0).at(1).toULongLong(), quint64(91));
+        QCOMPARE(results.at(0).at(2).value<Health>(), Health::Connected);
+        engine.close(callId);
     }
 
     void aFreshProbeKeepsTheMatchedIdWhenItsObserverMutatesTheArgument()

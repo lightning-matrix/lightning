@@ -90,6 +90,7 @@ public:
     {
         return m_state == State::Ringing && m_session.rtc;
     }
+    bool rtcSession() const { return sessionLive() && m_session.rtc; }
     EndReason endReason() const { return m_endReason; }
     int endReasonInt() const { return static_cast<int>(m_endReason); }
     QString activeRoomId() const;
@@ -158,6 +159,10 @@ public:
     Q_INVOKABLE bool rejectIncoming();
     void noteAnsweredByOtherLane(const QString &roomId);
     Q_INVOKABLE bool hangup();
+
+    // Resume from sleep: a pre-suspend observation is stale, so ask the
+    // backend now and treat no answer as unknown.
+    Q_SLOT void requestTransportHealthAfterResume();
 
     void setTurnWaitTimeoutForTest(int ms) { m_turnWaitTimer.setInterval(qMax(1, ms)); }
     void setMediaConnectionTimeoutForTest(int ms) { m_mediaConnectionTimeoutMs = qMax(1, ms); }
@@ -306,6 +311,9 @@ private:
     Q_SLOT void onLifetimeExpired();
     Q_SLOT void onDisconnectDeadlineExpired();
     void onTransportHealth(const QString &callId, int health);
+    void onTransportHealthProbe(const QString &callId, quint64 probeId,
+                                int health);
+    void applyTransportHealth(const QString &callId, int health, bool fresh);
     Q_SLOT void onPacketStallChanged(const QString &callId, bool stalled);
     void beginDisconnectDeadline();
     void clearDisconnectDeadline();
@@ -398,6 +406,8 @@ private:
     MembershipSnapshot m_membership;
     int m_mediaConnectionTimeoutMs = 30000;
     int m_disconnectBudgetMs = 15000;
+    quint64 m_resumeProbeSeq = 0;
+    quint64 m_resumeProbeId = 0;
     QElapsedTimer m_monotonicClock;
     std::function<qint64()> m_testClock;
     QStringList m_recentEnded;

@@ -81,6 +81,17 @@ public:
     virtual void requestTransportHealth(const QString &callId)
     { Q_UNUSED(callId); }
 
+    // After wake, the retained connection-state value can still repeat the
+    // pre-wake result. A backend with a real transport must confirm peer
+    // traffic received after this request and report that observation, tagged
+    // with probeId, on transportHealthProbeResult.
+    virtual void requestTransportHealthAfterResume(const QString &callId,
+                                                   quint64 probeId)
+    {
+        Q_UNUSED(probeId);
+        requestTransportHealth(callId);
+    }
+
     virtual void close(const QString &callId) = 0;
 
 Q_SIGNALS:
@@ -92,6 +103,8 @@ Q_SIGNALS:
     void connected(const QString &callId);
     void transportHealthChanged(const QString &callId,
                                 TransportHealth state);
+    void transportHealthProbeResult(const QString &callId, quint64 probeId,
+                                    TransportHealth state);
     void packetStallChanged(const QString &callId, bool stalled);
     void negotiationReady(const QString &callId, const QString &type,
                           const QString &sdp);

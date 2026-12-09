@@ -75,6 +75,16 @@ QString cameraSwitchCategory(const QString &category)
     return QStringLiteral("start_failed");
 }
 
+struct SsrcLivenessCtx {
+    GstCallMediaBackend *backend = nullptr;
+    quintptr token = 0;
+};
+
+void freeSsrcLivenessCtx(gpointer data, GClosure *)
+{
+    delete static_cast<SsrcLivenessCtx *>(data);
+}
+
 // GStreamer calls back on its own threads; marshalled lambdas must never run
 // against a destroyed backend. The queued invocation uses the backend as
 // receiver, so anything in flight when it dies is dropped by Qt.
@@ -1061,6 +1071,14 @@ bool GstCallMediaBackend::startSession(const QString &callId, bool offerer,
     m_sessionActive = true;
     m_callAllocator.engage();
     lightning::webrtc::installGate(webrtc);
+    if (GstElement *rtpbin = gst_bin_get_by_name(GST_BIN(webrtc), "rtpbin")) {
+        auto *ctx =
+            new SsrcLivenessCtx{this, reinterpret_cast<quintptr>(webrtc)};
+        g_signal_connect_data(rtpbin, "on-ssrc-active",
+                              G_CALLBACK(onRtpSsrcActive), ctx,
+                              freeSsrcLivenessCtx, G_CONNECT_DEFAULT);
+        gst_object_unref(rtpbin);
+    }
 
     applyIceConfigLocked();
 
@@ -1178,6 +1196,8 @@ void GstCallMediaBackend::destroySessionLocked()
     // webrtcbin once ICE gathering has ended. Takes both references.
     m_retirer.retire(m_session.pipeline, m_session.webrtc);
     m_session = Session();
+    m_wakeProbeId.store(0, std::memory_order_relaxed);
+    m_wakeProbeAnswered.store(false, std::memory_order_relaxed);
     m_sessionActive = false;
     m_callAllocator.release();
     m_outputMuted.store(false);
@@ -2742,6 +2762,54 @@ void GstCallMediaBackend::requestTransportHealth(const QString &callId)
     if (!transportHealthForState(static_cast<int>(state), &health))
         health = TransportHealth::Disconnected;
     Q_EMIT transportHealthChanged(liveCallId, health);
+}
+
+void GstCallMediaBackend::requestTransportHealthAfterResume(
+    const QString &callId, quint64 probeId)
+{
+    if (!m_sessionActive || m_session.callId != callId || !m_session.webrtc
+        || probeId == 0)
+        return;
+    // A replied local stats query or the retained connection property cannot
+    // show peer reachability; only transport traffic received after this point
+    // can. Leave the controller's deadline running until then.
+    m_wakeProbeAnswered.store(false, std::memory_order_relaxed);
+    m_wakeProbeId.store(probeId, std::memory_order_relaxed);
+}
+
+void GstCallMediaBackend::handleTransportLiveness(quintptr token,
+                                                  quint64 probeId)
+{
+    if (!tokenMatchesLiveSession(token) || probeId == 0
+        || probeId != m_wakeProbeId.load(std::memory_order_relaxed))
+        return;
+    if (m_wakeProbeAnswered.exchange(true, std::memory_order_relaxed))
+        return;
+    // A slot may close or replace the session before the emit returns.
+    const QString callId = m_session.callId;
+    Q_EMIT transportHealthProbeResult(callId, probeId,
+                                      TransportHealth::Connected);
+}
+
+void GstCallMediaBackend::onRtpSsrcActive(GstElement *rtpbin,
+                                          unsigned int session,
+                                          unsigned int ssrc, void *userData)
+{
+    Q_UNUSED(rtpbin);
+    Q_UNUSED(session);
+    Q_UNUSED(ssrc);
+    auto *ctx = static_cast<SsrcLivenessCtx *>(userData);
+    GstCallMediaBackend *backend = ctx->backend;
+    if (backend->m_transportLivenessSuppressed.load(std::memory_order_relaxed))
+        return;
+    const quint64 probeId =
+        backend->m_wakeProbeId.load(std::memory_order_relaxed);
+    if (probeId == 0)
+        return;
+    const quintptr token = ctx->token;
+    marshal(backend, [backend, token, probeId] {
+        backend->handleTransportLiveness(token, probeId);
+    });
 }
 
 void GstCallMediaBackend::handleConnectionState(quintptr token, int state)

@@ -51,6 +51,16 @@ public:
     { return reinterpret_cast<quintptr>(m_session.webrtc); }
     void reportConnectionStateForTest(quintptr token, int state)
     { handleConnectionState(token, state); }
+    void reportTransportLivenessForTest(quintptr token)
+    {
+        handleTransportLiveness(token,
+                                m_wakeProbeId.load(std::memory_order_relaxed));
+    }
+    Q_INVOKABLE void setTransportLivenessSuppressedForTest(bool suppressed)
+    {
+        m_transportLivenessSuppressed.store(suppressed,
+                                            std::memory_order_relaxed);
+    }
     void reportStatsForTest(quintptr token, quint64 inboundAudio,
                             quint64 inboundAudioBytes, qint64 inboundLost,
                             quint64 outboundAudio, quint64 inboundOther,
@@ -148,6 +158,8 @@ public:
     QString localStreamId() const override { return m_session.streamId; }
     void attachVideoSink(bool self, QObject *sink) override;
     void requestTransportHealth(const QString &callId) override;
+    void requestTransportHealthAfterResume(const QString &callId,
+                                           quint64 probeId) override;
     void close(const QString &callId) override;
 Q_SIGNALS:
     void cameraAccessNeeded(const QString &callId, quint64 serial);
@@ -295,6 +307,7 @@ private:
     Q_SLOT void handleGatheringComplete(quintptr token);
     Q_SLOT void handleConnectionState(quintptr token, int state);
     void reportTransportHealth(quintptr token, int state);
+    void handleTransportLiveness(quintptr token, quint64 probeId);
     Q_SLOT void onCameraFrameTimeout();
     Q_SLOT void onCameraReleaseTimeout();
     bool tokenMatchesLiveSession(quintptr token) const;
@@ -310,6 +323,8 @@ private:
                                      void *userData);
     static void onConnectionNotify(GstElement *webrtc, void *pspec,
                                    void *userData);
+    static void onRtpSsrcActive(GstElement *rtpbin, unsigned int session,
+                                unsigned int ssrc, void *userData);
     static void onPadAdded(GstElement *webrtc, void *pad, void *userData);
 
     Session m_session;
@@ -319,6 +334,9 @@ private:
     // atomic because pad-added cannot marshal without the track going audible
     // first.
     std::atomic<bool> m_outputMuted{false};
+    std::atomic<quint64> m_wakeProbeId{0};
+    std::atomic<bool> m_wakeProbeAnswered{false};
+    std::atomic<bool> m_transportLivenessSuppressed{false};
     std::atomic<int> m_receivedAudioPackets{0};
     std::atomic<int> m_drainedPads{0};
     std::atomic<int> m_receivedPeakMilli{0};
