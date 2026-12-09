@@ -58,21 +58,29 @@ enum class Settlement {
     Duplicate,
     Stale,
     ForeignFamily,
+    ForeignContext,
     Tentative,
     Unknown,
 };
 
 // Opaque per-operation facts captured when the caller admits it; a generic
-// exception envelope has no room id or operation kind of its own.
+// exception envelope has no room id, media key or operation kind of its own.
 struct Context {
     QString kind;
     QString roomId;
+    // Payload a generic terminal cannot carry, such as a media source or a
+    // space child and its suggested flag.
+    QString detail;
+    int value = 0;
+    quint64 callerOpId = 0;
+    QString terminalType;
 };
 
 struct Diagnostics {
     quint64 duplicate = 0;
     quint64 stale = 0;
     quint64 foreignFamily = 0;
+    quint64 foreignContext = 0;
     quint64 refusedBusy = 0;
     quint64 refusedDuplicate = 0;
     quint64 refusedRetired = 0;
@@ -86,6 +94,15 @@ struct Settled {
     Settlement verdict = Settlement::Unknown;
     Family family = Family::Generic;
     Context context;
+};
+
+enum class Progress {
+    Accepted,
+    NotPending,
+    Stale,
+    ForeignFamily,
+    ForeignContext,
+    Unknown,
 };
 
 bool isFamilyLabel(const QString &label);
@@ -117,7 +134,16 @@ public:
     bool markIndeterminate(quint64 opId);
 
     Settled settle(quint64 opId, quint64 lifecycle, Family family,
-                   Outcome outcome);
+                   Outcome outcome, const Context &expected = {});
+    // For typed results that do not name their family; the family admitted
+    // for the operation is authoritative. Unknown means the event belongs to
+    // an untracked legacy path.
+    Settled settleTyped(quint64 opId, quint64 lifecycle, Outcome outcome);
+
+    // Read-only: whether progress events still belong to the same admitted,
+    // unsettled operation; progress never settles or retires it.
+    Progress progress(quint64 opId, quint64 lifecycle, Family family,
+                      const Context &context) const;
 
     // Drops every record for one ended generation and refuses it for the rest
     // of the bridge.
