@@ -97,18 +97,45 @@ fn serve() -> Srv {
     Srv { bodies, addr }
 }
 
-async fn sync(client: &Client, srv: &Srv, events: Vec<serde_json::Value>,
-              rcpt: Option<serde_json::Value>, pos: &str) {
+async fn sync_with_server_counts(client: &Client, srv: &Srv,
+                                   events: Vec<serde_json::Value>,
+                                   rcpt: Option<serde_json::Value>, pos: &str,
+                                   counts: Option<(u64, u64)>) {
     let mut room = json!({"timeline":{"events":events,"limited":false,"prev_batch":format!("p{pos}")},
         "state":{"events":[]},"ephemeral":{"events":[]},"account_data":{"events":[]}});
     if let Some(r) = rcpt {
         room["ephemeral"]["events"] = json!([r]);
+    }
+    if let Some((notification_count, highlight_count)) = counts {
+        room["unread_notifications"] = json!({
+            "notification_count": notification_count,
+            "highlight_count": highlight_count,
+        });
     }
     let body = json!({"next_batch": format!("s{pos}"), "rooms":{"join":{ "!unread:localhost": room }}});
     srv.bodies.lock().unwrap().push_back(body.to_string());
     if let Err(e) = client.sync_once(matrix_sdk::config::SyncSettings::default()).await {
         eprintln!("sync {pos}: {e}");
     }
+}
+
+async fn sync(client: &Client, srv: &Srv, events: Vec<serde_json::Value>,
+              rcpt: Option<serde_json::Value>, pos: &str) {
+    sync_with_server_counts(client, srv, events, rcpt, pos, None).await;
+}
+
+async fn wait_for_newest_cached(client: &Client, event_id: &str) {
+    let room = client.get_room(room_id!("!unread:localhost")).unwrap();
+    let deadline = Instant::now() + Duration::from_millis(1500);
+    while Instant::now() < deadline {
+        if crate::newest_cached_event_id(&room).await
+            .is_some_and(|newest| newest.as_str() == event_id)
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("event {event_id} never reached the cache");
 }
 
 async fn settled_unread(client: &Client) -> u64 {
@@ -193,6 +220,37 @@ async fn read_then_receipt_where_lightning_puts_it(after: Vec<serde_json::Value>
         &room, matrix_sdk::ruma::OwnedEventId::try_from(row).unwrap()).await;
     sync(&client, &srv, vec![], Some(receipt(target.as_str(), Some("main"))), "3").await;
     settled_unread(&client).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn our_receipt_on_the_newest_event_refreshes_the_row_cleared_before_the_sync() {
+    let (srv, client) = client().await;
+    sync_with_server_counts(&client, &srv, vec![msg("$m1", 1), msg("$m2", 2)],
+                            None, "1", Some((2, 0))).await;
+    wait_for_newest_cached(&client, "$m2").await;
+    let room = client.get_room(room_id!("!unread:localhost")).unwrap();
+    let before = crate::room_payload(&room).await;
+    assert_eq!(before["unread_count"], 2, "the server's count is shown at first: {before}");
+
+    let target = matrix_sdk::ruma::EventId::parse("$m2").unwrap();
+    let (after, cleared) = crate::room_payload_after_receipt(&room, &*target).await;
+    assert!(cleared, "the receipt names the newest cached event");
+    assert_eq!(after["unread_count"], 0, "the row follows our receipt: {after}");
+    assert_eq!(after["highlight_count"], 0, "{after}");
+    assert_eq!(after["has_unread_messages"], false, "{after}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_older_receipt_does_not_clear_a_row_with_a_newer_event() {
+    let (srv, client) = client().await;
+    sync_with_server_counts(&client, &srv, vec![msg("$m1", 1), msg("$m2", 2)],
+                            None, "1", Some((2, 0))).await;
+    wait_for_newest_cached(&client, "$m2").await;
+    let room = client.get_room(room_id!("!unread:localhost")).unwrap();
+    let target = matrix_sdk::ruma::EventId::parse("$m1").unwrap();
+    let (after, cleared) = crate::room_payload_after_receipt(&room, &*target).await;
+    assert!(!cleared, "the newest event is not covered");
+    assert_eq!(after["unread_count"], 2, "the unseen message keeps its badge: {after}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
