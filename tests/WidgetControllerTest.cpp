@@ -524,6 +524,30 @@ private Q_SLOTS:
         QVERIFY(client.widgetWrites.isEmpty());
     }
 
+    void aCredentialBearingAddressIsRefusedBeforeItIsPublished()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        WidgetController model;
+        model.setClient(&client);
+        QVERIFY(!model.urlIsAcceptable(
+            QStringLiteral("https://meet.example/room?access_token=secret")));
+        QVERIFY(!model.urlIsAcceptable(
+            QStringLiteral("https://meet.example/room#access_token=secret")));
+        QVERIFY(!model.urlIsAcceptable(
+            QStringLiteral("https://hs.example/_matrix/media/v3/download/a/b")));
+        QVERIFY(model.refusalText(QStringLiteral("credential_bearing"))
+                    .contains(QStringLiteral("access token")));
+        model.setRoomId(QStringLiteral("!r:mock.local"));
+        model.refresh();
+        QVERIFY(QTest::qWaitFor([&] {
+            return model.state() == QLatin1String("ready");
+        }, kSignalTimeoutMs));
+        model.addWidget(QStringLiteral("m.jitsi"), QStringLiteral("Standup"),
+                        QStringLiteral("https://meet.example/room?access_token=secret"));
+        QVERIFY(client.widgetWrites.isEmpty());
+    }
+
     void aConfirmationOpensTheWidgetThatWasReviewedNotTheRowItNowNames()
     {
         MockMatrixClient client;

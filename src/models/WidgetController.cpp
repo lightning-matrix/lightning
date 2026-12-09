@@ -137,7 +137,8 @@ bool WidgetController::urlIsAcceptable(const QString &text) const
 {
     const QUrl url(text.trimmed(), QUrl::StrictMode);
     return url.isValid() && url.scheme().toLower() == QLatin1String("https")
-        && !url.host().isEmpty() && url.userInfo().isEmpty();
+        && !url.host().isEmpty() && url.userInfo().isEmpty()
+        && !lightning::urls::isCredentialBearingMatrixUrl(url);
 }
 
 QJsonObject WidgetController::widgetContent(const QString &kind,
@@ -504,6 +505,9 @@ QString WidgetController::refusalText(const QString &reason) const
     if (reason == QLatin1String("has_userinfo"))
         return tr("This widget's address hides its real site behind a name "
                   "before the @, so Lightning will not open it.");
+    if (reason == QLatin1String("credential_bearing"))
+        return tr("This widget's address carries a Matrix access token or "
+                  "points at Matrix media, so Lightning will not open it.");
     if (reason == QLatin1String("templated_authority"))
         return tr("This widget builds its own address out of your profile, "
                   "which could send your details anywhere. Lightning will not "
