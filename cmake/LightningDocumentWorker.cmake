@@ -15,6 +15,7 @@ function(lightning_document_worker_read_protocol out)
         message(FATAL_ERROR
             "Document helper protocol source is missing: ${_source}")
     endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_source}")
     file(READ "${_source}" _text)
     if(NOT _text MATCHES "pub const PROTOCOL_VERSION: u32 = ([0-9]+);")
         message(FATAL_ERROR

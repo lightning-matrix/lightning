@@ -135,14 +135,34 @@ impl DocumentEngine {
         local_actor: ActorId,
         limits: Limits,
     ) -> Result<Self, RejectReason> {
-        if init_actor.to_bytes().len() > MAX_ACTOR_BYTES {
+        if init_actor.to_bytes().len() > MAX_ACTOR_BYTES
+            || local_actor.to_bytes().len() > MAX_ACTOR_BYTES
+        {
             return Err(RejectReason::Malformed);
+        }
+        if init.len() > limits.max_change_bytes {
+            return Err(RejectReason::LimitExceeded(LimitKind::ChangeBytes));
         }
         let change = Change::from_bytes(init.to_vec()).map_err(|_| RejectReason::Malformed)?;
         if change.actor_id() != init_actor {
             return Err(RejectReason::ActorMismatch);
         }
+        if change.raw_bytes().len() > limits.max_change_bytes {
+            return Err(RejectReason::LimitExceeded(LimitKind::ChangeBytes));
+        }
+        if change.seq() != 1 || change.start_op().get() != 1 || !change.deps().is_empty() {
+            return Err(RejectReason::WrongRoot);
+        }
         let text_op = init_text_op(&change)?;
+        for (maximum, kind) in [
+            (limits.max_changes, LimitKind::Changes),
+            (limits.max_actors, LimitKind::Actors),
+            (limits.max_heads, LimitKind::Heads),
+        ] {
+            if maximum == 0 {
+                return Err(RejectReason::LimitExceeded(kind));
+            }
+        }
 
         let mut doc = AutoCommit::new().with_actor(local_actor.clone());
         doc.apply_changes(vec![change.clone()])
@@ -256,6 +276,9 @@ impl DocumentEngine {
         if self.state == EngineState::Conflicted {
             return IngestOutcome::Conflicted;
         }
+        if bytes.len() > self.limits.max_change_bytes {
+            return IngestOutcome::Rejected(RejectReason::LimitExceeded(LimitKind::ChangeBytes));
+        }
         let change = match Change::from_bytes(bytes.to_vec()) {
             Ok(change) => change,
             Err(_) => return IngestOutcome::Rejected(RejectReason::Malformed),
@@ -268,6 +291,9 @@ impl DocumentEngine {
             return IngestOutcome::Rejected(RejectReason::Malformed);
         }
 
+        if change.raw_bytes().len() > self.limits.max_change_bytes {
+            return IngestOutcome::Rejected(RejectReason::LimitExceeded(LimitKind::ChangeBytes));
+        }
         let hash = change.hash();
         let seq = change.seq();
         let key = (actor.clone(), seq);
@@ -288,10 +314,6 @@ impl DocumentEngine {
         if !self.actors.contains(&actor) && self.actors.len() + 1 > self.limits.max_actors {
             return IngestOutcome::Rejected(RejectReason::LimitExceeded(LimitKind::Actors));
         }
-        if self.claims.len() + 1 > self.limits.max_changes {
-            return IngestOutcome::Rejected(RejectReason::LimitExceeded(LimitKind::Changes));
-        }
-
         let missing: Vec<ChangeHash> = change
             .deps()
             .iter()
@@ -335,11 +357,24 @@ impl DocumentEngine {
         delete: usize,
         insert: &str,
     ) -> Result<Option<LocalChange>, RejectReason> {
+        self.splice_utf16_with_change_limit(index, delete, insert, usize::MAX)
+    }
+
+    pub(crate) fn splice_utf16_with_change_limit(
+        &mut self,
+        index: usize,
+        delete: usize,
+        insert: &str,
+        max_encoded_bytes: usize,
+    ) -> Result<Option<LocalChange>, RejectReason> {
         if self.state == EngineState::Conflicted {
             return Err(RejectReason::Conflicted);
         }
         let text = self.current_text()?;
         validate_span(&text, index, delete)?;
+        if insert.len() > self.limits.max_rendered_utf8 {
+            return Err(RejectReason::LimitExceeded(LimitKind::RenderedText));
+        }
 
         let mut scratch = self.doc.clone();
         scratch
@@ -351,6 +386,9 @@ impl DocumentEngine {
         let change = scratch
             .get_change_by_hash(&hash)
             .ok_or(RejectReason::Malformed)?;
+        if change.raw_bytes().len() > max_encoded_bytes {
+            return Err(RejectReason::LimitExceeded(LimitKind::ChangeBytes));
+        }
         let bytes = change.raw_bytes().to_vec();
         let actor = self.local_actor.clone();
         match self.ingest(&bytes, &actor) {
@@ -367,9 +405,7 @@ impl DocumentEngine {
             return Err(RejectReason::Conflicted);
         }
         let text = self.current_text()?;
-        if !is_utf16_boundary(&text, index) {
-            return Err(RejectReason::SurrogateSplit);
-        }
+        validate_span(&text, index, 0)?;
         self.doc
             .get_cursor(&self.text, index, None)
             .map_err(|_| RejectReason::InvalidIndex)
@@ -389,7 +425,14 @@ impl DocumentEngine {
         let seq = change.seq();
         let hash = change.hash();
         let raw_len = change.raw_bytes().len();
-        if self.applied_bytes + raw_len > self.limits.max_change_bytes {
+        let previous = self.max_seq.get(&actor).copied().unwrap_or(0);
+        if previous.checked_add(1) != Some(seq) {
+            return Err(RejectReason::SequenceOutOfOrder);
+        }
+        if self.applied.len() >= self.limits.max_changes {
+            return Err(RejectReason::LimitExceeded(LimitKind::Changes));
+        }
+        if raw_len > self.limits.max_change_bytes - self.applied_bytes {
             return Err(RejectReason::LimitExceeded(LimitKind::ChangeBytes));
         }
 
@@ -397,6 +440,9 @@ impl DocumentEngine {
         trial
             .apply_changes(vec![change.clone()])
             .map_err(|_| RejectReason::Malformed)?;
+        if trial.get_change_by_hash(&hash).is_none() {
+            return Err(RejectReason::Malformed);
+        }
         validate_text_state(&mut trial, &self.text, &self.limits)?;
         let heads = trial.get_heads();
         if heads.len() > self.limits.max_heads {
@@ -415,21 +461,27 @@ impl DocumentEngine {
 
     fn drain_pending(&mut self) {
         loop {
-            let ready = self
+            let mut ready: Vec<_> = self
                 .pending
                 .values()
-                .find(|change| change.deps().iter().all(|dep| self.applied.contains(dep)))
-                .cloned();
-            let Some(change) = ready else {
-                return;
-            };
-            let hash = change.hash();
-            let raw_len = change.raw_bytes().len();
-            self.pending.remove(&hash);
-            self.pending_bytes = self.pending_bytes.saturating_sub(raw_len);
-            if self.try_apply(&change).is_err() {
-                self.pending.insert(hash, change);
-                self.pending_bytes += raw_len;
+                .filter(|change| change.deps().iter().all(|dep| self.applied.contains(dep)))
+                .map(Change::hash)
+                .collect();
+            ready.sort_unstable();
+            let mut progressed = false;
+            for hash in ready {
+                let change = self
+                    .pending
+                    .get(&hash)
+                    .expect("pending ready change")
+                    .clone();
+                if self.try_apply(&change).is_ok() {
+                    self.pending.remove(&hash);
+                    self.pending_bytes -= change.raw_bytes().len();
+                    progressed = true;
+                }
+            }
+            if !progressed {
                 return;
             }
         }
@@ -450,9 +502,15 @@ impl DocumentEngine {
             sequence,
             hashes,
         });
+        self.doc = AutoCommit::new();
         self.pending.clear();
         self.pending_bytes = 0;
         self.heads.clear();
+        self.applied.clear();
+        self.claims.clear();
+        self.max_seq.clear();
+        self.actors.clear();
+        self.applied_bytes = 0;
     }
 }
 
@@ -899,6 +957,12 @@ mod tests {
             assert_eq!(engine.current_text(), Err(RejectReason::Conflicted));
             assert_eq!(engine.heads(), Err(RejectReason::Conflicted));
             assert_eq!(
+                engine.text_at(&[left_change.hash]),
+                Err(RejectReason::Conflicted)
+            );
+            assert!(engine.changes().is_empty());
+            assert!(engine.changes_since(&[]).is_empty());
+            assert_eq!(
                 engine.splice_utf16(0, 0, "late"),
                 Err(RejectReason::Conflicted)
             );
@@ -973,6 +1037,36 @@ mod tests {
             IngestOutcome::Rejected(RejectReason::LimitExceeded(LimitKind::UnresolvedChanges))
         );
         assert_eq!(replica.current_text().unwrap(), "");
+    }
+
+    #[test]
+    fn doc_engine_pending_changes_do_not_use_the_accepted_change_budget() {
+        let creator = actor("0e");
+        let init_bytes = init(&creator);
+        let author = actor("af");
+        let mut writer = open(&init_bytes, &creator, &author);
+        let first = writer.splice_utf16(0, 0, "a").unwrap().unwrap();
+        let second = writer.splice_utf16(1, 0, "b").unwrap().unwrap();
+        let mut reader = DocumentEngine::open_with_limits(
+            &init_bytes,
+            &creator,
+            actor("b0"),
+            Limits {
+                max_changes: 2,
+                ..Limits::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            reader.ingest(&second.bytes, &author),
+            IngestOutcome::Unresolved { missing: vec![first.hash] }
+        );
+        assert!(matches!(
+            reader.ingest(&first.bytes, &author),
+            IngestOutcome::Applied { .. }
+        ));
+        assert_eq!(reader.current_text().unwrap(), "a");
+        assert_eq!(reader.pending_changes(), 1);
     }
 
     #[test]

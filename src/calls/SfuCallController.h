@@ -62,6 +62,14 @@ class SfuCallController : public QObject
     Q_PROPERTY(bool screenSharing READ screenSharing NOTIFY mediaStateChanged)
     Q_PROPERTY(bool screenShareStarting READ screenShareStarting
                    NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString screenShareSourceLabel READ screenShareSourceLabel
+                   NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool screenSharePaused READ screenSharePaused
+                   NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool screenSharePointerVisible READ screenSharePointerVisible
+                   NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString screenShareBoundary READ screenShareBoundary
+                   NOTIFY mediaStateChanged)
     Q_PROPERTY(bool shareAudioEnabled READ shareAudioEnabled
                    WRITE setShareAudioEnabled NOTIFY mediaStateChanged)
     Q_PROPERTY(bool shareAudioSupported READ shareAudioSupported
@@ -79,6 +87,8 @@ class SfuCallController : public QObject
                    READ shareAudioApplications
                    NOTIFY shareAudioApplicationsChanged)
     Q_PROPERTY(QString shareAudioStatus READ shareAudioStatus
+                   NOTIFY shareAudioStatusChanged)
+    Q_PROPERTY(bool shareAudioLive READ shareAudioLive
                    NOTIFY shareAudioStatusChanged)
     Q_PROPERTY(bool shareAudioHeard READ shareAudioHeard
                    NOTIFY shareAudioStatusChanged)
@@ -128,6 +138,15 @@ public:
     void setClient(MatrixClient *client);
     void setRtcController(RtcController *rtc);
     void setMediaEngine(SfuMediaEngine *engine);
+    /// The device controller owns the user-facing switch state; the lane
+    /// reports each outcome through these hooks (empty in tests without it).
+    struct CameraSwitchReporter {
+        std::function<quint64(quint64, const QString &)> started;
+        std::function<bool(quint64, quint64, const QString &)> applied;
+        std::function<bool(quint64, quint64, const QString &)> failed;
+        std::function<void(quint64)> ended;
+    };
+    void setCameraSwitchReporter(CameraSwitchReporter reporter);
     bool streamInfoVisible() const { return m_streamInfoVisible; }
     void setStreamInfoVisible(bool visible);
     QVariantList streamInfo() const { return m_streamInfo; }
@@ -204,6 +223,11 @@ public:
     bool cameraOn() const { return m_cameraOn; }
     bool screenSharing() const { return m_screenSharing; }
     bool screenShareStarting() const;
+    QString screenShareSourceLabel() const { return m_screenShareSourceLabel; }
+    bool screenSharePaused() const { return m_screenSharePaused; }
+    bool screenSharePointerVisible() const;
+    /// "window" or "display"; empty while nothing is being shared.
+    QString screenShareBoundary() const;
     bool shareAudioEnabled() const { return m_shareAudioMode != 0; }
     void setShareAudioEnabled(bool on);
     bool shareAudioSupported() const;
@@ -214,6 +238,7 @@ public:
     bool shareAudioCanChooseApps() const;
     QVariantList shareAudioApplications() const;
     QString shareAudioStatus() const;
+    bool shareAudioLive() const;
     bool shareAudioHeard() const { return m_shareAudioHeard; }
     bool shareAudioMuted() const { return m_shareAudioMuted; }
     void setShareAudioMuted(bool muted);
@@ -274,6 +299,8 @@ public:
     /// The codec to name when this build can decode none of the codecs the
     /// track is published in, else empty.
     Q_INVOKABLE QString unsupportedVideoCodec(const QString &trackKey) const;
+    /// `missing_plugin` or `unsupported_codec` for that same track, else empty.
+    Q_INVOKABLE QString unsupportedVideoReason(const QString &trackKey) const;
     int participantCount() const;
     int participantsRevision() const { return m_participantsRevision; }
     CallParticipantModel *participantModel() const
@@ -297,6 +324,8 @@ public:
     Q_INVOKABLE void toggleDeafened();
     Q_INVOKABLE void setCameraOn(bool on);
     Q_INVOKABLE void toggleCamera();
+    /// A failed switch is attempted again with the same requested camera.
+    bool retryCameraSwitch(const QString &requestedId);
     Q_INVOKABLE void requestScreenShare();
     Q_PROPERTY(QVariantList screenShareSources READ screenShareSources
                    NOTIFY screenShareSourcesChanged)
@@ -389,6 +418,8 @@ public:
                                       quint64 windowHandle = 0,
                                       const QRect &captureRect = {});
     Q_INVOKABLE void stopScreenShare();
+    Q_INVOKABLE void toggleScreenSharePaused();
+    Q_INVOKABLE void setScreenSharePaused(bool paused);
     void applyShareQualityToLiveShare();
     Q_INVOKABLE void setHandRaised(bool raised);
     Q_INVOKABLE void toggleHandRaised();
@@ -456,6 +487,12 @@ public:
         Q_EMIT shareAudioCapabilityChanged();
         Q_EMIT shareAudioStatusChanged();
     }
+    void setShareAudioSupportedForTest(bool on)
+    {
+        m_shareAudioSupportedForTest = on ? 1 : 0;
+        Q_EMIT shareAudioCapabilityChanged();
+        Q_EMIT shareAudioStatusChanged();
+    }
     int shareAudioRebuildsForTest() const { return m_shareAudioRebuilds; }
     void setScreenSharingForTest(bool on)
     {
@@ -485,6 +522,14 @@ public:
     quint64 beginMembershipPublishForTest(const QString &roomId,
                                           const QString &focusUrl,
                                           bool announce = false);
+    QStringList retiredCaptionTracksForTest() const
+    {
+        return m_retiredCaptionTracks;
+    }
+    bool remoteTrackMuteTrackedForTest(const QString &trackSid) const
+    {
+        return m_remoteTrackMuted.contains(trackSid);
+    }
     QStringList connectionFocusUrlsForTest() const
     { return m_connectionFocusUrls; }
     void setConnectionFocusUrlsForTest(const QStringList &urls)
@@ -562,6 +607,7 @@ public:
     { m_releaseCameraPortalOnUnpublishForTest = on; }
     bool cameraFellBackForTest() const { return m_cameraFellBack; }
     QString cameraCidForTest() const { return m_cameraCid; }
+    quint64 callGenerationForTest() const { return m_callGeneration; }
     bool cameraFellBackToPortalForTest() const
     {
         return m_cameraFellBackToPortal;
@@ -571,6 +617,19 @@ public:
         m_deviceNodeVisibleForTest = deviceNodeVisible ? 1 : 0;
         startCameraCapture();
     }
+    Q_INVOKABLE void setCameraChoiceForTest(const QString &id)
+    {
+        m_testCameraChoice = id;
+    }
+    Q_INVOKABLE void setCameraSwitchWindowForTest(int ms)
+    {
+        m_cameraSwitchWindowMs = ms > 0 ? ms : 1;
+    }
+    void setCameraRetryWindowForTest(int ms)
+    {
+        m_cameraReopenWindowMs = ms > 0 ? ms : 1;
+    }
+    bool cameraSwitchPendingForTest() const { return m_cameraSwitchPending; }
     void setCameraChosenForTest(bool chosen)
     {
         m_cameraChosenForTest = chosen ? 1 : 0;
@@ -651,6 +710,9 @@ private Q_SLOTS:
     void onEngineTransportState(int target, const QString &state);
     void onSignalResumed();
     void onEnginePublishFailed(const QString &cid, const QString &category);
+    void onCameraChoiceChanged();
+    void onCameraCaptureReleased(const QString &cid);
+    void onCameraCaptureReady(const QString &cid);
     void onRemotePlaybackFailed(bool failed);
     void onMediaKeyReceived(const QString &roomId, const QString &sender,
                             const QString &claimedDeviceId, int keyIndex,
@@ -660,15 +722,22 @@ private Q_SLOTS:
     void reconcileKeyLane();
     void retryRetraction();
     void onHomeserverReachable();
+    void setScreenShareSourcesForTest(const QVariantList &rows);
 
 private:
+    QStringList offeredVideoCodecs(const QString &trackKey) const;
     bool startScreenShareWithTarget(int nodeId, int pipewireFd, quint64 windowHandle,
-                                    const QRect &captureRect, std::optional<quint64> serial);
+                                    const QRect &captureRect, std::optional<quint64> serial,
+                                    bool viaPortal = false, bool paused = false);
+    void applyScreenSharePauseToTrack();
+    void applyShareAudioMuteState();
+    void clearScreenSharePaused();
     bool populateLinuxDisplaySources();
     static QVariantList
     windowShareRows(const QList<lightning::wincap::WindowInfo> &windows);
     void offerLinuxDisplayPicker(bool autoSelectSingle);
     static QRect physicalRectForScreenNamed(const QString &name);
+    static QString shareSourceLabel(const QVariantMap &source);
 
     void setState(State state, const QString &error = QString());
     void teardown(State finalState, const QString &error = QString());
@@ -705,6 +774,9 @@ private:
     int m_shareNodeId = -1;
     quint64 m_shareWindowHandle = 0;
     QRect m_shareCaptureRect;
+    bool m_screenSharePaused = false;
+    bool m_sharePointerIncluded = false;
+    QString m_shareBoundary;
     bool m_transportEverConnected = false;
     QHash<int, QString> m_transportStates;
     bool m_resumeSnapshotPending = false;
@@ -726,10 +798,12 @@ private:
         QString userId;
         QString deviceId;
         QString session;
+        QString memberInstance;
     };
     QList<KeyTarget> mediaKeyTargets() const;
     static QString mediaKeyTargetsJson(const QList<KeyTarget> &targets);
     static QString keyTargetDevice(const KeyTarget &target);
+    static QString keyTargetSession(const KeyTarget &target);
     static QString mediaKeyRingName(const QString &userId,
                                     const QString &deviceId);
     void noteParticipantIdentities();
@@ -741,7 +815,13 @@ private:
                               const QString &source) const;
 
     bool mergeParticipants(const QVariantList &updates);
-    void noteRemoteTrackMutes(const QVariantList &updates);
+    void noteRemoteTrackMutes(const QVariantList &updates,
+                              int connection = 0);
+    void retireRemovedCaptionTracks(int connection,
+                                    const QVariantList &previous,
+                                    const QVariantList &current,
+                                    bool snapshot);
+    void retireRemoteCaptionTrack(int connection, const QString &trackKey);
     void rebuildModels();
     void rebuildShareModel();
 
@@ -771,6 +851,15 @@ private:
     void applyVideoState();
     void startCameraCapture();
     void publishCameraTrack(int pipewireFd);
+    void beginCameraSwitch(const QString &requestedId);
+    void startCameraSwitchCapture();
+    void finishCameraSwitch(const QString &category);
+    void cancelCameraRequest();
+    void endCameraSwitchForCall();
+    void retireCameraCapture();
+    void armCameraReopenDeadline();
+    void clearCameraReopenPending();
+    static QString cameraSwitchFailure(const QString &category);
     void abandonPendingCamera();
     bool cameraDeviceNodeVisible() const;
     bool cameraEngineReady() const;
@@ -779,6 +868,7 @@ private:
     bool cameraPortalWired() const;
     void requestCameraAccess();
     bool cameraChosen() const;
+    bool cameraCaptureRegistered(const QString &cid) const;
     void fallBackToPortalCamera(const QString &category);
     void fallBackToDeviceCamera(const QString &category,
                                 const QString &retiredCid = {});
@@ -816,6 +906,29 @@ private:
     qint64 m_inboundRingGraceMs = kParkedKeyTtlMs;
     void pruneDepartedInboundRings();
     void replayInboundKeys(SfuMediaEngine *engine) const;
+    // SFU identity -> authenticated member device, remembered for this call so
+    // a membership gap can still match a present SFU participant.
+    struct SfuIdentityBinding {
+        QString userId;
+        QString deviceId;
+        bool conflicted = false;
+    };
+    QHash<QString, SfuIdentityBinding> m_sfuIdentityBindings;
+    QSet<QString> m_membershipGapRings;
+    QTimer m_membershipGapRereadTimer;
+    bool m_membershipGapRereadRequested = false;
+    QTimer m_inboundRingGraceTimer;
+    qint64 m_inboundRingGraceDeadlineMs = -1;
+    void onInboundRingGraceTimer();
+    void rememberSfuIdentityBindings();
+    void reconcileMembershipGapRings();
+    bool bindingForIdentity(const QString &identity, QString &userId,
+                            QString &deviceId) const;
+    bool noteMembershipGap(const QString &userId, const QString &deviceId);
+    void requestServerMembershipRead();
+    void retryServerMembershipRead();
+    void resetMembershipGapReread();
+    void clearIdentityReconciliationState();
     QPointer<ScreenCastPortal> m_portal;
     QPointer<CameraPortal> m_cameraPortal;
     bool m_cameraAwaitingPortal = false;
@@ -832,6 +945,21 @@ private:
     quint64 m_deviceFallbackToken = 0;
     int m_deviceFallbackWindowMs = 8000;
     bool m_holdCameraPortalReleaseForTest = false;
+    CameraSwitchReporter m_cameraSwitchReporter;
+    QString m_testCameraChoice;
+    QString m_cameraSwitchRequestedId;
+    QString m_cameraRetiringCid;
+    bool m_cameraOpenAfterRelease = false;
+    bool m_cameraFallbackPendingDevice = false;
+    bool m_cameraFallbackPendingPortal = false;
+    quint64 m_cameraReopenToken = 0;
+    int m_cameraReopenWindowMs = 5000;
+    quint64 m_cameraSwitchSerial = 0;
+    quint64 m_cameraSwitchGeneration = 0;
+    quint64 m_cameraSwitchNextSerial = 0;
+    bool m_cameraSwitchPending = false;
+    bool m_cameraSwitchCancellingPortal = false;
+    int m_cameraSwitchWindowMs = 5000;
     int m_cameraChosenForTest = -1;
     int m_deviceNodeVisibleForTest = -1;
     int m_cameraSandboxedForTest = -1;
@@ -873,6 +1001,7 @@ private:
     bool m_micMutedBeforeDeafen = false;
     bool m_cameraOn = false;
     bool m_screenSharing = false;
+    QString m_screenShareSourceLabel;
     int m_shareAudioMode = 1;
     int m_shareAudioLastOnMode = 1;
     QStringList m_shareAudioApps;
@@ -933,8 +1062,10 @@ private:
     struct RemoteTrackMute {
         bool muted = false;
         int changes = 0;
+        quint64 captionGeneration = 0;
     };
     QHash<QString, RemoteTrackMute> m_remoteTrackMuted;
+    QStringList m_retiredCaptionTracks;
     bool m_microphoneSilent = false;
     QString m_noiseSuppressionFailedMode;
     bool m_noiseSuppressionFallbackToWebrtc = false;
@@ -1056,6 +1187,7 @@ private:
         quint64 serial = 0;
         QStringList devices;
         QStringList keyInUseHolders;
+        QHash<QString, QString> instances;
     };
     void onMediaKeySent(quint64 op, bool ok, const QString &category,
                         int delivered, int keyIndex,

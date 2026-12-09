@@ -30,6 +30,8 @@ pub(crate) struct Backfill {
     /// here, with the due times, so a rebuilt sync session (the loop around the
     /// looks) can never restart the clock under times that outlive it.
     started: std::time::Instant,
+    #[cfg(test)]
+    clock_ms: Option<u64>,
     done: HashSet<OwnedRoomId>,
     in_flight: HashSet<OwnedRoomId>,
     failures: HashMap<OwnedRoomId, u8>,
@@ -42,6 +44,8 @@ impl Default for Backfill {
     fn default() -> Self {
         Self {
             started: std::time::Instant::now(),
+            #[cfg(test)]
+            clock_ms: None,
             done: HashSet::new(),
             in_flight: HashSet::new(),
             failures: HashMap::new(),
@@ -54,7 +58,16 @@ impl Default for Backfill {
 
 impl Backfill {
     pub(crate) fn now_ms(&self) -> u64 {
+        #[cfg(test)]
+        if let Some(ms) = self.clock_ms {
+            return ms;
+        }
         self.started.elapsed().as_millis() as u64
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_now_ms(&mut self, ms: u64) {
+        self.clock_ms = Some(ms);
     }
 
     pub(crate) fn pick<I: IntoIterator<Item = OwnedRoomId>>(

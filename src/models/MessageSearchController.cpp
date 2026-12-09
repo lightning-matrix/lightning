@@ -110,6 +110,27 @@ QVariantMap sanitizedSavedFilters(const QVariantMap &filters)
     }
     return out;
 }
+
+QString withoutReplyFallback(const QString &body)
+{
+    if (!body.startsWith(QLatin1String("> <@"))
+        && !body.startsWith(QLatin1String("> * <@")))
+        return body;
+    QString rest = body;
+    for (;;) {
+        const int newline = rest.indexOf(u'\n');
+        if (newline < 0)
+            return body;
+        QString line = rest.left(newline);
+        if (line.endsWith(u'\r'))
+            line.chop(1);
+        if (line.isEmpty())
+            return rest.mid(newline + 1);
+        if (line != QLatin1String(">") && !line.startsWith(QLatin1String("> ")))
+            return body;
+        rest = rest.mid(newline + 1);
+    }
+}
 }
 
 MessageSearchController::MessageSearchController(QObject *parent)
@@ -159,7 +180,7 @@ void MessageSearchController::onSyncing()
 {
     if (!m_client || !m_client->supportsLocalSearch())
         return;
-    m_client->indexAllRooms(true);
+    trackIndexAllStart(m_client->indexAllRooms(true), true);
     if (!m_backgroundIndexSpent && backgroundIndexWanted()
         && !m_backgroundIndex.isActive())
         m_backgroundIndex.start();
@@ -172,7 +193,7 @@ void MessageSearchController::startBackgroundIndex()
         return;
     m_backgroundIndexSpent = true;
     if (!indexAllActive())
-        m_client->indexAllRoomsInBackground();
+        trackIndexAllStart(m_client->indexAllRoomsInBackground(), true);
 }
 
 namespace {
@@ -206,6 +227,9 @@ void MessageSearchController::setClient(MatrixClient *client)
     m_sweepOp = 0;
     m_deepOp = 0;
     m_failedRoom.clear();
+    m_indexAllJobOp = 0;
+    m_indexAllStartOp = 0;
+    m_indexAllStatusOp = 0;
     Q_EMIT roomCoverageChanged();
     Q_EMIT indexingChanged();
     m_backgroundIndex.stop();
@@ -220,6 +244,7 @@ void MessageSearchController::setClient(MatrixClient *client)
     m_backlinks.clear();
     m_backlinksTruncated = false;
     Q_EMIT backlinksChanged();
+    forgetRedacted();
     clear();
     if (!m_client) {
         Q_EMIT stateChanged();
@@ -227,6 +252,10 @@ void MessageSearchController::setClient(MatrixClient *client)
     }
     connect(m_client, &MatrixClient::messageSearchFinished, this,
             &MessageSearchController::onSearchFinished);
+    connect(m_client, &MatrixClient::eventRedacted, this,
+            [this](const QString &, const QString &eventId) {
+                onRedacted(eventId);
+            });
     connect(m_client, &MatrixClient::membersChanged, this, [this] {
         if (!m_rows.isEmpty())
             Q_EMIT dataChanged(index(0), index(m_rows.size() - 1),
@@ -367,6 +396,7 @@ void MessageSearchController::setClient(MatrixClient *client)
         clear();
         closeSavedSearches();
         clearBacklinks();
+        forgetRedacted();
         resetIndexAll();
         m_deepRoom.clear();
         m_roomCoverage.clear();
@@ -491,6 +521,8 @@ bool MessageSearchController::clearIndex()
     Q_EMIT indexStatsChanged();
     m_backgroundIndex.stop();
     m_backgroundIndexSpent = true;
+    m_indexAllJobOp = 0;
+    m_indexAllStartOp = 0;
     refreshIndexAllStatus();
     if (effectiveSource() == QLatin1String("local"))
         clear();
@@ -515,7 +547,7 @@ void MessageSearchController::indexAllRooms()
 {
     if (!m_client || !m_client->supportsLocalSearch())
         return;
-    m_client->indexAllRooms(false);
+    trackIndexAllStart(m_client->indexAllRooms(false), false);
 }
 
 void MessageSearchController::pauseIndexAll()
@@ -533,22 +565,46 @@ void MessageSearchController::cancelIndexAll()
 void MessageSearchController::refreshIndexAllStatus()
 {
     if (m_client && m_client->supportsLocalSearch())
-        m_client->requestIndexAllStatus();
+        m_indexAllStatusOp = m_client->requestIndexAllStatus();
 }
 
 void MessageSearchController::resumeIndexAllIfPending()
 {
     if (m_client && m_client->supportsLocalSearch())
-        m_client->indexAllRooms(true);
+        trackIndexAllStart(m_client->indexAllRooms(true), true);
+}
+
+void MessageSearchController::trackIndexAllStart(quint64 op, bool mayResume)
+{
+    if (op == 0)
+        return;
+    m_indexAllStartOp = op;
+    m_indexAllStatusOp = 0;
+    if (m_indexAllJobOp == 0 && !indexAllActive()
+        && !indexAllResumable() && !mayResume)
+        m_indexAllJobOp = op;
+}
+
+bool MessageSearchController::acceptsIndexAllEvent(quint64 opId) const
+{
+    // Zero addresses no job (a control that found nothing to act on).
+    if (opId == 0)
+        return m_indexAllJobOp == 0;
+    return opId == m_indexAllJobOp || opId == m_indexAllStartOp
+        || opId == m_indexAllStatusOp;
 }
 
 void MessageSearchController::setIndexAllHold(unsigned reason, bool held)
 {
-    const unsigned next = held ? (m_indexAllHold | reason)
-                               : (m_indexAllHold & ~reason);
-    if (next == m_indexAllHold)
+    setIndexAllHolds(held ? (m_indexAllHold | reason)
+                          : (m_indexAllHold & ~reason));
+}
+
+void MessageSearchController::setIndexAllHolds(unsigned bits)
+{
+    if (bits == m_indexAllHold)
         return;
-    m_indexAllHold = next;
+    m_indexAllHold = bits;
     if (m_client)
         m_client->setIndexAllHold(m_indexAllHold);
 }
@@ -556,10 +612,19 @@ void MessageSearchController::setIndexAllHold(unsigned reason, bool held)
 void MessageSearchController::onIndexAllProgress(quint64 opId,
                                                  const QVariantMap &status)
 {
-    Q_UNUSED(opId);
+    if (!acceptsIndexAllEvent(opId))
+        return;
     const QString state = status.value(QStringLiteral("state")).toString();
     if (state.isEmpty())
         return;
+    // A resume reaches us on the job's identity, not on the control it started.
+    if (opId != 0 && opId == m_indexAllStartOp) {
+        m_indexAllJobOp = opId;
+        m_indexAllStartOp = 0;
+    }
+    if (opId == m_indexAllStatusOp
+        || (opId != 0 && opId == m_indexAllJobOp))
+        m_indexAllStatusOp = 0;
     const bool wasActive = indexAllActive();
     if (state != m_indexAllState)
         qCInfo(lcIndexAll) << "index-all state=" << state
@@ -594,6 +659,9 @@ void MessageSearchController::onIndexAllProgress(quint64 opId,
                        && elapsed > 0)
         ? elapsed / m_indexAllPosition * left : -1;
 
+    // Retire this job before observers can start its successor.
+    if (!indexAllActive() && !indexAllResumable())
+        m_indexAllJobOp = 0;
     if (status.contains(QStringLiteral("messages"))) {
         const qint64 messages =
             status.value(QStringLiteral("messages")).toLongLong();
@@ -629,6 +697,9 @@ void MessageSearchController::resetIndexAll()
     m_indexAllEtaMs = -1;
     m_indexAllRetryInMs = 0;
     m_indexAllFinishedMs = 0;
+    m_indexAllJobOp = 0;
+    m_indexAllStartOp = 0;
+    m_indexAllStatusOp = 0;
     Q_EMIT indexAllChanged();
     m_indexAllOfferUserId.clear();
     setIndexAllOffered(false);
@@ -1106,6 +1177,7 @@ void MessageSearchController::onLocalSearchFinished(
         m_nextBatch.clear();
         setState(category == QLatin1String("too_short")
                      ? QStringLiteral("too_short") : QStringLiteral("error"));
+        pruneRedacted();
         return;
     }
 
@@ -1113,6 +1185,12 @@ void MessageSearchController::onLocalSearchFinished(
     rows.reserve(results.size());
     for (const QVariant &value : results) {
         QVariantMap row = value.toMap();
+        if (rowDropsForRedaction(row)) {
+            markRemovedResult(row);
+            continue;
+        }
+        if (replyTargetRedacted(row))
+            row.insert(QStringLiteral("body"), redactedReplyBody(row));
         if (!row.contains(QStringLiteral("hasLink")))
             row.insert(QStringLiteral("hasLink"),
                        bodyHasLink(row.value(QStringLiteral("body")).toString()));
@@ -1125,6 +1203,7 @@ void MessageSearchController::onLocalSearchFinished(
         }
         rows.append(row);
     }
+    pruneRedacted();
 
     beginResetModel();
     m_rows = std::move(rows);
@@ -1288,6 +1367,8 @@ void MessageSearchController::dispatch(bool nextPage)
 
 void MessageSearchController::requestPage(bool append)
 {
+    if (!append)
+        m_removedResultIds.clear();
     if (effectiveSource() == QLatin1String("local")) {
         // No cursor: request a bigger page and replace. Offset paging against
         // an index being written would drop or repeat rows. Grown from the last
@@ -1341,12 +1422,21 @@ void MessageSearchController::onSearchFinished(quint64 opId, bool ok,
             m_nextBatch.clear();
         }
         setState(QStringLiteral("error"));
+        pruneRedacted();
         return;
     }
     QList<QVariantMap> rows;
     rows.reserve(results.size());
+    int newlyRemoved = 0;
     for (const QVariant &value : results) {
         QVariantMap row = value.toMap();
+        if (rowDropsForRedaction(row)) {
+            if (markRemovedResult(row))
+                ++newlyRemoved;
+            continue;
+        }
+        if (replyTargetRedacted(row))
+            row.insert(QStringLiteral("body"), redactedReplyBody(row));
         if (!matchesFilters(row,false))
             continue;
         const QString roomId = row.value(QStringLiteral("roomId")).toString();
@@ -1357,6 +1447,7 @@ void MessageSearchController::onSearchFinished(quint64 opId, bool ok,
                    roomName.isEmpty() ? roomId : roomName);
         rows.append(row);
     }
+    pruneRedacted();
     if (!m_pendingIsNextPage) {
         beginResetModel();
         m_rows = rows;
@@ -1367,7 +1458,15 @@ void MessageSearchController::onSearchFinished(quint64 opId, bool ok,
         endInsertRows();
     }
     m_nextBatch = nextBatch;
-    m_totalCount = count;
+    if (m_pendingIsNextPage) {
+        const quint64 carried = m_totalCount >= static_cast<quint64>(newlyRemoved)
+            ? m_totalCount - static_cast<quint64>(newlyRemoved) : 0;
+        m_totalCount = qMax(qMin(count, carried), quint64(m_rows.size()));
+    } else {
+        const quint64 adjusted = count >= static_cast<quint64>(m_removedResultIds.size())
+            ? count - static_cast<quint64>(m_removedResultIds.size()) : 0;
+        m_totalCount = qMax(adjusted, quint64(m_rows.size()));
+    }
     const bool hasClientFilters = hasIgnoredUsers(this)
         || !m_mentionUsers.isEmpty()
         || !m_contentTypes.isEmpty()
@@ -1396,6 +1495,109 @@ void MessageSearchController::setState(const QString &state)
     Q_EMIT stateChanged();
 }
 
+void MessageSearchController::onRedacted(const QString &eventId)
+{
+    if (eventId.isEmpty())
+        return;
+    rememberRedacted(eventId);
+
+    int removed = 0;
+    int newlyRemoved = 0;
+    for (int row = m_rows.size() - 1; row >= 0; --row) {
+        QVariantMap &entry = m_rows[row];
+        if (rowDropsForRedaction(entry)) {
+            if (markRemovedResult(entry))
+                ++newlyRemoved;
+            beginRemoveRows(QModelIndex(), row, row);
+            m_rows.removeAt(row);
+            endRemoveRows();
+            ++removed;
+            continue;
+        }
+        if (!replyTargetRedacted(entry))
+            continue;
+        const QString body = redactedReplyBody(entry);
+        if (body == entry.value(QStringLiteral("body")).toString())
+            continue;
+        entry.insert(QStringLiteral("body"), body);
+        Q_EMIT dataChanged(index(row), index(row), { BodyRole });
+    }
+    if (removed == 0)
+        return;
+    const quint64 by = static_cast<quint64>(newlyRemoved);
+    m_totalCount = m_totalCount >= by ? m_totalCount - by : 0;
+    m_totalCount = qMax<quint64>(m_totalCount, quint64(m_rows.size()));
+    if (m_pendingOp == 0)
+        setState(m_rows.isEmpty() ? QStringLiteral("no_results")
+                                  : QStringLiteral("results"));
+    else
+        Q_EMIT stateChanged();
+}
+
+void MessageSearchController::rememberRedacted(const QString &eventId)
+{
+    if (eventId.isEmpty() || m_redactedIds.contains(eventId))
+        return;
+    m_redactedIds.insert(eventId);
+    m_redactedOrder.append(eventId);
+    if (m_pendingOp == 0)
+        pruneRedacted();
+}
+
+void MessageSearchController::pruneRedacted()
+{
+    while (m_redactedOrder.size() > kMaxRedactedIds)
+        m_redactedIds.remove(m_redactedOrder.takeFirst());
+}
+
+void MessageSearchController::forgetRedacted()
+{
+    m_redactedIds.clear();
+    m_redactedOrder.clear();
+    m_removedResultIds.clear();
+}
+
+bool MessageSearchController::isRedactedRow(const QVariantMap &row) const
+{
+    const auto redacted = [this, &row](const char *key) {
+        const QString id = row.value(QLatin1String(key)).toString();
+        return !id.isEmpty() && m_redactedIds.contains(id);
+    };
+    return redacted("eventId") || redacted("editId")
+        || redacted("replacesEventId");
+}
+
+bool MessageSearchController::replyTargetRedacted(const QVariantMap &row) const
+{
+    const QString id = row.value(QStringLiteral("replyToEventId")).toString();
+    return !id.isEmpty() && m_redactedIds.contains(id);
+}
+
+QString MessageSearchController::redactedReplyBody(const QVariantMap &row) const
+{
+    if (!replyTargetRedacted(row))
+        return row.value(QStringLiteral("body")).toString();
+    return withoutReplyFallback(
+        row.value(QStringLiteral("body")).toString());
+}
+
+bool MessageSearchController::rowDropsForRedaction(const QVariantMap &row) const
+{
+    if (isRedactedRow(row))
+        return true;
+    return replyTargetRedacted(row)
+        && redactedReplyBody(row).trimmed().isEmpty();
+}
+
+bool MessageSearchController::markRemovedResult(const QVariantMap &row)
+{
+    const QString id = row.value(QStringLiteral("eventId")).toString();
+    if (id.isEmpty() || m_removedResultIds.contains(id))
+        return false;
+    m_removedResultIds.insert(id);
+    return true;
+}
+
 void MessageSearchController::invalidatePending()
 {
     m_pendingOp = 0;
@@ -1404,6 +1606,7 @@ void MessageSearchController::invalidatePending()
     m_lastLocalRawCount = 0;
     m_scanLimited = false;
     m_nextBatch.clear();
+    pruneRedacted();
 }
 
 void MessageSearchController::rebuildFilterSets()

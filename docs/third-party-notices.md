@@ -30,6 +30,38 @@ The complete, authoritative Rust dependency list with exact versions is
 [`rust/Cargo.lock`](../rust/Cargo.lock). It is lock-file controlled and is not
 updated incidentally.
 
+## Local AI engines (not linked or shipped in this revision)
+
+Local AI is not implemented here. No inference engine, `lightning-ai-*` helper
+or model file is present, and the GUI process links none of them. The exact
+source records, CPU flags and model-provenance rules are in
+[`docs/local-ai-dependencies.md`](local-ai-dependencies.md).
+
+When a package first ships a helper, its licence text must travel with that
+package. The planned components are:
+
+| Component | Licence |
+|---|---|
+| whisper.cpp | MIT |
+| Tesseract | Apache-2.0 |
+| Leptonica | BSD-2-Clause |
+| llama.cpp | MIT |
+| Bergamot / Marian | MPL-2.0 / MIT |
+| SentencePiece | Apache-2.0 |
+| ssplit-cpp | Apache-2.0 (code) and LGPL-2.1 (`nonbreaking_prefixes` data) |
+| intgemm / simd_utils | MIT / BSD-2-Clause |
+| pybind11 (not built; Python bindings off) | BSD-3-Clause |
+| Ruy / cpuinfo | Apache-2.0 / BSD-2-Clause |
+| bundled Marian closure: FAISS, yaml-cpp, spdlog | MIT / MIT / MIT |
+| pathie-cpp / CLI11 | BSD-2-Clause / BSD-3-Clause |
+| zlib / PCRE2 / ICU | Zlib / BSD-3-Clause / Unicode-3.0 and ICU |
+
+Local AI model files are not redistributed by Lightning. The user downloads or
+imports them; the planned catalog shows the publisher, licence and verified
+size/hash. A model
+shipped as a test fixture would be a bundled asset and must be listed here under
+its own terms.
+
 ## What each package carries, and where it is
 
 A self-contained package redistributes these libraries, so the licence text has

@@ -23,6 +23,21 @@ struct Assessment {
     bool warns() const;
 };
 
+enum class ProgressKind { Checking, Unknown, Uploading, Usable };
+
+struct Progress {
+    ProgressKind kind = ProgressKind::Checking;
+    bool uploadStateKnown = false;
+    qint64 pendingKeys = 0;
+    qint64 totalKeys = 0;
+};
+
+// The progress-only part of assess(): the order matters. A non-enabled or
+// unnamed reply is unknown even with nonzero counters; an enabled reply with
+// outstanding keys is uploading whatever the upload state says.
+Progress progress(const QString &backupState, const QString &uploadState,
+                  qint64 backedUp, qint64 total, bool answered);
+
 // `backupState`: the SDK BackupState as Rust names it: unknown | creating |
 // enabling | resuming | enabled | downloading | disabling. The SDK has NO
 // "disabled" state, so "there is no backup" is NOT read from here but from

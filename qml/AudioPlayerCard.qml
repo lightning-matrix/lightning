@@ -46,6 +46,29 @@ Rectangle {
     readonly property bool ready: root.isCurrent && root.voice.loaded
     readonly property string fetchState:
         root.isCurrent ? root.voice.fetchState : "idle"
+    readonly property string failureReason:
+        root.isCurrent ? (root.voice.failureReason || "") : ""
+    readonly property bool failureRetryable:
+        root.isCurrent && root.voice.failureRetryable === true
+    readonly property string failureText: {
+        switch (root.failureReason) {
+        case "network":
+            return qsTr("The audio could not be downloaded. Check the connection and try again.")
+        case "unavailable":
+            return qsTr("This audio is no longer available")
+        case "too_large":
+            return qsTr("This audio is too large to play here")
+        case "refused":
+            return qsTr("This audio was blocked for safety")
+        case "format":
+            return qsTr("This audio's format could not be decoded on this device")
+        case "resource":
+            return qsTr("This audio could not be prepared on this device. Try again.")
+        case "audio":
+            return qsTr("The sound system is not ready, so the audio cannot start yet")
+        }
+        return qsTr("This audio cannot be played")
+    }
     readonly property real livePosition:
         root.isCurrent ? root.voice.position : 0
     readonly property real liveDuration:
@@ -376,20 +399,29 @@ Rectangle {
                 fill: true
                 focusPolicy: Qt.StrongFocus
                 implicitWidth: 30; implicitHeight: 30
-                iconName: root.fetchState === "fetching"
-                          ? "schedule"
-                          : (root.playing ? "pause" : "play_arrow")
+                iconName: root.fetchState === "failed"
+                          ? (root.failureRetryable ? "refresh" : "block")
+                          : root.fetchState === "fetching"
+                            ? "schedule"
+                            : (root.playing ? "pause" : "play_arrow")
                 iconSize: 17
                 enabled: root.fetchState !== "fetching"
+                         && !(root.fetchState === "failed" && !root.failureRetryable)
                 readonly property string what: root.isVoice
                     ? qsTr("voice message")
                     : (root.trackTitle || root.filename || qsTr("audio"))
-                readonly property string actionLabel: root.playing
-                    ? qsTr("Pause %1").arg(what) : qsTr("Play %1").arg(what)
+                readonly property string actionLabel: root.fetchState === "failed"
+                    ? (root.failureRetryable
+                       ? qsTr("Retry %1").arg(what)
+                       : qsTr("Cannot play %1").arg(what))
+                    : root.playing
+                      ? qsTr("Pause %1").arg(what) : qsTr("Play %1").arg(what)
                 Accessible.name: actionLabel
-                Accessible.description: root.isCurrent
-                    ? (root.playing ? qsTr("Playing") : qsTr("Paused"))
-                    : qsTr("%1 long").arg(root.formatDuration(root.liveDuration))
+                Accessible.description: root.fetchState === "failed"
+                    ? root.failureText
+                    : root.isCurrent
+                      ? (root.playing ? qsTr("Playing") : qsTr("Paused"))
+                      : qsTr("%1 long").arg(root.formatDuration(root.liveDuration))
                 property bool tipSuppressed: false
                 onHoveredChanged: if (!hovered) tipSuppressed = false
                 onClicked: {
@@ -420,7 +452,7 @@ Rectangle {
                 objectName: "audioTitle"
                 textFormat: Text.PlainText
                 text: root.fetchState === "failed"
-                      ? qsTr("This audio cannot be played")
+                      ? root.failureText
                       : root.isVoice ? qsTr("Voice message")
                                      : (root.trackTitle || root.filename
                                         || qsTr("Audio"))
@@ -428,7 +460,10 @@ Rectangle {
                        ? AppTheme.danger : AppTheme.text
                 font.pixelSize: AppTheme.textMeta
                 font.weight: AppTheme.weightStrong
-                elide: Label.ElideMiddle
+                elide: root.fetchState === "failed" ? Text.ElideNone
+                                                    : Text.ElideMiddle
+                wrapMode: root.fetchState === "failed" ? Text.WordWrap
+                                                       : Text.NoWrap
                 Layout.fillWidth: true
             }
 

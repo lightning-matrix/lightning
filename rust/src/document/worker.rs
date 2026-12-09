@@ -13,15 +13,16 @@ use std::{
     str::FromStr,
     sync::{
         atomic::{AtomicU64, Ordering},
-        mpsc::{self, Receiver, RecvTimeoutError, Sender},
+        mpsc::{self, Receiver, RecvTimeoutError, SyncSender},
         Arc,
     },
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use automerge::{ActorId, ChangeHash};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::document::engine::{DocumentEngine, IngestOutcome, RejectReason};
 
@@ -30,8 +31,68 @@ pub const MAX_HEADER_BYTES: usize = 16 * 1024;
 pub const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 /// A local splice must leave room for the change envelope beside its text.
 const MAX_SPLICE_INSERT: usize = 32 * 1024;
+const MAX_EVENT_CHANGE_BYTES: usize = 32 * 1024;
+const MAX_HEADS: usize = 256;
+const MAX_PENDING_CHANGES: usize = 256;
+const REPLAY_DEADLINE: Duration = Duration::from_secs(30);
 const REPLAY_MAX_CHANGES: usize = 20_000;
 const REPLAY_MAX_BYTES: usize = 4 * 1024 * 1024;
+
+#[cfg(target_os = "linux")]
+const PROCESS_ADDRESS_SPACE_LIMIT_BYTES: u64 = 256 * 1024 * 1024;
+#[cfg(target_os = "linux")]
+const PROCESS_CPU_LIMIT_SECONDS: u64 = 30;
+
+/// Applied in the child before exec, so no frame can reach an unconstrained
+/// helper.
+#[cfg(target_os = "linux")]
+fn apply_process_limits(command: &mut Command) {
+    use std::io;
+    use std::os::unix::process::CommandExt;
+
+    #[cfg(target_pointer_width = "64")]
+    type Rlim = u64;
+    #[cfg(target_pointer_width = "32")]
+    type Rlim = u32;
+
+    #[repr(C)]
+    struct RLimit {
+        cur: Rlim,
+        max: Rlim,
+    }
+
+    const RLIMIT_CPU: i32 = 0;
+    const RLIMIT_AS: i32 = 9;
+
+    extern "C" {
+        fn setrlimit(resource: i32, limit: *const RLimit) -> i32;
+    }
+
+    // SAFETY: pre_exec runs post-fork; setrlimit is async-signal-safe and the
+    // closure captures no pointers.
+    unsafe {
+        command.pre_exec(|| unsafe {
+            let address = RLimit {
+                cur: PROCESS_ADDRESS_SPACE_LIMIT_BYTES as Rlim,
+                max: PROCESS_ADDRESS_SPACE_LIMIT_BYTES as Rlim,
+            };
+            if setrlimit(RLIMIT_AS, &address) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let cpu = RLimit {
+                cur: PROCESS_CPU_LIMIT_SECONDS as Rlim,
+                max: PROCESS_CPU_LIMIT_SECONDS as Rlim,
+            };
+            if setrlimit(RLIMIT_CPU, &cpu) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn apply_process_limits(_command: &mut Command) {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApplyOutcome {
@@ -57,6 +118,7 @@ pub enum DocumentState {
 pub struct HeadsView {
     pub state: DocumentState,
     pub heads: Vec<ChangeHash>,
+    pub pending_changes: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +146,7 @@ pub enum WorkerError {
     StaleReply,
     RepeatedPayload,
     ReplayLimit,
+    ReplayIncomplete,
     Rejected(RejectReason),
 }
 
@@ -114,6 +177,7 @@ impl WorkerError {
             Self::StaleReply => "stale_reply",
             Self::RepeatedPayload => "repeated_payload",
             Self::ReplayLimit => "replay_limit",
+            Self::ReplayIncomplete => "replay_incomplete",
             Self::Rejected(reason) => reject_category(reason),
         }
     }
@@ -143,6 +207,7 @@ impl WorkerError {
             "stale_reply" => Self::StaleReply,
             "repeated_payload" => Self::RepeatedPayload,
             "replay_limit" => Self::ReplayLimit,
+            "replay_incomplete" => Self::ReplayIncomplete,
             other => Self::Rejected(reject_from_category(other)?),
         };
         Some(error)
@@ -220,8 +285,6 @@ struct RequestHeader {
     local_actor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     change_actor: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    heads: Vec<String>,
     #[serde(default)]
     index: u64,
     #[serde(default)]
@@ -248,6 +311,7 @@ struct ResponseHeader {
 struct HeadsBody {
     state: String,
     heads: Vec<String>,
+    pending_changes: usize,
 }
 
 fn read_exact_or_eof<R: Read + ?Sized>(
@@ -395,6 +459,9 @@ fn actor_from(value: &Option<String>) -> Result<ActorId, WorkerError> {
 }
 
 fn hashes_from(values: &[String]) -> Result<Vec<ChangeHash>, WorkerError> {
+    if values.len() > MAX_HEADS {
+        return Err(WorkerError::BadHeader);
+    }
     let mut hashes = Vec::with_capacity(values.len());
     for value in values {
         hashes.push(ChangeHash::from_str(value).map_err(|_| WorkerError::BadHeader)?);
@@ -444,6 +511,9 @@ impl EngineHost {
             if request.op != "start" {
                 return error_response(id, generation, WorkerError::NotStarted);
             }
+            if id != 0 || !payload.is_empty() {
+                return error_response(id, generation, WorkerError::BadHeader);
+            }
             self.started = true;
             self.generation = Some(generation);
             self.last_id = Some(id);
@@ -472,9 +542,10 @@ impl EngineHost {
             "open_init" => self.handle_open(&request, payload),
             "apply_change" => self.handle_apply(&request, payload),
             "splice_utf16" => self.handle_splice(&request, payload),
-            "view_heads" => self.handle_heads(&request),
-            "restore_text" => self.handle_restore(&request),
-            "close" => self.handle_close(&request),
+            "view_heads" if payload.is_empty() => self.handle_heads(&request),
+            "restore_text" => self.handle_restore(&request, payload),
+            "close" if payload.is_empty() => self.handle_close(&request),
+            "view_heads" | "close" => error_response(id, generation, WorkerError::BadHeader),
             _ => error_response(id, generation, WorkerError::UnknownOpcode),
         }
     }
@@ -600,8 +671,8 @@ impl EngineHost {
                 WorkerError::Rejected(RejectReason::InvalidIndex),
             );
         };
-        match engine.splice_utf16(index, delete, insert) {
-            Ok(Some(change)) if change.bytes.len() <= MAX_PAYLOAD_BYTES => patch_response(
+        match engine.splice_utf16_with_change_limit(index, delete, insert, MAX_EVENT_CHANGE_BYTES) {
+            Ok(Some(change)) => patch_response(
                 request.id,
                 request.generation,
                 "open",
@@ -609,9 +680,6 @@ impl EngineHost {
                 &change.hash.to_string(),
                 change.bytes,
             ),
-            Ok(Some(_)) => {
-                error_response(request.id, request.generation, WorkerError::PayloadTooLarge)
-            }
             Ok(None) => state_response(
                 request.id,
                 request.generation,
@@ -648,6 +716,7 @@ impl EngineHost {
         let body = HeadsBody {
             state: state.into(),
             heads: heads.iter().map(|hash| hash.to_string()).collect(),
+            pending_changes: engine.pending_changes(),
         };
         let payload = match serde_json::to_vec(&body) {
             Ok(payload) if payload.len() <= MAX_PAYLOAD_BYTES => payload,
@@ -664,11 +733,18 @@ impl EngineHost {
         )
     }
 
-    fn handle_restore(&mut self, request: &RequestHeader) -> (ResponseHeader, Vec<u8>) {
+    fn handle_restore(
+        &mut self,
+        request: &RequestHeader,
+        payload: &[u8],
+    ) -> (ResponseHeader, Vec<u8>) {
         let Some(engine) = self.engine.as_ref() else {
             return error_response(request.id, request.generation, WorkerError::NoDocument);
         };
-        let heads = match hashes_from(&request.heads) {
+        let Ok(values) = serde_json::from_slice::<Vec<String>>(payload) else {
+            return error_response(request.id, request.generation, WorkerError::BadHeader);
+        };
+        let heads = match hashes_from(&values) {
             Ok(heads) => heads,
             Err(error) => return error_response(request.id, request.generation, error),
         };
@@ -731,11 +807,14 @@ trait Transport: Send {
     fn spawn_count(&self) -> u32;
 }
 
+type AuthorizeChild = Box<dyn FnMut(&Child) -> Result<(), WorkerError> + Send>;
+
 struct ProcessTransport {
     program: PathBuf,
     args: Vec<OsString>,
+    authorize: Option<AuthorizeChild>,
     child: Option<Child>,
-    requests: Option<Sender<Vec<u8>>>,
+    requests: Option<SyncSender<Vec<u8>>>,
     replies: Option<Receiver<Result<(Vec<u8>, Vec<u8>), WorkerError>>>,
     writer: Option<JoinHandle<()>>,
     reader: Option<JoinHandle<()>>,
@@ -749,6 +828,7 @@ impl ProcessTransport {
         Self {
             program,
             args,
+            authorize: None,
             child: None,
             requests: None,
             replies: None,
@@ -762,28 +842,42 @@ impl ProcessTransport {
 
     fn spawn(&mut self) -> Result<(), WorkerError> {
         self.terminate();
-        let mut child = Command::new(&self.program)
+        if self.authorize.is_some() && !self.program.is_absolute() {
+            return Err(WorkerError::SpawnFailed);
+        }
+        let mut command = Command::new(&self.program);
+        command
             .args(&self.args)
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|_| WorkerError::SpawnFailed)?;
+            .stderr(Stdio::piped());
+        apply_process_limits(&mut command);
+        let mut child = command.spawn().map_err(|_| WorkerError::SpawnFailed)?;
+        if let Some(authorize) = self.authorize.as_mut() {
+            if let Err(error) = authorize(&child) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+        }
         let Some(stdin) = child.stdin.take() else {
             let _ = child.kill();
+            let _ = child.wait();
             return Err(WorkerError::SpawnFailed);
         };
         let Some(stdout) = child.stdout.take() else {
             let _ = child.kill();
+            let _ = child.wait();
             return Err(WorkerError::SpawnFailed);
         };
         let Some(stderr) = child.stderr.take() else {
             let _ = child.kill();
+            let _ = child.wait();
             return Err(WorkerError::SpawnFailed);
         };
-        let (request_tx, request_rx) = mpsc::channel::<Vec<u8>>();
-        let (reply_tx, reply_rx) = mpsc::channel::<Result<(Vec<u8>, Vec<u8>), WorkerError>>();
+        let (request_tx, request_rx) = mpsc::sync_channel::<Vec<u8>>(1);
+        let (reply_tx, reply_rx) = mpsc::sync_channel::<Result<(Vec<u8>, Vec<u8>), WorkerError>>(1);
         let writer_reply = reply_tx.clone();
         let writer = thread::spawn(move || {
             let mut output = BufWriter::new(stdin);
@@ -854,7 +948,7 @@ impl Transport for ProcessTransport {
             self.spawn()?;
         }
         let request = self.requests.as_ref().ok_or(WorkerError::HelperExited)?;
-        if request.send(frame).is_err() {
+        if request.try_send(frame).is_err() {
             self.terminate();
             return Err(WorkerError::HelperExited);
         }
@@ -924,13 +1018,21 @@ pub struct DocumentWorker {
     next_id: u64,
     started: bool,
     failed: Option<WorkerError>,
-    last_failed_payload: Option<Vec<u8>>,
+    last_failed_payload: Option<[u8; 32]>,
+    replay_deadline: Option<Instant>,
 }
 
 impl DocumentWorker {
-    pub fn spawn(program: impl AsRef<OsStr>, generation: u64) -> Self {
-        let transport =
-            ProcessTransport::new(PathBuf::from(program.as_ref().to_os_string()), Vec::new());
+    /// Use from the document coordinator's background thread. Authorization
+    /// runs on every child before any protocol bytes can enter its stdin.
+    pub fn spawn(
+        program: impl AsRef<OsStr>,
+        generation: u64,
+        authorize: impl FnMut(&Child) -> Result<(), WorkerError> + Send + 'static,
+    ) -> Self {
+        let mut transport =
+            ProcessTransport::new(PathBuf::from(program.as_ref()), Vec::new());
+        transport.authorize = Some(Box::new(authorize));
         Self::with_transport(Box::new(transport), generation, Duration::from_secs(2))
     }
 
@@ -943,6 +1045,7 @@ impl DocumentWorker {
             started: false,
             failed: None,
             last_failed_payload: None,
+            replay_deadline: None,
         }
     }
 
@@ -961,6 +1064,7 @@ impl DocumentWorker {
 
     fn fail(&mut self, error: WorkerError) -> WorkerError {
         self.transport.terminate();
+        self.started = false;
         self.failed = Some(error);
         error
     }
@@ -977,17 +1081,22 @@ impl DocumentWorker {
             Ok(bytes) => bytes,
             Err(_) => return Err(self.fail(WorkerError::BadHeader)),
         };
+        let deadline = self.replay_deadline.map_or(self.deadline, |end| {
+            self.deadline.min(end.saturating_duration_since(Instant::now()))
+        });
+        if deadline.is_zero() {
+            return Err(self.fail(WorkerError::HelperTimeout));
+        }
         let (reply_bytes, reply_payload) =
-            match self
-                .transport
-                .exchange(&header_bytes, payload, self.deadline)
-            {
+            match self.transport.exchange(&header_bytes, payload, deadline) {
                 Ok(frame) => frame,
                 Err(error) => {
-                    self.failed = Some(error);
-                    return Err(error);
+                    return Err(self.fail(error));
                 }
             };
+        if reply_bytes.len() > MAX_HEADER_BYTES || reply_payload.len() > MAX_PAYLOAD_BYTES {
+            return Err(self.fail(WorkerError::MalformedReply));
+        }
         let reply: ResponseHeader = match serde_json::from_slice(&reply_bytes) {
             Ok(reply) => reply,
             Err(_) => return Err(self.fail(WorkerError::MalformedReply)),
@@ -1002,6 +1111,9 @@ impl DocumentWorker {
             return Err(self.fail(WorkerError::WrongGeneration));
         }
         if reply.kind == "error" {
+            if !reply_payload.is_empty() {
+                return Err(self.fail(WorkerError::MalformedReply));
+            }
             let error = reply
                 .reason
                 .as_deref()
@@ -1029,8 +1141,18 @@ impl DocumentWorker {
             op: "start".into(),
             ..RequestHeader::default()
         };
-        let (reply, _) = self.send(&header, &[])?;
-        if reply.state.as_deref() != Some("started") {
+        let (reply, payload) = match self.send(&header, &[]) {
+            Ok(reply) => reply,
+            Err(error) if error.is_payload_rejection() => {
+                return Err(self.fail(WorkerError::MalformedReply));
+            }
+            Err(error) => return Err(error),
+        };
+        if reply.kind != "state"
+            || reply.state.as_deref() != Some("started")
+            || reply.outcome.is_some()
+            || !payload.is_empty()
+        {
             return Err(self.fail(WorkerError::MalformedReply));
         }
         self.started = true;
@@ -1049,11 +1171,10 @@ impl DocumentWorker {
         }
     }
 
-    fn release_error(&mut self, error: WorkerError, payload: &[u8]) -> WorkerError {
-        if !error.is_payload_rejection() {
-            self.last_failed_payload = Some(payload.to_vec());
+    fn record_failed_payload(&mut self, was_failed: bool, payload: &[u8]) {
+        if !was_failed && self.failed.is_some() {
+            self.last_failed_payload = Some(Sha256::digest(payload).into());
         }
-        error
     }
 
     pub fn open_init(
@@ -1062,11 +1183,13 @@ impl DocumentWorker {
         init_actor: &ActorId,
         local_actor: &ActorId,
     ) -> Result<(), WorkerError> {
-        let result = self.open_init_inner(init, init_actor, local_actor);
-        if let Err(error) = result {
-            return Err(self.release_error(error, init));
+        if init.len() > MAX_PAYLOAD_BYTES {
+            return Err(WorkerError::PayloadTooLarge);
         }
-        Ok(())
+        let was_failed = self.failed.is_some();
+        let result = self.open_init_inner(init, init_actor, local_actor);
+        self.record_failed_payload(was_failed, init);
+        result
     }
 
     fn open_init_inner(
@@ -1079,8 +1202,10 @@ impl DocumentWorker {
         let mut header = self.next_request("open_init");
         header.init_actor = Some(init_actor.to_hex_string());
         header.local_actor = Some(local_actor.to_hex_string());
-        let (reply, _) = self.send(&header, init)?;
-        if reply.state.as_deref() != Some("open") {
+        let (reply, payload) = self.send(&header, init)?;
+        if reply.kind != "state" || reply.state.as_deref() != Some("open")
+            || reply.outcome.as_deref() != Some("opened") || !payload.is_empty()
+        {
             return Err(self.fail(WorkerError::MalformedReply));
         }
         Ok(())
@@ -1091,11 +1216,13 @@ impl DocumentWorker {
         change: &[u8],
         authenticated_actor: &ActorId,
     ) -> Result<ApplyResult, WorkerError> {
-        let result = self.apply_change_inner(change, authenticated_actor);
-        match result {
-            Ok(result) => Ok(result),
-            Err(error) => Err(self.release_error(error, change)),
+        if change.len() > MAX_PAYLOAD_BYTES {
+            return Err(WorkerError::PayloadTooLarge);
         }
+        let was_failed = self.failed.is_some();
+        let result = self.apply_change_inner(change, authenticated_actor);
+        self.record_failed_payload(was_failed, change);
+        result
     }
 
     fn apply_change_inner(
@@ -1107,11 +1234,13 @@ impl DocumentWorker {
         let mut header = self.next_request("apply_change");
         header.change_actor = Some(authenticated_actor.to_hex_string());
         let (reply, payload) = self.send(&header, change)?;
-        let outcome = match reply.outcome.as_deref() {
-            Some("applied") => ApplyOutcome::Applied,
-            Some("duplicate") => ApplyOutcome::Duplicate,
-            Some("unresolved") => ApplyOutcome::Unresolved,
-            Some("conflicted") => ApplyOutcome::Conflicted,
+        let outcome = match (reply.kind.as_str(), reply.state.as_deref(), reply.outcome.as_deref()) {
+            ("state", Some("open"), Some("applied")) => ApplyOutcome::Applied,
+            ("state", Some("open"), Some("duplicate")) => ApplyOutcome::Duplicate,
+            ("state", Some("open"), Some("unresolved")) => ApplyOutcome::Unresolved,
+            ("state", Some("conflicted"), Some("conflicted")) if payload.is_empty() => {
+                ApplyOutcome::Conflicted
+            }
             _ => return Err(self.fail(WorkerError::MalformedReply)),
         };
         let text = match String::from_utf8(payload) {
@@ -1132,11 +1261,10 @@ impl DocumentWorker {
                 crate::document::engine::LimitKind::ChangeBytes,
             )));
         }
+        let was_failed = self.failed.is_some();
         let result = self.splice_inner(index, delete, insert);
-        match result {
-            Ok(change) => Ok(change),
-            Err(error) => Err(self.release_error(error, insert.as_bytes())),
-        }
+        self.record_failed_payload(was_failed, insert.as_bytes());
+        result
     }
 
     fn splice_inner(
@@ -1150,9 +1278,14 @@ impl DocumentWorker {
         header.index = index as u64;
         header.delete = delete as u64;
         let (reply, payload) = self.send(&header, insert.as_bytes())?;
-        match reply.outcome.as_deref() {
-            Some("applied") => Ok(Some(payload)),
-            Some("noop") => Ok(None),
+        match (reply.kind.as_str(), reply.state.as_deref(), reply.outcome.as_deref()) {
+            ("patch", Some("open"), Some("applied"))
+                if !payload.is_empty() && payload.len() <= MAX_EVENT_CHANGE_BYTES
+                    && reply.hash.as_deref().is_some_and(|hash| ChangeHash::from_str(hash).is_ok()) =>
+            {
+                Ok(Some(payload))
+            }
+            ("state", Some("open"), Some("noop")) if payload.is_empty() => Ok(None),
             _ => Err(self.fail(WorkerError::MalformedReply)),
         }
     }
@@ -1165,12 +1298,17 @@ impl DocumentWorker {
             Ok(body) => body,
             Err(_) => return Err(self.fail(WorkerError::MalformedReply)),
         };
-        if reply.state.as_deref() != Some(body.state.as_str()) {
+        if reply.kind != "state" || reply.outcome.as_deref() != Some("heads")
+            || reply.state.as_deref() != Some(body.state.as_str())
+            || body.heads.len() > MAX_HEADS || body.pending_changes > MAX_PENDING_CHANGES
+        {
             return Err(self.fail(WorkerError::MalformedReply));
         }
         let state = match body.state.as_str() {
             "open" => DocumentState::Open,
-            "conflicted" => DocumentState::Conflicted,
+            "conflicted" if body.heads.is_empty() && body.pending_changes == 0 => {
+                DocumentState::Conflicted
+            }
             _ => return Err(self.fail(WorkerError::MalformedReply)),
         };
         let mut heads = Vec::with_capacity(body.heads.len());
@@ -1180,15 +1318,27 @@ impl DocumentWorker {
                 Err(_) => return Err(self.fail(WorkerError::MalformedReply)),
             }
         }
-        Ok(HeadsView { state, heads })
+        Ok(HeadsView {
+            state,
+            heads,
+            pending_changes: body.pending_changes,
+        })
     }
 
     pub fn restore_text(&mut self, heads: &[ChangeHash]) -> Result<String, WorkerError> {
+        if heads.len() > MAX_HEADS {
+            return Err(WorkerError::Rejected(RejectReason::LimitExceeded(
+                crate::document::engine::LimitKind::Heads,
+            )));
+        }
+        let values: Vec<_> = heads.iter().map(|hash| hash.to_string()).collect();
+        let encoded = serde_json::to_vec(&values).map_err(|_| WorkerError::BadHeader)?;
         self.ensure_started()?;
-        let mut header = self.next_request("restore_text");
-        header.heads = heads.iter().map(|hash| hash.to_string()).collect();
-        let (reply, payload) = self.send(&header, &[])?;
-        if reply.state.as_deref() != Some("open") {
+        let header = self.next_request("restore_text");
+        let (reply, payload) = self.send(&header, &encoded)?;
+        if reply.kind != "state" || reply.state.as_deref() != Some("open")
+            || reply.outcome.as_deref() != Some("restored")
+        {
             return Err(self.fail(WorkerError::MalformedReply));
         }
         match String::from_utf8(payload) {
@@ -1198,17 +1348,16 @@ impl DocumentWorker {
     }
 
     pub fn close(&mut self) -> Result<(), WorkerError> {
-        if !self.started || self.failed.is_some() {
-            return Ok(());
+        if self.started && self.failed.is_none() {
+            let header = self.next_request("close");
+            let (reply, payload) = self.send(&header, &[])?;
+            if reply.kind != "state" || reply.state.as_deref() != Some("closed")
+                || reply.outcome.as_deref() != Some("closed") || !payload.is_empty()
+            {
+                return Err(self.fail(WorkerError::MalformedReply));
+            }
         }
-        let header = self.next_request("close");
-        let (reply, _) = self.send(&header, &[])?;
-        if reply.state.as_deref() != Some("closed") {
-            return Err(self.fail(WorkerError::MalformedReply));
-        }
-        self.transport.terminate();
-        self.started = false;
-        self.failed = Some(WorkerError::Closed);
+        self.fail(WorkerError::Closed);
         Ok(())
     }
 
@@ -1220,11 +1369,17 @@ impl DocumentWorker {
         local_actor: &ActorId,
         changes: &[(ActorId, Vec<u8>)],
     ) -> Result<(), WorkerError> {
-        if changes.len() > REPLAY_MAX_CHANGES {
+        if self.failed == Some(WorkerError::Closed) {
+            return Err(WorkerError::Closed);
+        }
+        if changes.len() >= REPLAY_MAX_CHANGES || init.len() > MAX_PAYLOAD_BYTES {
             return Err(WorkerError::ReplayLimit);
         }
-        let mut total = 0usize;
+        let mut total = init.len();
         for (_, change) in changes {
+            if change.len() > MAX_PAYLOAD_BYTES {
+                return Err(WorkerError::ReplayLimit);
+            }
             total = total
                 .checked_add(change.len())
                 .ok_or(WorkerError::ReplayLimit)?;
@@ -1232,22 +1387,33 @@ impl DocumentWorker {
         if total > REPLAY_MAX_BYTES {
             return Err(WorkerError::ReplayLimit);
         }
-        if let Some(failed) = &self.last_failed_payload {
-            if failed.as_slice() == init {
-                return Err(WorkerError::RepeatedPayload);
-            }
-            if changes.iter().any(|(_, change)| change == failed) {
+        if let Some(failed) = self.last_failed_payload {
+            let is_failed = |payload: &[u8]| -> bool {
+                let digest: [u8; 32] = Sha256::digest(payload).into();
+                digest == failed
+            };
+            if is_failed(init) || changes.iter().any(|(_, change)| is_failed(change)) {
                 return Err(WorkerError::RepeatedPayload);
             }
         }
         self.transport.restart();
         self.started = false;
         self.failed = None;
-        self.open_init(init, init_actor, local_actor)?;
-        for (actor, change) in changes {
-            self.apply_change(change, actor)?;
-        }
-        Ok(())
+        self.replay_deadline = Some(Instant::now() + REPLAY_DEADLINE);
+        let result = (|| {
+            self.open_init(init, init_actor, local_actor)?;
+            for (actor, change) in changes {
+                if self.apply_change(change, actor)?.outcome == ApplyOutcome::Conflicted {
+                    return Ok(());
+                }
+            }
+            if self.view_heads()?.pending_changes != 0 {
+                return Err(WorkerError::ReplayIncomplete);
+            }
+            Ok(())
+        })();
+        self.replay_deadline = None;
+        result.map_err(|error| self.fail(error))
     }
 }
 
@@ -1531,6 +1697,51 @@ mod tests {
     }
 
     #[test]
+    fn doc_worker_oversized_splice_does_not_change_the_document() {
+        let creator = actor("50");
+        let init = init_bytes(&creator);
+        let mut worker = worker(Box::new(MemoryTransport::new()), 1);
+        worker.open_init(&init, &creator, &creator).unwrap();
+        let before = worker.view_heads().unwrap();
+
+        let insert = "x".repeat(MAX_SPLICE_INSERT);
+        assert_eq!(
+            worker.splice_utf16(0, 0, &insert),
+            Err(WorkerError::Rejected(RejectReason::LimitExceeded(
+                crate::document::engine::LimitKind::ChangeBytes,
+            )))
+        );
+        assert_eq!(worker.view_heads().unwrap(), before);
+        assert_eq!(worker.restore_text(&before.heads).unwrap(), "");
+    }
+
+    #[test]
+    fn doc_worker_incomplete_replay_keeps_partial_state_unavailable() {
+        let creator = actor("51");
+        let local = actor("52");
+        let init = init_bytes(&creator);
+        let mut author = DocumentEngine::open(&init, &creator, local.clone()).unwrap();
+        let first = author.splice_utf16(0, 0, "a").unwrap().unwrap().bytes;
+        let second = author.splice_utf16(1, 0, "b").unwrap().unwrap().bytes;
+        let mut reader = worker(Box::new(MemoryTransport::new()), 1);
+
+        assert_eq!(
+            reader.recover(&init, &creator, &local, &[(local.clone(), second.clone())]),
+            Err(WorkerError::ReplayIncomplete)
+        );
+        assert_eq!(reader.view_heads(), Err(WorkerError::ReplayIncomplete));
+        reader
+            .recover(
+                &init,
+                &creator,
+                &local,
+                &[(local.clone(), second), (local.clone(), first)],
+            )
+            .unwrap();
+        assert_eq!(reader.view_heads().unwrap().pending_changes, 0);
+    }
+
+    #[test]
     fn doc_worker_recover_replays_sdk_history() {
         let creator = actor("45");
         let local = actor("46");
@@ -1590,6 +1801,79 @@ mod tests {
             worker.open_init(&[], &creator, &creator),
             Err(WorkerError::StaleReply)
         );
+    }
+
+    #[test]
+    fn doc_worker_rejects_non_admitting_start_replies_before_payload() {
+        struct BadStartTransport {
+            kind: &'static str,
+            payload: Vec<u8>,
+            exchanges: Arc<AtomicU64>,
+            terminations: Arc<AtomicU64>,
+        }
+
+        impl Transport for BadStartTransport {
+            fn exchange(
+                &mut self,
+                _header: &[u8],
+                payload: &[u8],
+                _deadline: Duration,
+            ) -> Result<(Vec<u8>, Vec<u8>), WorkerError> {
+                assert!(
+                    payload.is_empty(),
+                    "document payload reached an unadmitted helper"
+                );
+                self.exchanges.fetch_add(1, Ordering::Relaxed);
+                let reply = ResponseHeader {
+                    v: PROTOCOL_VERSION,
+                    id: 0,
+                    generation: 1,
+                    kind: self.kind.into(),
+                    state: Some("started".into()),
+                    outcome: None,
+                    hash: None,
+                    reason: Some("malformed".into()),
+                };
+                Ok((serde_json::to_vec(&reply).unwrap(), self.payload.clone()))
+            }
+            fn terminate(&mut self) {
+                self.terminations.fetch_add(1, Ordering::Relaxed);
+            }
+            fn restart(&mut self) {}
+            fn stderr_bytes(&self) -> u64 {
+                0
+            }
+            fn spawn_count(&self) -> u32 {
+                1
+            }
+        }
+
+        for (kind, payload) in [
+            ("state", vec![1]),
+            ("patch", Vec::new()),
+            ("error", Vec::new()),
+        ] {
+            let exchanges = Arc::new(AtomicU64::new(0));
+            let terminations = Arc::new(AtomicU64::new(0));
+            let mut worker = worker(
+                Box::new(BadStartTransport {
+                    kind,
+                    payload,
+                    exchanges: Arc::clone(&exchanges),
+                    terminations: Arc::clone(&terminations),
+                }),
+                1,
+            );
+            let creator = actor("47");
+            for _ in 0..2 {
+                assert_eq!(
+                    worker.open_init(b"document", &creator, &creator),
+                    Err(WorkerError::MalformedReply)
+                );
+            }
+            assert_eq!(exchanges.load(Ordering::Relaxed), 1);
+            assert_eq!(terminations.load(Ordering::Relaxed), 1);
+        }
     }
 
     #[cfg(unix)]
@@ -1674,6 +1958,10 @@ mod tests {
         let mut worker = shell_worker("while :; do :; done");
         assert_eq!(
             worker.open_init(&init, &creator, &local),
+            Err(WorkerError::HelperTimeout)
+        );
+        assert_eq!(
+            worker.open_init(b"different", &creator, &local),
             Err(WorkerError::HelperTimeout)
         );
         assert_eq!(

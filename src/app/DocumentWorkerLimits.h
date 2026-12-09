@@ -1,7 +1,12 @@
 #pragma once
 
+#include <QByteArray>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QJsonValue>
 #include <QString>
 
 #include <cstdint>
@@ -18,6 +23,9 @@ namespace lightning::documentworker {
 inline constexpr std::uint32_t kProtocolVersion =
     LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION;
 
+inline constexpr quint32 kMaxHeaderBytes = 16 * 1024;
+inline constexpr quint32 kMaxPayloadBytes = 64 * 1024;
+
 enum class GuardState {
     Ready,
     Unsupported,
@@ -29,6 +37,8 @@ enum class UnavailableReason {
     HelperMissing,
     HelperNotExecutable,
     ProtocolMismatch,
+    HelperHandshakeFailed,
+    HelperHandshakeTimeout,
     PlatformGuardUnsupported,
     PlatformGuardFailed,
 };
@@ -63,9 +73,51 @@ public:
     virtual GuardResult prepare() = 0;
 };
 
+// Established only by the start exchange: a file beside the app proves nothing
+// about the protocol it speaks.
+struct HandshakeResult {
+    GuardState state = GuardState::Unsupported;
+    UnavailableReason reason = UnavailableReason::HelperHandshakeFailed;
+    std::uint32_t protocolVersion = 0;
+
+    static HandshakeResult ready(std::uint32_t protocolVersion)
+    {
+        return {GuardState::Ready, UnavailableReason::None, protocolVersion};
+    }
+    static HandshakeResult unsupported(UnavailableReason reason)
+    {
+        return {GuardState::Unsupported, reason, 0};
+    }
+    static HandshakeResult failed(UnavailableReason reason)
+    {
+        return {GuardState::Failed, reason, 0};
+    }
+};
+
+struct StartReply {
+    enum class Status {
+        Received,
+        TimedOut,
+        Failed,
+    };
+
+    Status status = Status::Failed;
+    quint64 generation = 0;
+    QByteArray header;
+    QByteArray payload;
+};
+
+// Runs on the process the platform guard has already spawned and constrained.
+// The exchange is one bounded `start` frame; document bytes never travel here.
+class HelperHandshake
+{
+public:
+    virtual ~HelperHandshake() = default;
+    virtual StartReply exchangeStart() = 0;
+};
+
 struct HelperArtifact {
     QString path;
-    std::uint32_t protocolVersion = 0;
     bool exists = false;
     bool executable = false;
 };
@@ -74,8 +126,8 @@ struct Admission {
     GuardState state = GuardState::Unsupported;
     UnavailableReason reason = UnavailableReason::PlatformGuardUnsupported;
 
-    // The start frame is the helper's first input; only a Ready guard may see
-    // it, and document bytes follow only after the start reply is accepted.
+    // True only once both the platform guard and the payload-free start
+    // exchange succeeded; only then may document bytes reach the helper.
     bool maySendStartFrame() const { return state == GuardState::Ready; }
     bool maySendDocumentPayload() const { return state == GuardState::Ready; }
 };
@@ -102,14 +154,79 @@ inline HelperArtifact discoverHelperArtifact(const QString &applicationDirPath,
     const QFileInfo info(artifact.path);
     artifact.exists = info.isFile();
     artifact.executable = artifact.exists && info.isExecutable();
-    artifact.protocolVersion = kProtocolVersion;
     return artifact;
 }
 
-// The guard is consulted only when a real, matching helper could start; its
-// result is the last word on admitting the start frame and any document bytes.
+inline void appendBigEndian(QByteArray &out, quint32 value)
+{
+    out.append(char((value >> 24) & 0xff));
+    out.append(char((value >> 16) & 0xff));
+    out.append(char((value >> 8) & 0xff));
+    out.append(char(value & 0xff));
+}
+
+inline QByteArray encodeHelperFrame(const QByteArray &header,
+                                    const QByteArray &payload = QByteArray())
+{
+    QByteArray frame;
+    appendBigEndian(frame, quint32(header.size()));
+    frame.append(header);
+    appendBigEndian(frame, quint32(payload.size()));
+    frame.append(payload);
+    return frame;
+}
+
+inline QByteArray encodeStartRequest(std::uint32_t protocolVersion = kProtocolVersion,
+                                     quint64 generation = 0)
+{
+    const QByteArray header =
+        "{\"v\":" + QByteArray::number(protocolVersion)
+        + ",\"id\":0,\"generation\":"
+        + QByteArray::number(static_cast<qulonglong>(generation))
+        + ",\"op\":\"start\"}";
+    return encodeHelperFrame(header);
+}
+
+// The reply must be bounded, carry no payload and identify its own protocol.
+// Absent, malformed or mismatched replies leave the helper unavailable.
+inline HandshakeResult validateStartReply(const QByteArray &headerBytes,
+                                          const QByteArray &payloadBytes,
+                                          std::uint32_t expectedProtocol = kProtocolVersion,
+                                          quint64 expectedGeneration = 0)
+{
+    if (quint32(headerBytes.size()) > kMaxHeaderBytes
+        || quint32(payloadBytes.size()) > kMaxPayloadBytes)
+        return HandshakeResult::failed(UnavailableReason::HelperHandshakeFailed);
+    if (!payloadBytes.isEmpty())
+        return HandshakeResult::failed(UnavailableReason::HelperHandshakeFailed);
+
+    QJsonParseError parseError {};
+    const QJsonDocument document = QJsonDocument::fromJson(headerBytes, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject())
+        return HandshakeResult::failed(UnavailableReason::HelperHandshakeFailed);
+
+    const QJsonObject reply = document.object();
+    const QJsonValue version = reply.value(QStringLiteral("v"));
+    const QJsonValue id = reply.value(QStringLiteral("id"));
+    const QJsonValue generation = reply.value(QStringLiteral("generation"));
+    if (!version.isDouble() || !id.isDouble() || !generation.isDouble())
+        return HandshakeResult::failed(UnavailableReason::HelperHandshakeFailed);
+    if (version.toInteger(-1) != qint64(expectedProtocol))
+        return HandshakeResult::unsupported(UnavailableReason::ProtocolMismatch);
+    if (id.toInteger(-1) != 0
+        || generation.toInteger(-1) != qint64(expectedGeneration))
+        return HandshakeResult::failed(UnavailableReason::HelperHandshakeFailed);
+    if (reply.value(QStringLiteral("kind")).toString() != QStringLiteral("state")
+        || reply.value(QStringLiteral("state")).toString() != QStringLiteral("started"))
+        return HandshakeResult::failed(UnavailableReason::HelperHandshakeFailed);
+    return HandshakeResult::ready(expectedProtocol);
+}
+
+// Ready requires an existing, executable artifact, a Ready platform guard and
+// a start reply that proves the helper speaks the app's protocol.
 inline Admission admitDocumentWorker(const HelperArtifact &artifact,
-                                     PlatformGuard *guard)
+                                     PlatformGuard *guard,
+                                     HelperHandshake *handshake)
 {
     Admission admission;
     if (!artifact.exists) {
@@ -120,30 +237,44 @@ inline Admission admitDocumentWorker(const HelperArtifact &artifact,
         admission.reason = UnavailableReason::HelperNotExecutable;
         return admission;
     }
-    if (kProtocolVersion == 0 || artifact.protocolVersion != kProtocolVersion) {
+    if (kProtocolVersion == 0) {
         admission.reason = UnavailableReason::ProtocolMismatch;
         return admission;
     }
     if (!guard)
         return admission;
 
-    const GuardResult result = guard->prepare();
-    admission.state = result.state;
-    switch (result.state) {
-    case GuardState::Ready:
-        admission.reason = UnavailableReason::None;
-        break;
-    case GuardState::Failed:
-        admission.reason = result.reason == UnavailableReason::None
-            ? UnavailableReason::PlatformGuardFailed
-            : result.reason;
-        break;
-    case GuardState::Unsupported:
-        admission.reason = result.reason == UnavailableReason::None
-            ? UnavailableReason::PlatformGuardUnsupported
-            : result.reason;
-        break;
+    const GuardResult prepared = guard->prepare();
+    if (prepared.state != GuardState::Ready) {
+        admission.state = prepared.state;
+        admission.reason =
+            prepared.reason != UnavailableReason::None
+            ? prepared.reason
+            : (prepared.state == GuardState::Failed
+                   ? UnavailableReason::PlatformGuardFailed
+                   : UnavailableReason::PlatformGuardUnsupported);
+        return admission;
     }
+
+    if (!handshake) {
+        admission.reason = UnavailableReason::HelperHandshakeFailed;
+        return admission;
+    }
+
+    const StartReply exchange = handshake->exchangeStart();
+    if (exchange.status != StartReply::Status::Received) {
+        admission.state = GuardState::Failed;
+        admission.reason = exchange.status == StartReply::Status::TimedOut
+            ? UnavailableReason::HelperHandshakeTimeout
+            : UnavailableReason::HelperHandshakeFailed;
+        return admission;
+    }
+
+    const HandshakeResult validated =
+        validateStartReply(exchange.header, exchange.payload, kProtocolVersion,
+                           exchange.generation);
+    admission.state = validated.state;
+    admission.reason = validated.reason;
     return admission;
 }
 

@@ -6,6 +6,7 @@ mod document;
 
 #[cfg(not(test))]
 fn main() {
+    std::panic::set_hook(Box::new(|_| {}));
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     if document::worker::serve(stdin.lock(), stdout.lock()).is_err() {
