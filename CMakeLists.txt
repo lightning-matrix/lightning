@@ -7577,6 +7577,12 @@ if(BUILD_TESTING)
         src/media/VideoPosterExtractor.cpp
         src/media/MediaImageProvider.h
         src/media/MediaImageProvider.cpp
+        src/media/StagedImageProvider.h
+        src/media/StagedImageProvider.cpp
+        src/media/StagedImageStore.h
+        src/media/StagedImageStore.cpp
+        src/crypto/E2eeDiagnostics.h
+        src/crypto/E2eeDiagnostics.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
     )
