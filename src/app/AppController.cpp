@@ -5162,7 +5162,7 @@ void AppController::navigateMatrixLink(const QString &request,
                                      eventId = target.eventId] {
         if (matrixLinkCurrent(request) && m_currentRoomId == roomId
             && m_currentRoomOpenSerial == roomSerial)
-            m_pagination->jumpToEvent(eventId);
+            pagination()->jumpToEvent(eventId);
         cancelMatrixLink(request);
     }, Qt::QueuedConnection);
 }
