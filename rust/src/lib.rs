@@ -20077,7 +20077,7 @@ mod tests {
 
     #[test]
     fn a_local_receipt_clears_the_row_badge_fields() {
-        let mut payload = json!({
+        let mut payload = serde_json::json!({
             "unread_count": 2, "highlight_count": 1, "has_unread_messages": true
         });
         super::clear_row_for_local_receipt(&mut payload);
