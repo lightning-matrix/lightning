@@ -3836,6 +3836,77 @@ pub(crate) fn publish_membership(
     Ok(())
 }
 
+struct OwnMembershipState {
+    event_id: Option<String>,
+    created_ts: Option<u64>,
+}
+
+async fn read_own_membership_state(room: &Room, state_key: &str)
+    -> Option<OwnMembershipState>
+{
+    let raw = room
+        .get_state_event(StateEventType::from(EV_MEMBER_LEGACY), state_key)
+        .await
+        .ok()
+        .flatten()?;
+    let value = raw_state_json(&raw)?;
+    Some(OwnMembershipState {
+        event_id: value
+            .get("event_id")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned),
+        created_ts: inheritable_created_ts(
+            value.get("content")?,
+            value.get("origin_server_ts").and_then(|v| v.as_u64()),
+            now_ms(),
+        ),
+    })
+}
+
+async fn fetch_server_membership_identity(
+    client: &Client, room: &Room, state_key: &str,
+) -> Option<(String, Option<u64>)> {
+    let mut request = get_state_event_for_key::v3::Request::new(
+        room.room_id().to_owned(),
+        StateEventType::from(EV_MEMBER_LEGACY),
+        state_key.to_owned(),
+    );
+    request.format = get_state_event_for_key::v3::StateEventFormat::Event;
+    let config = RequestConfig::new()
+        .disable_retry()
+        .timeout(DISCOVERY_TIMEOUT);
+    let response = client
+        .send(request)
+        .with_request_config(config)
+        .await
+        .ok()?;
+    let value: serde_json::Value =
+        serde_json::from_str(response.event_or_content.get()).ok()?;
+    let event_id = value.get("event_id")?.as_str()?.to_owned();
+    let origin = inheritable_created_ts(
+        value.get("content")?,
+        value.get("origin_server_ts").and_then(|v| v.as_u64()),
+        now_ms(),
+    );
+    Some((event_id, origin))
+}
+
+async fn fetch_event_origin_ts_ms(room: &Room, event_id: &str) -> Option<u64> {
+    let event_id = EventId::parse(event_id).ok()?;
+    match tokio::time::timeout(DISCOVERY_TIMEOUT, room.event(&event_id, None)).await {
+        // Raw JSON, not TimelineEvent::timestamp: the SDK caps a malicious or
+        // skewed origin_server_ts to the local clock, which is not the identity
+        // the server assigned.
+        Ok(Ok(event)) => event
+            .raw()
+            .get_field::<MilliSecondsSinceUnixEpoch>("origin_server_ts")
+            .ok()
+            .flatten()
+            .map(|ts| u64::from(ts.get())),
+        _ => None,
+    }
+}
+
 fn fallback_created_ts(
     fresh_session: bool, fresh_origin: Option<u64>, ordinary: Option<u64>,
 ) -> Option<u64> {
