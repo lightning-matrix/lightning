@@ -438,7 +438,14 @@ pub(crate) async fn prepare_spoiler(
         }
         None => None,
     };
-    let content = spoiler_media_content(&spec, source, thumbnail)?;
+    let mut content = spoiler_media_content(&spec, source, thumbnail)?;
+    if crate::rooms::can_notify_room(room).await
+        && crate::timeline::typed_room_mention(
+            spec.caption.as_deref().unwrap_or(""),
+        )
+    {
+        content["m.mentions"] = json!({ "room": true });
+    }
     match spoiler_reply(thread_root, in_reply_to) {
         Some(reply) => {
             let typed: RoomMessageEventContentWithoutRelation =

@@ -29,6 +29,15 @@ ConversationPane::ConversationPane(QObject *parent)
     m_threadComposerGeneration = nextComposerGeneration();
     m_timelineView->setSourceModel(m_timeline.get());
     m_richComposer->setComposer(m_composer.get());
+    const auto syncRoomMentionAllowed = [this] {
+        const bool allowed = m_mentionSuggestions->roomMentionAllowed();
+        m_composer->setRoomMentionAllowed(allowed);
+        m_thread->setRoomMentionAllowed(allowed);
+    };
+    connect(m_mentionSuggestions.get(),
+            &MentionSuggestionModel::roomMentionAllowedChanged, this,
+            syncRoomMentionAllowed);
+    syncRoomMentionAllowed();
 }
 
 void ConversationPane::advanceComposerGeneration()

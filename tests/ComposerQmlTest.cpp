@@ -1413,6 +1413,45 @@ private slots:
         QTest::qWait(20);
     }
 
+    // A typed "@room" is a room mention whether or not the popup was used.
+    void typedRoomMentionIsSentWithoutPickingIt()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *input = item("composerInput");
+        QVERIFY(input);
+        input->setProperty("text", QStringLiteral("hey @room"));
+        QTest::qWait(20);
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        m_controller->composer()->send();
+        QTest::qWait(20);
+        QCOMPARE(mock->lastMentionIdsForTest(),
+                 QStringList{ QStringLiteral("@room") });
+        QCOMPARE(mock->lastSentBodyForTest(), QStringLiteral("hey @room"));
+        input->setProperty("text", QString());
+    }
+
+    void typedRoomMentionObeysThePopupPermission()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *input = item("composerInput");
+        QObject *model =
+            m_controller->property("mentionSuggestions").value<QObject *>();
+        QVERIFY(input && model);
+        model->setProperty("roomMentionAllowed", false);
+        QTest::qWait(20);
+        input->setProperty("text", QStringLiteral("hey @room"));
+        QTest::qWait(20);
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        m_controller->composer()->send();
+        QTest::qWait(20);
+        QVERIFY(mock->lastMentionIdsForTest().isEmpty());
+        QCOMPARE(mock->lastSentBodyForTest(), QStringLiteral("hey @room"));
+        input->setProperty("text", QString());
+        model->setProperty("roomMentionAllowed", true);
+    }
+
     void mentionPopupOpensOnAtToken()
     {
         m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
@@ -1480,7 +1519,7 @@ private slots:
         m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
         auto *input = item("composerInput");
         QVERIFY(input);
-        openMention(input, QString());
+        openMention(input, QStringLiteral("ali"));
         QVERIFY(popupVisible());
         QTest::keyClick(m_window, Qt::Key_Return);
         QTest::qWait(20);
