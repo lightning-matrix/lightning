@@ -66,6 +66,7 @@
 #include "app/NotificationNotices.h"
 #include "text/SpellChecker.h"
 
+#include <QByteArray>
 #include <QElapsedTimer>
 #include <QTimer>
 
@@ -163,6 +164,11 @@ class ResourcePolicy;
 
 class CallCaptionController;
 class MatrixClient;
+
+namespace lightning::ai {
+class AiController;
+struct SourceScope;
+}
 class MprisServer;
 class NotificationManager;
 namespace lightning::accounts {
@@ -477,6 +483,7 @@ class AppController : public QObject
     Q_PROPERTY(MediaVisibilityStore* mediaVisibility READ mediaVisibility
                    CONSTANT)
     Q_PROPERTY(VoiceRecorder* voiceRecorder READ voiceRecorder CONSTANT)
+    Q_PROPERTY(QObject *ai READ ai CONSTANT)
     Q_PROPERTY(QString voiceOwner READ voiceOwner NOTIFY voiceOwnerChanged)
     Q_PROPERTY(MediaPlaybackController* playback READ playback CONSTANT)
     Q_PROPERTY(VoicePlaybackController* voicePlayback READ voicePlayback
@@ -863,6 +870,14 @@ public:
             m_voiceRecorder = std::make_unique<VoiceRecorder>(this);
         return m_voiceRecorder.get();
     }
+    QObject *ai();
+    int aiSourceTrackingCountForTest() const;
+    TimelineModel *aiModelForSource(const lightning::ai::SourceScope &source,
+                                    const QString &eventId) const;
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    Q_INVOKABLE QVariantMap dictationOwner(const QString &kind,
+                                          const QString &paneId = QString()) const;
+#endif
     QString voiceOwner() const { return m_voiceOwner; }
     Q_INVOKABLE bool startVoiceRecording(const QString &owner);
     Q_INVOKABLE bool voiceRecordingBusy() const;
@@ -1337,6 +1352,15 @@ private:
     void feedLiveAccountsForeground();
     void refreshLiveAccountCount();
     bool beginLiveAccountSwitch(const QString &target, quint64 actionRequest);
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    void configureDictation();
+    QString dictationOwnerInvalidReason(const QString &accountId,
+                                        const QString &paneId,
+                                        const QString &roomId,
+                                        const QString &threadRootId,
+                                        quint64 composerGeneration) const;
+    bool anyCallActive() const;
+#endif
     bool claimCrossAccountOpen(const QString &accountUserId,
                                const QString &roomId, const QString &eventId,
                                const QString &threadRootId);
@@ -1394,6 +1418,15 @@ private:
     void alertMainWindow();
 public:
     Q_INVOKABLE void activateMainWindowForNotificationClick();
+    // The AI action's originating message model picks its pane explicitly.
+    Q_INVOKABLE void runLocalAiForModel(const QString &capability,
+                                        QObject *timelineModel,
+                                        const QString &eventId,
+                                        const QVariantMap &params = {});
+    Q_INVOKABLE bool canRunLocalAiForModel(const QString &capability,
+                                           QObject *timelineModel,
+                                           const QString &eventId) const;
+    Q_INVOKABLE QString localAiPaneIdForModel(QObject *timelineModel) const;
 private:
     void handleLiveEvent(const QString &composedRoomId,
                          const TimelineEvent &event);
@@ -1407,6 +1440,13 @@ private:
     void onFocusedPaneChanged();
     ConversationPane *createExtraPane(const QString &paneId);
     void wireExtraPane(ConversationPane *pane);
+    void wireAiPane(ConversationPane *pane);
+    ConversationPane *paneForAiEvent(const QString &roomId,
+                                     const QString &eventId) const;
+    QString aiSourceKey(const QString &paneId, const QString &viewRootId,
+                        const QString &roomId, const QString &eventId) const;
+    QByteArray aiFingerprintForModel(QObject *timelineModel,
+                                     const QString &eventId) const;
     bool masterMuteIsOn() const;
     void resetSessionNotificationState();
     bool applyRecoveryInterruptedState(const QString &state);
@@ -1414,6 +1454,12 @@ private:
     QString m_recoveryInterruptedState;
     bool m_recoveryInterruptedSessionVerified = false;
     bool m_recoveryInterruptedBackupUsable = false;
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    void updateAiAdmission();
+    ConversationPane *aiPaneForModel(QObject *timelineModel, QString *viewRoot) const;
+    ConversationPane *aiPaneForSource(const lightning::ai::SourceScope &source) const;
+    QHash<QString, QByteArray> m_aiSourceContent;
+#endif
     QSet<QString> m_memberHydratedRooms;
     QHash<QString, bool> m_bridgeReadRooms;
     BridgeLabelStore m_bridgeLabels;
@@ -1730,6 +1776,9 @@ private:
     std::unique_ptr<AccountAvatarStore> m_accountAvatars;
     std::unique_ptr<MediaVisibilityStore> m_mediaVisibility;
     std::unique_ptr<VoiceRecorder> m_voiceRecorder;
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    std::unique_ptr<lightning::ai::AiController> m_ai;
+#endif
     QString m_voiceOwner;
     void retryFailedNotificationModes();
     void refreshStoredNotificationModes();

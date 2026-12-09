@@ -26,6 +26,15 @@ class MatrixClient;
 class PlayableFileWriter;
 class VideoPosterExtractor;
 
+struct MediaSaveHints
+{
+    bool hasSenderMetadata = false;
+    bool useSenderName = false;
+    QString rawName;
+    QString mime;
+    QString msgtype;
+};
+
 class MediaBridge : public QObject
 {
     Q_OBJECT
@@ -162,9 +171,14 @@ public:
 
     Q_INVOKABLE void dropQueuedSpeculative();
 
+    using SaveHints = MediaSaveHints;
     Q_INVOKABLE void saveAs(const QString &mediaKey, const QUrl &destination);
+    void saveAs(const QString &mediaKey, const QUrl &destination,
+                const SaveHints &hints);
     void saveInto(const QString &mediaKey, const QString &folder,
                   const QString &leaf);
+    void saveInto(const QString &mediaKey, const QString &folder,
+                  const QString &leaf, const SaveHints &hints);
     QVariantList activeSaves() const;
     QStringList savingKeys() const;
     Q_INVOKABLE void cancelSave(const QString &mediaKey);
@@ -238,6 +252,7 @@ private:
         int size = 0;
         bool saveRequest = false;
         QUrl saveDestination;
+        SaveHints saveHints;
         bool starRequest = false;
         bool speculative = false;
         int timeoutClass = 0;
@@ -278,12 +293,15 @@ public:
 private:
     static QString sanitizedFileName(const QString &name);
     void writeSaveFile(const QUrl &destination, const QByteArray &bytes,
-                       const QString &mediaKey);
+                       const QString &mediaKey, const SaveHints &hints = MediaSaveHints{},
+                       const QString &hydratedName = {},
+                       const QString &hydratedMime = {});
 public:
     enum class SaveWriteOutcome { Saved, FolderUnavailable, NotWritable, WriteFailed, Cancelled };
 private:
     void finishSaveWrite(quint64 serial, SaveWriteOutcome outcome, const QString &path);
-    void startSave(const QString &mediaKey, const QUrl &destination);
+    void startSave(const QString &mediaKey, const QUrl &destination,
+                   const SaveHints &hints);
     QString writeAnimatedFile(const QString &cacheKey, const QByteArray &bytes);
     QString writeMotionFile(const QString &cacheKey, const QByteArray &bytes,
                             qint64 maxPixels);
