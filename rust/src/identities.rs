@@ -1,871 +1,1602 @@
-//! Explicit other-user verification starts.
+//! Room identity-warning subscriptions.
 //!
-//! The SDK creates a DM, re-invites a departed peer and sends the request
-//! inside `UserIdentity::request_verification_with_methods`. This module only
-//! runs that side effect for the explicit user action, and keeps the intended
-//! target, account lifecycle and operation identity attached to the flow.
+//! One SDK subscription per visible room, owned by the integrated room-view
+//! registry and cancelled with the last visible view. The stream controls
+//! warning membership only: `Pinned`, `Verified` and membership removal drop a
+//! warning and are never reported as trust facts.
 
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
+pub(crate) mod other_user;
 
-use matrix_sdk::encryption::verification::VerificationRequestState;
-use matrix_sdk::ruma::{OwnedUserId, UserId};
-use serde_json::{json, Value};
-
-use crate::timeline::TimelineRegistry;
-use crate::{
-    advertised_verification_methods, cancel_flow_best_effort, classify_identity_lookup_error,
-    classify_verification_error, classify_verification_request_error, drive_ready_request,
-    flow_slots_are_live, request_cancel_category, verification_cancelled_event, EventQueueRef,
-    FlowSlotGuard, RustClient, VerificationClaim, VerificationFailureCategory,
-    VerificationStartGate, SHUTDOWN_FLOW_CANCEL_MS, VERIFICATION_PEER_TICKS, VERIFICATION_POLL_MS,
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+    time::Duration,
 };
 
-pub(crate) const OTHER_USER_FLOW_TAG: &str = "outgoing-other-user";
+use futures_util::{FutureExt, Stream, StreamExt};
+use matrix_sdk::Client;
+use matrix_sdk_base::crypto::{IdentityState, IdentityStatusChange};
+use serde_json::{json, Value};
+
+use crate::{enqueue, timeline::TimelineRegistry, EventQueueRef, RustClient};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StartRefusal {
-    InvalidArguments,
-    InvalidUser,
-    OwnAccount,
-    NotLoggedIn,
-    StaleLifecycle,
-    Busy,
+pub enum WarningKind {
+    PinViolation,
+    VerificationViolation,
 }
 
-impl StartRefusal {
-    pub(crate) fn detail(self) -> &'static str {
+impl WarningKind {
+    fn as_str(self) -> &'static str {
         match self {
-            Self::InvalidArguments => "invalid_arguments",
-            Self::InvalidUser => "invalid user id",
-            Self::OwnAccount => "cannot verify the signed-in account as another user",
-            Self::NotLoggedIn => "Rust SDK session is not logged in.",
-            Self::StaleLifecycle => "stale lifecycle",
-            Self::Busy => "A verification is already in progress.",
+            Self::PinViolation => "pin_violation",
+            Self::VerificationViolation => "verification_violation",
+        }
+    }
+
+    fn from_state(state: &IdentityState) -> Option<Self> {
+        match state {
+            IdentityState::PinViolation => Some(Self::PinViolation),
+            IdentityState::VerificationViolation => Some(Self::VerificationViolation),
+            IdentityState::Pinned | IdentityState::Verified => None,
         }
     }
 }
 
-pub(crate) fn parse_target(raw: &str, own: &UserId) -> Result<OwnedUserId, StartRefusal> {
-    let target = UserId::parse(raw).map_err(|_| StartRefusal::InvalidUser)?;
-    if target == own {
-        return Err(StartRefusal::OwnAccount);
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct WarningEntry {
+    kind: WarningKind,
+    fingerprint: String,
+}
+
+struct Subscription {
+    generation: u64,
+    epoch: u64,
+    revision: u64,
+    warnings: BTreeMap<String, WarningEntry>,
+    abort: Option<tokio::task::AbortHandle>,
+}
+
+#[derive(Default)]
+struct Inner {
+    rooms: BTreeMap<String, Subscription>,
+}
+
+/// Tracks one subscription per room the timeline registry reports as visible.
+pub struct Registry {
+    epoch: AtomicU64,
+    next_generation: AtomicU64,
+    inner: Mutex<Inner>,
+}
+
+impl Registry {
+    pub fn new() -> Self {
+        Self {
+            epoch: AtomicU64::new(1),
+            next_generation: AtomicU64::new(0),
+            inner: Mutex::new(Inner::default()),
+        }
     }
-    Ok(target)
+
+    /// Reconciles subscriptions with the authoritative visible-room list.
+    /// Returns only rooms that need a new task, so repeated idempotent opens
+    /// never count as new ownership. Retired rooms are aborted and their
+    /// queued events removed under the same lock as `publish_*`.
+    pub fn sync_visible(
+        &self,
+        events: &EventQueueRef,
+        visible: &[String],
+    ) -> Vec<(String, u64)> {
+        let Ok(mut inner) = self.inner.lock() else {
+            return Vec::new();
+        };
+        let epoch = self.epoch.load(Ordering::SeqCst);
+        let mut retired = Vec::new();
+        inner.rooms.retain(|room, sub| {
+            let keep = visible.iter().any(|id| id == room) && sub.epoch == epoch;
+            if !keep {
+                if let Some(abort) = sub.abort.take() {
+                    abort.abort();
+                }
+                retired.push(room.clone());
+            }
+            keep
+        });
+        if !retired.is_empty() {
+            purge_identity_events(events, Some(&retired));
+        }
+        let mut starts = Vec::new();
+        for room in visible {
+            if inner.rooms.contains_key(room) {
+                continue;
+            }
+            let generation = self.next_generation.fetch_add(1, Ordering::SeqCst) + 1;
+            inner.rooms.insert(
+                room.clone(),
+                Subscription {
+                    generation,
+                    epoch,
+                    revision: 0,
+                    warnings: BTreeMap::new(),
+                    abort: None,
+                },
+            );
+            starts.push((room.clone(), generation));
+        }
+        starts
+    }
+
+    pub fn attach(
+        &self,
+        room_id: &str,
+        generation: u64,
+        abort: tokio::task::AbortHandle,
+    ) {
+        if let Ok(mut inner) = self.inner.lock() {
+            if let Some(sub) = inner.rooms.get_mut(room_id) {
+                if sub.generation == generation {
+                    sub.abort = Some(abort);
+                    return;
+                }
+            }
+        }
+        abort.abort();
+    }
+
+    /// Account change or shutdown: retire every subscription and queued event.
+    pub fn clear(&self, events: &EventQueueRef) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        let Ok(mut inner) = self.inner.lock() else { return };
+        for (_, sub) in std::mem::take(&mut inner.rooms) {
+            if let Some(abort) = sub.abort {
+                abort.abort();
+            }
+        }
+        purge_identity_events(events, None);
+    }
+
+    pub fn lifecycle(&self) -> u64 {
+        self.epoch.load(Ordering::SeqCst)
+    }
+
+    pub fn lifecycle_current(&self, lifecycle: u64) -> bool {
+        self.lifecycle() == lifecycle
+    }
+
+    pub fn live_handlers(&self) -> usize {
+        self.inner.lock().map(|inner| inner.rooms.len()).unwrap_or(0)
+    }
+
+    pub fn is_current(&self, room_id: &str, generation: u64) -> bool {
+        self.inner.lock().map_or(false, |inner| {
+            inner
+                .rooms
+                .get(room_id)
+                .is_some_and(|sub| sub.generation == generation)
+        })
+    }
+
+    pub fn publish_snapshot(
+        &self,
+        events: &EventQueueRef,
+        room_id: &str,
+        generation: u64,
+        changes: &[IdentityStatusChange],
+    ) -> bool {
+        self.publish(events, room_id, generation, changes, &BTreeMap::new(), true)
+    }
+
+    pub fn publish_update(
+        &self,
+        events: &EventQueueRef,
+        room_id: &str,
+        generation: u64,
+        changes: &[IdentityStatusChange],
+    ) -> bool {
+        self.publish(events, room_id, generation, changes, &BTreeMap::new(), false)
+    }
+
+    pub fn publish_snapshot_with_fingerprints(
+        &self,
+        events: &EventQueueRef,
+        room_id: &str,
+        generation: u64,
+        changes: &[IdentityStatusChange],
+        fingerprints: &BTreeMap<String, String>,
+    ) -> bool {
+        self.publish(events, room_id, generation, changes, fingerprints, true)
+    }
+
+    pub fn publish_update_with_fingerprints(
+        &self,
+        events: &EventQueueRef,
+        room_id: &str,
+        generation: u64,
+        changes: &[IdentityStatusChange],
+        fingerprints: &BTreeMap<String, String>,
+    ) -> bool {
+        self.publish(events, room_id, generation, changes, fingerprints, false)
+    }
+
+    /// Reports a subscription that could not start. Category labels only, so
+    /// no SDK error text can reach the UI.
+    pub fn publish_failed(
+        &self,
+        events: &EventQueueRef,
+        room_id: &str,
+        generation: u64,
+        category: &str,
+    ) -> bool {
+        let Ok(mut inner) = self.inner.lock() else {
+            return false;
+        };
+        let Some(sub) = inner.rooms.get_mut(room_id) else {
+            return false;
+        };
+        if sub.generation != generation || sub.epoch != self.epoch.load(Ordering::SeqCst) {
+            return false;
+        }
+        sub.revision = sub.revision.saturating_add(1);
+        let event = json!({
+            "type": "identity_warnings",
+            "room_id": room_id,
+            "view_generation": generation,
+            "lifecycle": sub.epoch,
+            "revision": sub.revision,
+            "state": "failed",
+            "complete": false,
+            "category": category,
+        });
+        crate::enqueue(events, event);
+        true
+    }
+
+    /// Validation, revision update and enqueue stay under the registry lock so
+    /// a last-view close cannot interleave between them. Returns false only
+    /// for a retired/stale subscription; an unchanged current batch returns
+    /// true without emitting, so the stream keeps running.
+    fn publish(
+        &self,
+        events: &EventQueueRef,
+        room_id: &str,
+        generation: u64,
+        changes: &[IdentityStatusChange],
+        fingerprints: &BTreeMap<String, String>,
+        snapshot: bool,
+    ) -> bool {
+        let Ok(mut inner) = self.inner.lock() else {
+            return false;
+        };
+        let Some(sub) = inner.rooms.get_mut(room_id) else {
+            return false;
+        };
+        if sub.generation != generation || sub.epoch != self.epoch.load(Ordering::SeqCst) {
+            return false;
+        }
+        let mut added = Vec::new();
+        let mut removed = Vec::new();
+        for change in changes {
+            let user = change.user_id.to_string();
+            match WarningKind::from_state(&change.changed_to) {
+                Some(kind) => {
+                    let fingerprint = fingerprints.get(&user).cloned().unwrap_or_default();
+                    let entry = WarningEntry {
+                        kind,
+                        fingerprint: fingerprint.clone(),
+                    };
+                    if sub.warnings.insert(user.clone(), entry.clone()) != Some(entry) {
+                        added.push(json!({
+                            "user_id": user,
+                            "kind": kind.as_str(),
+                            "fingerprint": fingerprint,
+                        }));
+                    }
+                }
+                None => {
+                    if sub.warnings.remove(&user).is_some() {
+                        removed.push(json!(user));
+                    }
+                }
+            }
+        }
+        if !snapshot && added.is_empty() && removed.is_empty() {
+            return true;
+        }
+        sub.revision = sub.revision.saturating_add(1);
+        let warnings: Vec<Value> = sub
+            .warnings
+            .iter()
+            .map(|(user, entry)| {
+                json!({
+                    "user_id": user,
+                    "kind": entry.kind.as_str(),
+                    "fingerprint": entry.fingerprint.as_str(),
+                })
+            })
+            .collect();
+        let event = json!({
+            "type": "identity_warnings",
+            "room_id": room_id,
+            "view_generation": generation,
+            "lifecycle": sub.epoch,
+            "revision": sub.revision,
+            "state": if snapshot { "ready" } else { "update" },
+            "complete": snapshot,
+            "warnings": warnings,
+            "added": added,
+            "removed": removed,
+        });
+        crate::enqueue(events, event);
+        true
+    }
 }
 
-fn started_event(
-    target: &UserId,
-    flow_id: &str,
-    other_user: &UserId,
-    lifecycle: u64,
-    op_id: u64,
-) -> Value {
-    json!({
-        "type": "verification_request_started",
-        "flow_id": flow_id,
-        "lifecycle": lifecycle,
-        "other_user_id": other_user.as_str(),
-        "is_self_verification": false,
-        "op_id": op_id,
-        "target_user_id": target.as_str(),
-        "flow_tag": OTHER_USER_FLOW_TAG,
-    })
+impl Default for Registry {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
-fn failed_event(
-    target: &UserId,
-    category: VerificationFailureCategory,
-    lifecycle: u64,
-    op_id: u64,
-) -> Value {
-    json!({
-        "type": "verification_failed",
-        "flow_id": "",
-        "lifecycle": lifecycle,
-        "category": category.as_str(),
-        "op_id": op_id,
-        "target_user_id": target.as_str(),
-        "flow_tag": OTHER_USER_FLOW_TAG,
-    })
+impl Drop for Registry {
+    fn drop(&mut self) {
+        if let Ok(mut inner) = self.inner.lock() {
+            for (_, sub) in std::mem::take(&mut inner.rooms) {
+                if let Some(abort) = sub.abort {
+                    abort.abort();
+                }
+            }
+        }
+    }
 }
 
-fn publish_failure(
-    starts: &VerificationStartGate,
-    attempt: u64,
-    timelines: &TimelineRegistry,
-    lifecycle: u64,
-    events: &EventQueueRef,
-    target: &UserId,
+/// Drops warning events a retired room can no longer deliver.
+fn purge_identity_events(events: &EventQueueRef, rooms: Option<&[String]>) {
+    let Ok(mut queue) = events.lock() else { return };
+    queue.retain(|line| {
+        if !line.contains("identity_warnings") {
+            return true;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            return true;
+        };
+        if value.get("type").and_then(Value::as_str) != Some("identity_warnings") {
+            return true;
+        }
+        let Some(rooms) = rooms else { return false };
+        let room = value.get("room_id").and_then(Value::as_str).unwrap_or("");
+        !rooms.iter().any(|retired| retired == room)
+    });
+}
+
+async fn reviewed_fingerprints(
+    client: Option<&Client>,
+    changes: &[IdentityStatusChange],
+) -> BTreeMap<String, String> {
+    let Some(client) = client else {
+        return BTreeMap::new();
+    };
+    let mut out = BTreeMap::new();
+    for change in changes {
+        if WarningKind::from_state(&change.changed_to).is_none() {
+            continue;
+        }
+        if let Ok(Some(identity)) = client.encryption().get_user_identity(&change.user_id).await {
+            if let Some(key) = identity.master_key().get_first_key() {
+                out.insert(change.user_id.to_string(), key.to_base64());
+            }
+        }
+    }
+    out
+}
+
+/// Consumes one SDK identity-status stream. The SDK yields nothing for an
+/// empty initial snapshot, so the first poll decides between ready-empty and
+/// the first batch before any update can arrive.
+pub async fn drive<S>(
+    registry: Arc<Registry>,
+    events: EventQueueRef,
+    client: Option<&Client>,
+    room_id: String,
+    generation: u64,
+    stream: S,
+) where
+    S: Stream<Item = Vec<IdentityStatusChange>>,
+{
+    futures_util::pin_mut!(stream);
+    let first = stream.next().now_or_never();
+    let initial: &[IdentityStatusChange] = match &first {
+        Some(Some(batch)) => batch.as_slice(),
+        _ => &[],
+    };
+    let fingerprints = reviewed_fingerprints(client, initial).await;
+    if !registry.publish_snapshot_with_fingerprints(
+        &events,
+        &room_id,
+        generation,
+        initial,
+        &fingerprints,
+    ) {
+        return;
+    }
+    if matches!(first, Some(None)) {
+        return;
+    }
+    while let Some(batch) = stream.next().await {
+        let fingerprints = reviewed_fingerprints(client, &batch).await;
+        if !registry.publish_update_with_fingerprints(
+            &events,
+            &room_id,
+            generation,
+            &batch,
+            &fingerprints,
+        ) {
+            break;
+        }
+    }
+}
+
+const IDENTITY_REFETCH_TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Action {
+    Pin,
+    WithdrawVerification,
+}
+
+impl Action {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Pin => "pin",
+            Self::WithdrawVerification => "withdraw_verification",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IdentityFacts {
+    fingerprint: String,
+    verified: bool,
+    verification_violation: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ActionFailure {
+    Changed,
+    Missing,
+    Network,
+    Storage,
+}
+
+impl ActionFailure {
+    fn category(self) -> &'static str {
+        match self {
+            Self::Changed => "invalid",
+            Self::Missing => "not_found",
+            Self::Network => "network",
+            Self::Storage => "storage",
+        }
+    }
+}
+
+/// One freshly fetched identity. The action is called on this same object so a
+/// change between the review check and the write cannot slip through.
+#[matrix_sdk::async_trait]
+pub(crate) trait ReviewedIdentity: Send {
+    fn facts(&self) -> IdentityFacts;
+    async fn pin(&self) -> Result<(), ActionFailure>;
+    async fn withdraw_verification(&self) -> Result<(), ActionFailure>;
+    async fn refresh(&self) -> Option<IdentityFacts>;
+}
+
+#[matrix_sdk::async_trait]
+pub(crate) trait IdentityBackend: Send + Sync {
+    async fn refetch(
+        &self,
+        user_id: &matrix_sdk::ruma::UserId,
+    ) -> Result<Option<Box<dyn ReviewedIdentity>>, ActionFailure>;
+}
+
+struct SdkBackend {
+    client: Client,
+}
+
+struct SdkReviewed {
+    client: Client,
+    user_id: matrix_sdk::ruma::OwnedUserId,
+    identity: matrix_sdk::encryption::identities::UserIdentity,
+}
+
+fn identity_facts(identity: &matrix_sdk::encryption::identities::UserIdentity) -> IdentityFacts {
+    IdentityFacts {
+        fingerprint: identity
+            .master_key()
+            .get_first_key()
+            .map(|key| key.to_base64())
+            .unwrap_or_default(),
+        verified: identity.is_verified(),
+        verification_violation: identity.has_verification_violation(),
+    }
+}
+
+#[matrix_sdk::async_trait]
+impl IdentityBackend for SdkBackend {
+    async fn refetch(
+        &self,
+        user_id: &matrix_sdk::ruma::UserId,
+    ) -> Result<Option<Box<dyn ReviewedIdentity>>, ActionFailure> {
+        let result = tokio::time::timeout(
+            IDENTITY_REFETCH_TIMEOUT,
+            self.client.encryption().request_user_identity(user_id),
+        )
+        .await;
+        match result {
+            Ok(Ok(Some(identity))) => Ok(Some(Box::new(SdkReviewed {
+                client: self.client.clone(),
+                user_id: user_id.to_owned(),
+                identity,
+            }))),
+            Ok(Ok(None)) => Ok(None),
+            Ok(Err(_)) | Err(_) => Err(ActionFailure::Network),
+        }
+    }
+}
+
+#[matrix_sdk::async_trait]
+impl ReviewedIdentity for SdkReviewed {
+    fn facts(&self) -> IdentityFacts {
+        identity_facts(&self.identity)
+    }
+
+    async fn pin(&self) -> Result<(), ActionFailure> {
+        self.identity.pin().await.map_err(|_| ActionFailure::Storage)
+    }
+
+    async fn withdraw_verification(&self) -> Result<(), ActionFailure> {
+        self.identity
+            .withdraw_verification()
+            .await
+            .map_err(|_| ActionFailure::Storage)
+    }
+
+    async fn refresh(&self) -> Option<IdentityFacts> {
+        self.client
+            .encryption()
+            .get_user_identity(&self.user_id)
+            .await
+            .ok()
+            .flatten()
+            .map(|identity| identity_facts(&identity))
+    }
+}
+
+struct Outcome {
+    events: EventQueueRef,
+    identities: Arc<Registry>,
+    timelines: Arc<TimelineRegistry>,
+    timeline_lifecycle: u64,
     op_id: u64,
-    category: VerificationFailureCategory,
+    lifecycle: u64,
+    action: Action,
+    user_id: String,
+    finished: bool,
+}
+
+impl Outcome {
+    fn new(
+        events: EventQueueRef,
+        identities: Arc<Registry>,
+        timelines: Arc<TimelineRegistry>,
+        timeline_lifecycle: u64,
+        op_id: u64,
+        lifecycle: u64,
+        action: Action,
+        user_id: String,
+    ) -> Self {
+        Self {
+            events,
+            identities,
+            timelines,
+            timeline_lifecycle,
+            op_id,
+            lifecycle,
+            action,
+            user_id,
+            finished: false,
+        }
+    }
+
+    fn is_current(&self) -> bool {
+        self.identities.lifecycle_current(self.lifecycle)
+            && self.timelines.lifecycle_current(self.timeline_lifecycle)
+    }
+
+    fn succeed(mut self, facts: Option<IdentityFacts>) {
+        if !self.is_current() {
+            self.finished = true;
+            return;
+        }
+        let mut event = json!({
+            "type": "identity_action_result",
+            "op_id": self.op_id,
+            "lifecycle": self.lifecycle,
+            "action": self.action.label(),
+            "user_id": self.user_id.as_str(),
+            "ok": true,
+            "facts_known": facts.is_some(),
+        });
+        if let Some(facts) = facts {
+            event["verified"] = json!(facts.verified);
+            event["verification_violation"] = json!(facts.verification_violation);
+        }
+        enqueue(&self.events, event);
+        self.finished = true;
+    }
+
+    fn fail(mut self, failure: ActionFailure) {
+        if !self.is_current() {
+            self.finished = true;
+            return;
+        }
+        enqueue(
+            &self.events,
+            json!({
+                "type": "op_outcome",
+                "op_id": self.op_id,
+                "lifecycle": self.lifecycle,
+                "family": "identity",
+                "outcome": "failed",
+                "category": failure.category(),
+            }),
+        );
+        self.finished = true;
+    }
+
+    fn disarm(mut self) {
+        self.finished = true;
+    }
+}
+
+impl Drop for Outcome {
+    fn drop(&mut self) {
+        if self.finished || !self.is_current() {
+            return;
+        }
+        enqueue(
+            &self.events,
+            json!({
+                "type": "op_outcome",
+                "op_id": self.op_id,
+                "lifecycle": self.lifecycle,
+                "family": "identity",
+                "outcome": "panicked",
+            }),
+        );
+    }
+}
+
+pub(crate) async fn execute<B: IdentityBackend + ?Sized>(
+    backend: &B,
+    action: Action,
+    user_id: matrix_sdk::ruma::OwnedUserId,
+    expected_fingerprint: String,
+    lifecycle: u64,
+    identities: Arc<Registry>,
+    timelines: Arc<TimelineRegistry>,
+    timeline_lifecycle: u64,
+    events: EventQueueRef,
+    op_id: u64,
 ) {
-    starts.publish(
-        attempt,
-        timelines,
-        lifecycle,
+    let mut outcome = Outcome::new(
         events,
-        failed_event(target, category, lifecycle, op_id),
+        identities,
+        timelines,
+        timeline_lifecycle,
+        op_id,
+        lifecycle,
+        action,
+        user_id.to_string(),
     );
+    if !outcome.is_current() {
+        outcome.disarm();
+        return;
+    }
+    let reviewed = match backend.refetch(&user_id).await {
+        Ok(Some(reviewed)) => reviewed,
+        Ok(None) => {
+            if outcome.is_current() {
+                outcome.fail(ActionFailure::Missing);
+            } else {
+                outcome.disarm();
+            }
+            return;
+        }
+        Err(failure) => {
+            if outcome.is_current() {
+                outcome.fail(failure);
+            } else {
+                outcome.disarm();
+            }
+            return;
+        }
+    };
+    if !outcome.is_current() {
+        outcome.disarm();
+        return;
+    }
+    if reviewed.facts().fingerprint != expected_fingerprint {
+        outcome.fail(ActionFailure::Changed);
+        return;
+    }
+    let result = match action {
+        Action::Pin => reviewed.pin().await,
+        Action::WithdrawVerification => reviewed.withdraw_verification().await,
+    };
+    if !outcome.is_current() {
+        outcome.disarm();
+        return;
+    }
+    match result {
+        Ok(()) => {
+            let facts = reviewed.refresh().await;
+            if !outcome.is_current() {
+                outcome.disarm();
+                return;
+            }
+            outcome.succeed(facts);
+        }
+        Err(failure) => outcome.fail(failure),
+    }
 }
 
 pub(crate) fn start(
     bridge: &RustClient,
-    raw_target: &str,
+    action: Action,
+    user_id: String,
+    expected_fingerprint: String,
     expected_lifecycle: u64,
     op_id: u64,
 ) -> Result<(), String> {
-    if op_id == 0 {
-        return Err(StartRefusal::InvalidArguments.detail().to_owned());
+    if op_id == 0 || expected_fingerprint.trim().is_empty() {
+        return Err("invalid_arguments".to_owned());
     }
+    let user_id = matrix_sdk::ruma::UserId::parse(&user_id)
+        .map_err(|_| "invalid user id".to_owned())?
+        .to_owned();
     let Some(client) = bridge.client.lock().ok().and_then(|guard| guard.clone()) else {
-        return Err(StartRefusal::NotLoggedIn.detail().to_owned());
+        return Err("Rust SDK session is not logged in.".to_owned());
     };
-    let Some(own) = client.user_id().map(ToOwned::to_owned) else {
-        return Err(StartRefusal::NotLoggedIn.detail().to_owned());
-    };
-    let target = parse_target(raw_target, &own).map_err(|refusal| refusal.detail().to_owned())?;
-
-    let lifecycle = bridge.timelines.lifecycle();
+    let lifecycle = bridge.identities.lifecycle();
     if expected_lifecycle != lifecycle {
-        return Err(StartRefusal::StaleLifecycle.detail().to_owned());
+        return Err("stale_lifecycle".to_owned());
     }
-    let starts = Arc::clone(&bridge.verification_start);
-    let Some(attempt) = starts.begin(&bridge.events, || {
-        flow_slots_are_live(
-            &bridge.active_request,
-            &bridge.active_sas,
-            &bridge.active_qr,
-        )
-    }) else {
-        return Err(StartRefusal::Busy.detail().to_owned());
-    };
-
+    let identities = Arc::clone(&bridge.identities);
     let timelines = Arc::clone(&bridge.timelines);
+    let timeline_lifecycle = timelines.lifecycle();
     let events = Arc::clone(&bridge.events);
-    let request_slot = Arc::clone(&bridge.active_request);
-    let sas_slot = Arc::clone(&bridge.active_sas);
-    let qr_slot = Arc::clone(&bridge.active_qr);
-    let nudges = Arc::clone(&bridge.recovery_nudges);
-    let shutdown = Arc::clone(&bridge.verification_shutdown);
-    bridge.spawn_verification_task(async move {
-        let fail = |category| {
-            publish_failure(
-                &starts, attempt, &timelines, lifecycle, &events, &target, op_id, category,
-            );
-        };
-
-        let identity = match client.encryption().get_user_identity(&target).await {
-            Ok(Some(identity)) => Some(identity),
-            Ok(None) => match client.encryption().request_user_identity(&target).await {
-                Ok(identity) => identity,
-                Err(err) => {
-                    fail(classify_verification_error(&err));
-                    return;
-                }
-            },
-            Err(err) => {
-                fail(classify_identity_lookup_error(&err));
-                return;
-            }
-        };
-        let Some(identity) = identity else {
-            fail(VerificationFailureCategory::UserIdentityMissing);
-            return;
-        };
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        if identity.user_id() != &*target {
-            fail(VerificationFailureCategory::Unknown);
-            return;
-        }
-
-        let request = match identity
-            .request_verification_with_methods(advertised_verification_methods())
-            .await
-        {
-            Ok(request) => request,
-            Err(err) => {
-                fail(classify_verification_request_error(&err));
-                return;
-            }
-        };
-        if !timelines.lifecycle_current(lifecycle) {
-            let _ = request.cancel().await;
-            return;
-        }
-        if request.other_user_id() != &*target || request.is_self_verification() {
-            let _ = request.cancel().await;
-            fail(VerificationFailureCategory::Unknown);
-            return;
-        }
-
-        let flow_id = request.flow_id().to_string();
-        let other_user = request.other_user_id().to_owned();
-        let claimed = starts.claim(
-            attempt,
-            &request_slot,
-            |slot| {
-                slot.as_ref().map_or(true, |request| {
-                    request.is_cancelled() || request.is_done() || request.is_passive()
-                })
-            },
-            request.clone(),
-        );
-        match claimed {
-            VerificationClaim::Claimed => {}
-            VerificationClaim::Stale => {
-                let _ = request.cancel().await;
-                return;
-            }
-            VerificationClaim::Occupied => {
-                let _ = request.cancel().await;
-                fail(VerificationFailureCategory::Unknown);
-                return;
-            }
-        }
-        let _slots = FlowSlotGuard::new(
-            Arc::clone(&request_slot),
-            Arc::clone(&sas_slot),
-            Arc::clone(&qr_slot),
-            flow_id.clone(),
-        );
-
-        if !starts.publish(
-            attempt,
-            &timelines,
+    let backend = SdkBackend { client };
+    let mut tasks = bridge
+        .room_action_tasks
+        .lock()
+        .map_err(|_| "storage".to_owned())?;
+    tasks.retain(|task| !task.is_finished());
+    tasks.push(bridge.runtime.spawn(async move {
+        execute(
+            &backend,
+            action,
+            user_id,
+            expected_fingerprint,
             lifecycle,
-            &events,
-            started_event(&target, &flow_id, &other_user, lifecycle, op_id),
-        ) {
-            let _ = request.cancel().await;
-            return;
-        }
-
-        let mut ready = false;
-        for _ in 0..VERIFICATION_PEER_TICKS {
-            if shutdown.load(Ordering::SeqCst) {
-                cancel_flow_best_effort(
-                    None,
-                    None,
-                    Some(&request),
-                    std::time::Duration::from_millis(SHUTDOWN_FLOW_CANCEL_MS),
-                )
-                .await;
-                return;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(VERIFICATION_POLL_MS)).await;
-            if !timelines.lifecycle_current(lifecycle) {
-                let _ = request.cancel().await;
-                return;
-            }
-            match request.state() {
-                VerificationRequestState::Ready { .. }
-                | VerificationRequestState::Transitioned { .. } => {
-                    ready = true;
-                    break;
-                }
-                VerificationRequestState::Done | VerificationRequestState::Cancelled(_) => break,
-                VerificationRequestState::Created { .. }
-                | VerificationRequestState::Requested { .. } => {}
-            }
-        }
-        if !ready {
-            let was_cancelled = request.is_cancelled();
-            if !was_cancelled && !request.is_done() {
-                let _ = request.cancel().await;
-            }
-            let category = if was_cancelled {
-                request_cancel_category(&request)
-            } else {
-                VerificationFailureCategory::Timeout
-            };
-            if category != VerificationFailureCategory::CancelledLocal {
-                starts.publish(
-                    attempt,
-                    &timelines,
-                    lifecycle,
-                    &events,
-                    verification_cancelled_event(&flow_id, lifecycle, category),
-                );
-            }
-            return;
-        }
-
-        if !starts.publish(
-            attempt,
-            &timelines,
-            lifecycle,
-            &events,
-            json!({
-                "type": "verification_ready",
-                "flow_id": flow_id.clone(),
-                "lifecycle": lifecycle,
-                "op_id": op_id,
-                "target_user_id": target.as_str(),
-                "flow_tag": OTHER_USER_FLOW_TAG,
-            }),
-        ) {
-            let _ = request.cancel().await;
-            return;
-        }
-
-        drive_ready_request(
-            &client, &request, &flow_id, lifecycle, &events, &sas_slot, &qr_slot, &nudges,
-            &shutdown,
+            identities,
+            timelines,
+            timeline_lifecycle,
+            events,
+            op_id,
         )
         .await;
-    });
+    }));
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::ffi::{c_char, c_void, CStr, CString};
-    use std::path::PathBuf;
-    use std::time::{Duration, Instant};
-
-    use matrix_sdk::ruma::{
-        event_id, events::room::member::RoomMemberEvent, room_id, serde::Raw, user_id, DeviceId,
-        UserId,
+    use std::{
+        collections::{BTreeMap, VecDeque},
+        sync::{Arc, Mutex},
+        task::Poll,
     };
-    use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use matrix_sdk::Client;
-    use serde_json::{json, Value};
 
-    use super::{parse_target, StartRefusal, OTHER_USER_FLOW_TAG};
-    use crate::RustClient;
+    use futures_util::stream;
+    use matrix_sdk::ruma::UserId;
+    use matrix_sdk_base::crypto::{IdentityState, IdentityStatusChange};
+    use serde_json::Value;
 
-    fn runtime() -> tokio::runtime::Runtime {
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .expect("runtime")
+    use super::*;
+
+    fn queue() -> EventQueueRef {
+        Arc::new(Mutex::new(VecDeque::new()))
     }
 
-    fn bridge_with(client: Client) -> RustClient {
-        let bridge = RustClient::new(PathBuf::new()).expect("bridge");
-        *bridge.client.lock().expect("client slot") = Some(client);
-        bridge
-    }
-
-    unsafe fn take(ptr: *mut c_char) -> String {
-        if ptr.is_null() {
-            return String::new();
-        }
-        let text = unsafe { CStr::from_ptr(ptr) }
-            .to_string_lossy()
-            .into_owned();
-        unsafe { crate::mx_rust_free_cstring(ptr) };
-        text
-    }
-
-    unsafe fn start(bridge: &RustClient, target: &str, lifecycle: u64, op_id: u64) -> String {
-        let target = CString::new(target).expect("target");
-        let raw = unsafe {
-            crate::mx_rust_start_user_verification(
-                bridge as *const RustClient as *mut c_void,
-                target.as_ptr(),
-                lifecycle,
-                op_id,
-            )
-        };
-        unsafe { take(raw) }
-    }
-
-    fn wait_for_event(
-        bridge: &RustClient,
-        predicate: impl Fn(&Value) -> bool,
-        budget: Duration,
-    ) -> Value {
-        let deadline = Instant::now() + budget;
-        let mut seen = Vec::new();
-        loop {
-            if let Some(raw) = bridge.events.lock().expect("events").pop_front() {
-                let event: Value = serde_json::from_str(&raw).expect("json");
-                if predicate(&event) {
-                    return event;
-                }
-                seen.push(event);
-                continue;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "no matching event; seen {seen:?}"
-            );
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-
-    fn request_lines(runtime: &tokio::runtime::Runtime, server: &MatrixMockServer) -> Vec<String> {
-        runtime
-            .block_on(server.server().received_requests())
-            .expect("requests")
-            .iter()
-            .map(|request| format!("{} {}", request.method, request.url.path()))
+    fn take(events: &EventQueueRef) -> Vec<Value> {
+        let mut guard = events.lock().unwrap();
+        guard
+            .drain(..)
+            .map(|line| serde_json::from_str(&line).unwrap())
             .collect()
     }
 
-    async fn crypto_client(server: &MatrixMockServer, user: &str, device: &str) -> Client {
-        let user = UserId::parse(user).expect("user id");
-        let device: &DeviceId = device.into();
-        server
-            .client_builder_for_crypto_end_to_end(&user, device)
-            .build()
-            .await
-    }
-
-    async fn server_with_signing_alice_and_bob() -> (MatrixMockServer, Client, Client) {
-        let server = MatrixMockServer::new().await;
-        server.mock_crypto_endpoints_preset().await;
-        server.mock_versions().ok().mount().await;
-        server
-            .mock_room_state_encryption()
-            .expect_any_access_token()
-            .plain()
-            .mount()
-            .await;
-        let alice = crypto_client(&server, "@alice:example.org", "ALICE").await;
-        let bob = crypto_client(&server, "@bob:example.org", "BOB").await;
-        alice
-            .encryption()
-            .bootstrap_cross_signing(None)
-            .await
-            .expect("alice signing");
-        bob.encryption()
-            .bootstrap_cross_signing(None)
-            .await
-            .expect("bob signing");
-        (server, alice, bob)
-    }
-
-    fn member_event(user: &UserId, room: &matrix_sdk::ruma::RoomId) -> Raw<RoomMemberEvent> {
-        Raw::new(&json!({
-            "type": "m.room.member",
-            "state_key": user.as_str(),
-            "sender": user.as_str(),
-            "content": {"membership": "join"},
-            "event_id": format!("$join-{}", user.localpart()),
-            "origin_server_ts": 1,
-            "room_id": room.as_str(),
-        }))
-        .expect("raw member")
-        .cast_unchecked()
-    }
-
-    async fn existing_dm(
-        server: &MatrixMockServer,
-        alice: &Client,
-        bob: &UserId,
-        active_peer: bool,
-    ) -> matrix_sdk::ruma::OwnedRoomId {
-        let room = room_id!("!SVkFJHzfwvuaIEawgC:localhost").to_owned();
-        server.sync_joined_room(alice, &room).await;
-        let mut direct = serde_json::Map::new();
-        direct.insert(bob.to_string(), json!([room.as_str()]));
-        server
-            .mock_sync()
-            .ok_and_run(alice, |builder| {
-                builder.add_custom_global_account_data(json!({
-                    "type": "m.direct",
-                    "content": direct,
-                }));
-            })
-            .await;
-        let mut members = vec![member_event(alice.user_id().expect("alice"), &room)];
-        if active_peer {
-            members.push(member_event(bob, &room));
+    fn change(user: &str, state: IdentityState) -> IdentityStatusChange {
+        IdentityStatusChange {
+            user_id: UserId::parse(user).unwrap().to_owned(),
+            changed_to: state,
         }
-        server.mock_get_members().ok(members).mount().await;
-        room
     }
 
-    #[test]
-    fn target_validation_rejects_invalid_and_own_ids() {
-        let own = user_id!("@alice:example.org");
-        assert!(parse_target("@bob:example.org", own).is_ok());
-        assert_eq!(
-            parse_target("@alice:example.org", own),
-            Err(StartRefusal::OwnAccount)
-        );
-        assert_eq!(
-            parse_target("not-a-user", own),
-            Err(StartRefusal::InvalidUser)
-        );
+    fn rooms(ids: &[&str]) -> Vec<String> {
+        ids.iter().map(|id| (*id).to_owned()).collect()
     }
 
-    #[test]
-    fn absent_dm_creates_one_dm_for_the_intended_user() {
-        let runtime = runtime();
-        let (server, alice, bob) = runtime.block_on(server_with_signing_alice_and_bob());
-        let bob_id = bob.user_id().expect("bob").to_owned();
-        runtime.block_on(async {
-            server
-                .mock_create_room()
-                .expect_any_access_token()
-                .ok()
-                .mount()
-                .await;
-            server
-                .mock_room_send()
-                .ok(event_id!("$verification"))
-                .mount()
-                .await;
-        });
+    async fn drive_all(
+        registry: Arc<Registry>,
+        events: EventQueueRef,
+        room: &str,
+        generation: u64,
+        batches: Vec<Vec<IdentityStatusChange>>,
+    ) {
+        drive(
+            registry,
+            events,
+            None,
+            room.to_owned(),
+            generation,
+            stream::iter(batches),
+        )
+        .await;
+    }
 
-        let bridge = bridge_with(alice);
-        let lifecycle = bridge.timelines.lifecycle();
-        let reply = unsafe { start(&bridge, bob_id.as_str(), lifecycle, 42) };
-        assert!(reply.is_empty(), "start dispatch: {reply}");
+    #[tokio::test]
+    async fn empty_initial_snapshot_is_ready_not_loading() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
 
-        let started = wait_for_event(
-            &bridge,
-            |event| {
-                matches!(
-                    event["type"].as_str(),
-                    Some("verification_request_started" | "verification_failed")
-                )
-            },
-            Duration::from_secs(30),
-        );
-        assert_eq!(
-            started["type"],
-            "verification_request_started",
-            "start failed: {started}; requests: {:?}",
-            request_lines(&runtime, &server)
-        );
-        assert_eq!(started["flow_tag"], OTHER_USER_FLOW_TAG);
-        assert_eq!(started["target_user_id"], bob_id.as_str());
-        assert_eq!(started["other_user_id"], bob_id.as_str());
-        assert_eq!(started["is_self_verification"], false);
-        assert_eq!(started["op_id"], 42);
-        assert_eq!(started["lifecycle"], lifecycle);
+        drive_all(registry.clone(), events.clone(), "!room:example.org", generation, vec![]).await;
 
-        let requests = runtime
-            .block_on(server.server().received_requests())
-            .expect("requests");
-        let create: Vec<_> = requests
+        let events = take(&events);
+        assert_eq!(events.len(), 1, "an empty subscription still completes once");
+        assert_eq!(events[0]["state"], "ready");
+        assert_eq!(events[0]["complete"], true);
+        assert_eq!(events[0]["revision"], 1);
+        assert_eq!(events[0]["warnings"], serde_json::json!([]));
+        assert_eq!(registry.live_handlers(), 1);
+    }
+
+    #[tokio::test]
+    async fn nonempty_initial_snapshot_reports_each_warning_kind() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+
+        drive_all(
+            registry.clone(),
+            events.clone(),
+            "!room:example.org",
+            generation,
+            vec![vec![
+                change("@bob:example.org", IdentityState::PinViolation),
+                change("@carol:example.org", IdentityState::VerificationViolation),
+            ]],
+        )
+        .await;
+
+        let events = take(&events);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["state"], "ready");
+        assert_eq!(events[0]["complete"], true);
+        assert_eq!(events[0]["warnings"].as_array().unwrap().len(), 2);
+        let kinds: Vec<&str> = events[0]["added"]
+            .as_array()
+            .unwrap()
             .iter()
-            .filter(|request| request.url.path().ends_with("/createRoom"))
+            .map(|entry| entry["kind"].as_str().unwrap())
             .collect();
-        assert_eq!(create.len(), 1, "unexpected createRoom count");
-        let body: Value = serde_json::from_slice(&create[0].body).expect("create body");
-        assert_eq!(body["invite"], json!([bob_id.as_str()]));
-        assert_eq!(body["is_direct"], true);
-        let sends = requests
-            .iter()
-            .filter(|request| request.url.path().contains("/send/m.room.message/"))
-            .count();
-        assert_eq!(sends, 1, "unexpected room message count");
-        let invites = requests
-            .iter()
-            .filter(|request| request.url.path().ends_with("/invite"))
-            .count();
-        assert_eq!(invites, 0, "a new DM must not also invite separately");
-        let to_device = requests
-            .iter()
-            .filter(|request| request.url.path().contains("/sendToDevice/"))
-            .count();
-        assert_eq!(
-            to_device, 0,
-            "the own-device path was used for another user"
-        );
+        assert!(kinds.contains(&"pin_violation"));
+        assert!(kinds.contains(&"verification_violation"));
     }
 
-    #[test]
-    fn existing_dm_reuses_the_room_and_targets_the_intended_user() {
-        let runtime = runtime();
-        let (server, alice, bob) = runtime.block_on(server_with_signing_alice_and_bob());
-        let bob_id = bob.user_id().expect("bob").to_owned();
-        let room = runtime.block_on(existing_dm(&server, &alice, &bob_id, true));
-        runtime.block_on(async {
-            server
-                .mock_room_send()
-                .ok(event_id!("$verification"))
-                .mount()
-                .await;
+    #[tokio::test]
+    async fn pending_first_poll_is_ready_empty_then_updates_are_revisioned() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        let mut polls = 0;
+        let stream = stream::poll_fn(move |_cx| {
+            polls += 1;
+            match polls {
+                1 => Poll::Pending,
+                2 => Poll::Ready(Some(vec![change(
+                    "@bob:example.org",
+                    IdentityState::PinViolation,
+                )])),
+                _ => Poll::Ready(None),
+            }
         });
 
-        let bridge = bridge_with(alice);
-        let lifecycle = bridge.timelines.lifecycle();
-        let reply = unsafe { start(&bridge, bob_id.as_str(), lifecycle, 7) };
-        assert!(reply.is_empty(), "start dispatch: {reply}");
-        let started = wait_for_event(
-            &bridge,
-            |event| {
-                matches!(
-                    event["type"].as_str(),
-                    Some("verification_request_started" | "verification_failed")
-                )
-            },
-            Duration::from_secs(30),
-        );
-        assert_eq!(
-            started["type"],
-            "verification_request_started",
-            "start failed: {started}; requests: {:?}",
-            request_lines(&runtime, &server)
-        );
-        assert_eq!(started["flow_tag"], OTHER_USER_FLOW_TAG);
-        assert_eq!(started["target_user_id"], bob_id.as_str());
+        drive(
+            registry.clone(),
+            events.clone(),
+            None,
+            "!room:example.org".to_owned(),
+            generation,
+            stream,
+        )
+        .await;
 
-        let requests = runtime
-            .block_on(server.server().received_requests())
-            .expect("requests");
-        assert_eq!(
-            requests
-                .iter()
-                .filter(|request| request.url.path().ends_with("/createRoom"))
-                .count(),
-            0,
-            "an existing DM was recreated"
-        );
-        assert_eq!(
-            requests
-                .iter()
-                .filter(|request| request.url.path().ends_with("/invite"))
-                .count(),
-            0,
-            "an active peer was invited again"
-        );
-        let sends: Vec<_> = requests
-            .iter()
-            .filter(|request| request.url.path().contains("/send/m.room.message/"))
-            .collect();
-        assert_eq!(sends.len(), 1, "unexpected room message count");
-        let prefix = format!(
-            "/_matrix/client/v3/rooms/{}/send/m.room.message/",
-            room.as_str()
-        );
-        assert!(
-            sends[0].url.path().starts_with(prefix.as_str()),
-            "the request went to another room: {}",
-            sends[0].url.path()
-        );
+        let events = take(&events);
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0]["state"], "ready");
+        assert_eq!(events[0]["complete"], true);
+        assert_eq!(events[0]["revision"], 1);
+        assert_eq!(events[0]["warnings"], serde_json::json!([]));
+        assert_eq!(events[1]["state"], "update");
+        assert_eq!(events[1]["complete"], false);
+        assert_eq!(events[1]["revision"], 2);
+        assert_eq!(events[1]["added"][0]["user_id"], "@bob:example.org");
     }
 
-    #[test]
-    fn removed_peer_is_reinvited_before_the_request() {
-        let runtime = runtime();
-        let (server, alice, bob) = runtime.block_on(server_with_signing_alice_and_bob());
-        let bob_id = bob.user_id().expect("bob").to_owned();
-        let room = runtime.block_on(existing_dm(&server, &alice, &bob_id, false));
-        runtime.block_on(async {
-            server.mock_invite_user_by_id().ok().mount().await;
-            server
-                .mock_room_send()
-                .ok(event_id!("$verification"))
-                .mount()
-                .await;
-        });
+    #[tokio::test]
+    async fn pinned_after_pin_violation_removes_the_warning_without_trust() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
 
-        let bridge = bridge_with(alice);
-        let lifecycle = bridge.timelines.lifecycle();
-        let reply = unsafe { start(&bridge, bob_id.as_str(), lifecycle, 9) };
-        assert!(reply.is_empty(), "start dispatch: {reply}");
-        let started = wait_for_event(
-            &bridge,
-            |event| {
-                matches!(
-                    event["type"].as_str(),
-                    Some("verification_request_started" | "verification_failed")
-                )
-            },
-            Duration::from_secs(30),
-        );
-        assert_eq!(
-            started["type"],
-            "verification_request_started",
-            "start failed: {started}; requests: {:?}",
-            request_lines(&runtime, &server)
-        );
-        assert_eq!(started["target_user_id"], bob_id.as_str());
+        drive_all(
+            registry.clone(),
+            events.clone(),
+            "!room:example.org",
+            generation,
+            vec![
+                vec![change("@bob:example.org", IdentityState::PinViolation)],
+                vec![change("@bob:example.org", IdentityState::Pinned)],
+            ],
+        )
+        .await;
 
-        let requests = runtime
-            .block_on(server.server().received_requests())
-            .expect("requests");
-        let invites: Vec<_> = requests
-            .iter()
-            .filter(|request| request.url.path().ends_with("/invite"))
-            .collect();
-        assert_eq!(invites.len(), 1, "a removed peer was not invited once");
-        let body: Value = serde_json::from_slice(&invites[0].body).expect("invite body");
-        assert_eq!(body["user_id"], bob_id.as_str());
-        assert_eq!(
-            requests
-                .iter()
-                .filter(|request| request.url.path().ends_with("/createRoom"))
-                .count(),
-            0,
-            "an existing DM was recreated"
-        );
-        assert_eq!(
-            requests
-                .iter()
-                .filter(|request| request.url.path().contains("/send/m.room.message/"))
-                .count(),
-            1,
-            "unexpected room message count"
-        );
-        let _ = room;
+        let events = take(&events);
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[1]["state"], "update");
+        assert_eq!(events[1]["removed"], serde_json::json!(["@bob:example.org"]));
+        assert_eq!(events[1]["warnings"], serde_json::json!([]));
+        let rendered = serde_json::to_string(&events).unwrap();
+        assert!(!rendered.contains("verified"));
+        assert!(!rendered.contains("trusted"));
     }
 
-    #[test]
-    fn own_identity_is_refused_without_any_request() {
-        let runtime = runtime();
-        let (server, alice) = runtime.block_on(async {
-            let server = MatrixMockServer::new().await;
-            server.mock_crypto_endpoints_preset().await;
-            server.mock_versions().ok().mount().await;
-            let alice = crypto_client(&server, "@alice:example.org", "ALICE").await;
-            alice
-                .encryption()
-                .bootstrap_cross_signing(None)
-                .await
-                .expect("signing");
-            (server, alice)
-        });
-        let alice_id = alice.user_id().expect("alice").to_string();
-        let bridge = bridge_with(alice);
-        let lifecycle = bridge.timelines.lifecycle();
-        let reply = unsafe { start(&bridge, &alice_id, lifecycle, 3) };
-        assert!(
-            reply.contains("cannot verify the signed-in account"),
-            "own id was not refused: {reply}"
-        );
+    #[tokio::test]
+    async fn verified_after_verification_violation_removes_the_warning_without_trust() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
 
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(
-            bridge
-                .events
-                .lock()
-                .expect("events")
-                .iter()
-                .all(|raw| !raw.contains("verification_request_started")),
-            "a refused own id produced a flow"
+        drive_all(
+            registry.clone(),
+            events.clone(),
+            "!room:example.org",
+            generation,
+            vec![
+                vec![change(
+                    "@carol:example.org",
+                    IdentityState::VerificationViolation,
+                )],
+                vec![change("@carol:example.org", IdentityState::Verified)],
+            ],
+        )
+        .await;
+
+        let events = take(&events);
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[1]["removed"], serde_json::json!(["@carol:example.org"]));
+        assert_eq!(events[1]["warnings"], serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn duplicate_opens_are_idempotent_and_the_final_close_retires() {
+        let registry = Registry::new();
+        let events = queue();
+        let first = registry.sync_visible(&events, &rooms(&["!room:example.org"]));
+        assert_eq!(first.len(), 1);
+        assert!(registry
+            .sync_visible(&events, &rooms(&["!room:example.org"]))
+            .is_empty());
+        assert_eq!(registry.live_handlers(), 1);
+
+        assert!(registry.publish_snapshot(
+            &events,
+            "!room:example.org",
+            first[0].1,
+            &[change("@bob:example.org", IdentityState::PinViolation)],
+        ));
+        assert_eq!(take(&events).len(), 1);
+
+        assert!(registry.sync_visible(&events, &[]).is_empty());
+        assert_eq!(registry.live_handlers(), 0);
+        assert!(take(&events).is_empty(), "the closed room's event was discarded");
+        assert!(!registry.publish_update(
+            &events,
+            "!room:example.org",
+            first[0].1,
+            &[change("@bob:example.org", IdentityState::Pinned)],
+        ));
+    }
+
+    #[tokio::test]
+    async fn reload_retires_the_other_open_room_and_keeps_the_target() {
+        let registry = Registry::new();
+        let events = queue();
+        let starts = registry.sync_visible(
+            &events,
+            &rooms(&["!reload:example.org", "!other:example.org"]),
         );
-        let requests = runtime
-            .block_on(server.server().received_requests())
-            .expect("requests");
-        for needle in [
-            "/createRoom",
-            "/invite",
-            "/send/m.room.message/",
-            "/sendToDevice/",
-        ] {
-            assert_eq!(
-                requests
-                    .iter()
-                    .filter(|request| request.url.path().contains(needle))
-                    .count(),
-                0,
-                "a refused own id reached {needle}"
-            );
+        let reload_generation = starts[0].1;
+        let other_generation = starts[1].1;
+        assert!(registry.publish_snapshot(
+            &events,
+            "!reload:example.org",
+            reload_generation,
+            &[change("@bob:example.org", IdentityState::PinViolation)],
+        ));
+        assert!(registry.publish_snapshot(
+            &events,
+            "!other:example.org",
+            other_generation,
+            &[change("@carol:example.org", IdentityState::PinViolation)],
+        ));
+
+        assert!(registry
+            .sync_visible(&events, &rooms(&["!reload:example.org"]))
+            .is_empty());
+        assert_eq!(registry.live_handlers(), 1);
+        assert!(registry.is_current("!reload:example.org", reload_generation));
+        assert!(!registry.is_current("!other:example.org", other_generation));
+        let queued = take(&events);
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0]["room_id"], "!reload:example.org");
+    }
+
+    #[tokio::test]
+    async fn close_then_reopen_discards_old_generation_and_queued_events() {
+        let registry = Registry::new();
+        let events = queue();
+        let old = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        assert!(registry.publish_snapshot(
+            &events,
+            "!room:example.org",
+            old,
+            &[change("@bob:example.org", IdentityState::PinViolation)],
+        ));
+
+        assert!(registry.sync_visible(&events, &[]).is_empty());
+        assert!(take(&events).is_empty());
+
+        let new = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        assert_ne!(old, new);
+        assert!(!registry.publish_snapshot(&events, "!room:example.org", old, &[]));
+        assert!(registry.publish_snapshot(&events, "!room:example.org", new, &[]));
+        assert_eq!(take(&events).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn account_change_retires_every_generation() {
+        let registry = Registry::new();
+        let events = queue();
+        let old = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        registry.clear(&events);
+        let new = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+
+        assert_ne!(old, new);
+        assert_eq!(registry.live_handlers(), 1);
+        assert!(!registry.publish_snapshot(&events, "!room:example.org", old, &[]));
+        assert!(registry.publish_snapshot(&events, "!room:example.org", new, &[]));
+    }
+
+    #[tokio::test]
+    async fn every_visible_room_has_its_own_single_subscription() {
+        let registry = Registry::new();
+        let events = queue();
+        let starts = registry.sync_visible(&events, &rooms(&["!one:example.org", "!two:example.org"]));
+        assert_eq!(starts.len(), 2);
+        assert_eq!(registry.live_handlers(), 2);
+
+        registry.sync_visible(&events, &rooms(&["!two:example.org"]));
+        assert_eq!(registry.live_handlers(), 1);
+        registry.sync_visible(&events, &[]);
+        assert_eq!(registry.live_handlers(), 0);
+    }
+
+    #[tokio::test]
+    async fn harmless_update_keeps_the_stream_and_a_later_violation_arrives() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+
+        drive_all(
+            registry.clone(),
+            events.clone(),
+            "!room:example.org",
+            generation,
+            vec![
+                vec![],
+                vec![change("@bob:example.org", IdentityState::Pinned)],
+                vec![change("@bob:example.org", IdentityState::PinViolation)],
+            ],
+        )
+        .await;
+
+        let events = take(&events);
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0]["state"], "ready");
+        assert_eq!(events[0]["warnings"], serde_json::json!([]));
+        assert_eq!(events[1]["state"], "update");
+        assert_eq!(events[1]["added"][0]["user_id"], "@bob:example.org");
+        assert_eq!(events[1]["added"][0]["kind"], "pin_violation");
+    }
+
+    #[tokio::test]
+    async fn failed_subscription_is_categorized_without_sdk_text() {
+        let registry = Registry::new();
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        assert!(registry.publish_failed(
+            &events,
+            "!room:example.org",
+            generation,
+            "subscribe_failed",
+        ));
+        let events = take(&events);
+        assert_eq!(events[0]["state"], "failed");
+        assert_eq!(events[0]["category"], "subscribe_failed");
+        assert!(events[0].get("message").is_none());
+    }
+
+    #[tokio::test]
+    async fn warning_entries_carry_the_reviewed_fingerprint() {
+        let registry = Registry::new();
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        let fingerprints = BTreeMap::from([(
+            "@bob:example.org".to_owned(),
+            "BOBMASTERKEY".to_owned(),
+        )]);
+
+        assert!(registry.publish_snapshot_with_fingerprints(
+            &events,
+            "!room:example.org",
+            generation,
+            &[change("@bob:example.org", IdentityState::PinViolation)],
+            &fingerprints,
+        ));
+
+        let events = take(&events);
+        assert_eq!(events[0]["warnings"][0]["fingerprint"], "BOBMASTERKEY");
+        assert_eq!(events[0]["added"][0]["fingerprint"], "BOBMASTERKEY");
+    }
+
+    #[derive(Default)]
+    struct FakeCalls {
+        pin: u32,
+        withdraw: u32,
+        refresh: u32,
+    }
+
+    struct FakeReviewed {
+        facts: IdentityFacts,
+        refreshed: Option<IdentityFacts>,
+        failure: Option<ActionFailure>,
+        calls: Arc<Mutex<FakeCalls>>,
+    }
+
+    #[matrix_sdk::async_trait]
+    impl ReviewedIdentity for FakeReviewed {
+        fn facts(&self) -> IdentityFacts {
+            self.facts.clone()
+        }
+
+        async fn pin(&self) -> Result<(), ActionFailure> {
+            self.calls.lock().unwrap().pin += 1;
+            match self.failure {
+                Some(failure) => Err(failure),
+                None => Ok(()),
+            }
+        }
+
+        async fn withdraw_verification(&self) -> Result<(), ActionFailure> {
+            self.calls.lock().unwrap().withdraw += 1;
+            match self.failure {
+                Some(failure) => Err(failure),
+                None => Ok(()),
+            }
+        }
+
+        async fn refresh(&self) -> Option<IdentityFacts> {
+            self.calls.lock().unwrap().refresh += 1;
+            self.refreshed.clone()
         }
     }
 
-    #[test]
-    fn missing_target_identity_is_a_fixed_failure() {
-        let runtime = runtime();
-        let (server, alice) = runtime.block_on(async {
-            let server = MatrixMockServer::new().await;
-            server.mock_crypto_endpoints_preset().await;
-            server.mock_versions().ok().mount().await;
-            let alice = crypto_client(&server, "@alice:example.org", "ALICE").await;
-            alice
-                .encryption()
-                .bootstrap_cross_signing(None)
-                .await
-                .expect("signing");
-            (server, alice)
-        });
-        let bob = user_id!("@bob:example.org");
-        let bridge = bridge_with(alice);
-        let lifecycle = bridge.timelines.lifecycle();
-        let reply = unsafe { start(&bridge, bob.as_str(), lifecycle, 11) };
-        assert!(reply.is_empty(), "start dispatch: {reply}");
-        let failure = wait_for_event(
-            &bridge,
-            |event| event["type"] == "verification_failed",
-            Duration::from_secs(30),
-        );
-        assert_eq!(failure["category"], "user_identity_missing");
-        assert_eq!(failure["flow_id"], "");
-        assert_eq!(failure["op_id"], 11);
-        assert_eq!(failure["target_user_id"], bob.as_str());
-        assert!(
-            !failure.as_object().expect("object").contains_key("message"),
-            "raw SDK prose leaked: {failure}"
-        );
+    struct FakeBackend {
+        fingerprint: Option<&'static str>,
+        refetch_failure: Option<ActionFailure>,
+        action_failure: Option<ActionFailure>,
+        refreshed: Option<IdentityFacts>,
+        calls: Arc<Mutex<FakeCalls>>,
+        advance: Option<(Arc<Registry>, EventQueueRef)>,
+        advance_timeline: Option<Arc<TimelineRegistry>>,
+    }
 
-        let requests = runtime
-            .block_on(server.server().received_requests())
-            .expect("requests");
-        for needle in [
-            "/createRoom",
-            "/invite",
-            "/send/m.room.message/",
-            "/sendToDevice/",
-        ] {
-            assert_eq!(
-                requests
-                    .iter()
-                    .filter(|request| request.url.path().contains(needle))
-                    .count(),
-                0,
-                "a missing identity still reached {needle}"
-            );
+    impl FakeBackend {
+        fn new(fingerprint: Option<&'static str>) -> Self {
+            Self {
+                fingerprint,
+                refetch_failure: None,
+                action_failure: None,
+                refreshed: None,
+                calls: Arc::new(Mutex::new(FakeCalls::default())),
+                advance: None,
+                advance_timeline: None,
+            }
         }
     }
 
-    #[test]
-    fn stale_lifecycle_is_refused_without_any_request() {
-        let runtime = runtime();
-        let (server, alice) = runtime.block_on(async {
-            let server = MatrixMockServer::new().await;
-            server.mock_crypto_endpoints_preset().await;
-            server.mock_versions().ok().mount().await;
-            let alice = crypto_client(&server, "@alice:example.org", "ALICE").await;
-            alice
-                .encryption()
-                .bootstrap_cross_signing(None)
-                .await
-                .expect("signing");
-            (server, alice)
-        });
-        let bridge = bridge_with(alice);
-        let old_lifecycle = bridge.timelines.lifecycle();
-        bridge.timelines.advance_lifecycle();
-        let reply = unsafe { start(&bridge, "@bob:example.org", old_lifecycle, 13) };
-        assert!(reply.contains("stale lifecycle"), "not refused: {reply}");
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(
-            bridge
-                .events
-                .lock()
-                .expect("events")
-                .iter()
-                .all(|raw| !raw.contains("verification_")),
-            "a stale lifecycle produced a verification event"
-        );
-        let requests = runtime
-            .block_on(server.server().received_requests())
-            .expect("requests");
-        for needle in [
-            "/createRoom",
-            "/invite",
-            "/send/m.room.message/",
-            "/sendToDevice/",
-        ] {
-            assert_eq!(
-                requests
-                    .iter()
-                    .filter(|request| request.url.path().contains(needle))
-                    .count(),
-                0,
-                "a stale lifecycle reached {needle}"
-            );
+    #[matrix_sdk::async_trait]
+    impl IdentityBackend for FakeBackend {
+        async fn refetch(
+            &self,
+            _user_id: &UserId,
+        ) -> Result<Option<Box<dyn ReviewedIdentity>>, ActionFailure> {
+            if let Some((registry, events)) = &self.advance {
+                registry.clear(events);
+            }
+            if let Some(timelines) = &self.advance_timeline {
+                timelines.advance_lifecycle();
+            }
+            if let Some(failure) = self.refetch_failure {
+                return Err(failure);
+            }
+            let Some(fingerprint) = self.fingerprint else {
+                return Ok(None);
+            };
+            Ok(Some(Box::new(FakeReviewed {
+                facts: IdentityFacts {
+                    fingerprint: fingerprint.to_owned(),
+                    verified: false,
+                    verification_violation: true,
+                },
+                refreshed: self.refreshed.clone(),
+                failure: self.action_failure,
+                calls: Arc::clone(&self.calls),
+            })))
         }
+    }
+
+    async fn run_action(
+        backend: &FakeBackend,
+        action: Action,
+        expected_fingerprint: &str,
+        lifecycle: u64,
+        identities: Arc<Registry>,
+        events: &EventQueueRef,
+        op_id: u64,
+    ) -> Vec<Value> {
+        let timelines = backend.advance_timeline.as_ref().map(Arc::clone)
+            .unwrap_or_else(|| Arc::new(TimelineRegistry::new(Arc::clone(events))));
+        let timeline_lifecycle = timelines.lifecycle();
+        execute(
+            backend,
+            action,
+            UserId::parse("@bob:example.org").unwrap().to_owned(),
+            expected_fingerprint.to_owned(),
+            lifecycle,
+            identities,
+            timelines,
+            timeline_lifecycle,
+            Arc::clone(events),
+            op_id,
+        )
+        .await;
+        take(events)
+    }
+
+    fn clear_facts() -> IdentityFacts {
+        IdentityFacts {
+            fingerprint: "REVIEWED".to_owned(),
+            verified: false,
+            verification_violation: false,
+        }
+    }
+
+    fn test_bridge() -> RustClient {
+        let bridge = RustClient::new(
+            std::env::temp_dir().join("lightning-identity-action-test"),
+        )
+        .unwrap();
+        let client = bridge.runtime.block_on(async {
+            Client::builder()
+                .homeserver_url("http://127.0.0.1:9")
+                .build()
+                .await
+                .unwrap()
+        });
+        *bridge.client.lock().unwrap() = Some(client);
+        bridge
+    }
+
+    #[test]
+    fn an_action_accepts_the_lifecycle_published_after_identity_clear() {
+        let bridge = test_bridge();
+        bridge.identities.clear(&bridge.events);
+        if bridge.identities.epoch.load(Ordering::SeqCst) == bridge.timelines.lifecycle() {
+            bridge.identities.clear(&bridge.events);
+        }
+        let generation = bridge.identities.sync_visible(
+            &bridge.events,
+            &rooms(&["!room:example.org"]),
+        )[0].1;
+        assert!(bridge.identities.publish_snapshot_with_fingerprints(
+            &bridge.events,
+            "!room:example.org",
+            generation,
+            &[change("@bob:example.org", IdentityState::PinViolation)],
+            &BTreeMap::from([("@bob:example.org".to_owned(), "REVIEWED".to_owned())]),
+        ));
+        let warning = take(&bridge.events).remove(0);
+        let lifecycle = warning["lifecycle"].as_u64().unwrap();
+        assert_ne!(lifecycle, bridge.timelines.lifecycle());
+
+        let accepted = start(
+            &bridge,
+            Action::Pin,
+            "@bob:example.org".to_owned(),
+            "REVIEWED".to_owned(),
+            lifecycle,
+            21,
+        );
+        let tasks = std::mem::take(&mut *bridge.room_action_tasks.lock().unwrap());
+        for task in &tasks {
+            task.abort();
+        }
+        bridge.runtime.block_on(futures_util::future::join_all(tasks));
+        assert_eq!(accepted, Ok(()));
+    }
+
+    #[test]
+    fn an_unavailable_task_pool_refuses_the_action_synchronously() {
+        let bridge = test_bridge();
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _tasks = bridge.room_action_tasks.lock().unwrap();
+            panic!("poison the task pool");
+        }));
+        let result = start(
+            &bridge,
+            Action::Pin,
+            "@bob:example.org".to_owned(),
+            "REVIEWED".to_owned(),
+            bridge.identities.epoch.load(Ordering::SeqCst),
+            22,
+        );
+        assert_eq!(result, Err("storage".to_owned()));
+        assert!(take(&bridge.events).is_empty());
+    }
+
+    #[tokio::test]
+    async fn pin_acknowledges_only_the_reviewed_identity() {
+        let events = queue();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
+        let mut backend = FakeBackend::new(Some("REVIEWED"));
+        backend.refreshed = Some(clear_facts());
+
+        let out = run_action(
+            &backend,
+            Action::Pin,
+            "REVIEWED",
+            lifecycle,
+            identities,
+            &events,
+            11,
+        )
+        .await;
+
+        assert_eq!(out.len(), 1, "one correlated outcome");
+        assert_eq!(out[0]["type"], "identity_action_result");
+        assert_eq!(out[0]["op_id"], 11);
+        assert_eq!(out[0]["action"], "pin");
+        assert_eq!(out[0]["ok"], true);
+        assert_eq!(out[0]["verified"], false);
+        assert_eq!(out[0]["verification_violation"], false);
+        assert!(out[0].get("pinned").is_none());
+        let calls = backend.calls.lock().unwrap();
+        assert_eq!(calls.pin, 1);
+        assert_eq!(calls.withdraw, 0);
+        assert_eq!(calls.refresh, 1);
+    }
+
+    #[tokio::test]
+    async fn withdraw_never_runs_a_verification() {
+        let events = queue();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
+        let mut backend = FakeBackend::new(Some("REVIEWED"));
+        backend.refreshed = Some(clear_facts());
+
+        let out = run_action(
+            &backend,
+            Action::WithdrawVerification,
+            "REVIEWED",
+            lifecycle,
+            identities,
+            &events,
+            12,
+        )
+        .await;
+
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["type"], "identity_action_result");
+        assert_eq!(out[0]["action"], "withdraw_verification");
+        assert_eq!(out[0]["ok"], true);
+        assert_eq!(out[0]["verified"], false);
+        let calls = backend.calls.lock().unwrap();
+        assert_eq!(calls.withdraw, 1);
+        assert_eq!(calls.pin, 0);
+        assert_eq!(calls.refresh, 1);
+        let rendered = serde_json::to_string(&out).unwrap();
+        assert!(!rendered.contains("trusted"));
+        assert!(!rendered.contains("\"verified\":true"));
+    }
+
+    #[tokio::test]
+    async fn a_changed_identity_is_refused_before_acting() {
+        let events = queue();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
+        let backend = FakeBackend::new(Some("CHANGED"));
+
+        let out = run_action(
+            &backend,
+            Action::Pin,
+            "REVIEWED",
+            lifecycle,
+            identities,
+            &events,
+            13,
+        )
+        .await;
+
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["type"], "op_outcome");
+        assert_eq!(out[0]["family"], "identity");
+        assert_eq!(out[0]["outcome"], "failed");
+        assert_eq!(out[0]["category"], "invalid");
+        let calls = backend.calls.lock().unwrap();
+        assert_eq!(calls.pin, 0);
+        assert_eq!(calls.withdraw, 0);
+        assert_eq!(calls.refresh, 0);
+    }
+
+    #[tokio::test]
+    async fn a_missing_identity_is_reported_not_acknowledged() {
+        let events = queue();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
+        let backend = FakeBackend::new(None);
+
+        let out = run_action(
+            &backend,
+            Action::WithdrawVerification,
+            "REVIEWED",
+            lifecycle,
+            identities,
+            &events,
+            14,
+        )
+        .await;
+
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["type"], "op_outcome");
+        assert_eq!(out[0]["category"], "not_found");
+        assert_eq!(backend.calls.lock().unwrap().withdraw, 0);
+    }
+
+    #[tokio::test]
+    async fn one_failure_outcome_and_no_second_event() {
+        let events = queue();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
+        let mut backend = FakeBackend::new(Some("REVIEWED"));
+        backend.action_failure = Some(ActionFailure::Storage);
+
+        let out = run_action(
+            &backend,
+            Action::Pin,
+            "REVIEWED",
+            lifecycle,
+            identities,
+            &events,
+            15,
+        )
+        .await;
+
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["type"], "op_outcome");
+        assert_eq!(out[0]["category"], "storage");
+        assert_eq!(backend.calls.lock().unwrap().pin, 1);
+    }
+
+    #[tokio::test]
+    async fn a_retired_account_receives_no_identity_outcome() {
+        let events = queue();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
+        let mut backend = FakeBackend::new(Some("REVIEWED"));
+        backend.advance = Some((Arc::clone(&identities), Arc::clone(&events)));
+
+        let out = run_action(
+            &backend,
+            Action::Pin,
+            "REVIEWED",
+            lifecycle,
+            identities,
+            &events,
+            16,
+        )
+        .await;
+
+        assert!(out.is_empty(), "a retired lifecycle must not project: {out:?}");
+        let calls = backend.calls.lock().unwrap();
+        assert_eq!(calls.pin, 0);
+    }
+
+    #[tokio::test]
+    async fn timeline_retirement_alone_prevents_identity_mutation() {
+        let events = queue();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
+        let mut backend = FakeBackend::new(Some("REVIEWED"));
+        backend.advance_timeline = Some(Arc::new(TimelineRegistry::new(Arc::clone(&events))));
+
+        let out = run_action(
+            &backend, Action::Pin, "REVIEWED", lifecycle,
+            Arc::clone(&identities), &events, 18,
+        ).await;
+
+        assert!(identities.lifecycle_current(lifecycle));
+        assert!(out.is_empty(), "a retired timeline projected an outcome: {out:?}");
+        let calls = backend.calls.lock().unwrap();
+        assert_eq!(calls.pin, 0);
+        assert_eq!(calls.withdraw, 0);
+    }
+
+    #[tokio::test]
+    async fn a_lookup_failure_is_one_network_outcome() {
+        let events = queue();
+        let identities = Arc::new(Registry::new());
+        let lifecycle = identities.lifecycle();
+        let mut backend = FakeBackend::new(Some("REVIEWED"));
+        backend.refetch_failure = Some(ActionFailure::Network);
+
+        let out = run_action(
+            &backend,
+            Action::Pin,
+            "REVIEWED",
+            lifecycle,
+            identities,
+            &events,
+            17,
+        )
+        .await;
+
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["category"], "network");
     }
 }

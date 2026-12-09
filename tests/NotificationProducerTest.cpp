@@ -442,16 +442,20 @@ private slots:
                                           QStringLiteral("row")) });
         redaction.insert(QStringLiteral("redacts"), QStringLiteral("$row"));
         client.handleRustEventForTest(redaction);
-        QCOMPARE(sink.redacted.size(), 1);
-        redaction.insert(QStringLiteral("redacts"), QStringLiteral("$reaction"));
-        client.handleRustEventForTest(redaction);
-        QCOMPARE(sink.redacted.last(), QStringLiteral("$reaction"));
+        QCOMPARE(sink.redacted.size(), 2);
+        QCOMPARE(sink.redacted.last(), QStringLiteral("$row"));
+        QVERIFY(!client.timeline(kRoom).first().redacted);
 
         QJsonObject gone = item(QStringLiteral("i0"), QStringLiteral("$row"), QString());
         gone.insert(QStringLiteral("redacted"), true);
         client.handleRustEventForTest(diff(QStringLiteral("set"), 0, gone));
-        QCOMPARE(sink.redacted.last(), QStringLiteral("$row"));
+        QCOMPARE(sink.redacted.size(), 2);
+        QVERIFY(client.timeline(kRoom).first().redacted);
+
+        redaction.insert(QStringLiteral("redacts"), QStringLiteral("$reaction"));
+        client.handleRustEventForTest(redaction);
         QCOMPARE(sink.redacted.size(), 3);
+        QCOMPARE(sink.redacted.last(), QStringLiteral("$reaction"));
 #endif
     }
 

@@ -156,6 +156,52 @@ private Q_SLOTS:
                  (QStringList{ kBob, kBob }));
     }
 
+    void aRedactedOriginalDropsTheRowShowingItsEdit()
+    {
+        Fixture f;
+        UnifiedInboxModel::Entry original =
+            entry(kAlice, QStringLiteral("$original"), 1);
+        QVERIFY(f.inbox->add(1, original));
+        QVERIFY(f.inbox->add(1, entry(kAlice, QStringLiteral("$edit"), 2),
+                             QStringLiteral("$original")));
+        QCOMPARE(f.inbox->count(), 1);
+        QCOMPARE(column(*f.inbox, UnifiedInboxModel::PreviewRole),
+                 QStringList{ QStringLiteral("hello $edit") });
+        f.inbox->dropEvent(kAlice, QStringLiteral("$original"));
+        QCOMPARE(f.inbox->count(), 0);
+    }
+
+    void anEditRedactionDropsTheRowThatShowsItAndNoOtherAccountsRow()
+    {
+        Fixture f;
+        QVERIFY(f.inbox->add(1, entry(kAlice, QStringLiteral("$original"), 1)));
+        QVERIFY(f.inbox->add(1, entry(kAlice, QStringLiteral("$edit"), 2),
+                             QStringLiteral("$original")));
+        QVERIFY(f.inbox->add(1, entry(kBob, QStringLiteral("$bob"), 3)));
+        QCOMPARE(f.inbox->count(), 2);
+        f.inbox->dropEvent(kAlice, QStringLiteral("$edit"));
+        QCOMPARE(column(*f.inbox, UnifiedInboxModel::EventIdRole),
+                 QStringList{ QStringLiteral("$bob") });
+        QCOMPARE(column(*f.inbox, UnifiedInboxModel::AccountUserIdRole),
+                 QStringList{ kBob });
+    }
+
+    void theSameEventIdInTheSameRoomIsScopedToItsAccount()
+    {
+        Fixture f;
+        const QString shared = QStringLiteral("!shared:hs.example");
+        QVERIFY(f.inbox->add(1, entry(kAlice, QStringLiteral("$same"), 1, shared)));
+        QVERIFY(f.inbox->add(1, entry(kBob, QStringLiteral("$same"), 2, shared)));
+        QCOMPARE(f.inbox->count(), 2);
+        f.inbox->dropEvent(kAlice, QStringLiteral("$same"));
+        QCOMPARE(column(*f.inbox, UnifiedInboxModel::AccountUserIdRole),
+                 QStringList{ kBob });
+        QCOMPARE(column(*f.inbox, UnifiedInboxModel::EventIdRole),
+                 QStringList{ QStringLiteral("$same") });
+        f.inbox->dropEvent(kBob, QStringLiteral("$same"));
+        QCOMPARE(f.inbox->count(), 0);
+    }
+
     void onlyCaughtUpRowsGoWhenTheirRoomIsNoLongerUnread()
     {
         Fixture f;
@@ -186,6 +232,24 @@ private Q_SLOTS:
         QVERIFY2(!f.inbox->add(1, entry(kAlice, QStringLiteral("$old"), 1)),
                  "an entry older than a full list is not kept");
         QCOMPARE(f.inbox->count(), UnifiedInboxModel::kMaxEntries);
+    }
+
+    void theEntryAfterAFullListEvictsOnlyTheOldest()
+    {
+        Fixture f;
+        for (int i = 0; i < UnifiedInboxModel::kMaxEntries; ++i)
+            QVERIFY(f.inbox->add(1, entry(kAlice, QStringLiteral("$e%1").arg(i), 1000 + i)));
+        QCOMPARE(f.inbox->count(), UnifiedInboxModel::kMaxEntries);
+        QStringList full = column(*f.inbox, UnifiedInboxModel::EventIdRole);
+        QCOMPARE(full.first(), QStringLiteral("$e%1").arg(UnifiedInboxModel::kMaxEntries - 1));
+        QCOMPARE(full.last(), QStringLiteral("$e0"));
+        QVERIFY(f.inbox->add(1, entry(kAlice, QStringLiteral("$new"), 5000)));
+        QCOMPARE(f.inbox->count(), UnifiedInboxModel::kMaxEntries);
+        const QStringList now = column(*f.inbox, UnifiedInboxModel::EventIdRole);
+        QCOMPARE(now.first(), QStringLiteral("$new"));
+        QCOMPARE(now.last(), QStringLiteral("$e1"));
+        QVERIFY(!now.contains(QStringLiteral("$e0")));
+        QCOMPARE(int(now.size()), UnifiedInboxModel::kMaxEntries);
     }
 
     void itDiesWithTheActivityModel()

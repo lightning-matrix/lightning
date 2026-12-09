@@ -24,6 +24,7 @@ private slots:
     void mockThreadViewsArePerRoot();
     void nonRustDefaultBackendKeepsOneView();
     void staleLifecycleEventsDoNotHitAReopenedView();
+    void closeThenReopenThroughThePublicApiIgnoresTheOldView();
     void deferredRecoveryIsScopedToTheSameViewRequest();
     void warmSubscriptionFollowsSuccessfulViewAdmission();
 
@@ -337,6 +338,126 @@ void MultiViewClientTest::warmSubscriptionFollowsSuccessfulViewAdmission()
     QVERIFY(subscribed >= 0);
     QVERIFY2(admitted < subscribed,
              "a refused view must not warm-subscribe before admission");
+}
+
+
+void MultiViewClientTest::closeThenReopenThroughThePublicApiIgnoresTheOldView()
+{
+#ifndef ENABLE_RUST_SDK_BACKEND
+    QSKIP("needs the Rust backend");
+#else
+    SettingsManager settings;
+    RustSdkMatrixClient client(&settings);
+    const QString room = QStringLiteral("!r:example.org");
+    const QString root = QStringLiteral("$root:example.org");
+    auto item = [](const QString &id, const QString &body) {
+        return QJsonObject{{QStringLiteral("item_id"), id},
+                           {QStringLiteral("kind"), QStringLiteral("event")},
+                           {QStringLiteral("event_id"), id},
+                           {QStringLiteral("sender"), QStringLiteral("@a:b")},
+                           {QStringLiteral("msgtype"), QStringLiteral("text")},
+                           {QStringLiteral("body"), body},
+                           {QStringLiteral("timestamp_ms"), 1700000000000.0}};
+    };
+
+    QVERIFY(client.openRoomViewForTest(room));
+    client.handleRustEventForTest(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("timeline_reset")},
+                    {QStringLiteral("room_id"), room},
+                    {QStringLiteral("room_generation"), 5.0},
+                    {QStringLiteral("items"),
+                     QJsonArray{item(QStringLiteral("$old"),
+                                     QStringLiteral("old"))}}});
+    QCOMPARE(client.m_timelineTrackers.value(room).generation(), quint64(5));
+
+    client.closeRoomViewForTest(room);
+    QVERIFY(client.m_timelineTrackers.isEmpty());
+    QVERIFY(client.openRoomViewForTest(room));
+
+    QSignalSpy errors(&client, &MatrixClient::errorOccurred);
+    client.handleRustEventForTest(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("timeline_closed")},
+                    {QStringLiteral("room_id"), room},
+                    {QStringLiteral("room_generation"), 5.0}});
+    client.handleRustEventForTest(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("timeline_error")},
+                    {QStringLiteral("room_id"), room},
+                    {QStringLiteral("room_generation"), 5.0},
+                    {QStringLiteral("category"), QStringLiteral("build_failed")}});
+    client.handleRustEventForTest(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("timeline_reset")},
+                    {QStringLiteral("room_id"), room},
+                    {QStringLiteral("room_generation"), 5.0},
+                    {QStringLiteral("items"),
+                     QJsonArray{item(QStringLiteral("$old"),
+                                     QStringLiteral("old"))}}});
+    QVERIFY2(client.m_timelineTrackers.contains(room),
+             "the old room close/error removed the reopened view");
+    QCOMPARE(errors.count(), 0);
+    QCOMPARE(client.m_timelineTrackers.value(room).generation(), quint64(0));
+
+    client.handleRustEventForTest(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("timeline_reset")},
+                    {QStringLiteral("room_id"), room},
+                    {QStringLiteral("room_generation"), 6.0},
+                    {QStringLiteral("items"),
+                     QJsonArray{item(QStringLiteral("$new"),
+                                     QStringLiteral("new"))}}});
+    QCOMPARE(client.m_timelineTrackers.value(room).generation(), quint64(6));
+    QCOMPARE(client.timeline(room).first().body, QStringLiteral("new"));
+
+    const QString timelineId = MatrixClient::threadTimelineId(room, root);
+    QVERIFY(client.openThreadViewForTest(room, root));
+    client.handleRustEventForTest(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("thread_reset")},
+                    {QStringLiteral("room_id"), room},
+                    {QStringLiteral("thread_root_id"), root},
+                    {QStringLiteral("thread_generation"), 5.0},
+                    {QStringLiteral("items"),
+                     QJsonArray{item(QStringLiteral("$old"),
+                                     QStringLiteral("old"))}}});
+    QCOMPARE(client.m_threadTrackers.value(timelineId).generation(), quint64(5));
+
+    client.closeThreadViewForTest(room, root);
+    QVERIFY(!client.m_threadTrackers.contains(timelineId));
+    QVERIFY(client.openThreadViewForTest(room, root));
+
+    QSignalSpy threadErrors(&client, &MatrixClient::threadTimelineFailed);
+    client.handleRustEventForTest(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("thread_closed")},
+                    {QStringLiteral("room_id"), room},
+                    {QStringLiteral("thread_root_id"), root},
+                    {QStringLiteral("thread_generation"), 5.0}});
+    client.handleRustEventForTest(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("thread_error")},
+                    {QStringLiteral("room_id"), room},
+                    {QStringLiteral("thread_root_id"), root},
+                    {QStringLiteral("thread_generation"), 5.0},
+                    {QStringLiteral("category"), QStringLiteral("build_failed")}});
+    client.handleRustEventForTest(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("thread_reset")},
+                    {QStringLiteral("room_id"), room},
+                    {QStringLiteral("thread_root_id"), root},
+                    {QStringLiteral("thread_generation"), 5.0},
+                    {QStringLiteral("items"),
+                     QJsonArray{item(QStringLiteral("$old"),
+                                     QStringLiteral("old"))}}});
+    QVERIFY2(client.m_threadTrackers.contains(timelineId),
+             "the old thread close/error removed the reopened view");
+    QCOMPARE(threadErrors.count(), 0);
+    QCOMPARE(client.m_threadTrackers.value(timelineId).generation(), quint64(0));
+
+    client.handleRustEventForTest(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("thread_reset")},
+                    {QStringLiteral("room_id"), room},
+                    {QStringLiteral("thread_root_id"), root},
+                    {QStringLiteral("thread_generation"), 6.0},
+                    {QStringLiteral("items"),
+                     QJsonArray{item(QStringLiteral("$new"),
+                                     QStringLiteral("new"))}}});
+    QCOMPARE(client.m_threadTrackers.value(timelineId).generation(), quint64(6));
+    QCOMPARE(client.timeline(timelineId).first().body, QStringLiteral("new"));
+#endif
 }
 
 QTEST_MAIN(MultiViewClientTest)

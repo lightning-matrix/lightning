@@ -3,6 +3,7 @@
 #include <QFileInfo>
 #include <QMutexLocker>
 
+#include <chrono>
 #include <utility>
 
 namespace lightning::accounts {
@@ -66,6 +67,47 @@ void StoreOwnershipRegistry::noteClosed(quint64 serial, bool storeClosed)
     }
 }
 
+void StoreOwnershipRegistry::noteClosedWhenReleased(quint64 serial,
+                                                    std::function<int()> released)
+{
+    if (serial == 0 || !released)
+        return;
+    QMutexLocker lock(&m_mutex);
+    bool found = false;
+    for (Record &record : m_records) {
+        if (record.serial == serial) {
+            record.state = State::Retiring;
+            record.closeUnconfirmed = true;
+            found = true;
+            break;
+        }
+    }
+    if (!found)
+        return;
+    if (m_closeWatching.contains(serial))
+        return;
+    m_closeWatching.insert(serial);
+    m_closeWatchers.emplace_back(
+        [this, serial, released = std::move(released)](std::stop_token stop) {
+            while (!stop.stop_requested()) {
+                const int state = released();
+                if (state == 1) {
+                    QMutexLocker lock(&m_mutex);
+                    for (qsizetype i = 0; i < m_records.size(); ++i) {
+                        if (m_records.at(i).serial == serial) {
+                            m_records.removeAt(i);
+                            break;
+                        }
+                    }
+                    return;
+                }
+                if (state < 0)
+                    return;
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+        });
+}
+
 bool StoreOwnershipRegistry::wouldRefuse(const QString &storePath,
                                          quint64 *conflictSerial) const
 {
@@ -107,6 +149,8 @@ StoreOwnershipRegistry::recordsFor(const FileIdentity &id) const
 
 void StoreOwnershipRegistry::clearForTest()
 {
+    m_closeWatchers.clear();
+    m_closeWatching.clear();
     QMutexLocker lock(&m_mutex);
     m_records.clear();
     m_nextSerial = 1;

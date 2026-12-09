@@ -94,6 +94,31 @@ QString line(const QString &key, int value)
     return line(key, QString::number(value));
 }
 
+QString knownOrUnknown(const QString &value)
+{
+    return value.isEmpty() ? QStringLiteral("unknown") : value;
+}
+
+QString pendingSettings(const Report &report)
+{
+    if (report.strictTrustEffective.isEmpty()
+        || report.strictTrustConfigured.isEmpty())
+        return QStringLiteral("unknown");
+    if (report.strictTrustEffective != report.strictTrustConfigured)
+        return QStringLiteral("strict_trust");
+    return {};
+}
+
+QString pendingReconnect(const Report &report)
+{
+    if (report.strictTrustEffective.isEmpty()
+        || report.strictTrustConfigured.isEmpty())
+        return QStringLiteral("unknown");
+    return report.strictTrustEffective != report.strictTrustConfigured
+        ? QStringLiteral("yes")
+        : QStringLiteral("no");
+}
+
 }
 
 QByteArray newReportSalt()
@@ -144,6 +169,126 @@ QString redactSensitive(const QString &input)
     return redactLongOpaqueRuns(out);
 }
 
+QString capabilityState(const CapabilityEvidence &e)
+{
+    if (!e.implemented)
+        return QStringLiteral("not-built");
+    if (!e.enabled)
+        return QStringLiteral("disabled");
+    if (!e.platformSupported)
+        return QStringLiteral("platform-blocked");
+    if (e.serverRequired) {
+        if (!e.serverChecked)
+            return QStringLiteral("server-unchecked");
+        if (!e.serverSupported)
+            return QStringLiteral("server-blocked");
+    }
+    if (e.experimental)
+        return QStringLiteral("experimental");
+    if (e.verification == QLatin1String("release-tested"))
+        return QStringLiteral("available");
+    if (e.verification == QLatin1String("automated-only"))
+        return QStringLiteral("unverified");
+    return QStringLiteral("not-tested");
+}
+
+bool serverVersionAtLeast(const QStringList &versions, const QString &spec)
+{
+    if (!spec.startsWith(QLatin1Char('v')))
+        return false;
+    const QStringList want = spec.mid(1).split(QLatin1Char('.'));
+    if (want.size() < 2)
+        return false;
+    for (const QString &version : versions) {
+        if (!version.startsWith(QLatin1Char('v')))
+            continue;
+        const QStringList have = version.mid(1).split(QLatin1Char('.'));
+        if (have.size() < 2)
+            continue;
+        if (have.at(0).toInt() > want.at(0).toInt()
+            || (have.at(0).toInt() == want.at(0).toInt()
+                && have.at(1).toInt() >= want.at(1).toInt()))
+            return true;
+    }
+    return false;
+}
+
+CapabilityServerEvidence capabilityServerEvidence(const QString &id,
+                                                  const QStringList &versions,
+                                                  bool homeserverAnswered)
+{
+    CapabilityServerEvidence evidence;
+    if (id == QLatin1String("threads")) {
+        evidence.required = true;
+        evidence.checked = homeserverAnswered;
+        evidence.supported = homeserverAnswered
+            && serverVersionAtLeast(versions, QStringLiteral("v1.4"));
+    } else if (id == QLatin1String("calls")) {
+        evidence.required = true;
+        // MatrixRTC is discovered from rtc_foci, not from unstable_features.
+        evidence.checked = false;
+    }
+    return evidence;
+}
+
+QString renderCapabilities(const QList<CapabilityEvidence> &capabilities)
+{
+    QString out = QLatin1String(
+        "No capability is called working from compiled code alone; every "
+        "row names its evidence.\n");
+    if (capabilities.isEmpty()) {
+        out += QLatin1String("(none reported by this build)\n");
+        return out;
+    }
+    for (const CapabilityEvidence &e : capabilities) {
+        out += QStringLiteral("\n%1 (%2)\n").arg(e.label, e.id);
+        out += QStringLiteral("  state: %1\n").arg(capabilityState(e));
+        out += QStringLiteral("  implementation: %1\n")
+                   .arg(e.implemented ? QStringLiteral("yes")
+                                      : QStringLiteral("no"));
+        out += QStringLiteral("  enablement: %1\n")
+                   .arg(e.enabled ? QStringLiteral("on") : QStringLiteral("off"));
+        out += QStringLiteral("  platform: %1\n")
+                   .arg(e.platformSupported ? QStringLiteral("supported")
+                                            : QStringLiteral("not supported"));
+        QString server = QStringLiteral("not required");
+        if (e.serverRequired) {
+            server = !e.serverChecked ? QStringLiteral("not checked")
+                     : e.serverSupported ? QStringLiteral("supported")
+                                         : QStringLiteral("blocked");
+        }
+        out += QStringLiteral("  server: %1\n").arg(server);
+        out += QStringLiteral("  verification: %1\n")
+                   .arg(e.verification.isEmpty() ? QStringLiteral("not-tested")
+                                                 : e.verification);
+    }
+    return out;
+}
+
+void applyHandleTrustPolicy(const QJsonObject &policy, Report &report)
+{
+    if (policy.isEmpty())
+        return;
+    QString profile =
+        policy.value(QStringLiteral("source")).toString()
+                == QLatin1String("background_profile")
+            ? QStringLiteral("background")
+            : QStringLiteral("foreground");
+    if (policy.value(QStringLiteral("adopted")).toBool())
+        profile += QStringLiteral(" (adopted)");
+    report.adoptedProfile = profile;
+    report.strictTrustConfigured =
+        policy.value(QStringLiteral("configured_strict")).toBool()
+            ? QStringLiteral("on")
+            : QStringLiteral("off");
+    report.strictTrustEffective =
+        policy.value(QStringLiteral("client_built")).toBool()
+            ? (policy.value(QStringLiteral("strict")).toBool()
+                   ? QStringLiteral("on")
+                   : QStringLiteral("off"))
+            : QString();
+}
+
 QString renderReport(const Report &report)
 {
     QString out;
@@ -185,6 +330,17 @@ QString renderReport(const Report &report)
                 report.localSessionFailureReason);
     out += line(QStringLiteral("local_session_failure_account"),
                 report.localSessionFailureAccountHash);
+
+    out += QLatin1String("\n[client profile]\n");
+    out += line(QStringLiteral("adopted_profile"),
+                knownOrUnknown(report.adoptedProfile));
+    out += line(QStringLiteral("strict_trust_effective"),
+                knownOrUnknown(report.strictTrustEffective));
+    out += line(QStringLiteral("strict_trust_configured"),
+                knownOrUnknown(report.strictTrustConfigured));
+    out += line(QStringLiteral("pending_settings"), pendingSettings(report));
+    out += line(QStringLiteral("strict_trust_pending_reconnect"),
+                pendingReconnect(report));
 
     QString nextStep;
     if (report.secretStoreState == QLatin1String("locked_or_unavailable")) {
@@ -228,6 +384,9 @@ QString renderReport(const Report &report)
                 report.crossSigningAvailable);
     out += line(QStringLiteral("key_backup_usable"), report.keyBackupUsable);
     out += line(QStringLiteral("crypto_status"), report.cryptoStatusSummary);
+
+    out += QLatin1String("\n[capabilities]\n");
+    out += renderCapabilities(report.capabilities);
 
     return redactSensitive(out);
 }

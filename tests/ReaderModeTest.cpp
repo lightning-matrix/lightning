@@ -187,6 +187,35 @@ private Q_SLOTS:
         QCOMPARE(row.value(QStringLiteral("body")).toString(),
                  QStringLiteral("the ending"));
     }
+
+    void outOfOrderTimestampsKeepTheirTimelineOrder()
+    {
+        ReaderFakeClient client;
+        TimelineModel model;
+        model.setClient(&client);
+        model.setRoomId(kRoom);
+        TimelineEvent early = textEvent(QStringLiteral("$early"),
+                                        QStringLiteral("early"));
+        early.timestamp = QDateTime(QDate(2020, 10, 8), QTime(21, 8));
+        TimelineEvent later = textEvent(QStringLiteral("$later"),
+                                        QStringLiteral("later"));
+        later.timestamp = QDateTime(QDate(2020, 10, 26), QTime(12, 0));
+        TimelineEvent back = textEvent(QStringLiteral("$back"),
+                                       QStringLiteral("back"));
+        back.timestamp = QDateTime(QDate(2020, 10, 8), QTime(22, 0));
+        client.prepend(kRoom, { early, later, back });
+
+        const QVariantList rows = model.readerRows();
+        QCOMPARE(rows.size(), 3);
+        QCOMPARE(rows.at(0).toMap().value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$early"));
+        QCOMPARE(rows.at(1).toMap().value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$later"));
+        QCOMPARE(rows.at(2).toMap().value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$back"));
+        QCOMPARE(rows.at(2).toMap().value(QStringLiteral("timestampMs")).toLongLong(),
+                 back.timestamp.toMSecsSinceEpoch());
+    }
 };
 
 QTEST_GUILESS_MAIN(ReaderModeTest)

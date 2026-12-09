@@ -9,7 +9,7 @@ Dialog {
     modal: true
     focus: true
     standardButtons: Dialog.NoButton
-    closePolicy: Popup.CloseOnEscape
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
     height: Math.min(560, parent ? parent.height - AppTheme.spacing24 * 2 : 560)
