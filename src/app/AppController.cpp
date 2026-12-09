@@ -4910,13 +4910,21 @@ void AppController::routeMatrixLink(const QString &link, bool external)
         const QString captured = m_client && m_client->isLoggedIn()
             ? m_client->currentUserId() : QString{};
         clearPendingMatrixLink();
-        beginMatrixLinkNavigation(link, captured, serial);
-        return;
+        if (!captured.isEmpty()) {
+            beginMatrixLinkNavigation(link, captured, serial);
+            return;
+        }
+        // No foreground session to scope it to: choose an eligible account
+        // exactly like an external link instead of guessing one.
     }
     const QStringList eligible = matrixLinkAccounts();
     if (eligible.isEmpty()) {
         clearPendingMatrixLink();
         qCInfo(lcApp) << "matrix link refused: no signed-in account";
+        if (!external) {
+            // Keep the UI handoff; the empty request starts no navigation.
+            Q_EMIT matrixLinkRequested(link, QString{});
+        }
         Q_EMIT errorReported(
             tr("No signed-in account can open this link."));
         return;
