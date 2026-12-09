@@ -1,8 +1,10 @@
 use super::*;
 use crate::ectrace::{Counted, Snapshot, Stats};
+use crate::pagewalk::{walk_backwards, PageTrace, WalkBudget};
 use matrix_sdk::ruma::{api::client::sync::sync_events::v5, room_id, serde::Raw};
-use matrix_sdk::test_utils::mocks::MatrixMockServer;
+use matrix_sdk::test_utils::mocks::{MatrixMockServer, RoomMessagesResponseTemplate};
 use matrix_sdk_base::RequestedRequiredStates;
+use matrix_sdk_ui::timeline::{Timeline, TimelineBuilder, TimelineFocus};
 use std::time::{Duration, Instant};
 
 const ROOM: &str = "!reads:localhost";
@@ -235,4 +237,187 @@ fn an_open_thread_leaves_the_event_cache_store_alone_while_idle() {
     });
     let _ = std::fs::remove_dir_all(&dir);
     assert!(delta.reads() <= IDLE_READS_ALLOWED, "an idle open thread kept reading: {line}");
+}
+
+fn messages_page(
+    events: Vec<serde_json::Value>,
+    end: Option<&str>,
+) -> RoomMessagesResponseTemplate {
+    let page = RoomMessagesResponseTemplate::default().events(
+        events
+            .into_iter()
+            .map(|value| Raw::from_json_string(value.to_string()).unwrap())
+            .collect::<Vec<_>>(),
+    );
+    match end {
+        Some(token) => page.end_token(token),
+        None => page,
+    }
+}
+
+async fn persistent_client(server: &MatrixMockServer, dir: &std::path::Path) -> Client {
+    let client = server
+        .client_builder()
+        .on_builder(|builder| {
+            builder.sqlite_store(dir, None).with_threading_support(
+                matrix_sdk::ThreadingSupport::Enabled { with_subscriptions: false },
+            )
+        })
+        .build()
+        .await;
+    client.event_cache().subscribe().unwrap();
+    client
+}
+
+async fn live_timeline(client: &Client) -> Arc<Timeline> {
+    let room = client.get_room(room_id!("!reads:localhost")).expect("the synced room");
+    Arc::new(
+        TimelineBuilder::new(&room)
+            .event_filter(crate::timeline::lightning_event_filter)
+            .with_focus(TimelineFocus::Live { hide_threaded_events: true })
+            .build()
+            .await
+            .unwrap(),
+    )
+}
+
+// The room's newest event arrives in a limited timeline with a gap behind it,
+// so the first backward page has to go to the network.
+async fn sync_limited_newest(server: &MatrixMockServer, client: &Client) {
+    server.sync_joined_room(client, room_id!("!reads:localhost")).await;
+    let mut response = v5::Response::new("s1".to_owned());
+    let mut room = v5::response::Room::default();
+    room.timeline = vec![Raw::from_json_string(
+        message("$newest", "@alice:localhost", 5_000).to_string(),
+    )
+    .unwrap()];
+    room.limited = true;
+    room.prev_batch = Some("p1".to_owned());
+    response.rooms.insert(room_id!("!reads:localhost").to_owned(), room);
+    client
+        .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+        .await
+        .unwrap();
+    let room = client.get_room(room_id!("!reads:localhost")).unwrap();
+    let (cache, _handles) = room.event_cache().await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while cache.events().await.unwrap().iter().all(|event| {
+        event.event_id().map(|id| id.to_string()).as_deref() != Some("$newest")
+    }) {
+        assert!(Instant::now() < deadline, "the newest event never reached the event cache");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+fn older_page() -> Vec<serde_json::Value> {
+    (0..20u64)
+        .rev()
+        .map(|n| message(&format!("$old{n}"), "@alice:localhost", 1_000 + n))
+        .collect()
+}
+
+async fn trace_walk(
+    timeline: &Arc<Timeline>,
+    traces: &EventQueue,
+    registry: &TimelineRegistry,
+    room_gen: u64,
+) -> crate::pagewalk::WalkOutcome {
+    let trace = PageTrace { events: Arc::clone(traces), room_gen };
+    let claim = registry.start_check_claim(ROOM, 1);
+    walk_backwards(
+        timeline,
+        20,
+        WalkBudget { max_pages: 1, max_time: Duration::from_secs(10) },
+        || true,
+        &claim,
+        Some(&trace),
+    )
+    .await
+    .expect("walk")
+    .outcome
+}
+
+fn take_trace_line(events: &EventQueue) -> String {
+    let mut queue = events.lock().unwrap();
+    while let Some(raw) = queue.pop_front() {
+        let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        if value["type"] == "rust_trace" {
+            return value["line"].as_str().unwrap().to_owned();
+        }
+    }
+    panic!("no rust_trace was emitted");
+}
+
+#[test]
+fn a_network_back_pagination_emits_its_source_events_and_elapsed_time() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let dir = scratch("trace-network");
+    let stats = Arc::new(Stats::default());
+    let (line, outcome) = runtime.block_on(async {
+        let server = MatrixMockServer::new().await;
+        let client = counted_client(&server, &dir, Arc::clone(&stats)).await;
+        sync_limited_newest(&server, &client).await;
+        server
+            .mock_room_messages()
+            .match_from("p1")
+            .ok(messages_page(older_page(), Some("p2")))
+            .mount()
+            .await;
+        let timeline = live_timeline(&client).await;
+        let traces: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let outcome = trace_walk(&timeline, &traces, &registry, 7).await;
+        (take_trace_line(&traces), outcome)
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!outcome.hit_start, "{outcome:?}");
+    assert!(line.contains("open=7"), "{line}");
+    assert!(line.contains("source=network"), "{line}");
+    assert!(line.contains("events=20"), "{line}");
+    assert!(line.contains("network_events=20"), "{line}");
+    assert!(line.contains("store_events=0"), "{line}");
+    assert!(line.contains("elapsed_ms="), "{line}");
+    assert!(!line.contains(ROOM), "the room id was not redacted: {line}");
+}
+
+#[test]
+fn a_back_paginated_page_is_served_from_the_store_after_a_client_restart() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let dir = scratch("trace-store");
+    let (network_line, store_line, outcome) = runtime.block_on(async {
+        let server = MatrixMockServer::new().await;
+        let first = persistent_client(&server, &dir).await;
+        sync_limited_newest(&server, &first).await;
+        server
+            .mock_room_messages()
+            .match_from("p1")
+            .ok(messages_page(older_page(), Some("p2")))
+            .mount()
+            .await;
+        let timeline = live_timeline(&first).await;
+        let pending: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        trace_walk(&timeline, &pending, &registry, 11).await;
+        let network_line = take_trace_line(&pending);
+        drop(timeline);
+        drop(first);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+
+        let second = persistent_client(&server, &dir).await;
+        assert!(second.get_room(room_id!("!reads:localhost")).is_some(),
+                "the room did not come back from the store");
+        let timeline = live_timeline(&second).await;
+        let traces: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let outcome = trace_walk(&timeline, &traces, &registry, 12).await;
+        (network_line, take_trace_line(&traces), outcome)
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(network_line.contains("source=network"), "{network_line}");
+    assert!(store_line.contains("open=12"), "{store_line}");
+    assert!(store_line.contains("source=store"), "{store_line}");
+    assert!(store_line.contains("network_events=0"), "{store_line}");
+    assert!(store_line.contains("store_events=20"), "{store_line}");
+    assert!(store_line.contains("elapsed_ms="), "{store_line}");
+    assert!(!outcome.hit_start, "{outcome:?}");
 }
