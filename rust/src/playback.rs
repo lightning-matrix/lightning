@@ -302,7 +302,8 @@ impl ReplyBatcher {
         if reply_bytes.len() > MAX_REPLY_BYTES {
             return Err(PlaybackError::InvalidReplies);
         }
-        if self.seen.contains(nonce) {
+        let request_key = format!("{nonce}:{requester}");
+        if self.seen.contains(&request_key) {
             return Ok(false);
         }
         self.expire(now);
@@ -339,7 +340,7 @@ impl ReplyBatcher {
                 requester: requester.to_owned(),
                 received_at: now,
             });
-        self.seen.insert(nonce);
+        self.seen.insert(&request_key);
         Ok(true)
     }
 
@@ -392,12 +393,14 @@ impl ReplyBatcher {
         let mut replies: Vec<Reply> = Vec::new();
         while replies.len() < MAX_REPLIES && !self.users.is_empty() {
             let user = self.users.pop_front().expect("checked not empty");
-            let next = self.queues.get(&user).and_then(|queue| queue.front()).map(|challenge| {
-                Reply {
+            let next = self
+                .queues
+                .get(&user)
+                .and_then(|queue| queue.front())
+                .map(|challenge| Reply {
                     request_id: challenge.nonce.clone(),
                     requester_user_id: challenge.requester.clone(),
-                }
-            });
+                });
             let Some(reply) = next else {
                 self.queues.remove(&user);
                 continue;
@@ -755,6 +758,7 @@ impl PlaybackReducer {
                 self.lease_live = false;
                 self.lease_until = None;
                 self.outstanding = None;
+                self.batcher.retire();
             }
         }
         if let Some(deadline) = self.lease_until {
@@ -851,7 +855,7 @@ impl PlaybackReducer {
                     .get("sample_seq")
                     .and_then(Value::as_u64)
                     .ok_or(PlaybackError::Schema(Refusal::InvalidContent))?;
-                let replies = sample_replies(incoming.content)?;
+                let replies = sample_replies(object)?;
                 self.apply_sample(
                     stamp,
                     incoming.event_id.to_owned(),
@@ -991,7 +995,16 @@ impl PlaybackReducer {
         now: u64,
         from_history: bool,
     ) -> Result<bool, PlaybackError> {
-        for reply in replies {
+        if from_history {
+            return Ok(false);
+        }
+        // A batch can include earlier attempts from the same requester.
+        let matching = self.outstanding.as_ref().and_then(|outstanding| {
+            replies.iter().find(|reply| {
+                reply.request_id == outstanding.nonce && reply.requester_user_id == self.account
+            })
+        });
+        for reply in matching.map(std::slice::from_ref).unwrap_or(replies) {
             let Some(outstanding) = self.outstanding.clone() else {
                 if reply.requester_user_id == self.account {
                     return Err(if self.used_nonces.contains(&reply.request_id) {
@@ -1026,9 +1039,6 @@ impl PlaybackReducer {
             if outstanding.stamp != *stamp {
                 return Err(PlaybackError::WrongStamp);
             }
-            if from_history {
-                continue;
-            }
             if now > outstanding.sent_at.saturating_add(CHALLENGE_TTL_MS) {
                 return Err(PlaybackError::StaleNonce);
             }
@@ -1050,6 +1060,9 @@ impl PlaybackReducer {
         sender: &str,
         now: u64,
     ) -> Result<Ingest, PlaybackError> {
+        if self.session_expired {
+            return Err(PlaybackError::Ended);
+        }
         let Some(winner) = self.controls.values().next_back().cloned() else {
             return Ok(Ingest::default());
         };
@@ -1088,22 +1101,20 @@ fn clamp_position(value: u64, max_duration_ms: u64) -> u64 {
     value.min(max_duration_ms).min(SESSION_MAX_MS)
 }
 
-fn sample_replies(content: &Value) -> Result<Vec<Reply>, PlaybackError> {
-    let object = content
-        .as_object()
-        .ok_or(PlaybackError::Schema(Refusal::InvalidContent))?;
+pub(crate) fn validate_sample_size(object: &serde_json::Map<String, Value>) -> Result<(), Refusal> {
     let mut base = object.clone();
     base.remove("replies");
-    let base_bytes = serde_json::to_vec(&Value::Object(base))
-        .map_err(|_| PlaybackError::Schema(Refusal::InvalidContent))?;
-    if base_bytes.len() > MAX_BASE_SAMPLE_BYTES {
-        return Err(PlaybackError::Schema(Refusal::Oversized));
+    let base_bytes = serde_json::to_vec(&base).map_err(|_| Refusal::InvalidContent)?;
+    let whole_bytes = serde_json::to_vec(object).map_err(|_| Refusal::InvalidContent)?;
+    if base_bytes.len() > MAX_BASE_SAMPLE_BYTES || whole_bytes.len() > MAX_SAMPLE_BYTES {
+        return Err(Refusal::Oversized);
     }
-    let whole_bytes =
-        serde_json::to_vec(content).map_err(|_| PlaybackError::Schema(Refusal::InvalidContent))?;
-    if whole_bytes.len() > MAX_SAMPLE_BYTES {
-        return Err(PlaybackError::Schema(Refusal::Oversized));
-    }
+    Ok(())
+}
+
+pub(crate) fn sample_replies(
+    object: &serde_json::Map<String, Value>,
+) -> Result<Vec<Reply>, PlaybackError> {
     let Some(list) = object.get("replies") else {
         return Ok(Vec::new());
     };
@@ -1125,13 +1136,18 @@ fn sample_replies(content: &Value) -> Result<Vec<Reply>, PlaybackError> {
             .get("requester_user_id")
             .and_then(Value::as_str)
             .ok_or(PlaybackError::InvalidReplies)?;
-        if requester.is_empty() || requester.len() > MAX_USER_ID_BYTES {
+        if requester.len() > MAX_USER_ID_BYTES
+            || matrix_sdk::ruma::UserId::parse(requester).is_err()
+        {
             return Err(PlaybackError::InvalidReplies);
         }
         let entry_bytes = serde_json::to_vec(&Value::Object(entry.clone()))
             .map_err(|_| PlaybackError::Schema(Refusal::InvalidContent))?;
         if entry_bytes.len() > MAX_REPLY_BYTES {
             return Err(PlaybackError::Schema(Refusal::Oversized));
+        }
+        if entry.len() != 2 {
+            return Err(PlaybackError::InvalidReplies);
         }
         replies.push(Reply {
             request_id: request_id.to_owned(),
@@ -1484,6 +1500,23 @@ mod tests {
         assert_eq!(r.state().position_ms, 9_000);
         assert!(!r.state().lease_live);
         assert!(!r.state().playing);
+
+        r.revoke_follow();
+        let older_reply = sample_json(5, MID_ID, 11, 10_000, true, Some(reply(&hex32(90), ALICE)));
+        let ingest = r
+            .ingest(
+                history(&older_reply, BOB, "$retired-history:localhost"),
+                200,
+            )
+            .unwrap();
+        assert!(ingest.applied);
+        assert!(!ingest.renewed_lease);
+        assert_eq!(r.state().position_ms, 10_000);
+        assert_eq!(r.state().last_sample_seq, Some(11));
+        assert!(!r.state().lease_live);
+        assert!(!r.state().playing);
+        assert!(!r.state().follow_armed);
+        assert_eq!(r.lease_deadline_ms(), None);
     }
 
     #[test]
@@ -1523,6 +1556,37 @@ mod tests {
         assert!(r.state().lease_live);
         assert!(r.state().playing);
         assert_eq!(r.lease_deadline_ms(), Some(100 + LEASE_MS));
+    }
+
+    #[test]
+    fn a_current_reply_is_not_masked_by_an_earlier_attempt_in_the_batch() {
+        for reverse in [false, true] {
+            let mut r = reducer(ALICE);
+            winner_control(&mut r, 5, BOB, MID_ID);
+            r.arm_follow();
+            let first = hex32(60);
+            let current = hex32(61);
+            request_nonce(&mut r, &first, 0);
+            request_nonce(&mut r, &current, REQUEST_INTERVAL_MS);
+            let mut replies = json!([
+                { "request_id": first, "requester_user_id": ALICE },
+                { "request_id": current, "requester_user_id": ALICE },
+            ]);
+            if reverse {
+                replies.as_array_mut().unwrap().reverse();
+            }
+            let sample = sample_json(5, MID_ID, 1, 4_000, true, Some(replies));
+            let ingest = r
+                .ingest(live(&sample, BOB, "$batched-reply:localhost"), 6_000)
+                .unwrap();
+            assert!(ingest.renewed_lease);
+            assert!(ingest.applied);
+            assert!(r.state().playing);
+            assert_eq!(r.lease_deadline_ms(), Some(6_000 + LEASE_MS));
+            assert!(r.outstanding.is_none());
+            assert!(r.used_nonces.contains(&current));
+            assert!(!r.used_nonces.contains(&first));
+        }
     }
 
     #[test]
@@ -1634,6 +1698,30 @@ mod tests {
         assert!(!r.state().follow_armed);
         assert_eq!(r.begin_resync(max), Err(PlaybackError::Ended));
         assert_eq!(r.issue_request(&hex32(40), max), Err(PlaybackError::Ended));
+    }
+
+    #[test]
+    fn an_expired_controller_discards_pending_replies_and_refuses_new_requests() {
+        let mut r = reducer(ALICE);
+        winner_control(&mut r, 5, ALICE, MID_ID);
+        r.join(0);
+        let max = r.session().max_duration_ms;
+        let pending = request_json(5, MID_ID, &hex32(70));
+        assert!(
+            r.ingest(live(&pending, BOB, "$pending:localhost"), max - 1)
+                .unwrap()
+                .applied
+        );
+        assert_eq!(r.batcher.pending_count(), 1);
+        assert!(r.due_sample(max).is_none());
+        assert!(r.state().session_expired);
+        assert_eq!(r.batcher.pending_count(), 0);
+        let later = request_json(5, MID_ID, &hex32(71));
+        assert_eq!(
+            r.ingest(live(&later, BOB, "$after-expiry:localhost"), max + 1),
+            Err(PlaybackError::Ended)
+        );
+        assert!(r.due_sample(max + SAMPLE_INTERVAL_MS).is_none());
     }
 
     #[test]
@@ -1810,6 +1898,29 @@ mod tests {
     }
 
     #[test]
+    fn a_copied_nonce_cannot_suppress_another_requesters_reply() {
+        let mut batcher = ReplyBatcher::default();
+        let stamp = Stamp {
+            clock: 1,
+            sender: ALICE.to_owned(),
+            control_id: MID_ID.to_owned(),
+        };
+        batcher.set_stamp(Some(stamp.clone()));
+        let nonce = hex32(80);
+        assert_eq!(batcher.admit(&nonce, CAROL, &stamp, 0), Ok(true));
+        assert_eq!(batcher.admit(&nonce, BOB, &stamp, 0), Ok(true));
+        assert_eq!(batcher.admit(&nonce, BOB, &stamp, 1), Ok(false));
+        let replies = batcher.take_batch(1).unwrap();
+        assert_eq!(replies.len(), 2);
+        for requester in [BOB, CAROL] {
+            assert!(replies.iter().any(|reply| {
+                reply.request_id == nonce && reply.requester_user_id == requester
+            }));
+        }
+        assert_eq!(batcher.pending_count(), 0);
+    }
+
+    #[test]
     fn reply_batches_are_fair_bounded_and_one_per_second() {
         let mut batcher = ReplyBatcher::default();
         let stamp = Stamp {
@@ -1873,9 +1984,7 @@ mod tests {
         assert!(batcher.take_batch(1_000, |_| false).is_none());
         assert_eq!(batcher.pending_count(), 1);
 
-        let rest = batcher
-            .take_batch(2_000, |_| true)
-            .expect("the held reply");
+        let rest = batcher.take_batch(2_000, |_| true).expect("the held reply");
         served.extend(rest.iter().map(|r| r.request_id.clone()));
         served.sort();
         assert_eq!(served, vec![hex32(0), hex32(1), hex32(2)]);
@@ -1930,7 +2039,10 @@ mod tests {
         let nonce = hex32(20);
         let long_user = format!("@{}:localhost", "u".repeat(MAX_USER_ID_BYTES));
         let content = sample_json(5, MID_ID, 1, 1_000, true, Some(reply(&nonce, &long_user)));
-        assert_eq!(sample_replies(&content), Err(PlaybackError::InvalidReplies));
+        assert_eq!(
+            sample_replies(content.as_object().unwrap()),
+            Err(PlaybackError::InvalidReplies)
+        );
         let too_many = json!((0..(MAX_REPLIES + 1))
             .map(|index| json!({
                 "request_id": hex32(index),
@@ -1938,12 +2050,15 @@ mod tests {
             }))
             .collect::<Vec<_>>());
         let content = sample_json(5, MID_ID, 1, 1_000, true, Some(too_many));
-        assert_eq!(sample_replies(&content), Err(PlaybackError::InvalidReplies));
+        assert_eq!(
+            sample_replies(content.as_object().unwrap()),
+            Err(PlaybackError::InvalidReplies)
+        );
         let mut oversized_reply =
             sample_json(5, MID_ID, 1, 1_000, true, Some(reply(&nonce, ALICE)));
         oversized_reply["replies"][0]["pad"] = json!("x".repeat(MAX_REPLY_BYTES));
         assert_eq!(
-            sample_replies(&oversized_reply),
+            sample_replies(oversized_reply.as_object().unwrap()),
             Err(PlaybackError::Schema(Refusal::Oversized))
         );
     }
@@ -2327,6 +2442,7 @@ mod live_delivery_tests {
         crate::install_event_handlers(
             &client,
             Arc::clone(&events),
+            Arc::new(crate::timeline::TimelineRegistry::new(Arc::clone(&events))),
             Default::default(),
             Default::default(),
             Default::default(),

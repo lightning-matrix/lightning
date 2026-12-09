@@ -42,6 +42,7 @@ QJsonObject productResult(quint64 opId, bool ok, const QString &stage,
 QJsonObject productIncoming(const QString &kind, const QString &roomId,
                             const QString &documentId,
                             const QString &sessionId,
+                            quint64 viewGeneration,
                             const QString &eventId = QStringLiteral("$event:localhost"))
 {
     return QJsonObject{
@@ -50,6 +51,8 @@ QJsonObject productIncoming(const QString &kind, const QString &roomId,
         { QStringLiteral("room_id"), roomId },
         { QStringLiteral("document_id"), documentId },
         { QStringLiteral("session_id"), sessionId },
+        { QStringLiteral("view_generation"),
+          static_cast<double>(viewGeneration) },
         { QStringLiteral("event_id"), eventId },
         { QStringLiteral("sender"), QStringLiteral("@alice:localhost") },
         { QStringLiteral("content"), QJsonObject{
@@ -97,6 +100,7 @@ private Q_SLOTS:
         SettingsManager settings;
         settings.setSecretStore(nullptr);
         RustSdkMatrixClient client(&settings);
+        client.drainEventsForTest({});
         QSignalSpy finished(&client, &MatrixClient::productEventFinished);
 
         const quint64 op = client.createDocument(
@@ -115,6 +119,58 @@ private Q_SLOTS:
 
         deliver(client, productResult(op, true, QStringLiteral("queued")));
         QTest::qWait(10);
+        QCOMPARE(finished.count(), 1);
+    }
+
+    void retiredLifecycleDropsQueuedProductRefusal()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        client.drainEventsForTest({});
+        QSignalSpy finished(&client, &MatrixClient::productEventFinished);
+
+        QVERIFY(client.createDocument(
+                    kRoom, kHex32, QStringLiteral("Notes"), kHex32,
+                    QStringLiteral("AAAA"), 7) != 0);
+        QCOMPARE(finished.count(), 0);
+        client.retireOperationsForTest();
+        client.invalidateLifecycleForTest();
+        QTest::qWait(20);
+        QCOMPARE(finished.count(), 0);
+    }
+
+    void genericRoomsOutcomeCompletesProductRequestOnce()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitProductOperationForTest(
+                     550, int(MatrixClient::ProductEventKind::DocumentChange),
+                     kRoom, kDocument, QString(), 6),
+                 550ull);
+        QSignalSpy finished(&client, &MatrixClient::productEventFinished);
+        const QJsonObject panic{
+            { QStringLiteral("type"), QStringLiteral("op_outcome") },
+            { QStringLiteral("op_id"), 550.0 },
+            { QStringLiteral("family"), QStringLiteral("rooms") },
+            { QStringLiteral("outcome"), QStringLiteral("panicked") },
+            { QStringLiteral("category"), QStringLiteral("internal") },
+        };
+
+        deliver(client, panic);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), 550ull);
+        QCOMPARE(finished.at(0).at(1).toInt(),
+                 int(MatrixClient::ProductEventKind::DocumentChange));
+        QCOMPARE(finished.at(0).at(3).toString(), kDocument);
+        QCOMPARE(finished.at(0).at(5).toULongLong(), 6ull);
+        QCOMPARE(finished.at(0).at(6).toBool(), false);
+        QCOMPARE(finished.at(0).at(8).toString(), QStringLiteral("panicked"));
+        QCOMPARE(finished.at(0).at(10).toString(), QStringLiteral("internal"));
+
+        deliver(client, panic);
+        deliver(client, productResult(550, true, QStringLiteral("queued")));
         QCOMPARE(finished.count(), 1);
     }
 
@@ -234,7 +290,7 @@ private Q_SLOTS:
         QSignalSpy received(&client, &MatrixClient::productEventReceived);
 
         deliver(client, productIncoming(QStringLiteral("org.lightning.document.change"),
-                                        kRoom, kDocument, QString()));
+                                        kRoom, kDocument, QString(), 0));
         QCOMPARE(received.count(), 0);
 
         const quint64 view =
@@ -242,7 +298,7 @@ private Q_SLOTS:
         QVERIFY(view != 0);
 
         deliver(client, productIncoming(QStringLiteral("org.lightning.document.change"),
-                                        kRoom, kDocument, QString()));
+                                        kRoom, kDocument, QString(), view));
         QCOMPARE(received.count(), 1);
         QCOMPARE(received.at(0).at(0).toInt(),
                  int(MatrixClient::ProductEventKind::DocumentChange));
@@ -251,22 +307,47 @@ private Q_SLOTS:
         QCOMPARE(received.at(0).at(7).toULongLong(), view);
 
         deliver(client, productIncoming(QStringLiteral("org.lightning.document.change"),
-                                        kOtherRoom, kDocument, QString()));
+                                        kOtherRoom, kDocument, QString(), view));
         deliver(client, productIncoming(QStringLiteral("org.lightning.document.change"),
-                                        kRoom, kOtherDocument, QString()));
+                                        kRoom, kOtherDocument, QString(), view));
         QCOMPARE(received.count(), 1);
 
         deliver(client, productIncoming(QStringLiteral("org.lightning.playback"),
-                                        kRoom, QString(), kOtherSession));
+                                        kRoom, QString(), kOtherSession, view));
         QCOMPARE(received.count(), 1);
         deliver(client, productIncoming(QStringLiteral("org.lightning.playback"),
-                                        kRoom, QString(), kSession));
+                                        kRoom, QString(), kSession, view));
         QCOMPARE(received.count(), 2);
 
         client.unsubscribeProductEvents(view);
         deliver(client, productIncoming(QStringLiteral("org.lightning.document.change"),
-                                        kRoom, kDocument, QString()));
+                                        kRoom, kDocument, QString(), view));
         QCOMPARE(received.count(), 2);
+    }
+
+    void reopenedViewRejectsOldIncomingGeneration()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy received(&client, &MatrixClient::productEventReceived);
+
+        const quint64 oldView =
+            client.subscribeProductEvents(kRoom, kDocument, kSession);
+        QVERIFY(oldView != 0);
+        client.unsubscribeProductEvents(oldView);
+        const quint64 newView =
+            client.subscribeProductEvents(kRoom, kDocument, kSession);
+        QVERIFY(newView != 0);
+        QVERIFY(newView != oldView);
+
+        deliver(client, productIncoming(QStringLiteral("org.lightning.document.change"),
+                                        kRoom, kDocument, QString(), oldView));
+        QCOMPARE(received.count(), 0);
+        deliver(client, productIncoming(QStringLiteral("org.lightning.document.change"),
+                                        kRoom, kDocument, QString(), newView));
+        QCOMPARE(received.count(), 1);
+        QCOMPARE(received.at(0).at(7).toULongLong(), newView);
     }
 
     void retirementClearsTheProductView()
@@ -279,10 +360,12 @@ private Q_SLOTS:
                      kRoom, kDocument, QString(), 1),
                  540ull);
         QSignalSpy received(&client, &MatrixClient::productEventReceived);
-        QVERIFY(client.subscribeProductEvents(kRoom, kDocument, kSession) != 0);
+        const quint64 view =
+            client.subscribeProductEvents(kRoom, kDocument, kSession);
+        QVERIFY(view != 0);
         client.retireOperationsForTest();
         deliver(client, productIncoming(QStringLiteral("org.lightning.document.change"),
-                                        kRoom, kDocument, QString()));
+                                        kRoom, kDocument, QString(), view));
         QCOMPARE(received.count(), 0);
     }
 

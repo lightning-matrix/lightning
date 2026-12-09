@@ -335,19 +335,35 @@ Local only. Nothing here is uploaded anywhere by Lightning.
 | Message content, encrypted rooms included | Per-account store directory, plain SQLite | **Stored decrypted, and not encrypted at rest.** The SDK's event cache and room state hold the decrypted body once it has been decrypted once; Lightning's local search index holds it for rooms you have opened. Files are 0600 inside a 0700 directory, and the directory is deleted with the account |
 | Lightning's own C++ cache (`CacheStore`) | `cache.sqlite` in the account directory | Refuses every encrypted-room row on every write path, retry-decrypted events included, and a test greps the raw file to keep it that way. This is the narrow claim that used to be written here as if it covered the whole application |
 | Settings | QSettings, per account | Theme, layout, privacy switches |
+| App-lock passcode | QSettings, device-global (`security/appLockVerifier`, failures and retry time) | One OpenSSL scrypt verifier (N=2^17, r=8, p=1, 32-byte salt, 256 MiB maxmem) for a 6–128 character NFC-normalised passcode. The passcode itself is never stored and the key is not in a settings export or settings sync. Failed attempts and a back-off deadline are kept beside it. It is a presentation lock, not encryption of anything else on disk |
 | Saved GIFs/images | Account-scoped store, bounded at 200 items / 64 MiB | Only what the user explicitly starred; records no room, event, or sender; deleted on sign-out and on account removal; disclosed with a **Clear all** control in Settings → Privacy & security |
 | Recently used emoji/GIFs | Settings | Bounded local lists |
 | Composer drafts | Settings, per account (`drafts/`, keyed by a hash of the room or thread, at most 256) | Only for a room known to be unencrypted, as plain text; an encrypted room's or an unknown room's draft is memory-only and lost on quit, sign-out or account switch. A draft saved before a room turned on encryption stays on disk until that draft is next edited or cleared. Not in a settings export or settings sync. Deleted with the account's settings on sign-out and account removal (a settings rewrite, not a secure erase) |
 | Scheduled messages (local) | Settings, per account | Same rule as drafts: unencrypted rooms only, plain text; encrypted-room entries and attachment content holding file keys are memory-only. One interrupted mid-send is shown as failed on next start, never resent |
 | Playable media temp files | Session-scoped, mode 0600 | Wiped on sign-out, account switch, and exit |
 | Media store key | OS secret store, beside the account's tokens (`mediaStoreKey`); with no secure store (macOS, portable, a desktop with no Secret Service) the plaintext fallback that holds the tokens | 32 random bytes per account. Deleted with the tokens on sign-out and account removal. Never logged or shown |
-| Media opened in unencrypted rooms | Per-account store directory, in its `cache/` subdirectory: the SDK media store (`lightning-media-store/`, 1 GiB on disk, items up to 100 MiB) and kept files (`lightning-media-files/`, 1 GiB, for larger items) | The media store is **encrypted** with the media store key; kept files are not, and never hold anything from an encrypted room (even a file sent there unencrypted). So it opens again without downloading. Removed after 60 days unused, and with the account. Settings → Privacy & security → **Keep downloaded media on this device** stops it; **Clear kept media** empties both |
+| Media opened in unencrypted rooms | Per-account store directory: the SDK media store (`lightning-media-store/`, 1 GiB on disk, items up to 100 MiB) directly in it, and kept files (`lightning-media-files/`, 1 GiB, for larger items) in its disposable `cache/` subdirectory | The media store is **encrypted** with the media store key; kept files are not, and never hold anything from an encrypted room (even a file sent there unencrypted). So it opens again without downloading. Removed after 60 days unused, and with the account. Settings → Privacy & security → **Keep downloaded media on this device** stops it; **Clear kept media** empties both |
 | Media opened in encrypted rooms | The encrypted media store, items up to 100 MiB | Only when the key is held by a secure OS keyring (Secret Service, Windows Credential Manager). Never as a kept file, so items over 100 MiB are downloaded and decrypted again in every session. Without a secure keyring (macOS, portable, a desktop with no Secret Service) not kept at all: the media store key is then on the same disk, and the store holds only unencrypted-room media and the send queue's attachments |
 | Attachments you send, encrypted rooms included | The encrypted media store | matrix-sdk's send queue keeps them until they are uploaded, then under the 60-day policy, whatever **Keep downloaded media** says, until **Clear kept media** removes them. With no secure keyring (macOS, a portable install, a desktop with no Secret Service or Credential Manager) the key is on the same disk; see "Media you send" below |
 | Media store without a key | Memory only | Keyring locked or unreachable while it holds the account's secrets, or the first session after signing in: nothing is kept and nothing is written. Cost: an attachment still uploading when Lightning quits is lost, and one queued in an earlier session waits with a missing-media error until a session has the key |
 
 Signing out or removing an account deletes that account's store, including its
 saved-media store.
+
+### The app lock is not disk encryption
+
+Settings → Privacy & security → App lock hides the window and makes every
+desktop notification a Private one (no sender, room, body or avatar, and no
+reply or mark-read action) while locked. It does not encrypt the account
+store, the message database, media caches or any other file: those stay
+readable to anything running as the same user, exactly as described below.
+It may clear the system clipboard on locking only when the clipboard still
+holds content Lightning copied there; it never clears anything else. Five
+wrong passcodes start a persisted back-off. A forgotten passcode can only be
+recovered by typing `SIGN OUT` to confirm a reset, which warns that it signs
+out the accounts on this device and removes their local stores; it does not
+delete the server accounts or Secure Backup, and a partial reset keeps the
+lock and says how many accounts were removed.
 
 ### Message content is not encrypted at rest
 

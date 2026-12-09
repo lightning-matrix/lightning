@@ -188,7 +188,7 @@ bool OperationLedger::accept(quint64 opId)
 bool OperationLedger::refuse(quint64 opId)
 {
     const auto it = m_entries.find(opId);
-    if (it == m_entries.end())
+    if (it == m_entries.end() || it->state != State::Tentative)
         return false;
     const quint64 lifecycle = it->lifecycle;
     m_entries.erase(it);
@@ -208,7 +208,7 @@ bool OperationLedger::markIndeterminate(quint64 opId)
 }
 
 Settled OperationLedger::settle(quint64 opId, quint64 lifecycle, Family family,
-                                Outcome outcome)
+                                Outcome outcome, const Context &expected)
 {
     Q_UNUSED(outcome);
     Settled result;
@@ -238,9 +238,17 @@ Settled OperationLedger::settle(quint64 opId, quint64 lifecycle, Family family,
         result.verdict = Settlement::Stale;
         return result;
     }
-    if (it->family != family) {
+    if (it->family != family
+        || (!expected.kind.isEmpty() && it->context.kind != expected.kind)
+        || (!expected.roomId.isEmpty() && it->context.roomId != expected.roomId)) {
         ++m_diagnostics.foreignFamily;
         result.verdict = Settlement::ForeignFamily;
+        return result;
+    }
+    if (!expected.terminalType.isEmpty() && !it->context.terminalType.isEmpty()
+        && it->context.terminalType != expected.terminalType) {
+        ++m_diagnostics.foreignContext;
+        result.verdict = Settlement::ForeignContext;
         return result;
     }
     if (it->state == State::Tentative) {
@@ -256,6 +264,52 @@ Settled OperationLedger::settle(quint64 opId, quint64 lifecycle, Family family,
     m_entries.erase(it);
     rememberSettled(opId, lifecycle);
     return result;
+}
+
+Settled OperationLedger::settleTyped(quint64 opId, quint64 lifecycle,
+                                     Outcome outcome)
+{
+    if (m_retiredLifecycle > 0 && lifecycle <= m_retiredLifecycle) {
+        ++m_diagnostics.stale;
+        Settled result;
+        result.verdict = Settlement::Stale;
+        return result;
+    }
+    const auto it = m_entries.find(opId);
+    if (it == m_entries.end()) {
+        Settled result;
+        if (m_settled.contains(opId)) {
+            ++m_diagnostics.duplicate;
+            result.verdict = Settlement::Duplicate;
+        } else {
+            result.verdict = Settlement::Unknown;
+        }
+        return result;
+    }
+    return settle(opId, lifecycle, it->family, outcome);
+}
+
+Progress OperationLedger::progress(quint64 opId, quint64 lifecycle,
+                                   Family family,
+                                   const Context &context) const
+{
+    if (opId == 0)
+        return Progress::Unknown;
+    if (m_retiredLifecycle > 0 && lifecycle <= m_retiredLifecycle)
+        return Progress::Stale;
+    const auto it = m_entries.constFind(opId);
+    if (it == m_entries.cend())
+        return Progress::Unknown;
+    if (it->lifecycle != lifecycle)
+        return Progress::Stale;
+    if (it->family != family)
+        return Progress::ForeignFamily;
+    if (it->context.kind != context.kind
+        || it->context.roomId != context.roomId)
+        return Progress::ForeignContext;
+    if (it->state != State::Pending)
+        return Progress::NotPending;
+    return Progress::Accepted;
 }
 
 int OperationLedger::retireLifecycle(quint64 lifecycle)

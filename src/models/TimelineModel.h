@@ -6,6 +6,7 @@
 #include "matrix/TimelineEvent.h"
 
 #include <QAbstractListModel>
+#include <QDate>
 #include <QHash>
 #include <QList>
 #include <QSet>
@@ -110,6 +111,7 @@ public:
         ItemIdRole,
         IsLocalEchoRole,
         SendErrorRole,
+        SendErrorUsersRole,
         UploadProgressRole,
         IsVirtualRole,
         MediaKeyRole,
@@ -175,6 +177,8 @@ public:
         TooLateToCancelRole,
         ImageGridIndexRole,
         ImageGridItemsRole,
+        RepliesCountRole,
+        TimestampIncludesDateRole,
     };
 
     explicit TimelineModel(QObject *parent = nullptr);
@@ -258,18 +262,27 @@ public:
     Q_INVOKABLE int imageGridLeaderRow(int row) const;
     Q_INVOKABLE QVariantMap layoutMetadataAt(int row) const;
 
+    // Whether the loaded event has thread replies (the same rule as the isThreadRoot role).
+    Q_INVOKABLE bool isThreadRootEvent(const QString &eventId) const;
     Q_INVOKABLE QString visibleTextForEvent(const QString &eventId) const;
     // What a copy of the row carries: covered spoilers masked, and nothing for
     // media without a caption.
     Q_INVOKABLE QString copyTextForEvent(const QString &eventId) const;
+    // What a screen reader may read: the visible text, with a covered
+    // spoiler replaced by a spoken placeholder rather than block glyphs.
+    Q_INVOKABLE QString accessibleTextForEvent(const QString &eventId) const;
+    Q_INVOKABLE QVariantMap forwardSnapshotForEvent(const QString &eventId) const;
     Q_INVOKABLE QStringList messageIdsBetween(const QString &firstId,
                                               const QString &secondId) const;
     Q_INVOKABLE QStringList messageIdsInRows(int from, int to) const;
+    Q_INVOKABLE QString bodyTextForMessages(const QStringList &eventIds) const;
     Q_INVOKABLE QString plainTextForMessages(const QStringList &eventIds,
                                              const QString &timeFormat,
                                              const QString &firstTail = {},
                                              const QString &lastHead = {}) const;
     Q_INVOKABLE QString replyPreviewForEvent(const QString &eventId) const;
+    // Loaded rich replies to eventId, not m.thread replies, in timeline order.
+    Q_INVOKABLE QVariantList repliesForEvent(const QString &eventId) const;
     Q_INVOKABLE QString mediaKeyForEvent(const QString &eventId) const;
 
     // A resolved source for one shared-playback session, or a fixed refusal.
@@ -456,6 +469,7 @@ private:
     {
         m_rowIndexDirty = true;
         m_imageGridDirty = true;
+        m_dividerChronologyDirty = true;
     }
     const QHash<QString, int> &latestReceiptRows() const;
     mutable QHash<QString, int> m_latestReceiptRow;
@@ -474,6 +488,12 @@ private:
     void refreshReceiptReader(const QString &userId);
     QString visibleBodyFor(const TimelineEvent &e) const;
     bool dividerIntroducesVisibleContent(int dividerRow) const;
+    bool dividerIntroducesVisibleContentIgnoringChronology(int dividerRow) const;
+    QDate dividerDay(int dividerRow) const;
+    void ensureDividerChronology() const;
+    QDate latestShownDividerDateBefore(int row) const;
+    mutable bool m_dividerChronologyDirty = true;
+    mutable QList<QDate> m_latestShownDividerDates;
     QVariantList pollAnswersVariant(const TimelineEvent &e) const;
     QVariantList readReceiptsVariant(const TimelineEvent &e) const;
     QList<ReadReceipt> hostedReceipts(int row, int *reportedTotal) const;
@@ -559,6 +579,13 @@ private:
     QString m_latestCallEventId;
     QHash<QString, int> m_threadReplyCounts;
     void rebuildThreadReplyIndex();
+    // Target event id -> loaded rich-reply event ids, excluding thread replies.
+    QHash<QString, QStringList> m_repliesByTarget;
+    void rebuildReplyIndex();
+    void updateReplyIndexForRowChange(const TimelineEvent &before,
+                                      const TimelineEvent &after);
+    void refreshReplyCountFor(const QString &targetEventId);
+    void notifyReplyCountsChanged();
     QHash<QString, QString> m_senderAvatarIndex;
     QHash<QString, QString> m_senderNameIndex;
     void noteSenderProfile(const TimelineEvent &event);

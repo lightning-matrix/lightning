@@ -39,6 +39,7 @@ void SharedPlaybackClock::reset()
     m_localAt = 0;
     m_localPlaying = false;
     m_lastCorrectionAt.reset();
+    m_pendingCorrection.reset();
     m_failures = 0;
 }
 
@@ -153,19 +154,20 @@ std::optional<qint64> SharedPlaybackClock::correctionTarget(qint64 nowMs) const
 void SharedPlaybackClock::noteCorrection(qint64 targetMs, qint64 nowMs)
 {
     m_lastCorrectionAt = nowMs;
-    m_localValid = true;
-    m_localPositionMs = clampPositionMs(targetMs);
-    m_localAt = nowMs;
-    m_localPlaying = m_playing;
+    m_pendingCorrection = clampPositionMs(targetMs);
 }
 
 void SharedPlaybackClock::noteCorrectionResult(bool ok)
 {
+    if (!m_pendingCorrection)
+        return;
     if (ok) {
+        setLocalPosition(*m_pendingCorrection, m_localPlaying, *m_lastCorrectionAt);
         m_failures = 0;
     } else if (m_failures < kMaxConsecutiveFailures) {
         ++m_failures;
     }
+    m_pendingCorrection.reset();
 }
 
 qint64 SharedPlaybackClock::uncertaintyMs(qint64 nowMs) const

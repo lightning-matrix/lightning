@@ -14,17 +14,6 @@ namespace {
 /// LiveKit's salt string; changing it breaks interoperability.
 constexpr char kSalt[] = "LKFrameEncryptionKey";
 constexpr int kKeyBytes = 16;
-// Accepted raw key lengths: element-call mints 16 bytes (matrix-js-sdk
-// RTCEncryptionManager), livekit-client 32; HKDF derives the same AES-128 key
-// from either. A closed set, so a malformed key cannot derive and make
-// encryptionActive() true under material no peer has.
-constexpr int kRawKeyBytesElement = 16;
-constexpr int kRawKeyBytesLivekit = 32;
-
-bool isSupportedRawKeyLength(int size)
-{
-    return size == kRawKeyBytesElement || size == kRawKeyBytesLivekit;
-}
 constexpr int kIvBytes = 12;
 constexpr int kTagBytes = 16;
 constexpr int kTrailerBytes = 2;
@@ -366,15 +355,41 @@ QByteArray CallFrameCryptor::deriveKey(const QByteArray &rawKey)
 
 CallFrameCryptor::CallFrameCryptor() = default;
 
+bool CallFrameCryptor::isSupportedRawKeyLength(int size)
+{
+    return size == 16 || (size >= 32 && size <= 64);
+}
+
+bool CallFrameCryptor::isSupportedRawKeyLength(int size,
+                                               MediaKeyProtocol protocol)
+{
+    return protocol == MediaKeyProtocol::Stable
+        ? size >= 32 && size <= 64
+        : size == 16 || size == 32;
+}
+
 bool CallFrameCryptor::setKey(int index, const QByteArray &rawKey)
+{
+    return storeKey(index, rawKey, isSupportedRawKeyLength(rawKey.size()));
+}
+
+bool CallFrameCryptor::setKeyForProtocol(int index,
+                                         const QByteArray &rawKey,
+                                         MediaKeyProtocol protocol)
+{
+    return storeKey(index, rawKey,
+                    isSupportedRawKeyLength(rawKey.size(), protocol));
+}
+
+bool CallFrameCryptor::storeKey(int index, const QByteArray &rawKey,
+                                bool accepted)
 {
     QMutexLocker lock(&m_mutex);
     if (index < 0 || index >= kKeyRingSize)
         return false;
     // Validate the input size, not just the derived one: HKDF accepts any
-    // length, so a bogus key would otherwise derive cleanly. See
-    // isSupportedRawKeyLength().
-    if (!isSupportedRawKeyLength(rawKey.size()))
+    // length, so a bogus key would otherwise derive cleanly.
+    if (!accepted)
         return false;
     const QByteArray derived = deriveKey(rawKey);
     if (derived.size() != kKeyBytes)

@@ -378,6 +378,7 @@ private Q_SLOTS:
         QVERIFY(h.controller.armFollow());
         const QString oldNonce = h.controller.pendingNonce();
 
+        h.now += SharedPlaybackController::kRequestIntervalMs;
         h.deliverControl(6, HIGH_ID, CAROL, 2'000, true,
                          QStringLiteral("$new-control:example.org"));
         const QString freshNonce = h.controller.pendingNonce();
@@ -430,6 +431,39 @@ private Q_SLOTS:
         h.controller.tick(h.now);
         QVERIFY(!h.controller.leaseLive());
         QVERIFY(!h.controller.followArmed());
+    }
+
+    void liveLeaseRenewsOnlyWithItsPeriodicChallenge()
+    {
+        Harness h;
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                         QStringLiteral("$control:example.org"));
+        QVERIFY(h.controller.armFollow());
+        const QString first = h.controller.pendingNonce();
+        h.deliverSample(5, MID_ID, 1, BOB, 1'000, true, reply(first, ALICE),
+                        QStringLiteral("$first:example.org"));
+
+        h.now = 5'999;
+        h.controller.tick(h.now);
+        QCOMPARE(h.requests.count(), 1);
+        ++h.now;
+        h.controller.tick(h.now);
+        QCOMPARE(h.requests.count(), 2);
+        const QString second = h.controller.pendingNonce();
+        QVERIFY(!second.isEmpty());
+        QVERIFY(second != first);
+        h.deliverSample(5, MID_ID, 2, BOB, 6'000, true, reply(second, ALICE),
+                        QStringLiteral("$renewal:example.org"));
+
+        h.now = 21'000;
+        h.controller.tick(h.now);
+        QVERIFY(h.controller.leaseLive());
+        QCOMPARE(h.starts.count(), 1);
+        h.now = 26'000;
+        h.controller.tick(h.now);
+        QVERIFY(!h.controller.leaseLive());
+        QCOMPARE(h.pauses.count(), 1);
     }
 
     void historySampleNeverRenewsTheLease()
@@ -516,6 +550,7 @@ private Q_SLOTS:
         QCOMPARE(h.starts.count(), 1);
         const int requestsBefore = h.requests.count();
 
+        h.now += SharedPlaybackController::kRequestIntervalMs;
         h.deliverControl(6, HIGH_ID, CAROL, 2'000, true,
                          QStringLiteral("$new-control:example.org"));
         QVERIFY(h.controller.followArmed());
@@ -706,6 +741,116 @@ private Q_SLOTS:
         QCOMPARE(h.starts.count(), 2);
     }
 
+    void anExpiredLeaseCannotResumeBeforeTheTimerRuns()
+    {
+        Harness h;
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, true, QStringLiteral("$control"));
+        QVERIFY(h.controller.armFollow());
+        h.deliverSample(5, MID_ID, 1, BOB, 1'000, true,
+                        reply(h.controller.pendingNonce(), ALICE), QStringLiteral("$reply"));
+        QCOMPARE(h.starts.count(), 1);
+        h.controller.pauseLocally();
+        h.now += SharedPlaybackController::kLeaseMs;
+        QVERIFY(!h.controller.resumeFollowing());
+        QVERIFY(!h.controller.followArmed());
+        QVERIFY(!h.controller.leaseLive());
+        QCOMPARE(h.starts.count(), 1);
+    }
+
+    void anExpiredLeaseCannotAcceptAPlaySampleBeforeTheTimerRuns()
+    {
+        Harness h;
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, false, QStringLiteral("$control"));
+        QVERIFY(h.controller.armFollow());
+        h.deliverSample(5, MID_ID, 1, BOB, 1'000, false,
+                        reply(h.controller.pendingNonce(), ALICE), QStringLiteral("$reply"));
+        QVERIFY(h.controller.leaseLive());
+        h.now += SharedPlaybackController::kLeaseMs;
+        h.deliverSample(5, MID_ID, 2, BOB, 2'000, true, {}, QStringLiteral("$delayed"));
+        QVERIFY(!h.controller.followArmed());
+        QVERIFY(!h.controller.leaseLive());
+        QCOMPARE(h.starts.count(), 0);
+    }
+
+    void rapidControlChangesKeepTheChallengeRateLimit()
+    {
+        Harness h;
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, true, QStringLiteral("$control"));
+        QVERIFY(h.controller.armFollow());
+        QCOMPARE(h.requests.count(), 1);
+        for (quint64 clock = 6; clock <= 20; ++clock) {
+            h.deliverControl(clock, MID_ID, BOB, 2'000, true,
+                             QStringLiteral("$control-%1").arg(clock));
+        }
+        QCOMPARE(h.requests.count(), 1);
+        QVERIFY(h.controller.pendingNonce().isEmpty());
+        QVERIFY(h.controller.followArmed());
+        h.now += SharedPlaybackController::kRequestIntervalMs;
+        h.controller.tick(h.now);
+        QCOMPARE(h.requests.count(), 2);
+        QCOMPARE(h.requests.last().at(3).toULongLong(), quint64(20));
+        h.deliverSample(20, MID_ID, 1, BOB, 2'000, true,
+                        reply(h.controller.pendingNonce(), ALICE), QStringLiteral("$fresh"));
+        QCOMPARE(h.starts.count(), 1);
+    }
+
+    void aControlAtTheRateBoundaryChallengesOnlyTheNewWinner()
+    {
+        Harness h;
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, true, QStringLiteral("$first"));
+        QVERIFY(h.controller.armFollow());
+        h.now += 1;
+        h.deliverControl(6, MID_ID, BOB, 2'000, true, QStringLiteral("$second"));
+        QVERIFY(h.controller.pendingNonce().isEmpty());
+        QCOMPARE(h.requests.count(), 1);
+        h.now += SharedPlaybackController::kRequestIntervalMs - 1;
+        h.deliverControl(7, MID_ID, BOB, 3'000, true, QStringLiteral("$third"));
+        QCOMPARE(h.requests.count(), 2);
+        QCOMPARE(h.requests.last().at(3).toULongLong(), quint64(7));
+        QVERIFY(!h.controller.pendingNonce().isEmpty());
+    }
+
+    void equalStampControlsConvergeRegardlessOfDeliveryOrder()
+    {
+        for (const bool reversed : {false, true}) {
+            Harness h;
+            h.joinReady();
+            if (reversed) {
+                h.deliverControl(5, MID_ID, BOB, 2'000, true, QStringLiteral("$z"));
+                h.deliverControl(5, MID_ID, BOB, 1'000, false, QStringLiteral("$a"));
+            } else {
+                h.deliverControl(5, MID_ID, BOB, 1'000, false, QStringLiteral("$a"));
+                h.deliverControl(5, MID_ID, BOB, 2'000, true, QStringLiteral("$z"));
+            }
+            QCOMPARE(h.controller.positionMs(), qint64(1'000));
+            QCOMPARE(h.starts.count(), 0);
+        }
+    }
+
+    void equalSequenceSamplesUseTheSameEventTieBreak()
+    {
+        for (const bool reversed : {false, true}) {
+            Harness h;
+            h.joinReady();
+            h.deliverControl(5, MID_ID, BOB, 0, true, QStringLiteral("$control"));
+            QVERIFY(h.controller.armFollow());
+            h.deliverSample(5, MID_ID, 0, BOB, 0, true,
+                            reply(h.controller.pendingNonce(), ALICE), QStringLiteral("$reply"));
+            if (reversed) {
+                h.deliverSample(5, MID_ID, 1, BOB, 2'000, true, {}, QStringLiteral("$z"));
+                h.deliverSample(5, MID_ID, 1, BOB, 1'000, true, {}, QStringLiteral("$a"));
+            } else {
+                h.deliverSample(5, MID_ID, 1, BOB, 1'000, true, {}, QStringLiteral("$a"));
+                h.deliverSample(5, MID_ID, 1, BOB, 2'000, true, {}, QStringLiteral("$z"));
+            }
+            QCOMPARE(h.controller.positionMs(), qint64(1'000));
+        }
+    }
+
     void noncesAreFreshPerChallenge()
     {
         Harness h;
@@ -796,6 +941,7 @@ private Q_SLOTS:
                         QStringLiteral("$large:example.org"));
         QCOMPARE(h.seeks.count(), 1);
         QCOMPARE(h.seeks.at(0).at(0).toLongLong(), qint64(6'000));
+        h.controller.reportSeekResult(true);
 
         h.now = 4'000;
         h.deliverSample(5, MID_ID, 4, BOB, 9'000, true, {},
@@ -849,9 +995,15 @@ private Q_SLOTS:
         QCOMPARE(h.seeks.count(), 1);
 
         h.controller.reportSeekResult(false);
+        h.now = 4'000;
+        h.controller.tick(h.now);
+        QCOMPARE(h.seeks.count(), 2);
         h.controller.reportSeekResult(false);
         QVERIFY(h.controller.leaseLive());
         QVERIFY(h.controller.followArmed());
+        h.now = 6'000;
+        h.controller.tick(h.now);
+        QCOMPARE(h.seeks.count(), 3);
         h.controller.reportSeekResult(false);
         QVERIFY(!h.controller.leaseLive());
         QVERIFY(!h.controller.followArmed());
@@ -861,10 +1013,10 @@ private Q_SLOTS:
         QCOMPARE(h.controller.lastError(),
                  QStringLiteral("synchronization-failed"));
 
-        h.now = 3'000;
+        h.now = 7'000;
         h.deliverSample(5, MID_ID, 3, BOB, 9'000, true, {},
                         QStringLiteral("$late:example.org"));
-        QCOMPARE(h.seeks.count(), 1);
+        QCOMPARE(h.seeks.count(), 3);
         QCOMPARE(h.starts.count(), 1);
     }
 
@@ -888,6 +1040,7 @@ private Q_SLOTS:
                  SharedPlaybackController::State::JoinedPaused);
         QCOMPARE(h.controller.lastError(), QStringLiteral("nonseekable"));
         QCOMPARE(h.seeks.count(), 0);
+        QVERIFY(!h.controller.armFollow());
     }
 
     void synchronizationUncertaintyAndDisconnectAreExposed()

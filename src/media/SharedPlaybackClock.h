@@ -63,5 +63,6 @@ private:
     qint64 m_localAt = 0;
     bool m_localPlaying = false;
     std::optional<qint64> m_lastCorrectionAt;
+    std::optional<qint64> m_pendingCorrection;
     int m_failures = 0;
 };

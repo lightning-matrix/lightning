@@ -7,11 +7,14 @@
 #include "media/SharedPlaybackController.h"
 #include "media/SharedPlaybackPlayer.h"
 
+#include <QAudioOutput>
 #include <QDataStream>
 #include <QFile>
+#include <QMediaPlayer>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QUrl>
+#include <QVideoSink>
 #include <QtTest>
 
 namespace {
@@ -163,6 +166,10 @@ private Q_SLOTS:
         QVERIFY(m_dir.isValid());
         m_wav = m_dir.filePath(QStringLiteral("shared.wav"));
         QVERIFY(writeSilentWav(m_wav));
+        m_bogus = m_dir.filePath(QStringLiteral("not-media.bin"));
+        QFile bogus(m_bogus);
+        QVERIFY(bogus.open(QIODevice::WriteOnly));
+        QCOMPARE(bogus.write("not a media file"), qint64(16));
     }
 
     void joinLoadsAPausedSourceWithoutStarting()
@@ -267,6 +274,98 @@ private Q_SLOTS:
         h.player.unload();
         QCOMPARE(h.player.unpinCountForTest(), 1);
         QCOMPARE(h.player.fetchCancelCountForTest(), 0);
+    }
+
+    void destructionReleasesAudibleOwnershipAndThePin()
+    {
+        MediaPlaybackController audibility;
+        int pins = 0;
+        int unpins = 0;
+        int cancels = 0;
+        const QString source = QUrl::fromLocalFile(m_wav).toString();
+        {
+            SharedPlaybackPlayer player;
+            player.setAudibility(&audibility);
+            player.setPlayableOpsForTest({
+                [source](const QString &) { return source; },
+                [&pins](const QString &) { ++pins; },
+                [&unpins](const QString &) { ++unpins; },
+                [&cancels](const QString &) { ++cancels; },
+            });
+            player.load(1, MEDIA_KEY);
+            player.play();
+            QCOMPARE(audibility.audibleOwner(), player.ownerKey());
+            QCOMPARE(pins, 1);
+        }
+        QVERIFY(audibility.audibleOwner().isEmpty());
+        QCOMPARE(unpins, 1);
+        QCOMPARE(cancels, 0);
+    }
+
+    void anImmediateFetchFailureDoesNotLeaveAPendingLoad()
+    {
+        Harness h;
+        h.player.setPlayableOpsForTest({
+            [&h](const QString &key) {
+                h.player.handleFetchFailed(key, h.player.loadGenerationForTest(),
+                                           QStringLiteral("unsupported"));
+                return QString{};
+            },
+            [&h](const QString &) { ++h.pins; },
+            [&h](const QString &) { ++h.unpins; },
+            [&h](const QString &) { ++h.cancels; },
+        });
+        h.joinAndLoad();
+        QCOMPARE(h.controller.state(), SharedPlaybackController::State::Error);
+        QCOMPARE(h.player.fetchState(), QStringLiteral("failed"));
+        QVERIFY(h.player.mediaKey().isEmpty());
+        QCOMPARE(h.pins, 0);
+        QCOMPARE(h.cancels, 0);
+        QCOMPARE(h.player.playerStartsForTest(), 0);
+    }
+
+    void leavingDuringSourceResolutionDoesNotRestoreFetching()
+    {
+        Harness h;
+        h.player.setPlayableOpsForTest({
+            [&h](const QString &) {
+                h.controller.leave();
+                return QString{};
+            },
+            [&h](const QString &) { ++h.pins; },
+            [&h](const QString &) { ++h.unpins; },
+            [&h](const QString &) { ++h.cancels; },
+        });
+        h.joinAndLoad();
+        QCOMPARE(h.controller.state(), SharedPlaybackController::State::Idle);
+        QCOMPARE(h.player.fetchState(), QStringLiteral("idle"));
+        QVERIFY(h.player.mediaKey().isEmpty());
+        QCOMPARE(h.pins, 0);
+        QCOMPARE(h.cancels, 1);
+        h.player.unload();
+        QCOMPARE(h.cancels, 1);
+    }
+
+    void leavingWhileResolvingAReadyResultKeepsThePlayerIdle()
+    {
+        Harness h;
+        const quint64 generation = h.joinAndLoad();
+        const QString source = QUrl::fromLocalFile(m_wav).toString();
+        h.player.setPlayableOpsForTest({
+            [&h, source](const QString &) {
+                h.controller.leave();
+                return source;
+            },
+            [&h](const QString &) { ++h.pins; },
+            [&h](const QString &) { ++h.unpins; },
+            [&h](const QString &) { ++h.cancels; },
+        });
+        h.player.handlePlayableReady(MEDIA_KEY, generation);
+        QCOMPARE(h.controller.state(), SharedPlaybackController::State::Idle);
+        QCOMPARE(h.player.fetchState(), QStringLiteral("idle"));
+        QVERIFY(!h.player.loaded());
+        QCOMPARE(h.pins, 0);
+        QCOMPARE(h.cancels, 0);
     }
 
     void remoteSourcesAreNeverHandedToThePlayer()
@@ -375,6 +474,108 @@ private Q_SLOTS:
                  SharedPlaybackController::State::Following);
     }
 
+    void anUndecodableSourceEndsInAFiniteFailedState()
+    {
+        Harness h;
+        h.resolved = QUrl::fromLocalFile(m_bogus).toString();
+        const quint64 generation = h.joinAndLoad();
+        QVERIFY(generation != 0);
+        QTRY_COMPARE_WITH_TIMEOUT(h.player.fetchState(),
+                                  QStringLiteral("failed"), 10000);
+        QCOMPARE(h.controller.state(), SharedPlaybackController::State::Error);
+        QCOMPARE(h.player.playerStartsForTest(), 0);
+        QVERIFY(!h.player.loaded());
+        QVERIFY(h.player.mediaKey().isEmpty());
+    }
+
+    void unloadClearsTheVideoRoute()
+    {
+        Harness h;
+        h.resolved = QUrl::fromLocalFile(m_wav).toString();
+        h.joinAndLoad();
+        QVERIFY(h.player.player());
+        QVERIFY(h.player.player()->videoOutput() == static_cast<QObject *>(h.player.videoSink()));
+
+        h.player.unload();
+        QVERIFY(h.player.player()->videoOutput() == nullptr);
+    }
+
+    void aLateViewTeardownDoesNotRestoreTheClearedSink()
+    {
+        Harness h;
+        h.resolved = QUrl::fromLocalFile(m_wav).toString();
+        h.joinAndLoad();
+        auto *viewSink = new QVideoSink;
+        QVERIFY(h.player.attachSink(viewSink));
+        QVERIFY(h.player.player()->videoOutput() == viewSink);
+
+        h.player.unload();
+        QVERIFY(h.player.player()->videoOutput() == nullptr);
+        delete viewSink;
+        QVERIFY(h.player.player()->videoOutput() == nullptr);
+    }
+
+    void attachedViewsStackAndReturnToTheOwnedSink()
+    {
+        Harness h;
+        h.resolved = QUrl::fromLocalFile(m_wav).toString();
+        h.joinAndLoad();
+        QMediaPlayer *mediaPlayer = h.player.player();
+        QAudioOutput *audio = h.player.audioOutput();
+        QVERIFY(mediaPlayer);
+        QVERIFY(audio);
+
+        QVideoSink rowSink;
+        QVideoSink overlaySink;
+        QVERIFY(h.player.attachSink(&rowSink));
+        QCOMPARE(h.player.attachedSinkCountForTest(), 1);
+        QVERIFY(mediaPlayer->videoOutput() == &rowSink);
+
+        QVERIFY(h.player.attachSink(&overlaySink));
+        QCOMPARE(h.player.attachedSinkCountForTest(), 2);
+        QVERIFY(mediaPlayer->videoOutput() == &overlaySink);
+        QVERIFY(h.player.player() == mediaPlayer);
+        QVERIFY(h.player.audioOutput() == audio);
+        QVERIFY(mediaPlayer->audioOutput() == audio);
+
+        h.player.detachSink(&overlaySink);
+        QCOMPARE(h.player.attachedSinkCountForTest(), 1);
+        QVERIFY(mediaPlayer->videoOutput() == &rowSink);
+
+        h.player.detachSink(&rowSink);
+        QCOMPARE(h.player.attachedSinkCountForTest(), 0);
+        QVERIFY(mediaPlayer->videoOutput() == static_cast<QObject *>(h.player.videoSink()));
+        QVERIFY(h.player.player() == mediaPlayer);
+        QVERIFY(h.player.audioOutput() == audio);
+    }
+
+    void aDestroyedViewKeepsTheSessionPlayerAndPin()
+    {
+        Harness h;
+        h.resolved = QUrl::fromLocalFile(m_wav).toString();
+        h.joinAndLoad();
+        h.followPlayback();
+        QMediaPlayer *mediaPlayer = h.player.player();
+        QAudioOutput *audio = h.player.audioOutput();
+        QCOMPARE(h.player.pinCountForTest(), 1);
+
+        auto *rowSink = new QVideoSink;
+        QVERIFY(h.player.attachSink(rowSink));
+        QCOMPARE(h.player.attachedSinkCountForTest(), 1);
+        delete rowSink;
+
+        QCOMPARE(h.player.attachedSinkCountForTest(), 0);
+        QVERIFY(mediaPlayer->videoOutput() == static_cast<QObject *>(h.player.videoSink()));
+        QVERIFY(h.player.player() == mediaPlayer);
+        QVERIFY(h.player.audioOutput() == audio);
+        QVERIFY(h.player.loaded());
+        QCOMPARE(h.player.pinCountForTest(), 1);
+        QCOMPARE(h.player.unpinCountForTest(), 0);
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Following);
+        QCOMPARE(h.controller.sessionId(), SESSION);
+    }
+
     void ordinaryMediaTakeoverPausesSharedPlaybackLocally()
     {
         Harness h;
@@ -400,6 +601,7 @@ private Q_SLOTS:
 private:
     QTemporaryDir m_dir;
     QString m_wav;
+    QString m_bogus;
 };
 
 QTEST_MAIN(SharedPlaybackPlayerTest)

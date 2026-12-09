@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -67,6 +68,13 @@ public:
     Q_INVOKABLE void pause();
     Q_INVOKABLE void seek(qint64 positionMs);
 
+    // Point the session's player at a view's VideoOutput (or a QVideoSink).
+    // Views stack: the last attached renders, and detaching it returns the
+    // picture to the view below or to the player's own sink.
+    Q_INVOKABLE bool attachSink(QObject *output);
+    Q_INVOKABLE void detachSink(QObject *output);
+    int attachedSinkCountForTest() const { return m_videoSinks.size(); }
+
     // A redaction, edit or other invalidation of the joined source stops
     // and clears the player and reports the failure to the join.
     void handleSourceInvalidated(const QString &category = {});
@@ -108,6 +116,8 @@ Q_SIGNALS:
 
 private:
     void ensurePlayer();
+    void applyVideoSink();
+    void clearVideoSinks();
     void requestSource();
     bool startSource(const QString &url);
     void failLoad(const QString &category);
@@ -138,6 +148,7 @@ private:
     std::unique_ptr<QAudioOutput> m_output;
     std::unique_ptr<QMediaPlayer> m_player;
     std::unique_ptr<QVideoSink> m_videoSink;
+    QList<QPointer<QObject>> m_videoSinks;
 
     QString m_mediaKey;
     QString m_pinnedMediaKey;

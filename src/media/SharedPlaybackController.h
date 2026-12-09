@@ -207,6 +207,7 @@ private:
     void startTimer();
     void refreshState();
     void updatePlayback();
+    void expireDeadlines(qint64 nowMs);
     void revokeConsent();
     void clearSession();
     void clearLease();

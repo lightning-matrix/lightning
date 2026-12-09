@@ -301,6 +301,7 @@ void SharedPlaybackController::sourceReady(quint64 joinGeneration)
         return;
     }
     m_loading = false;
+    expireDeadlines(now());
     refreshState();
 }
 
@@ -335,8 +336,14 @@ void SharedPlaybackController::leave()
 
 bool SharedPlaybackController::armFollow()
 {
+    expireDeadlines(now());
     if (m_sessionId.isEmpty() || m_loading || m_ended || m_error
         || m_disconnected) {
+        return false;
+    }
+    if (!m_syncClock.seekable()) {
+        m_lastError = QStringLiteral("nonseekable");
+        Q_EMIT synchronizationChanged();
         return false;
     }
     if (m_followArmed)
@@ -360,6 +367,7 @@ bool SharedPlaybackController::armFollow()
 
 void SharedPlaybackController::resync()
 {
+    expireDeadlines(now());
     if (!m_followArmed || m_sessionId.isEmpty() || m_loading || m_ended
         || m_error || m_disconnected) {
         return;
@@ -388,6 +396,7 @@ void SharedPlaybackController::pauseLocally()
 
 bool SharedPlaybackController::resumeFollowing()
 {
+    expireDeadlines(now());
     if (!m_followArmed || m_sessionId.isEmpty() || m_loading || m_ended
         || m_error || m_disconnected) {
         return false;
@@ -807,7 +816,7 @@ int SharedPlaybackController::serializedSize(const QVariantMap &content)
 bool SharedPlaybackController::issueRequest(qint64 nowMs)
 {
     if (!m_followArmed || m_sessionId.isEmpty() || m_outstanding
-        || m_bootstrapAttempts >= kMaxBootstrapAttempts) {
+        || (!m_leaseLive && m_bootstrapAttempts >= kMaxBootstrapAttempts)) {
         return false;
     }
     if (m_lastRequestAt >= 0
@@ -825,7 +834,8 @@ bool SharedPlaybackController::issueRequest(qint64 nowMs)
     outstanding.consentGeneration = m_consentGeneration;
     outstanding.sentAt = nowMs;
     m_outstanding = outstanding;
-    ++m_bootstrapAttempts;
+    if (!m_leaseLive)
+        ++m_bootstrapAttempts;
     m_lastRequestAt = nowMs;
     Q_EMIT consentChanged();
     Q_EMIT sampleRequested(m_roomId, m_sessionId, m_sourceRevision,
@@ -834,7 +844,7 @@ bool SharedPlaybackController::issueRequest(qint64 nowMs)
     return true;
 }
 
-void SharedPlaybackController::tick(qint64 nowMs)
+void SharedPlaybackController::expireDeadlines(qint64 nowMs)
 {
     if (m_sessionId.isEmpty())
         return;
@@ -857,12 +867,14 @@ void SharedPlaybackController::tick(qint64 nowMs)
         m_outstanding.reset();
         Q_EMIT consentChanged();
     }
-    if (m_followArmed && !m_leaseLive && !m_outstanding
-        && m_bootstrapAttempts < kMaxBootstrapAttempts
-        && (m_lastRequestAt < 0
-            || nowMs - m_lastRequestAt >= kRequestIntervalMs)) {
-        issueRequest(nowMs);
-    }
+}
+
+void SharedPlaybackController::tick(qint64 nowMs)
+{
+    expireDeadlines(nowMs);
+    if (m_sessionId.isEmpty() || m_loading || m_ended || m_error || m_disconnected)
+        return;
+    issueRequest(nowMs);
     if (m_leaseLive && m_playing)
         applyCorrection(nowMs);
     if (!m_ended)
@@ -901,7 +913,6 @@ bool SharedPlaybackController::acceptReply(const QString &requestId,
         m_leaseLive = true;
         m_bootstrapAttempts = 0;
         *renewed = true;
-        m_syncClock.reset();
         Q_EMIT leaseChanged();
         Q_EMIT synchronizationChanged();
         return true;
@@ -924,6 +935,12 @@ void SharedPlaybackController::applySample(const QString &eventId,
     stamp.sender = senderId;
     if (senderId != winner->stamp.sender || !(stamp == winner->stamp))
         return;
+    if (m_leaseLive && nowMs >= m_leaseUntil) {
+        revokeConsent();
+        refreshState();
+        updatePlayback();
+        return;
+    }
 
     const QVariantList replies = content.value(QStringLiteral("replies")).toList();
     if (replies.size() > kMaxReplies)
@@ -953,7 +970,7 @@ void SharedPlaybackController::applySample(const QString &eventId,
         const quint64 seq = content.value(QStringLiteral("sample_seq")).toULongLong();
         bool apply = !m_lastSampleSeq.has_value() || seq > *m_lastSampleSeq;
         if (m_lastSampleSeq && seq == *m_lastSampleSeq) {
-            apply = m_lastSampleEvent.isEmpty() || eventId > m_lastSampleEvent;
+            apply = m_lastSampleEvent.isEmpty() || eventId < m_lastSampleEvent;
         }
         if (apply) {
             const qint64 position =
@@ -985,19 +1002,21 @@ void SharedPlaybackController::applyControl(const Stamp &stamp,
                                             bool end, qint64 nowMs)
 {
     const auto existing = m_controls.find(stamp);
-    if (existing != m_controls.end() && existing->second.eventId >= eventId)
+    if (existing != m_controls.end() && existing->second.eventId <= eventId)
         return;
     m_maxObservedClock = qMax(m_maxObservedClock, stamp.clock);
     const Control *before = winningControl();
     const bool hadWinner = before != nullptr;
     const Stamp beforeStamp = hadWinner ? before->stamp : Stamp{};
+    const QString beforeEvent = hadWinner ? before->eventId : QString{};
 
     m_controls[stamp] = Control{stamp, eventId, positionMs, playing, end};
     while (int(m_controls.size()) > kMaxCandidates)
         m_controls.erase(m_controls.begin());
 
     const Control *after = winningControl();
-    const bool changed = !hadWinner || !(beforeStamp == after->stamp);
+    const bool changed = !hadWinner || !(beforeStamp == after->stamp)
+        || beforeEvent != after->eventId;
     if (m_loading) {
         while (int(m_controls.size()) > 1)
             m_controls.erase(m_controls.begin());
@@ -1044,13 +1063,13 @@ void SharedPlaybackController::applyControl(const Stamp &stamp,
         updatePlayback();
         return;
     }
+    refreshState();
+    updatePlayback();
     if (m_followArmed && !local) {
         m_bootstrapAttempts = 0;
         m_lastRequestAt = -1;
         issueRequest(nowMs);
     }
-    refreshState();
-    updatePlayback();
 }
 
 void SharedPlaybackController::handlePlaybackEvent(
@@ -1092,6 +1111,9 @@ void SharedPlaybackController::handlePlaybackEvent(
     if (!admitInbound(senderId, nowMs))
         return;
     if (!seenEvent(eventId))
+        return;
+    expireDeadlines(nowMs);
+    if (m_ended || m_error)
         return;
     m_maxObservedClock = qMax(m_maxObservedClock, stamp.clock);
     if (kind == QLatin1String("control")) {

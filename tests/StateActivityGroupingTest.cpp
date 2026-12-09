@@ -62,6 +62,16 @@ TimelineEvent makeMessage(const QString &eventId, const QString &body,
     return e;
 }
 
+int roleId(const TimelineModel &model, const QByteArray &name)
+{
+    const auto roles = model.roleNames();
+    for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
+        if (it.value() == name)
+            return it.key();
+    }
+    return -1;
+}
+
 class FakeClient : public MatrixClient
 {
     Q_OBJECT
@@ -143,6 +153,10 @@ private Q_SLOTS:
     void aQuietStretchOfDaysCollapsesToOneRunBetweenMessages();
     void hiddenRoutineActivityLeavesItsDividerWithNothingToIntroduce();
     void showRoomActivityFlipReAnnouncesTheDividerRows();
+    void outOfOrderDaysDoNotShowBackwardDividers();
+    void outOfOrderRowsAskForTheirDate();
+    void prependingASkewedDayUpdatesExistingDividers();
+    void anOutOfOrderActivityRunKeepsOnlyForwardDividers();
 
 private:
     FakeClient *m_client = nullptr;
@@ -912,6 +926,153 @@ void StateActivityGroupingTest::showRoomActivityFlipReAnnouncesTheDividerRows()
     m_model->setShowRoomActivity(false);
     QCOMPARE(settingSpy.count(), 1);
     QVERIFY(dataSpy.isEmpty());
+}
+
+void StateActivityGroupingTest::outOfOrderDaysDoNotShowBackwardDividers()
+{
+    m_client->mirror = {
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div8")), 0),
+        onDay(makeMessage(QStringLiteral("$m8"), QStringLiteral("eight")), 0),
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div26")), 18),
+        onDay(makeMessage(QStringLiteral("$m26"), QStringLiteral("later")), 18),
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div8b")), 0),
+        onDay(makeMessage(QStringLiteral("$m8b"), QStringLiteral("back")), 0),
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div9")), 1),
+        onDay(makeMessage(QStringLiteral("$m9"), QStringLiteral("nine")), 1),
+    };
+    m_model->setRoomId(kRoom);
+
+    const auto introduces = [this](int row) {
+        return m_model->data(m_model->index(row),
+                             TimelineModel::DividerIntroducesVisibleContentRole)
+            .toBool();
+    };
+    QCOMPARE(introduces(0), true);
+    QCOMPARE(introduces(2), true);
+    QCOMPARE(introduces(4), false);
+    QCOMPARE(introduces(6), false);
+
+    QList<QDate> shownDays;
+    for (int row = 0; row < m_model->rowCount(); ++row) {
+        if (m_model->data(m_model->index(row),
+                          TimelineModel::TypeRole).toInt()
+                != TimelineEvent::DateDivider
+            || !introduces(row))
+            continue;
+        shownDays.append(m_model->data(m_model->index(row),
+                                       TimelineModel::TimestampRole)
+                             .toDateTime().date());
+    }
+    QCOMPARE(shownDays.size(), 2);
+    QCOMPARE(shownDays.at(0), m_model->data(m_model->index(0),
+                                            TimelineModel::TimestampRole)
+                                  .toDateTime().date());
+    QCOMPARE(shownDays.at(1), m_model->data(m_model->index(2),
+                                            TimelineModel::TimestampRole)
+                                  .toDateTime().date());
+}
+
+void StateActivityGroupingTest::outOfOrderRowsAskForTheirDate()
+{
+    m_client->mirror = {
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div8")), 0),
+        onDay(makeMessage(QStringLiteral("$m8"), QStringLiteral("eight")), 0),
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div26")), 18),
+        onDay(makeMessage(QStringLiteral("$m26"), QStringLiteral("later")), 18),
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div8b")), 0),
+        onDay(makeMessage(QStringLiteral("$m8b"), QStringLiteral("back")), 0),
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div9")), 1),
+        onDay(makeMessage(QStringLiteral("$m9"), QStringLiteral("nine")), 1),
+    };
+    m_model->setRoomId(kRoom);
+
+    const int needsDate = roleId(*m_model, "timestampIncludesDate");
+    QVERIFY2(needsDate >= 0, "timeline model has no timestampIncludesDate role");
+    const auto includesDate = [this, needsDate](int row) {
+        return m_model->data(m_model->index(row), needsDate).toBool();
+    };
+    QCOMPARE(includesDate(1), false);
+    QCOMPARE(includesDate(3), false);
+    QCOMPARE(includesDate(5), true);
+    QCOMPARE(includesDate(7), true);
+}
+
+void StateActivityGroupingTest::prependingASkewedDayUpdatesExistingDividers()
+{
+    m_client->mirror = {
+        onDay(makeVirtual(TimelineEvent::DateDivider, QStringLiteral("$first")), 0),
+        onDay(makeMessage(QStringLiteral("$m1"), QStringLiteral("first")), 0),
+        onDay(makeVirtual(TimelineEvent::DateDivider, QStringLiteral("$second")), 1),
+        onDay(makeMessage(QStringLiteral("$m2"), QStringLiteral("second")), 1),
+    };
+    m_model->setRoomId(kRoom);
+    const int role = TimelineModel::DividerIntroducesVisibleContentRole;
+    QVERIFY(m_model->data(m_model->index(2), role).toBool());
+
+    QSignalSpy changes(m_model, &QAbstractItemModel::dataChanged);
+    const QList<TimelineEvent> older = {
+        onDay(makeVirtual(TimelineEvent::DateDivider, QStringLiteral("$skewed")), 0),
+        onDay(makeMessage(QStringLiteral("$m0"), QStringLiteral("skewed")), 18),
+    };
+    Q_EMIT m_client->eventsPrepended(kRoom, older);
+
+    QCOMPARE(m_model->data(m_model->index(0), TimelineModel::TimestampRole)
+                 .toDateTime().date(), older.last().timestamp.date());
+    const int secondDivider = 4;
+    QVERIFY(!m_model->data(m_model->index(secondDivider), role).toBool());
+    bool dividerNotified = false;
+    for (const QList<QVariant> &change : changes) {
+        const auto roles = change.at(2).value<QList<int>>();
+        if (change.at(0).value<QModelIndex>().row() <= secondDivider
+            && change.at(1).value<QModelIndex>().row() >= secondDivider
+            && (roles.isEmpty() || roles.contains(role))) {
+            dividerNotified = true;
+            break;
+        }
+    }
+    QVERIFY(dividerNotified);
+}
+
+void StateActivityGroupingTest::anOutOfOrderActivityRunKeepsOnlyForwardDividers()
+{
+    m_client->mirror = {
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div8")), 0),
+        onDay(makeMessage(QStringLiteral("$m8"), QStringLiteral("eight")), 0),
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div26")), 18),
+        onDay(makeStateChange(QStringLiteral("$s26"), QStringLiteral("a")), 18),
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div8b")), 0),
+        onDay(makeStateChange(QStringLiteral("$s8"), QStringLiteral("b")), 0),
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div9")), 1),
+        onDay(makeStateChange(QStringLiteral("$s9"), QStringLiteral("c")), 1),
+        onDay(makeVirtual(TimelineEvent::DateDivider,
+                          QStringLiteral("$div27")), 19),
+        onDay(makeMessage(QStringLiteral("$m27"), QStringLiteral("forward")), 19),
+    };
+    m_model->setRoomId(kRoom);
+
+    const auto introduces = [this](int row) {
+        return m_model->data(m_model->index(row),
+                             TimelineModel::DividerIntroducesVisibleContentRole)
+            .toBool();
+    };
+    QCOMPARE(introduces(0), true);
+    QCOMPARE(introduces(2), true);
+    QCOMPARE(introduces(4), false);
+    QCOMPARE(introduces(6), false);
+    QCOMPARE(introduces(8), true);
+    QCOMPARE(m_model->stateGroupCount(), 1);
 }
 
 QTEST_GUILESS_MAIN(StateActivityGroupingTest)

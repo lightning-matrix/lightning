@@ -100,6 +100,15 @@ bool recordSeekability(TimelineModel *model, const QString &eventId,
     return invoked && accepted;
 }
 
+QVariantList repliesFor(TimelineModel *model, const QString &eventId)
+{
+    QVariantList rows;
+    QMetaObject::invokeMethod(model, "repliesForEvent",
+                              Q_RETURN_ARG(QVariantList, rows),
+                              Q_ARG(QString, eventId));
+    return rows;
+}
+
 class FakeClient : public MatrixClient
 {
     Q_OBJECT
@@ -222,6 +231,7 @@ private Q_SLOTS:
     void anImageGridRowHostsItsMembersReceipts();
     void removedMessagesLeaveNoRowWithThePlaceholderOff();
     void aRootRedactedInPlaceStaysAThreadEntry();
+    void isThreadRootEventAnswersForARootAndNotForAPlainEventOrAnUnknownOne();
     void init();
     void cleanup();
 
@@ -260,6 +270,7 @@ private Q_SLOTS:
     void localEchoReconciliation();
     void retrySendRoutesTransaction();
     void retrySendIgnoresNonFailedRows();
+    void sendRefusalCategoriesAreAllowListedWithoutResending();
     void cancelSendRoutesSendingAndFailedRowsOnly();
     void cancelSendNeverRemovesTheRowItself();
     void aCancelTooLateOffersDeleteForEveryoneAndRedactsNothing();
@@ -282,6 +293,13 @@ private Q_SLOTS:
     void aThreadSummaryAsksTheGlobalProfileWhenTheMemberCacheHasNothing();
     void aMentionPillInACodeBlockMessageAsksTheGlobalProfile();
     void threadRoleIndexTracksEveryStructuralMutation();
+    void replyIndexIsBuiltFromLoadedReplyTargets();
+    void replyIndexUpdatesOnAppendAndRedaction();
+    void replyIndexLeavesThreadRepliesOut();
+    void aChangeThatTouchesNoReplyFieldEmitsNoReplyCount();
+    void redactingATargetResignalsItsReplyCount();
+    void anInsertedReplyKeepsTheRepliesInTimelineOrder();
+    void repliesForEventRequiresItsTargetToBeLoaded();
     void clientSwitchDoesNotLeakSenderProfile();
     void messageActionsUseStableIdentityAndSafeMetadata();
     void staleAndInapplicableMessageActionsAreRejected();
@@ -1216,6 +1234,19 @@ void TimelineModelDiffTest::removedMessagesLeaveNoRowWithThePlaceholderOff()
     QCOMPARE(role(6, TimelineModel::DeletedGroupCountRole).toInt(), 2);
 }
 
+void TimelineModelDiffTest::isThreadRootEventAnswersForARootAndNotForAPlainEventOrAnUnknownOne()
+{
+    auto root = makeEvent(QStringLiteral("$root"), QStringLiteral("root"));
+    root.isThreadRoot = true;
+    root.threadReplyCount = 2;
+    m_client->mirror = { root, makeEvent(QStringLiteral("$plain"), QStringLiteral("plain")) };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QVERIFY(m_model->isThreadRootEvent(QStringLiteral("$root")));
+    QVERIFY(!m_model->isThreadRootEvent(QStringLiteral("$plain")));
+    QVERIFY(!m_model->isThreadRootEvent(QStringLiteral("$nowhere")));
+    QVERIFY(!m_model->isThreadRootEvent(QString()));
+}
+
 void TimelineModelDiffTest::aRootRedactedInPlaceStaysAThreadEntry()
 {
     auto root = makeEvent(QStringLiteral("$root"), QStringLiteral("root"));
@@ -1478,6 +1509,70 @@ void TimelineModelDiffTest::retrySendIgnoresNonFailedRows()
     QVERIFY(m_client->retriedTransactions.isEmpty());
 }
 
+void TimelineModelDiffTest::sendRefusalCategoriesAreAllowListedWithoutResending()
+{
+    const QStringList fixed = {
+        QStringLiteral("network"),
+        QStringLiteral("rejected"),
+        QStringLiteral("room_gone"),
+        QStringLiteral("cross_signing_missing"),
+        QStringLiteral("own_session_unverified"),
+        QStringLiteral("verified_identity_changed"),
+        QStringLiteral("verified_user_unsigned_device"),
+    };
+    for (const QString &category : fixed) {
+        TimelineEvent failed = makeEvent(QString(), QStringLiteral("nope"),
+                                         TimelineEvent::Failed);
+        failed.sendErrorCategory = category;
+        m_client->mirror = { failed };
+        Q_EMIT m_client->timelineReset(kRoom);
+        QCOMPARE(m_model->data(m_model->index(0),
+                               TimelineModel::SendErrorRole).toString(),
+                 category);
+    }
+
+    const QString sentinel =
+        QStringLiteral("token=SECRET_SENTINEL https://matrix.example/rooms");
+    TimelineEvent leaked = makeEvent(QString(), QStringLiteral("nope"),
+                                     TimelineEvent::Failed);
+    leaked.sendErrorCategory = sentinel;
+    m_client->mirror = { leaked };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const QString shown = m_model->data(m_model->index(0),
+                                        TimelineModel::SendErrorRole).toString();
+    QCOMPARE(shown, QStringLiteral("unknown"));
+    QVERIFY(!shown.contains(QStringLiteral("SECRET_SENTINEL")));
+    QVERIFY(!shown.contains(QStringLiteral("matrix.example")));
+    QVERIFY(m_client->retriedTransactions.isEmpty());
+
+    TimelineEvent changed = makeEvent(QString(), QStringLiteral("nope"),
+                                      TimelineEvent::Failed);
+    changed.sendErrorCategory = QStringLiteral("verified_identity_changed");
+    changed.sendErrorUsers = { QStringLiteral("@alice:example.org"),
+                               QStringLiteral("@bob:example.org") };
+    m_client->mirror = { changed };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->data(m_model->index(0), TimelineModel::SendErrorRole)
+                 .toString(),
+             QStringLiteral("verified_identity_changed"));
+    QCOMPARE(m_model->data(m_model->index(0), TimelineModel::SendErrorUsersRole)
+                 .toStringList(),
+             (QStringList{ QStringLiteral("@alice:example.org"),
+                           QStringLiteral("@bob:example.org") }));
+
+    TimelineEvent ambiguous = makeEvent(QString(), QStringLiteral("nope"),
+                                        TimelineEvent::Failed);
+    ambiguous.sendErrorCategory = QStringLiteral("cross_verification_required");
+    m_client->mirror = { ambiguous };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->data(m_model->index(0), TimelineModel::SendErrorRole)
+                 .toString(),
+             QStringLiteral("cross_verification_required"));
+    QVERIFY(m_model->data(m_model->index(0), TimelineModel::SendErrorUsersRole)
+                .toStringList().isEmpty());
+    QVERIFY(m_client->retriedTransactions.isEmpty());
+}
+
 void TimelineModelDiffTest::cancelSendRoutesSendingAndFailedRowsOnly()
 {
     TimelineEvent sending = makeEvent(QString(), QStringLiteral("uploading"),
@@ -1621,6 +1716,8 @@ void TimelineModelDiffTest::stableRoleData()
              QByteArrayLiteral("isLocalEcho"));
     QCOMPARE(names.value(TimelineModel::SendErrorRole),
              QByteArrayLiteral("sendErrorCategory"));
+    QCOMPARE(names.value(TimelineModel::SendErrorUsersRole),
+             QByteArrayLiteral("sendErrorUsers"));
     QCOMPARE(names.value(TimelineModel::IsVirtualRole),
              QByteArrayLiteral("isVirtual"));
     QCOMPARE(names.value(TimelineModel::SenderAvatarMxcRole),
@@ -3606,6 +3703,269 @@ void TimelineModelDiffTest::threadRoleIndexTracksEveryStructuralMutation()
     QCOMPARE(replies(0), 3);
 }
 
+void TimelineModelDiffTest::replyIndexIsBuiltFromLoadedReplyTargets()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$target"),
+                                     QStringLiteral("a question"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent first = makeEvent(QStringLiteral("$r1"),
+                                    QStringLiteral("first answer"));
+    first.sender = QStringLiteral("@bob:example.org");
+    first.replyToEventId = target.eventId;
+    TimelineEvent second = makeEvent(QStringLiteral("$r2"),
+                                     QStringLiteral("second answer"));
+    second.sender = QStringLiteral("@carol:example.org");
+    second.replyToEventId = target.eventId;
+    TimelineEvent unrelated = makeEvent(QStringLiteral("$u"),
+                                        QStringLiteral("not a reply"));
+    m_client->mirror = { target, first, second, unrelated };
+    m_client->displayNames.insert(QStringLiteral("@bob:example.org"),
+                                  QStringLiteral("Bob B"));
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 4);
+
+    const int replyRole =
+        m_model->roleNames().key(QByteArrayLiteral("repliesCount"), -1);
+    QVERIFY2(replyRole >= 0, "the model does not expose repliesCount");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 2);
+    QCOMPARE(m_model->data(m_model->index(1), replyRole).toInt(), 0);
+    QCOMPARE(m_model->data(m_model->index(3), replyRole).toInt(), 0);
+
+    const QVariantList rows = repliesFor(m_model, target.eventId);
+    QCOMPARE(rows.size(), 2);
+    const QVariantMap firstRow = rows.at(0).toMap();
+    const QVariantMap secondRow = rows.at(1).toMap();
+    QCOMPARE(firstRow.value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r1"));
+    QCOMPARE(firstRow.value(QStringLiteral("senderDisplayName")).toString(),
+             QStringLiteral("Bob B"));
+    QCOMPARE(firstRow.value(QStringLiteral("preview")).toString(),
+             QStringLiteral("first answer"));
+    QCOMPARE(secondRow.value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r2"));
+    QCOMPARE(secondRow.value(QStringLiteral("preview")).toString(),
+             QStringLiteral("second answer"));
+    QVERIFY(repliesFor(m_model, QStringLiteral("$missing")).isEmpty());
+    QVERIFY(repliesFor(m_model, QString()).isEmpty());
+}
+
+void TimelineModelDiffTest::replyIndexUpdatesOnAppendAndRedaction()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$target"),
+                                     QStringLiteral("a question"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent first = makeEvent(QStringLiteral("$r1"),
+                                    QStringLiteral("first answer"));
+    first.sender = QStringLiteral("@bob:example.org");
+    first.replyToEventId = target.eventId;
+    m_client->mirror = { target, first };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const int replyRole =
+        m_model->roleNames().key(QByteArrayLiteral("repliesCount"), -1);
+    QVERIFY2(replyRole >= 0, "the model does not expose repliesCount");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 1);
+
+    TimelineEvent second = makeEvent(QStringLiteral("$r2"),
+                                     QStringLiteral("second answer"));
+    second.sender = QStringLiteral("@carol:example.org");
+    second.replyToEventId = target.eventId;
+    QSignalSpy changed(m_model, &QAbstractItemModel::dataChanged);
+    m_client->mirror.append(second);
+    Q_EMIT m_client->eventAppended(kRoom, second);
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 2);
+    QCOMPARE(repliesFor(m_model, target.eventId).size(), 2);
+    bool counted = false;
+    for (const auto &args : changed) {
+        if (args.at(0).value<QModelIndex>().row() == 0
+            && args.at(2).value<QList<int>>().contains(
+                   replyRole))
+            counted = true;
+    }
+    QVERIFY2(counted, "the target row must re-read its reply count");
+
+    QSignalSpy redacted(m_model, &QAbstractItemModel::dataChanged);
+    Q_EMIT m_client->eventRedacted(kRoom, QStringLiteral("$r1"));
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 1);
+    const QVariantList rows = repliesFor(m_model, target.eventId);
+    QCOMPARE(rows.size(), 1);
+    QCOMPARE(rows.at(0).toMap().value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r2"));
+    counted = false;
+    for (const auto &args : redacted) {
+        if (args.at(0).value<QModelIndex>().row() == 0
+            && args.at(2).value<QList<int>>().contains(
+                   replyRole))
+            counted = true;
+    }
+    QVERIFY2(counted, "redacting a reply must refresh its target's count");
+
+    Q_EMIT m_client->eventRedacted(kRoom, target.eventId);
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 0);
+    QVERIFY(repliesFor(m_model, target.eventId).isEmpty());
+}
+
+void TimelineModelDiffTest::replyIndexLeavesThreadRepliesOut()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$target"),
+                                     QStringLiteral("a question"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent threadReply = makeEvent(QStringLiteral("$t1"),
+                                          QStringLiteral("thread answer"));
+    threadReply.replyToEventId = target.eventId;
+    threadReply.threadRootId = QStringLiteral("$root");
+    TimelineEvent richReply = makeEvent(QStringLiteral("$r1"),
+                                        QStringLiteral("rich answer"));
+    richReply.replyToEventId = target.eventId;
+    m_client->mirror = { target, threadReply, richReply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 3);
+
+    const int replyRole =
+        m_model->roleNames().key(QByteArrayLiteral("repliesCount"), -1);
+    QVERIFY2(replyRole >= 0, "the model does not expose repliesCount");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 1);
+    const QVariantList rows = repliesFor(m_model, target.eventId);
+    QCOMPARE(rows.size(), 1);
+    QCOMPARE(rows.at(0).toMap().value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r1"));
+}
+
+void TimelineModelDiffTest::aChangeThatTouchesNoReplyFieldEmitsNoReplyCount()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$a"),
+                                     QStringLiteral("target A"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent reply = makeEvent(QStringLiteral("$r"),
+                                    QStringLiteral("reply to A"));
+    reply.sender = QStringLiteral("@bob:example.org");
+    reply.replyToEventId = target.eventId;
+    TimelineEvent other = makeEvent(QStringLiteral("$x"),
+                                    QStringLiteral("unrelated"));
+    TimelineEvent targetB = makeEvent(QStringLiteral("$b"),
+                                      QStringLiteral("target B"));
+    targetB.sender = QStringLiteral("@me:example.org");
+    m_client->mirror = { target, reply, other, targetB };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 4);
+    const int replyRole =
+        m_model->roleNames().key(QByteArrayLiteral("repliesCount"), -1);
+    QVERIFY2(replyRole >= 0, "the model does not expose repliesCount");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 1);
+
+    auto sawReplyCount = [replyRole](const QSignalSpy &spy, int row) {
+        for (const auto &args : spy) {
+            if (args.at(0).value<QModelIndex>().row() == row
+                && args.at(2).value<QList<int>>().contains(replyRole))
+                return true;
+        }
+        return false;
+    };
+
+    QSignalSpy untouched(m_model, &QAbstractItemModel::dataChanged);
+    TimelineEvent editedOther = other;
+    editedOther.body = QStringLiteral("edited body");
+    m_client->mirror[2] = editedOther;
+    Q_EMIT m_client->eventChangedAt(kRoom, 2, editedOther);
+    QVERIFY(!untouched.isEmpty());
+    QVERIFY2(!sawReplyCount(untouched, 0),
+             "a non-reply edit must not re-emit the target's reply count");
+
+    QSignalSpy moved(m_model, &QAbstractItemModel::dataChanged);
+    TimelineEvent movedReply = reply;
+    movedReply.replyToEventId = targetB.eventId;
+    m_client->mirror[1] = movedReply;
+    Q_EMIT m_client->eventChangedAt(kRoom, 1, movedReply);
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 0);
+    QCOMPARE(m_model->data(m_model->index(3), replyRole).toInt(), 1);
+    QVERIFY2(sawReplyCount(moved, 0),
+             "target A must re-read its reply count");
+    QVERIFY2(sawReplyCount(moved, 3),
+             "target B must re-read its reply count");
+}
+
+void TimelineModelDiffTest::redactingATargetResignalsItsReplyCount()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$a"),
+                                     QStringLiteral("target A"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent reply = makeEvent(QStringLiteral("$r"),
+                                    QStringLiteral("reply to A"));
+    reply.sender = QStringLiteral("@bob:example.org");
+    reply.replyToEventId = target.eventId;
+    m_client->mirror = { target, reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 2);
+    const int replyRole =
+        m_model->roleNames().key(QByteArrayLiteral("repliesCount"), -1);
+    QVERIFY2(replyRole >= 0, "the model does not expose repliesCount");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 1);
+
+    QSignalSpy redacted(m_model, &QAbstractItemModel::dataChanged);
+    Q_EMIT m_client->eventRedacted(kRoom, target.eventId);
+    bool signalled = false;
+    for (const auto &args : redacted) {
+        if (args.at(0).value<QModelIndex>().row() == 0
+            && args.at(2).value<QList<int>>().contains(replyRole))
+            signalled = true;
+    }
+    QVERIFY2(signalled,
+             "redacting a target must re-read its reply count");
+    QCOMPARE(m_model->data(m_model->index(0), replyRole).toInt(), 0);
+    QVERIFY(repliesFor(m_model, target.eventId).isEmpty());
+}
+
+void TimelineModelDiffTest::anInsertedReplyKeepsTheRepliesInTimelineOrder()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$a"),
+                                     QStringLiteral("target A"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent filler = makeEvent(QStringLiteral("$f"),
+                                     QStringLiteral("unrelated"));
+    TimelineEvent first = makeEvent(QStringLiteral("$r1"),
+                                    QStringLiteral("first reply"));
+    first.replyToEventId = target.eventId;
+    TimelineEvent last = makeEvent(QStringLiteral("$r2"),
+                                   QStringLiteral("last reply"));
+    last.replyToEventId = target.eventId;
+    m_client->mirror = { target, filler, first, last };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->rowCount(), 4);
+    QCOMPARE(repliesFor(m_model, target.eventId).size(), 2);
+
+    TimelineEvent middle = makeEvent(QStringLiteral("$rm"),
+                                     QStringLiteral("middle reply"));
+    middle.replyToEventId = target.eventId;
+    m_client->mirror.insert(3, middle);
+    Q_EMIT m_client->eventInsertedAt(kRoom, 3, middle);
+    QCOMPARE(m_model->rowCount(), 5);
+    const QVariantList rows = repliesFor(m_model, target.eventId);
+    QCOMPARE(rows.size(), 3);
+    QCOMPARE(rows.at(0).toMap().value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r1"));
+    QCOMPARE(rows.at(1).toMap().value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$rm"));
+    QCOMPARE(rows.at(2).toMap().value(QStringLiteral("eventId")).toString(),
+             QStringLiteral("$r2"));
+}
+
+void TimelineModelDiffTest::repliesForEventRequiresItsTargetToBeLoaded()
+{
+    TimelineEvent target = makeEvent(QStringLiteral("$a"),
+                                     QStringLiteral("target A"));
+    target.sender = QStringLiteral("@me:example.org");
+    TimelineEvent reply = makeEvent(QStringLiteral("$r"),
+                                    QStringLiteral("reply to A"));
+    reply.replyToEventId = target.eventId;
+    m_client->mirror = { target, reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(repliesFor(m_model, target.eventId).size(), 1);
+
+    m_client->mirror.removeAt(0);
+    Q_EMIT m_client->eventRemovedAt(kRoom, 0);
+    QCOMPARE(m_model->rowCount(), 1);
+    QVERIFY(repliesFor(m_model, target.eventId).isEmpty());
+}
+
 void TimelineModelDiffTest::messageSegmentsSplitCodeBlocksAndAreComputedOnce()
 {
     TimelineEvent e = makeEvent(QStringLiteral("$code"),
@@ -3963,7 +4323,7 @@ void TimelineModelDiffTest::markVisibleAsReadNeverSendsARoomReceiptForAThread()
 
 void TimelineModelDiffTest::copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedMedia()
 {
-    auto text = makeEvent(QStringLiteral("$t"), QStringLiteral("hello"));
+    auto text = makeEvent(QStringLiteral("$t"), QStringLiteral("hello\nagain"));
     auto spoiler = makeEvent(QStringLiteral("$s"),
                              QStringLiteral("a secret b"));
     spoiler.formattedBody =
@@ -3986,6 +4346,14 @@ void TimelineModelDiffTest::copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedM
 
     const QStringList all = { text.eventId, spoiler.eventId, bare.eventId,
                               captioned.eventId, last.eventId };
+    const QStringList reverse = m_model->messageIdsBetween(last.eventId, text.eventId);
+    QCOMPARE(reverse, ids);
+    QCOMPARE(m_model->bodyTextForMessages(reverse),
+             QStringLiteral("hello\nagain\n\na \u2588\u2588\u2588\u2588\u2588 b\n\nlook\n\nbye"));
+    QCOMPARE(m_model->bodyTextForMessages(all), m_model->bodyTextForMessages(reverse));
+    QCOMPARE(m_model->bodyTextForMessages({last.eventId}), QStringLiteral("bye"));
+    QCOMPARE(m_model->bodyTextForMessages({bare.eventId, QStringLiteral("$missing")}),
+             QString());
     const QString copied =
         m_model->plainTextForMessages(all, QStringLiteral("HH:mm"));
     QVERIFY2(!copied.contains(QStringLiteral("secret")), qPrintable(copied));
@@ -4000,6 +4368,7 @@ void TimelineModelDiffTest::copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedM
     QCOMPARE(m_model->copyTextForEvent(bare.eventId), QString());
 
     m_model->toggleSpoilers(spoiler.eventId);
+    QCOMPARE(m_model->bodyTextForMessages({spoiler.eventId}), QStringLiteral("a secret b"));
     QVERIFY(m_model->plainTextForMessages(all, QStringLiteral("HH:mm"))
                 .contains(QStringLiteral("a secret b")));
 }

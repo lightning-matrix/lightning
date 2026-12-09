@@ -15,7 +15,6 @@ const MAX_HEADS: usize = 256;
 const MAX_TITLE_CHARS: usize = 120;
 const MAX_LABEL_CHARS: usize = 80;
 const MAX_PLAYBACK_MS: u64 = 4 * 60 * 60 * 1000;
-const MAX_SAMPLE_BYTES: usize = 4096;
 const MAX_TRANSACTION_ID_BYTES: usize = 255;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +74,10 @@ impl ProductEventKind {
         }
         match self {
             Self::Document => {
+                only_fields(
+                    object,
+                    &["v", "format", "doc_uuid", "title", "actor_nonce", "init"],
+                )?;
                 if object.get("format").and_then(Value::as_str) != Some("automerge-text-v1") {
                     return Err(Refusal::InvalidContent);
                 }
@@ -90,6 +93,10 @@ impl ProductEventKind {
                 }
             }
             Self::DocumentChange => {
+                only_fields(
+                    object,
+                    &["v", "doc_uuid", "actor_nonce", "changes", "m.relates_to"],
+                )?;
                 hex32(object, "doc_uuid")?;
                 hex32(object, "actor_nonce")?;
                 reference(object)?;
@@ -111,6 +118,7 @@ impl ProductEventKind {
                 }
             }
             Self::DocumentVersion => {
+                only_fields(object, &["v", "label", "heads", "m.relates_to"])?;
                 text(object, "label", MAX_LABEL_CHARS)?;
                 reference(object)?;
                 let heads = object
@@ -128,6 +136,10 @@ impl ProductEventKind {
                 }
             }
             Self::PlaybackSession => {
+                only_fields(
+                    object,
+                    &["v", "source_event_id", "source_revision", "max_duration_ms"],
+                )?;
                 event_id_field(object, "source_event_id")?;
                 revision(object)?;
                 let duration = object
@@ -213,11 +225,11 @@ pub(crate) fn plan<'a>(
     if !facts.joined {
         return Err(Refusal::NotJoined);
     }
-    kind.validate(content)?;
     let serialized = serde_json::to_vec(content).map_err(|_| Refusal::InvalidContent)?;
     if serialized.len() > MAX_ENVELOPE_BYTES {
         return Err(Refusal::Oversized);
     }
+    kind.validate(content)?;
     let transaction_id = match kind.send_mode() {
         SendMode::DurableQueue => None,
         SendMode::Direct => Some(checked_transaction_id(transaction_id)?),
@@ -242,11 +254,11 @@ pub(crate) fn admit_incoming(
     if room_encrypted && !event_encrypted {
         return Err(Refusal::PlaintextInEncryptedRoom);
     }
-    kind.validate(content)?;
     let serialized = serde_json::to_vec(content).map_err(|_| Refusal::InvalidContent)?;
     if serialized.len() > MAX_ENVELOPE_BYTES {
         return Err(Refusal::Oversized);
     }
+    kind.validate(content)?;
     Ok(kind)
 }
 
@@ -316,6 +328,23 @@ fn validate_playback(object: &serde_json::Map<String, Value>) -> Result<(), Refu
         .get("kind")
         .and_then(Value::as_str)
         .ok_or(Refusal::InvalidContent)?;
+    let common = ["v", "kind", "clock", "control_id", "source_revision"];
+    let mut allowed = common.to_vec();
+    match kind {
+        "control" => {
+            allowed.extend_from_slice(&["position_ms", "playing", "rate_milli", "m.relates_to"])
+        }
+        "sample" => {
+            crate::playback::validate_sample_size(object)?;
+            allowed.extend_from_slice(&[
+                "position_ms", "playing", "sample_seq", "replies", "m.relates_to",
+            ]);
+        }
+        "request_sample" => allowed.extend_from_slice(&["nonce", "m.relates_to"]),
+        "end" => allowed.push("m.relates_to"),
+        _ => return Err(Refusal::InvalidContent),
+    }
+    only_fields(object, &allowed)?;
     revision(object)?;
     reference(object)?;
     match kind {
@@ -341,11 +370,10 @@ fn validate_playback(object: &serde_json::Map<String, Value>) -> Result<(), Refu
                 .get("playing")
                 .and_then(Value::as_bool)
                 .ok_or(Refusal::InvalidContent)?;
-            let serialized = serde_json::to_vec(&Value::Object(object.clone()))
-                .map_err(|_| Refusal::InvalidContent)?;
-            if serialized.len() > MAX_SAMPLE_BYTES {
-                return Err(Refusal::Oversized);
-            }
+            crate::playback::sample_replies(object).map_err(|error| match error {
+                crate::playback::PlaybackError::Schema(refusal) => refusal,
+                _ => Refusal::InvalidContent,
+            })?;
         }
         "request_sample" => {
             stamp(object)?;
@@ -438,11 +466,19 @@ fn event_id_field(object: &serde_json::Map<String, Value>, key: &str) -> Result<
     Ok(())
 }
 
+fn only_fields(object: &serde_json::Map<String, Value>, allowed: &[&str]) -> Result<(), Refusal> {
+    if object.keys().any(|key| !allowed.contains(&key.as_str())) {
+        return Err(Refusal::InvalidContent);
+    }
+    Ok(())
+}
+
 fn reference(object: &serde_json::Map<String, Value>) -> Result<(), Refusal> {
     let relation = object
         .get("m.relates_to")
         .and_then(Value::as_object)
         .ok_or(Refusal::InvalidEventId)?;
+    only_fields(relation, &["rel_type", "event_id"])?;
     if relation.get("rel_type").and_then(Value::as_str) != Some("m.reference") {
         return Err(Refusal::InvalidEventId);
     }
@@ -803,76 +839,46 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_event_never_reaches_the_sender() {
-        let mut sent = 0usize;
-        let document = content(ProductEventKind::Document);
-        let mut oversized = document.clone();
-        oversized["pad"] = json!("x".repeat(MAX_ENVELOPE_BYTES));
-        let mut wrong_version = document.clone();
-        wrong_version["v"] = json!(2);
-        let cases = [
-            ("m.room.encryption", ROOM, joined(), document.clone(), None),
-            (
-                "org.lightning.arbitrary",
-                ROOM,
-                joined(),
-                document.clone(),
-                None,
-            ),
-            (
-                ProductEventKind::Document.event_type(),
-                "not a room",
-                joined(),
-                document.clone(),
-                None,
-            ),
-            (
-                ProductEventKind::Document.event_type(),
-                ROOM,
-                joined(),
-                oversized,
-                None,
-            ),
-            (
-                ProductEventKind::Document.event_type(),
-                ROOM,
-                joined(),
-                wrong_version,
-                None,
-            ),
-            (
-                ProductEventKind::Document.event_type(),
-                ROOM,
-                RoomFacts { joined: false },
-                document.clone(),
-                None,
-            ),
-            (
-                ProductEventKind::Playback.event_type(),
-                ROOM,
-                joined(),
-                content(ProductEventKind::Playback),
-                None,
-            ),
-        ];
-        for (event_type, room, facts, value, txn) in cases {
-            if plan(event_type, room, facts, &value, txn).is_ok() {
-                sent += 1;
-            }
+    fn an_unauthorized_content_field_is_refused() {
+        for kind in ProductEventKind::ALL {
+            let mut value = content(kind);
+            value["url"] = json!("https://example.org/raw");
+            assert_eq!(
+                plan(kind.event_type(), ROOM, joined(), &value, Some(TXN)),
+                Err(Refusal::InvalidContent),
+                "{kind:?} accepted a raw URL field"
+            );
         }
-        assert_eq!(sent, 0);
-        if plan(
-            ProductEventKind::Document.event_type(),
-            ROOM,
-            joined(),
-            &document,
-            None,
-        )
-        .is_ok()
-        {
-            sent += 1;
-        }
-        assert_eq!(sent, 1);
+        let mut change = content(ProductEventKind::DocumentChange);
+        change["m.relates_to"]["url"] = json!("mxc://example.org/file");
+        assert_eq!(
+            plan(
+                ProductEventKind::DocumentChange.event_type(),
+                ROOM,
+                joined(),
+                &change,
+                None,
+            ),
+            Err(Refusal::InvalidContent)
+        );
+    }
+
+    #[test]
+    fn the_envelope_limit_is_checked_before_binary_decoding() {
+        let mut value = content(ProductEventKind::DocumentChange);
+        value["changes"] = json!(["!".repeat(MAX_ENVELOPE_BYTES)]);
+        assert!(serde_json::to_vec(&value).unwrap().len() > MAX_ENVELOPE_BYTES);
+        assert_eq!(
+            plan(
+                ProductEventKind::DocumentChange.event_type(),
+                ROOM,
+                joined(),
+                &value,
+                None,
+            ),
+            Err(Refusal::Oversized),
+            "an oversized invalid payload was decoded before the envelope check"
+        );
     }
 
     fn raw_event(event_type: &str, event_id: &str, sender: &str, content: Value) -> String {

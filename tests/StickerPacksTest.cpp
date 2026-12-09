@@ -2230,7 +2230,7 @@ private Q_SLOTS:
         QVERIFY(!delegate.contains(QStringLiteral("ask(model.mediaKey || \"\", model.body")));
 
         QVERIFY(thread.contains(QStringLiteral("onChosen: (entry) => panel.acceptThreadEmoji(entry)")));
-        QVERIFY(thread.contains(QStringLiteral("app.composer.emojiCompletionEdit(")));
+        QVERIFY(thread.contains(QStringLiteral("pane.composer.emojiCompletionEdit(")));
         const int accept = thread.indexOf(QStringLiteral("function acceptThreadEmoji(entry)"));
         QVERIFY(accept >= 0);
         QVERIFY(thread.mid(accept, 400).contains(QStringLiteral("editor.cursorPosition, entry)")));
