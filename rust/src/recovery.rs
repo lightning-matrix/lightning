@@ -2720,7 +2720,11 @@ mod tests {
                 Some(true),
                 "the secret import verified this session before the backup step failed"
             );
-            assert_eq!(failed["backup_usable"].as_bool(), Some(false));
+            assert_eq!(
+                failed["backup_usable"].as_bool(),
+                Some(true),
+                "the imported session still holds the backup key; only the server read failed"
+            );
             let MarkerState::Recorded(record) = read_marker(&test.store) else {
                 panic!("the restore attempt must survive its backup failure");
             };
