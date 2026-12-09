@@ -34,6 +34,18 @@ Item {
         var p = anchor.mapToItem(target, x, y)
         entryMenu.popup(target, p.x, p.y)
     }
+    function openMenuAt(x, y) {
+        for (var i = 0; i < activityRepeater.count; ++i) {
+            var block = activityRepeater.itemAt(i)
+            if (!block)
+                continue
+            var p = block.mapFromItem(root, x, y)
+            if (p.x >= 0 && p.x <= block.width && p.y >= 0 && p.y <= block.height) {
+                root.openEntryMenu(block, block.modelData, p.x, p.y)
+                return
+            }
+        }
+    }
     readonly property string menuPermalink:
         root.menuEventId !== "" && root.timelineModel
         && typeof root.timelineModel.messagePermalink === "function"
@@ -309,15 +321,6 @@ Item {
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.WordWrap
                         Accessible.name: text
-
-                        MouseArea {
-                            objectName: "stateActivityEntryContextTap"
-                            anchors.fill: parent
-                            acceptedButtons: Qt.RightButton
-                            onClicked: (mouse) =>
-                                root.openEntryMenu(parent, entryRow.modelData,
-                                                   mouse.x, mouse.y)
-                        }
                         }
                     }
                 }

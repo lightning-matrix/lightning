@@ -1882,12 +1882,22 @@ Item {
     }
     TapHandler {
         objectName: "rowContextTap"
-        enabled: layout.visible
+        enabled: root.isStateActivity ? root.stateActivityEntries.length > 0
+                                      : layout.visible
         acceptedButtons: Qt.RightButton
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onTapped: (eventPoint, button) =>
+        onTapped: (eventPoint, button) => {
+            if (root.isStateActivity) {
+                if (stateActivity.item && stateActivity.item.openMenuAt) {
+                    var p = stateActivity.item.mapFromItem(
+                                root, eventPoint.position.x, eventPoint.position.y)
+                    stateActivity.item.openMenuAt(p.x, p.y)
+                }
+                return
+            }
             root.openContextMenuFrom(eventPoint.position.x, eventPoint.position.y,
                                      false, true)
+        }
     }
 
     ColumnLayout {

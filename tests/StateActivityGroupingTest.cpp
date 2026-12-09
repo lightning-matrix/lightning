@@ -397,11 +397,12 @@ void StateActivityGroupingTest::lightningCustomStateUsesItsOwnWords()
             .toList();
     QCOMPARE(entries.size(), 3);
     QCOMPARE(entries.at(0).toMap().value(QStringLiteral("description")).toString(),
-             QStringLiteral("Alice changed the room background."));
+             iso(QStringLiteral("Alice")) + QStringLiteral(" changed the room background."));
     QCOMPARE(entries.at(1).toMap().value(QStringLiteral("description")).toString(),
-             QStringLiteral("Alice removed the room background."));
+             iso(QStringLiteral("Alice")) + QStringLiteral(" removed the room background."));
     QCOMPARE(entries.at(2).toMap().value(QStringLiteral("description")).toString(),
-             QStringLiteral("Alice updated the sticker pack Cats."));
+             iso(QStringLiteral("Alice")) + QStringLiteral(" updated the sticker pack ")
+                 + iso(QStringLiteral("Cats")) + QStringLiteral("."));
 }
 
 void StateActivityGroupingTest::consecutiveIdenticalCustomUpdatesCollapseIntoOneRow()
@@ -421,7 +422,8 @@ void StateActivityGroupingTest::consecutiveIdenticalCustomUpdatesCollapseIntoOne
     QCOMPARE(entries.size(), 1);
     QCOMPARE(entries.at(0).toMap().value(QStringLiteral("count")).toInt(), 8);
     QCOMPARE(entries.at(0).toMap().value(QStringLiteral("description")).toString(),
-             QStringLiteral("Alice changed the room background 8 times."));
+             iso(QStringLiteral("Alice"))
+                 + QStringLiteral(" changed the room background 8 times."));
 }
 
 void StateActivityGroupingTest::aDifferentUserOrPackBreaksTheCustomRun()
@@ -453,9 +455,11 @@ void StateActivityGroupingTest::aDifferentUserOrPackBreaksTheCustomRun()
             .toList();
     QCOMPARE(entries.size(), 5);
     QCOMPARE(entries.at(3).toMap().value(QStringLiteral("description")).toString(),
-             QStringLiteral("Alice updated the sticker pack Cats."));
+             iso(QStringLiteral("Alice")) + QStringLiteral(" updated the sticker pack ")
+                 + iso(QStringLiteral("Cats")) + QStringLiteral("."));
     QCOMPARE(entries.at(4).toMap().value(QStringLiteral("description")).toString(),
-             QStringLiteral("Alice updated the sticker pack Dogs."));
+             iso(QStringLiteral("Alice")) + QStringLiteral(" updated the sticker pack ")
+                 + iso(QStringLiteral("Dogs")) + QStringLiteral("."));
 }
 
 void StateActivityGroupingTest::dateDividerBetweenActivityDaysMergesTheRun()
