@@ -425,7 +425,13 @@ void OcrPreparer::beginFetch(Pending pending)
     }
 
     pending.mediaKey = info.mediaKey;
+#ifdef LIGHTNING_AI_SOURCE_SCOPED_PREPARERS
+    pending.accountId = pending.scope.isValid()
+            && !pending.scope.accountId.isEmpty()
+        ? pending.scope.accountId : currentAccount();
+#else
     pending.accountId = currentAccount();
+#endif
     pending.revision = revisionFor(info, pending.accountId, pending.roomId);
     m_pending[pending.mediaKey].append(pending);
     m_context.media->fetchFullForStar(pending.mediaKey);
@@ -534,6 +540,10 @@ void OcrPreparer::finishDecode(const Pending &pending,
     request.source.accountId = pending.accountId;
     request.source.roomId = pending.roomId;
     request.source.threadRootId = info.threadRootId;
+#ifdef LIGHTNING_AI_SOURCE_SCOPED_PREPARERS
+    if (pending.scope.isValid())
+        request.source.threadRootId = pending.scope.threadRootId;
+#endif
     request.source.eventIds = { pending.eventId };
     request.source.contentHash = contentHash;
     request.payload = gray8;

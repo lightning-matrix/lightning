@@ -893,6 +893,7 @@ private Q_SLOTS:
         m_client->succeed(makePng(16, 16));
         QTRY_VERIFY_WITH_TIMEOUT(called, 20000);
         QVERIFY(prepared.has_value());
+        QCOMPARE(prepared->source.accountId, QStringLiteral("@me:example.org"));
         QCOMPARE(prepared->source.threadRootId, QStringLiteral("$thread"));
     }
 
