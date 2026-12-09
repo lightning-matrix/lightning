@@ -122,13 +122,36 @@ test-nixos:
     - nix develop -c cargo fetch --locked --manifest-path rust/Cargo.toml
     - nix develop -c cmake -S . -B build-test -G Ninja -DENABLE_RUST_SDK_BACKEND=ON -DCMAKE_CXX_FLAGS=-g0 -DCMAKE_C_FLAGS=-g0 "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--strip-debug" -DCMAKE_JOB_POOLS=lk=12 -DCMAKE_JOB_POOL_LINK=lk
     - nix develop -c ccache -z
-    - nix develop -c cmake --build build-test -j32
+    - mkdir -p out
+    - |
+      if [ "${FOCUS:-0}" = "1" ] && [ -n "${CTEST_REGEX:-}" ]; then
+        nix develop -c ctest --test-dir build-test -N --show-only=json-v1 -R "$CTEST_REGEX" >out/focus-tests.json
+        nix develop -c ninja -C build-test -t targets all >out/focus-ninja.txt
+        nix develop -c python3 - out/focus-tests.json out/focus-ninja.txt >out/focus-targets.txt <<'PY'
+      import json, os, sys
+      tests = json.load(open(sys.argv[1])).get("tests", [])
+      targets = {line.split(":", 1)[0].strip() for line in open(sys.argv[2]) if ":" in line}
+      selected = set()
+      for test in tests:
+          for arg in test.get("command", []):
+              name = os.path.basename(arg)
+              if name in targets:
+                  selected.add(name)
+      print("\n".join(sorted(selected)))
+      PY
+        targets=$(cat out/focus-targets.txt)
+        if [ -z "$targets" ]; then echo "focus: no build targets for $CTEST_REGEX"; exit 1; fi
+        echo "focus targets: $targets"
+        nix develop -c cmake --build build-test -j32 --target $targets
+      else
+        nix develop -c cmake --build build-test -j32
+      fi
     - nix develop -c ccache -s
     - $RUSTC_WRAPPER --show-stats | grep -E 'Cache hits|Cache misses|Non-cacheable' || true
-    - mkdir -p out
     - !reference [.qt-test-env, script]
-    - nix develop -c ctest --test-dir build-test -N >out/ctest-registered.txt
-    - rc=0; nix develop -c dbus-run-session -- ctest --test-dir build-test -j8 --timeout 1500 --repeat until-pass:2 --output-junit $PWD/out/ctest.xml --output-on-failure >out/ctest.log 2>&1 || rc=$?
+    - CTEST_SELECT=(); if [ "${FOCUS:-0}" = "1" ] && [ -n "${CTEST_REGEX:-}" ]; then CTEST_SELECT=(-R "$CTEST_REGEX"); fi
+    - nix develop -c ctest --test-dir build-test -N "${CTEST_SELECT[@]}" >out/ctest-registered.txt
+    - rc=0; nix develop -c dbus-run-session -- ctest --test-dir build-test -j8 --timeout 1500 --repeat until-pass:2 "${CTEST_SELECT[@]}" --output-junit $PWD/out/ctest.xml --output-on-failure >out/ctest.log 2>&1 || rc=$?
     - tail -40 out/ctest.log
     - CTEST_LOG=out/ctest.log CTEST_RC=$rc
     - !reference [.ctest-gate, script]
@@ -142,7 +165,7 @@ test-rust:
   tags: [saas-linux-2xlarge-amd64]
   timeout: 1h
   rules:
-    - if: $RUN_TESTS == "1"
+    - if: $RUN_TESTS == "1" && $RUST_TESTS != "0"
   variables:
     NIX_CONFIG: "experimental-features = nix-command flakes"
   cache:
@@ -154,7 +177,7 @@ test-rust:
     - export CARGO_HOME=$PWD/.ci-cargo
     - mkdir -p out
     - nix develop -c cargo fetch --locked --manifest-path rust/Cargo.toml
-    - rc=0; nix develop -c cargo test --manifest-path rust/Cargo.toml -j32 >out/cargo.log 2>&1 || rc=$?; echo "$rc" >out/cargo.rc
+    - rc=0; nix develop -c cargo test --manifest-path rust/Cargo.toml -j32 $RUST_FILTER >out/cargo.log 2>&1 || rc=$?; echo "$rc" >out/cargo.rc
     - grep -E '^test result|FAILED|panicked|^error' out/cargo.log | head -40 || true
     - echo "cargo test exited $(cat out/cargo.rc)"; test "$(cat out/cargo.rc)" = 0
     - "grep -qE '^test result: ok\\. [1-9][0-9]* passed' out/cargo.log"

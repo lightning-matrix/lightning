@@ -22,6 +22,10 @@ struct EngineInfo {
     QList<Capability> capabilities;
     QStringList modelFormats;
     bool installed = false;
+    bool verified = false;
+    bool helloAttempted = false;
+
+    bool operator==(const EngineInfo &) const = default;
 };
 
 class AiEngineRegistry : public QObject
@@ -32,6 +36,7 @@ public:
     explicit AiEngineRegistry(AiRuntimeFactory *factory, QObject *parent = nullptr);
 
     QList<EngineInfo> engines(Capability capability) const;
+    QList<EngineInfo> allEngines() const { return m_engines.values(); }
     std::optional<EngineInfo> engine(const QString &id) const;
     void refresh();
     void ensureHello(const QString &engineId,
@@ -43,6 +48,7 @@ public:
 
 signals:
     void enginesChanged();
+    void runtimeRestarted(const QString &engineId);
 
 private:
     struct CacheEntry {
