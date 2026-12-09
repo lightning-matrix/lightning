@@ -21,6 +21,8 @@ struct PreparerContext
     MatrixClient *client = nullptr;
     MediaBridge *media = nullptr;
     std::function<TimelineModel *(const QString &roomId, const QString &eventId)> modelFor;
+    std::function<TimelineModel *(const SourceScope &source,
+                                  const QString &eventId)> modelForSource;
     AiController *ai = nullptr;
 };
 

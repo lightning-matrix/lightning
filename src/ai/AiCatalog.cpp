@@ -23,18 +23,34 @@ bool isValidSha256(const QString &value)
     return pattern.match(value).hasMatch();
 }
 
+bool isImmutableRevision(const QString &value)
+{
+    static const QRegularExpression commit(
+        QStringLiteral("^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"));
+    static const QRegularExpression release(
+        QStringLiteral("^v?[0-9]+(\\.[0-9]+){0,3}$"));
+    return commit.match(value).hasMatch() || release.match(value).hasMatch();
+}
+
 bool hasImmutableRevision(const QUrl &url)
 {
-    static const QSet<QString> mutableNames = {
-        QStringLiteral("main"), QStringLiteral("master"), QStringLiteral("head"),
-        QStringLiteral("develop"), QStringLiteral("default"),
-        QStringLiteral("latest"), QStringLiteral("nightly"),
-    };
     static const QSet<QString> revisionTokens = {
         QStringLiteral("resolve"), QStringLiteral("blob"), QStringLiteral("raw"),
     };
     const QStringList segments =
         url.path().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    const QString host = url.host();
+    if (host == QLatin1String("raw.githubusercontent.com")) {
+        if (segments.value(2) == QLatin1String("refs")
+            && segments.value(3) == QLatin1String("tags"))
+            return segments.size() >= 6 && isImmutableRevision(segments.at(4));
+        return segments.size() >= 4 && isImmutableRevision(segments.at(2));
+    }
+    if (host == QLatin1String("github.com")
+        && segments.value(2) == QLatin1String("releases")) {
+        return segments.size() >= 6 && segments.at(3) == QLatin1String("download")
+            && isImmutableRevision(segments.at(4));
+    }
     for (int i = 0; i + 1 < segments.size(); ++i) {
         if (segments.at(i) == QLatin1String("refs")
             && (segments.at(i + 1) == QLatin1String("heads")
@@ -42,7 +58,7 @@ bool hasImmutableRevision(const QUrl &url)
             return false;
         if (!revisionTokens.contains(segments.at(i).toLower()))
             continue;
-        if (mutableNames.contains(segments.at(i + 1).toLower()))
+        if (!isImmutableRevision(segments.at(i + 1)))
             return false;
     }
     return true;

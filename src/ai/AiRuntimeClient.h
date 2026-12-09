@@ -10,6 +10,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QSet>
+#include <QTemporaryDir>
 #include <QTimer>
 
 #include <functional>
@@ -87,13 +88,14 @@ public:
     bool isRunning() const override { return m_process.state() != QProcess::NotRunning; }
     qint64 stderrBytes() const { return m_stderrBytes; }
     bool isShuttingDownForTest() const { return m_shuttingDown; }
+    QString runtimeTempPathForTest() const;
 
+    void setLaunchFailureForTest(bool fail);
     void setIdleTimeoutForTest(int milliseconds);
     void setWatchdogTimeoutForTest(int milliseconds);
     void setExtraEnvironment(const QHash<QString, QString> &values);
     void setClockForTest(std::function<qint64()> clock);
     void runDueTimersForTest();
-    void setLaunchFailureForTest(bool fail);
 
 private:
     enum class RequestKind { Hello, Probe, Load };
@@ -103,7 +105,6 @@ private:
         Capability capability = Capability::Transcription;
         int generation = 0;
         quint64 helloEpoch = 0;
-        bool timedOut = false;
     };
 
     struct ActiveJob {
@@ -178,15 +179,16 @@ private:
     QHash<quint64, int> m_progressFrames;
     QList<DeferredFrame> m_deferredFrames;
     QHash<QString, QString> m_extraEnvironment;
+    std::unique_ptr<QTemporaryDir> m_runtimeTempDir;
 
     QJsonObject m_hello;
     QString m_loadedModel;
     bool m_helloValid = false;
+    bool m_launchFailureForTest = false;
     bool m_stopHandled = true;
     bool m_inStopHandler = false;
     bool m_shuttingDown = false;
     bool m_protocolFailed = false;
-    bool m_launchFailureForTest = false;
     int m_generation = 0;
     int m_spawnCount = 0;
     int m_idleMs = 120'000;

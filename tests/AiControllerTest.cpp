@@ -80,6 +80,7 @@ public:
         ++loads;
         loadedSets.append(paths);
         const quint64 id = ++m_nextLoad;
+        m_loadedModel = loadOk ? paths.value(0) : QString();
         emit loadFinished(id, loadOk, loadError);
         return id;
     }
@@ -102,7 +103,8 @@ public:
             emit jobFinished(result);
         }
     }
-    void shutdown() override {}
+    void shutdown() override { m_loadedModel.clear(); }
+    QString loadedModel() const override { return m_loadedModel; }
 
     void finishNext(ErrorCode error = ErrorCode::None)
     {
@@ -138,6 +140,7 @@ public:
         formats = { QStringLiteral("mock") };
         loads = 0;
         loadedSets.clear();
+        m_loadedModel.clear();
         loadOk = true;
         loadError.clear();
     }
@@ -157,6 +160,7 @@ public:
     QString engineId = QStringLiteral("mock");
     QStringList formats = { QStringLiteral("mock") };
     quint64 lastHelloId = 0;
+    QString m_loadedModel;
     quint64 m_nextLoad = 0;
     quint64 m_nextRequest = 0;
 };
@@ -1098,7 +1102,11 @@ private Q_SLOTS:
             request.payload = QByteArrayLiteral("hello");
             request.payloadInfo.insert(QStringLiteral("kind"),
                                        QStringLiteral("text"));
-            return m_controller->submit(request);
+            const quint64 id = m_controller->submit(request);
+            for (int i = 0; i < 200
+                 && !m_controller->submitResult(id).has_value(); ++i)
+                QTest::qWait(10);
+            return id;
         };
         const quint64 first = submitOne(QStringLiteral("$bytes-a"));
         QTRY_VERIFY(m_controller->submitResult(first).has_value());
@@ -1151,7 +1159,11 @@ private Q_SLOTS:
             request.payload = QByteArrayLiteral("hello");
             request.payloadInfo.insert(QStringLiteral("kind"),
                                        QStringLiteral("text"));
-            return m_controller->submit(request);
+            const quint64 id = m_controller->submit(request);
+            for (int i = 0; i < 200
+                 && !m_controller->submitResult(id).has_value(); ++i)
+                QTest::qWait(10);
+            return id;
         };
         const quint64 first = submitOne(QStringLiteral("$budget-a"));
         QTRY_VERIFY(m_controller->submitResult(first).has_value());

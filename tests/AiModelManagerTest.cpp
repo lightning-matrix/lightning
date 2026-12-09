@@ -18,6 +18,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QUrl>
 #include <QtTest>
 
 using lightning::ai::AiCatalog;
@@ -273,19 +274,31 @@ private Q_SLOTS:
 
     void catalogRequiresAnImmutableRevision()
     {
-        QJsonObject entry = validEntry(catalogFile(
-            QStringLiteral("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml.bin")));
-        entry.insert(QStringLiteral("allowedHosts"),
-                     QJsonArray{ QStringLiteral("huggingface.co") });
-        QString reason;
-        QVERIFY(!AiCatalog::parseEntry(entry, &reason));
-        QCOMPARE(reason, QStringLiteral("mutable revision"));
-
-        entry = validEntry(catalogFile(
-            QStringLiteral("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e/ggml.bin")));
-        entry.insert(QStringLiteral("allowedHosts"),
-                     QJsonArray{ QStringLiteral("huggingface.co") });
-        QVERIFY(AiCatalog::parseEntry(entry, &reason));
+        struct RevisionCase {
+            const char *url;
+            bool accepted;
+        };
+        const RevisionCase cases[] = {
+            { "https://huggingface.co/ggerganov/whisper.cpp/resolve/feature-x/ggml.bin", false },
+            { "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e/ggml.bin", false },
+            { "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml.bin", true },
+            { "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata", true },
+            { "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/model-refresh/eng.traineddata", false },
+            { "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/refs/tags/4.1.0/eng.traineddata", true },
+            { "https://github.com/tesseract-ocr/tessdata_fast/releases/latest/download/eng.traineddata", false },
+            { "https://github.com/tesseract-ocr/tessdata_fast/releases/download/4.1.0/eng.traineddata", true },
+            { "https://storage.googleapis.com/example-models/registry/model.bin", true },
+        };
+        for (const auto &test : cases) {
+            const QString url = QString::fromLatin1(test.url);
+            QJsonObject entry = validEntry(catalogFile(url));
+            entry.insert(QStringLiteral("allowedHosts"), QJsonArray{ QUrl(url).host() });
+            QString reason;
+            const bool accepted = AiCatalog::parseEntry(entry, &reason).has_value();
+            QVERIFY2(accepted == test.accepted, test.url);
+            if (!accepted)
+                QCOMPARE(reason, QStringLiteral("mutable revision"));
+        }
     }
 
     void catalogRejectsUnsafePathComponents()

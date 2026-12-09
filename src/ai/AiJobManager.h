@@ -80,6 +80,7 @@ private:
         bool dispatched = false;
         bool cancelRequested = false;
         bool terminateSent = false;
+        bool resultSent = false;
     };
 
     struct LoadState

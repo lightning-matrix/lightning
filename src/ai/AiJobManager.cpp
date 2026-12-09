@@ -374,9 +374,11 @@ void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
         result.capability = job.request.capability;
         result.error = ErrorCode::Cancelled;
         result.source = job.request.source;
+        const bool emitResult = !job.resultSent;
         m_jobs.erase(it);
         m_running.remove(runtime);
-        emit jobFinished(result);
+        if (emitResult)
+            emit jobFinished(result);
         schedule();
         return;
     }
@@ -505,6 +507,15 @@ void AiJobManager::cancelRunning(AiRuntime *runtime, quint64 jobId)
     if (load != m_loads.constEnd() && load->jobId == jobId) {
         m_loaded.remove(runtime);
         runtime->shutdown();
+        if (!m_policy && !job->resultSent) {
+            job->resultSent = true;
+            JobResult result;
+            result.jobId = jobId;
+            result.capability = job->request.capability;
+            result.error = ErrorCode::Cancelled;
+            result.source = job->request.source;
+            emit jobFinished(result);
+        }
         return;
     }
     if (!job->dispatched) {
@@ -546,11 +557,13 @@ void AiJobManager::onRuntimeFinished(AiRuntime *runtime, const JobResult &result
         finished.confidence = -1;
         finished.extra = {};
     }
+    const bool emitResult = !job.resultSent;
     m_jobs.erase(it);
     if (m_running.value(runtime) == result.jobId)
         m_running.remove(runtime);
     m_queue.removeOne(result.jobId);
-    emit jobFinished(finished);
+    if (emitResult)
+        emit jobFinished(finished);
     schedule();
 }
 

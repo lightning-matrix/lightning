@@ -56,6 +56,7 @@ AiRuntimeClient::~AiRuntimeClient()
         m_process.kill();
         m_process.waitForFinished(kQuitKillMs);
     }
+    m_runtimeTempDir.reset();
 }
 
 void AiRuntimeClient::setIdleTimeoutForTest(int milliseconds)
@@ -105,6 +106,11 @@ void AiRuntimeClient::setLaunchFailureForTest(bool fail)
 int AiRuntimeClient::spawnCount() const
 {
     return m_spawnCount;
+}
+
+QString AiRuntimeClient::runtimeTempPathForTest() const
+{
+    return m_runtimeTempDir ? m_runtimeTempDir->path() : QString();
 }
 
 int AiRuntimeClient::watchdogMs(Capability capability) const
@@ -194,6 +200,10 @@ QProcessEnvironment AiRuntimeClient::minimalEnvironment() const
     environment.insert(QStringLiteral("PATH"),
                        QDir::toNativeSeparators(QCoreApplication::applicationDirPath()));
 #endif
+    if (m_runtimeTempDir && m_runtimeTempDir->isValid()) {
+        environment.insert(QStringLiteral("LIGHTNING_AI_RUNTIME_TMPDIR"),
+                           m_runtimeTempDir->path());
+    }
     for (auto it = m_extraEnvironment.constBegin(); it != m_extraEnvironment.constEnd();
          ++it) {
         environment.insert(it.key(), it.value());
@@ -216,6 +226,10 @@ bool AiRuntimeClient::startIfNeeded()
     m_shuttingDown = false;
     m_protocolFailed = false;
     m_progressFrames.clear();
+    m_runtimeTempDir = std::make_unique<QTemporaryDir>(
+        QDir(QDir::tempPath()).filePath(QStringLiteral("lightning-ai-runtime-XXXXXX")));
+    if (!m_runtimeTempDir->isValid())
+        m_runtimeTempDir.reset();
     m_process.setProgram(m_executablePath);
     m_process.setArguments({});
     m_process.setProcessEnvironment(minimalEnvironment());
@@ -383,9 +397,9 @@ quint64 AiRuntimeClient::load(const QString &modelPath, Capability capability, i
     return loadModels({modelPath}, capability, threads);
 }
 
-quint64 AiRuntimeClient::loadModels(const QStringList &modelPaths, Capability capability, int threads)
+quint64 AiRuntimeClient::loadModels(const QStringList &modelPaths,
+                                    Capability capability, int threads)
 {
-    const QString modelPath = modelPaths.value(0);
     const quint64 id = m_nextRequestId++;
     if (m_executablePath.isEmpty()) {
         m_loadedModel.clear();
@@ -395,14 +409,15 @@ quint64 AiRuntimeClient::loadModels(const QStringList &modelPaths, Capability ca
 
     const bool defer = shouldDefer();
     const int generation = generationForRequest(defer);
-    if (m_loadedModel != modelPath)
+    const QString first = modelPaths.value(0);
+    if (m_loadedModel != first)
         m_loadedModel.clear();
     m_requests.insert(id, {RequestKind::Load, capability, generation});
-    m_loadModels.insert(id, modelPath);
+    m_loadModels.insert(id, first);
     QJsonObject header;
     header.insert(QStringLiteral("op"), QStringLiteral("load"));
     header.insert(QStringLiteral("re"), QJsonValue(double(id)));
-    header.insert(QStringLiteral("modelPath"), modelPath);
+    header.insert(QStringLiteral("modelPath"), first);
     header.insert(QStringLiteral("models"), QJsonArray::fromStringList(modelPaths));
     header.insert(QStringLiteral("capability"), capabilityId(capability));
     header.insert(QStringLiteral("threads"), threads);
@@ -512,9 +527,11 @@ void AiRuntimeClient::startLoadWatchdog(quint64 requestId, int generation)
         if (current == m_requests.end() || current->kind != RequestKind::Load
             || current->generation != generation || m_generation != generation)
             return;
-        current->timedOut = true;
+        m_requests.erase(current);
+        m_loadModels.remove(requestId);
         m_loadedModel.clear();
         m_shuttingDown = true;
+        emit loadFinished(requestId, false, QStringLiteral("timeout"));
         m_process.kill();
     });
 }
@@ -710,8 +727,6 @@ void AiRuntimeClient::handleFrame(const runtime::Frame &frame, int generation,
         if (request == m_requests.end() || request->generation != generation)
             return;
         const RequestState state = request.value();
-        if (state.timedOut)
-            return;
         m_requests.erase(request);
 
         if (state.kind == RequestKind::Hello) {
@@ -751,8 +766,12 @@ void AiRuntimeClient::handleFrame(const runtime::Frame &frame, int generation,
             return;
         if (++m_progressFrames[jobId] > kMaxProgressFramesPerJob) {
             m_protocolFailed = true;
-            it->killReason = ErrorCode::EngineFailed;
-            m_shuttingDown = true;
+            JobResult result;
+            result.jobId = jobId;
+            result.capability = it->request.capability;
+            result.source = it->request.source;
+            result.error = ErrorCode::EngineFailed;
+            finishJob(jobId, result);
             m_reader = runtime::FrameReader();
             m_process.kill();
             return;
@@ -827,8 +846,8 @@ void AiRuntimeClient::onProcessStopped()
         return;
     m_stopHandled = true;
     m_inStopHandler = true;
+    m_runtimeTempDir.reset();
     onStandardError();
-
     m_shuttingDown = false;
     stopIdle();
     drainStopped(m_generation);
@@ -876,8 +895,7 @@ void AiRuntimeClient::finishStop(int stoppedGeneration)
             emit probeFinished(id, false, {});
         } else {
             m_loadModels.remove(id);
-            emit loadFinished(id, false, state.timedOut ? QStringLiteral("timeout")
-                                                       : QStringLiteral("runtime_crashed"));
+            emit loadFinished(id, false, QStringLiteral("runtime_crashed"));
         }
     }
 
@@ -907,21 +925,6 @@ void AiRuntimeClient::finishStop(int stoppedGeneration)
 
     m_inStopHandler = false;
     emit exited();
-}
-
-void ProcessRuntimeFactory::shutdownAll()
-{
-    for (AiRuntimeClient *runtime : std::as_const(m_runtimes))
-        runtime->shutdown();
-    for (AiRuntimeClient *runtime : std::as_const(m_retired))
-        runtime->shutdown();
-}
-
-void ProcessRuntimeFactory::shutdownEngine(const QString &engineId)
-{
-    const auto it = m_runtimes.constFind(engineId);
-    if (it != m_runtimes.constEnd())
-        it.value()->shutdown();
 }
 
 ProcessRuntimeFactory::ProcessRuntimeFactory(QObject *parent)
@@ -958,6 +961,23 @@ void ProcessRuntimeFactory::retire(AiRuntimeClient *runtime)
         m_retired.remove(runtime);
         runtime->deleteLater();
     });
+}
+
+void ProcessRuntimeFactory::shutdownAll()
+{
+    const auto runtimes = m_runtimes.values();
+    for (AiRuntimeClient *runtime : runtimes)
+        runtime->shutdown();
+    const auto retired = m_retired.values();
+    for (AiRuntimeClient *runtime : retired)
+        runtime->shutdown();
+}
+
+void ProcessRuntimeFactory::shutdownEngine(const QString &engineId)
+{
+    const auto it = m_runtimes.constFind(engineId);
+    if (it != m_runtimes.constEnd())
+        it.value()->shutdown();
 }
 
 AiRuntime *ProcessRuntimeFactory::runtimeFor(const QString &engineId,
