@@ -446,7 +446,6 @@ fn now_ms() -> u64 {
 }
 
 fn write_record(path: &Path, record: &SetupRecord) -> io::Result<()> {
-    let _guard = marker_io();
     write_json_atomic(path, record)
 }
 
