@@ -1,5 +1,6 @@
 
 #include "models/RoomExport.h"
+#include "models/RoomExportHtml.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -374,6 +375,43 @@ private Q_SLOTS:
         QCOMPARE(whole.value(QStringLiteral("complete_accessible_scope")).toBool(), true);
         QCOMPARE(whole.value(QStringLiteral("termination")).toString(),
                  QStringLiteral("start"));
+    }
+
+    void outOfOrderEventsDoNotOpenABackwardDaySection()
+    {
+        const auto localMs = [](QDate date, QTime time) {
+            return QDateTime(date, time).toMSecsSinceEpoch();
+        };
+        const QList<TimelineEvent> events = {
+            message(QStringLiteral("$a"), QStringLiteral("@a:example.org"),
+                    QStringLiteral("Ann"), QStringLiteral("eight"),
+                    localMs(QDate(2020, 10, 8), QTime(12, 0))),
+            message(QStringLiteral("$b"), QStringLiteral("@a:example.org"),
+                    QStringLiteral("Ann"), QStringLiteral("later"),
+                    localMs(QDate(2020, 10, 26), QTime(12, 0))),
+            message(QStringLiteral("$c"), QStringLiteral("@a:example.org"),
+                    QStringLiteral("Ann"), QStringLiteral("back"),
+                    localMs(QDate(2020, 10, 8), QTime(12, 0))),
+            message(QStringLiteral("$d"), QStringLiteral("@a:example.org"),
+                    QStringLiteral("Ann"), QStringLiteral("nine"),
+                    localMs(QDate(2020, 10, 9), QTime(9, 0))),
+        };
+
+        const QString text = roomexport::renderPlainText(events, plainRoom());
+        QVERIFY2(text.contains(QStringLiteral("8 October 2020")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("26 October 2020")), qPrintable(text));
+        QVERIFY2(!text.contains(QStringLiteral("9 October 2020")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("8 Oct, 12:00")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("9 Oct, 09:00")), qPrintable(text));
+
+        const QString html = QString::fromUtf8(
+            roomexport::renderHtml(events, plainRoom()));
+        QVERIFY2(html.contains(QStringLiteral("8 October 2020")), qPrintable(html));
+        QVERIFY2(html.contains(QStringLiteral("26 October 2020")), qPrintable(html));
+        QVERIFY2(!html.contains(QStringLiteral("9 October 2020")), qPrintable(html));
+        QVERIFY2(html.contains(QStringLiteral("8 Oct, 12:00")), qPrintable(html));
+        QVERIFY2(html.contains(QStringLiteral("9 Oct, 09:00")), qPrintable(html));
+        QCOMPARE(html.count(QStringLiteral("<section class=\"day\">")), 2);
     }
 };
 

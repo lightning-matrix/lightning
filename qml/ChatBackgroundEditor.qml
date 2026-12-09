@@ -390,6 +390,18 @@ ColumnLayout {
                 font.pixelSize: AppTheme.textMeta
                 elide: Label.ElideRight
             }
+            Label {
+                objectName: "chatBackgroundStillFrameWarning"
+                visible: !!(editor.prepared
+                            && editor.prepared.animationDropped)
+                width: parent.width
+                text: qsTranslate("ImageCropDialog",
+                                  "This animation can't be kept (it is too large "
+                                  + "or unreadable), so a still frame will be used.")
+                color: AppTheme.textMuted
+                font.pixelSize: AppTheme.textMeta
+                elide: Label.ElideRight
+            }
         }
         Column {
             objectName: "chatBackgroundEmptyState"
@@ -752,7 +764,7 @@ ColumnLayout {
         id: pictureDialog
         purpose: "image"
         title: qsTr("Choose a background picture")
-        nameFilters: [ qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)") ]
+        nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)")) ]
         // The file is read, sniffed, re-encoded and previewed from memory by
         // the controller; QML never loads the chosen path itself.
         onAccepted: {

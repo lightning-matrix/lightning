@@ -37,6 +37,54 @@ pub(crate) fn session_row_trusted(
     }
 }
 
+/// Presentation-neutral states for the separate Sessions facts. `trusted` is
+/// deliberately not derived from these; the badge keeps its own rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SessionRowFacts {
+    pub(crate) verification: &'static str,
+    pub(crate) cross_signing: &'static str,
+    pub(crate) policy_inclusion: &'static str,
+}
+
+const UNKNOWN: &str = "unknown";
+
+/// Facts a Sessions row can show honestly without conflating local trust,
+/// cross-signing, and the handle's effective strict policy.
+///
+/// `is_verified()` is a constant true for our own device, so the current
+/// session's verification fact is the SDK's cross-signing trust predicate.
+/// The non-strict AllDevices strategy does not apply the strict rule, so its
+/// inclusion fact is `not_required`; IdentityBasedStrategy includes only a
+/// cross-signing-trusted device.
+pub(crate) fn session_row_facts(
+    is_current: bool,
+    has_crypto_identity: bool,
+    verified: bool,
+    cross_signed: bool,
+    cross_signing_trusted: bool,
+    strict_policy: bool,
+) -> SessionRowFacts {
+    if !has_crypto_identity {
+        return SessionRowFacts {
+            verification: UNKNOWN,
+            cross_signing: UNKNOWN,
+            policy_inclusion: UNKNOWN,
+        };
+    }
+    let verified = if is_current { cross_signing_trusted } else { verified };
+    SessionRowFacts {
+        verification: if verified { "verified" } else { "unverified" },
+        cross_signing: if cross_signed { "cross_signed" } else { "not_cross_signed" },
+        policy_inclusion: if !strict_policy {
+            "not_required"
+        } else if cross_signing_trusted {
+            "included"
+        } else {
+            "excluded"
+        },
+    }
+}
+
 /// True only when an `enable` error is known to precede every remote change,
 /// so the interrupted-setup marker does not have to outlive it.
 pub(crate) fn setup_failed_before_change(err: &RecoveryError) -> bool {
@@ -94,6 +142,33 @@ fn classify_sdk_error(err: &matrix_sdk::Error) -> &'static str {
         matrix_sdk::Error::Http(_) => "network",
         _ => "failed",
     }
+}
+
+/// Category for the start-failure event after a refused claim. `None` keeps
+/// the operation silent because the lifecycle that started it is gone.
+pub(crate) fn recover_claim_failure_category(
+    error: &ClaimError,
+    lifecycle_current: bool,
+) -> Option<&'static str> {
+    if !lifecycle_current {
+        return None;
+    }
+    match error {
+        ClaimError::Stale => None,
+        ClaimError::Busy | ClaimError::Io(_) => Some("local_storage_unavailable"),
+    }
+}
+
+/// Recover errors raised while parsing the key or reading secret storage,
+/// before any secret is imported. Every other category may follow an import.
+pub(crate) fn recover_failed_before_import(category: &str) -> bool {
+    matches!(
+        category,
+        "recovery_key_wrong"
+            | "recovery_key_malformed"
+            | "no_secret_storage"
+            | "secret_storage_unsupported"
+    )
 }
 
 /// What a `recover()` that returned Ok actually restored. `Ok(())` alone
@@ -193,6 +268,39 @@ impl TryFrom<String> for SsssKeyId {
     fn try_from(value: String) -> Result<Self, Self::Error> {
         Self::public(&value).ok_or_else(|| "not a public key identifier".to_owned())
     }
+}
+
+pub(crate) async fn verified_ssss_key_id(
+    client: &matrix_sdk::Client,
+    recovery_key: &str,
+) -> Option<SsssKeyId> {
+    use matrix_sdk::ruma::events::{
+        secret_storage::key::SecretStorageKeyEventContent, EventContentFromType,
+        GlobalAccountDataEventType,
+    };
+    use matrix_sdk_base::crypto::secret_storage::SecretStorageKey;
+
+    tokio::time::timeout(crate::RECOVERY_FACTS_TIMEOUT, async {
+        let id = crate::current_ssss_key_id(client).await?;
+        let event_type = GlobalAccountDataEventType::SecretStorageKey(id.0.clone());
+        let raw = client.account().fetch_account_data(event_type.clone()).await.ok()??;
+        let metadata: serde_json::Value = serde_json::from_str(raw.json().get()).ok()?;
+        // Opening a key without verification metadata cannot prove its identity.
+        if metadata["algorithm"].as_str() != Some("m.secret_storage.v1.aes-hmac-sha2")
+            || !metadata["iv"].as_str().is_some_and(|iv| !iv.is_empty())
+            || !metadata["mac"].as_str().is_some_and(|mac| !mac.is_empty())
+        {
+            return None;
+        }
+        let content = SecretStorageKeyEventContent::from_parts(
+            &event_type.to_string(), raw.json(),
+        ).ok()?;
+        let verified = SecretStorageKey::from_account_data(recovery_key, content).ok()?;
+        (verified.key_id() == id.0.as_str()).then_some(id)
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// Fresh pre-state facts. `None` means the read failed or was not attempted,
@@ -464,6 +572,17 @@ fn take_replace_failure() -> bool {
     REPLACE_FAILURE.with(|flag| flag.replace(false))
 }
 
+
+#[derive(Debug)]
+pub(crate) enum ClaimError {
+    /// The lifecycle retired while the preflight was running; stay silent.
+    Stale,
+    /// Another attempt owns the marker or is already in flight; the lifecycle
+    /// is still current, so the caller must settle the visible operation.
+    Busy,
+    Io(io::Error),
+}
+
 pub(crate) struct SetupMarker {
     store: PathBuf,
     record: SetupRecord,
@@ -477,8 +596,36 @@ impl SetupMarker {
         action: SetupAction,
         pre: RecoveryFacts,
     ) -> io::Result<Self> {
+        let expected = read_marker(store);
+        Self::begin_claimed(store, action, pre, &expected, || true).map_err(|err| match err {
+            ClaimError::Io(err) => err,
+            ClaimError::Stale => io::Error::new(io::ErrorKind::Other, "marker changed"),
+            ClaimError::Busy => io::Error::new(io::ErrorKind::Other, "marker busy"),
+        })
+    }
+
+    /// Claim the marker only while `still_current` is true and the marker is
+    /// still the snapshot taken before the preflight. The lifecycle check and
+    /// the write share the marker lock, so a retired lifecycle or a newer
+    /// attempt cannot lose its marker to this prepare.
+    pub(crate) fn begin_claimed(
+        store: &Path,
+        action: SetupAction,
+        pre: RecoveryFacts,
+        expected: &MarkerState,
+        still_current: impl FnOnce() -> bool,
+    ) -> Result<Self, ClaimError> {
         let path = marker_path(store)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no account store"))?;
+            .ok_or_else(|| ClaimError::Io(io::Error::new(
+                io::ErrorKind::NotFound, "no account store",
+            )))?;
+        let _guard = marker_io();
+        if !still_current() {
+            return Err(ClaimError::Stale);
+        }
+        if setup_in_flight(store) || read_marker(store) != *expected {
+            return Err(ClaimError::Busy);
+        }
         let record = SetupRecord {
             v: MARKER_VERSION,
             action,
@@ -488,7 +635,7 @@ impl SetupMarker {
             post_key_id: None,
             started_ms: now_ms(),
         };
-        write_record(&path, &record)?;
+        write_record(&path, &record).map_err(ClaimError::Io)?;
         if let Ok(mut running) = SETUP_IN_FLIGHT.lock() {
             running.insert(store.to_path_buf());
         }
@@ -506,13 +653,47 @@ impl SetupMarker {
         self.advance(SetupPhase::ResultKnown, post_key_id)
     }
 
+    /// A settled record is only advanced or cleared by the attempt that still
+    /// owns it, never by a stale lookup or a newer operation.
+    pub(crate) fn is_current(&self) -> bool {
+        matches!(
+            read_marker(&self.store),
+            MarkerState::Recorded(current) if current.attempt == self.record.attempt
+        )
+    }
+
+    pub(crate) fn result_known_if_owned(
+        &mut self,
+        post_key_id: Option<SsssKeyId>,
+    ) -> io::Result<bool> {
+        if !self.is_current() {
+            return Ok(false);
+        }
+        self.advance(SetupPhase::ResultKnown, post_key_id)?;
+        Ok(true)
+    }
+
     pub(crate) fn attempt(&self) -> u64 {
         self.record.attempt
     }
 
+    pub(crate) fn phase(&self) -> SetupPhase {
+        self.record.phase
+    }
+
     fn advance(&mut self, phase: SetupPhase, post_key_id: Option<SsssKeyId>) -> io::Result<()> {
+        let _guard = marker_io();
         let path = marker_path(&self.store)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no account store"))?;
+        match read_marker(&self.store) {
+            MarkerState::Recorded(current) if current.attempt == self.record.attempt => {}
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::Other,
+                    "a newer attempt owns the marker",
+                ))
+            }
+        }
         let mut next = self.record.clone();
         next.phase = phase;
         if post_key_id.is_some() {
@@ -576,6 +757,13 @@ pub(crate) fn interrupted_setup_to_report(store: &Path, bridge: u64, lifecycle: 
     if !path.exists() {
         return false;
     }
+    if matches!(
+        read_marker(store),
+        MarkerState::Recorded(record)
+            if record.phase == SetupPhase::ResultKnown && record.post_key_id.is_none()
+    ) {
+        return false;
+    }
     let Ok(mut reported) = SETUP_REPORTED.lock() else {
         return true;
     };
@@ -587,12 +775,42 @@ pub(crate) fn interrupted_setup_to_report(store: &Path, bridge: u64, lifecycle: 
 }
 
 pub(crate) fn acknowledge_interrupted_setup(store: &Path) {
+    let _guard = marker_io();
+    // Displaying an interruption prompt is not acknowledgement of a key.
+    if matches!(
+        read_marker(store),
+        MarkerState::Recorded(record) if record.phase == SetupPhase::ResultKnown
+    ) {
+        return;
+    }
     if let Some(path) = marker_path(store) {
         let _ = std::fs::remove_file(path);
     }
     if let Ok(mut reported) = SETUP_REPORTED.lock() {
         reported.remove(store);
     }
+}
+
+/// Clear a completed attempt only when reconciliation positively matched its
+/// identity; any other attempt, phase or legacy marker stays untouched.
+pub(crate) fn acknowledge_reconciled_attempt(store: &Path, attempt: u64) -> bool {
+    let _guard = marker_io();
+    if !matches!(
+        read_marker(store),
+        MarkerState::Recorded(record)
+            if record.attempt == attempt && record.phase == SetupPhase::ResultKnown
+    ) {
+        return false;
+    }
+    if let Some(path) = marker_path(store) {
+        if fs::remove_file(path).is_err() {
+            return false;
+        }
+    }
+    if let Ok(mut reported) = SETUP_REPORTED.lock() {
+        reported.remove(store);
+    }
+    true
 }
 
 /// The account lifecycle and marker attempt a fact snapshot belongs to.
@@ -758,6 +976,13 @@ pub(crate) fn marker_attempt(marker: &MarkerState) -> u64 {
     match marker {
         MarkerState::Recorded(record) => record.attempt,
         MarkerState::Absent | MarkerState::Unknown => 0,
+    }
+}
+
+pub(crate) fn marker_action(marker: &MarkerState) -> Option<SetupAction> {
+    match marker {
+        MarkerState::Recorded(record) => Some(record.action),
+        MarkerState::Absent | MarkerState::Unknown => None,
     }
 }
 
@@ -934,6 +1159,71 @@ pub(crate) fn reconcile_stored(
     })
 }
 
+/// The restart verdict for an interrupted restore. The key the user entered is
+/// not a saved-key acknowledgement, so only the observed postcondition decides.
+pub(crate) fn recover_reconciliation(
+    marker: &MarkerState,
+    fresh: &FreshFacts,
+    current: FactsIdentity,
+    operation_in_flight: bool,
+) -> RecoveryReconciliation {
+    use RecoveryReconciliation::*;
+    if fresh.identity != current || operation_in_flight || !fresh.complete() {
+        return Unknown;
+    }
+    let record = match marker {
+        MarkerState::Unknown => return Unknown,
+        MarkerState::Absent => return NoChange,
+        MarkerState::Recorded(record) if record.action == SetupAction::Recover => record,
+        MarkerState::Recorded(_) => return NoChange,
+    };
+    if record.phase == SetupPhase::Prepared {
+        return NoChange;
+    }
+    if facts_healthy(&fresh.facts) {
+        Reconciled
+    } else {
+        RecoveryPartlyApplied
+    }
+}
+
+pub(crate) fn reconcile_recover_stored(
+    store: &Path,
+    fresh: &FreshFacts,
+    lifecycle: u64,
+) -> RecoveryReconciliation {
+    let marker = read_marker(store);
+    let current = FactsIdentity { lifecycle, attempt: marker_attempt(&marker) };
+    recover_reconciliation(&marker, fresh, current, setup_in_flight(store))
+}
+
+/// Machine token for the restart notice. `state` is one allow-listed verdict
+/// name and the three flags are public booleans only (`?` = unread).
+pub(crate) fn recovery_notice_state(
+    state: RecoveryReconciliation,
+    facts: &RecoveryFacts,
+) -> String {
+    let verdict = match state {
+        RecoveryReconciliation::Unknown => "unknown",
+        RecoveryReconciliation::NoChange => "no_change",
+        RecoveryReconciliation::ReconcileRequired => "needs_retry",
+        RecoveryReconciliation::KeyNotAcknowledged => "key_not_acknowledged",
+        RecoveryReconciliation::Reconciled => "reconciled",
+        RecoveryReconciliation::RecoveryPartlyApplied => "partly_applied",
+    };
+    let flag = |value: Option<bool>| match value {
+        Some(true) => '1',
+        Some(false) => '0',
+        None => '?',
+    };
+    format!(
+        "recovery_reconcile:{verdict}:{}:{}:{}",
+        flag(facts.own_cross_signed),
+        flag(facts.backup_enabled_here),
+        flag(facts.backup_exists)
+    )
+}
+
 /// Remove the attempt marker only for a verdict that proves this attempt has
 /// nothing left to reconcile, and only while it is still the same attempt.
 pub(crate) fn settle_marker(
@@ -987,6 +1277,7 @@ pub(crate) fn record_key_acknowledgement(
     current: Option<&SsssKeyId>,
     attempt_at_dispatch: Option<u64>,
 ) -> AckOutcome {
+    let _guard = marker_io();
     let Some(current) = current else {
         return AckOutcome::FactsUnavailable;
     };
@@ -1016,7 +1307,8 @@ pub(crate) fn record_key_acknowledgement(
         return AckOutcome::Storage;
     }
     if let Some(marker) = own {
-        let same_key = marker.post_key_id.as_ref().is_none_or(|id| id == expected);
+        let same_key = marker.phase == SetupPhase::ResultKnown
+            && marker.post_key_id.as_ref() == Some(expected);
         if same_key {
             if let Some(path) = marker_path(store) {
                 let _ = fs::remove_file(path);
@@ -1129,6 +1421,77 @@ mod tests {
         assert!(!session_row_trusted(false, false, false));
     }
 
+    #[test]
+    fn session_facts_separate_verification_from_strict_policy_inclusion() {
+        // Current device: SDK local trust makes is_verified() a constant true,
+        // so only the cross-signing predicate can establish verification.
+        let current_unverified = session_row_facts(true, true, true, false, false, true);
+        assert_eq!(current_unverified.verification, "unverified");
+        assert_eq!(current_unverified.cross_signing, "not_cross_signed");
+        assert_eq!(current_unverified.policy_inclusion, "excluded");
+        assert!(!session_row_trusted(true, true, false), "the badge rule is unchanged");
+
+        // Current device signed by its owner but under an identity this
+        // session has not verified: still excluded by strict policy.
+        let current_untrusted_identity = session_row_facts(true, true, true, true, false, true);
+        assert_eq!(current_untrusted_identity.verification, "unverified");
+        assert_eq!(current_untrusted_identity.cross_signing, "cross_signed");
+        assert_eq!(current_untrusted_identity.policy_inclusion, "excluded");
+        assert!(session_row_trusted(true, true, true), "the badge rule is unchanged");
+
+        let current_trusted = session_row_facts(true, true, true, true, true, true);
+        assert_eq!(current_trusted.verification, "verified");
+        assert_eq!(current_trusted.cross_signing, "cross_signed");
+        assert_eq!(current_trusted.policy_inclusion, "included");
+
+        // Another device verified by SAS without cross-signing: verified, but
+        // not included under strict cross-signing policy.
+        let sas_only_strict = session_row_facts(false, true, true, false, false, true);
+        assert_eq!(sas_only_strict.verification, "verified");
+        assert_eq!(sas_only_strict.cross_signing, "not_cross_signed");
+        assert_eq!(sas_only_strict.policy_inclusion, "excluded");
+        assert!(session_row_trusted(false, true, false), "SAS-only stays verified");
+
+        // The same row under the captured relaxed policy: still not
+        // cross-signed, and strict eligibility is not required rather than
+        // granted.
+        let sas_only_relaxed = session_row_facts(false, true, true, false, false, false);
+        assert_eq!(sas_only_relaxed.verification, "verified");
+        assert_eq!(sas_only_relaxed.cross_signing, "not_cross_signed");
+        assert_eq!(sas_only_relaxed.policy_inclusion, "not_required");
+
+        let signed_untrusted = session_row_facts(false, true, false, true, false, true);
+        assert_eq!(signed_untrusted.verification, "unverified");
+        assert_eq!(signed_untrusted.cross_signing, "cross_signed");
+        assert_eq!(signed_untrusted.policy_inclusion, "excluded");
+        assert!(!session_row_trusted(false, false, true));
+
+        let signed_trusted = session_row_facts(false, true, true, true, true, true);
+        assert_eq!(signed_trusted.verification, "verified");
+        assert_eq!(signed_trusted.cross_signing, "cross_signed");
+        assert_eq!(signed_trusted.policy_inclusion, "included");
+
+        let other_unverified = session_row_facts(false, true, false, false, false, true);
+        assert_eq!(other_unverified.verification, "unverified");
+        assert_eq!(other_unverified.cross_signing, "not_cross_signed");
+        assert_eq!(other_unverified.policy_inclusion, "excluded");
+
+        // A cross-signing-trusted device under the relaxed policy is still
+        // not called strictly included; the rule is simply not required.
+        let trusted_relaxed = session_row_facts(false, true, true, true, true, false);
+        assert_eq!(trusted_relaxed.verification, "verified");
+        assert_eq!(trusted_relaxed.cross_signing, "cross_signed");
+        assert_eq!(trusted_relaxed.policy_inclusion, "not_required");
+
+        // No crypto identity: the SDK cannot establish any of the facts.
+        for is_current in [true, false] {
+            let missing = session_row_facts(is_current, false, false, false, false, true);
+            assert_eq!(missing.verification, "unknown");
+            assert_eq!(missing.cross_signing, "unknown");
+            assert_eq!(missing.policy_inclusion, "unknown");
+        }
+    }
+
     fn decode(input: &str, key: &SecretStorageKey) -> RecoveryError {
         let err = SecretStorageKey::from_account_data(input, key.event_content().clone())
             .err()
@@ -1235,6 +1598,36 @@ mod tests {
             matrix_sdk::Error::AuthenticationRequired
         )));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_completed_cross_signing_result_is_not_an_interruption_and_only_a_matching_reconciliation_clears_it() {
+        let store = test_store("result-known");
+        let mut marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        marker.mutation_started().unwrap();
+        marker.result_known(None).unwrap();
+        drop(marker);
+        assert!(
+            !interrupted_setup_to_report(&store, next_bridge_id(), 1),
+            "a completed result is not an interrupted attempt"
+        );
+        assert_eq!(phase_on_disk(&store), Some(SetupPhase::ResultKnown));
+
+        acknowledge_interrupted_setup(&store);
+        assert!(
+            store.join(SETUP_MARKER).exists(),
+            "displaying a prompt never acknowledges a completed key"
+        );
+        assert!(
+            !acknowledge_reconciled_attempt(&store, attempt + 1),
+            "a non-matching attempt stays untouched"
+        );
+        assert!(store.join(SETUP_MARKER).exists());
+        assert!(acknowledge_reconciled_attempt(&store, attempt));
+        assert!(!store.join(SETUP_MARKER).exists());
+        let _ = std::fs::remove_dir_all(&store);
     }
 
     #[test]
@@ -1574,6 +1967,372 @@ mod tests {
             ]
         );
         drop(marker);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn an_unwritable_marker_refuses_enable_before_any_sdk_write() {
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use std::ffi::{CStr, CString};
+        use std::time::{Duration, Instant};
+
+        fn take(raw: *mut std::ffi::c_char) -> String {
+            if raw.is_null() {
+                return String::new();
+            }
+            let text = unsafe { CStr::from_ptr(raw) }.to_string_lossy().into_owned();
+            unsafe { crate::mx_rust_free_cstring(raw) };
+            text
+        }
+
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-recovery-action-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("recovery-setup-pending")).unwrap();
+        let store = CString::new(dir.to_string_lossy().as_bytes()).unwrap();
+        let handle = crate::mx_rust_create(store.as_ptr());
+        assert!(!handle.is_null(), "bridge");
+        let bridge = unsafe { crate::bridge(handle) }.expect("bridge");
+
+        let server = bridge.runtime.block_on(MatrixMockServer::new());
+        let client = bridge.runtime.block_on(async {
+            let client = server
+                .client_builder()
+                .on_builder(|builder| {
+                    builder.with_encryption_settings(crate::encryption_settings())
+                })
+                .build()
+                .await;
+            client.encryption().wait_for_e2ee_initialization_tasks().await;
+            client
+        });
+        *bridge.client.lock().unwrap() = Some(client);
+        std::thread::sleep(Duration::from_millis(200));
+        let before = bridge
+            .runtime
+            .block_on(server.server().received_requests())
+            .unwrap_or_default()
+            .len();
+
+        let action = CString::new("enable").unwrap();
+        let refused = take(unsafe { crate::mx_rust_backup_action(handle, action.as_ptr(), 41) });
+        assert!(refused.is_empty(), "dispatch failed: {refused}");
+
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut result = None;
+        while result.is_none() && Instant::now() < deadline {
+            loop {
+                let text = take(unsafe { crate::mx_rust_poll_event(handle) });
+                if text.is_empty() {
+                    break;
+                }
+                let event: serde_json::Value =
+                    serde_json::from_str(&text).expect("polled event is JSON");
+                if event["type"] == "backup_action_result" && event["op_id"] == 41 {
+                    result = Some(event);
+                    break;
+                }
+            }
+            if result.is_none() {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        let result = result.expect("a refused action must report");
+        assert_eq!(result["ok"], false);
+        assert_eq!(result["category"], "local_storage");
+
+        let requests = bridge
+            .runtime
+            .block_on(server.server().received_requests())
+            .unwrap_or_default();
+        let writes = requests
+            .iter()
+            .skip(before)
+            .filter(|request| {
+                let path = request.url.path();
+                request.method.as_str() != "GET"
+                    && (path.contains("m.secret_storage")
+                        || path.contains("/room_keys/version"))
+            })
+            .count();
+        assert_eq!(writes, 0, "a refused marker write reached the SDK");
+
+        unsafe { crate::mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    mod key_result_tests {
+        use super::*;
+        use matrix_sdk::{
+            ruma::{
+                device_id, user_id,
+                events::{secret_storage::key::SecretStorageKeyEventContent, EventContentFromType},
+            },
+            test_utils::mocks::MatrixMockServer,
+        };
+        use serde_json::{json, Value};
+        use std::{
+            collections::BTreeMap,
+            ffi::{c_char, c_void, CStr, CString},
+            sync::{Arc, Mutex},
+            time::{Duration, Instant},
+        };
+
+        const DEFAULT_KEY: &str = "m.secret_storage.default_key";
+
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Publication {
+            Unchanged,
+            Rotated,
+            MissingMac,
+            MissingIv,
+        }
+
+        struct TestBridge {
+            handle: *mut c_void,
+            store: PathBuf,
+        }
+
+        impl Drop for TestBridge {
+            fn drop(&mut self) {
+                unsafe { crate::mx_rust_destroy(self.handle) };
+                let _ = fs::remove_dir_all(&self.store);
+            }
+        }
+
+        fn take(raw: *mut c_char) -> String {
+            if raw.is_null() {
+                return String::new();
+            }
+            let text = unsafe { CStr::from_ptr(raw) }.to_string_lossy().into_owned();
+            unsafe { crate::mx_rust_free_cstring(raw) };
+            text
+        }
+
+        fn wait_for_result(handle: *mut c_void, op_id: u64) -> Value {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while Instant::now() < deadline {
+                let text = take(unsafe { crate::mx_rust_poll_event(handle) });
+                if text.is_empty() {
+                    std::thread::sleep(Duration::from_millis(20));
+                    continue;
+                }
+                let event: Value = serde_json::from_str(&text).expect("polled JSON");
+                if event["type"] == "backup_action_result" && event["op_id"] == op_id {
+                    return event;
+                }
+            }
+            panic!("backup action {op_id} did not finish");
+        }
+
+        fn key_event(id: &str) -> String {
+            format!("m.secret_storage.key.{id}")
+        }
+
+        fn run_key_result(action: &str, publication: Publication, store_name: &str) {
+            let user = user_id!("@alice:example.org");
+            let cross_signing = crate::uia::cross_signing_kind_for_action(action).is_some();
+            let replaces_key = matches!(action, "reset_key" | "reset_cross_signing");
+            let mut initial_data = BTreeMap::new();
+            if replaces_key {
+                let previous = SecretStorageKey::new();
+                initial_data.insert(DEFAULT_KEY.to_owned(), json!({"key": previous.key_id()}));
+                initial_data.insert(key_event(previous.key_id()), json!(previous.event_content()));
+            }
+            let data = Arc::new(Mutex::new(initial_data));
+            let created = Arc::new(Mutex::new(None::<(String, Value)>));
+            let replacement = SecretStorageKey::new();
+            let replacement_id = replacement.key_id().to_owned();
+            let replacement_content = json!(replacement.event_content());
+
+            let store = test_store(store_name);
+            let store_arg = CString::new(store.to_string_lossy().as_bytes()).unwrap();
+            let handle = crate::mx_rust_create(store_arg.as_ptr());
+            assert!(!handle.is_null());
+            let test = TestBridge { handle, store };
+            let bridge = unsafe { crate::bridge(handle) }.expect("bridge");
+            let server = bridge.runtime.block_on(MatrixMockServer::new());
+            let client = bridge.runtime.block_on(async {
+                server.mock_crypto_endpoints_preset().await;
+                server.mock_room_keys_version().expect_any_access_token().none().mount().await;
+                server.mock_add_room_keys_version().ok().mount().await;
+                let created = Arc::clone(&created);
+                let replacement_id = replacement_id.clone();
+                server.mock_global_account_data(user, Arc::clone(&data), move |event_type, data| {
+                    if event_type != DEFAULT_KEY {
+                        return;
+                    }
+                    let id = data[DEFAULT_KEY]["key"].as_str().unwrap().to_owned();
+                    let metadata = data[&key_event(&id)].clone();
+                    *created.lock().unwrap() = Some((id.clone(), metadata));
+                    match publication {
+                        Publication::Unchanged => {}
+                        Publication::Rotated => {
+                            data.insert(key_event(&replacement_id), replacement_content.clone());
+                            data.insert(DEFAULT_KEY.to_owned(), json!({"key": replacement_id}));
+                        }
+                        Publication::MissingMac | Publication::MissingIv => {
+                            let field = if publication == Publication::MissingMac { "mac" } else { "iv" };
+                            data.get_mut(&key_event(&id)).unwrap().as_object_mut().unwrap().remove(field);
+                        }
+                    }
+                }).await;
+                let client = server
+                    .client_builder_for_crypto_end_to_end(user, device_id!("OWNER"))
+                    .on_builder(|builder| builder.with_encryption_settings(crate::encryption_settings()))
+                    .build()
+                    .await;
+                client.encryption().wait_for_e2ee_initialization_tasks().await;
+                server.mock_sync().ok_and_run(&client, |_| {}).await;
+                if action == "reset_cross_signing" {
+                    client.encryption().bootstrap_cross_signing(None).await.expect("initial identity");
+                }
+                client
+            });
+            *bridge.client.lock().unwrap() = Some(client);
+
+            let action_arg = CString::new(action).unwrap();
+            let empty = CString::new("").unwrap();
+            let started = take(unsafe {
+                if cross_signing {
+                    crate::mx_rust_cross_signing_action(
+                        handle, action_arg.as_ptr(), empty.as_ptr(), u8::from(replaces_key), 41,
+                    )
+                } else {
+                    crate::mx_rust_backup_action(handle, action_arg.as_ptr(), 41)
+                }
+            });
+            assert!(started.is_empty(), "key-producing operation must start");
+            let result = wait_for_result(handle, 41);
+            assert_eq!(result["action"], action);
+            assert!(result["ok"] == true, "key production failed: {}", result["category"]);
+            let displayed = result["recovery_key"].as_str().expect("displayed recovery key");
+            let (minted_id, minted_metadata) = created.lock().unwrap().take().expect("SDK created a key");
+            let metadata = SecretStorageKeyEventContent::from_parts(
+                &key_event(&minted_id), &serde_json::value::to_raw_value(&minted_metadata).unwrap(),
+            ).unwrap();
+            assert!(SecretStorageKey::from_account_data(displayed, metadata).is_ok(),
+                    "the displayed secret must be the one the SDK created");
+            assert_ne!(minted_id, replacement_id);
+            let current = if publication == Publication::Rotated { &replacement_id } else { &minted_id };
+            assert_eq!(data.lock().unwrap()[DEFAULT_KEY]["key"].as_str(), Some(current.as_str()));
+
+            if publication == Publication::Unchanged && !cross_signing {
+                let MarkerState::Recorded(record) = read_marker(&test.store) else {
+                    panic!("a key-producing setup must retain its marker until acknowledgement");
+                };
+                assert_eq!(record.phase, SetupPhase::ResultKnown);
+                assert_eq!(record.post_key_id, SsssKeyId::public(&minted_id));
+            }
+
+            let submitted = CString::new(result["key_id"].as_str().unwrap_or_default()).unwrap();
+            let refusal = take(unsafe { crate::mx_rust_ack_recovery_key(handle, submitted.as_ptr(), 42) });
+            let ack = refusal.is_empty().then(|| wait_for_result(handle, 42));
+            if publication == Publication::Unchanged {
+                assert_eq!(result["key_id"].as_str(), Some(minted_id.as_str()));
+                assert!(ack.is_some_and(|event| event["ok"] == true));
+                assert_eq!(acknowledged_key(&test.store), SsssKeyId::public(&minted_id));
+                if !cross_signing {
+                    assert!(matches!(read_marker(&test.store), MarkerState::Absent));
+                }
+            } else {
+                assert_eq!(acknowledged_key(&test.store), None, "an unbound key must never be saved");
+                assert!(result["key_id"].is_null());
+                assert!(ack.is_none(), "an unavailable identity must be refused before dispatch");
+                if !cross_signing {
+                    let MarkerState::Recorded(record) = read_marker(&test.store) else {
+                        panic!("an unacknowledged setup must retain its marker");
+                    };
+                    assert_eq!(record.phase, SetupPhase::ResultKnown);
+                    assert_eq!(record.post_key_id, None);
+                }
+            }
+        }
+
+        #[test]
+        fn enable_result_cannot_acknowledge_a_replacement_default() {
+            run_key_result("enable", Publication::Rotated, "enable-result-rotation");
+        }
+
+        #[test]
+        fn reset_key_result_cannot_acknowledge_a_replacement_default() {
+            run_key_result("reset_key", Publication::Rotated, "reset-result-rotation");
+        }
+
+        #[test]
+        fn cross_signing_setup_result_cannot_acknowledge_a_replacement_default() {
+            run_key_result("setup_cross_signing", Publication::Rotated, "cross-signing-setup-rotation");
+        }
+
+        #[test]
+        fn cross_signing_reset_result_cannot_acknowledge_a_replacement_default() {
+            run_key_result("reset_cross_signing", Publication::Rotated, "cross-signing-reset-rotation");
+        }
+
+        #[test]
+        fn a_key_result_without_verification_metadata_cannot_be_acknowledged() {
+            run_key_result("reset_key", Publication::MissingMac, "result-no-mac");
+            run_key_result("reset_key", Publication::MissingIv, "result-no-iv");
+        }
+
+        #[test]
+        fn the_verified_key_result_can_be_acknowledged() {
+            run_key_result("enable", Publication::Unchanged, "enable-result-verified");
+            run_key_result("setup_cross_signing", Publication::Unchanged, "cross-signing-result-verified");
+        }
+    }
+
+    #[tokio::test]
+    async fn retirement_while_facts_are_pending_writes_no_marker() {
+        let store = test_store("retire-facts");
+        let events: crate::EventQueueRef =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let timelines = crate::timeline::TimelineRegistry::new(events);
+        let lifecycle = timelines.lifecycle();
+        let facts = async {
+            timelines.advance_lifecycle();
+            RecoveryFacts::unknown()
+        };
+        let start = crate::prepare_recovery_marker(
+            &store,
+            SetupAction::Enable,
+            lifecycle,
+            &timelines,
+            facts,
+        )
+        .await;
+        assert!(matches!(start, crate::MarkerStart::Stale));
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_successful_key_identity_stays_until_acknowledged() {
+        let store = test_store("success-interrupted");
+        let mut marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        marker.mutation_started().unwrap();
+        let post = SsssKeyId::public("new-public-key-id").unwrap();
+        marker.result_known(Some(post.clone())).unwrap();
+        drop(marker);
+
+        match read_marker(&store) {
+            MarkerState::Recorded(record) => {
+                assert_eq!(record.phase, SetupPhase::ResultKnown);
+                assert_eq!(record.post_key_id, Some(post));
+            }
+            other => panic!("expected the result-known record, got {other:?}"),
+        }
+        let bridge = next_bridge_id();
+        assert!(interrupted_setup_to_report(&store, bridge, 1));
+        acknowledge_interrupted_setup(&store);
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        assert!(acknowledge_reconciled_attempt(&store, attempt));
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        assert!(!interrupted_setup_to_report(&store, bridge, 2));
         let _ = std::fs::remove_dir_all(&store);
     }
 
@@ -2120,123 +2879,6 @@ mod tests {
     }
 
     #[test]
-    fn an_unwritable_marker_refuses_enable_before_any_sdk_write() {
-        use matrix_sdk::test_utils::mocks::MatrixMockServer;
-        use std::ffi::{CStr, CString};
-        use std::time::{Duration, Instant};
-
-        fn take(raw: *mut std::ffi::c_char) -> String {
-            if raw.is_null() {
-                return String::new();
-            }
-            let text = unsafe { CStr::from_ptr(raw) }.to_string_lossy().into_owned();
-            unsafe { crate::mx_rust_free_cstring(raw) };
-            text
-        }
-
-        let dir = std::env::temp_dir().join(format!(
-            "lightning-recovery-action-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("recovery-setup-pending")).unwrap();
-        let store = CString::new(dir.to_string_lossy().as_bytes()).unwrap();
-        let handle = crate::mx_rust_create(store.as_ptr());
-        assert!(!handle.is_null(), "bridge");
-        let bridge = unsafe { crate::bridge(handle) }.expect("bridge");
-
-        let server = bridge.runtime.block_on(MatrixMockServer::new());
-        let client = bridge.runtime.block_on(async {
-            let client = server
-                .client_builder()
-                .on_builder(|builder| {
-                    builder.with_encryption_settings(crate::encryption_settings())
-                })
-                .build()
-                .await;
-            client.encryption().wait_for_e2ee_initialization_tasks().await;
-            client
-        });
-        *bridge.client.lock().unwrap() = Some(client);
-        std::thread::sleep(Duration::from_millis(200));
-        let before = bridge
-            .runtime
-            .block_on(server.server().received_requests())
-            .unwrap_or_default()
-            .len();
-
-        let action = CString::new("enable").unwrap();
-        let refused = take(unsafe { crate::mx_rust_backup_action(handle, action.as_ptr(), 41) });
-        assert!(refused.is_empty(), "dispatch failed: {refused}");
-
-        let deadline = Instant::now() + Duration::from_secs(20);
-        let mut result = None;
-        while result.is_none() && Instant::now() < deadline {
-            loop {
-                let text = take(unsafe { crate::mx_rust_poll_event(handle) });
-                if text.is_empty() {
-                    break;
-                }
-                let event: serde_json::Value =
-                    serde_json::from_str(&text).expect("polled event is JSON");
-                if event["type"] == "backup_action_result" && event["op_id"] == 41 {
-                    result = Some(event);
-                    break;
-                }
-            }
-            if result.is_none() {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-        }
-        let result = result.expect("a refused action must report");
-        assert_eq!(result["ok"], false);
-        assert_eq!(result["category"], "local_storage");
-
-        let requests = bridge
-            .runtime
-            .block_on(server.server().received_requests())
-            .unwrap_or_default();
-        let writes = requests
-            .iter()
-            .skip(before)
-            .filter(|request| {
-                let path = request.url.path();
-                request.method.as_str() != "GET"
-                    && (path.contains("m.secret_storage")
-                        || path.contains("/room_keys/version"))
-            })
-            .count();
-        assert_eq!(writes, 0, "a refused marker write reached the SDK");
-
-        unsafe { crate::mx_rust_destroy(handle) };
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[tokio::test]
-    async fn retirement_while_facts_are_pending_writes_no_marker() {
-        let store = test_store("retire-facts");
-        let events: crate::EventQueueRef =
-            std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
-        let timelines = crate::timeline::TimelineRegistry::new(events);
-        let lifecycle = timelines.lifecycle();
-        let facts = async {
-            timelines.advance_lifecycle();
-            RecoveryFacts::unknown()
-        };
-        let start = crate::prepare_recovery_marker(
-            &store,
-            SetupAction::Enable,
-            lifecycle,
-            &timelines,
-            facts,
-        )
-        .await;
-        assert!(matches!(start, crate::MarkerStart::Stale));
-        assert!(matches!(read_marker(&store), MarkerState::Absent));
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[test]
     fn a_stale_settlement_cannot_remove_a_newer_attempt() {
         use RecoveryReconciliation::NoChange;
         let store = test_store("stale-settle");
@@ -2266,27 +2908,78 @@ mod tests {
     }
 
     #[test]
-    fn a_successful_key_identity_stays_until_acknowledged() {
-        let store = test_store("success-interrupted");
-        let mut marker =
+    fn a_settlement_revalidates_the_running_attempt_and_lifecycle() {
+        use RecoveryReconciliation::NoChange;
+        let store = test_store("settle-guard");
+        let running =
             SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
-        marker.mutation_started().unwrap();
-        let post = SsssKeyId::public("new-public-key-id").unwrap();
-        marker.result_known(Some(post.clone())).unwrap();
+        let identity = FactsIdentity { lifecycle: 4, attempt: running.attempt() };
+        assert!(
+            !settle_marker(&store, identity, 4, NoChange),
+            "a running setup cannot settle"
+        );
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        drop(running);
+        assert!(
+            !settle_marker(&store, identity, 5, NoChange),
+            "a retired lifecycle cannot settle"
+        );
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        assert!(settle_marker(&store, identity, 4, NoChange));
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_stored_reconciliation_rejects_a_newer_attempt() {
+        let store = test_store("stored");
+        let marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        assert_eq!(marker_identity(&store, 6), FactsIdentity { lifecycle: 6, attempt });
         drop(marker);
 
-        match read_marker(&store) {
-            MarkerState::Recorded(record) => {
-                assert_eq!(record.phase, SetupPhase::ResultKnown);
-                assert_eq!(record.post_key_id, Some(post));
-            }
-            other => panic!("expected the result-known record, got {other:?}"),
-        }
-        let bridge = next_bridge_id();
-        assert!(interrupted_setup_to_report(&store, bridge, 1));
+        let found = snapshot(
+            marker_identity(&store, 6),
+            facts(Some("key-a"), true, true, true),
+        );
+        let ack = key_id("key-a");
+        assert_eq!(
+            reconcile_stored(&store, &found, Some(&ack), 6),
+            RecoveryReconciliation::NoChange
+        );
+
+        let newer =
+            SetupMarker::begin(&store, SetupAction::ResetKey, RecoveryFacts::unknown()).unwrap();
+        assert_ne!(newer.attempt(), attempt);
+        drop(newer);
+        assert_eq!(
+            reconcile_stored(&store, &found, Some(&ack), 6),
+            RecoveryReconciliation::Unknown,
+            "a snapshot from the older attempt is stale"
+        );
         acknowledge_interrupted_setup(&store);
-        assert!(matches!(read_marker(&store), MarkerState::Absent));
-        assert!(!interrupted_setup_to_report(&store, bridge, 2));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_setup_in_progress_is_never_reconciled() {
+        let store = test_store("in-flight");
+        let marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        assert!(setup_in_flight(&store));
+        let found = snapshot(
+            marker_identity(&store, 1),
+            facts(Some("key-a"), true, true, true),
+        );
+        let ack = key_id("key-a");
+        assert_eq!(
+            reconcile_stored(&store, &found, Some(&ack), 1),
+            RecoveryReconciliation::Unknown
+        );
+        drop(marker);
+        assert!(!setup_in_flight(&store));
+        acknowledge_interrupted_setup(&store);
         let _ = std::fs::remove_dir_all(&store);
     }
 
@@ -2358,6 +3051,39 @@ mod tests {
     }
 
     #[test]
+    fn acknowledging_a_key_preserves_markers_without_a_matching_known_result() {
+        let store = test_store("ack-unresolved-marker");
+        let a = SsssKeyId::public("public-key-a").unwrap();
+        let b = SsssKeyId::public("public-key-b").unwrap();
+        for (phase, post) in [
+            (SetupPhase::Prepared, None),
+            (SetupPhase::MutationStarted, None),
+            (SetupPhase::ResultKnown, None),
+            (SetupPhase::ResultKnown, Some(b)),
+        ] {
+            let mut marker = SetupMarker::begin(
+                &store, SetupAction::ResetKey, RecoveryFacts::unknown(),
+            ).unwrap();
+            if phase != SetupPhase::Prepared {
+                marker.mutation_started().unwrap();
+            }
+            if phase == SetupPhase::ResultKnown {
+                marker.result_known(post).unwrap();
+            }
+            let attempt = Some(marker.attempt());
+            let before = marker_bytes(&store);
+            drop(marker);
+            assert_eq!(
+                record_key_acknowledgement(&store, &a, Some(&a), attempt),
+                AckOutcome::Recorded
+            );
+            assert_eq!(acknowledged_key(&store), Some(a.clone()));
+            assert_eq!(marker_bytes(&store), before, "phase: {phase:?}");
+        }
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
     fn a_new_setup_attempt_between_confirmation_and_apply_is_refused() {
         let store = test_store("ack-race");
         let a = SsssKeyId::public("public-key-a").unwrap();
@@ -2383,29 +3109,6 @@ mod tests {
             MarkerState::Recorded(record) => assert_eq!(record.attempt, second_attempt),
             other => panic!("expected the newer marker, got {other:?}"),
         }
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[test]
-    fn a_settlement_revalidates_the_running_attempt_and_lifecycle() {
-        use RecoveryReconciliation::NoChange;
-        let store = test_store("settle-guard");
-        let running =
-            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
-        let identity = FactsIdentity { lifecycle: 4, attempt: running.attempt() };
-        assert!(
-            !settle_marker(&store, identity, 4, NoChange),
-            "a running setup cannot settle"
-        );
-        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
-        drop(running);
-        assert!(
-            !settle_marker(&store, identity, 5, NoChange),
-            "a retired lifecycle cannot settle"
-        );
-        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
-        assert!(settle_marker(&store, identity, 4, NoChange));
-        assert!(matches!(read_marker(&store), MarkerState::Absent));
         let _ = std::fs::remove_dir_all(&store);
     }
 
@@ -2558,59 +3261,6 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_reconciliation_rejects_a_newer_attempt() {
-        let store = test_store("stored");
-        let marker =
-            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
-        let attempt = marker.attempt();
-        assert_eq!(marker_identity(&store, 6), FactsIdentity { lifecycle: 6, attempt });
-        drop(marker);
-
-        let found = snapshot(
-            marker_identity(&store, 6),
-            facts(Some("key-a"), true, true, true),
-        );
-        let ack = key_id("key-a");
-        assert_eq!(
-            reconcile_stored(&store, &found, Some(&ack), 6),
-            RecoveryReconciliation::NoChange
-        );
-
-        let newer =
-            SetupMarker::begin(&store, SetupAction::ResetKey, RecoveryFacts::unknown()).unwrap();
-        assert_ne!(newer.attempt(), attempt);
-        drop(newer);
-        assert_eq!(
-            reconcile_stored(&store, &found, Some(&ack), 6),
-            RecoveryReconciliation::Unknown,
-            "a snapshot from the older attempt is stale"
-        );
-        acknowledge_interrupted_setup(&store);
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[test]
-    fn a_setup_in_progress_is_never_reconciled() {
-        let store = test_store("in-flight");
-        let marker =
-            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
-        assert!(setup_in_flight(&store));
-        let found = snapshot(
-            marker_identity(&store, 1),
-            facts(Some("key-a"), true, true, true),
-        );
-        let ack = key_id("key-a");
-        assert_eq!(
-            reconcile_stored(&store, &found, Some(&ack), 1),
-            RecoveryReconciliation::Unknown
-        );
-        drop(marker);
-        assert!(!setup_in_flight(&store));
-        acknowledge_interrupted_setup(&store);
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[test]
     fn a_retired_acknowledgement_operation_cannot_settle_as_saved() {
         use crate::opoutcome::{
             Admission, Family, Ledger, OperationKey, Settlement, Terminal,
@@ -2626,6 +3276,290 @@ mod tests {
             ledger.take_terminal(&key).is_none(),
             "a retired account must not deliver a saved terminal"
         );
+    }
+
+    struct ControlledPreflight {
+        started: tokio::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+        release: std::sync::Arc<tokio::sync::Notify>,
+    }
+
+    impl RecoveryFactsSource for ControlledPreflight {
+        fn backup_exists_on_server(
+            &self,
+        ) -> impl std::future::Future<Output = Result<bool, ()>> + Send {
+            async move {
+                let sender = self.started.lock().await.take();
+                if let Some(sender) = sender {
+                    let _ = sender.send(());
+                }
+                self.release.notified().await;
+                Ok(true)
+            }
+        }
+
+        fn backup_enabled_here(&self) -> impl std::future::Future<Output = bool> + Send {
+            async { false }
+        }
+
+        fn own_cross_signed(
+            &self,
+        ) -> impl std::future::Future<Output = Result<bool, ()>> + Send {
+            async { Ok(false) }
+        }
+
+        fn ssss_key_id(
+            &self,
+        ) -> impl std::future::Future<Output = Result<Option<SsssKeyId>, ()>> + Send {
+            async { Ok(None) }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_retired_preflight_cannot_replace_the_current_marker() {
+        let store = test_store("recover-retired-preflight");
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let release = std::sync::Arc::new(tokio::sync::Notify::new());
+        let source = ControlledPreflight {
+            started: tokio::sync::Mutex::new(Some(started_tx)),
+            release: std::sync::Arc::clone(&release),
+        };
+        let expected = read_marker(&store);
+        let identity = FactsIdentity {
+            lifecycle: 6,
+            attempt: marker_attempt(&expected),
+        };
+        let mut facts = std::pin::pin!(collect_fresh_facts(
+            &source,
+            identity,
+            Duration::from_secs(10),
+        ));
+        tokio::select! {
+            _ = started_rx => {}
+            _ = &mut facts => panic!("the fact read finished before it was released"),
+        }
+
+        let current = SetupMarker::begin(
+            &store,
+            SetupAction::Recover,
+            RecoveryFacts::unknown(),
+        )
+        .unwrap();
+        let current_attempt = current.attempt();
+        let before = marker_bytes(&store);
+        let live = std::sync::atomic::AtomicBool::new(false);
+        release.notify_one();
+        let fresh = facts.await;
+        assert!(fresh.complete());
+
+        let claim = SetupMarker::begin_claimed(
+            &store,
+            SetupAction::Recover,
+            fresh.facts,
+            &expected,
+            || live.load(std::sync::atomic::Ordering::SeqCst),
+        );
+        assert!(
+            matches!(claim, Err(ClaimError::Stale)),
+            "a retired preflight must not claim the marker"
+        );
+        assert_eq!(
+            marker_bytes(&store),
+            before,
+            "the current attempt's marker must survive unchanged"
+        );
+        assert_eq!(marker_attempt(&read_marker(&store)), current_attempt);
+        assert_eq!(
+            phase_on_disk(&store),
+            Some(SetupPhase::Prepared),
+            "the stale preflight must not record a started mutation"
+        );
+        drop(current);
+        acknowledge_interrupted_setup(&store);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_busy_claim_reports_a_failure_and_leaves_the_newer_marker() {
+        let store = test_store("recover-busy");
+        let expected = MarkerState::Absent;
+        let current = SetupMarker::begin(
+            &store,
+            SetupAction::Recover,
+            RecoveryFacts::unknown(),
+        )
+        .unwrap();
+        let current_attempt = current.attempt();
+        let before = marker_bytes(&store);
+
+        let rewritten = SetupMarker::begin_claimed(
+            &store,
+            SetupAction::Recover,
+            RecoveryFacts::unknown(),
+            &expected,
+            || true,
+        );
+        assert!(
+            matches!(rewritten, Err(ClaimError::Busy)),
+            "a marker rewritten after the preflight snapshot is Busy, not Stale"
+        );
+
+        let expected_current = read_marker(&store);
+        let in_flight = SetupMarker::begin_claimed(
+            &store,
+            SetupAction::Recover,
+            RecoveryFacts::unknown(),
+            &expected_current,
+            || true,
+        );
+        assert!(
+            matches!(in_flight, Err(ClaimError::Busy)),
+            "a claim while another attempt is in flight is Busy"
+        );
+
+        assert_eq!(
+            recover_claim_failure_category(&ClaimError::Busy, true),
+            Some("local_storage_unavailable"),
+            "a live lifecycle must settle the visible Recovery key operation"
+        );
+        assert_eq!(
+            recover_claim_failure_category(&ClaimError::Busy, false),
+            None,
+            "a retired lifecycle stays silent"
+        );
+        assert_eq!(
+            recover_claim_failure_category(&ClaimError::Stale, true),
+            None
+        );
+        assert_eq!(marker_bytes(&store), before);
+        assert_eq!(marker_attempt(&read_marker(&store)), current_attempt);
+        assert_eq!(phase_on_disk(&store), Some(SetupPhase::Prepared));
+        drop(current);
+        acknowledge_interrupted_setup(&store);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_failure_before_import_does_not_keep_a_restore_marker() {
+        for category in [
+            "recovery_key_wrong",
+            "recovery_key_malformed",
+            "no_secret_storage",
+            "secret_storage_unsupported",
+        ] {
+            assert!(recover_failed_before_import(category), "{category}");
+        }
+        for category in [
+            "network",
+            "server_refused",
+            "secret_storage_mismatch",
+            "backup_key_unreadable",
+            "failed",
+        ] {
+            assert!(
+                !recover_failed_before_import(category),
+                "{category} may follow an import"
+            );
+        }
+
+        let store = test_store("recover-before-import");
+        let mut marker =
+            SetupMarker::begin(&store, SetupAction::Recover, RecoveryFacts::unknown()).unwrap();
+        marker.mutation_started().unwrap();
+        marker.finish();
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        let fresh = snapshot(
+            FactsIdentity { lifecycle: 6, attempt: 0 },
+            facts(None, false, false, false),
+        );
+        assert_eq!(
+            reconcile_recover_stored(&store, &fresh, 6),
+            RecoveryReconciliation::NoChange
+        );
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn an_import_then_backup_failure_keeps_the_actual_effects() {
+        let store = test_store("recover-import-then-backup-failure");
+        let mut marker = SetupMarker::begin(
+            &store,
+            SetupAction::Recover,
+            facts(Some("key-a"), true, false, false),
+        )
+        .unwrap();
+        let attempt = marker.attempt();
+        marker.mutation_started().unwrap();
+        marker.result_known(Some(key_id("key-a"))).unwrap();
+        drop(marker);
+
+        let imported_only = snapshot(
+            FactsIdentity { lifecycle: 6, attempt },
+            facts(Some("key-a"), true, false, true),
+        );
+        assert_eq!(
+            reconcile_recover_stored(&store, &imported_only, 6),
+            RecoveryReconciliation::RecoveryPartlyApplied,
+            "a verified session with no usable backup is a partial restore"
+        );
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        assert_eq!(
+            recovery_notice_state(
+                RecoveryReconciliation::RecoveryPartlyApplied,
+                &imported_only.facts
+            ),
+            "recovery_reconcile:partly_applied:1:0:1"
+        );
+
+        let healthy = snapshot(
+            FactsIdentity { lifecycle: 6, attempt },
+            facts(Some("key-a"), true, true, true),
+        );
+        assert_eq!(
+            recover_reconciliation(&read_marker(&store), &healthy,
+                FactsIdentity { lifecycle: 6, attempt }, false),
+            RecoveryReconciliation::Reconciled
+        );
+        assert!(settle_marker(
+            &store,
+            FactsIdentity { lifecycle: 6, attempt },
+            6,
+            RecoveryReconciliation::Reconciled
+        ));
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_stale_restore_result_does_not_touch_the_marker() {
+        let store = test_store("recover-stale");
+        let marker =
+            SetupMarker::begin(&store, SetupAction::Recover, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        drop(marker);
+        let current = snapshot(
+            FactsIdentity { lifecycle: 6, attempt },
+            facts(Some("key-a"), true, true, true),
+        );
+        assert_eq!(
+            reconcile_recover_stored(&store, &current, 7),
+            RecoveryReconciliation::Unknown,
+            "a result from another lifecycle cannot clear the marker"
+        );
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+
+        let older = snapshot(
+            FactsIdentity { lifecycle: 6, attempt: attempt.saturating_sub(1) },
+            facts(Some("key-a"), true, true, true),
+        );
+        assert_eq!(
+            reconcile_recover_stored(&store, &older, 6),
+            RecoveryReconciliation::Unknown,
+            "a result from another attempt cannot clear the marker"
+        );
+        assert!(!settle_marker(&store, FactsIdentity { lifecycle: 6, attempt }, 6, RecoveryReconciliation::Unknown));
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        acknowledge_interrupted_setup(&store);
+        let _ = std::fs::remove_dir_all(&store);
     }
 
     fn write_ack(store: &Path, key: &str) {

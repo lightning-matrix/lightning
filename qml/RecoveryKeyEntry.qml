@@ -13,6 +13,45 @@ ColumnLayout {
 
     readonly property bool running: d.started && d.running
     readonly property string outcome: d.outcome
+    readonly property string interruptedState:
+        typeof app.recoveryInterruptedState === "undefined"
+            ? "" : String(app.recoveryInterruptedState)
+    readonly property bool interruptedVisible:
+        interruptedState === "unknown"
+        || interruptedState === "partly_applied"
+        || interruptedState === "key_not_acknowledged"
+        || interruptedState === "needs_retry"
+    readonly property bool interruptedSessionVerified:
+        typeof app.recoveryInterruptedSessionVerified !== "undefined"
+        && app.recoveryInterruptedSessionVerified === true
+    readonly property bool interruptedBackupUsable:
+        typeof app.recoveryInterruptedBackupUsable !== "undefined"
+        && app.recoveryInterruptedBackupUsable === true
+    readonly property string interruptedFacts:
+        interruptedState === "partly_applied"
+            ? qsTr("Session verified: %1. Key backup usable: %2.")
+                .arg(interruptedSessionVerified ? qsTr("yes") : qsTr("no"))
+                .arg(interruptedBackupUsable ? qsTr("yes") : qsTr("no"))
+            : ""
+    readonly property string interruptedText:
+        interruptedState === "unknown"
+            ? qsTr("A previous restore was interrupted and Lightning could not "
+                   + "read the current session and key-backup state. Enter your "
+                   + "recovery key again to finish. Nothing is reset "
+                   + "automatically.")
+            : interruptedState === "key_not_acknowledged"
+              ? qsTr("A previous recovery change finished without confirming "
+                     + "that you saved the new key. Check the recovery state "
+                     + "above, then enter your recovery key to restore this "
+                     + "session. Nothing is reset automatically.")
+              : interruptedState === "needs_retry"
+                ? qsTr("The last restore did not complete. Enter your recovery "
+                       + "key again to retry. Nothing is reset automatically.")
+                : qsTr("The last restore was interrupted after some of it was "
+                       + "applied, so it is not known to be complete. %1 Enter "
+                       + "your recovery key again to finish. Nothing is reset "
+                       + "automatically.")
+                    .arg(interruptedFacts)
 
     signal submitted()
 
@@ -46,6 +85,20 @@ ColumnLayout {
         }
     }
 
+    Label {
+        objectName: root.fieldObjectName + "Interrupted"
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        lineHeight: AppTheme.lineHeightBody
+        lineHeightMode: Text.ProportionalHeight
+        visible: root.interruptedVisible
+        textFormat: Text.PlainText
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+        color: AppTheme.stormText
+        text: root.interruptedText
+    }
+
     GridLayout {
         Layout.fillWidth: true
         columnSpacing: AppTheme.spacing8
@@ -76,7 +129,10 @@ ColumnLayout {
             id: submitButton
             objectName: root.fieldObjectName + "Submit"
             storm: root.storm
-            text: root.running ? qsTr("Restoring…") : root.buttonText
+            text: root.running
+                  ? qsTr("Restoring…")
+                  : root.interruptedVisible ? qsTr("Retry restore")
+                                            : root.buttonText
             enabled: !root.running && field.text.length > 0
             function submit() {
                 if (!enabled)

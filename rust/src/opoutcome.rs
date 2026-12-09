@@ -7,7 +7,7 @@
 
 #![allow(dead_code)]
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -15,11 +15,32 @@ use serde_json::{json, Value};
 
 pub(crate) const DEFAULT_CAPACITY: usize = 512;
 
+// A fresh index job borrows its start request's numeric id, not its terminal slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum DeliveryKey {
+    Request(u64),
+    IndexJob(u64),
+}
+
+impl DeliveryKey {
+    pub(crate) fn from_event(value: &Value) -> Option<Self> {
+        let op_id = value.get("op_id")?.as_u64()?;
+        if matches!(value.get("type").and_then(Value::as_str), Some("search_index_all" | "op_outcome"))
+            && value.get("operation_scope").and_then(Value::as_str) == Some("index_job")
+        {
+            Some(Self::IndexJob(op_id))
+        } else {
+            Some(Self::Request(op_id))
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct OperationKey {
     pub(crate) bridge: u64,
     pub(crate) lifecycle: u64,
     pub(crate) op_id: u64,
+    index_job: bool,
 }
 
 impl OperationKey {
@@ -28,6 +49,19 @@ impl OperationKey {
             bridge,
             lifecycle,
             op_id,
+            index_job: false,
+        }
+    }
+
+    pub(crate) const fn index_job(bridge: u64, lifecycle: u64, op_id: u64) -> Self {
+        Self { bridge, lifecycle, op_id, index_job: true }
+    }
+
+    pub(crate) fn delivery_key(self) -> DeliveryKey {
+        if self.index_job {
+            DeliveryKey::IndexJob(self.op_id)
+        } else {
+            DeliveryKey::Request(self.op_id)
         }
     }
 }
@@ -191,6 +225,7 @@ pub(crate) enum State {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refusal {
     Busy,
+    Invalid,
     Retired,
     Duplicate,
     Poisoned,
@@ -254,6 +289,10 @@ impl TerminalRecord {
             "family": self.family.label(),
             "outcome": self.terminal.label(),
         });
+        if self.key.index_job {
+            payload["operation_scope"] = json!("index_job");
+            payload["job_op_id"] = json!(self.key.op_id);
+        }
         if let Some(category) = self.terminal.category() {
             payload["category"] = json!(category.label());
         }
@@ -330,6 +369,9 @@ impl Ledger {
     }
 
     pub(crate) fn admit(&self, key: OperationKey, family: Family) -> Admission {
+        if key.op_id == 0 {
+            return Admission::Refused(Refusal::Invalid);
+        }
         if self.is_poisoned() {
             return Admission::Refused(Refusal::Poisoned);
         }
@@ -517,8 +559,28 @@ impl Ledger {
         })
     }
 
-    /// Drop every nonterminal operation and undelivered terminal for one
-    /// lifecycle, then refuse that lifecycle for the rest of the bridge.
+    /// Give up an in-flight record without claiming any backend outcome.
+    /// Used when a lifecycle ends before the worker confirms what happened.
+    pub(crate) fn discard(&self, key: OperationKey) -> bool {
+        let Some(mut inner) = self.lock() else {
+            return false;
+        };
+        let Some(entry) = inner.entries.remove(&key) else {
+            return false;
+        };
+        inner.order.retain(|queued| queued != &key);
+        if entry.state == State::Terminal {
+            inner.undelivered = inner.undelivered.saturating_sub(1);
+            inner.diagnostics.dropped_terminals =
+                inner.diagnostics.dropped_terminals.saturating_add(1);
+        } else {
+            inner.pending = inner.pending.saturating_sub(1);
+            inner.diagnostics.detached = inner.diagnostics.detached.saturating_add(1);
+        }
+        true
+    }
+
+    /// Drop records through this lifecycle and refuse new admissions to them.
     pub(crate) fn retire_lifecycle(&self, bridge: u64, lifecycle: u64) -> usize {
         let Some(mut inner) = self.lock() else {
             return 0;
@@ -526,7 +588,7 @@ impl Ledger {
         let doomed: Vec<OperationKey> = inner
             .entries
             .iter()
-            .filter(|(key, _)| key.bridge == bridge && key.lifecycle == lifecycle)
+            .filter(|(key, _)| key.bridge == bridge && key.lifecycle <= lifecycle)
             .map(|(key, _)| *key)
             .collect();
         let mut detached = 0;
@@ -574,7 +636,7 @@ impl Ledger {
             }
         }
         inner.order.retain(|queued| queued.bridge != bridge);
-        inner.retired.remove(&bridge);
+        inner.retired.insert(bridge, u64::MAX);
         inner.diagnostics = Diagnostics::default();
         detached
     }
@@ -599,6 +661,313 @@ impl Ledger {
 
     pub(crate) fn capacity(&self) -> usize {
         self.lock().map(|inner| inner.capacity).unwrap_or(0)
+    }
+}
+
+/// Bounded, coalesced progress storage. It never competes with terminal slots.
+pub(crate) const PROGRESS_CAP: usize = 64;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reservation {
+    Granted,
+    Busy,
+    Duplicate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Route {
+    Final,
+    Duplicate,
+    Settled,
+    Legacy,
+}
+
+/// Fixed allow-listed diagnostic buckets for events the bridge cannot map.
+/// The caller's string is never stored, so arbitrary type names cannot grow
+/// the ledger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UnknownEvent {
+    Malformed,
+    Unmapped,
+    ForeignBridge,
+    Other,
+}
+
+impl UnknownEvent {
+    pub(crate) const COUNT: usize = 4;
+
+    fn index(self) -> usize {
+        match self {
+            UnknownEvent::Malformed => 0,
+            UnknownEvent::Unmapped => 1,
+            UnknownEvent::ForeignBridge => 2,
+            UnknownEvent::Other => 3,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DeliveryDiagnostics {
+    pub(crate) delivered: u64,
+    pub(crate) duplicate_final: u64,
+    pub(crate) refused_busy: u64,
+    pub(crate) refused_duplicate: u64,
+    pub(crate) ignored_progress: u64,
+    pub(crate) dropped_when_full: u64,
+    pub(crate) detached: u64,
+    pub(crate) unknown: [u64; UnknownEvent::COUNT],
+}
+
+impl Default for DeliveryDiagnostics {
+    fn default() -> Self {
+        Self {
+            delivered: 0,
+            duplicate_final: 0,
+            refused_busy: 0,
+            refused_duplicate: 0,
+            ignored_progress: 0,
+            dropped_when_full: 0,
+            detached: 0,
+            unknown: [0; UnknownEvent::COUNT],
+        }
+    }
+}
+
+/// Reserved terminal capacity for one command lane.
+///
+/// `reserved + undelivered <= capacity` at all times. A reservation is taken
+/// before an operation has any side effect; a final event replaces it, and the
+/// slot is released only when that final record is consumed or retired.
+pub(crate) struct Delivery {
+    capacity: usize,
+    reserved: HashSet<DeliveryKey>,
+    undelivered: HashSet<DeliveryKey>,
+    settled: VecDeque<DeliveryKey>,
+    settled_set: HashSet<DeliveryKey>,
+    progress: HashMap<u64, u32>,
+    progress_order: VecDeque<u64>,
+    overflow_custody: Option<(u64, String)>,
+    diagnostics: DeliveryDiagnostics,
+}
+
+impl Delivery {
+    pub(crate) fn new(capacity: usize) -> Self {
+        Self {
+            capacity,
+            reserved: HashSet::new(),
+            undelivered: HashSet::new(),
+            settled: VecDeque::new(),
+            settled_set: HashSet::new(),
+            progress: HashMap::new(),
+            progress_order: VecDeque::new(),
+            overflow_custody: None,
+            diagnostics: DeliveryDiagnostics::default(),
+        }
+    }
+
+    pub(crate) fn reserve(&mut self, op_id: u64) -> Reservation {
+        self.reserve_key(DeliveryKey::Request(op_id))
+    }
+
+    pub(crate) fn reserve_key(&mut self, key: DeliveryKey) -> Reservation {
+        let occupied = |key| self.reserved.contains(&key) || self.undelivered.contains(&key);
+        if occupied(key)
+            || matches!(key, DeliveryKey::Request(id) if occupied(DeliveryKey::IndexJob(id)))
+        {
+            self.diagnostics.refused_duplicate =
+                self.diagnostics.refused_duplicate.saturating_add(1);
+            return Reservation::Duplicate;
+        }
+        if self.reserved.len() + self.undelivered.len() >= self.capacity {
+            self.diagnostics.refused_busy = self.diagnostics.refused_busy.saturating_add(1);
+            return Reservation::Busy;
+        }
+        self.reserved.insert(key);
+        Reservation::Granted
+    }
+
+    pub(crate) fn route_final(&mut self, op_id: u64) -> Route {
+        self.route_final_key(DeliveryKey::Request(op_id))
+    }
+
+    /// Route an op-scoped command event. `Legacy` means the op holds no
+    /// reservation, so the caller keeps the old delivery behaviour.
+    pub(crate) fn route_final_key(&mut self, key: DeliveryKey) -> Route {
+        if self.reserved.remove(&key) {
+            self.remove_progress(key);
+            self.undelivered.insert(key);
+            self.diagnostics.delivered = self.diagnostics.delivered.saturating_add(1);
+            return Route::Final;
+        }
+        if self.undelivered.contains(&key) {
+            self.diagnostics.duplicate_final = self.diagnostics.duplicate_final.saturating_add(1);
+            return Route::Duplicate;
+        }
+        if self.settled_set.contains(&key) || matches!(key, DeliveryKey::IndexJob(_)) {
+            self.diagnostics.duplicate_final = self.diagnostics.duplicate_final.saturating_add(1);
+            return Route::Settled;
+        }
+        Route::Legacy
+    }
+
+    pub(crate) fn is_reserved(&self, op_id: u64) -> bool {
+        self.reserved.contains(&DeliveryKey::Request(op_id))
+    }
+
+    pub(crate) fn is_undelivered(&self, op_id: u64) -> bool {
+        self.is_undelivered_key(DeliveryKey::Request(op_id))
+    }
+
+    pub(crate) fn is_undelivered_key(&self, key: DeliveryKey) -> bool {
+        self.undelivered.contains(&key)
+    }
+
+    /// Release the slot once the final record has been polled. Returns false
+    /// for a repeated or foreign call.
+    pub(crate) fn consumed(&mut self, op_id: u64) -> bool {
+        self.consumed_key(DeliveryKey::Request(op_id))
+    }
+
+    pub(crate) fn consumed_key(&mut self, key: DeliveryKey) -> bool {
+        if !self.undelivered.remove(&key) {
+            return false;
+        }
+        self.remember_settled(key);
+        true
+    }
+
+    /// A refused or abandoned operation gives its slot back.
+    pub(crate) fn release_reserved(&mut self, op_id: u64) {
+        let key = DeliveryKey::Request(op_id);
+        if self.reserved.remove(&key) {
+            self.remove_progress(key);
+            self.diagnostics.detached = self.diagnostics.detached.saturating_add(1);
+            self.remember_settled(key);
+        }
+    }
+
+    pub(crate) fn abandon(&mut self, op_id: u64) {
+        self.abandon_key(DeliveryKey::Request(op_id));
+    }
+
+    pub(crate) fn abandon_key(&mut self, key: DeliveryKey) {
+        let reserved = self.reserved.remove(&key);
+        let undelivered = self.undelivered.remove(&key);
+        self.remove_progress(key);
+        if reserved || undelivered {
+            self.diagnostics.detached = self.diagnostics.detached.saturating_add(1);
+            self.remember_settled(key);
+        }
+    }
+
+    pub(crate) fn note_progress(&mut self, op_id: u64) -> bool {
+        if !self.reserved.contains(&DeliveryKey::Request(op_id)) {
+            self.diagnostics.ignored_progress = self.diagnostics.ignored_progress.saturating_add(1);
+            return false;
+        }
+        if let Some(count) = self.progress.get_mut(&op_id) {
+            *count = count.saturating_add(1);
+            return true;
+        }
+        while self.progress.len() >= PROGRESS_CAP {
+            let Some(oldest) = self.progress_order.pop_front() else {
+                break;
+            };
+            self.progress.remove(&oldest);
+        }
+        if self.progress.len() >= PROGRESS_CAP {
+            return false;
+        }
+        self.progress.insert(op_id, 1);
+        self.progress_order.push_back(op_id);
+        true
+    }
+
+    pub(crate) fn progress_of(&self, op_id: u64) -> Option<u32> {
+        self.progress.get(&op_id).copied()
+    }
+
+    pub(crate) fn progress_len(&self) -> usize {
+        self.progress.len()
+    }
+
+    pub(crate) fn note_unknown_event(&mut self, kind: UnknownEvent) {
+        let count = &mut self.diagnostics.unknown[kind.index()];
+        *count = count.saturating_add(1);
+    }
+
+    /// Classify an arbitrary label into the fixed buckets without retaining it.
+    pub(crate) fn note_unknown_event_name(&mut self, name: &str) {
+        let kind = if name.is_empty() {
+            UnknownEvent::Malformed
+        } else if name.starts_with("op_") {
+            UnknownEvent::Unmapped
+        } else {
+            UnknownEvent::Other
+        };
+        self.note_unknown_event(kind);
+    }
+
+    pub(crate) fn note_dropped_when_full(&mut self) {
+        self.diagnostics.dropped_when_full = self.diagnostics.dropped_when_full.saturating_add(1);
+    }
+
+    pub(crate) fn retain_overflow_custody(&mut self, generation: u64, event: String) {
+        if self.overflow_custody.as_ref().is_none_or(|(saved, _)| generation > *saved) {
+            self.overflow_custody = Some((generation, event));
+        }
+    }
+
+    pub(crate) fn take_overflow_custody(&mut self) -> Option<String> {
+        self.overflow_custody.take().map(|(_, event)| event)
+    }
+
+    /// Bridge retirement releases every reservation and resets the buckets.
+    pub(crate) fn retire(&mut self) {
+        self.reserved.clear();
+        self.undelivered.clear();
+        self.settled.clear();
+        self.settled_set.clear();
+        self.progress.clear();
+        self.progress_order.clear();
+        self.overflow_custody = None;
+        self.diagnostics = DeliveryDiagnostics::default();
+    }
+
+    pub(crate) fn reserved(&self) -> usize {
+        self.reserved.len()
+    }
+
+    pub(crate) fn undelivered(&self) -> usize {
+        self.undelivered.len()
+    }
+
+    pub(crate) fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    pub(crate) fn diagnostics(&self) -> &DeliveryDiagnostics {
+        &self.diagnostics
+    }
+
+    fn remove_progress(&mut self, key: DeliveryKey) {
+        if let DeliveryKey::Request(op_id) = key {
+            if self.progress.remove(&op_id).is_some() {
+                self.progress_order.retain(|queued| *queued != op_id);
+            }
+        }
+    }
+
+    fn remember_settled(&mut self, key: DeliveryKey) {
+        while self.settled.len() >= self.capacity {
+            let Some(oldest) = self.settled.pop_front() else {
+                break;
+            };
+            self.settled_set.remove(&oldest);
+        }
+        if self.settled_set.insert(key) {
+            self.settled.push_back(key);
+        }
     }
 }
 
@@ -631,6 +1000,28 @@ impl CompletionGuard {
             return Settlement::Duplicate;
         }
         self.0.ledger.settle(self.0.key, self.0.family, terminal)
+    }
+    pub(crate) fn finish_typed(&self) -> Settlement {
+        self.finish_typed_as(Terminal::Succeeded)
+    }
+
+    /// The typed family event carries this terminal, so no generic envelope
+    /// follows and the record is released.
+    pub(crate) fn finish_typed_as(&self, terminal: Terminal) -> Settlement {
+        let settlement = self.finish(terminal);
+        if settlement == Settlement::Won {
+            let _ = self.0.ledger.take_terminal(&self.0.key);
+        }
+        settlement
+    }
+
+    /// Release the record without a terminal: the lifecycle ended before the
+    /// worker confirmed its effect, so no outcome can be claimed.
+    pub(crate) fn detach(&self) -> bool {
+        if self.0.finished.swap(true, Ordering::SeqCst) {
+            return false;
+        }
+        self.0.ledger.discard(self.0.key)
     }
 }
 
@@ -786,7 +1177,7 @@ mod tests {
         ];
         for (index, (start, action, expected, accepted)) in table.into_iter().enumerate() {
             let ledger = ledger(4);
-            let key = OperationKey::new(1, 1, index as u64);
+            let key = OperationKey::new(1, 1, index as u64 + 1);
             let guard = admit(&ledger, key, Family::Generic);
             reach(&ledger, &guard, &key, start);
             let (state, got_accepted) = drive(&ledger, &guard, &key, action);
@@ -857,6 +1248,40 @@ mod tests {
         );
         assert_eq!(ledger.state(&reused), Some(State::Pending));
         assert_eq!(reused_guard.finish(Terminal::Cancelled), Settlement::Won);
+    }
+
+    #[test]
+    fn correlated_spawn_typed_success_releases_its_slot_without_a_generic_terminal() {
+        let ledger = ledger(2);
+        let key = OperationKey::new(1, 1, 10);
+        let guard = admit(&ledger, key, Family::Generic);
+        assert_eq!(guard.finish_typed(), Settlement::Won);
+        assert_eq!(ledger.state(&key), None);
+        assert_eq!(ledger.reserved(), 0);
+        assert!(ledger.poll_terminal().is_none());
+    }
+
+    #[test]
+    fn a_typed_cancellation_and_a_detach_release_the_slot_without_a_generic_terminal() {
+        let ledger = ledger(4);
+        let cancelled = OperationKey::new(1, 1, 30);
+        let guard = admit(&ledger, cancelled, Family::Search);
+        assert_eq!(
+            guard.finish_typed_as(Terminal::Cancelled),
+            Settlement::Won
+        );
+        assert_eq!(ledger.state(&cancelled), None);
+        assert!(ledger.poll_terminal().is_none());
+        assert_eq!(ledger.reserved(), 0);
+
+        let detached = OperationKey::new(1, 1, 31);
+        let guard = admit(&ledger, detached, Family::Search);
+        assert!(guard.detach());
+        assert!(!guard.detach(), "a detached guard settles once");
+        assert_eq!(ledger.state(&detached), None);
+        assert!(ledger.poll_terminal().is_none());
+        assert_eq!(ledger.reserved(), 0);
+        assert_eq!(ledger.diagnostics().detached, 1);
     }
 
     #[test]
@@ -963,23 +1388,42 @@ mod tests {
     fn retirement_releases_capacity_and_resets_bridge_diagnostics() {
         let ledger = ledger(2);
         let first = OperationKey::new(5, 1, 1);
-        let second = OperationKey::new(5, 1, 2);
+        let second = OperationKey::new(5, 2, 2);
         let first_guard = admit(&ledger, first, Family::Media);
-        let _second_guard = admit(&ledger, second, Family::Media);
+        let second_guard = admit(&ledger, second, Family::Media);
         assert_eq!(first_guard.finish(Terminal::Succeeded), Settlement::Won);
-        assert_eq!(ledger.retire_lifecycle(5, 1), 2);
+        assert_eq!(ledger.retire_lifecycle(5, 2), 2);
         assert_eq!(ledger.reserved(), 0);
+        assert_eq!(second_guard.finish(Terminal::Succeeded), Settlement::Stale);
         assert!(
             ledger.poll_terminal().is_none(),
             "retirement drops the terminal"
         );
-        let third = OperationKey::new(5, 2, 3);
-        let _third_guard = admit(&ledger, third, Family::Media);
+        let third = OperationKey::new(5, 3, 3);
+        let third_guard = admit(&ledger, third, Family::Media);
         assert_eq!(ledger.diagnostics().detached, 1);
         assert_eq!(ledger.diagnostics().dropped_terminals, 1);
         assert_eq!(ledger.retire_bridge(5), 1);
         assert_eq!(ledger.reserved(), 0);
         assert_eq!(ledger.diagnostics(), Diagnostics::default());
+        assert!(matches!(
+            ledger.admit(third, Family::Media),
+            Admission::Refused(Refusal::Retired)
+        ));
+        let replacement = OperationKey::new(6, 3, 3);
+        let _replacement_guard = admit(&ledger, replacement, Family::Media);
+        assert_eq!(third_guard.finish(Terminal::Succeeded), Settlement::Stale);
+        assert_eq!(ledger.state(&replacement), Some(State::Pending));
+    }
+
+    #[test]
+    fn zero_operation_id_is_refused_without_reserving_capacity() {
+        let ledger = ledger(1);
+        assert!(matches!(
+            ledger.admit(OperationKey::new(5, 1, 0), Family::Media),
+            Admission::Refused(Refusal::Invalid)
+        ));
+        assert_eq!(ledger.reserved(), 0);
     }
 
     #[test]
@@ -1006,5 +1450,209 @@ mod tests {
         assert_eq!(ledger.diagnostics().unknown_event, 2);
         assert_eq!(Family::from_label("unknown"), None);
         assert_eq!(Category::from_label("unknown"), Some(Category::Unknown));
+    }
+
+    fn shuffled(ids: &[u64]) -> Vec<u64> {
+        let mut order = ids.to_vec();
+        order.sort_by_key(|id| id.wrapping_mul(2_654_435_761) % 1_009);
+        order
+    }
+
+    #[test]
+    fn the_index_start_and_job_have_independent_bounded_terminal_custody() {
+        let ledger = ledger(2);
+        let request = OperationKey::new(1, 1, 42);
+        let job = OperationKey::index_job(1, 1, 42);
+        let request_guard = admit(&ledger, request, Family::Search);
+        let job_guard = admit(&ledger, job, Family::Search);
+        assert_eq!(ledger.reserved(), 2);
+        assert!(matches!(ledger.admit(OperationKey::new(1, 1, 43), Family::Search),
+            Admission::Refused(Refusal::Busy)));
+
+        let mut delivery = Delivery::new(2);
+        let request_key = DeliveryKey::from_event(&json!({
+            "type": "search_index_control", "op_id": 42, "job_op_id": 42,
+        })).expect("request key");
+        let job_key = DeliveryKey::from_event(&json!({
+            "type": "search_index_all", "op_id": 42, "job_op_id": 42,
+            "operation_scope": "index_job",
+        })).expect("job key");
+        assert_eq!(request_key, request.delivery_key());
+        assert_eq!(job_key, job.delivery_key());
+        assert_eq!(delivery.reserve_key(request_key), Reservation::Granted);
+        assert_eq!(delivery.reserve_key(job_key), Reservation::Granted);
+        assert_eq!(delivery.reserve(43), Reservation::Busy);
+        assert_eq!(request_guard.finish_typed(), Settlement::Won);
+        assert_eq!(ledger.state(&job), Some(State::Pending));
+        assert_eq!(delivery.route_final_key(request_key), Route::Final);
+        assert_eq!(delivery.route_final_key(request_key), Route::Duplicate);
+        assert!(delivery.consumed_key(request_key));
+        assert_eq!(delivery.reserved(), 1);
+        assert_eq!(delivery.reserve(42), Reservation::Duplicate);
+        assert_eq!(delivery.route_final_key(request_key), Route::Settled);
+
+        assert_eq!(job_guard.finish(Terminal::Panicked), Settlement::Won);
+        let record = ledger.take_terminal(&job).expect("job terminal");
+        assert_eq!(DeliveryKey::from_event(&record.generic_exception_json().expect("panic payload")), Some(job_key));
+        assert_eq!(delivery.route_final_key(job_key), Route::Final);
+        assert!(delivery.is_undelivered_key(job_key));
+        assert!(!delivery.consumed_key(request_key));
+        assert!(delivery.consumed_key(job_key));
+        assert_eq!(delivery.route_final_key(job_key), Route::Settled);
+        assert_eq!(ledger.reserved(), 0);
+        assert_eq!(delivery.reserved() + delivery.undelivered(), 0);
+        assert_eq!(delivery.reserve(43), Reservation::Granted);
+    }
+
+    #[test]
+    fn delivery_full_budget_survives_a_progress_flood_and_refuses_a_new_start() {
+        let capacity = DEFAULT_CAPACITY;
+        let mut delivery = Delivery::new(capacity);
+        let ids: Vec<u64> = (1..=capacity as u64).collect();
+        for id in &ids {
+            assert_eq!(delivery.reserve(*id), Reservation::Granted, "{id}");
+        }
+        assert_eq!(delivery.reserve(capacity as u64 + 1), Reservation::Busy);
+        assert_eq!(delivery.reserve(ids[0]), Reservation::Duplicate);
+        assert_eq!(delivery.diagnostics().refused_busy, 1);
+        assert_eq!(delivery.diagnostics().refused_duplicate, 1);
+        assert_eq!(delivery.reserved(), capacity);
+        assert_eq!(delivery.undelivered(), 0);
+
+        for _ in 0..1_000 {
+            assert!(delivery.note_progress(ids[0]));
+        }
+        assert_eq!(
+            delivery.progress_of(ids[0]),
+            Some(1_000),
+            "progress coalesces"
+        );
+        assert_eq!(delivery.progress_len(), 1);
+        for id in &ids[1..] {
+            assert!(delivery.note_progress(*id));
+        }
+        assert_eq!(
+            delivery.progress_len(),
+            PROGRESS_CAP,
+            "progress storage stays bounded"
+        );
+        assert_eq!(
+            delivery.reserve(capacity as u64 + 1),
+            Reservation::Busy,
+            "progress never frees a terminal reservation"
+        );
+        assert_eq!(delivery.reserved() + delivery.undelivered(), capacity);
+
+        let order = shuffled(&ids);
+        for id in &order {
+            assert_eq!(delivery.route_final(*id), Route::Final);
+        }
+        assert_eq!(delivery.reserved(), 0);
+        assert_eq!(delivery.undelivered(), capacity);
+        assert_eq!(delivery.progress_len(), 0);
+        assert_eq!(
+            delivery.route_final(order[0]),
+            Route::Duplicate,
+            "a second final for an undelivered op is dropped"
+        );
+        assert_eq!(
+            delivery.reserve(capacity as u64 + 1),
+            Reservation::Busy,
+            "undelivered finals keep their slots until consumed"
+        );
+    }
+
+    #[test]
+    fn delivery_terminal_outcomes_are_pollable_once_and_re_admitted_after_consume() {
+        let capacity = DEFAULT_CAPACITY;
+        let mut delivery = Delivery::new(capacity);
+        let ids: Vec<u64> = (1..=capacity as u64).collect();
+        for id in &ids {
+            assert_eq!(delivery.reserve(*id), Reservation::Granted);
+        }
+        for id in shuffled(&ids) {
+            assert_eq!(delivery.route_final(id), Route::Final);
+        }
+        for id in shuffled(&ids) {
+            assert!(delivery.consumed(id), "{id} polled once");
+            assert!(!delivery.consumed(id), "{id} polled twice");
+            assert!(delivery.reserved() + delivery.undelivered() <= capacity);
+        }
+        assert_eq!(delivery.undelivered(), 0);
+        assert_eq!(delivery.route_final(ids[0]), Route::Settled);
+
+        for id in 1_000..1_000 + capacity as u64 {
+            assert_eq!(delivery.reserve(id), Reservation::Granted);
+        }
+        assert_eq!(
+            delivery.reserve(2_000),
+            Reservation::Busy,
+            "the budget is reusable only after a terminal is consumed"
+        );
+        assert_eq!(delivery.diagnostics().delivered, capacity as u64);
+        assert_eq!(delivery.diagnostics().duplicate_final, 1);
+        delivery.retire();
+        assert_eq!(delivery.reserved(), 0);
+        assert_eq!(delivery.undelivered(), 0);
+        assert_eq!(delivery.progress_len(), 0);
+        assert_eq!(delivery.diagnostics(), &DeliveryDiagnostics::default());
+    }
+
+    #[test]
+    fn delivery_unknown_event_diagnostics_have_fixed_cardinality() {
+        let mut delivery = Delivery::new(4);
+        for index in 0..10_000u32 {
+            delivery.note_unknown_event_name(&format!("attacker-type-{index}"));
+        }
+        assert_eq!(
+            delivery.diagnostics().unknown[UnknownEvent::Other.index()],
+            10_000
+        );
+        delivery.note_unknown_event_name("");
+        delivery.note_unknown_event_name("op_unmapped");
+        delivery.note_unknown_event(UnknownEvent::ForeignBridge);
+        assert_eq!(
+            delivery.diagnostics().unknown[UnknownEvent::Malformed.index()],
+            1
+        );
+        assert_eq!(
+            delivery.diagnostics().unknown[UnknownEvent::Unmapped.index()],
+            1
+        );
+        assert_eq!(
+            delivery.diagnostics().unknown[UnknownEvent::ForeignBridge.index()],
+            1
+        );
+        assert_eq!(delivery.diagnostics().unknown.len(), UnknownEvent::COUNT);
+        assert_eq!(
+            delivery.diagnostics().unknown.iter().sum::<u64>(),
+            10_003,
+            "labels are bucketed, never stored"
+        );
+        delivery.retire();
+        assert_eq!(delivery.diagnostics().unknown, [0; UnknownEvent::COUNT]);
+    }
+
+    #[test]
+    fn every_migrated_family_drops_its_terminal_after_lifecycle_retirement() {
+        let families = [
+            Family::Media,
+            Family::Rooms,
+            Family::RoomWidgets,
+            Family::Search,
+        ];
+        for (index, family) in families.into_iter().enumerate() {
+            let ledger = Ledger::new(8);
+            let key = OperationKey::new(1, 7, 9_000 + index as u64);
+            let guard = admit(&ledger, key, family);
+            assert_eq!(ledger.retire_lifecycle(1, 7), 1);
+            assert_eq!(
+                guard.finish(Terminal::Failed(Category::Network)),
+                Settlement::Stale,
+                "{family:?} settled a retired lifecycle",
+            );
+            assert_eq!(ledger.poll_terminal(), None, "{family:?} delivered a stale terminal");
+            assert_eq!(ledger.reserved(), 0, "{family:?} kept a slot");
+        }
     }
 }

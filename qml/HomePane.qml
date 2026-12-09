@@ -542,7 +542,7 @@ Item {
                                 if (!modelData.roomId)
                                     return
                                 if (app.spaces)
-                                    app.spaces.activeSpaceId = modelData.roomId
+                                    app.openSpace(modelData.roomId)
                                 if (app.railEntries)
                                     app.railEntries.revealSpace(
                                         modelData.roomId)

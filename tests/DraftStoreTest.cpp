@@ -1,5 +1,6 @@
 
 #include "app/DraftStore.h"
+#include "app/ScratchpadController.h"
 #include "app/SettingsManager.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/MessageComposer.h"
@@ -12,9 +13,10 @@
 
 namespace {
 constexpr int kSignalTimeoutMs = 3000;
-// Seeded mock rooms: !general is unencrypted, !devs is encrypted.
+// Seeded mock rooms: !general and !dm-bob are unencrypted, !devs is encrypted.
 const QString kPlainRoom = QStringLiteral("!general:mock.local");
 const QString kEncryptedRoom = QStringLiteral("!devs:mock.local");
+const QString kDmRoom = QStringLiteral("!dm-bob:mock.local");
 
 class DraftFakeSecretStore final : public SecretStore
 {
@@ -58,6 +60,48 @@ public:
 private:
     QHash<QString, QString> m_values;
 };
+
+class ToggleEncryptionClient final : public MockMatrixClient
+{
+public:
+    using MockMatrixClient::MockMatrixClient;
+
+    bool plainEncrypted = false;
+
+    void setPlainEncrypted(bool on)
+    {
+        plainEncrypted = on;
+        Q_EMIT roomsChanged();
+    }
+
+    QList<RoomInfo> rooms() const override
+    {
+        QList<RoomInfo> all = MockMatrixClient::rooms();
+        if (plainEncrypted) {
+            for (RoomInfo &info : all) {
+                if (info.id == kPlainRoom) {
+                    info.encrypted = true;
+                    info.encryptionKnown = true;
+                }
+            }
+        }
+        return all;
+    }
+};
+
+bool settingsContainText(SettingsManager &settings, const QString &needle)
+{
+    for (const QVariant &value : settings.roomDrafts()) {
+        const QVariantMap row = value.toMap();
+        if (row.value(QStringLiteral("text")).toString().contains(needle))
+            return true;
+        for (const QVariant &version : row.value(QStringLiteral("versions")).toList())
+            if (version.toMap().value(QStringLiteral("text")).toString()
+                    .contains(needle))
+                return true;
+    }
+    return false;
+}
 
 QVariantMap textDraft(const QString &text)
 {
@@ -402,6 +446,333 @@ private Q_SLOTS:
                  "an in-place redaction left the reply chip armed");
     }
 
+    void aDraftThatBecomesEncryptedTakesItsHistoryOffDisk()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        ToggleEncryptionClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setDraftStore(&store);
+
+        composer.setRoomId(kPlainRoom);
+        composer.setText(QStringLiteral("plain current"));
+        QTRY_COMPARE(settings.roomDraft(kPlainRoom)
+                         .value(QStringLiteral("text")).toString(),
+                     QStringLiteral("plain current"));
+        composer.setText(QStringLiteral("plain revised"));
+        QTRY_COMPARE(settings.roomDraft(kPlainRoom)
+                         .value(QStringLiteral("text")).toString(),
+                     QStringLiteral("plain revised"));
+        QVERIFY(store.versions(kPlainRoom).size() >= 1);
+        QVERIFY(settingsContainText(settings, QStringLiteral("plain current")));
+
+        client.plainEncrypted = true;
+        composer.setText(QStringLiteral("secret current"));
+        QTRY_COMPARE(store.load(kPlainRoom)
+                         .value(QStringLiteral("text")).toString(),
+                     QStringLiteral("secret current"));
+        QVERIFY(settings.roomDraft(kPlainRoom).isEmpty());
+        QVERIFY(!settingsContainText(settings, QStringLiteral("plain current")));
+        QVERIFY(!settingsContainText(settings, QStringLiteral("plain revised")));
+        QVERIFY(!settingsContainText(settings, QStringLiteral("secret current")));
+        QVERIFY(store.versions(kPlainRoom).isEmpty());
+
+        DraftStore reopened;
+        reopened.setSettings(&settings);
+        reopened.setClient(&client);
+        QVERIFY(reopened.load(kPlainRoom).isEmpty());
+        QVERIFY(reopened.versions(kPlainRoom).isEmpty());
+        QVERIFY(!settingsContainText(settings, QStringLiteral("plain current")));
+        QVERIFY(!settingsContainText(settings, QStringLiteral("plain revised")));
+        QVERIFY(!settingsContainText(settings, QStringLiteral("secret current")));
+    }
+
+    void legacyDraftsResolveByRouteAndWithholdEncryptedText()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        ToggleEncryptionClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+
+        settings.setRoomDraft(kPlainRoom,
+                              { { QStringLiteral("text"),
+                                  QStringLiteral("legacy room") } });
+        const QString root = QStringLiteral("$thread-root");
+        const QString threadKey =
+            MatrixClient::threadTimelineId(kPlainRoom, root);
+        Q_EMIT client.threadListUpdated(
+            kPlainRoom,
+            { QVariantMap{ { QStringLiteral("rootEventId"), root } } },
+            true, false);
+        settings.setRoomDraft(threadKey,
+                              { { QStringLiteral("text"),
+                                  QStringLiteral("legacy thread") } });
+
+        const QVariantList shelf = store.shelf();
+        bool roomSeen = false;
+        bool threadSeen = false;
+        for (const QVariant &value : shelf) {
+            const QVariantMap row = value.toMap();
+            if (row.value(QStringLiteral("draftKey")).toString() == kPlainRoom) {
+                roomSeen = true;
+                QCOMPARE(row.value(QStringLiteral("roomId")).toString(),
+                         kPlainRoom);
+            }
+            if (row.value(QStringLiteral("draftKey")).toString() == threadKey) {
+                threadSeen = true;
+                QCOMPARE(row.value(QStringLiteral("threadRootId")).toString(),
+                         root);
+            }
+        }
+        QVERIFY(roomSeen);
+        QVERIFY(threadSeen);
+        QCOMPARE(store.load(kPlainRoom)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("legacy room"));
+        QCOMPARE(store.load(threadKey)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("legacy thread"));
+
+        const QString encryptedThreadKey =
+            MatrixClient::threadTimelineId(kEncryptedRoom, root);
+        settings.setRoomDraft(encryptedThreadKey,
+                              { { QStringLiteral("text"),
+                                  QStringLiteral("legacy thread secret") } });
+        QSignalSpy changed(&store, &DraftStore::changed);
+        Q_EMIT client.threadListUpdated(
+            kEncryptedRoom,
+            { QVariantMap{ { QStringLiteral("rootEventId"), root } } },
+            true, false);
+        QVERIFY(!changed.isEmpty());
+        QVERIFY(settings.roomDraft(encryptedThreadKey).isEmpty());
+
+        settings.setRoomDraft(kEncryptedRoom,
+                              { { QStringLiteral("text"),
+                                  QStringLiteral("legacy secret") } });
+        QVERIFY(store.load(kEncryptedRoom).isEmpty());
+        QVERIFY(settings.roomDraft(kEncryptedRoom).isEmpty());
+        QVERIFY(!settingsContainText(settings, QStringLiteral("legacy secret")));
+        for (const QVariant &value : store.shelf())
+            QVERIFY(value.toMap().value(QStringLiteral("draftKey")).toString()
+                    != kEncryptedRoom);
+    }
+
+    void aKnownEncryptionTransitionPurgesPersistedDraftsWithoutAnEdit()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        ToggleEncryptionClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setDraftStore(&store);
+
+        composer.setRoomId(kPlainRoom);
+        composer.setText(QStringLiteral("persisted current"));
+        QTRY_COMPARE(settings.roomDraft(kPlainRoom)
+                         .value(QStringLiteral("text")).toString(),
+                     QStringLiteral("persisted current"));
+        composer.setText(QStringLiteral("persisted revised"));
+        QTRY_COMPARE(settings.roomDraft(kPlainRoom)
+                         .value(QStringLiteral("text")).toString(),
+                     QStringLiteral("persisted revised"));
+        QVERIFY(store.versions(kPlainRoom).size() >= 1);
+
+        client.setPlainEncrypted(true);
+        QTRY_VERIFY(settings.roomDraft(kPlainRoom).isEmpty());
+        QVERIFY(!settingsContainText(settings,
+                                     QStringLiteral("persisted current")));
+        QVERIFY(!settingsContainText(settings,
+                                     QStringLiteral("persisted revised")));
+        QVERIFY(store.shelf().isEmpty());
+        QVERIFY(store.versions(kPlainRoom).isEmpty());
+        QVERIFY(store.load(kPlainRoom).isEmpty());
+
+        DraftStore reopened;
+        reopened.setSettings(&settings);
+        reopened.setClient(&client);
+        QVERIFY(reopened.shelf().isEmpty());
+        QVERIFY(reopened.versions(kPlainRoom).isEmpty());
+        QVERIFY(reopened.load(kPlainRoom).isEmpty());
+    }
+
+    void aThreadReplyRestoresItsExplicitThreadRoute()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setDraftStore(&store);
+
+        composer.setRoomId(kPlainRoom);
+        composer.beginReply(QStringLiteral("$in-thread"),
+                            QStringLiteral("Bob"),
+                            QStringLiteral("the original"),
+                            QString(),
+                            QStringLiteral("$thread-root"));
+        composer.setText(QStringLiteral("thread reply draft"));
+        composer.setRoomId(QString());
+        composer.setRoomId(kPlainRoom);
+        QCOMPARE(composer.replyingToEventId(),
+                 QStringLiteral("$in-thread"));
+        QCOMPARE(composer.sendThreadRootId(),
+                 QStringLiteral("$thread-root"));
+    }
+
+    void replacingADraftKeepsBoundedRestorableVersions()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+
+        store.save(kPlainRoom, kPlainRoom,
+                   textDraft(QStringLiteral("one")));
+        store.save(kPlainRoom, kPlainRoom,
+                   textDraft(QStringLiteral("two")));
+        store.save(kPlainRoom, kPlainRoom,
+                   textDraft(QStringLiteral("three")));
+        const QVariantList versions = store.versions(kPlainRoom);
+        QCOMPARE(versions.size(), 2);
+        QCOMPARE(versions.at(0).toMap().value(QStringLiteral("text")).toString(),
+                 QStringLiteral("two"));
+        QVERIFY(store.restoreVersion(kPlainRoom, 0));
+        QCOMPARE(store.load(kPlainRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("two"));
+        QCOMPARE(store.versions(kPlainRoom)
+                     .at(0).toMap().value(QStringLiteral("text")).toString(),
+                 QStringLiteral("three"));
+
+        for (int i = 0; i < DraftStore::kMaxVersions + 4; ++i)
+            store.save(kPlainRoom, kPlainRoom,
+                       textDraft(QStringLiteral("draft %1").arg(i)));
+        QCOMPARE(store.versions(kPlainRoom).size(), DraftStore::kMaxVersions);
+    }
+
+    void theShelfListsRoomAndThreadDraftsMostRecentFirst()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+
+        store.save(kPlainRoom, kPlainRoom,
+                   textDraft(QStringLiteral("room draft")));
+        QTest::qWait(5);
+        const QString threadKey = MatrixClient::threadTimelineId(
+            kPlainRoom, QStringLiteral("$root"));
+        store.save(threadKey, kPlainRoom,
+                   textDraft(QStringLiteral("thread draft")));
+        const QVariantList shelf = store.shelf();
+        QCOMPARE(shelf.size(), 2);
+        QCOMPARE(shelf.at(0).toMap().value(QStringLiteral("draftKey")).toString(),
+                 threadKey);
+        QCOMPARE(shelf.at(1).toMap().value(QStringLiteral("draftKey")).toString(),
+                 kPlainRoom);
+        QVERIFY(shelf.at(0).toMap().value(QStringLiteral("updatedAt")).toLongLong()
+                > 0);
+
+        settings.clearSessionForAccount(QStringLiteral("@alice:mock.local"));
+        store.clearMemoryDrafts();
+        QVERIFY(store.shelf().isEmpty());
+        QVERIFY(store.versions(kPlainRoom).isEmpty());
+    }
+
+    void anEncryptedDraftsHistoryStaysInMemory()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+
+        store.save(kEncryptedRoom, kEncryptedRoom,
+                   textDraft(QStringLiteral("first secret")));
+        store.save(kEncryptedRoom, kEncryptedRoom,
+                   textDraft(QStringLiteral("second secret")));
+        QCOMPARE(store.versions(kEncryptedRoom).size(), 1);
+        store.clearMemoryDrafts();
+        QVERIFY(store.versions(kEncryptedRoom).isEmpty());
+        QVERIFY(store.load(kEncryptedRoom).isEmpty());
+        QVERIFY(!settings.roomDrafts().contains(QVariantMap{
+            { QStringLiteral("text"), QStringLiteral("second secret") } }));
+    }
+
+    void insertingAMentionRestartsTheIdleDraftSave()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setDraftStore(&store);
+
+        composer.setRoomId(kPlainRoom);
+        composer.setText(QStringLiteral("hi @bo"));
+        QTRY_COMPARE_WITH_TIMEOUT(store.load(kPlainRoom)
+                                      .value(QStringLiteral("text"))
+                                      .toString(),
+                                  QStringLiteral("hi @bo"), 3000);
+        QCOMPARE(store.load(kPlainRoom)
+                     .value(QStringLiteral("mentions"))
+                     .toList()
+                     .size(),
+                 0);
+        composer.insertMention(QStringLiteral("@bob:mock.local"),
+                               QStringLiteral("Bob"), 3, 6);
+        QTRY_COMPARE_WITH_TIMEOUT(store.load(kPlainRoom)
+                                      .value(QStringLiteral("mentions"))
+                                      .toList()
+                                      .size(),
+                                  1, 3000);
+    }
+
     void mentionRefsRestoreFailClosed()
     {
         DraftFakeSecretStore secrets;
@@ -594,6 +965,298 @@ private Q_SLOTS:
                      .value(QStringLiteral("text"))
                      .toString(),
                  QStringLiteral("alice draft"));
+    }
+
+    void scratchpadPersistsPerAccountAndReloadsOnAccountSwitch()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+
+        ScratchpadController pad;
+        pad.setSettings(&settings);
+        pad.setScratchpadText(QStringLiteral("typed while signed out"));
+        QCOMPARE(pad.scratchpadText(),
+                 QStringLiteral("typed while signed out"));
+        QVERIFY(settings.scratchpadText().isEmpty());
+
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        QCOMPARE(pad.scratchpadText(), QString());
+        pad.setScratchpadText(QStringLiteral("alice note"));
+        QCOMPARE(settings.scratchpadText(), QStringLiteral("alice note"));
+
+        activateAccount(settings, QStringLiteral("@second:mock.local"));
+        QCOMPARE(pad.scratchpadText(), QString());
+        pad.setScratchpadText(QStringLiteral("second note"));
+        QCOMPARE(settings.scratchpadText(), QStringLiteral("second note"));
+
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        QCOMPARE(pad.scratchpadText(), QStringLiteral("alice note"));
+        QCOMPARE(settings.scratchpadText(), QStringLiteral("alice note"));
+    }
+
+    void moveToDraftCreatesAReviewedDraftInTheChosenRoom()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+        ScratchpadController pad;
+        pad.setSettings(&settings);
+        pad.setClient(&client);
+        pad.setDrafts(&store);
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setDraftStore(&store);
+        composer.setRoomId(kEncryptedRoom);
+        composer.setText(QStringLiteral("encrypted words"));
+
+        const int sendsBefore = client.property("roomTextSends").toInt();
+        pad.setScratchpadText(QStringLiteral("note for general"));
+        QVERIFY(pad.moveToRoomDraft(kPlainRoom));
+        QCOMPARE(pad.moveRefusal(), QString());
+        QVERIFY(pad.lastMoveDraftPersisted());
+        QCOMPARE(pad.scratchpadText(), QString());
+        QCOMPARE(client.property("roomTextSends").toInt(), sendsBefore);
+        QCOMPARE(store.load(kPlainRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("note for general"));
+        QCOMPARE(settings.roomDraft(kPlainRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("note for general"));
+
+        composer.setRoomId(kPlainRoom);
+        QCOMPARE(composer.text(), QStringLiteral("note for general"));
+        QCOMPARE(composer.replyingToEventId(), QString());
+        composer.send();
+        QCOMPARE(client.property("roomTextSends").toInt(), sendsBefore + 1);
+        QVERIFY(composer.text().isEmpty());
+        QVERIFY(store.load(kPlainRoom).isEmpty());
+        QCOMPARE(pad.scratchpadText(), QString());
+    }
+
+    void moveToDraftStagesIntoTheOpenRoomsComposer()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+        ScratchpadController pad;
+        pad.setSettings(&settings);
+        pad.setClient(&client);
+        pad.setDrafts(&store);
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setDraftStore(&store);
+        pad.setComposer(&composer);
+
+        composer.setRoomId(kPlainRoom);
+        QVERIFY(composer.text().isEmpty());
+        pad.setScratchpadText(QStringLiteral("staged note"));
+        QVERIFY(pad.moveToRoomDraft(kPlainRoom));
+        QCOMPARE(pad.moveRefusal(), QString());
+        QVERIFY(pad.lastMoveDraftPersisted());
+        QCOMPARE(pad.scratchpadText(), QString());
+        QCOMPARE(composer.text(), QStringLiteral("staged note"));
+        QTest::qWait(1300);
+        QCOMPARE(store.load(kPlainRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("staged note"));
+        QCOMPARE(settings.roomDraft(kPlainRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("staged note"));
+    }
+
+    void moveToDraftRefusesABusyOpenComposerAndKeepsTheNote()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+        ScratchpadController pad;
+        pad.setSettings(&settings);
+        pad.setClient(&client);
+        pad.setDrafts(&store);
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setDraftStore(&store);
+        pad.setComposer(&composer);
+
+        composer.setRoomId(kPlainRoom);
+        composer.setText(QStringLiteral("already writing"));
+        pad.setScratchpadText(QStringLiteral("keep me"));
+        QVERIFY(!pad.moveToRoomDraft(kPlainRoom));
+        QCOMPARE(pad.moveRefusal(), QStringLiteral("composer-busy"));
+        QCOMPARE(pad.scratchpadText(), QStringLiteral("keep me"));
+        QCOMPARE(composer.text(), QStringLiteral("already writing"));
+
+        composer.clear();
+        composer.beginReply(QStringLiteral("$t"), QStringLiteral("Bob"),
+                            QStringLiteral("the original"),
+                            QStringLiteral("$t"));
+        QVERIFY(!pad.moveToRoomDraft(kPlainRoom));
+        QCOMPARE(pad.moveRefusal(), QStringLiteral("composer-busy"));
+        QCOMPARE(pad.scratchpadText(), QStringLiteral("keep me"));
+
+        composer.cancelReplyOrEdit();
+        QVERIFY(pad.moveToRoomDraft(kPlainRoom));
+        QCOMPARE(pad.scratchpadText(), QString());
+        QCOMPARE(composer.text(), QStringLiteral("keep me"));
+        QTest::qWait(1300);
+
+        // A thread-targeted message box is not the room draft either.
+        pad.setScratchpadText(QStringLiteral("keep me two"));
+        composer.setThreadTargetRootId(QStringLiteral("$rootA"));
+        QVERIFY(!pad.moveToRoomDraft(kPlainRoom));
+        QCOMPARE(pad.moveRefusal(), QStringLiteral("composer-busy"));
+        QCOMPARE(pad.scratchpadText(), QStringLiteral("keep me two"));
+        QCOMPARE(store.load(kPlainRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("keep me"));
+    }
+
+    void moveToDraftIntoEncryptedRoomNeverPersistsPlainText()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+        ScratchpadController pad;
+        pad.setSettings(&settings);
+        pad.setClient(&client);
+        pad.setDrafts(&store);
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setDraftStore(&store);
+
+        pad.setScratchpadText(QStringLiteral("secret scratch sentence"));
+        QVERIFY(pad.moveToRoomDraft(kEncryptedRoom));
+        QCOMPARE(pad.moveRefusal(), QString());
+        QVERIFY2(!pad.lastMoveDraftPersisted(),
+                 "an encrypted-room draft reads as persisted, so the panel "
+                 "promises it survives a restart");
+        QVERIFY(settings.roomDraft(kEncryptedRoom).isEmpty());
+        QCOMPARE(pad.scratchpadText(), QString());
+        QCOMPARE(store.load(kEncryptedRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("secret scratch sentence"));
+
+        composer.setRoomId(kEncryptedRoom);
+        QCOMPARE(composer.text(), QStringLiteral("secret scratch sentence"));
+        QCOMPARE(composer.replyingToEventId(), QString());
+        store.clearMemoryDrafts();
+        QVERIFY(store.load(kEncryptedRoom).isEmpty());
+        QVERIFY(store.load(kEncryptedRoom).isEmpty());
+    }
+
+    void moveToDraftRefusesEmptyTextUnknownRoomsAndSignedOut()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+        ScratchpadController pad;
+        pad.setSettings(&settings);
+        pad.setClient(&client);
+        pad.setDrafts(&store);
+
+        QVERIFY(!pad.moveToRoomDraft(kPlainRoom));
+        QCOMPARE(pad.moveRefusal(), QStringLiteral("empty-note"));
+        pad.setScratchpadText(QStringLiteral("kept note"));
+        QVERIFY(!pad.moveToRoomDraft(QStringLiteral("!nowhere:mock.local")));
+        QCOMPARE(pad.moveRefusal(), QStringLiteral("unknown-room"));
+        QCOMPARE(pad.scratchpadText(), QStringLiteral("kept note"));
+
+        ScratchpadController signedOutPad;
+        signedOutPad.setSettings(&settings);
+        signedOutPad.setScratchpadText(QStringLiteral("no session"));
+        QVERIFY(!signedOutPad.moveToRoomDraft(kPlainRoom));
+        QCOMPARE(signedOutPad.moveRefusal(), QStringLiteral("signed-out"));
+        QCOMPARE(signedOutPad.scratchpadText(), QStringLiteral("no session"));
+    }
+
+    void moveToDraftNeverReplacesAnExistingDraftInTheTargetRoom()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+        ScratchpadController pad;
+        pad.setSettings(&settings);
+        pad.setClient(&client);
+        pad.setDrafts(&store);
+
+        // The target room's own draft is someone's unsent reply.
+        QVariantMap existing;
+        existing.insert(QStringLiteral("text"),
+                        QStringLiteral("half-written reply"));
+        existing.insert(QStringLiteral("replyToEventId"),
+                        QStringLiteral("$target"));
+        existing.insert(QStringLiteral("replyToSender"),
+                        QStringLiteral("Bob"));
+        existing.insert(QStringLiteral("replyToPreview"),
+                        QStringLiteral("the original"));
+        store.save(kDmRoom, kDmRoom, existing);
+
+        pad.setScratchpadText(QStringLiteral("note for bob"));
+        QVERIFY(!pad.moveToRoomDraft(kDmRoom));
+        QCOMPARE(pad.moveRefusal(), QStringLiteral("target-has-draft"));
+        QCOMPARE(pad.scratchpadText(), QStringLiteral("note for bob"));
+
+        const QVariantMap kept = store.load(kDmRoom);
+        QCOMPARE(kept.value(QStringLiteral("text")).toString(),
+                 QStringLiteral("half-written reply"));
+        QCOMPARE(kept.value(QStringLiteral("replyToEventId")).toString(),
+                 QStringLiteral("$target"));
+        QCOMPARE(kept.value(QStringLiteral("replyToSender")).toString(),
+                 QStringLiteral("Bob"));
+        QCOMPARE(kept.value(QStringLiteral("replyToPreview")).toString(),
+                 QStringLiteral("the original"));
+
+        // Once that draft is sent/cleared the note may go there.
+        store.clear(kDmRoom);
+        QVERIFY(pad.moveToRoomDraft(kDmRoom));
+        QCOMPARE(pad.scratchpadText(), QString());
+        QCOMPARE(store.load(kDmRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("note for bob"));
     }
 
     void replyThreadRootSurvivesTheDraftRoundTrip()

@@ -176,6 +176,21 @@ Dialog {
                     wrapMode: TextArea.Wrap
                     textFormat: TextEdit.PlainText
                     color: AppTheme.textPrimary
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy)
+                                && !event.matches(StandardKey.Cut))
+                            return
+                        if (itemsArea.selectedText.length > 0) {
+                            if (event.matches(StandardKey.Cut))
+                                itemsArea.cut()
+                            else
+                                itemsArea.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                            event.accepted = true
+                        }
+                    }
                 }
             }
             CheckBox {
