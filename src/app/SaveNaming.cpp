@@ -212,6 +212,51 @@ QString lowerMime(const QString &mime)
     return mime.section(QLatin1Char(';'), 0, 0).trimmed().toLower();
 }
 
+QString normalizedMsgtype(const QString &msgtype)
+{
+    QString kind = msgtype.trimmed().toLower();
+    if (kind.startsWith(QLatin1String("m.")))
+        kind = kind.mid(2);
+    return kind;
+}
+
+QString stemForType(const QString &mime, const QString &msgtype)
+{
+    const QString type = lowerMime(mime);
+    if (type.startsWith(QLatin1String("image/")))
+        return QStringLiteral("image");
+    if (type.startsWith(QLatin1String("video/")))
+        return QStringLiteral("video");
+    if (type.startsWith(QLatin1String("audio/")))
+        return QStringLiteral("audio");
+    const QString kind = normalizedMsgtype(msgtype);
+    if (kind == QLatin1String("image") || kind == QLatin1String("sticker"))
+        return QStringLiteral("image");
+    if (kind == QLatin1String("video"))
+        return QStringLiteral("video");
+    if (kind == QLatin1String("audio"))
+        return QStringLiteral("audio");
+    return QStringLiteral("file");
+}
+
+QString sniffedMime(const QByteArray &bytes)
+{
+    if (bytes.isEmpty())
+        return {};
+    static const QMimeDatabase db;
+    const QMimeType type = db.mimeTypeForData(bytes);
+    if (!type.isValid() || type.isDefault())
+        return {};
+    const QString mime = type.name().toLower();
+    // Sniffing must never name a file with an extension that runs.
+    if (riskyMimeTypes().contains(mime))
+        return {};
+    const QString ext = extensionForMime(mime);
+    if (ext.isEmpty() || riskyExtensions().contains(ext))
+        return {};
+    return mime;
+}
+
 bool mimeDatabaseKnowsSuffix(const QString &suffix)
 {
     static const QMimeDatabase db;
@@ -322,21 +367,17 @@ QString extensionOf(const QString &leaf)
     return {};
 }
 
-QString suggestedFileName(const QString &rawName, const QString &mime)
+QString suggestedFileName(const QString &rawName, const QString &mime,
+                          const QString &msgtype, const QByteArray &bytes)
 {
-    const QString ext = extensionForMime(mime);
+    const QString declared = lowerMime(mime);
+    QString type = declared;
+    if (type.isEmpty() || type == QLatin1String("application/octet-stream"))
+        type = sniffedMime(bytes);
+    const QString ext = extensionForMime(type);
     QString leaf = sanitizeLeaf(rawName);
-    if (leaf.isEmpty()) {
-        const QString type = lowerMime(mime);
-        if (type.startsWith(QLatin1String("image/")))
-            leaf = QStringLiteral("image");
-        else if (type.startsWith(QLatin1String("video/")))
-            leaf = QStringLiteral("video");
-        else if (type.startsWith(QLatin1String("audio/")))
-            leaf = QStringLiteral("audio");
-        else
-            leaf = QStringLiteral("file");
-    }
+    if (leaf.isEmpty())
+        leaf = stemForType(type, msgtype);
     // A suffix this table does not know ("scan.xyz") is still the sender's own
     // extension: appending the type's to it gives "scan.xyz.txt" and a
     // one-entry filter that hides the folder. Keep their name as it is.

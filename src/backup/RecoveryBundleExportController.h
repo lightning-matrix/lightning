@@ -118,7 +118,6 @@ private:
     struct Job;
 
     void connectBackend();
-    void releaseRetiredStaging();
     void pollRetiredStaging();
     void setError(const QString &category);
     void setSuccess(const QString &message);

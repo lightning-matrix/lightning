@@ -1208,9 +1208,8 @@ private Q_SLOTS:
                                         recoveryBundleLimits(), &stats, &ok);
             QVERIFY2(!ok, name);
             QVERIFY(out.isEmpty());
-            QCOMPARE(stats.entries, 2);
-            QCOMPARE(stats.inflatedBytes,
-                     qint64(manifest.contents.size() + keys.contents.size()));
+            QCOMPARE(stats.entries, 0);
+            QCOMPARE(stats.inflatedBytes, qint64(0));
         }
 
         TestZipEntry settings;
@@ -1257,7 +1256,8 @@ private Q_SLOTS:
         QVERIFY(!ok);
         QVERIFY(out.isEmpty());
         QCOMPARE(stats.entries, 1);
-        QCOMPARE(stats.inflatedBytes, qint64(manifest.contents.size()));
+        QCOMPARE(stats.inflatedBytes,
+                 qint64(manifest.contents.size() + keys.contents.size()));
     }
 
     void recoveryBundleWriterOutputStillParses()
@@ -1445,6 +1445,69 @@ private Q_SLOTS:
         QCOMPARE(r.stats.droppedMessageBody, 1);
         QVERIFY(r.sanitizedLog.contains(QLatin1String("2 removed")));
         QVERIFY(r.stats.idsReplaced >= 2);
+    }
+
+    void theReviewListsEveryFileAndItsExactSanitizedContent()
+    {
+        QTemporaryDir tmp;
+        const QString dir = tmp.path() + QStringLiteral("/logs");
+        auto dev = std::make_unique<lx::RollingLogDevice>(dir, lx::RollingLimits{});
+        QVERIFY(dev->open(QIODevice::WriteOnly));
+        AsyncLogSink::Limits lim;
+        lim.coalesceMs = 500;
+        AsyncLogSink sink(std::move(dev), lim);
+        sink.log(QtInfoMsg, "matrix.rust",
+                 QStringLiteral("room !Xyzzy:example.org for @alice:example.org"));
+        sink.log(QtInfoMsg, "matrix.app",
+                 QStringLiteral("text body=private message"));
+        sink.log(QtInfoMsg, "matrix.calls", QStringLiteral("active"));
+        QVERIFY(sink.flush(2000));
+
+        LogExportController controller;
+        controller.setDirectory(dir);
+        controller.setDiagnosticsProvider([] {
+            return QStringLiteral("version: x\nuser: @alice:example.org\n"
+                                  "access_token: syt_private_value\n");
+        });
+        controller.setLiteralsProvider([] {
+            return QStringList{QStringLiteral("alice")};
+        });
+        controller.prepare();
+        QTRY_VERIFY_WITH_TIMEOUT(controller.preview().value("ready").toBool(), 5000);
+
+        const QVariantMap p = controller.preview();
+        const QVariantList entries = p.value("entries").toList();
+        QCOMPARE(entries.size(), 3);
+        QStringList names;
+        for (const QVariant &v : entries)
+            names << v.toMap().value("name").toString();
+        QCOMPARE(names, (QStringList{QLatin1String(lx::kReadmeName),
+                                     QLatin1String(lx::kDiagnosticsName),
+                                     QLatin1String(lx::kLogName)}));
+        QVERIFY(p.value("redactions").toMap().value("removedLines").toInt() >= 1);
+
+        QString log;
+        QVERIFY(QMetaObject::invokeMethod(&controller, "previewEntry",
+                                          Q_RETURN_ARG(QString, log),
+                                          Q_ARG(QString, QLatin1String(lx::kLogName))));
+        QVERIFY(log.contains(QLatin1String("matrix.calls: active")));
+        for (const char *secret : {"Xyzzy", "alice", "private message", "syt_"})
+            QVERIFY2(!log.contains(QLatin1String(secret)), secret);
+
+        QString diagnostics;
+        QVERIFY(QMetaObject::invokeMethod(&controller, "previewEntry",
+                                          Q_RETURN_ARG(QString, diagnostics),
+                                          Q_ARG(QString, QLatin1String(lx::kDiagnosticsName))));
+        QVERIFY(diagnostics.contains(QLatin1String("version: x")));
+        for (const char *secret : {"alice", "syt_"})
+            QVERIFY2(!diagnostics.contains(QLatin1String(secret)), secret);
+
+        QString unknown;
+        QVERIFY(QMetaObject::invokeMethod(&controller, "previewEntry",
+                                          Q_RETURN_ARG(QString, unknown),
+                                          Q_ARG(QString, QStringLiteral("../escape"))));
+        QVERIFY(unknown.isEmpty());
+        sink.shutdown(1000);
     }
 
     void aFileThroughTheRealSinkAndRollingDeviceExportsClean()

@@ -123,9 +123,36 @@ private:
     }
 };
 
+// Process-wide state that outlives a backend object, like the Rust terminal
+// registry and per-handle permits.
+struct FakeExportWorld
+{
+    quint64 next = 1000;
+    QHash<qint64, quint64> activeByHandle;
+    QHash<quint64, QString> terminals;
+    int destroyedBackends = 0;
+
+    void finish(quint64 opId)
+    {
+        terminals.insert(opId, QStringLiteral("result"));
+        for (auto it = activeByHandle.begin(); it != activeByHandle.end();) {
+            if (it.value() == opId)
+                it = activeByHandle.erase(it);
+            else
+                ++it;
+        }
+    }
+};
+
 class FakeExportBackend : public RecoveryBundleExportBackend
 {
 public:
+    FakeExportBackend(std::shared_ptr<FakeExportWorld> world, qint64 handle)
+        : m_world(std::move(world)), m_handle(handle)
+    {
+    }
+    ~FakeExportBackend() override { ++m_world->destroyedBackends; }
+
     bool available() const override { return true; }
 
     quint64 startAll(const QString &filePath, const QString &stagingDir,
@@ -143,21 +170,11 @@ public:
     }
     QString takeTerminal(quint64 opId) override
     {
-        return m_terminals.take(opId);
+        return m_world->terminals.take(opId);
     }
 
-    void retireHandle() { ++m_handle; }
-    quint64 activeOp() const { return m_activeOp; }
-    void finish(quint64 opId, bool ok, const QString &category, bool deliver)
-    {
-        m_terminals.insert(opId, QStringLiteral("result"));
-        if (opId == m_activeOp) {
-            m_activeOp = 0;
-            m_activeHandle = -1;
-        }
-        if (deliver)
-            Q_EMIT finished(opId, ok, ok ? 3 : 0, category);
-    }
+    quint64 activeOp() const { return m_world->activeByHandle.value(m_handle); }
+    void finishHeld(quint64 opId) { m_world->finish(opId); }
 
     bool hold = false;
     bool writeOnStart = true;
@@ -167,17 +184,15 @@ private:
     quint64 start(const QString &path, const QString &stagingDir,
                   const QStringList &rooms)
     {
-        const quint64 op = ++m_next;
-        if (m_activeHandle == m_handle) {
+        const quint64 op = ++m_world->next;
+        if (m_world->activeByHandle.contains(m_handle)) {
             lastPermitRefused = true;
             QTimer::singleShot(0, this, [this, op] {
                 Q_EMIT finished(op, false, 0, QStringLiteral("already_running"));
             });
             return op;
         }
-        m_activeHandle = m_handle;
-        m_activeOp = op;
-        m_lastStagingDir = stagingDir;
+        m_world->activeByHandle.insert(m_handle, op);
         if (writeOnStart) {
             QFile file(path);
             if (file.open(QIODevice::WriteOnly)) {
@@ -187,19 +202,17 @@ private:
         }
         if (!hold) {
             QTimer::singleShot(0, this, [this, op] {
-                finish(op, true, QString(), true);
+                m_world->finish(op);
+                Q_EMIT finished(op, true, 3, QString());
             });
         }
         Q_UNUSED(rooms)
+        Q_UNUSED(stagingDir)
         return op;
     }
 
-    int m_handle = 0;
-    int m_activeHandle = -1;
-    quint64 m_activeOp = 0;
-    quint64 m_next = 1000;
-    QString m_lastStagingDir;
-    QHash<quint64, QString> m_terminals;
+    std::shared_ptr<FakeExportWorld> m_world;
+    qint64 m_handle = 0;
 };
 #endif
 
@@ -438,14 +451,14 @@ private Q_SLOTS:
         QQmlApplicationEngine engine;
         QSignalSpy created(&engine, &QQmlApplicationEngine::objectCreated);
         engine.loadFromModule(QStringLiteral("MatrixClient"),
-                              QStringLiteral("SettingsBackupSection"));
+                              QStringLiteral("SettingsRecoveryBundleCard"));
         if (created.isEmpty())
             QVERIFY(created.wait(8000));
         QObject *root = engine.rootObjects().value(0);
         QVERIFY(root);
 
         QVERIFY2(findIn(root, QStringLiteral("recoveryBundleCard")),
-                 "SettingsBackupSection has no recovery-bundle card");
+                 "The recovery-bundle card did not load");
         QObject *hint = findIn(root, QStringLiteral("recoveryBundleHint"));
         QVERIFY(hint);
         const QString copy = hint->property("text").toString();
@@ -1207,10 +1220,8 @@ private Q_SLOTS:
 
     void retiredBackendHandleDoesNotBlockTheNextAccount()
     {
-        auto backend = std::make_unique<FakeExportBackend>();
-        FakeExportBackend *fake = backend.get();
+        auto world = std::make_shared<FakeExportWorld>();
         RecoveryBundleExportController controller;
-        controller.setBackend(std::move(backend));
         controller.setAccountId(QStringLiteral("@alice:example.org"));
 
         QTemporaryDir root;
@@ -1222,24 +1233,33 @@ private Q_SLOTS:
         const QString targetA = dir.filePath(QStringLiteral("alice.zip"));
         const QString targetB = dir.filePath(QStringLiteral("bob.zip"));
         const QString pass = QStringLiteral("correct horse battery staple");
-        fake->hold = true;
+
+        auto backendA = std::make_unique<FakeExportBackend>(world, 1);
+        FakeExportBackend *fakeA = backendA.get();
+        controller.setBackend(std::move(backendA));
+        fakeA->hold = true;
         QVERIFY(controller.start(QUrl::fromLocalFile(targetA), pass, pass,
                                  QStringLiteral("selected"),
                                  { QStringLiteral("!a:example.org") },
                                  false, false));
         QCOMPARE(stagingEntries(root.path()).size(), 1);
-        const quint64 aliceOp = fake->activeOp();
+        const quint64 aliceOp = fakeA->activeOp();
         QVERIFY(aliceOp != 0);
-        fake->writeOnStart = false;
-        fake->startSelected(dir.filePath(QStringLiteral("probe.txt")),
-                            root.path(), QString(), { QStringLiteral("!a:b") });
-        QVERIFY(fake->lastPermitRefused);
-        fake->writeOnStart = true;
+        fakeA->writeOnStart = false;
+        fakeA->startSelected(dir.filePath(QStringLiteral("probe.txt")),
+                             root.path(), QString(), { QStringLiteral("!a:b") });
+        QVERIFY(fakeA->lastPermitRefused);
 
-        fake->retireHandle();
-        controller.setAccountId(QStringLiteral("@bob:example.org"));
+        // The whole backend handle is destroyed while its writer still runs;
+        // a different handle takes over without waiting for it.
+        auto backendB = std::make_unique<FakeExportBackend>(world, 2);
+        FakeExportBackend *fakeB = backendB.get();
+        controller.setBackend(std::move(backendB));
+        QCOMPARE(world->destroyedBackends, 1);
         QVERIFY(!controller.busy());
-        fake->hold = false;
+
+        controller.setAccountId(QStringLiteral("@bob:example.org"));
+        fakeB->hold = false;
         QVERIFY(controller.start(QUrl::fromLocalFile(targetB), pass, pass,
                                  QStringLiteral("all"), {}, false, false));
         QTRY_COMPARE_WITH_TIMEOUT(controller.state(), QStringLiteral("success"),
@@ -1248,11 +1268,12 @@ private Q_SLOTS:
         QVERIFY(!QFileInfo::exists(targetA));
         QCOMPARE(stagingEntries(root.path()).size(), 1);
 
-        // The retired writer stops without a GUI terminal; the backend seam
-        // reports it and the staging is released.
-        fake->finish(aliceOp, true, QString(), false);
+        // The retired writer stops without its GUI terminal; the process-wide
+        // terminal the replacement handle sees releases only A's staging.
+        fakeB->finishHeld(aliceOp);
         QTRY_VERIFY(stagingEntries(root.path()).isEmpty());
         QCOMPARE(controller.state(), QStringLiteral("success"));
+        QVERIFY(controller.resultOk());
         QVERIFY(QFileInfo::exists(targetB));
         QVERIFY(!QFileInfo::exists(targetA));
     }

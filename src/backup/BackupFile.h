@@ -30,8 +30,21 @@ enum class WriteStatus {
     RenameFailed,
 };
 
+struct TargetSnapshot
+{
+    bool exists = false;
+    QByteArray identity;
+};
+
+// Capture the destination when the user confirms overwrite (or confirms it is
+// absent). writeBundle never turns a later file into overwrite consent.
+bool snapshotTarget(const QString &path, TargetSnapshot *snapshot,
+                    QString *error = nullptr);
+
 struct WriteRequest {
     QString targetPath;
+    TargetSnapshot expectedTarget;
+    bool expectedTargetSet = false;
     QString createdAt;
     QString appVersion;
     Scope scope = Scope::AllRooms;
@@ -45,6 +58,12 @@ struct WriteRequest {
 #ifdef LIGHTNING_BACKUP_TEST
     // Runs after staging and checks, immediately before publication.
     std::function<void()> beforePublish;
+    // Runs after the publication source has been verified and immediately
+    // before it is committed to the target.
+    std::function<void()> beforePublishCommit;
+    // Runs after a staged entry has been verified and immediately before it is
+    // removed.
+    std::function<void(const QString &name)> beforeEntryRemoval;
     // Runs after staged entries are checked, immediately before the final
     // staging-directory removal.
     std::function<void()> beforeStagingRemoval;

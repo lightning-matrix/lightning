@@ -1244,11 +1244,11 @@ ExportResult buildExport(const ExportInputs &inputs)
         "Ids are replaced by codes that match inside this file only.\n")
         .arg(QLatin1String(kDiagnosticsName), QLatin1String(kLogName));
 
-    r.zip = writeZip({{QLatin1String(kReadmeName), readme.toUtf8()},
-                      {QLatin1String(kDiagnosticsName),
-                       r.sanitizedDiagnostics.toUtf8()},
-                      {QLatin1String(kLogName), r.sanitizedLog.toUtf8()}},
-                     inputs.when);
+    r.entries = {{QLatin1String(kReadmeName), readme.toUtf8()},
+                 {QLatin1String(kDiagnosticsName),
+                  r.sanitizedDiagnostics.toUtf8()},
+                 {QLatin1String(kLogName), r.sanitizedLog.toUtf8()}};
+    r.zip = writeZip(r.entries, inputs.when);
     return r;
 }
 

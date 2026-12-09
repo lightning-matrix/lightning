@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::password::Secret;
 use crate::rooms::require_client;
-use crate::{bridge, cstr_arg, enqueue, ffi_string, RustClient};
+use crate::{bridge, cstr_arg, enqueue, ffi_string, RustClient, SESSION_THREAD_STACK_BYTES};
 
 const PROGRESS_EVERY: usize = 500;
 
@@ -169,22 +169,26 @@ fn fd_path(file: &std::fs::File) -> PathBuf {
 
 #[cfg(target_os = "linux")]
 fn verify_ancestors(dir: &Path) -> Result<(), &'static str> {
-    use std::os::unix::fs::PermissionsExt;
-    let mut current = dir.parent();
-    while let Some(path) = current {
-        if path.as_os_str().is_empty() {
-            break;
-        }
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::path::Component;
+    if !dir.is_absolute() || dir.components().any(|part| part == Component::ParentDir) {
+        return Err("invalid_path");
+    }
+    let uid = current_uid();
+    let ancestors: Vec<_> = dir.ancestors().skip(1).collect();
+    for path in ancestors.into_iter().rev() {
         let meta = std::fs::symlink_metadata(path).map_err(|err| io_category(&err))?;
         if !meta.file_type().is_dir() {
             return Err("invalid_path");
+        }
+        if meta.uid() != 0 && meta.uid() != uid {
+            return Err("permission_denied");
         }
         let mode = meta.permissions().mode() & 0o777;
         let sticky = meta.permissions().mode() & 0o1000 != 0;
         if mode & 0o022 != 0 && !sticky {
             return Err("permission_denied");
         }
-        current = path.parent();
     }
     Ok(())
 }
@@ -282,7 +286,7 @@ impl PrivateStage {
         let dir = std::fs::File::open(&dir_path).map_err(|err| io_category(&err))?;
         verify_held_dir(&dir, dir_id)?;
         let file_name = staging_file_name(target)?;
-        let file_path = dir_path.join(&file_name);
+        let file_path = fd_path(&dir).join(&file_name);
         create(&file_path).map_err(|err| io_category(&err))?;
         let meta = std::fs::symlink_metadata(&file_path).map_err(|err| io_category(&err))?;
         if !meta.file_type().is_file()
@@ -314,7 +318,7 @@ impl PrivateStage {
     }
 
     fn stage_path(&self) -> PathBuf {
-        self.dir_path.join(&self.file_name)
+        fd_path(&self.dir).join(&self.file_name)
     }
 
     fn verify(&self) -> Result<(), &'static str> {
@@ -810,7 +814,26 @@ where
         .unwrap_or(Err("write_failed"))
 }
 
-#[allow(clippy::too_many_arguments)]
+type BoxedExportFuture =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<usize, &'static str>> + Send>>;
+type ExportWrite = Box<dyn FnOnce(PathBuf) -> BoxedExportFuture + Send>;
+type Collected = Box<dyn Fn(usize) + Send + Sync>;
+
+fn sdk_write(
+    client: matrix_sdk::Client,
+    passphrase: Secret,
+    scope: ExportScope,
+    on_collected: Collected,
+) -> ExportWrite {
+    Box::new(move |path| {
+        Box::pin(
+            async move { write_with_sdk(client, path, &passphrase.0, scope, on_collected).await },
+        )
+    })
+}
+
+/// Runs the writer on the handle's runtime. Used for the stand-alone export
+/// paths; backup output uses `spawn_detached_export` so it survives teardown.
 fn spawn_export<H, P, K, D>(
     runtime: &tokio::runtime::Handle,
     client: matrix_sdk::Client,
@@ -828,74 +851,92 @@ where
     K: Fn() -> bool + Send + Sync + 'static,
     D: FnOnce(Result<usize, &'static str>) + Send + 'static,
 {
-    spawn_export_with_staging(
+    let write = sdk_write(client, passphrase, scope, Box::new(on_collected));
+    spawn_export_with_write(
         runtime,
-        client,
         target,
-        passphrase,
-        scope,
         Staging::Fallback,
         hold,
-        on_collected,
         keep,
+        write,
         on_done,
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-fn spawn_export_with_staging<H, P, K, D>(
+fn spawn_export_with_write<H, K, D>(
     runtime: &tokio::runtime::Handle,
-    client: matrix_sdk::Client,
     target: PathBuf,
-    passphrase: Secret,
-    scope: ExportScope,
     staging: Staging,
     hold: H,
-    on_collected: P,
     keep: K,
+    write: ExportWrite,
     on_done: D,
 ) -> tokio::task::JoinHandle<()>
 where
     H: Send + 'static,
-    P: Fn(usize) + Send + Sync + 'static,
     K: Fn() -> bool + Send + Sync + 'static,
     D: FnOnce(Result<usize, &'static str>) + Send + 'static,
 {
     runtime.spawn(async move {
-        let outcome = match staging {
-            Staging::Fallback => {
-                export_selected_to(&client, &target, &passphrase.0, scope, on_collected, keep).await
-            }
-            Staging::Private(dir) => {
-                export_selected_strict_to(
-                    &client,
-                    &target,
-                    &dir,
-                    &passphrase.0,
-                    scope,
-                    on_collected,
-                    keep,
-                )
-                .await
-            }
-            #[cfg(test)]
-            Staging::Direct => {
-                export_with(
-                    &client,
-                    &target,
-                    &passphrase.0,
-                    on_collected,
-                    keep,
-                    Staging::Direct,
-                )
-                .await
-            }
-        };
-        drop(passphrase);
-        drop(client);
+        let outcome = run_export(
+            &target,
+            staging,
+            create_private,
+            keep,
+            None,
+            |path| {
+                sync_file(path);
+                Ok::<(), &'static str>(())
+            },
+            write,
+        )
+        .await;
         on_done(outcome);
         drop(hold);
     })
+}
+
+/// The strict writer owns a thread and runtime of its own, so retiring the
+/// GUI handle cannot cancel it mid-write. The terminal is published only after
+/// the writer has returned, and staging lives until then.
+fn spawn_detached_export<H, K, D>(
+    target: PathBuf,
+    staging_dir: PathBuf,
+    hold: H,
+    keep: K,
+    write: ExportWrite,
+    on_done: D,
+) -> Result<(), String>
+where
+    H: Send + 'static,
+    K: Fn() -> bool + Send + Sync + 'static,
+    D: FnOnce(Result<usize, &'static str>) + Send + 'static,
+{
+    std::thread::Builder::new()
+        .name("lightning-keyexport".to_owned())
+        .stack_size(SESSION_THREAD_STACK_BYTES)
+        .spawn(move || {
+            let outcome = match tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime.block_on(run_export(
+                    &target,
+                    Staging::Private(staging_dir),
+                    create_private,
+                    keep,
+                    None,
+                    sync_file_checked,
+                    write,
+                )),
+                Err(_) => Err("write_failed"),
+            };
+            on_done(outcome);
+            drop(hold);
+        })
+        .map(|_| ())
+        .map_err(|_| "write_failed".to_owned())
 }
 
 fn progress_event(op_id: u64, lifecycle: u64, collected: usize) -> serde_json::Value {
@@ -950,6 +991,21 @@ fn start_export_scoped(
     scope: ExportScope,
     staging: Staging,
 ) -> Result<(), String> {
+    start_export_scoped_with(handle, target, passphrase, op_id, scope, staging, sdk_write)
+}
+
+fn start_export_scoped_with<M>(
+    handle: &RustClient,
+    target: PathBuf,
+    passphrase: Secret,
+    op_id: u64,
+    scope: ExportScope,
+    staging: Staging,
+    make_write: M,
+) -> Result<(), String>
+where
+    M: FnOnce(matrix_sdk::Client, Secret, ExportScope, Collected) -> ExportWrite + Send + 'static,
+{
     precheck(&target, &passphrase.0).map_err(str::to_owned)?;
     let client = require_client(handle).map_err(|_| "not_signed_in".to_owned())?;
     let guard =
@@ -959,33 +1015,44 @@ fn start_export_scoped(
     let timelines = Arc::clone(&handle.timelines);
     let keep_timelines = Arc::clone(&timelines);
     let lifecycle = timelines.lifecycle();
-    let export = spawn_export_with_staging(
-        handle.runtime.handle(),
-        client,
-        target,
-        passphrase,
-        scope,
-        staging,
-        guard,
-        move |n| enqueue(&progress_events, progress_event(op_id, lifecycle, n)),
-        move || keep_timelines.lifecycle_current(lifecycle),
-        move |outcome| {
-            let event = result_event(op_id, lifecycle, outcome);
-            if let Ok(mut map) = EXPORT_TERMINALS.lock() {
-                map.retain(|(id, _)| *id != op_id);
-                map.push((op_id, event.to_string()));
-            }
-            if timelines.lifecycle_current(lifecycle) {
-                enqueue(&events, event);
-            }
-        },
-    );
-    handle.spawn_room_action(async move {
-        let _ = export.await;
-    });
-    Ok(())
+    let on_collected: Collected =
+        Box::new(move |n| enqueue(&progress_events, progress_event(op_id, lifecycle, n)));
+    let keep = move || keep_timelines.lifecycle_current(lifecycle);
+    let done_events = Arc::clone(&events);
+    let done_timelines = Arc::clone(&timelines);
+    let on_done = move |outcome: Result<usize, &'static str>| {
+        let event = result_event(op_id, lifecycle, outcome);
+        if let Ok(mut map) = EXPORT_TERMINALS.lock() {
+            map.retain(|(id, _)| *id != op_id);
+            map.push((op_id, event.to_string()));
+        }
+        if done_timelines.lifecycle_current(lifecycle) {
+            enqueue(&done_events, event);
+        }
+    };
+    match staging {
+        Staging::Private(dir) => {
+            let write = make_write(client, passphrase, scope, on_collected);
+            spawn_detached_export(target, dir, guard, keep, write, on_done)
+        }
+        other => {
+            let write = make_write(client, passphrase, scope, on_collected);
+            let export = spawn_export_with_write(
+                handle.runtime.handle(),
+                target,
+                other,
+                guard,
+                keep,
+                write,
+                on_done,
+            );
+            handle.spawn_room_action(async move {
+                let _ = export.await;
+            });
+            Ok(())
+        }
+    }
 }
-
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_export_room_keys(
     ptr: *mut c_void,
@@ -1527,12 +1594,14 @@ mod tests {
         let stage_file = Arc::new(Mutex::new(None::<PathBuf>));
         let stage_file_in = Arc::clone(&stage_file);
         let stage_file_writer = Arc::clone(&stage_file);
+        let stage_dir_in = stage_dir.clone();
 
         let outcome = export_strict_with(
             target.clone(),
             stage_dir.clone(),
             move |path: &Path| {
-                *stage_file_in.lock().unwrap() = Some(path.to_path_buf());
+                *stage_file_in.lock().unwrap() =
+                    Some(stage_dir_in.join(path.file_name().unwrap()));
                 create_private(path)
             },
             |_| Ok::<(), &'static str>(()),
@@ -1817,6 +1886,155 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "previous export");
         assert!(partial_files(&stage_dir).is_empty());
         assert!(stage_dir.exists(), "only owned staging is removed");
+    }
+
+    fn take_export_terminal(op_id: u64) -> String {
+        let ptr = unsafe { mx_rust_take_export_terminal(op_id) };
+        if ptr.is_null() {
+            return String::new();
+        }
+        let text = unsafe { std::ffi::CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned();
+        unsafe { crate::mx_rust_free_cstring(ptr) };
+        text
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_retired_handle_writer_publishes_one_terminal_after_it_stops() {
+        let scratch = Scratch::new("retired-writer");
+        let stage_dir = private_staging_dir(&scratch);
+        let target = scratch.0.join("keys.txt");
+        std::fs::write(&target, "previous export").unwrap();
+
+        let store = scratch.0.join("store");
+        let client = {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("client runtime");
+            runtime.block_on(client_on_store(&store, "RETIRED"))
+        };
+        let handle = Box::new(RustClient::new(store.clone()).expect("handle"));
+        *handle.client.lock().unwrap() = Some(client.clone());
+        {
+            // The writer's Client clone is what keeps this owner's store open.
+            let mut probe = crate::storeclose::StoreProbe::default();
+            probe.set_owner(Some(&*handle as *const RustClient as usize));
+            probe.attach_client(&client);
+            crate::storeclose::register(&store, probe);
+        }
+        drop(client);
+        let token = handle.serial;
+
+        let op_id = 9_300_017;
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        start_export_scoped_with(
+            &handle,
+            target.clone(),
+            Secret("pass".to_owned()),
+            op_id,
+            ExportScope::AllRooms,
+            Staging::Private(stage_dir.clone()),
+            move |client, _secret, _scope, _collected| {
+                Box::new(move |path| {
+                    Box::pin(async move {
+                        // The writer holds the client and parks on the async
+                        // runtime, so a runtime shutdown really drops it.
+                        let _client = client;
+                        std::fs::write(&path, "staged export").expect("stage write");
+                        let _ = started_tx.send(());
+                        let _ = release_rx.await;
+                        Ok::<usize, &'static str>(1)
+                    })
+                })
+            },
+        )
+        .expect("export started");
+
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the held writer has started");
+        assert_eq!(partial_files(&stage_dir).len(), 1);
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "previous export");
+
+        // Retiring the handle shuts its own runtime down. The writer owns a
+        // different thread and runtime, so it keeps running past the bounded
+        // store wait, and its store ownership stays unresolved until the
+        // probes actually die.
+        let released = crate::retire_bridge_tagged(handle, Some(token));
+        assert!(!released.closed);
+        assert!(
+            released.waited_ms >= crate::RETIRE_STORE_RELEASE_WAIT_MS,
+            "the retire wait must be bounded and past its budget: {released:?}"
+        );
+        assert!(take_export_terminal(op_id).is_empty());
+        assert_eq!(
+            partial_files(&stage_dir).len(),
+            1,
+            "staging survives the retired handle"
+        );
+        assert_eq!(
+            crate::storeclose::release_state(token),
+            0,
+            "the owner stays held while its writer runs"
+        );
+        assert_eq!(
+            crate::storeclose::any_held_path(&store),
+            1,
+            "deletion stays blocked while the store is held"
+        );
+
+        let _ = release_tx.send(());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let terminal = loop {
+            let terminal = take_export_terminal(op_id);
+            if !terminal.is_empty() {
+                break terminal;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "no terminal after the writer stopped"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        // The retiring handle bumped the lifecycle, so the writer must not
+        // publish; it still has to report and clean its own staging.
+        assert!(terminal.contains("\"ok\":false"), "{terminal}");
+        assert!(
+            terminal.contains("\"category\":\"cancelled\""),
+            "{terminal}"
+        );
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "previous export");
+        assert!(partial_files(&stage_dir).is_empty());
+        assert!(
+            take_export_terminal(op_id).is_empty(),
+            "the terminal is durable and taken exactly once"
+        );
+
+        // Only the actual probe death releases the owner record; the terminal
+        // above is never used as the proof.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            match crate::storeclose::release_state(token) {
+                1 => break,
+                0 => {}
+                other => panic!("unexpected release state {other}"),
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the owner record was never released after the store closed"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(crate::storeclose::release_state(token), -1);
+        assert_eq!(
+            crate::storeclose::any_held_path(&store),
+            0,
+            "authorized deletion can proceed after the real close"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

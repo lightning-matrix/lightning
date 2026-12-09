@@ -313,6 +313,34 @@ private Q_SLOTS:
         QCOMPARE(settings.textScale(), 100);
     }
 
+    void bridgePreflightRejectionBlocksPreviewAndAllSdkWork()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+        controller.setKeyPreflight([](const QByteArray &, QString *category) {
+            *category = QStringLiteral("unsupported_work_factor");
+            return false;
+        });
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(!controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(!controller.previewReady());
+        QVERIFY(!controller.confirm(QStringLiteral("pass"), false, true));
+        QVERIFY(!controller.confirm(QStringLiteral("pass"), true, true));
+        QCOMPARE(importer.calls, 0);
+        QCOMPARE(importer.authCalls, 0);
+        QCOMPARE(settings.textScale(), 100);
+    }
+
     void tamperedKeysAreRejectedByTheManifestDigest()
     {
         QSettings().clear();
@@ -599,6 +627,275 @@ private Q_SLOTS:
                                 { QStringLiteral("!room:example.org") });
         QCOMPARE(controller.keyState(), QStringLiteral("success"));
         QCOMPARE(controller.settingsState(), QStringLiteral("applied"));
+        QCOMPARE(settings.textScale(), 125);
+    }
+
+    void standaloneFailuresHaveOneProductionOwner()
+    {
+        const QString path = QFINDTESTDATA("../src/app/AppController.cpp");
+        QVERIFY(!path.isEmpty());
+        QFile source(path);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        const QByteArray code = source.readAll();
+        QCOMPARE(code.count("&RustSdkMatrixClient::roomKeyImportFailed"), 1);
+    }
+
+    void standaloneUiReceivesSynchronousDispatchFailure()
+    {
+        PortableBackupImportAdapter adapter;
+        adapter.setBackend(
+            [] { return true; },
+            [&adapter](quint64 opId, const QString &, const QString &, bool) {
+                adapter.backendStarted(opId);
+                adapter.backendProgress(opId, 0, 1);
+                adapter.backendFailed(opId, QStringLiteral("import_failed"));
+                return true;
+            });
+        quint64 uiOp = 0;
+        QStringList states;
+        QString failure;
+        int progress = -1;
+        connect(&adapter, &PortableBackupKeyImporter::started,
+                this, [&uiOp, &states](quint64 opId) {
+                    if (opId == uiOp)
+                        states.append(QStringLiteral("importing"));
+                });
+        connect(&adapter, &PortableBackupKeyImporter::progress,
+                this, [&uiOp, &progress](quint64 opId, int, int total) {
+                    if (opId == uiOp)
+                        progress = total;
+                });
+        connect(&adapter, &PortableBackupKeyImporter::failed,
+                this, [&uiOp, &states, &failure](quint64 opId,
+                                                const QString &category) {
+                    if (opId != uiOp)
+                        return;
+                    states.append(QStringLiteral("failed"));
+                    failure = category;
+                    uiOp = 0;
+                });
+
+        uiOp = adapter.startStandaloneImport(QStringLiteral("/tmp/standalone.txt"),
+                                             QStringLiteral("pass"));
+        QVERIFY(uiOp != 0);
+        QTRY_COMPARE(states.size(), 2);
+        QCOMPARE(states, (QStringList{QStringLiteral("importing"),
+                                      QStringLiteral("failed")}));
+        QCOMPARE(progress, 1);
+        QCOMPARE(failure, QStringLiteral("import_failed"));
+        QCOMPARE(uiOp, quint64(0));
+        QVERIFY(adapter.idle());
+    }
+
+    void standaloneUiUsesRecoveredTerminalAndIgnoresDuplicate()
+    {
+        FakeBackend backend;
+        backend.active = true;
+        bool lost = false;
+        PortableBackupImportTerminal recovered;
+        PortableBackupImportAdapter adapter;
+        adapter.setBackend(
+            [&backend] { return backend.canStart; },
+            [&backend](quint64 opId, const QString &path,
+                       const QString &passphrase, bool auth) {
+                return backend.start(opId, path, passphrase, auth);
+            },
+            [&backend] { return backend.active; },
+            [&lost, &recovered](quint64) {
+                return lost ? recovered : PortableBackupImportTerminal{};
+            });
+
+        quint64 uiOp = 0;
+        int uiImported = 0;
+        QString uiState;
+        connect(&adapter, &PortableBackupKeyImporter::started,
+                [&uiOp, &uiState](quint64 opId) {
+                    if (opId == uiOp)
+                        uiState = QStringLiteral("importing");
+                });
+        connect(&adapter, &PortableBackupKeyImporter::finished,
+                [&uiOp, &uiImported, &uiState](quint64 opId, int imported,
+                                               int, int, const QStringList &) {
+                    if (opId != uiOp)
+                        return;
+                    uiState = QStringLiteral("done");
+                    uiImported = imported;
+                });
+        connect(&adapter, &PortableBackupKeyImporter::failed,
+                [&uiOp, &uiState](quint64 opId, const QString &) {
+                    if (opId == uiOp)
+                        uiState = QStringLiteral("failed");
+                });
+
+        uiOp = adapter.startStandaloneImport(QStringLiteral("/tmp/standalone.txt"),
+                                             QStringLiteral("pass"));
+        QVERIFY(uiOp != 0);
+        adapter.backendStarted(uiOp);
+        QCOMPARE(uiState, QStringLiteral("importing"));
+
+        lost = true;
+        backend.active = false;
+        recovered.valid = true;
+        recovered.ok = true;
+        recovered.imported = 4;
+        QTRY_COMPARE(uiState, QStringLiteral("done"));
+        QCOMPARE(uiImported, 4);
+
+        const quint64 oldOp = uiOp;
+        lost = false;
+        recovered = PortableBackupImportTerminal{};
+        backend.active = true;
+        uiOp = adapter.startStandaloneImport(QStringLiteral("/tmp/next.txt"),
+                                             QStringLiteral("pass"));
+        adapter.backendStarted(uiOp);
+        QCOMPARE(uiState, QStringLiteral("importing"));
+        adapter.backendFinished(oldOp, 99, 99, 99,
+                                { QStringLiteral("!old:example.org") });
+        adapter.backendFailed(oldOp, QStringLiteral("bad_passphrase"));
+        QCOMPARE(uiState, QStringLiteral("importing"));
+        QCOMPARE(uiImported, 4);
+        adapter.backendFinished(uiOp, 2, 2, 1,
+                                { QStringLiteral("!room:example.org") });
+        QCOMPARE(uiState, QStringLiteral("done"));
+        QCOMPARE(uiImported, 2);
+    }
+
+    void retiredStagingIsReleasedByHandleRetirementWithoutTerminal()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeBackend backend;
+        quint64 handleGeneration = 7;
+        PortableBackupImportAdapter adapter;
+        adapter.setBackend(
+            [&backend] { return backend.canStart; },
+            [&backend](quint64 opId, const QString &path,
+                       const QString &passphrase, bool auth) {
+                return backend.start(opId, path, passphrase, auth);
+            },
+            {}, {}, [&handleGeneration] { return handleGeneration; });
+        PortableBackupController controller;
+        controller.setImporter(&adapter);
+        controller.setSettings(&settings);
+        controller.setAccountId(QStringLiteral("@alice:example.org"));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        const QString oldPath = backend.lastPath;
+        QVERIFY(QFile::exists(oldPath));
+
+        adapter.retire();
+        ++handleGeneration;
+        controller.setAccountId(QStringLiteral("@bob:example.org"));
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        const QString newPath = backend.lastPath;
+        QCOMPARE(controller.keyState(), QStringLiteral("importing"));
+        QVERIFY(QFile::exists(oldPath));
+        QVERIFY(QFile::exists(newPath));
+
+        adapter.releaseRetired(handleGeneration, true, 0);
+        QVERIFY(QFile::exists(oldPath));
+        adapter.releaseRetired(7, false, 0);
+        QVERIFY(QFile::exists(oldPath));
+        QVERIFY(QFile::exists(newPath));
+        QCOMPARE(controller.keyState(), QStringLiteral("importing"));
+
+        adapter.releaseRetired(7, true, 0);
+        QVERIFY(!QFile::exists(oldPath));
+        QVERIFY(QFile::exists(newPath));
+        QCOMPARE(controller.keyState(), QStringLiteral("importing"));
+
+        adapter.backendFinished(adapter.currentOp(), 1, 1, 1,
+                                { QStringLiteral("!room:example.org") });
+        QCOMPARE(controller.keyState(), QStringLiteral("success"));
+        QCOMPARE(settings.textScale(), 125);
+    }
+
+    void retiredStagingAwaitsTheReaderReceiptNotHandleDestruction()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeBackend backend;
+        quint64 handleGeneration = 11;
+        PortableBackupImportAdapter adapter;
+        adapter.setBackend(
+            [&backend] { return backend.canStart; },
+            [&backend](quint64 opId, const QString &path,
+                       const QString &passphrase, bool auth) {
+                return backend.start(opId, path, passphrase, auth);
+            },
+            {}, {}, [&handleGeneration] { return handleGeneration; });
+        bool readerStopped = false;
+        QList<quint64> forgotten;
+        adapter.setRetirementReceipts(
+            [&readerStopped](quint64 receipt) {
+                return receipt == 42 && readerStopped;
+            },
+            [&forgotten](quint64 receipt) { forgotten.append(receipt); });
+        PortableBackupController controller;
+        controller.setImporter(&adapter);
+        controller.setSettings(&settings);
+        controller.setAccountId(QStringLiteral("@alice:example.org"));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        const QString oldPath = backend.lastPath;
+        const quint64 oldOp = adapter.currentOp();
+        QVERIFY(QFile::exists(oldPath));
+
+        adapter.retire();
+        ++handleGeneration;
+        controller.setAccountId(QStringLiteral("@bob:example.org"));
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+        QVERIFY(controller.confirm(QStringLiteral("pass"), true, true));
+        const QString newPath = backend.lastPath;
+        QVERIFY(QFile::exists(oldPath));
+        QVERIFY(QFile::exists(newPath));
+
+        // The handle was destroyed without joining the old reader. Only the
+        // receipt can release the old staging, and it has not fired yet.
+        adapter.releaseRetired(11, false, 42);
+        QTest::qWait(400);
+        QVERIFY(QFile::exists(oldPath));
+        QVERIFY(forgotten.isEmpty());
+        QVERIFY(QFile::exists(newPath));
+        QCOMPARE(controller.keyState(), QStringLiteral("importing"));
+        QCOMPARE(settings.textScale(), 100);
+
+        // The retired reader stops: the receipt releases only the old staging.
+        readerStopped = true;
+        QTRY_VERIFY(!QFile::exists(oldPath));
+        QCOMPARE(forgotten.size(), 1);
+        QCOMPARE(forgotten.first(), quint64(42));
+        QVERIFY(QFile::exists(newPath));
+        QCOMPARE(controller.keyState(), QStringLiteral("importing"));
+        QCOMPARE(settings.textScale(), 100);
+
+        // A terminal from the retired operation still cannot settle the new one.
+        adapter.backendFinished(oldOp, 99, 99, 99,
+                                { QStringLiteral("!old:example.org") });
+        QCOMPARE(controller.keyState(), QStringLiteral("importing"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("none"));
+        QCOMPARE(settings.textScale(), 100);
+
+        adapter.backendFinished(adapter.currentOp(), 1, 1, 1,
+                                { QStringLiteral("!room:example.org") });
+        QCOMPARE(controller.keyState(), QStringLiteral("success"));
         QCOMPARE(settings.textScale(), 125);
     }
 

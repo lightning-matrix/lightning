@@ -3,6 +3,7 @@
 #include "app/LogExport.h"
 #include "settings/SettingsPortable.h"
 
+#include <QDataStream>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -12,6 +13,8 @@
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 
+#include <cstring>
+#include <filesystem>
 #include <string>
 #include <utility>
 #include <vector>
@@ -287,6 +290,46 @@ bool fileIdentityAt(int dirFd, const QString &leaf, FileIdentity *identity)
 }
 #endif
 
+QByteArray encodeIdentity(const FileIdentity &identity)
+{
+    QByteArray bytes;
+    QDataStream stream(&bytes, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_0);
+    stream << quint8(1);
+#ifdef Q_OS_WIN
+    stream << quint32(identity.volume) << quint32(identity.indexHigh)
+           << quint32(identity.indexLow);
+#else
+    stream << identity.device << identity.inode;
+#endif
+    return bytes;
+}
+
+bool decodeIdentity(const QByteArray &bytes, FileIdentity *identity)
+{
+    QDataStream stream(bytes);
+    stream.setVersion(QDataStream::Qt_6_0);
+    quint8 version = 0;
+    stream >> version;
+    if (version != 1)
+        return false;
+#ifdef Q_OS_WIN
+    quint32 volume = 0;
+    quint32 indexHigh = 0;
+    quint32 indexLow = 0;
+    stream >> volume >> indexHigh >> indexLow;
+    identity->volume = volume;
+    identity->indexHigh = indexHigh;
+    identity->indexLow = indexLow;
+#else
+    stream >> identity->device >> identity->inode;
+#endif
+    if (stream.status() != QDataStream::Ok)
+        return false;
+    identity->valid = true;
+    return true;
+}
+
 bool sameIdentity(const DirectoryIdentity &a, const DirectoryIdentity &b)
 {
     if (!a.valid || !b.valid)
@@ -363,13 +406,15 @@ struct StagingState
     QString directory;
     DirectoryIdentity identity;
     QHash<QString, FileIdentity> entries;
+#ifdef LIGHTNING_BACKUP_TEST
+    std::function<void()> beforePublishCommit;
+    std::function<void(const QString &)> beforeEntryRemoval;
+    std::function<void()> beforeRemove;
+#endif
 #ifdef Q_OS_UNIX
     int dirFd = -1;
     int parentFd = -1;
     QString leaf;
-#ifdef LIGHTNING_BACKUP_TEST
-    std::function<void()> beforeRemove;
-#endif
     ~StagingState()
     {
         if (dirFd >= 0)
@@ -526,6 +571,13 @@ bool readStagedFile(const StagingState &state, const QString &name,
 #endif
 }
 
+#ifdef Q_OS_WIN
+HANDLE openVerifiedHandle(const QString &path, bool directory, const FileIdentity &expected,
+                          DWORD access);
+bool removeVerifiedHandle(HANDLE handle);
+bool removeVerifiedPath(const QString &path, const FileIdentity &identity, bool directory);
+#endif
+
 bool removeStaging(StagingState &state)
 {
     if (state.directory.isEmpty())
@@ -544,10 +596,30 @@ bool removeStaging(StagingState &state)
             ok = false;
             continue;
         }
+#ifdef LIGHTNING_BACKUP_TEST
+        if (state.beforeEntryRemoval)
+            state.beforeEntryRemoval(it.key());
+#endif
         if (::unlinkat(state.dirFd, leaf.constData(), 0) != 0)
             ok = false;
 #else
         const QString path = QDir(state.directory).filePath(it.key());
+#ifdef Q_OS_WIN
+        HANDLE handle = openVerifiedHandle(path, false, it.value(), DELETE);
+        if (handle == INVALID_HANDLE_VALUE) {
+            const QFileInfo info(path);
+            if (info.exists() || info.isSymLink())
+                ok = false;
+            continue;
+        }
+#ifdef LIGHTNING_BACKUP_TEST
+        if (state.beforeEntryRemoval)
+            state.beforeEntryRemoval(it.key());
+#endif
+        if (!removeVerifiedHandle(handle))
+            ok = false;
+        CloseHandle(handle);
+#else
         FileIdentity current;
         if (!fileIdentityFromPath(path, &current)) {
             const QFileInfo info(path);
@@ -559,8 +631,13 @@ bool removeStaging(StagingState &state)
             ok = false;
             continue;
         }
+#ifdef LIGHTNING_BACKUP_TEST
+        if (state.beforeEntryRemoval)
+            state.beforeEntryRemoval(it.key());
+#endif
         if (!QFile::remove(path))
             ok = false;
+#endif
 #endif
     }
     if (!ok)
@@ -575,41 +652,74 @@ bool removeStaging(StagingState &state)
     return state.parentFd >= 0
         && ::unlinkat(state.parentFd, QFile::encodeName(state.leaf).constData(), AT_REMOVEDIR)
         == 0;
+#elif defined(Q_OS_WIN)
+    return removeVerifiedPath(state.directory, state.identity, true);
 #else
     return QDir().rmdir(state.directory);
 #endif
 }
 
-bool validTarget(const QString &targetPath, bool overwrite, bool *existed,
-                 FileIdentity *identity, WriteResult *result)
+bool validTarget(const WriteRequest &request, bool *existed, FileIdentity *identity,
+                 WriteResult *result)
 {
-    if (targetPath.isEmpty())
+    if (request.targetPath.isEmpty()) {
+        result->status = WriteStatus::InvalidRequest;
+        result->error = QStringLiteral("invalid_path");
         return false;
-    const QFileInfo target(targetPath);
-    if (target.fileName().isEmpty())
+    }
+    const QFileInfo target(request.targetPath);
+    if (target.fileName().isEmpty()) {
+        result->status = WriteStatus::InvalidRequest;
+        result->error = QStringLiteral("invalid_path");
         return false;
+    }
     if (target.isSymLink()) {
         result->status = WriteStatus::SymlinkRefused;
         result->error = QStringLiteral("symlink_target");
         return false;
     }
-    *existed = target.exists();
-    if (*existed) {
-        if (!overwrite) {
+    if (!request.expectedTargetSet) {
+        result->status = WriteStatus::InvalidRequest;
+        result->error = QStringLiteral("expected_target");
+        return false;
+    }
+    *existed = request.expectedTarget.exists;
+    const bool currentExists = target.exists();
+    if (request.expectedTarget.exists) {
+        if (!request.overwrite) {
+            result->status = currentExists ? WriteStatus::TargetExists
+                                           : WriteStatus::TargetChanged;
+            result->error = currentExists ? QStringLiteral("target_exists")
+                                          : QStringLiteral("target_changed");
+            return false;
+        }
+        if (!currentExists || !target.isFile()) {
+            result->status = WriteStatus::TargetChanged;
+            result->error = QStringLiteral("target_changed");
+            return false;
+        }
+        FileIdentity expected;
+        FileIdentity current;
+        if (!decodeIdentity(request.expectedTarget.identity, &expected)) {
+            result->status = WriteStatus::InvalidRequest;
+            result->error = QStringLiteral("expected_target");
+            return false;
+        }
+        if (!fileIdentityFromPath(request.targetPath, &current)
+            || !sameIdentity(current, expected)) {
+            result->status = WriteStatus::TargetChanged;
+            result->error = QStringLiteral("target_changed");
+            return false;
+        }
+        *existed = true;
+        *identity = expected;
+    } else {
+        if (currentExists) {
             result->status = WriteStatus::TargetExists;
             result->error = QStringLiteral("target_exists");
             return false;
         }
-        if (!target.isFile()) {
-            result->status = WriteStatus::InvalidRequest;
-            result->error = QStringLiteral("target_not_file");
-            return false;
-        }
-        if (!fileIdentityFromPath(targetPath, identity)) {
-            result->status = WriteStatus::WriteFailed;
-            result->error = QStringLiteral("target_identity");
-            return false;
-        }
+        *existed = false;
     }
     const QFileInfo parent(target.absolutePath());
     if (!parent.isDir()) {
@@ -724,33 +834,14 @@ bool strictZipCheck(const QByteArray &zip)
     return hasKeys && hasSettings == !settingsBytes.isEmpty();
 }
 
-#ifndef Q_OS_UNIX
+#if !defined(Q_OS_UNIX) && !defined(Q_OS_WIN)
 bool replaceFile(const QString &from, const QString &to)
 {
-#ifdef Q_OS_WIN
-    const std::wstring wideFrom = from.toStdWString();
-    const std::wstring wideTo = to.toStdWString();
-    return MoveFileExW(wideFrom.c_str(), wideTo.c_str(),
-                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)
-        != 0;
-#else
     return QFile::rename(from, to);
-#endif
 }
 
 bool exclusivePublish(const QString &from, const QString &to, WriteStatus *status)
 {
-#ifdef Q_OS_WIN
-    const std::wstring wideFrom = from.toStdWString();
-    const std::wstring wideTo = to.toStdWString();
-    if (MoveFileExW(wideFrom.c_str(), wideTo.c_str(), MOVEFILE_WRITE_THROUGH) != 0)
-        return true;
-    const DWORD error = GetLastError();
-    *status = (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS)
-        ? WriteStatus::TargetExists
-        : WriteStatus::RenameFailed;
-    return false;
-#else
     if (QFileInfo::exists(to)) {
         *status = WriteStatus::TargetExists;
         return false;
@@ -760,7 +851,73 @@ bool exclusivePublish(const QString &from, const QString &to, WriteStatus *statu
         return false;
     }
     return true;
+}
 #endif
+
+#ifdef Q_OS_WIN
+// A pathname is only a name; hold the verified object so the commit and the
+// cleanup act on the bytes that were checked, not on a late substitute.
+HANDLE openVerifiedHandle(const QString &path, bool directory, const FileIdentity &expected,
+                          DWORD access)
+{
+    const std::wstring wide = path.toStdWString();
+    DWORD flags = FILE_FLAG_OPEN_REPARSE_POINT;
+    if (directory)
+        flags |= FILE_FLAG_BACKUP_SEMANTICS;
+    HANDLE handle = CreateFileW(wide.c_str(), access, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                                nullptr, OPEN_EXISTING, flags, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return INVALID_HANDLE_VALUE;
+    BY_HANDLE_FILE_INFORMATION info{};
+    FileIdentity current;
+    const bool ok = GetFileInformationByHandle(handle, &info) != 0;
+    if (ok) {
+        current.volume = info.dwVolumeSerialNumber;
+        current.indexHigh = info.nFileIndexHigh;
+        current.indexLow = info.nFileIndexLow;
+        current.valid = true;
+    }
+    if (!ok || !sameIdentity(current, expected)) {
+        CloseHandle(handle);
+        return INVALID_HANDLE_VALUE;
+    }
+    return handle;
+}
+
+bool renameVerifiedHandle(HANDLE handle, const QString &to, bool replace, DWORD *error)
+{
+    const std::wstring wide =
+        QDir::toNativeSeparators(QFileInfo(to).absoluteFilePath()).toStdWString();
+    const DWORD nameBytes = DWORD(wide.size() * sizeof(wchar_t));
+    std::vector<BYTE> buffer(sizeof(FILE_RENAME_INFO) + nameBytes);
+    auto *info = reinterpret_cast<FILE_RENAME_INFO *>(buffer.data());
+    std::memset(info, 0, buffer.size());
+    info->ReplaceIfExists = replace ? TRUE : FALSE;
+    info->RootDirectory = nullptr;
+    info->FileNameLength = nameBytes;
+    std::memcpy(info->FileName, wide.data(), nameBytes);
+    if (SetFileInformationByHandle(handle, FileRenameInfo, info, DWORD(buffer.size())))
+        return true;
+    if (error)
+        *error = GetLastError();
+    return false;
+}
+
+bool removeVerifiedHandle(HANDLE handle)
+{
+    FILE_DISPOSITION_INFO info{};
+    info.DeleteFile = TRUE;
+    return SetFileInformationByHandle(handle, FileDispositionInfo, &info, sizeof(info)) != 0;
+}
+
+bool removeVerifiedPath(const QString &path, const FileIdentity &identity, bool directory)
+{
+    HANDLE handle = openVerifiedHandle(path, directory, identity, DELETE);
+    if (handle == INVALID_HANDLE_VALUE)
+        return false;
+    const bool removed = removeVerifiedHandle(handle);
+    CloseHandle(handle);
+    return removed;
 }
 #endif
 
@@ -930,7 +1087,27 @@ public:
         m_publishLeaf.clear();
         return false;
 #else
-        return true;
+        if (!temporaryUnchanged())
+            return false;
+        for (int attempt = 0; attempt < 32; ++attempt) {
+            m_publishLeaf = QStringLiteral(".publish.tmp-%1")
+                                .arg(QString::number(
+                                    QRandomGenerator::global()->generate64(), 36));
+            const QString publishPath =
+                QDir(m_staging->directory).filePath(m_publishLeaf);
+            std::error_code error;
+            std::filesystem::create_hard_link(
+                QFileInfo(m_temp).filesystemAbsoluteFilePath(),
+                QFileInfo(publishPath).filesystemAbsoluteFilePath(), error);
+            if (error)
+                continue;
+            FileIdentity linked;
+            if (fileIdentityFromPath(publishPath, &linked)
+                && sameIdentity(linked, m_tempIdentity))
+                return true;
+        }
+        m_publishLeaf.clear();
+        return false;
 #endif
     }
 
@@ -964,18 +1141,38 @@ public:
                 *status = WriteStatus::TargetChanged;
                 return false;
             }
+        }
+#ifdef LIGHTNING_BACKUP_TEST
+        if (m_staging->beforePublishCommit)
+            m_staging->beforePublishCommit();
+#endif
+        if (m_replace) {
             if (::renameat(m_staging->dirFd, protectedLeaf.constData(), m_staging->parentFd,
                            targetLeaf.constData())
                 != 0) {
                 *status = WriteStatus::RenameFailed;
                 return false;
             }
-        } else if (::linkat(m_staging->dirFd, protectedLeaf.constData(), m_staging->parentFd,
-                            targetLeaf.constData(), 0)
-                   != 0) {
-            *status = errno == EEXIST ? WriteStatus::TargetExists
-                                      : WriteStatus::WriteFailed;
-            return false;
+        } else {
+#ifdef Q_OS_LINUX
+            const QByteArray sourcePath =
+                QByteArrayLiteral("/proc/self/fd/") + QByteArray::number(m_fd);
+            if (::linkat(AT_FDCWD, sourcePath.constData(), m_staging->parentFd,
+                         targetLeaf.constData(), AT_SYMLINK_FOLLOW)
+                != 0) {
+                *status = errno == EEXIST ? WriteStatus::TargetExists
+                                          : WriteStatus::WriteFailed;
+                return false;
+            }
+#else
+            if (::linkat(m_staging->dirFd, protectedLeaf.constData(), m_staging->parentFd,
+                         targetLeaf.constData(), 0)
+                != 0) {
+                *status = errno == EEXIST ? WriteStatus::TargetExists
+                                          : WriteStatus::WriteFailed;
+                return false;
+            }
+#endif
         }
         removeTempEntry();
         ::fsync(m_staging->parentFd);
@@ -985,7 +1182,44 @@ public:
 #else
         if (m_file.isOpen())
             m_file.close();
-        if (!temporaryUnchanged()) {
+        if (!temporaryUnchanged() || m_publishLeaf.isEmpty()) {
+            *status = WriteStatus::TemporaryChanged;
+            return false;
+        }
+        const QString publishPath = QDir(m_staging->directory).filePath(m_publishLeaf);
+#ifdef Q_OS_WIN
+        HANDLE source = openVerifiedHandle(publishPath, false, m_tempIdentity, DELETE);
+        if (source == INVALID_HANDLE_VALUE) {
+            *status = WriteStatus::TemporaryChanged;
+            return false;
+        }
+        if (m_replace) {
+            FileIdentity currentTarget;
+            if (!fileIdentityFromPath(m_target, &currentTarget)
+                || !sameIdentity(currentTarget, m_targetIdentity)) {
+                CloseHandle(source);
+                *status = WriteStatus::TargetChanged;
+                return false;
+            }
+        }
+#ifdef LIGHTNING_BACKUP_TEST
+        if (m_staging->beforePublishCommit)
+            m_staging->beforePublishCommit();
+#endif
+        DWORD renameError = 0;
+        if (!renameVerifiedHandle(source, m_target, m_replace, &renameError)) {
+            CloseHandle(source);
+            *status = !m_replace && (renameError == ERROR_ALREADY_EXISTS
+                                     || renameError == ERROR_FILE_EXISTS)
+                ? WriteStatus::TargetExists
+                : WriteStatus::RenameFailed;
+            return false;
+        }
+        CloseHandle(source);
+#else
+        FileIdentity linked;
+        if (!fileIdentityFromPath(publishPath, &linked)
+            || !sameIdentity(linked, m_tempIdentity)) {
             *status = WriteStatus::TemporaryChanged;
             return false;
         }
@@ -996,13 +1230,21 @@ public:
                 *status = WriteStatus::TargetChanged;
                 return false;
             }
-            if (!replaceFile(m_temp, m_target)) {
+        }
+#ifdef LIGHTNING_BACKUP_TEST
+        if (m_staging->beforePublishCommit)
+            m_staging->beforePublishCommit();
+#endif
+        if (m_replace) {
+            if (!replaceFile(publishPath, m_target)) {
                 *status = WriteStatus::RenameFailed;
                 return false;
             }
-        } else if (!exclusivePublish(m_temp, m_target, status)) {
+        } else if (!exclusivePublish(publishPath, m_target, status)) {
             return false;
         }
+#endif
+        removeOwnedPath(m_temp, m_tempIdentity);
         m_published = true;
         return true;
 #endif
@@ -1021,11 +1263,16 @@ public:
 #else
         if (m_file.isOpen())
             m_file.close();
-        if (m_open && !m_published && !m_temp.isEmpty() && temporaryUnchanged())
-            QFile::remove(m_temp);
+        if (m_open && !m_published) {
+            removeOwnedPath(m_temp, m_tempIdentity);
+            if (!m_publishLeaf.isEmpty())
+                removeOwnedPath(QDir(m_staging->directory).filePath(m_publishLeaf),
+                                m_tempIdentity);
+        }
         m_open = false;
         m_published = false;
         m_temp.clear();
+        m_publishLeaf.clear();
 #endif
     }
 
@@ -1055,6 +1302,19 @@ private:
         removeOwnedEntry(m_publishLeaf, m_tempIdentity);
     }
 #else
+    void removeOwnedPath(const QString &path, const FileIdentity &identity)
+    {
+        if (path.isEmpty() || !identity.valid)
+            return;
+#ifdef Q_OS_WIN
+        removeVerifiedPath(path, identity, false);
+#else
+        FileIdentity current;
+        if (fileIdentityFromPath(path, &current) && sameIdentity(current, identity))
+            QFile::remove(path);
+#endif
+    }
+
     bool temporaryUnchanged()
     {
         FileIdentity current;
@@ -1073,11 +1333,11 @@ private:
 #ifdef Q_OS_UNIX
     int m_fd = -1;
     QString m_tempLeaf;
-    QString m_publishLeaf;
 #else
     QString m_temp;
     QTemporaryFile m_file;
 #endif
+    QString m_publishLeaf;
     bool m_replace = false;
     bool m_open = false;
     bool m_published = false;
@@ -1091,6 +1351,35 @@ WriteResult fail(WriteResult result, StagingState &staging)
 }
 
 }  // namespace
+
+bool snapshotTarget(const QString &path, TargetSnapshot *snapshot, QString *error)
+{
+    if (!snapshot)
+        return false;
+    *snapshot = {};
+    if (path.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("invalid_path");
+        return false;
+    }
+    const QFileInfo info(path);
+    if (info.isSymLink()) {
+        if (error)
+            *error = QStringLiteral("symlink_target");
+        return false;
+    }
+    snapshot->exists = info.exists();
+    if (!snapshot->exists)
+        return true;
+    FileIdentity identity;
+    if (!fileIdentityFromPath(path, &identity)) {
+        if (error)
+            *error = QStringLiteral("identity");
+        return false;
+    }
+    snapshot->identity = encodeIdentity(identity);
+    return true;
+}
 
 WriteResult writeBundle(const WriteRequest &request)
 {
@@ -1127,8 +1416,7 @@ WriteResult writeBundle(const WriteRequest &request)
     }
     bool targetExisted = false;
     FileIdentity targetIdentity;
-    const bool targetOk = validTarget(request.targetPath, request.overwrite, &targetExisted,
-                                      &targetIdentity, &result);
+    const bool targetOk = validTarget(request, &targetExisted, &targetIdentity, &result);
     result.targetExisted = targetExisted;
     if (!targetOk)
         return result;
@@ -1216,6 +1504,7 @@ WriteResult writeBundle(const WriteRequest &request)
     if (!directoryIdentity(staging.directory, &staging.identity)) {
         result.status = WriteStatus::StagingFailed;
         result.error = QStringLiteral("staging_identity");
+        result.cleanupFailed = true;
         return result;
     }
     if (!applyPrivatePermissions(staging.directory, true)) {
@@ -1225,6 +1514,8 @@ WriteResult writeBundle(const WriteRequest &request)
     }
 #endif
 #ifdef LIGHTNING_BACKUP_TEST
+    staging.beforePublishCommit = request.beforePublishCommit;
+    staging.beforeEntryRemoval = request.beforeEntryRemoval;
     staging.beforeRemove = request.beforeStagingRemoval;
 #endif
     if (!stagingUnchanged(staging)) {

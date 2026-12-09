@@ -76,9 +76,11 @@ widget this client would refuse to open must not be published.
   "Lightning will not open this" and "this room has no widgets" the same
   observable — the failure shape §16 records over and over.
 
-Opening goes through `WidgetController::openWidget(row)` — **by row, never by
-address**. No QML path, present or future, can hand the desktop a URL that did
-not come from the model's own validated list, and the row's URL is re-checked
+Opening goes through `WidgetController::prepareOpen(row)` and then
+`confirmOpen(ticket)` — **by row, never by address**. No QML path, present or
+future, can hand the desktop a URL that did not come from the model's own
+validated list; the confirmation re-checks the room, generation, stable widget
+id, URL and disclosures against the reviewed record, and the URL is checked
 against `lightning::urls::isOpenableExternally` on the way out.
 
 ## Why not embedded
@@ -168,15 +170,49 @@ Worth stating plainly rather than discovering:
   so a `data` key sharing a prefix with a longer name silently eats it. A
   widget relying on `data` templating will open with those variables
   unsubstituted.
-* **An Element-authored Jitsi widget may not work.** Element replaces the
-  widget URL at render time with its own local `jitsi.html#` wrapper and puts
-  the conference details in the fragment. The URL actually stored in room
-  state varies by Element version, and where it points at a wrapper Lightning
-  cannot serve, opening it in a browser will not produce a call. A widget whose
-  stored URL is a real meeting address works.
+* **A narrow Jitsi adapter covers Element's wrapper.** A `jitsi` / `m.jitsi`
+  widget whose stored URL is Element's wrapper shape — a path ending
+  `jitsi.html`, or a `#conferenceId=` / `#confId=` fragment — is offered a
+  direct meeting address built only from `data.domain` and a non-empty
+  `data.conferenceId`. The domain must be a bare host with an optional
+  1–65535 port, is IDNA-normalised through the same URL parser, and the
+  conference id is percent-encoded as one path segment. The candidate passes
+  the same https/no-userinfo/control-character gate as every other widget;
+  the sheet shows the final origin and says the meeting opens directly. No
+  other `data` key is read: no JWT, OpenID, `isAudioOnly` or arbitrary
+  parameter is extracted, and room state is not rewritten.
+* **Wrapper shapes without usable metadata stay unsupported.** A wrapper with
+  no valid `domain`/`conferenceId` is refused as `jitsi_wrapper_unsupported`
+  and tells the user to ask for a direct meeting link or add one. Unrecognised
+  or authentication-required wrappers are not adapted. A widget whose stored
+  URL is a real meeting address is opened unchanged.
 * **No postMessage API**, so no widget can read the timeline, send on the
   user's behalf, stay on screen, request capabilities, or use OpenID. That is
   the trade named at the top of this document.
+
+## Supported Jitsi shapes
+
+| Stored widget shape | What Lightning does | Live status |
+|---|---|---|
+| Direct meeting URL | Opens the stored HTTPS address after the normal consent step. | PASS |
+| `m.jitsi` written by Lightning (`data.domain` + `data.conferenceId`) | Opens the stored direct address; the data fields are informational. | PASS |
+| Element wrapper with valid `data.domain` and non-empty `data.conferenceId` | Adapts to a direct meeting address, shows the final origin and says the meeting opens directly. | PASS |
+| Wrapper without usable metadata | Refuses to open and explains why; no browser launch. | PASS |
+| Wrapper requiring widget API/OpenID/JWT | Refuses to open and explains why; no browser launch. | NOT TESTED |
+
+Verified 2026-12-01 with throwaway accounts on a private Continuwuity
+homeserver, Lightning 0.10.7+git20261201.e9f62ed (AppImage, Qt 6.11.2),
+Element Web 1.12.33 and Firefox 160.0.1. Lightning wrote a direct `m.jitsi`
+widget, Element displayed it, and Lightning's consent sheet named the final
+origin `https://meet.ffmuc.net` and opened it; Element wrote a TLS
+`jitsi.html` wrapper with `data.domain`/`data.conferenceId`, which Lightning
+adapted to `https://meet.ffmuc.net/<conference-id>` and opened, and a
+metadata-less wrapper was listed with the "only works inside Element" refusal
+and no Open action. An Element served over plain HTTP stores an HTTP wrapper,
+which Lightning refuses as not HTTPS. Browser launch and meeting join passed.
+Firefox opened an audio capture stream in the private PulseAudio session.
+In-browser microphone delivery and received audio are NOT TESTED. In-browser
+video is NOT TESTED because the browser had no camera device.
 
 ## Not implemented, deliberately
 
@@ -228,14 +264,20 @@ substitutes `$org.matrix.msc2873.client_theme`, which is the name the MSC
 defines; `$theme` is not a standard variable, and leaving an unknown one
 alone is the safe behaviour rather than guessing at it.
 
-Still NOT TESTED: the QML surface. The list, the consent sheet and the refusal
-rows have not been seen on screen, and **on the mock backend they cannot be** —
-`RoomInfoController::supported()` reads `supportsRoomManagement()`, which only
-the Rust backend implements, so Room Information never opens in the screenshot
-demo and the widget list has no host there. A `room-widgets` demo scenario
-exists and stops at that gate. Enabling the capability on the mock was
-considered and rejected: `ConversationController` and `UserSearchModel` read
-the same flag and would then claim support they do not have.
+**Automated QML coverage.** `widget-open-sheet-qml` drives the real
+`WidgetOpenSheet` and the `RoomInfoPanel` widgets section against a real
+`WidgetController` and `MockMatrixClient`, with a fake external opener. It
+asserts the opener count and exact captured URL for confirm, cancel/Escape,
+rapid repeat, a changed target and a reordered row, refused and adapted
+replacements, stale room/generation reviews, plain-text names and narrow
+width. The harness hosts the widgets section directly, so it does not depend
+on the app's Room Information gate (which needs `supportsRoomManagement()`
+from the Rust backend).
+
+Still NOT TESTED live: the list, consent sheet and refusal rows have not been
+seen on screen in a real app session, and no browser was launched from this
+automated suite. The `room-widgets` screenshot scenario still stops at the
+Room Information gate.
 
 What HAS been checked, by inspection rather than by eye: every key the Rust
 bridge emits (`id`, `creator`, `kind`, `name`, `url`, `refusal`, `discloses`)

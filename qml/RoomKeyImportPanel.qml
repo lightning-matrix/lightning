@@ -172,6 +172,8 @@ ColumnLayout {
             if (state === "importing") {
                 root.running = true
                 root.statusText = qsTr("Importing room keys…")
+                if (app.roomKeyImportLastMessage !== "")
+                    root.statusText += "\n" + app.roomKeyImportLastMessage
                 root.statusColor = AppTheme.stormTextMuted
             } else if (state === "done") {
                 root.running = false

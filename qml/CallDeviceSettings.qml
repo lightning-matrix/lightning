@@ -12,6 +12,19 @@ ColumnLayout {
     property bool activated: false
     /// Off in the pre-join panel, which is not the settings page.
     property bool settingsOnly: true
+    readonly property bool cameraCaptureLive: app.groupCall.cameraOn
+                                              || app.calls.cameraOn
+
+    function cameraLabel(id) {
+        if (id === "")
+            return qsTr("System default")
+        var rows = app.callDevices.cameras
+        for (var i = 0; i < rows.length; ++i) {
+            if (rows[i].id === id)
+                return rows[i].description
+        }
+        return qsTr("The chosen camera")
+    }
 
     function releaseDeviceTests() {
         if (typeof app === "undefined" || !app || !app.audioTester)
@@ -482,6 +495,70 @@ ColumnLayout {
             font.pixelSize: AppTheme.textMeta
             text: qsTr("Your chosen camera isn't connected, so calls turn on "
                        + "no camera until it's back or you choose another.")
+        }
+    }
+
+    Loader {
+        objectName: "callDeviceCameraApplied"
+        active: root.activated && root.cameraCaptureLive
+                && app.callDevices.cameraSwitchPhase === "active"
+        visible: active
+        Layout.fillWidth: true
+        sourceComponent: Label {
+            objectName: "callDeviceCameraAppliedText"
+            wrapMode: Text.WordWrap
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.textMeta
+            text: qsTr("In use now: %1")
+                  .arg(root.cameraLabel(app.callDevices.appliedCameraId))
+        }
+    }
+
+    Loader {
+        objectName: "callDeviceCameraSwitching"
+        active: root.activated
+                && app.callDevices.cameraSwitchPhase === "switching"
+        visible: active
+        Layout.fillWidth: true
+        sourceComponent: Label {
+            objectName: "callDeviceCameraSwitchingText"
+            wrapMode: Text.WordWrap
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.textMeta
+            text: app.callDevices.camerasChosenByDesktop
+                  ? qsTr("Switching camera… Your desktop picks which camera.")
+                  : qsTr("Switching camera…")
+        }
+    }
+
+    Loader {
+        objectName: "callDeviceCameraFailed"
+        active: root.activated
+                && app.callDevices.cameraSwitchPhase === "failed"
+        visible: active
+        Layout.fillWidth: true
+        sourceComponent: ColumnLayout {
+            spacing: 4
+
+            Label {
+                objectName: "callDeviceCameraFailedText"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: AppTheme.warning
+                font.pixelSize: AppTheme.textMeta
+                text: {
+                    var _phase = app.callDevices.cameraSwitchPhase
+                    var _failure = app.callDevices.cameraSwitchFailure
+                    return app.callDevices.cameraSwitchFailureText()
+                }
+            }
+            AppButton {
+                objectName: "callDeviceCameraRetry"
+                storm: true
+                kind: "secondary"
+                text: qsTr("Try again")
+                onClicked: app.callDevices.retryCameraSwitch()
+            }
         }
     }
 

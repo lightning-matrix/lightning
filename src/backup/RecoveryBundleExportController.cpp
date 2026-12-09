@@ -51,6 +51,7 @@ struct RecoveryBundleExportController::Job
     std::shared_ptr<QTemporaryDir> staging;
     QString keyPath;
     QString targetPath;
+    backup::TargetSnapshot expectedTarget;
     QString scope;
     QStringList roomIds;
     bool includeSettings = false;
@@ -116,12 +117,10 @@ void RecoveryBundleExportController::setClient(MatrixClient *client)
 {
     if (m_client == client)
         return;
-    // A replaced handle has stopped its writers; its retired staging can go.
-    releaseRetiredStaging();
-    if (m_activeKey) {
-        m_activeKey.reset();
-        m_timeout.stop();
-    }
+    // A replaced handle does not stop its writer: keep the job and staging
+    // until the backend reports that exact writer's terminal.
+    if (m_activeKey)
+        retireKeyWriter(QStringLiteral("backend"));
     if (m_activePublish) {
         m_activePublish->cancelled->store(true);
         m_activePublish.reset();
@@ -132,6 +131,8 @@ void RecoveryBundleExportController::setClient(MatrixClient *client)
                              : nullptr;
         connectBackend();
     }
+    if (!m_retiredKey.isEmpty())
+        m_retiredPoll.start();
     Q_EMIT changed();
 }
 
@@ -140,10 +141,13 @@ void RecoveryBundleExportController::setBackend(
 {
     if (m_backend && m_backend.get() == backend.get())
         return;
-    releaseRetiredStaging();
+    if (m_activeKey)
+        retireKeyWriter(QStringLiteral("backend"));
     m_injectedBackend = true;
     m_backend = std::move(backend);
     connectBackend();
+    if (!m_retiredKey.isEmpty())
+        m_retiredPoll.start();
     Q_EMIT changed();
 }
 
@@ -298,6 +302,10 @@ bool RecoveryBundleExportController::start(const QUrl &target,
     job->generation = m_generation;
     job->accountId = m_accountId;
     job->targetPath = targetPath;
+    if (!backup::snapshotTarget(targetPath, &job->expectedTarget)) {
+        setError(QStringLiteral("invalid_path"));
+        return false;
+    }
     job->scope = scope;
     job->roomIds = unique;
     job->includeSettings = includeSettings;
@@ -384,18 +392,16 @@ void RecoveryBundleExportController::releaseUiState()
     m_collected = 0;
 }
 
-void RecoveryBundleExportController::releaseRetiredStaging()
-{
-    m_retiredPoll.stop();
-    m_retiredKey.clear();
-}
-
 void RecoveryBundleExportController::pollRetiredStaging()
 {
-    if (m_retiredKey.isEmpty() || !m_backend) {
+    if (m_retiredKey.isEmpty()) {
         m_retiredPoll.stop();
         return;
     }
+    // A replacement handle reaches the same process-wide terminal registry;
+    // keep polling until one exists to take the retired terminal.
+    if (!m_backend)
+        return;
     QList<quint64> stopped;
     for (auto it = m_retiredKey.constBegin(); it != m_retiredKey.constEnd();
          ++it) {
@@ -484,7 +490,11 @@ void RecoveryBundleExportController::retireKeyWriter(const QString &reason)
         : reason == QLatin1String("account")
             ? tr("The account changed. No recovery bundle will be written; "
                  "start the backup again for this account.")
-            : tr("Cancelled. No recovery bundle was written.");
+            : reason == QLatin1String("backend")
+                ? tr("The Matrix backend was replaced. No recovery bundle will "
+                     "be written; its private staging is kept until the key "
+                     "writer stops.")
+                : tr("Cancelled. No recovery bundle was written.");
     m_message = m_resultMessage;
     Q_EMIT changed();
 }
@@ -532,6 +542,8 @@ void RecoveryBundleExportController::startPublication(
     QThreadPool::globalInstance()->start([self, job, gate, completionGate] {
         backup::WriteRequest request;
         request.targetPath = job->targetPath;
+        request.expectedTarget = job->expectedTarget;
+        request.expectedTargetSet = true;
         request.createdAt = job->createdAt;
         request.appVersion = job->appVersion;
         request.scope = job->scope == QLatin1String("all")

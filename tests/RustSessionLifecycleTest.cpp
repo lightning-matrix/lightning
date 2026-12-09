@@ -15,6 +15,7 @@ private Q_SLOTS:
     void initTestCase();
     void signOutInvalidatesOldCallbacks();
     void newLoginGetsNewGeneration();
+    void adoptionIsANewGenerationWithoutSignOut();
     void unknownTokenSemanticsFollowGeneration();
     void passwordLoginStorePolicy();
     void oauthLoginStorePolicy();
@@ -73,6 +74,19 @@ void RustSessionLifecycleTest::newLoginGetsNewGeneration()
     QVERIFY(second > first);
     QVERIFY(!guard.acceptsActive(first));
     QVERIFY(guard.acceptsActive(second));
+}
+
+void RustSessionLifecycleTest::adoptionIsANewGenerationWithoutSignOut()
+{
+    SessionLifecycleGuard guard;
+    const quint64 background = guard.beginSession();
+    QVERIFY(guard.acceptsActive(background));
+
+    const quint64 adopted = guard.beginSession();
+    QVERIFY(adopted > background);
+    QVERIFY(!guard.acceptsActive(background));
+    QVERIFY(guard.acceptsActive(adopted));
+    QVERIFY(!guard.signingOut());
 }
 
 void RustSessionLifecycleTest::unknownTokenSemanticsFollowGeneration()

@@ -174,15 +174,34 @@ PortableBackupImportAdapter::PortableBackupImportAdapter(QObject *parent)
             &PortableBackupImportAdapter::reconcile);
 }
 
-PortableBackupImportAdapter::~PortableBackupImportAdapter() = default;
+PortableBackupImportAdapter::~PortableBackupImportAdapter()
+{
+    if (m_receiptForget) {
+        for (const RetiredStaging &retired : m_retiredStaging) {
+            if (retired.importReceipt != 0)
+                m_receiptForget(retired.importReceipt);
+        }
+        for (quint64 receipt : std::as_const(m_pendingReceipts))
+            m_receiptForget(receipt);
+    }
+}
 
 void PortableBackupImportAdapter::setBackend(CanStart canStart, Start start,
-                                             Active active, Recover recover)
+                                             Active active, Recover recover,
+                                             Generation generation)
 {
     m_canStart = std::move(canStart);
     m_start = std::move(start);
     m_active = std::move(active);
     m_recover = std::move(recover);
+    m_handleGeneration = std::move(generation);
+}
+
+void PortableBackupImportAdapter::setRetirementReceipts(ReceiptProbe probe,
+                                                        ReceiptForget forget)
+{
+    m_receiptProbe = std::move(probe);
+    m_receiptForget = std::move(forget);
 }
 
 bool PortableBackupImportAdapter::canImport() const
@@ -222,6 +241,7 @@ bool PortableBackupImportAdapter::startCrypto(quint64 controllerOp,
     m_controllerOp = controllerOp;
     m_authenticateOnly = authenticateOnly;
     m_opGeneration = m_generation;
+    m_opHandleGeneration = m_handleGeneration ? m_handleGeneration() : 0;
     m_stagingOp = internal;
     if (!m_start || !m_start(internal, path, passphrase, authenticateOnly)) {
         m_op = 0;
@@ -259,7 +279,11 @@ quint64 PortableBackupImportAdapter::startStandaloneImport(
     m_controllerOp = 0;
     m_authenticateOnly = false;
     m_opGeneration = m_generation;
-    if (!m_start(internal, path, passphrase, false)) {
+    m_opHandleGeneration = m_handleGeneration ? m_handleGeneration() : 0;
+    m_startingStandalone = true;
+    const bool accepted = m_start(internal, path, passphrase, false);
+    m_startingStandalone = false;
+    if (!accepted) {
         m_op = 0;
         return 0;
     }
@@ -269,14 +293,96 @@ quint64 PortableBackupImportAdapter::startStandaloneImport(
 
 void PortableBackupImportAdapter::retire()
 {
-    if (m_op != 0 && m_stagingOp == m_op && m_staging)
-        m_retiredStaging.emplace_back(m_op, std::move(m_staging));
+    const quint64 retiredOp = m_op;
+    if (retiredOp != 0 && m_stagingOp == retiredOp && m_staging) {
+        RetiredStaging retired;
+        retired.opId = retiredOp;
+        retired.handleGeneration = m_opHandleGeneration;
+        auto pending = m_pendingReceipts.find(retired.handleGeneration);
+        if (pending != m_pendingReceipts.end()) {
+            retired.importReceipt = pending.value();
+            m_pendingReceipts.erase(pending);
+        }
+        retired.staging = std::move(m_staging);
+        m_retiredStaging.push_back(std::move(retired));
+    }
+    const quint64 emitOp = m_controllerOp != 0 ? m_controllerOp : retiredOp;
     m_op = 0;
     m_controllerOp = 0;
     m_stagingOp = 0;
     m_opGeneration = 0;
+    m_opHandleGeneration = 0;
     m_reconcile.stop();
     ++m_generation;
+    if (hasReceiptWaiter())
+        m_reconcile.start();
+    if (retiredOp != 0)
+        Q_EMIT failed(emitOp, QStringLiteral("retired"));
+}
+
+void PortableBackupImportAdapter::releaseRetired(quint64 handleGeneration,
+                                                bool importJoined,
+                                                quint64 importReceipt)
+{
+    if (handleGeneration == 0)
+        return;
+    if (!importJoined && importReceipt == 0)
+        return;
+    bool matched = false;
+    for (auto it = m_retiredStaging.begin(); it != m_retiredStaging.end();) {
+        if (it->handleGeneration != handleGeneration) {
+            ++it;
+            continue;
+        }
+        matched = true;
+        if (importJoined) {
+            if (it->importReceipt != 0 && m_receiptForget)
+                m_receiptForget(it->importReceipt);
+            it = m_retiredStaging.erase(it);
+            continue;
+        }
+        it->importReceipt = importReceipt;
+        ++it;
+    }
+    if (!importJoined && !matched)
+        m_pendingReceipts.insert(handleGeneration, importReceipt);
+    if (hasReceiptWaiter() || !m_pendingReceipts.isEmpty())
+        m_reconcile.start();
+}
+
+void PortableBackupImportAdapter::releaseCompletedReceipts()
+{
+    if (!m_receiptProbe)
+        return;
+    for (auto it = m_pendingReceipts.begin(); it != m_pendingReceipts.end();) {
+        if (m_receiptProbe(it.value())) {
+            if (m_receiptForget)
+                m_receiptForget(it.value());
+            it = m_pendingReceipts.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    for (auto it = m_retiredStaging.begin(); it != m_retiredStaging.end();) {
+        if (it->importReceipt != 0 && m_receiptProbe(it->importReceipt)) {
+            if (m_receiptForget)
+                m_receiptForget(it->importReceipt);
+            it = m_retiredStaging.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+bool PortableBackupImportAdapter::hasReceiptWaiter() const
+{
+    if (!m_pendingReceipts.isEmpty())
+        return true;
+    for (const RetiredStaging &retired : m_retiredStaging) {
+        if (retired.importReceipt != 0)
+            return true;
+    }
+    return false;
 }
 
 void PortableBackupImportAdapter::cleanupStaging(quint64 opId)
@@ -286,10 +392,13 @@ void PortableBackupImportAdapter::cleanupStaging(quint64 opId)
         m_stagingOp = 0;
     }
     for (auto it = m_retiredStaging.begin(); it != m_retiredStaging.end();) {
-        if (it->first == opId)
+        if (it->opId == opId) {
+            if (it->importReceipt != 0 && m_receiptForget)
+                m_receiptForget(it->importReceipt);
             it = m_retiredStaging.erase(it);
-        else
+        } else {
             ++it;
+        }
     }
 }
 
@@ -317,14 +426,24 @@ void PortableBackupImportAdapter::settleTerminal(
 {
     if (opId == 0)
         return;
+    if (m_startingStandalone && opId == m_op) {
+        // The caller records the returned operation id after dispatch unwinds.
+        QMetaObject::invokeMethod(this, [this, opId, terminal] {
+            settleTerminal(opId, terminal);
+        }, Qt::QueuedConnection);
+        return;
+    }
     if (opId != m_op || m_op == 0) {
         // A retired operation's terminal proves its reader has stopped, but it
         // must not touch the current operation.
         for (auto it = m_retiredStaging.begin(); it != m_retiredStaging.end();) {
-            if (it->first == opId)
+            if (it->opId == opId) {
+                if (it->importReceipt != 0 && m_receiptForget)
+                    m_receiptForget(it->importReceipt);
                 it = m_retiredStaging.erase(it);
-            else
+            } else {
                 ++it;
+            }
         }
         return;
     }
@@ -335,7 +454,10 @@ void PortableBackupImportAdapter::settleTerminal(
     m_controllerOp = 0;
     m_authenticateOnly = false;
     m_opGeneration = 0;
-    m_reconcile.stop();
+    if (hasReceiptWaiter())
+        m_reconcile.start();
+    else
+        m_reconcile.stop();
     emitTerminal(emitOp, terminal.ok, terminal.authentication,
                  terminal.imported, terminal.total, terminal.affectedRooms,
                  terminal.roomIds, terminal.category);
@@ -345,6 +467,12 @@ void PortableBackupImportAdapter::backendStarted(quint64 opId)
 {
     if (m_op == 0 || opId != m_op)
         return;
+    if (m_startingStandalone) {
+        QMetaObject::invokeMethod(this, [this, opId] {
+            backendStarted(opId);
+        }, Qt::QueuedConnection);
+        return;
+    }
     const quint64 emitOp = m_controllerOp != 0 ? m_controllerOp : m_op;
     Q_EMIT started(emitOp);
 }
@@ -354,6 +482,12 @@ void PortableBackupImportAdapter::backendProgress(quint64 opId, int imported,
 {
     if (m_op == 0 || opId != m_op)
         return;
+    if (m_startingStandalone) {
+        QMetaObject::invokeMethod(this, [this, opId, imported, total] {
+            backendProgress(opId, imported, total);
+        }, Qt::QueuedConnection);
+        return;
+    }
     const quint64 emitOp = m_controllerOp != 0 ? m_controllerOp : m_op;
     Q_EMIT progress(emitOp, imported, total);
 }
@@ -404,8 +538,10 @@ void PortableBackupImportAdapter::backendAuthFailed(quint64 opId,
 
 void PortableBackupImportAdapter::reconcile()
 {
+    releaseCompletedReceipts();
     if (m_op == 0) {
-        m_reconcile.stop();
+        if (!hasReceiptWaiter())
+            m_reconcile.stop();
         return;
     }
     if (m_recover) {
@@ -427,11 +563,14 @@ void PortableBackupImportAdapter::reconcile()
     for (auto it = m_retiredStaging.begin(); it != m_retiredStaging.end();) {
         if (!m_recover)
             break;
-        const PortableBackupImportTerminal terminal = m_recover(it->first);
-        if (terminal.valid)
+        const PortableBackupImportTerminal terminal = m_recover(it->opId);
+        if (terminal.valid) {
+            if (it->importReceipt != 0 && m_receiptForget)
+                m_receiptForget(it->importReceipt);
             it = m_retiredStaging.erase(it);
-        else
+        } else {
             ++it;
+        }
     }
 }
 
@@ -474,6 +613,11 @@ void PortableBackupController::setSettings(SettingsManager *settings)
 void PortableBackupController::setSettingsApplier(SettingsApplier applier)
 {
     m_settingsApplier = std::move(applier);
+}
+
+void PortableBackupController::setKeyPreflight(KeyPreflight preflight)
+{
+    m_keyPreflight = std::move(preflight);
 }
 
 void PortableBackupController::setAccountId(const QString &accountId)
@@ -549,7 +693,10 @@ bool PortableBackupController::preview(const QUrl &fileUrl)
         setError(category);
         return false;
     }
-    if (!preflightKeyExport(m_keyBytes, &category)) {
+    const bool keysAdmissible = m_keyPreflight
+        ? m_keyPreflight(m_keyBytes, &category)
+        : preflightKeyExport(m_keyBytes, &category);
+    if (!keysAdmissible) {
         setError(category);
         return false;
     }
