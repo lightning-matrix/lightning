@@ -206,6 +206,7 @@ QJsonObject rtcRetractedResult(quint64 opId, bool ok, const QString &category,
         { QStringLiteral("ok"), ok },
         { QStringLiteral("category"), category },
     };
+}
 
 } // namespace
 
@@ -2793,6 +2794,8 @@ private Q_SLOTS:
                  84ull);
         deliver(client, rtcRetractedResult(84, false,
                                            QStringLiteral("network")));
+        QCOMPARE(retracted.count(), 2);
+        QCOMPARE(retracted.at(1).at(1).toBool(), false);
         QCOMPARE(client.admitOperationForTest(
                      91, matrix::operations::Family::Calls,
                      QStringLiteral("rtc_retract"),

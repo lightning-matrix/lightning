@@ -6646,7 +6646,9 @@ mod tests {
             let accept = body
                 .find("accept_membership_operation(")
                 .expect("admission");
-            let spawn = body.find("spawn_room_action(").expect("worker spawn");
+            let spawn = body
+                .find("spawn_correlated_action_emitting(")
+                .expect("worker spawn");
             assert!(
                 accept < spawn,
                 "{name} defers admission into a worker, so a later op can \
