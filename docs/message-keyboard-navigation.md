@@ -226,6 +226,11 @@ and **Next item** focuses Delete or Remove. **Activate** clicks only the
 focused button; it does not delete from the reason field. Selected reason
 text still copies before dismissing.
 
+In room and thread composers, **Previous item** and **Next item** move the
+`:emoji` completion highlight without moving the caret. **Activate** inserts
+the highlighted emoji without sending the message. **Dismiss** closes the
+suggestions and leaves the draft and focus in the editor.
+
 Settings also offers six unbound actions under **Settings navigation**:
 `settings.previousPage`, `settings.nextPage`,
 `settings.previousSubsection`, `settings.nextSubsection`,
