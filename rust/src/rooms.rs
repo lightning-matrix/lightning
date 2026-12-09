@@ -33,8 +33,8 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
-    enqueue, enqueue_terminal_routed, lock_invite_outcomes, opoutcome,
-    InviteOutcomeLease, RustClient,
+    enqueue, enqueue_terminal_routed, enqueue_terminal_routed_checked,
+    lock_invite_outcomes, opoutcome, InviteOutcomeLease, RustClient,
 };
 
 const MEMBER_SNAPSHOT_CAP: usize = 500;
@@ -1958,7 +1958,7 @@ pub(crate) fn invite_users(
                 panic!("deliberate invite panic");
             }
         }
-        if enqueue_terminal_routed(&terminal, None, None, json!({
+        if enqueue_terminal_routed_checked(&terminal, None, None, json!({
             "type": "room_invite_done",
             "op_id": op_id,
             "lifecycle": lifecycle,

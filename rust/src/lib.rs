@@ -18306,6 +18306,17 @@ pub(crate) fn enqueue_terminal_routed(
     media: Option<&Arc<Mutex<HashMap<u64, Vec<u8>>>>>,
     personal: Option<&Arc<Mutex<HashMap<u64, Vec<u8>>>>>,
     value: serde_json::Value,
+) {
+    let _ = enqueue_terminal_routed_checked(queue, media, personal, value);
+}
+
+/// Returns whether this call delivered its record; callers that own progress
+/// slots use the false result to release or keep them.
+pub(crate) fn enqueue_terminal_routed_checked(
+    queue: &EventQueueRef,
+    media: Option<&Arc<Mutex<HashMap<u64, Vec<u8>>>>>,
+    personal: Option<&Arc<Mutex<HashMap<u64, Vec<u8>>>>>,
+    value: serde_json::Value,
 ) -> bool {
     let lane = match terminal_delivery(queue) {
         LaneLookup::Lane(lane) => Some(lane),
@@ -34557,7 +34568,7 @@ mod room_mutation_outcome_tests {
                 "type": "room_invite_result", "op_id": 9802,
                 "user_id": "@bob:example.org", "ok": true,
             })));
-            assert!(super::enqueue_terminal_routed(&queue, None, None,
+            assert!(super::enqueue_terminal_routed_checked(&queue, None, None,
                 json!({"type": "room_invite_done", "op_id": 9802})));
             lease.finish();
         }));
