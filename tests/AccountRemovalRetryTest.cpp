@@ -70,12 +70,14 @@ private:
     QString m_lastError;
 };
 
-class TwoBackendSecretStore final : public SecretStore
+// Not named TwoBackendSecretStore: the app library has a class of that name (LibSecretStore's base), and two
+// different definitions in one binary make the linker pick one destructor for both.
+class FakeTwoBackendSecretStore final : public SecretStore
 {
     Q_OBJECT
 
 public:
-    explicit TwoBackendSecretStore(QObject *parent = nullptr)
+    explicit FakeTwoBackendSecretStore(QObject *parent = nullptr)
         : SecretStore(parent) {}
 
     bool isSecure() const override { return true; }
@@ -483,7 +485,7 @@ private slots:
 
     void aRecordGoneRetryUsesTheRecordedKeyringBackend()
     {
-        TwoBackendSecretStore secrets;
+        FakeTwoBackendSecretStore secrets;
         const QString server = QStringLiteral("https://example.org");
         const QString uid = QStringLiteral("@routed:example.org");
         {
@@ -539,7 +541,7 @@ private slots:
     void startupRecoveryUsesThePendingSignoutsRecordedKeyringBackend()
     {
 #ifdef ENABLE_RUST_SDK_BACKEND
-        TwoBackendSecretStore secrets;
+        FakeTwoBackendSecretStore secrets;
         const QString server = QStringLiteral("https://example.org");
         const QString uid = QStringLiteral("@routed-recovery:example.org");
         matrix::app_data::AccountIdentity identity;
@@ -594,7 +596,7 @@ private slots:
     void aPendingSignOutWithoutAJournalBackendUsesTheSavedRecord()
     {
 #ifdef ENABLE_RUST_SDK_BACKEND
-        TwoBackendSecretStore secrets;
+        FakeTwoBackendSecretStore secrets;
         const QString server = QStringLiteral("https://example.org");
         const QString uid = QStringLiteral("@unrouted-recovery:example.org");
         matrix::app_data::AccountIdentity identity;

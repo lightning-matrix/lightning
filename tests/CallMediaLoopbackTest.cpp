@@ -2149,8 +2149,10 @@ private Q_SLOTS:
         pair.caller.setCameraEnabled(pair.callId, true);
         QTRY_VERIFY_WITH_TIMEOUT(!cameraFailure.isEmpty(), 5000);
         QVERIFY(!pair.caller.cameraFrontLiveForTest());
+        QTRY_VERIFY_WITH_TIMEOUT(!pair.caller.cameraReleasePendingForTest(), 5000);
         pair.dropNegotiations = false;
         pair.caller.setCameraEnabled(pair.callId, true);
+        QVERIFY(pair.caller.cameraFrontLiveForTest());
         QTRY_VERIFY2_WITH_TIMEOUT(
             pair.callee.decodedVideoFramesForTest() > 10,
             qPrintable(QStringLiteral("negotiations=%1 failure=%2")
