@@ -12795,7 +12795,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>%1 entfernen</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Invited</source>
         <translation>Eingeladen</translation>
     </message>
@@ -12811,16 +12811,17 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+2"/>
+        <location line="+4"/>
         <source>Not confirmed</source>
         <translation>Nicht bestätigt</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-3"/>
         <source>Failed</source>
         <translation>Fehlgeschlagen</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <source>Pending…</source>
         <translation>Ausstehend …</translation>
     </message>
@@ -24209,7 +24210,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <name>RoomInfoController</name>
     <message>
         <location filename="../src/app/OpenRoomPermissions.cpp" line="+77"/>
-        <location filename="../src/app/RoomInfoController.cpp" line="+406"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="+408"/>
         <source>You are not in this room.</source>
         <translation>Du bist nicht in diesem Raum.</translation>
     </message>
@@ -24220,12 +24221,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Du hast keine Berechtigung, in diesem Raum zu schreiben.</translation>
     </message>
     <message>
-        <location filename="../src/app/RoomInfoController.cpp" line="-300"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="-302"/>
         <source>The server did not accept the change.</source>
         <translation>Der Server hat die Änderung nicht akzeptiert.</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+158"/>
         <source>The server has not answered. Your room profile may or may not have changed; reload the room info to check before trying again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24279,13 +24280,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Die Aktion ist fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+421"/>
+        <location line="+10"/>
+        <location line="+425"/>
         <source>The invite could not be sent.</source>
         <translation>Die Einladung konnte nicht gesendet werden.</translation>
     </message>
     <message>
-        <location line="-393"/>
+        <location line="-394"/>
         <source>Creator</source>
         <translation>Ersteller</translation>
     </message>
@@ -24350,12 +24351,17 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Der Alias braucht einen Servernamen.</translation>
     </message>
     <message>
-        <location line="+196"/>
+        <location line="+197"/>
         <source>You do not have permission to invite them.</source>
         <translation>Du hast keine Berechtigung, diese Person einzuladen.</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+22"/>
+        <source>The invite could not be confirmed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>No rooms in common</source>
         <translation>Keine gemeinsamen Räume</translation>
     </message>
@@ -26996,7 +27002,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+195"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6009"/>
+        <location line="+6038"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -27006,15 +27012,15 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Nicht angemeldet.</translation>
     </message>
     <message>
-        <location line="-6421"/>
+        <location line="-6450"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6228"/>
+        <location line="+6257"/>
         <source>Unknown room: %1</source>
         <translation>Unbekannter Raum: %1</translation>
     </message>
     <message>
-        <location line="-6423"/>
+        <location line="-6452"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -27022,13 +27028,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+877"/>
-        <location line="+3680"/>
+        <location line="+3709"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>Der Sticker konnte nicht gesendet werden.</translation>
     </message>
     <message>
-        <location line="-2129"/>
+        <location line="-2158"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning kann das noch nicht senden.</translation>
     </message>
@@ -27043,7 +27049,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Lokale Lightning-Sitzung zurückgesetzt. Du kannst dich erneut anmelden.</translation>
     </message>
     <message>
-        <location line="+917"/>
+        <location line="+946"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 ist bereits auf diesem Gerät, daher wurde diese Anmeldung nicht behalten und das gespeicherte Konto nicht verändert. Wechsle über das Kontomenü dorthin oder melde dich mit der vollständigen Matrix-ID %1 an. Der Server listet jetzt eine ungenutzte Sitzung dieses Versuchs auf; du kannst sie unter „Sitzungen“ abmelden.</translation>
     </message>

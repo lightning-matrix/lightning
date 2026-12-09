@@ -12848,7 +12848,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Usuń %1</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Invited</source>
         <translation>Zaproszono</translation>
     </message>
@@ -12864,16 +12864,17 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
+        <location line="+4"/>
         <source>Not confirmed</source>
         <translation>Niepotwierdzone</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-3"/>
         <source>Failed</source>
         <translation>Niepowodzenie</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <source>Pending…</source>
         <translation>Oczekuje…</translation>
     </message>
@@ -24317,7 +24318,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <name>RoomInfoController</name>
     <message>
         <location filename="../src/app/OpenRoomPermissions.cpp" line="+77"/>
-        <location filename="../src/app/RoomInfoController.cpp" line="+406"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="+408"/>
         <source>You are not in this room.</source>
         <translation>Nie jesteś w tym pokoju.</translation>
     </message>
@@ -24328,12 +24329,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Nie masz uprawnień do pisania w tym pokoju.</translation>
     </message>
     <message>
-        <location filename="../src/app/RoomInfoController.cpp" line="-300"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="-302"/>
         <source>The server did not accept the change.</source>
         <translation>Serwer nie przyjął zmiany.</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+158"/>
         <source>The server has not answered. Your room profile may or may not have changed; reload the room info to check before trying again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24387,13 +24388,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Akcja nie powiodła się. Sprawdź połączenie i ponów.</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+421"/>
+        <location line="+10"/>
+        <location line="+425"/>
         <source>The invite could not be sent.</source>
         <translation>Nie udało się wysłać zaproszenia.</translation>
     </message>
     <message>
-        <location line="-393"/>
+        <location line="-394"/>
         <source>Creator</source>
         <translation>Twórca</translation>
     </message>
@@ -24458,12 +24459,17 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Alias wymaga nazwy serwera.</translation>
     </message>
     <message>
-        <location line="+196"/>
+        <location line="+197"/>
         <source>You do not have permission to invite them.</source>
         <translation>Nie masz uprawnień, aby zaprosić tę osobę.</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+22"/>
+        <source>The invite could not be confirmed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>No rooms in common</source>
         <translation>Brak wspólnych pokojów</translation>
     </message>
@@ -26880,7 +26886,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     <name>RustSdkMatrixClient</name>
     <message>
         <location filename="../src/accounts/BackgroundSessionHost.cpp" line="+504"/>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+9023"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+9052"/>
         <location line="+36"/>
         <source>[unable to decrypt yet]</source>
         <translation>[nie można jeszcze odszyfrować]</translation>
@@ -26931,7 +26937,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Logowanie nie powiodło się. Sprawdź dane i adres serwera, a potem spróbuj ponownie.</translation>
     </message>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-8593"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-8622"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Dane tego konta są nadal używane przez sesję w tle. Poczekaj chwilę i spróbuj ponownie.</translation>
     </message>
@@ -27127,7 +27133,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <location line="+195"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6009"/>
+        <location line="+6038"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -27137,15 +27143,15 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Nie zalogowano.</translation>
     </message>
     <message>
-        <location line="-6421"/>
+        <location line="-6450"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6228"/>
+        <location line="+6257"/>
         <source>Unknown room: %1</source>
         <translation>Nieznany pokój: %1</translation>
     </message>
     <message>
-        <location line="-6423"/>
+        <location line="-6452"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -27153,13 +27159,13 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     </message>
     <message>
         <location line="+877"/>
-        <location line="+3680"/>
+        <location line="+3709"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>Nie udało się wysłać naklejki.</translation>
     </message>
     <message>
-        <location line="-2129"/>
+        <location line="-2158"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning nie może jeszcze tego wysłać.</translation>
     </message>
@@ -27174,7 +27180,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Zresetowano lokalną sesję Lightning. Możesz zalogować się ponownie.</translation>
     </message>
     <message>
-        <location line="+917"/>
+        <location line="+946"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 jest już na tym urządzeniu, więc tego logowania nie zachowano, a zapisane konto nie zostało zmienione. Przełącz się na nie z menu konta lub zaloguj się pełnym identyfikatorem Matrix %1. Serwer pokazuje teraz nieużywaną sesję z tej próby; możesz ją wylogować w sekcji Sesje.</translation>
     </message>

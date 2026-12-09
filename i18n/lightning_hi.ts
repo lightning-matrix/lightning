@@ -12795,7 +12795,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 को हटाएं</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Invited</source>
         <translation>आमंत्रित</translation>
     </message>
@@ -12811,16 +12811,17 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
+        <location line="+4"/>
         <source>Not confirmed</source>
         <translation>पुष्टि नहीं हुई</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-3"/>
         <source>Failed</source>
         <translation>विफल</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <source>Pending…</source>
         <translation>प्रतीक्षारत…</translation>
     </message>
@@ -24213,7 +24214,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>सर्वर ने बदलाव स्वीकार नहीं किया।</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+158"/>
         <source>The server has not answered. Your room profile may or may not have changed; reload the room info to check before trying again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24279,13 +24280,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>कार्रवाई विफल रही। अपना कनेक्शन जाँचें और फिर कोशिश करें।</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+421"/>
+        <location line="+10"/>
+        <location line="+425"/>
         <source>The invite could not be sent.</source>
         <translation>निमंत्रण भेजा नहीं जा सका।</translation>
     </message>
     <message>
-        <location line="-393"/>
+        <location line="-394"/>
         <source>Creator</source>
         <translation>निर्माता</translation>
     </message>
@@ -24350,12 +24351,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>पते में सर्वर का नाम होना ज़रूरी है।</translation>
     </message>
     <message>
-        <location line="+196"/>
+        <location line="+197"/>
         <source>You do not have permission to invite them.</source>
         <translation>आपके पास उन्हें आमंत्रित करने की अनुमति नहीं है।</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+22"/>
+        <source>The invite could not be confirmed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>No rooms in common</source>
         <translation>कोई साझा रूम नहीं</translation>
     </message>
@@ -26966,7 +26972,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+195"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6009"/>
+        <location line="+6038"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -26976,15 +26982,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>साइन इन नहीं हैं।</translation>
     </message>
     <message>
-        <location line="-6421"/>
+        <location line="-6450"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6228"/>
+        <location line="+6257"/>
         <source>Unknown room: %1</source>
         <translation>अज्ञात रूम: %1</translation>
     </message>
     <message>
-        <location line="-6423"/>
+        <location line="-6452"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -26992,13 +26998,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+877"/>
-        <location line="+3680"/>
+        <location line="+3709"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>स्टीकर नहीं भेजा जा सका.</translation>
     </message>
     <message>
-        <location line="-2129"/>
+        <location line="-2158"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning अभी वह भेज नहीं सकता।</translation>
     </message>
@@ -27013,7 +27019,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>स्थानीय Lightning सेशन रीसेट कर दिया गया। आप दोबारा साइन इन कर सकते हैं।</translation>
     </message>
     <message>
-        <location line="+917"/>
+        <location line="+946"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 इस डिवाइस पर पहले से मौजूद है, इसलिए यह साइन इन सहेजा नहीं गया और सहेजे गए खाते में कोई बदलाव नहीं हुआ। खाता मेन्यू से उस खाते पर जाएँ या पूरी Matrix ID %1 से साइन इन करें। इस प्रयास से बना एक अप्रयुक्त सेशन अब सर्वर की सूची में है; आप सेशन अनुभाग से इसे साइन आउट कर सकते हैं।</translation>
     </message>
@@ -27090,7 +27096,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>पोल की कार्रवाई पूरी नहीं हो सकी।</translation>
     </message>
     <message>
-        <location line="-7887"/>
+        <location line="-7916"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>इस खाते का डेटा अभी किसी बैकग्राउंड सेशन में उपयोग में है। थोड़ी देर रुककर दोबारा कोशिश करें।</translation>
     </message>
@@ -27120,7 +27126,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>अपना पासवर्ड दर्ज करें।</translation>
     </message>
     <message>
-        <location line="+6868"/>
+        <location line="+6897"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>संदेश भेजा नहीं जा सका। आप संदेश के “फिर कोशिश करें” विकल्प से दोबारा भेज सकते हैं।</translation>
     </message>
