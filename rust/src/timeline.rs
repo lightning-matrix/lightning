@@ -13101,6 +13101,7 @@ mod context_utd_tests {
                 let marked = {
                     let guard = registry.backup_download_attempts.lock().unwrap();
                     guard
+                        .marks
                         .keys()
                         .filter(|key| {
                             key.rsplit('\u{1f}')
