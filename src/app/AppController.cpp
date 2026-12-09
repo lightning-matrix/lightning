@@ -2922,8 +2922,8 @@ true, ringSeconds, acceptOffered,
             m_resourcePolicy->prefetchAllowed());
         const auto permits = m_resourcePolicy->workPermits();
         m_mediaBridge->setWorkPermits(permits);
-        m_composer->attachments()->setWorkPermits(permits);
-        m_thread->attachments()->setWorkPermits(permits);
+        composer()->attachments()->setWorkPermits(permits);
+        thread()->attachments()->setWorkPermits(permits);
     };
     connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
             this, applyResourcePolicy);

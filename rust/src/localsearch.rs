@@ -931,6 +931,9 @@ impl SearchIndex {
         msgtype: &str,
         ts: i64,
     ) -> Result<bool, String> {
+        if self.redacted_among(&[event_id.to_owned()])?.contains(event_id) {
+            return Ok(false);
+        }
         self.upsert_named(event_id, room_id, sender, sender_name, body, msgtype, ts, None)
     }
 
