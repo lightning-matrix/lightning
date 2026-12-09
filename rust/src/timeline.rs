@@ -9268,9 +9268,6 @@ mod tests {
             .find("\n    }\n")
             .unwrap_or_else(|| panic!("{import_def} has no end"));
         let after_import = &after[..cut];
-        let threads_at = after_import
-            .find("thread_views")
-            .unwrap_or_else(|| panic!("{import_def} no longer reads the thread views"));
         assert!(
             after_import.contains("thread_views")
                 && after_import.contains("timeline.retry_decryption("),
