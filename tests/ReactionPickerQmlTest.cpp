@@ -579,9 +579,12 @@ private Q_SLOTS:
         const auto restore = qScopeGuard([&] {
             shortcuts->resetToDefault(QStringLiteral("dialog.activate"));
             shortcuts->resetToDefault(QStringLiteral("dialog.close"));
+            shortcuts->resetToDefault(QStringLiteral("dialog.submit"));
         });
         QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.activate"),
                                       QStringLiteral("Ctrl+Shift+Return")), QString());
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                      QStringLiteral("Ctrl+Return")), QString());
         constexpr auto activate = Qt::ControlModifier | Qt::ShiftModifier;
         QQuickItem *row = rowNear(s, 0.3, nullptr);
         QVERIFY(row);
@@ -671,9 +674,12 @@ private Q_SLOTS:
         auto *shortcuts = s.controller.shortcuts();
         const auto restore = qScopeGuard([&] {
             shortcuts->resetToDefault(QStringLiteral("dialog.close"));
+            shortcuts->resetToDefault(QStringLiteral("dialog.submit"));
         });
         QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.close"),
                                       QStringLiteral("Ctrl+Return")), QString());
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                      QStringLiteral("Ctrl+Shift+Return")), QString());
         QSignalSpy chosen(s.picker, SIGNAL(emojiChosen(QString)));
         QVERIFY(chosen.isValid());
         auto *row = rowNear(s, 0.3, nullptr);

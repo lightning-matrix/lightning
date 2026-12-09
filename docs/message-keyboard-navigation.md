@@ -144,7 +144,7 @@ sending. With no highlight, **Previous** starts at the last result and
 **Next** starts at the first. Typing a search highlights the first match.
 **Focus text field** returns to room search at its caret. In
 the bulk picker, **Ctrl+Space** checks or unchecks the highlighted room
-without leaving search. **Enter** or **Activate** sends to all checked rooms,
+without leaving search. **Enter**, **Activate** or **Submit** sends to all checked rooms,
 or to the highlighted room if none are checked. In the single picker,
 either sends to the highlighted room. If that room is even partly clipped,
 the first press reveals the whole row without sending or checking it; press
@@ -152,7 +152,8 @@ again to act. Checked rooms stay selected even if scrolled away or filtered out.
 Moving the mouse over a room hands the highlight back to the pointer.
 The next navigation key steps from that room, but hover alone never picks
 it as a send destination. A parked pointer does not take over when the
-list scrolls.
+list scrolls. In the **Select messages** bar, **Submit** opens **Forward…**;
+it does not send until you choose a destination in the picker.
 
 In **Settings → Chat → Forwarding**, you can opt into including original
 sender, room and time by default for bulk copies, or closing the bulk
@@ -175,6 +176,7 @@ under **Settings → Keyboard shortcuts → Dialogs**:
 | Ctrl+J | `dialog.nextItem` | Select next item. |
 | Ctrl+C | `dialog.close` | Dismiss the current surface or Settings layer. |
 | Unbound | `dialog.activate` | Activate the highlighted result, command or menu item. |
+| Unbound | `dialog.submit` | Submit the primary action in a surface that supports it. |
 | Ctrl+L | `dialog.focusInput` | Return focus to the text field without changing the query. |
 
 Activity opens with its list focused. From search, **Next item** moves
@@ -238,7 +240,8 @@ separate press. In the expanded picker, the same keys move into
 and through the emoji grid, **Activate** reacts with the highlighted cell,
 and **Focus text field** returns to search. **Dismiss** closes the
 skin-tone chooser first if it is open; a separate press closes the picker.
-`Ctrl+Enter` does not react unless you have assigned it to **Activate**.
+Reaction pickers do not have a **Submit** action. `Ctrl+Enter` does not react
+unless you have assigned it to **Activate**.
 
 Settings also offers six unbound actions under **Settings navigation**:
 `settings.previousPage`, `settings.nextPage`,

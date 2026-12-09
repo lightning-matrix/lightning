@@ -73,7 +73,9 @@ Dialog {
         const copying = activitySearch.activeFocus && activitySearch.selectedText.length > 0
                         && (event.matches(StandardKey.Copy) || event.matches(StandardKey.Cut))
         const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers, copying)
-        return action === "dialog.focusInput" && !activitySearch.visible ? "" : action
+        if (action === "dialog.submit" || (action === "dialog.focusInput" && !activitySearch.visible))
+            return ""
+        return action
     }
     function isFindKey(event) {
         if (!app.shortcuts)

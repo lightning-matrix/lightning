@@ -6562,8 +6562,8 @@ Item {
                                         text: qsTr("Shared shortcuts are available in Activity and its options menu, "
                                                    + "Quick Switcher, Settings, Forward, Replies, the message menu, "
                                                    + "single-message Delete/Remove confirmation, emoji suggestions, "
-                                                   + "and reaction pickers. Each surface only uses the actions it supports. "
-                                                   + "Enter keeps its usual behavior "
+                                                   + "reaction pickers, and the Select messages bar. Each surface "
+                                                   + "only uses the actions it supports. Enter keeps its usual behavior "
                                                    + "without a binding and can do something different from Activate. "
                                                    + "In a focused field, Ctrl+C copies selected text instead of dismissing.")
                                     }

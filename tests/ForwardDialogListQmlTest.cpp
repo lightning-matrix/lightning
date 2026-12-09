@@ -230,9 +230,12 @@ class StubShortcuts final : public QObject
     Q_OBJECT
 public:
     bool customClose = false;
+    bool submitOnToggle = false;
 
     Q_INVOKABLE QString dialogActionForKey(int key, int modifiers, bool copying) const
     {
+        if (submitOnToggle && key == Qt::Key_Space && modifiers == Qt::ControlModifier)
+            return QStringLiteral("dialog.submit");
         if (customClose && key == Qt::Key_X && modifiers == Qt::AltModifier)
             return QStringLiteral("dialog.close");
         if (!customClose && !copying && key == Qt::Key_C && modifiers == Qt::ControlModifier)
@@ -246,6 +249,8 @@ public:
                 return QStringLiteral("dialog.focusInput");
             if (key == Qt::Key_Return)
                 return QStringLiteral("dialog.activate");
+            if (key == Qt::Key_S || key == Qt::Key_V)
+                return QStringLiteral("dialog.submit");
         }
         return {};
     }
@@ -675,16 +680,21 @@ private Q_SLOTS:
         }
     }
 
-    void sharedFocusAndActivateWorkInBothForwardPickers_data()
+    void sharedConfirmationUsesAVisibleForwardTarget_data()
     {
         QTest::addColumn<bool>("bulk");
-        QTest::newRow("single") << false;
-        QTest::newRow("bulk") << true;
+        QTest::addColumn<int>("confirmationKey");
+        QTest::newRow("single-activate") << false << int(Qt::Key_Return);
+        QTest::newRow("bulk-activate") << true << int(Qt::Key_Return);
+        QTest::newRow("single-submit") << false << int(Qt::Key_S);
+        QTest::newRow("bulk-submit") << true << int(Qt::Key_S);
     }
 
-    void sharedFocusAndActivateWorkInBothForwardPickers()
+    void sharedConfirmationUsesAVisibleForwardTarget()
     {
         QFETCH(bool, bulk);
+        QFETCH(int, confirmationKey);
+        const auto confirm = static_cast<Qt::Key>(confirmationKey);
         Fixture f;
         QVERIFY(f.build());
         auto *window = qobject_cast<QQuickWindow *>(f.window.get());
@@ -733,7 +743,7 @@ private Q_SLOTS:
             return rect.height() > 0 && rect.top() >= 0 && rect.bottom() <= list->height();
         };
         QVERIFY(rowRect().bottom() < 0);
-        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTest::keyClick(window, confirm, Qt::ControlModifier);
         QVERIFY(f.forward->singleSends.isEmpty() && f.forward->batchSends.isEmpty());
         QTRY_VERIFY(rowFullyVisible());
 
@@ -753,14 +763,14 @@ private Q_SLOTS:
             settle();
             QVERIFY(rowRect().top() < 0 && rowRect().bottom() > 0 && rowRect().bottom() <= 2);
         }
-        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTest::keyClick(window, confirm, Qt::ControlModifier);
         QVERIFY(f.forward->singleSends.isEmpty() && f.forward->batchSends.isEmpty());
         QTRY_VERIFY(rowFullyVisible());
-        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier, QString(), true);
+        QKeyEvent repeat(QEvent::KeyPress, confirm, Qt::ControlModifier, QString(), true);
         QCoreApplication::sendEvent(window, &repeat);
         QVERIFY(f.forward->singleSends.isEmpty() && f.forward->batchSends.isEmpty());
-        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
-        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTest::keyClick(window, confirm, Qt::ControlModifier);
+        QTest::keyClick(window, confirm, Qt::ControlModifier);
         QVERIFY(f.forward->busy());
         QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
         QVERIFY(dialog->property("opened").toBool());
@@ -863,6 +873,28 @@ private Q_SLOTS:
         QVERIFY(field->hasActiveFocus());
     }
 
+    void pasteDoesNotSubmitTheForwardPicker()
+    {
+        Fixture f;
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardMessageDialog"));
+        QVERIFY(window && dialog);
+        f.forward->setActive(true);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *field = dialog->findChild<QQuickItem *>(QStringLiteral("forwardRoomSearchField"));
+        auto *list = f.listOf(dialog, QStringLiteral("forwardTargetRoomList"));
+        QVERIFY(field && list);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_J, Qt::ControlModifier);
+        QCOMPARE(list->property("currentIndex").toInt(), 0);
+        QVERIFY(list->property("currentItem").value<QQuickItem *>());
+        QGuiApplication::clipboard()->setText(QStringLiteral("number room"));
+        QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+        QVERIFY(f.forward->singleSends.isEmpty());
+        QCOMPARE(field->property("text").toString(), QStringLiteral("number room"));
+    }
+
     void firstPointerMoveIntoForwardPickerDisarmsKeyboardTarget_data()
     {
         QTest::addColumn<bool>("bulk");
@@ -904,6 +936,27 @@ private Q_SLOTS:
         QVERIFY(f.forward->singleSends.isEmpty() && f.forward->batchSends.isEmpty());
         QTest::keyClick(window, Qt::Key_J, Qt::ControlModifier);
         QCOMPARE(list->property("currentIndex").toInt(), 3);
+    }
+
+    void submitReboundToControlSpaceStillTogglesBulkRecipients()
+    {
+        Fixture f;
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(window && dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_J, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Space, Qt::ControlModifier);
+        QCOMPARE(dialog->property("targets").toList().size(), 1);
+        f.app->bindings.submitOnToggle = true;
+        QTest::keyClick(window, Qt::Key_Space, Qt::ControlModifier);
+        QVERIFY(f.forward->batchSends.isEmpty());
+        QVERIFY(dialog->property("targets").toList().isEmpty());
+        QTest::keyClick(window, Qt::Key_Space, Qt::ControlModifier);
+        QVERIFY(f.forward->batchSends.isEmpty());
+        QCOMPARE(dialog->property("targets").toList().size(), 1);
     }
 
     void forwardPointerHandoffRequiresMotionAndCannotSend_data()
@@ -993,6 +1046,7 @@ private Q_SLOTS:
         QCOMPARE(list->property("currentIndex").toInt(), -1);
         QTest::keyClick(window, Qt::Key_Return);
         QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
         if (bulk) {
             QTest::keyClick(window, Qt::Key_Space, Qt::ControlModifier);
             QVERIFY(dialog->property("targets").toList().isEmpty());

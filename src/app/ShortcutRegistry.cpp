@@ -594,6 +594,8 @@ void ShortcutRegistry::buildTables()
           tr("Select next item"), QStringLiteral("Ctrl+J"), DialogContext },
         { QStringLiteral("dialog.activate"), dialogCat,
           tr("Activate selected item"), {}, DialogContext },
+        { QStringLiteral("dialog.submit"), dialogCat,
+          tr("Submit primary action"), {}, DialogContext },
         { QStringLiteral("dialog.focusInput"), dialogCat,
           tr("Focus text field"), QStringLiteral("Ctrl+L"), DialogContext },
         { QStringLiteral("dialog.close"), dialogCat,
@@ -1079,7 +1081,8 @@ QString ShortcutRegistry::settingsActionForKey(int key, int modifiers,
     if (!action.isEmpty())
         return action;
     const QString dialogAction = dialogActionForKey(key, modifiers, false);
-    if (dialogAction == QStringLiteral("dialog.activate"))
+    if (dialogAction == QStringLiteral("dialog.activate")
+        || dialogAction == QStringLiteral("dialog.submit"))
         return {};
     return dialogAction;
 }
@@ -1375,6 +1378,9 @@ QString ShortcutRegistry::shadowNote(int row) const
         if (a.id == QStringLiteral("dialog.activate"))
             return tr("An optional alternative to Enter. Acts on the highlighted item or focused button. "
                       "Enter may do something different depending on where focus is.");
+        if (a.id == QStringLiteral("dialog.submit"))
+            return tr("Run the primary action without moving focus. "
+                      "Required choices and confirmations still apply.");
         if (a.id == QStringLiteral("dialog.focusInput"))
             return tr("Focuses the search or input field without changing its text or moving the caret.");
         if (a.id == QStringLiteral("dialog.close"))

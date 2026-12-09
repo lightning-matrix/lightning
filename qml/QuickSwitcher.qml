@@ -754,7 +754,8 @@ Popup {
             return ""
         const editingSelectedText = queryField.activeFocus && queryField.selectedText.length > 0
             && (event.matches(StandardKey.Copy) || event.matches(StandardKey.Cut))
-        return app.shortcuts.dialogActionForKey(event.key, event.modifiers, editingSelectedText)
+        const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers, editingSelectedText)
+        return action === "dialog.submit" ? "" : action
     }
     function handleDialogKey(event) {
         const action = switcher.dialogAction(event)

@@ -61,7 +61,8 @@ bool paletteOnly(const QString &id)
 bool allowsUnboundDefault(const QString &id, int context)
 {
     return context == ShortcutRegistry::SettingsContext || paletteOnly(id)
-           || id == QStringLiteral("dialog.activate");
+           || id == QStringLiteral("dialog.activate")
+           || id == QStringLiteral("dialog.submit");
 }
 }
 
@@ -240,27 +241,35 @@ private Q_SLOTS:
         SettingsManager settings;
         const QString activate = QStringLiteral("dialog.activate");
         const QString focus = QStringLiteral("dialog.focusInput");
+        const QString submit = QStringLiteral("dialog.submit");
         {
             ShortcutRegistry registry(&settings);
             const auto context = QString::number(int(ShortcutRegistry::DialogContext));
             QCOMPARE(roleFor(registry, activate, ShortcutRegistry::ContextRole), context);
             QCOMPARE(roleFor(registry, focus, ShortcutRegistry::ContextRole), context);
+            QCOMPARE(roleFor(registry, submit, ShortcutRegistry::ContextRole), context);
             QVERIFY(registry.defaultSequenceFor(activate).isEmpty());
+            QVERIFY(registry.defaultSequenceFor(submit).isEmpty());
             QCOMPARE(registry.defaultSequenceFor(focus), QStringLiteral("Ctrl+L"));
             QCOMPARE(registry.dialogActionForKey(Qt::Key_L, Qt::ControlModifier), focus);
             QCOMPARE(registry.sequenceFor(QStringLiteral("composer.focus")), QStringLiteral("Ctrl+L"));
             QVERIFY(!registry.validationError(focus, QStringLiteral("J")).isEmpty());
+            QVERIFY(!registry.validationError(submit, QStringLiteral("Return")).isEmpty());
             QCOMPARE(registry.setBinding(activate, QStringLiteral("Alt+Return")), QString());
             QCOMPARE(registry.setBinding(focus, QStringLiteral("Alt+F")), QString());
-            QVERIFY(!registry.validationError(focus, QStringLiteral("Alt+Return")).isEmpty());
+            QCOMPARE(registry.setBinding(submit, QStringLiteral("Ctrl+Return")), QString());
+            QVERIFY(!registry.validationError(submit, QStringLiteral("Alt+Return")).isEmpty());
         }
         ShortcutRegistry reopened(&settings);
         QCOMPARE(reopened.dialogActionForKey(Qt::Key_Return, Qt::AltModifier), activate);
         QCOMPARE(reopened.dialogActionForKey(Qt::Key_F, Qt::AltModifier), focus);
+        QCOMPARE(reopened.dialogActionForKey(Qt::Key_Return, Qt::ControlModifier), submit);
         QVERIFY(reopened.dialogActionForKey(Qt::Key_F, Qt::AltModifier, true).isEmpty());
         QVERIFY(reopened.settingsActionForKey(Qt::Key_Return, Qt::AltModifier).isEmpty());
+        QVERIFY(reopened.settingsActionForKey(Qt::Key_Return, Qt::ControlModifier).isEmpty());
         QCOMPARE(reopened.settingsActionForKey(Qt::Key_F, Qt::AltModifier), focus);
         QCOMPARE(reopened.repliesPopupActionForKey(Qt::Key_Return, Qt::AltModifier), activate);
+        QVERIFY(reopened.repliesPopupActionForKey(Qt::Key_Return, Qt::ControlModifier).isEmpty());
         QVERIFY(reopened.repliesPopupActionForKey(Qt::Key_F, Qt::AltModifier).isEmpty());
     }
 
@@ -274,6 +283,8 @@ private Q_SLOTS:
                  QStringLiteral("Select next item"));
         QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.activate")),
                  QStringLiteral("Activate selected item"));
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.submit")),
+                 QStringLiteral("Submit primary action"));
         QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.focusInput")),
                  QStringLiteral("Focus text field"));
         QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.close")),
@@ -288,6 +299,9 @@ private Q_SLOTS:
                                 "Enter may do something different depending on where focus is."));
         QCOMPARE(roleFor(registry, QStringLiteral("dialog.focusInput"), ShortcutRegistry::ShadowNoteRole),
                  QStringLiteral("Focuses the search or input field without changing its text or moving the caret."));
+        QCOMPARE(roleFor(registry, QStringLiteral("dialog.submit"), ShortcutRegistry::ShadowNoteRole),
+                 QStringLiteral("Run the primary action without moving focus. "
+                                "Required choices and confirmations still apply."));
     }
 
     void repliesPopupInheritsDialogKeysUntilOverridden()

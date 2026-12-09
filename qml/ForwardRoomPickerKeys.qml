@@ -75,7 +75,8 @@ Item {
 
     function dialogAction(event) {
         const action = app.shortcuts?.dialogActionForKey(event.key, event.modifiers, false) || ""
-        if (DialogEditorKeys.ownsKey(searchField, event, action))
+        if (DialogEditorKeys.ownsKey(searchField, event, action)
+                || (action === "dialog.submit" && DialogEditorKeys.ownsSubmitKey(searchField, event)))
             return ""
         return action
     }
@@ -131,7 +132,7 @@ Item {
         const action = dialogAction(event)
         return (handlesDismiss && action === "dialog.close")
             || (ready && (action === "dialog.focusInput" || action === "dialog.activate"
-                          || stepFor(event, action, nativeKeys) !== 0
+                          || action === "dialog.submit" || stepFor(event, action, nativeKeys) !== 0
                           || (nativeKeys && (isConfirm(event) || isToggle(event)))))
     }
 
@@ -168,7 +169,8 @@ Item {
             const roomId = root.visibleRoomId()
             if (roomId !== "")
                 root.toggleRequested(roomId)
-        } else if (action === "dialog.activate" || (nativeKeys && root.isConfirm(event))) {
+        } else if (action === "dialog.activate" || action === "dialog.submit"
+                   || (nativeKeys && root.isConfirm(event))) {
             event.accepted = true
             if (event.isAutoRepeat)
                 return

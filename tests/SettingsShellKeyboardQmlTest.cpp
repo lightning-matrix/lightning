@@ -140,7 +140,7 @@ private slots:
         const auto text = intro->property("text").toString();
         for (const auto *surface : { "Activity", "Quick Switcher", "Settings", "Forward", "Replies",
                                     "message menu", "Delete/Remove", "emoji suggestions",
-                                    "reaction pickers" })
+                                    "reaction pickers", "Select messages bar" })
             QVERIFY2(text.contains(QString::fromLatin1(surface)), surface);
         QVERIFY(text.contains(QStringLiteral("Enter keeps its usual behavior")));
         QVERIFY(text.contains(QStringLiteral("can do something different from Activate")));
