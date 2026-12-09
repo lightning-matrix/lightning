@@ -3013,7 +3013,7 @@ async fn permalink_via_servers(
     });
     let joined: Vec<_> = members
         .iter()
-        .filter(|member| member.membership() == MembershipState::Join)
+        .filter(|member| *member.membership() == MembershipState::Join)
         .map(|member| member.user_id().server_name())
         .collect();
     permalink_via_from_servers(room.room_id().server_name(), joined.into_iter(), acl)
@@ -6761,18 +6761,19 @@ mod tests {
             server("fifth.example"),
         ];
         let via = permalink_via_from_servers(
-            Some(room_server.as_ref()),
-            joined.iter().map(|server| server.as_ref()),
+            Some(&*room_server),
+            joined.iter().map(|server| &**server),
             None,
         );
         assert_eq!(
             via.iter().map(String::as_str).collect::<Vec<_>>(),
             vec!["example.org", "chat.example", "fourth.example"]
         );
+        let ip = ServerName::parse("[::1]").unwrap();
         assert!(
             permalink_via_from_servers(
                 None,
-                [ServerName::parse("[::1]").unwrap()].into_iter(),
+                std::iter::once(&*ip),
                 None,
             )
             .is_empty()
