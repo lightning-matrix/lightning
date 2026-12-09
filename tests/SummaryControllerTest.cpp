@@ -74,10 +74,15 @@ public:
         pending.removeAll(jobId);
         if (!finishOnCancel)
             return;
-        JobResult result;
-        result.jobId = jobId;
-        result.error = ErrorCode::Cancelled;
-        emit jobFinished(result);
+        QMetaObject::invokeMethod(
+            this,
+            [this, jobId] {
+                JobResult result;
+                result.jobId = jobId;
+                result.error = ErrorCode::Cancelled;
+                emit jobFinished(result);
+            },
+            Qt::QueuedConnection);
     }
     void shutdown() override { m_loadedModel.clear(); }
     QString loadedModel() const override { return m_loadedModel; }
@@ -545,8 +550,7 @@ private Q_SLOTS:
 
         QCOMPARE(providerCalls, 1);
         QCOMPARE(controller.state(), QStringLiteral("running"));
-        QCOMPARE(ai->spawnCountForTest(), 1);
-        QCOMPARE(int(m_factory.runtime.requests.size()), 1);
+        QTRY_COMPARE(ai->spawnCountForTest(), 1);
         QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
         QCOMPARE(int(m_factory.runtime.requests.size()), 1);
 
