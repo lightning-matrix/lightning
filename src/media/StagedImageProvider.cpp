@@ -8,7 +8,6 @@
 
 namespace {
 constexpr int kMaxDecodeEdge = 4096;
-constexpr qint64 kDecodeBudgetBytes = qint64(64) << 20;
 }
 
 StagedImageProvider::StagedImageProvider(StagedImageStore *store)
@@ -56,8 +55,10 @@ QImage StagedImageProvider::requestImage(const QString &id, QSize *size,
     if ((!target.isValid() || target.isEmpty()) && natural.isValid()
         && qMax(natural.width(), natural.height()) > kMaxDecodeEdge)
         target = natural.scaled(kMaxDecodeEdge, kMaxDecodeEdge, Qt::KeepAspectRatio);
-    target = imagemeta::decodeSizeWithinBudget(reader, target, kDecodeBudgetBytes);
-    if (!imagemeta::decodeFitsBudget(reader, target, kDecodeBudgetBytes))
+    target = imagemeta::decodeSizeWithinBudget(
+        reader, target, imagemeta::kMediaPreviewDecodeBudgetBytes);
+    if (!imagemeta::decodeFitsBudget(reader, target,
+                                     imagemeta::kMediaPreviewDecodeBudgetBytes))
         return {};
     if (target.isValid() && target != natural)
         reader.setScaledSize(target);

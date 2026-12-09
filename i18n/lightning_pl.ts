@@ -14767,7 +14767,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1548"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1550"/>
         <location line="+715"/>
         <source>The file could not be downloaded.</source>
         <translation>Nie udało się pobrać pliku.</translation>
@@ -16577,13 +16577,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="+57"/>
         <location line="+627"/>
         <location line="+5083"/>
-        <location line="+1069"/>
+        <location line="+1075"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Wideo</translation>
     </message>
     <message>
-        <location line="-6927"/>
+        <location line="-6933"/>
         <source>Voice message</source>
         <translation>Wiadomość głosowa</translation>
     </message>
@@ -16598,12 +16598,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="+678"/>
         <location line="+4192"/>
         <location line="+468"/>
-        <location line="+801"/>
+        <location line="+805"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6139"/>
+        <location line="-6143"/>
         <location line="+53"/>
         <location line="+624"/>
         <location line="+5085"/>
@@ -16614,14 +16614,14 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="-5761"/>
         <location line="+680"/>
         <location line="+5187"/>
-        <location line="+1272"/>
+        <location line="+1278"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
         <translation>Plik</translation>
     </message>
     <message>
-        <location line="-7169"/>
+        <location line="-7175"/>
         <source>Attachment</source>
         <translation>Załącznik</translation>
     </message>
@@ -16867,13 +16867,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <message>
         <location line="+14"/>
         <location line="+2779"/>
-        <location line="+1317"/>
+        <location line="+1323"/>
         <location line="+1282"/>
         <source>Retry</source>
         <translation>Ponów</translation>
     </message>
     <message>
-        <location line="-5361"/>
+        <location line="-5367"/>
         <location line="+1375"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
@@ -17014,12 +17014,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+69"/>
-        <location line="+4788"/>
+        <location line="+4794"/>
         <source>Replies (%1)</source>
         <translation>Odpowiedzi (%1)</translation>
     </message>
     <message>
-        <location line="-4776"/>
+        <location line="-4782"/>
         <location line="+872"/>
         <source>View replies</source>
         <translation>Pokaż odpowiedzi</translation>
@@ -17492,26 +17492,26 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+645"/>
-        <location line="+1051"/>
+        <location line="+1057"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation>Pobierz %1</translation>
     </message>
     <message>
-        <location line="-1356"/>
-        <location line="+1357"/>
+        <location line="-1362"/>
+        <location line="+1363"/>
         <source>file</source>
         <translation>plik</translation>
     </message>
     <message>
-        <location line="-1356"/>
-        <location line="+1051"/>
+        <location line="-1362"/>
+        <location line="+1057"/>
         <location line="+309"/>
         <source>Download</source>
         <translation>Pobierz</translation>
     </message>
     <message>
-        <location line="-956"/>
+        <location line="-958"/>
         <source>Remove from the GIF picker</source>
         <translation>Usuń z wyboru GIF-ów</translation>
     </message>
@@ -17529,6 +17529,11 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="+2"/>
         <source>Image failed to load — click to retry</source>
         <translation>Nie udało się wczytać obrazu — kliknij, aby ponowić</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Image too large to preview — open it to view or save</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>

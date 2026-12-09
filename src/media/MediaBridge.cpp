@@ -288,9 +288,10 @@ bool MediaBridge::cachedImageTooLarge(const QString &source) const
     QImageReader reader(&buffer, QByteArray(sniffed->qtFormat));
     reader.setAutoDetectImageFormat(false);
     const QSize target = imagemeta::decodeSizeWithinBudget(
-        reader, QSize(), imagemeta::kPreviewDecodeBudgetBytes);
+        reader, QSize(), imagemeta::kMediaPreviewDecodeBudgetBytes);
     return reader.size().isValid()
-        && !imagemeta::decodeFitsBudget(reader, target, imagemeta::kPreviewDecodeBudgetBytes);
+        && !imagemeta::decodeFitsBudget(reader, target,
+                                        imagemeta::kMediaPreviewDecodeBudgetBytes);
 }
 
 QImage MediaBridge::cachedArtwork(const QString &cacheKey) const
@@ -1366,8 +1367,9 @@ QImage MediaBridge::cachedAvatarImage(const QString &mxcUri) const
         target = natural.scaled(kAvatarCanonicalEdge, kAvatarCanonicalEdge,
                                 Qt::KeepAspectRatio);
     target = imagemeta::decodeSizeWithinBudget(reader, target,
-                                               imagemeta::kPreviewDecodeBudgetBytes);
-    if (!imagemeta::decodeFitsBudget(reader, target, imagemeta::kPreviewDecodeBudgetBytes))
+                                               imagemeta::kMediaPreviewDecodeBudgetBytes);
+    if (!imagemeta::decodeFitsBudget(reader, target,
+                                     imagemeta::kMediaPreviewDecodeBudgetBytes))
         return {};
     if (target != natural)
         reader.setScaledSize(target);

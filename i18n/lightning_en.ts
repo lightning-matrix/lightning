@@ -14694,7 +14694,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1548"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1550"/>
         <location line="+715"/>
         <source>The file could not be downloaded.</source>
         <translation type="unfinished"></translation>
@@ -16599,13 +16599,13 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+14"/>
         <location line="+2779"/>
-        <location line="+1317"/>
+        <location line="+1323"/>
         <location line="+1282"/>
         <source>Retry</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5361"/>
+        <location line="-5367"/>
         <location line="+1375"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
@@ -16795,12 +16795,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+4788"/>
+        <location line="+4794"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4776"/>
+        <location line="-4782"/>
         <location line="+872"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -17032,7 +17032,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1122"/>
+        <location line="+1126"/>
         <source>Remove from the GIF picker</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17042,7 +17042,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
+        <source>Image too large to preview — open it to view or save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Image unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17153,7 +17158,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4621"/>
+        <location line="-4627"/>
         <location line="+1339"/>
         <source>Edit</source>
         <translation type="unfinished"></translation>
@@ -17195,12 +17200,12 @@ Signing out and signing in again is the only fix.</source>
         <location line="+678"/>
         <location line="+4192"/>
         <location line="+468"/>
-        <location line="+801"/>
+        <location line="+805"/>
         <source>GIF</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6139"/>
+        <location line="-6143"/>
         <location line="+53"/>
         <location line="+624"/>
         <location line="+5085"/>
@@ -17505,20 +17510,20 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+645"/>
-        <location line="+1051"/>
+        <location line="+1057"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1355"/>
-        <location line="+1051"/>
+        <location line="-1361"/>
+        <location line="+1057"/>
         <location line="+309"/>
         <source>Download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-889"/>
+        <location line="-891"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17528,17 +17533,17 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+166"/>
         <location line="+24"/>
         <source>Sticker failed to load — click to retry</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6557"/>
+        <location line="-6563"/>
         <location line="+57"/>
         <location line="+627"/>
         <location line="+5083"/>
-        <location line="+1069"/>
+        <location line="+1075"/>
         <location line="+93"/>
         <source>Video</source>
         <translation type="unfinished"></translation>
@@ -17550,10 +17555,10 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6940"/>
+        <location line="-6946"/>
         <location line="+680"/>
         <location line="+5187"/>
-        <location line="+1272"/>
+        <location line="+1278"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
@@ -17580,8 +17585,8 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1299"/>
-        <location line="+1357"/>
+        <location line="-1305"/>
+        <location line="+1363"/>
         <source>file</source>
         <translation type="unfinished"></translation>
     </message>

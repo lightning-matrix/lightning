@@ -14708,7 +14708,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1548"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1550"/>
         <location line="+715"/>
         <source>The file could not be downloaded.</source>
         <translation>Die Datei konnte nicht heruntergeladen werden.</translation>
@@ -16486,13 +16486,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="+57"/>
         <location line="+627"/>
         <location line="+5083"/>
-        <location line="+1069"/>
+        <location line="+1075"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location line="-6927"/>
+        <location line="-6933"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -16507,12 +16507,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="+678"/>
         <location line="+4192"/>
         <location line="+468"/>
-        <location line="+801"/>
+        <location line="+805"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6139"/>
+        <location line="-6143"/>
         <location line="+53"/>
         <location line="+624"/>
         <location line="+5085"/>
@@ -16523,14 +16523,14 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="-5761"/>
         <location line="+680"/>
         <location line="+5187"/>
-        <location line="+1272"/>
+        <location line="+1278"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
         <translation>Datei</translation>
     </message>
     <message>
-        <location line="-7169"/>
+        <location line="-7175"/>
         <source>Attachment</source>
         <translation>Anhang</translation>
     </message>
@@ -16790,13 +16790,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="+14"/>
         <location line="+2779"/>
-        <location line="+1317"/>
+        <location line="+1323"/>
         <location line="+1282"/>
         <source>Retry</source>
         <translation>Wiederholen</translation>
     </message>
     <message>
-        <location line="-5361"/>
+        <location line="-5367"/>
         <location line="+1375"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
@@ -16909,12 +16909,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+69"/>
-        <location line="+4788"/>
+        <location line="+4794"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4776"/>
+        <location line="-4782"/>
         <location line="+872"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -17231,7 +17231,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1174"/>
+        <location line="+1178"/>
         <source>Remove from the GIF picker</source>
         <translation>Aus der GIF-Auswahl entfernen</translation>
     </message>
@@ -17241,7 +17241,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>In der GIF-Auswahl speichern</translation>
     </message>
     <message>
-        <location line="+1094"/>
+        <location line="+70"/>
+        <source>Image too large to preview — open it to view or save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1026"/>
         <source>Updated %1</source>
         <translation>Aktualisiert %1</translation>
     </message>
@@ -17276,7 +17281,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Noch keine Position empfangen.</translation>
     </message>
     <message>
-        <location line="-4906"/>
+        <location line="-4912"/>
         <location line="+1155"/>
         <location line="+940"/>
         <source>Delete</source>
@@ -17463,26 +17468,26 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+645"/>
-        <location line="+1051"/>
+        <location line="+1057"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation>%1 herunterladen</translation>
     </message>
     <message>
-        <location line="-1356"/>
-        <location line="+1357"/>
+        <location line="-1362"/>
+        <location line="+1363"/>
         <source>file</source>
         <translation>Datei</translation>
     </message>
     <message>
-        <location line="-1356"/>
-        <location line="+1051"/>
+        <location line="-1362"/>
+        <location line="+1057"/>
         <location line="+309"/>
         <source>Download</source>
         <translation>Herunterladen</translation>
     </message>
     <message>
-        <location line="-889"/>
+        <location line="-891"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation>Medienserver nicht erreichbar – neuer Versuch in %1 Min.</translation>
     </message>
@@ -17492,7 +17497,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Bild konnte nicht geladen werden – klicken, um es erneut zu versuchen</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Image unavailable</source>
         <translation>Bild nicht verfügbar</translation>
     </message>
