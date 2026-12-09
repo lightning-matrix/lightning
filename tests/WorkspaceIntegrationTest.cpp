@@ -354,6 +354,15 @@ private Q_SLOTS:
             }
             return false;
         };
+        if (!restored(restoreA, a, eventA, 20)) {
+            qInfo() << "restoreA missing; row" << a->timeline()->rowForStableId(eventA)
+                    << "spy" << restoreA.count() << "anchor"
+                    << a->pagination()->hasHistoricalScrollAnchor(kGeneral)
+                    << "focused" << m_app->focusedPane()->paneId()
+                    << "a" << a->paneId();
+            for (const QList<QVariant> &args : restoreA)
+                qInfo() << "restoreA args" << args;
+        }
         QTRY_VERIFY_WITH_TIMEOUT(restored(restoreA, a, eventA, 20), 3000);
         QTRY_VERIFY_WITH_TIMEOUT(restored(*restoreB, b, eventB, 40), 3000);
     }
