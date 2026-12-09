@@ -8972,7 +8972,7 @@ mod tests {
     use super::{
         backup_attempt_allowed, backup_attempt_backoff, failed_state_parse_body,
         failed_state_sentence, find_img_tag, membership_sentence, state_sentence,
-        state_sentence_english,
+        state_sentence_english, room_background_sentence,
         is_rtc_membership_event, raw_displayed_formatted_body,
         sessions_by_room_from_import, state_row_text, substitute_emoticons,
         attachment_config, parse_reply_target, TimelineRegistry, MAX_BACKUP_ATTEMPTS,

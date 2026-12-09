@@ -2332,21 +2332,21 @@ private Q_SLOTS:
         QVERIFY(build(app, f, d));
 
         QQmlComponent viewComponent(d.engine.get());
-        viewComponent.setData(R"QML(
-import QtQuick
-Item {
-    id: view
-    property string requestedSource: ""
-    property var timelineModel: null
-    Component.onCompleted: timelineModel = view
-    function requestEventSource(id) { view.requestedSource = id }
-    function messagePermalink(id) {
-        return "https://matrix.to/#/%21room%3Amock.local/" + encodeURIComponent(id)
-    }
-    function stateGroupExpanded(groupId, entries) { return true }
-    function toggleStateGroup(groupId, entries) {}
-}
-)QML", QUrl());
+        viewComponent.setData(QByteArrayLiteral(
+            "import QtQuick\n"
+            "Item {\n"
+            "    id: view\n"
+            "    property string requestedSource: \"\"\n"
+            "    property var timelineModel: null\n"
+            "    Component.onCompleted: timelineModel = view\n"
+            "    function requestEventSource(id) { view.requestedSource = id }\n"
+            "    function messagePermalink(id) {\n"
+            "        return \"https://matrix.to/#/%21room%3Amock.local/\""
+            " + encodeURIComponent(id)\n"
+            "    }\n"
+            "    function stateGroupExpanded(groupId, entries) { return true }\n"
+            "    function toggleStateGroup(groupId, entries) {}\n"
+            "}\n"), QUrl());
         std::unique_ptr<QObject> viewOwner(viewComponent.create());
         QVERIFY2(viewOwner, qPrintable(viewComponent.errorString()));
         d.root->setProperty("timelineView", QVariant::fromValue(viewOwner.get()));
