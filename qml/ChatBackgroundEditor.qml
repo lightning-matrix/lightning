@@ -42,7 +42,12 @@ ColumnLayout {
             return false
         var _dep = app.backdrops.revision
         var shared = app.backdrops.sharedFor(editor.scopeId)
-        return !!(shared && shared.url)
+        if (!(shared && shared.url))
+            return false
+        // The room's hide toggle covers backgrounds other members set; the
+        // one this account set is still this account's.
+        return !(app.backdrops.roomHidden(editor.scopeId)
+                 && !app.backdrops.sharedMine(editor.scopeId))
     }
     // Without the right to set a shared picture, the preview still shows the
     // room's picture that this account sees, not an empty personal slot.
@@ -59,8 +64,8 @@ ColumnLayout {
             return ({})
         var _dep = app.backdrops.revision
         if (editor.effectiveAudience === "shared")
-            return editor.scopeId !== "" ? app.backdrops.sharedFor(editor.scopeId)
-                                         : ({})
+            return editor.scopeId !== "" && editor.sharedPicture
+                   ? app.backdrops.sharedFor(editor.scopeId) : ({})
         return app.backdrops.personalFor(editor.personalKey)
     }
     readonly property bool hasCurrent: {

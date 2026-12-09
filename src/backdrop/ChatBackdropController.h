@@ -82,6 +82,7 @@ public:
 
     Q_INVOKABLE QVariantMap sharedFor(const QString &scopeId) const;
     Q_INVOKABLE bool canSetShared(const QString &scopeId) const;
+    Q_INVOKABLE bool sharedMine(const QString &scopeId) const;
     Q_INVOKABLE bool sharedUnsupported(const QString &scopeId) const;
     Q_INVOKABLE bool roomEncrypted(const QString &roomId) const;
     Q_INVOKABLE bool roomEncryptionKnown(const QString &roomId) const;

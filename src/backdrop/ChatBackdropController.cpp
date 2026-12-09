@@ -811,6 +811,11 @@ bool ChatBackdropController::canSetShared(const QString &scopeId) const
     return m_shared.value(scopeId).canSet;
 }
 
+bool ChatBackdropController::sharedMine(const QString &scopeId) const
+{
+    return m_shared.value(scopeId).mine;
+}
+
 bool ChatBackdropController::sharedUnsupported(const QString &scopeId) const
 {
     return m_shared.value(scopeId).unsupported;

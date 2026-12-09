@@ -1224,8 +1224,12 @@ int TimelineModel::stateGroupCount() const
 QVariantList TimelineModel::stateGroupEntriesFrom(int leaderRow) const
 {
     QVariantList entries;
-    // Index of the last row a repeated custom state event may merge into.
+    // The last row a repeated custom state event may merge into, and the
+    // event it was built from rather than the counted sentence it now shows.
     int collapseAt = -1;
+    QString collapseKind;
+    QString collapseSender;
+    QString collapseDescription;
     for (int i = leaderRow; i < m_events.size();) {
         const auto &e = m_events.at(i);
         if (isCallEventRow(e))
@@ -1244,21 +1248,20 @@ QVariantList TimelineModel::stateGroupEntriesFrom(int leaderRow) const
                 || e.stateKind == QLatin1String("im.ponies.room_emotes")
                 || e.stateKind == QLatin1String("m.room.image_pack");
             const QString description = visibleBodyFor(e);
-            if (collapsible && collapseAt >= 0) {
+            if (collapsible && collapseAt >= 0
+                && collapseKind == e.stateKind
+                && collapseSender == e.sender
+                && collapseDescription == description) {
                 QVariantMap last = entries.at(collapseAt).toMap();
-                if (last.value(QStringLiteral("eventKind")) == e.stateKind
-                    && last.value(QStringLiteral("actorUserId")) == e.sender
-                    && last.value(QStringLiteral("description")) == description) {
-                    const int count =
-                        last.value(QStringLiteral("count"), 1).toInt() + 1;
-                    last.insert(QStringLiteral("count"), count);
-                    last.insert(QStringLiteral("description"),
-                                matrix::preview::stateRowTextCounted(
-                                    e, senderDisplayName(e), count));
-                    entries.replace(collapseAt, last);
-                    ++i;
-                    continue;
-                }
+                const int count =
+                    last.value(QStringLiteral("count"), 1).toInt() + 1;
+                last.insert(QStringLiteral("count"), count);
+                last.insert(QStringLiteral("description"),
+                            matrix::preview::stateRowTextCounted(
+                                e, senderDisplayName(e), count));
+                entries.replace(collapseAt, last);
+                ++i;
+                continue;
             }
             QVariantMap entry;
             entry.insert(QStringLiteral("stableEventId"),
@@ -1276,6 +1279,9 @@ QVariantList TimelineModel::stateGroupEntriesFrom(int leaderRow) const
             entry.insert(QStringLiteral("count"), 1);
             entries.append(entry);
             collapseAt = collapsible ? entries.size() - 1 : -1;
+            collapseKind = collapsible ? e.stateKind : QString();
+            collapseSender = collapsible ? e.sender : QString();
+            collapseDescription = collapsible ? description : QString();
             ++i;
             continue;
         }

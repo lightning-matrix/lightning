@@ -25,13 +25,13 @@ Item {
             app.noteClipboardCopy()
         helper.destroy()
     }
-    function openEntryMenu(anchor, entry, eventPoint) {
+    function openEntryMenu(anchor, entry, x, y) {
         var eventId = entry && entry.eventId ? entry.eventId : ""
         if (eventId === "")
             return
         root.menuEventId = eventId
         var target = Overlay.overlay || root.Window.window.contentItem
-        var p = anchor.mapToItem(target, eventPoint.position.x, eventPoint.position.y)
+        var p = anchor.mapToItem(target, x, y)
         entryMenu.popup(target, p.x, p.y)
     }
     readonly property string menuPermalink:
@@ -244,16 +244,6 @@ Item {
                         width: entryBlock.width
                         spacing: 6
 
-                        TapHandler {
-                            objectName: "stateActivityEntryContextTap"
-                            acceptedButtons: Qt.RightButton
-                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                            onTapped: (eventPoint) => {
-                                root.openEntryMenu(entryRow,
-                                                   entryRow.modelData, eventPoint)
-                            }
-                        }
-
                         readonly property bool hiddenEvent:
                             entryRow.modelData.eventKind === "hidden_event"
                         readonly property string entryGlyph: {
@@ -319,6 +309,15 @@ Item {
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.WordWrap
                         Accessible.name: text
+
+                        MouseArea {
+                            objectName: "stateActivityEntryContextTap"
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            onClicked: (mouse) =>
+                                root.openEntryMenu(parent, entryRow.modelData,
+                                                   mouse.x, mouse.y)
+                        }
                         }
                     }
                 }

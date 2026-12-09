@@ -10354,25 +10354,25 @@ Signing out and signing in again is the only fix.</source>
     <message numerus="yes">
         <location line="+32"/>
         <source>%1 changed the room background %n time(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%1 changed the room background %n time.</numerusform>
+            <numerusform>%1 changed the room background %n times.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location line="+6"/>
         <source>%1 removed the room background %n time(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%1 removed the room background %n time.</numerusform>
+            <numerusform>%1 removed the room background %n times.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location line="+6"/>
         <source>%1 updated the sticker pack %2 %n time(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%1 updated the sticker pack %2 %n time.</numerusform>
+            <numerusform>%1 updated the sticker pack %2 %n times.</numerusform>
         </translation>
     </message>
     <message>

@@ -2360,6 +2360,7 @@ private Q_SLOTS:
         QTest::mouseClick(d.window.get(), Qt::RightButton, Qt::NoModifier,
                           row->mapToScene(QPointF(row->width() / 2,
                                                   row->height() / 2)).toPoint());
+        QTRY_COMPARE(group->property("menuEventId").toString(), stateEventId);
         auto *menu = d.root->findChild<QObject *>(
             QStringLiteral("stateEventContextMenu"));
         QVERIFY2(menu, "right-clicking a state row opened no menu");

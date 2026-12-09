@@ -12,6 +12,11 @@ namespace {
 
 const QString kRoom = QStringLiteral("!room:example.org");
 
+QString iso(const QString &name)
+{
+    return QChar(0x2068) + name + QChar(0x2069);
+}
+
 TimelineEvent makeStateChange(const QString &eventId, const QString &body,
                               const QString &kind = QStringLiteral("m.room.topic"),
                               const QString &target = {})
