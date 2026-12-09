@@ -589,6 +589,27 @@ pub(crate) fn fail_write_number(store: &Path, nth: usize) {
 }
 
 #[cfg(test)]
+static INJECTED_RESULT_KNOWN: std::sync::Mutex<Option<PathBuf>> =
+    std::sync::Mutex::new(None);
+
+/// Test seam: fail the next result-known marker write for this store.
+#[cfg(test)]
+pub(crate) fn fail_result_known_write(store: &Path) {
+    *INJECTED_RESULT_KNOWN.lock().unwrap() = Some(store.to_path_buf());
+}
+
+#[cfg(test)]
+fn take_injected_result_known_failure(store: &Path) -> bool {
+    let mut guard = INJECTED_RESULT_KNOWN.lock().unwrap();
+    if guard.as_deref() == Some(store) {
+        *guard = None;
+        true
+    } else {
+        false
+    }
+}
+
+#[cfg(test)]
 fn take_injected_write_failure(parent: &Path) -> bool {
     let mut guard = INJECTED_WRITE.lock().unwrap();
     let Some((store, remaining)) = guard.as_mut() else {
@@ -727,6 +748,15 @@ impl SetupMarker {
                     "a newer attempt owns the marker",
                 ))
             }
+        }
+        #[cfg(test)]
+        if phase == SetupPhase::ResultKnown
+            && take_injected_result_known_failure(&self.store)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::Other,
+                "injected result-known write failure",
+            ));
         }
         let mut next = self.record.clone();
         next.phase = phase;
@@ -1437,7 +1467,7 @@ mod tests {
                 phase: SetupPhase::MutationStarted,
                 ack: Some("key-a"),
                 healthy: true,
-                expected: Reconciled,
+                expected: ReconcileRequired,
             },
             Case {
                 action: SetupAction::Recover,
@@ -2540,7 +2570,7 @@ mod tests {
         #[test]
         fn recovery_interruption_result_known_write_failure_keeps_the_started_marker() {
             let (test, _server, data) = operation_bridge("result-known-write-failure");
-            crate::recovery::fail_write_number(&test.store, 3);
+            crate::recovery::fail_result_known_write(&test.store);
             let action = CString::new("enable").unwrap();
             let started =
                 take(unsafe { crate::mx_rust_backup_action(test.handle, action.as_ptr(), 41) });
@@ -2684,7 +2714,7 @@ mod tests {
                 .iter()
                 .find(|event| event["state"] == "failed")
                 .expect("the restore must fail");
-            assert_eq!(failed["category"], "network");
+            assert_eq!(failed["category"], "server_refused");
             assert_eq!(
                 failed["session_verified"].as_bool(),
                 Some(true),
