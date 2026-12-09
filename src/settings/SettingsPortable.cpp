@@ -204,6 +204,78 @@ QStringList presentationKeys()
              QStringLiteral("spacesRailWidth"), QStringLiteral("sidePanelWidth") };
 }
 
+bool isPrivacyRestriction(const QString &name)
+{
+    return name == QLatin1String("strictDeviceTrust")
+        || name == QLatin1String("keepMediaOnDevice")
+        || name == QLatin1String("loadPreviewsInEncryptedRooms")
+        || name == QLatin1String("notificationPreview")
+        || name == QLatin1String("notificationPreviewEncrypted");
+}
+
+bool isDeviceProfileField(const Field &f)
+{
+    return (f.flags & Export) && !(f.flags & Sync)
+        && f.group != QLatin1String("Privacy")
+        && !isPrivacyRestriction(f.name);
+}
+
+QStringList deviceProfileFieldNames()
+{
+    QStringList out;
+    for (const Field &f : fields()) {
+        if (isDeviceProfileField(f))
+            out.append(f.name);
+    }
+    return out;
+}
+
+bool isProfileNameValid(const QString &name)
+{
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty() || trimmed.size() > 48 || trimmed != name)
+        return false;
+    for (const QChar c : trimmed) {
+        if (c.isNull() || c.category() == QChar::Other_Control
+            || c == QLatin1Char('/') || c == QLatin1Char('\\'))
+            return false;
+    }
+    return true;
+}
+
+QString restartRequirement(const QString &name)
+{
+    return name == QLatin1String("interfaceZoom")
+        ? QStringLiteral("restart")
+        : QString();
+}
+
+QVariantMap sanitizeDeviceProfile(const QVariantMap &raw, QStringList *ignored)
+{
+    QVariantMap out;
+    for (auto it = raw.constBegin(); it != raw.constEnd(); ++it) {
+        const Field *f = find(it.key());
+        if (!f || !isDeviceProfileField(*f)) {
+            if (ignored)
+                ignored->append(it.key());
+            continue;
+        }
+        const Checked c = check(*f, it.value());
+        if (c.ok)
+            out.insert(f->name, c.value);
+        else if (ignored)
+            ignored->append(f->name);
+    }
+    return out;
+}
+
+QString scopeFor(const QString &name)
+{
+    const Field *f = find(name);
+    return f && (f->flags & Sync) ? QStringLiteral("account")
+                                  : QStringLiteral("device");
+}
+
 QVariantMap readSettings(const SettingsManager *settings, int flag)
 {
     QVariantMap out = readProperties(settings, flag);
@@ -624,6 +696,7 @@ MergeResult merge(const ParsedBlob &server, const QVariantMap &local, const Stat
             } else {
                 r.applyLocal.insert(n, serverValue);
                 r.lostLocal.append(n);
+                r.lostChoices.append({ n, localValue, serverValue, st_t });
                 applied.lastSynced.insert(n, serverValue);
                 applied.lastTs.insert(n, st_t);
                 applied.pending.remove(n);

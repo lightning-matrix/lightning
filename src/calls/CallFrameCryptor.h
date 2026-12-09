@@ -18,6 +18,30 @@ public:
         VideoWhole,
     };
 
+    /// The media-key wire contract follows the call protocol: stable MSC4143
+    /// sends and accepts 32-64 raw bytes, the legacy lane keeps its 16-byte
+    /// send and 16|32-byte receive set.
+    enum class MediaKeyProtocol {
+        Legacy,
+        Stable,
+    };
+
+    static constexpr int sendKeyBytes(MediaKeyProtocol protocol)
+    {
+        return protocol == MediaKeyProtocol::Stable ? 32 : 16;
+    }
+    static constexpr int maxSendKeyIndex(MediaKeyProtocol protocol)
+    {
+        return protocol == MediaKeyProtocol::Stable ? 255 : 15;
+    }
+    static constexpr int nextSendKeyIndex(MediaKeyProtocol protocol,
+                                          int current)
+    {
+        return current >= maxSendKeyIndex(protocol) ? 0 : current + 1;
+    }
+    static bool isSupportedRawKeyLength(int size);
+    static bool isSupportedRawKeyLength(int size, MediaKeyProtocol protocol);
+
     static int h264ClearBytes(const char *frame, qsizetype size);
 
     static int headerBytes(FrameKind kind);
@@ -38,7 +62,12 @@ public:
     static constexpr int kKeyRingSize = 256;
     static constexpr int kMaxKeysPerRing = 32;
 
+    /// Receive path before the protocol is carried to the engine: the union
+    /// of both lanes ({16} | [32, 64]); Rust has already applied the
+    /// protocol-specific gate to what reaches here.
     bool setKey(int index, const QByteArray &rawKey);
+    bool setKeyForProtocol(int index, const QByteArray &rawKey,
+                           MediaKeyProtocol protocol);
     void setCurrentKeyIndex(int index);
     int currentKeyIndex() const { return m_currentIndex; }
     bool hasKey(int index) const;
@@ -89,6 +118,7 @@ public:
                                     quint32 sendCount);
 
 private:
+    bool storeKey(int index, const QByteArray &rawKey, bool accepted);
     QByteArray ivFor(quint32 ssrc, quint32 rtpTimestamp);
 
     /// Guards the key ring and the per-SSRC counters. Required: audio and

@@ -2,6 +2,7 @@
 #include <QtTest/QtTest>
 
 #include <QFile>
+#include <QMetaObject>
 #include <QRegularExpression>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -48,6 +49,30 @@ QtObject {
     property QtObject roomInfo: QtObject {
         property string roomId: ""
         property bool canInvite: false
+    }
+    property QtObject accounts: QtObject {
+        property string activeUserId: "alice"
+        function switchTo(userId) {
+            activeUserId = userId
+        }
+    }
+    property QtObject spaces: QtObject {
+        property var known: ({ "!space:x": true })
+        signal spacesChanged()
+        function spaceInfo(id) {
+            return known[id] ? ({ roomId: id }) : ({})
+        }
+        function forget(id) {
+            delete known[id]
+            spacesChanged()
+        }
+    }
+    property QtObject spaceChannels: QtObject {
+        property var calls: []
+        function setSpaceColour(accountId, spaceId, key) {
+            calls = calls.concat([accountId + "|" + spaceId + "|" + key])
+            return true
+        }
     }
 }
 )"), QUrl(QStringLiteral("qrc:/c05-appstub.qml")));
@@ -326,6 +351,64 @@ true));
                  "the name tooltip ignores the open context menu");
         QVERIFY2(s.contains(QStringLiteral("muteHover.hovered && !root.contextMenuOpen")),
                  "the mute tooltip ignores the open context menu");
+    }
+
+    void theSpaceColourDialogUsesTheCapturedTargetAndClosesOnInvalidation()
+    {
+        Harness h;
+        QVERIFY(build(h, QStringLiteral(R"QML(
+Item {
+    objectName: "subject"
+    width: 300
+    height: 200
+    property alias dialog: picker
+    SpaceColourDialog { id: picker }
+}
+)QML")));
+        auto *dialog = h.row->property("dialog").value<QObject *>();
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(
+            dialog, "openFor",
+            Q_ARG(QVariant, QStringLiteral("alice")),
+            Q_ARG(QVariant, QStringLiteral("!space:x")),
+            Q_ARG(QVariant, QString())));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        const QString source = readSource(QStringLiteral("SpaceColourDialog.qml"));
+        QVERIFY2(source.contains(QStringLiteral("onTapped: root.applyColour(modelData)")),
+                 "the swatch tap does not use the shared colour path");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "applyColour",
+                                          Q_ARG(QVariant, QStringLiteral("accent"))));
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+
+        auto *channels = h.appStub->property("spaceChannels").value<QObject *>();
+        QVERIFY(channels);
+        const QStringList calls = channels->property("calls").toStringList();
+        QCOMPARE(calls.size(), 1);
+        QCOMPARE(calls.first(), QStringLiteral("alice|!space:x|accent"));
+
+        QVERIFY(QMetaObject::invokeMethod(
+            dialog, "openFor",
+            Q_ARG(QVariant, QStringLiteral("alice")),
+            Q_ARG(QVariant, QStringLiteral("!space:x")),
+            Q_ARG(QVariant, QString())));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *accounts = h.appStub->property("accounts").value<QObject *>();
+        QVERIFY(accounts);
+        QVERIFY(QMetaObject::invokeMethod(
+            accounts, "switchTo", Q_ARG(QVariant, QStringLiteral("bob"))));
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(
+            dialog, "openFor",
+            Q_ARG(QVariant, QStringLiteral("alice")),
+            Q_ARG(QVariant, QStringLiteral("!space:x")),
+            Q_ARG(QVariant, QString())));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *spaces = h.appStub->property("spaces").value<QObject *>();
+        QVERIFY(spaces);
+        QVERIFY(QMetaObject::invokeMethod(
+            spaces, "forget", Q_ARG(QVariant, QStringLiteral("!space:x"))));
+        QTRY_VERIFY(!dialog->property("opened").toBool());
     }
 };
 
