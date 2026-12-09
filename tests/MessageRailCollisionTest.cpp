@@ -2351,15 +2351,32 @@ private Q_SLOTS:
         QVERIFY2(viewOwner, qPrintable(viewComponent.errorString()));
         d.root->setProperty("timelineView", QVariant::fromValue(viewOwner.get()));
         QCoreApplication::processEvents();
+        QTest::qWait(200);
 
         auto *group = findVisual(d.root, QStringLiteral("stateActivityGroup"));
         QVERIFY(group);
         auto *row = findVisual(group, QStringLiteral("stateActivityEntryText"));
         QVERIFY(row);
-        QTRY_VERIFY(row->isVisible());
-        QTest::mouseClick(d.window.get(), Qt::RightButton, Qt::NoModifier,
-                          row->mapToScene(QPointF(row->width() / 2,
-                                                  row->height() / 2)).toPoint());
+        QTRY_VERIFY(row->isVisible() && row->width() > 0 && row->height() > 0);
+        auto *contextTap = d.root->findChild<QObject *>(
+            QStringLiteral("rowContextTap"));
+        QVERIFY(contextTap);
+        QVERIFY2(contextTap->property("enabled").toBool(),
+                 "the row's right-click handler is disabled for a state row");
+
+        const auto clickRow = [&] {
+            const QPointF at = row->mapToScene(QPointF(row->width() / 2,
+                                                       row->height() / 2));
+            QVERIFY(QRectF(0, 0, d.window->width(), d.window->height())
+                        .contains(at));
+            QTest::mouseClick(d.window.get(), Qt::RightButton, Qt::NoModifier,
+                              at.toPoint());
+        };
+        clickRow();
+        if (group->property("menuEventId").toString().isEmpty()) {
+            QTest::qWait(100);
+            clickRow();
+        }
         QTRY_COMPARE(group->property("menuEventId").toString(), stateEventId);
         auto *menu = d.root->findChild<QObject *>(
             QStringLiteral("stateEventContextMenu"));
