@@ -47,6 +47,28 @@ private slots:
         QCOMPARE(quitting.count(), 1);
     }
 
+    void aLockedTrayOffersOnlyUnlockAndQuit()
+    {
+        TrayIcon tray;
+        tray.setLocked(true);
+        QMenu *menu = tray.contextMenu();
+        QStringList texts;
+        for (QAction *action : menu->actions())
+            if (!action->isSeparator())
+                texts << action->text();
+        QCOMPARE(texts, QStringList({ QStringLiteral("Unlock Lightning…"),
+                                      QStringLiteral("Quit Lightning") }));
+        QSignalSpy shown(&tray, &TrayIcon::showRequested);
+        for (QAction *action : menu->actions()) {
+            if (action->text() == QStringLiteral("Unlock Lightning…"))
+                action->trigger();
+        }
+        QCOMPARE(shown.count(), 1);
+        tray.setLocked(false);
+        QCOMPARE(tray.contextMenu()->actions().first()->text(),
+                 QStringLiteral("Show Lightning"));
+    }
+
     void theMenuFollowsTheSystemColourSchemeWhateverTheAppThemeIs()
     {
         QPalette themed;

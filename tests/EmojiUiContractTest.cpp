@@ -93,8 +93,8 @@ private Q_SLOTS:
             "root.openReactionPickerFor(root.eventIdForActions()"));
         QVERIFY(delegate.contains(
             "root.timelineView.openReactionPicker(eventId, p, expanded === true)"));
-        QCOMPARE(pane.count("app.composer.reactTo(targetEventId, emoji)"), 1);
-        QCOMPARE(thread.count("app.thread.model.toggleReaction(targetEventId, emoji)"), 1);
+        QCOMPARE(pane.count("pane.composer.reactTo(targetEventId, emoji)"), 1);
+        QCOMPARE(thread.count("pane.thread.model.toggleReaction(targetEventId, emoji)"), 1);
         QVERIFY(pane.contains("sharedReactionPicker.targetEventId = eventId"));
         QVERIFY(composer.contains("var editor = root.activeEditor()"));
         QVERIFY(composer.contains("return root.richMode ? richInput : input"));

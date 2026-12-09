@@ -80,6 +80,7 @@ public:
         ++loads;
         loadedSets.append(paths);
         const quint64 id = ++m_nextLoad;
+        m_loadedModel = loadOk ? paths.value(0) : QString();
         emit loadFinished(id, loadOk, loadError);
         return id;
     }
@@ -102,7 +103,8 @@ public:
             emit jobFinished(result);
         }
     }
-    void shutdown() override {}
+    void shutdown() override { m_loadedModel.clear(); }
+    QString loadedModel() const override { return m_loadedModel; }
 
     void finishNext(ErrorCode error = ErrorCode::None)
     {
@@ -138,6 +140,7 @@ public:
         formats = { QStringLiteral("mock") };
         loads = 0;
         loadedSets.clear();
+        m_loadedModel.clear();
         loadOk = true;
         loadError.clear();
     }
@@ -157,6 +160,7 @@ public:
     QString engineId = QStringLiteral("mock");
     QStringList formats = { QStringLiteral("mock") };
     quint64 lastHelloId = 0;
+    QString m_loadedModel;
     quint64 m_nextLoad = 0;
     quint64 m_nextRequest = 0;
 };

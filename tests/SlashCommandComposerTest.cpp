@@ -1,14 +1,62 @@
 
 #include "app/DraftStore.h"
+#include "app/SettingsManager.h"
 #include "matrix/MatrixClient.h"
 #include "models/MessageComposer.h"
 #include "models/MessageHtml.h"
+#include "storage/SecretStore.h"
 
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QtTest/QtTest>
 
 namespace {
 
 const QString kRoom = QStringLiteral("!room:example.org");
+const QString kAccount = QStringLiteral("@me:example.org");
+
+class TestSecretStore final : public SecretStore
+{
+public:
+    explicit TestSecretStore(QObject *parent = nullptr)
+        : SecretStore(parent)
+    {
+    }
+    bool isSecure() const override { return true; }
+    bool isAvailable() const override { return true; }
+    QString backendName() const override { return QStringLiteral("test"); }
+    bool storeSecret(const QString &userId, const QString &key,
+                     const QString &value) override
+    {
+        m_values.insert(userId + QLatin1Char('/') + key, value);
+        return true;
+    }
+    QString readSecret(const QString &userId,
+                       const QString &key) const override
+    {
+        return m_values.value(userId + QLatin1Char('/') + key);
+    }
+    bool deleteSecret(const QString &userId, const QString &key) override
+    {
+        m_values.remove(userId + QLatin1Char('/') + key);
+        return true;
+    }
+    bool clearAccountSecrets(const QString &userId) override
+    {
+        const QString prefix = userId + QLatin1Char('/');
+        for (auto it = m_values.begin(); it != m_values.end();) {
+            if (it.key().startsWith(prefix))
+                it = m_values.erase(it);
+            else
+                ++it;
+        }
+        return true;
+    }
+    QString lastError() const override { return {}; }
+
+private:
+    QHash<QString, QString> m_values;
+};
 
 struct SendRecord {
     QString kind;
@@ -37,7 +85,25 @@ public:
     void startSync() override {}
     void stopSync() override {}
     ConnectionState connectionState() const override { return Syncing; }
-    QList<RoomInfo> rooms() const override { return {}; }
+    bool roomsVisible = true;
+    bool plainEncrypted = false;
+    void setPlainEncrypted(bool on)
+    {
+        plainEncrypted = on;
+        Q_EMIT roomsChanged();
+    }
+    QList<RoomInfo> rooms() const override
+    {
+        if (!roomsVisible)
+            return {};
+        RoomInfo info;
+        info.id = kRoom;
+        info.name = QStringLiteral("Room");
+        info.membership = RoomInfo::Joined;
+        info.encrypted = plainEncrypted;
+        info.encryptionKnown = true;
+        return { info };
+    }
     QList<TimelineEvent> timeline(const QString &) const override { return {}; }
     QString displayNameFor(const QString &, const QString &userId) const override
     { return userId; }
@@ -165,9 +231,22 @@ class SlashCommandComposerTest : public QObject
 {
     Q_OBJECT
 
+    QTemporaryDir m_configHome;
+
 private Q_SLOTS:
+    void initTestCase()
+    {
+        QVERIFY(m_configHome.isValid());
+        qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
+        QCoreApplication::setOrganizationName(
+            QStringLiteral("MatrixClientTests"));
+        QCoreApplication::setApplicationName(
+            QStringLiteral("slash-command-composer-test"));
+    }
+
     void init()
     {
+        QSettings().clear();
         m_client = new RecordingClient(this);
         m_composer = new MessageComposer(this);
         m_composer->setClient(m_client);
@@ -881,6 +960,259 @@ private Q_SLOTS:
         m_client->sends.clear();
     }
 
+    void aHeldSendWaitsAndUndoKeepsTheText()
+    {
+        m_composer->setUndoSendSeconds(5);
+        m_composer->setText(QStringLiteral("typo"));
+        m_composer->send();
+        QCOMPARE(m_client->sends.size(), 0);
+        QVERIFY(m_composer->undoPending());
+        QVERIFY(m_composer->text().isEmpty());
+        QCOMPARE(m_composer->undoRoomId(), kRoom);
+        QVERIFY(m_composer->undoRemainingMs() > 0);
+
+        m_composer->undoPendingSend();
+        QVERIFY(!m_composer->undoPending());
+        QCOMPARE(m_composer->text(), QStringLiteral("typo"));
+        QCOMPARE(m_client->sends.size(), 0);
+    }
+
+    void aHeldSendLeavesOnceWhenTheGraceEnds()
+    {
+        m_composer->setUndoSendSeconds(1);
+        m_composer->setText(QStringLiteral("sent after the pause"));
+        m_composer->send();
+        QCOMPARE(m_client->sends.size(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(m_client->sends.size(), 1, 3000);
+        QVERIFY(!m_composer->undoPending());
+        QCOMPARE(m_client->sends.first().body,
+                 QStringLiteral("sent after the pause"));
+        m_composer->undoPendingSend();
+        m_composer->sendPendingNow();
+        QCOMPARE(m_client->sends.size(), 1);
+    }
+
+    void sendNowDispatchesTheHeldMessageOnce()
+    {
+        m_composer->setUndoSendSeconds(10);
+        m_composer->setText(QStringLiteral("no waiting"));
+        m_composer->send();
+        QCOMPARE(m_client->sends.size(), 0);
+        m_composer->sendPendingNow();
+        QCOMPARE(m_client->sends.size(), 1);
+        QVERIFY(!m_composer->undoPending());
+        m_composer->sendPendingNow();
+        QCOMPARE(m_client->sends.size(), 1);
+    }
+
+    void undoKeepsTextTypedDuringTheGrace()
+    {
+        DraftStore drafts;
+        drafts.setClient(m_client);
+        m_composer->setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setUndoSendSeconds(5);
+        m_composer->setText(QStringLiteral("first"));
+        m_composer->send();
+        QVERIFY(m_composer->undoPending());
+        QVERIFY(m_composer->text().isEmpty());
+
+        m_composer->setText(QStringLiteral("second"));
+        QCOMPARE(m_client->sends.size(), 0);
+        m_composer->undoPendingSend();
+        QCOMPARE(m_composer->text(), QStringLiteral("first"));
+        QCOMPARE(m_client->sends.size(), 0);
+        bool found = false;
+        for (const QVariant &value : drafts.versions(kRoom))
+            if (value.toMap().value(QStringLiteral("text")).toString()
+                == QStringLiteral("second"))
+                found = true;
+        QVERIFY2(found, "text typed during the grace was not kept as a version");
+        m_composer->setDraftStore(nullptr);
+    }
+
+    void anAccountSwitchKeepsAHeldSendInTheOldAccountsDrafts()
+    {
+        TestSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        settings.saveSession(QStringLiteral("https://mock.local"), kAccount,
+                             QStringLiteral("DEVICE"),
+                             QStringLiteral("token-fixture"));
+        DraftStore drafts;
+        drafts.setSettings(&settings);
+        drafts.setClient(m_client);
+        m_composer->setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setUndoSendSeconds(5);
+        m_composer->setText(QStringLiteral("held over a switch"));
+        m_composer->send();
+        QVERIFY(m_composer->undoPending());
+
+        // detachSession clears the client's rooms before loggedOut.
+        m_client->roomsVisible = false;
+        m_client->logout();
+        QCOMPARE(m_client->sends.size(), 0);
+        QCOMPARE(drafts.load(kRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("held over a switch"));
+        QCOMPARE(settings.roomDraft(kRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("held over a switch"));
+        QVERIFY(!m_composer->undoPending());
+        m_composer->setDraftStore(nullptr);
+    }
+
+    void aSignOutRemovesTheHeldSendWithTheAccount()
+    {
+        TestSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        settings.saveSession(QStringLiteral("https://mock.local"), kAccount,
+                             QStringLiteral("DEVICE"),
+                             QStringLiteral("token-fixture"));
+        DraftStore drafts;
+        drafts.setSettings(&settings);
+        drafts.setClient(m_client);
+        m_composer->setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setUndoSendSeconds(5);
+        m_composer->setText(QStringLiteral("held over sign out"));
+        m_composer->send();
+        QVERIFY(m_composer->undoPending());
+
+        // finishSignOut removes the account record before loggedOut.
+        m_client->roomsVisible = false;
+        QVERIFY(settings.clearSessionForAccount(kAccount));
+        m_client->logout();
+        QCOMPARE(m_client->sends.size(), 0);
+        QVERIFY(drafts.load(kRoom).isEmpty());
+        QVERIFY(settings.roomDraft(kRoom).isEmpty());
+        QVERIFY(!m_composer->undoPending());
+        m_composer->setDraftStore(nullptr);
+    }
+
+    void replacingTheClientKeepsAHeldSendAsADraft()
+    {
+        TestSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        settings.saveSession(QStringLiteral("https://mock.local"), kAccount,
+                             QStringLiteral("DEVICE"),
+                             QStringLiteral("token-fixture"));
+        DraftStore drafts;
+        drafts.setSettings(&settings);
+        drafts.setClient(m_client);
+        m_composer->setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setUndoSendSeconds(5);
+        m_composer->setText(QStringLiteral("held over a client swap"));
+        m_composer->send();
+        QVERIFY(m_composer->undoPending());
+
+        m_composer->setClient(nullptr);
+        QCOMPARE(m_client->sends.size(), 0);
+        QCOMPARE(drafts.load(kRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("held over a client swap"));
+        QCOMPARE(settings.roomDraft(kRoom)
+                     .value(QStringLiteral("text"))
+                     .toString(),
+                 QStringLiteral("held over a client swap"));
+        QVERIFY(!m_composer->undoPending());
+        m_composer->setDraftStore(nullptr);
+    }
+
+    void anEncryptionTransitionBeforeSwitchForgetsTheHeldSend()
+    {
+        TestSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        settings.saveSession(QStringLiteral("https://mock.local"), kAccount,
+                             QStringLiteral("DEVICE"),
+                             QStringLiteral("token-fixture"));
+        DraftStore drafts;
+        drafts.setSettings(&settings);
+        drafts.setClient(m_client);
+        m_composer->setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setUndoSendSeconds(5);
+        m_composer->setText(QStringLiteral("secret held send"));
+        m_composer->send();
+        QVERIFY(m_composer->undoPending());
+
+        m_client->setPlainEncrypted(true);
+        m_client->roomsVisible = false;
+        m_client->logout();
+        QCOMPARE(m_client->sends.size(), 0);
+        QVERIFY(settings.roomDraft(kRoom).isEmpty());
+        QVERIFY(drafts.versions(kRoom).isEmpty());
+        for (const QVariant &value : settings.roomDrafts()) {
+            const QVariantMap row = value.toMap();
+            QVERIFY(!row.value(QStringLiteral("text")).toString()
+                         .contains(QStringLiteral("secret held send")));
+            for (const QVariant &version
+                 : row.value(QStringLiteral("versions")).toList())
+                QVERIFY(!version.toMap().value(QStringLiteral("text"))
+                             .toString()
+                             .contains(QStringLiteral("secret held send")));
+        }
+        m_composer->setDraftStore(nullptr);
+    }
+
+    void aHeldSendInAMemoryOnlyRoomDoesNotOutliveSignOut()
+    {
+        DraftStore drafts;
+        drafts.setClient(m_client);
+        m_composer->setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setUndoSendSeconds(5);
+        m_composer->setText(QStringLiteral("memory only"));
+        m_composer->send();
+        QVERIFY(m_composer->undoPending());
+
+        m_client->logout();
+        QCOMPARE(m_client->sends.size(), 0);
+        QVERIFY(drafts.load(kRoom).isEmpty());
+        QVERIFY(!m_composer->undoPending());
+        m_composer->setDraftStore(nullptr);
+    }
+
+    void aHeldSendDoesNotFollowAWrongActiveAccount()
+    {
+        TestSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        settings.saveSession(QStringLiteral("https://mock.local"), kAccount,
+                             QStringLiteral("DEVICE"),
+                             QStringLiteral("token-fixture"));
+        DraftStore drafts;
+        drafts.setSettings(&settings);
+        drafts.setClient(m_client);
+        m_composer->setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setUndoSendSeconds(5);
+        m_composer->setText(QStringLiteral("held across accounts"));
+        m_composer->send();
+        QVERIFY(m_composer->undoPending());
+
+        settings.saveSession(QStringLiteral("https://mock.local"),
+                             QStringLiteral("@other:mock.local"),
+                             QStringLiteral("DEVICE"),
+                             QStringLiteral("token-fixture"));
+        m_client->logout();
+        QCOMPARE(m_client->sends.size(), 0);
+        QVERIFY(drafts.load(kRoom).isEmpty());
+
+        settings.setActiveAccountUserId(kAccount);
+        QVERIFY(drafts.load(kRoom).isEmpty());
+        m_composer->setDraftStore(nullptr);
+    }
+
+
 private:
     static QString shown(const QString &html)
     {
@@ -894,6 +1226,7 @@ private:
 
     RecordingClient *m_client = nullptr;
     MessageComposer *m_composer = nullptr;
+
 };
 
 QTEST_MAIN(SlashCommandComposerTest)

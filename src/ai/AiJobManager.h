@@ -57,6 +57,7 @@ private:
         quint64 jobId = 0;
         Capability capability = Capability::Transcription;
         QStringList paths;
+        quint64 requestId = 0;
     };
 
     static constexpr int kMaxQueuedPerCapability = 4;
@@ -65,8 +66,11 @@ private:
     void startJob(quint64 jobId);
     void schedule();
     void connectRuntime(AiRuntime *runtime);
+    void onLoadFinished(AiRuntime *runtime, quint64 requestId, bool ok,
+                        const QString &errorId);
     void onRuntimeFinished(AiRuntime *runtime, const JobResult &result);
-    void onLoadFinished(AiRuntime *runtime, bool ok, const QString &errorId);
+    void onRuntimeExited(AiRuntime *runtime);
+    void onRuntimeDestroyed(AiRuntime *runtime);
     void cancelRunning(AiRuntime *runtime, quint64 jobId);
     void dropQueued(quint64 jobId);
     static bool matchesEvent(const Job &job, const QString &roomId,
@@ -77,7 +81,6 @@ private:
     QHash<quint64, Job> m_jobs;
     QList<quint64> m_queue;
     QHash<AiRuntime *, quint64> m_running;
-    QSet<quint64> m_loading;
     QHash<AiRuntime *, LoadState> m_loads;
     QHash<AiRuntime *, QPair<Capability, QStringList>> m_loaded;
     QSet<AiRuntime *> m_connected;

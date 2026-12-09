@@ -39,15 +39,6 @@ bool advertisedCapabilitiesMatchContract(const QString &engineId, const QJsonArr
     return true;
 }
 
-bool maySupport(const EngineInfo &info, Capability capability)
-{
-    if (info.verified)
-        return info.capabilities.contains(capability);
-    const std::optional<QList<Capability>> contract =
-        contractCapabilities(info.id);
-    return !contract || contract->contains(capability);
-}
-
 void applyHelloFields(EngineInfo &info, const QJsonObject &hello)
 {
     info.version = hello.value(QStringLiteral("engineVersion")).toString();
@@ -137,6 +128,11 @@ void AiEngineRegistry::refresh()
             info.id = id;
             info.path = file.absoluteFilePath();
             info.installed = true;
+            if (const auto previous = m_engines.constFind(id);
+                previous != m_engines.constEnd()
+                && previous->path == info.path) {
+                info.helloAttempted = previous->helloAttempted;
+            }
 
             const CacheEntry cached = m_cache.value(id);
             if (cached.helloDone && cached.path == info.path
@@ -145,7 +141,6 @@ void AiEngineRegistry::refresh()
                 info = cached.answer;
                 info.id = id;
                 info.path = file.absoluteFilePath();
-                info.installed = true;
             }
             found.insert(id, info);
         }
@@ -171,7 +166,18 @@ QList<EngineInfo> AiEngineRegistry::engines(Capability capability) const
 {
     QList<EngineInfo> result;
     for (const EngineInfo &info : m_engines) {
-        if (maySupport(info, capability))
+        if (info.verified) {
+            if (info.capabilities.contains(capability))
+                result.append(info);
+            continue;
+        }
+        // Before the first hello, the engine's name tells us which capabilities
+        // it can serve. Once it has been probed, only its answer counts.
+        if (!info.installed || info.helloAttempted)
+            continue;
+        const std::optional<QList<Capability>> contract =
+            contractCapabilities(info.id);
+        if (!contract || contract->contains(capability))
             result.append(info);
     }
     return result;
@@ -258,7 +264,19 @@ void AiEngineRegistry::startHello(const QString &engineId, bool retried)
     if (it == m_engines.end())
         return;
 
+    it->helloAttempted = true;
     const QFileInfo file(it->path);
+    const CacheEntry cached = m_cache.value(engineId);
+    const bool matchesCache = cached.helloDone && cached.path == it->path
+        && cached.size == file.size() && cached.modified == file.lastModified();
+    if (!matchesCache) {
+        it->version.clear();
+        it->capabilities.clear();
+        it->modelFormats.clear();
+        it->installed = true;
+        it->verified = false;
+    }
+
     const quint64 serial = ++m_helloSerial;
     clearHelloConnections(engineId);
     m_inFlight.insert(engineId, InFlightHello{serial, 0, it->path, file.size(),
@@ -343,6 +361,7 @@ void AiEngineRegistry::finishHello(const QString &engineId, quint64 serial,
     if (accepted) {
         applyHelloFields(*it, hello);
     } else {
+        it->installed = false;
         it->verified = false;
         it->version.clear();
         it->capabilities.clear();

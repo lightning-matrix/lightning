@@ -57,7 +57,25 @@ Rectangle {
             : _base
     }
 
-    implicitWidth: chipContent.implicitWidth + 2 * AppTheme.chipPaddingH
+    readonly property int _iconWidth: iconName.length > 0 ? textSize + 1 : 0
+    readonly property int _contentGap: iconName.length > 0 && label.length > 0
+        ? AppTheme.spacing2 : 0
+
+    TextMetrics {
+        id: naturalLabel
+        text: root.label
+        font.family: AppTheme.uiFont
+        font.pixelSize: root.textSize
+        font.weight: AppTheme.weightBold
+    }
+
+    readonly property int _naturalLabelWidth:
+        Math.ceil(naturalLabel.advanceWidth) + (root.label.length > 0 ? 1 : 0)
+    readonly property int _naturalContentWidth:
+        _iconWidth + _contentGap + _naturalLabelWidth
+
+    implicitWidth: Math.max(AppTheme.chipHeight,
+                            _naturalContentWidth + 2 * AppTheme.chipPaddingH)
     implicitHeight: Math.max(AppTheme.chipHeight,
                              chipContent.implicitHeight + 2 * AppTheme.spacing2)
     radius: AppTheme.chipRadius
@@ -77,6 +95,8 @@ Rectangle {
 
     Row {
         id: chipContent
+        width: Math.min(root._naturalContentWidth,
+                        root.width - 2 * AppTheme.chipPaddingH)
         anchors.centerIn: parent
         spacing: AppTheme.spacing2
 
@@ -99,6 +119,9 @@ Rectangle {
             font.pixelSize: root.textSize
             font.weight: AppTheme.weightBold
             color: root._ink
+            elide: Text.ElideRight
+            width: Math.max(0, Math.min(implicitWidth,
+                chipContent.width - root._iconWidth - root._contentGap))
             anchors.verticalCenter: parent.verticalCenter
         }
     }

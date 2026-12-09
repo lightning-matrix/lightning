@@ -162,9 +162,10 @@ void LlamaPureTest::driverStartsEveryPromptAtPositionZero()
              qPrintable(error));
 
     const std::vector<int> starts = llama_stub::state().decodeStarts;
-    QCOMPARE(starts.size(), size_t(2));
+    QCOMPARE(starts.size(), size_t(3));
     QCOMPARE(starts.at(0), 0);
-    QCOMPARE(starts.at(1), 0);
+    QVERIFY(starts.at(1) > 0);
+    QCOMPARE(starts.at(2), 0);
 }
 
 void LlamaPureTest::driverResetsAfterACancelledPrompt()

@@ -91,3 +91,66 @@ bool CryptoManager::isRoomEncrypted(const QString &) const
 {
     return false;
 }
+
+bool CryptoManager::isOwnDeviceHandoffEligible(const QString &deviceId) const
+{
+    return !deviceId.isEmpty() && m_handoffEligibleDevices.contains(deviceId);
+}
+
+bool CryptoManager::noteOwnDeviceTrustListRequest()
+{
+    if (m_requestInFlight) {
+        m_queuedRequest = true;
+        return false;
+    }
+    m_requestInFlight = true;
+    m_requestGeneration = m_trustGeneration;
+    return true;
+}
+
+bool CryptoManager::applyOwnDeviceTrustList(bool ok, const QVariantList &devices)
+{
+    if (!m_requestInFlight)
+        return false;
+    const bool current = m_requestGeneration == m_trustGeneration;
+    m_requestInFlight = false;
+    m_requestGeneration = 0;
+    m_handoffEligibleDevices.clear();
+    if (current && ok) {
+        for (const QVariant &value : devices) {
+            const QVariantMap row = value.toMap();
+            // A row without SDK crypto identity cannot carry an owner
+            // signature, and `verified`/`trusted` are display facts, not
+            // owner cross-signing.
+            if (!row.value(QStringLiteral("hasCryptoIdentity")).toBool())
+                continue;
+            if (!row.value(QStringLiteral("crossSigned")).toBool())
+                continue;
+            const QString deviceId =
+                row.value(QStringLiteral("deviceId")).toString();
+            if (!deviceId.isEmpty())
+                m_handoffEligibleDevices.insert(deviceId);
+        }
+    }
+    if (!m_queuedRequest)
+        return false;
+    m_queuedRequest = false;
+    m_requestInFlight = true;
+    m_requestGeneration = m_trustGeneration;
+    return true;
+}
+
+void CryptoManager::clearOwnDeviceTrust()
+{
+    ++m_trustGeneration;
+    m_handoffEligibleDevices.clear();
+}
+
+void CryptoManager::retireOwnDeviceTrust()
+{
+    ++m_trustGeneration;
+    m_handoffEligibleDevices.clear();
+    m_requestInFlight = false;
+    m_requestGeneration = 0;
+    m_queuedRequest = false;
+}

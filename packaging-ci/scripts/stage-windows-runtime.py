@@ -96,6 +96,21 @@ GSTREAMER_PLUGINS = (
     "libgstdtls.dll",              # dtlssrtpenc, dtlssrtpdec
     "libgstnice.dll",              # nicesrc, nicesink
     "libgstopus.dll",              # opusenc, opusdec
+    # Custom sound files: decode every advertised container and codec, and
+    # write the 48 kHz PCM WAV the cues use.
+    "libgstplayback.dll",          # decodebin
+    "libgsttypefindfunctions.dll", # typefind behind decodebin
+    "libgstaudioparsers.dll",      # aacparse, mp3parse and friends
+    "libgstogg.dll",               # oggdemux
+    "libgstvorbis.dll",            # vorbisdec
+    "libgstwavparse.dll",          # wavparse
+    "libgstwavenc.dll",            # wavenc
+    "libgstflac.dll",              # flacdec
+    "libgstisomp4.dll",            # qtdemux (M4A)
+    "libgstmpg123.dll",            # mpg123audiodec
+    "libgstfaad.dll",              # faad (AAC)
+    "libgstaiff.dll",              # aiffparse
+    "libgstid3demux.dll",          # MP3 tags
     "libgstrtp.dll",               # rtpopuspay/depay, rtpvp8pay/depay
     "libgstrtpmanager.dll",        # rtpbin and friends, used inside webrtcbin
     # sctpenc/sctpdec: nothing in Lightning names them, but webrtcbin loads
@@ -132,6 +147,11 @@ GSTREAMER_PLUGINS = (
 # runs this list against the packaged tree under Wine.
 GSTREAMER_ELEMENTS = (
     "appsink",
+    # Custom sound file import: the decoder chain and every advertised codec.
+    "aacparse", "aiffparse", "audioconvert", "audioresample", "capsfilter",
+    "decodebin", "faad", "filesrc", "flacdec", "mpg123audiodec",
+    "oggdemux", "opusdec",
+    "qtdemux", "vorbisdec", "wavenc", "wavparse",
     # Per-application share audio. Element and plugin share a name, so the
     # Dockerfile symbol probe degrades to file existence; this list checks it.
     "audiomixer",

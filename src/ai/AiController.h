@@ -17,19 +17,30 @@
 #include <utility>
 #include <memory>
 #include <optional>
+#include <utility>
 
 namespace lightning::ai {
 
 class AiJobManager;
 class AiRuntimeFactory;
+class DictationController;
 class AiSettings;
 class ProcessRuntimeFactory;
+
+#define LIGHTNING_AI_SOURCE_SCOPED_PREPARERS 1
+#define LIGHTNING_AI_ADMISSION_GATE 1
 
 class SourcePreparer
 {
 public:
     virtual ~SourcePreparer() = default;
     virtual bool accepts(const QString &roomId, const QString &eventId) const = 0;
+    // Pane-scoped requests only run preparers that consume the captured source.
+    virtual bool acceptsCapturedSource() const { return false; }
+    virtual bool acceptsSource(const SourceScope &source, const QString &eventId) const
+    {
+        return acceptsCapturedSource() && accepts(source.roomId, eventId);
+    }
     virtual void prepare(const QString &roomId, const QString &eventId,
                          const QVariantMap &params,
                          std::function<void(std::optional<JobRequest>, ErrorCode)> done) = 0;
@@ -39,6 +50,15 @@ public:
         Q_UNUSED(source);
         return true;
     }
+    // Preparers that need the captured pane/thread override this instead.
+    virtual void prepareForSource(
+        const SourceScope &source, const QString &roomId, const QString &eventId,
+        const QVariantMap &params,
+        std::function<void(std::optional<JobRequest>, ErrorCode)> done)
+    {
+        Q_UNUSED(source);
+        prepare(roomId, eventId, params, std::move(done));
+    }
 };
 
 class AiController : public QObject
@@ -47,6 +67,7 @@ class AiController : public QObject
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY settingsChanged)
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
     Q_PROPERTY(QObject *modelManager READ modelManager CONSTANT)
+    Q_PROPERTY(QObject *dictation READ dictationObject CONSTANT)
 
 public:
     explicit AiController(QObject *parent = nullptr,
@@ -72,15 +93,46 @@ public:
                                       bool selected);
     Q_INVOKABLE bool canRun(const QString &capability, const QString &roomId,
                             const QString &eventId) const;
+    Q_INVOKABLE bool canRunInView(const QString &capability, const QString &roomId,
+                                  const QString &eventId,
+                                  const QString &viewRootId) const;
     Q_INVOKABLE quint64 runForEvent(const QString &capability, const QString &roomId,
                                     const QString &eventId,
                                     const QVariantMap &params = {});
+    Q_INVOKABLE quint64 runForEventInPane(
+        const QString &paneId, const QString &capability, const QString &roomId,
+        const QString &eventId, const QVariantMap &params = {});
+    Q_INVOKABLE quint64 runForEventInView(
+        const QString &paneId, const QString &viewRootId,
+        const QString &capability, const QString &roomId,
+        const QString &eventId, const QVariantMap &params = {});
     Q_INVOKABLE QVariantMap result(const QString &eventId,
                                    const QString &capability) const;
+    Q_INVOKABLE QVariantMap resultForView(const QString &eventId,
+                                          const QString &capability,
+                                          const QString &viewRootId) const;
+    Q_INVOKABLE QVariantMap resultForPane(const QString &paneId,
+                                          const QString &eventId,
+                                          const QString &capability,
+                                          const QString &viewRootId) const;
     Q_INVOKABLE void cancel(quint64 jobId);
     Q_INVOKABLE void cancelEvent(const QString &eventId, const QString &capability);
     Q_INVOKABLE void discard(const QString &eventId, const QString &capability);
+    Q_INVOKABLE void discardForView(const QString &eventId,
+                                    const QString &capability,
+                                    const QString &viewRootId);
+    Q_INVOKABLE void discardForPane(const QString &paneId,
+                                    const QString &eventId,
+                                    const QString &capability,
+                                    const QString &viewRootId);
     Q_INVOKABLE void retry(const QString &eventId, const QString &capability);
+    Q_INVOKABLE void retryForView(const QString &eventId,
+                                  const QString &capability,
+                                  const QString &viewRootId);
+    Q_INVOKABLE void retryForPane(const QString &paneId,
+                                  const QString &eventId,
+                                  const QString &capability,
+                                  const QString &viewRootId);
     Q_INVOKABLE void setLabsVisible(bool visible);
     Q_INVOKABLE void downloadModel(const QString &modelId);
     Q_INVOKABLE void cancelModelDownload(const QString &modelId);
@@ -97,8 +149,28 @@ public:
     Q_INVOKABLE QVariantMap submittedResult(quint64 jobId) const;
     void registerPreparer(Capability capability,
                           std::unique_ptr<SourcePreparer> preparer);
+    bool canRunForEventInView(const QString &paneId, const QString &viewRootId,
+                              const QString &capability, const QString &roomId,
+                              const QString &eventId) const;
+
+    using SourceCapture = std::function<SourceScope(
+        const QString &paneId, const QString &viewRootId,
+        const QString &roomId, const QString &eventId)>;
+    using SourceIsCurrent = std::function<bool(const SourceScope &)>;
+    using SourceRevision = std::function<QString(const SourceScope &,
+                                                 const QString &eventId)>;
+    void setSourceResolver(SourceCapture capture, SourceIsCurrent isCurrent);
+    void setSourceRevision(SourceRevision revision);
+    // Locks and account switches stop admission until the transition ends.
+    void setAdmissionBlocked(bool blocked);
+    bool admissionBlocked() const { return m_admissionBlocked; }
+    // Cancels requests whose originating pane is no longer the captured one.
+    void revalidateSources();
+    void invalidateRoom(const QString &roomId);
 
     AiEngineRegistry *engineRegistry() const { return m_registry; }
+    QObject *dictationObject();
+    DictationController *dictation();
     AiModelManager *modelManager() const { return m_models; }
     AiSettings *settings() const { return m_settings; }
     int revision() const { return m_revision; }
@@ -112,6 +184,9 @@ public:
 
 signals:
     void settingsChanged();
+    void operationStarted(const SourceScope &scope, const QString &eventId);
+    void operationDiscarded(const QString &paneId, const QString &viewRootId,
+                            const QString &roomId, const QString &eventId);
     void revisionChanged();
     void resultReady(quint64 jobId);
 
@@ -129,6 +204,8 @@ private:
         QVariantMap params;
         QString capability;
         quint64 attempt = 0;
+        SourceScope scope;
+        QString revision;
     };
 
     struct JobIdentity
@@ -148,7 +225,11 @@ private:
         quint64 internalJobId = 0;
     };
 
-    static QString resultKey(const QString &eventId, const QString &capability);
+    static QString resultKey(const QString &eventId, const QString &capability,
+                             const QString &roomId, const SourceScope &scope);
+    QString pendingKeyFor(const QString &eventId, const QString &capability,
+                          const QString &viewRootId,
+                          const QString &paneId = {}) const;
     void shutdownUnusedEngines();
     void ensureEngineVerified(const QString &engineId, Capability capability,
                               std::function<void(std::optional<EngineInfo>)> done);
@@ -173,18 +254,31 @@ private:
                           const QString &engineId, ErrorCode *error) const;
     void submitRequest(const QString &key, JobRequest request, quint64 attempt,
                        quint64 generation);
+    quint64 startForEvent(const QString &paneId, const QString &viewRootId,
+                          const QString &capability, const QString &roomId,
+                          const QString &eventId, const QVariantMap &params,
+                          const SourceScope *preset = nullptr);
+    bool pendingMatches(const QString &key, quint64 attempt) const;
+    bool pendingQueued(const QString &key, quint64 attempt) const;
     void onJobFinished(const JobResult &result);
     bool attemptCurrent(const QString &key, quint64 attempt,
                         quint64 generation) const;
     void finishWithError(const QString &key, ErrorCode error);
+    void removeStoredResult(const PendingResult &pending);
     QString availabilityFor(Capability capability) const;
+    bool sourceStale(const SourceScope &scope) const;
 
     std::unique_ptr<ProcessRuntimeFactory> m_ownedRuntimes;
+    std::unique_ptr<DictationController> m_dictation;
     AiRuntimeFactory *m_runtimes = nullptr;
     AiSettings *m_settings = nullptr;
     AiEngineRegistry *m_registry = nullptr;
     AiModelManager *m_models = nullptr;
     AiJobManager *m_jobs = nullptr;
+    SourceCapture m_captureSource;
+    SourceIsCurrent m_sourceIsCurrent;
+    SourceRevision m_sourceRevision;
+    bool m_admissionBlocked = false;
     mutable AiResultStore m_results;
     QHash<Capability, std::shared_ptr<SourcePreparer>> m_preparers;
     QHash<QString, PendingResult> m_pending;

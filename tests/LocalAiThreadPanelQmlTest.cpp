@@ -45,6 +45,10 @@ public:
         return !roomId.isEmpty() && !eventId.isEmpty();
     }
 
+#ifdef LIGHTNING_AI_SOURCE_SCOPED_PREPARERS
+    bool acceptsCapturedSource() const override { return true; }
+#endif
+
     void prepare(const QString &roomId, const QString &eventId,
                  const QVariantMap &,
                  std::function<void(std::optional<JobRequest>, ErrorCode)> done) override
@@ -181,6 +185,7 @@ private Q_SLOTS:
         QVERIFY(mock);
         const QString rootId = firstThreadRootId(*mock, kRoomId);
         QVERIFY(!rootId.isEmpty());
+        m_controller->setCurrentRoomId(kRoomId);
         m_controller->thread()->openThread(kRoomId, rootId);
         QTRY_COMPARE(m_controller->thread()->state(),
                      ThreadController::Ready);
