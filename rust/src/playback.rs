@@ -1910,7 +1910,7 @@ mod tests {
         assert_eq!(batcher.admit(&nonce, CAROL, &stamp, 0), Ok(true));
         assert_eq!(batcher.admit(&nonce, BOB, &stamp, 0), Ok(true));
         assert_eq!(batcher.admit(&nonce, BOB, &stamp, 1), Ok(false));
-        let replies = batcher.take_batch(1).unwrap();
+        let replies = batcher.take_batch(1, |_| true).unwrap();
         assert_eq!(replies.len(), 2);
         for requester in [BOB, CAROL] {
             assert!(replies.iter().any(|reply| {

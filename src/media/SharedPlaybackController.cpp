@@ -1067,7 +1067,6 @@ void SharedPlaybackController::applyControl(const Stamp &stamp,
     updatePlayback();
     if (m_followArmed && !local) {
         m_bootstrapAttempts = 0;
-        m_lastRequestAt = -1;
         issueRequest(nowMs);
     }
 }
