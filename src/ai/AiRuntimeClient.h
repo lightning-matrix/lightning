@@ -32,7 +32,6 @@ public:
     virtual quint64 hello() = 0;
     virtual quint64 probe(const QString &modelPath, Capability capability) = 0;
     virtual quint64 load(const QString &modelPath, Capability capability, int threads) = 0;
-    // Loads a complete set; the default keeps single-model runtimes working.
     virtual quint64 loadModels(const QStringList &modelPaths, Capability capability,
                                int threads)
     {
@@ -43,7 +42,6 @@ public:
     virtual void shutdown() = 0;
     virtual int spawnCount() const { return 0; }
     virtual QString loadedModel() const { return {}; }
-    virtual QStringList loadedModels() const { return loadedModel().isEmpty() ? QStringList() : QStringList{loadedModel()}; }
     virtual bool isRunning() const { return false; }
     virtual void restart() {}
 
@@ -86,19 +84,18 @@ public:
     void restart() override;
 
     int spawnCount() const override;
-    QString loadedModel() const override { return shouldDefer() ? QString() : m_loadedModels.value(0); }
-    QStringList loadedModels() const override { return shouldDefer() ? QStringList() : m_loadedModels; }
+    QString loadedModel() const override { return shouldDefer() ? QString() : m_loadedModel; }
     bool isRunning() const override { return m_process.state() != QProcess::NotRunning; }
     qint64 stderrBytes() const { return m_stderrBytes; }
-    QString runtimeTempPathForTest() const;
     bool isShuttingDownForTest() const { return m_shuttingDown; }
+    QString runtimeTempPathForTest() const;
 
+    void setLaunchFailureForTest(bool fail);
     void setIdleTimeoutForTest(int milliseconds);
     void setWatchdogTimeoutForTest(int milliseconds);
     void setExtraEnvironment(const QHash<QString, QString> &values);
     void setClockForTest(std::function<qint64()> clock);
     void runDueTimersForTest();
-    void setLaunchFailureForTest(bool fail);
 
 private:
     enum class RequestKind { Hello, Probe, Load };
@@ -177,21 +174,21 @@ private:
     int m_idleDeadline = 0;
 
     QHash<quint64, RequestState> m_requests;
-    QHash<quint64, QStringList> m_loadModels;
-    std::unique_ptr<QTemporaryDir> m_runtimeTempDir;
+    QHash<quint64, QString> m_loadModels;
     QHash<quint64, ActiveJob> m_jobs;
     QHash<quint64, int> m_progressFrames;
     QList<DeferredFrame> m_deferredFrames;
     QHash<QString, QString> m_extraEnvironment;
+    std::unique_ptr<QTemporaryDir> m_runtimeTempDir;
 
     QJsonObject m_hello;
-    QStringList m_loadedModels;
+    QString m_loadedModel;
     bool m_helloValid = false;
+    bool m_launchFailureForTest = false;
     bool m_stopHandled = true;
     bool m_inStopHandler = false;
     bool m_shuttingDown = false;
     bool m_protocolFailed = false;
-    bool m_launchFailureForTest = false;
     int m_generation = 0;
     int m_spawnCount = 0;
     int m_idleMs = 120'000;

@@ -276,8 +276,10 @@ Rectangle {
 
                 Dialog {
                     id: removeDialog
+                    objectName: "localAiRemoveDialog_" + modelData.id
                     title: qsTr("Remove this model?")
                     modal: true
+                    width: Math.max(280, Math.min(420, root.width - AppTheme.spacing16 * 2))
                     anchors.centerIn: parent
                     contentItem: ColumnLayout {
                         Label {

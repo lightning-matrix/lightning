@@ -213,7 +213,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
     Widgets
     # Inline video/audio playback.
     Multimedia
-    # Off-GUI image/audio preparation for local AI.
+    # Off-GUI audio and image preparation for local AI.
     Concurrent
 )
 # Qt SVG library to rasterise SVGs the user picks to upload. Linking it makes the
@@ -1294,10 +1294,22 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/AiModelManager.cpp
         src/ai/AiController.h
         src/ai/AiController.cpp
+        src/ai/DictationController.h
+        src/ai/DictationController.cpp
         src/ai/AiPreparers.h
         src/ai/AiPreparers.cpp
         src/ai/OcrPreparer.h
         src/ai/OcrPreparer.cpp
+        src/ai/AudioPcm.h
+        src/ai/AudioPcm.cpp
+        src/ai/TranscriptionPreparer.h
+        src/ai/TranscriptionPreparer.cpp
+        src/ai/DictationAudioInput.h
+        src/ai/DictationAudioInput.cpp
+        src/ai/UtteranceSegmenter.h
+        src/ai/UtteranceSegmenter.cpp
+        src/ai/TranslationPairs.h
+        src/ai/TranslationPairs.cpp
     )
 endif()
 
@@ -1477,6 +1489,7 @@ set(APP_QML_FILES
     qml/MediaBrowser.qml
     qml/EmojiCompletionPopup.qml
     qml/ForwardSelectionDialog.qml
+    qml/ForwardRoomPickerKeys.qml
     qml/BulkRedactionBar.qml
     qml/RemoveRecentMessagesDialog.qml
     qml/MediaBrowserTile.qml
@@ -1528,6 +1541,8 @@ set(APP_QML_FILES
     qml/Skeleton.qml
     qml/AppMenu.qml
     qml/AppMenuItem.qml
+    qml/MessageLinkMenu.qml
+    qml/LinkMenuLogic.js
     qml/AppMenuSeparator.qml
     qml/MenuKeycap.qml
     qml/MenuSectionLabel.qml
@@ -2219,6 +2234,23 @@ if(BUILD_TESTING)
         add_test(NAME ai-runtime-clock COMMAND ai-runtime-clock-test)
         set_tests_properties(ai-runtime-clock PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        if(TARGET lightning-ai-whisper)
+            qt_add_executable(ai-whisper-runtime-test
+                tests/WhisperRuntimeTest.cpp
+                src/ai/runtimes/whisper/WhisperBackend.cpp)
+            target_include_directories(ai-whisper-runtime-test PRIVATE src)
+            target_compile_definitions(ai-whisper-runtime-test PRIVATE
+                AI_WHISPER_RUNTIME="$<TARGET_FILE:lightning-ai-whisper>"
+                AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>"
+                LIGHTNING_AI_TEST_HELLO_WAV="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/ai/hello-en-16k.wav"
+                LIGHTNING_AI_TEST_CATALOG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/ai/catalog")
+            target_link_libraries(ai-whisper-runtime-test
+                PRIVATE lightning-app-testlib Qt6::Test)
+            add_dependencies(ai-whisper-runtime-test lightning-ai-whisper lightning-ai-mock)
+            add_test(NAME ai-runtime-whisper COMMAND ai-whisper-runtime-test)
+            set_tests_properties(ai-runtime-whisper PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        endif()
 
         qt_add_executable(ai-job-manager-test tests/AiJobManagerTest.cpp)
         target_include_directories(ai-job-manager-test PRIVATE src)
@@ -2250,6 +2282,26 @@ if(BUILD_TESTING)
         set_tests_properties(ai-engine-registry PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        qt_add_executable(ai-translation-pairs-test
+            tests/TranslationPairsTest.cpp)
+        target_include_directories(ai-translation-pairs-test PRIVATE src)
+        target_link_libraries(ai-translation-pairs-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-translation-pairs COMMAND ai-translation-pairs-test)
+        set_tests_properties(ai-translation-pairs PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-runtime-bergamot-backend-test
+            tests/BergamotBackendTest.cpp
+            src/ai/runtimes/bergamot/BergamotBackend.cpp)
+        target_include_directories(ai-runtime-bergamot-backend-test PRIVATE src)
+        target_link_libraries(ai-runtime-bergamot-backend-test
+            PRIVATE lightning-ai-runtime-sdk Qt6::Test)
+        add_test(NAME ai-runtime-bergamot-backend
+            COMMAND ai-runtime-bergamot-backend-test)
+        set_tests_properties(ai-runtime-bergamot-backend PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         qt_add_executable(ai-model-manager-test tests/AiModelManagerTest.cpp)
         target_include_directories(ai-model-manager-test PRIVATE src)
         qt_add_resources(ai-model-manager-test "ai_catalog"
@@ -2269,6 +2321,16 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME ai-model-manager COMMAND ai-model-manager-test)
         set_tests_properties(ai-model-manager PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-utterance-segmenter-test
+            tests/UtteranceSegmenterTest.cpp)
+        target_include_directories(ai-utterance-segmenter-test PRIVATE src)
+        target_link_libraries(ai-utterance-segmenter-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-utterance-segmenter
+            COMMAND ai-utterance-segmenter-test)
+        set_tests_properties(ai-utterance-segmenter PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(ai-controller-test tests/AiControllerTest.cpp)
@@ -2296,6 +2358,22 @@ if(BUILD_TESTING)
         set_tests_properties(ai-ocr PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        qt_add_executable(ai-audio-pcm-test tests/AudioPcmTest.cpp)
+        target_include_directories(ai-audio-pcm-test PRIVATE src)
+        target_link_libraries(ai-audio-pcm-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-audio-pcm COMMAND ai-audio-pcm-test)
+        set_tests_properties(ai-audio-pcm PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-transcription-test tests/AiTranscriptionTest.cpp)
+        target_include_directories(ai-transcription-test PRIVATE src)
+        target_link_libraries(ai-transcription-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-transcription COMMAND ai-transcription-test)
+        set_tests_properties(ai-transcription PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         qt_add_executable(ai-lifecycle-test tests/AiLifecycleTest.cpp)
         lightning_configure_qml_test(ai-lifecycle-test)
         target_include_directories(ai-lifecycle-test PRIVATE src tests)
@@ -2305,6 +2383,18 @@ if(BUILD_TESTING)
         add_dependencies(ai-lifecycle-test lightning-ai-mock)
         add_test(NAME ai-lifecycle COMMAND ai-lifecycle-test)
         set_tests_properties(ai-lifecycle PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-dictation-test
+            tests/DictationControllerTest.cpp)
+        target_include_directories(ai-dictation-test PRIVATE src)
+        target_compile_definitions(ai-dictation-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(ai-dictation-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_dependencies(ai-dictation-test lightning-ai-mock)
+        add_test(NAME ai-dictation COMMAND ai-dictation-test)
+        set_tests_properties(ai-dictation PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(local-ai-settings-qml-test
@@ -2344,6 +2434,33 @@ if(BUILD_TESTING)
         add_test(NAME local-ai-thread-panel-qml
             COMMAND local-ai-thread-panel-qml-test)
         set_tests_properties(local-ai-thread-panel-qml PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(local-ai-transcript-qml-test
+            tests/LocalAiTranscriptQmlTest.cpp)
+        lightning_configure_qml_test(local-ai-transcript-qml-test)
+        target_include_directories(local-ai-transcript-qml-test PRIVATE src)
+        target_compile_definitions(local-ai-transcript-qml-test PRIVATE
+            QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(local-ai-transcript-qml-test PRIVATE Qt6::Test)
+        add_dependencies(local-ai-transcript-qml-test lightning-ai-mock)
+        add_test(NAME local-ai-transcript-qml
+            COMMAND local-ai-transcript-qml-test)
+        set_tests_properties(local-ai-transcript-qml PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(local-ai-dictation-qml-test
+            tests/DictationComposerQmlTest.cpp)
+        lightning_configure_qml_test(local-ai-dictation-qml-test)
+        target_include_directories(local-ai-dictation-qml-test PRIVATE src)
+        target_compile_definitions(local-ai-dictation-qml-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(local-ai-dictation-qml-test PRIVATE Qt6::Test)
+        add_dependencies(local-ai-dictation-qml-test lightning-ai-mock)
+        add_test(NAME local-ai-dictation-qml
+            COMMAND local-ai-dictation-qml-test)
+        set_tests_properties(local-ai-dictation-qml PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         if(TARGET lightning-ai-tesseract-backend)
@@ -3127,6 +3244,20 @@ if(BUILD_TESTING)
     add_test(NAME font-manager COMMAND font-manager-test)
     add_test(NAME custom-app-icon COMMAND custom-app-icon-test)
 
+    qt_add_executable(image-decoders-test
+        tests/ImageDecodersTest.cpp
+    )
+    target_include_directories(image-decoders-test PRIVATE src)
+    target_link_libraries(image-decoders-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME image-decoders COMMAND image-decoders-test)
+    add_test(NAME image-format-status COMMAND lightning-matrix --image-format-status)
+    set_tests_properties(image-decoders image-format-status PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+    set_tests_properties(image-format-status PROPERTIES
+        PASS_REGULAR_EXPRESSION "RESULT: every image format Lightning accepts can be decoded"
+    )
+
     # The VAAPI texture-export warning gate: pass-through window, storm
     # suppression, periodic summaries, unrelated messages untouched.
     qt_add_executable(vaapi-log-gate-test tests/VaapiLogGateTest.cpp)
@@ -3557,6 +3688,16 @@ if(BUILD_TESTING)
     target_link_libraries(context-menu-contract-test PRIVATE
         Qt6::Core Qt6::Test)
     add_test(NAME context-menu-contract COMMAND context-menu-contract-test)
+
+    # Modal backdrop close: every Escape-only popup is a classified exception.
+    qt_add_executable(modal-backdrop-close-contract-test
+        tests/ModalBackdropCloseContractTest.cpp)
+    target_compile_definitions(modal-backdrop-close-contract-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    target_link_libraries(modal-backdrop-close-contract-test PRIVATE
+        Qt6::Core Qt6::Test)
+    add_test(NAME modal-backdrop-close-contract
+        COMMAND modal-backdrop-close-contract-test)
 
     # The GIF hover star: gating parity, HoverHandler-only hover, one
     # activation path for tap/keyboard/accessibility, mediaKey-keyed
@@ -4334,6 +4475,15 @@ if(BUILD_TESTING)
     add_test(NAME smooth-wheel-area-runtime
              COMMAND smooth-wheel-area-runtime-test)
     set_tests_properties(smooth-wheel-area-runtime PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(app-scroll-bar-qml-test
+        tests/AppScrollBarQmlTest.cpp)
+    lightning_configure_qml_test(app-scroll-bar-qml-test)
+    target_link_libraries(app-scroll-bar-qml-test PRIVATE Qt6::Test)
+    add_test(NAME app-scroll-bar-qml
+             COMMAND app-scroll-bar-qml-test)
+    set_tests_properties(app-scroll-bar-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Middle-click autoscroll driven by a real pointer: latch, hold, the
@@ -7321,6 +7471,17 @@ if(BUILD_TESTING)
     target_link_libraries(activity-center-panel-qml-test PRIVATE Qt6::Test)
     add_test(NAME activity-center-panel-qml COMMAND activity-center-panel-qml-test)
     set_tests_properties(activity-center-panel-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The saved-messages panel: the backdrop close is withheld while a row is edited.
+    qt_add_executable(saved-messages-panel-qml-test
+        tests/SavedMessagesPanelQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(saved-messages-panel-qml-test)
+    target_link_libraries(saved-messages-panel-qml-test PRIVATE Qt6::Test)
+    add_test(NAME saved-messages-panel-qml COMMAND saved-messages-panel-qml-test)
+    set_tests_properties(saved-messages-panel-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The call stage's meeting-notes panel: the local agenda and follow-ups

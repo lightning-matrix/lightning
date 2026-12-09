@@ -113,7 +113,7 @@ void AiResultStore::removeEventViewCapability(const QString &accountId,
                                               const QString &paneId)
 {
     const QString key = keyFor(JobSource{ accountId, 0, roomId, viewRootId,
-                                          { eventId }, {}, paneId },
+                                          { eventId }, {}, {}, paneId },
                                capability, {});
     auto it = m_entries.find(key);
     if (it == m_entries.end())

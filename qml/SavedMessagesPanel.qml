@@ -10,7 +10,8 @@ Dialog {
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
-    closePolicy: Popup.CloseOnEscape
+    property int editingRows: 0
+    closePolicy: root.editingRows > 0 ? Popup.CloseOnEscape : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     parent: Overlay.overlay
     width: Math.min(620, parent ? parent.width - AppTheme.spacing24 * 2 : 620)
     height: Math.min(640, parent ? parent.height - AppTheme.spacing24 * 2 : 640)
@@ -338,6 +339,8 @@ Dialog {
                 required property int index
                 required property var modelData
                 property bool editing: false
+                onEditingChanged: root.editingRows += editing ? 1 : -1
+                Component.onDestruction: if (editing) root.editingRows -= 1
                 width: savedList.width
                 implicitHeight: savedContent.implicitHeight + AppTheme.spacing12 * 2
                 radius: AppTheme.radiusTile

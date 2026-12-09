@@ -252,8 +252,8 @@ int runtimeMain(int argc, char **argv, std::unique_ptr<EngineBackend> backend)
                     QStringList paths;
                     for (const QJsonValue &model : item.models)
                         paths.append(model.toString());
-                    ok = backendPtr->loadModels(paths, item.capability, item.threads,
-                                                &error);
+                    ok = backendPtr->loadModels(paths, item.capability,
+                                                item.threads, &error);
                 } else {
                     ok = backendPtr->load(item.modelPath, item.capability, item.threads,
                                           &error);
@@ -293,14 +293,25 @@ int runtimeMain(int argc, char **argv, std::unique_ptr<EngineBackend> backend)
                                    {QStringLiteral("text"), text}});
                 };
                 RunContext context{*cancelled, std::move(progress), std::move(partial)};
-                JobResult result =
-                    backendPtr->run(item.capability, item.params, item.payloadInfo,
-                                    item.payload, context);
+                JobResult result;
+                try {
+                    result = backendPtr->run(item.capability, item.params,
+                                             item.payloadInfo, item.payload, context);
+                } catch (...) {
+                    result.capability = item.capability;
+                    result.error = ErrorCode::EngineFailed;
+                }
                 // Clear the active job before publishing so a run accepted
                 // from the next read batch cannot be overwritten.
                 currentJob->store(0);
                 runActive->store(false);
-                if (!writeFrame(output, resultHeader(result, item.job))) {
+                // OCR keeps a flagged, truncated result; other capabilities
+                // fail with input_too_large instead of dropping content.
+                const QJsonObject terminal = item.capability == Capability::Ocr
+                    ? resultHeader(result, item.job)
+                    : buildHeader(result, item.job, result.text,
+                                  int(result.segments.size()), result.extra);
+                if (!writeFrame(output, terminal)) {
                     JobResult fallback;
                     fallback.capability = item.capability;
                     fallback.error = ErrorCode::InputTooLarge;
