@@ -5,7 +5,6 @@
 let
   prefixScript = pkgs.writeText "bergamot-prefix.py" ''
     import os
-    import re
     import shutil
     import sys
     from pathlib import Path
@@ -16,7 +15,6 @@ let
     external_dirs = [Path(p) for p in sys.argv[4].split(":") if p]
 
     HEADERS = {".h", ".hpp", ".hh", ".hxx", ".inl", ".inc", ".def", ".tcc"}
-    INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)
 
 
     def fail(message):
@@ -64,49 +62,37 @@ let
     for directory in (include_out, lib_out, share_out):
         directory.mkdir(parents=True, exist_ok=True)
 
-    # The upstream targets expose the pinned build's closure through directory
-    # include properties; derive the same roots from the headers themselves.
-    trees = []
-    source_files = headers(bergamot)
-    copy_headers(bergamot, source_files, include_out / "tree")
-    trees.append(("tree", bergamot, source_files))
+    # The pinned build's public include roots, in the order its targets expose
+    # them. Naming them explicitly stops a header such as translator/logging.h
+    # from resolving into an unrelated tree that also has a file of that name.
+    source_roots = [
+        "",
+        "src",
+        "3rd_party/marian-dev/src",
+        "3rd_party/marian-dev/src/3rd_party",
+        "3rd_party/marian-dev/src/3rd_party/SQLiteCpp/include",
+        "3rd_party/marian-dev/src/3rd_party/sentencepiece",
+        "3rd_party/marian-dev/src/3rd_party/sentencepiece/third_party/protobuf-lite",
+        "3rd_party/marian-dev/src/3rd_party/fbgemm/include",
+        "3rd_party/marian-dev/src/3rd_party/intgemm",
+        "3rd_party/marian-dev/src/3rd_party/ruy",
+        "3rd_party/ssplit-cpp/src/ssplit",
+    ]
+    build_roots = [
+        "3rd_party/bergamot-translator/src/translator",
+        "3rd_party/bergamot-translator/3rd_party/marian-dev/src/3rd_party/intgemm",
+        "3rd_party/bergamot-translator/3rd_party/marian-dev/src/3rd_party/sentencepiece",
+    ]
+    copy_headers(bergamot, headers(bergamot), include_out / "tree")
     if bergamot_build.is_dir():
-        build_files = headers(bergamot_build)
-        copy_headers(bergamot_build, build_files, include_out / "build")
-        trees.append(("build", bergamot_build, build_files))
-
-    by_name = {}
-    for kind, base, files in trees:
-        for relative in files:
-            by_name.setdefault(relative.name, []).append((kind, relative))
+        copy_headers(bergamot_build, headers(bergamot_build), include_out / "build")
 
     include_dirs = []
-    seen = set()
-    for kind, base, files in trees:
-        for relative in files:
-            try:
-                text = (base / relative).read_text(errors="ignore")
-            except OSError:
-                continue
-            for target in INCLUDE.findall(text):
-                target = target.replace("\\", "/")
-                if target.startswith("./"):
-                    target = target[2:]
-                matches = [entry for entry in by_name.get(Path(target).name, [])
-                           if entry[1].as_posix() == target
-                           or entry[1].as_posix().endswith("/" + target)]
-                if not matches:
-                    continue
-                for match_kind, match_relative in matches:
-                    root = match_relative.as_posix()[:-len(target)].rstrip("/")
-                    key = (match_kind, root)
-                    if key not in seen:
-                        seen.add(key)
-                        include_dirs.append(include_out / match_kind / root)
-
-    for root in (include_out / "tree", include_out / "tree" / "src"):
-        if root.is_dir() and all(root != existing for existing in include_dirs):
-            include_dirs.insert(0, root)
+    for kind, roots in (("tree", source_roots), ("build", build_roots)):
+        for relative in roots:
+            root = include_out / kind / relative
+            if root.is_dir():
+                include_dirs.append(root)
     if not include_dirs:
         fail("no public include roots were found")
 

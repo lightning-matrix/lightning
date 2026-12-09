@@ -700,9 +700,12 @@ vehicle only. The GUI still links no engine; the prefix exists for the
 | `share/bergamot/runtime-lib-dirs.txt` | Absolute runtime library directories for the rpath. |
 
 The archive list is the build tree's actual output, not a hand-written list.
-The include list is derived from the quoted includes in the pinned header tree,
-so a consumer gets the same include closure the library headers expect. No
-source checkout is read at link time.
+The include list is the pinned build's public target interface: the Bergamot
+root and `src`, the marian roots its headers include, and the ssplit root, in
+the order the build used them. Naming them explicitly keeps a same-named header
+(such as `translator/logging.h`) from resolving into an unrelated third-party
+tree. Generated headers come from the matching build paths. No source checkout
+is read at link time.
 
 **External libraries.** The static archives leave these symbols to the
 consumer; the prefix records them and the ld script names them:
