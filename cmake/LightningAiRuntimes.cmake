@@ -86,6 +86,14 @@ if(NOT LIGHTNING_AI_LLAMA STREQUAL "OFF")
                 src/ai/runtimes/llama/LlamaDriver.cpp
                 src/ai/runtimes/llama/LlamaPure.cpp
             LIBS ${_lightning_llama_libs})
+        # DT_RPATH outranks LD_LIBRARY_PATH so a second ggml cannot be loaded.
+        if(UNIX AND NOT APPLE AND LIGHTNING_LLAMA_LIBRARY_DIRS)
+            string(JOIN ":" _lightning_llama_rpath
+                ${LIGHTNING_LLAMA_LIBRARY_DIRS})
+            target_link_options(lightning-ai-llama PRIVATE
+                "-Wl,--disable-new-dtags"
+                "-Wl,-rpath,${_lightning_llama_rpath}")
+        endif()
     elseif(LIGHTNING_AI_LLAMA STREQUAL "ON")
         message(FATAL_ERROR "LIGHTNING_AI_LLAMA=ON but llama.cpp was not found")
     else()
