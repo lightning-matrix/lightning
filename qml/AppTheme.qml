@@ -43,13 +43,11 @@ QtObject {
     // The compact strip carries the room name and one topic line, so its
     // height is the two label line boxes plus their gap and a little air.
     readonly property FontMetrics headerTitleMetrics: FontMetrics {
-        font.family: root.uiFont
-        font.pixelSize: root.textTitle
-        font.weight: root.weightBold
+        font: Qt.font({ family: root.uiFont, pixelSize: root.textTitle,
+                        weight: root.weightBold })
     }
     readonly property FontMetrics headerTopicMetrics: FontMetrics {
-        font.family: root.uiFont
-        font.pixelSize: root.textMeta
+        font: Qt.font({ family: root.uiFont, pixelSize: root.textMeta })
     }
     readonly property int headerBandHeight: compactDensity
         ? Math.max(48, Math.ceil(headerTitleMetrics.lineSpacing
