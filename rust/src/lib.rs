@@ -34465,6 +34465,16 @@ mod room_mutation_outcome_tests {
         }
     }
 
+    fn delivery_undelivered(bridge: &super::RustClient) -> usize {
+        if let super::LaneLookup::Lane(lane) =
+            super::terminal_delivery(&bridge.command_events)
+        {
+            lane.lock().map(|lane| lane.undelivered()).unwrap_or(0)
+        } else {
+            0
+        }
+    }
+
     unsafe fn drain(handle: *mut c_void, command: bool) -> Vec<Value> {
         let mut out = Vec::new();
         loop {
