@@ -108,6 +108,27 @@ pub(crate) fn recover_outcome(backup_usable: bool, session_verified: bool) -> &'
     }
 }
 
+/// What a recovery action actually confirmed, in presentation-safe form: no
+/// key material, no tokens, no message content.
+pub(crate) fn readiness_receipt(
+    identity_verified: bool,
+    backup_enabled: bool,
+    recovery_state: &str,
+    backup_state: &str,
+    room_keys: Option<(u64, u64)>,
+) -> serde_json::Value {
+    let (backed_up, total) = room_keys.unwrap_or((0, 0));
+    serde_json::json!({
+        "identity_verified": identity_verified,
+        "backup_enabled": backup_enabled,
+        "history_keys_accessible": backup_enabled,
+        "recovery_state": recovery_state,
+        "backup_state": backup_state,
+        "room_keys_backed_up": room_keys.map(|_| backed_up),
+        "room_keys_total": room_keys.map(|_| total),
+    })
+}
+
 const SETUP_MARKER: &str = "recovery-setup-pending";
 
 static SETUP_IN_FLIGHT: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
@@ -119,7 +140,6 @@ fn marker_path(store: &Path) -> Option<PathBuf> {
 
 pub(crate) struct SetupMarker {
     store: PathBuf,
-    finished: bool,
 }
 
 impl SetupMarker {
@@ -130,14 +150,25 @@ impl SetupMarker {
         if let Ok(mut running) = SETUP_IN_FLIGHT.lock() {
             running.insert(store.to_path_buf());
         }
-        Self { store: store.to_path_buf(), finished: false }
+        Self { store: store.to_path_buf() }
     }
 
     pub(crate) fn finish(mut self) {
+        self.clear();
+    }
+
+    /// A failed key-minting action may have minted a key the user never saw;
+    /// keep the marker so the next start can reconcile it.
+    pub(crate) fn finish_if_confirmed(mut self, confirmed: bool) {
+        if confirmed {
+            self.clear();
+        }
+    }
+
+    fn clear(&mut self) {
         if let Some(path) = marker_path(&self.store) {
             let _ = std::fs::remove_file(path);
         }
-        self.finished = true;
     }
 }
 
@@ -324,5 +355,47 @@ mod tests {
         SetupMarker::start(Path::new("")).finish();
         assert!(!interrupted_setup_to_report(Path::new(""), second, 6));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_key_setup_that_failed_keeps_its_marker_for_reconciliation() {
+        let dir = std::env::temp_dir()
+            .join(format!("lightning-recovery-failed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = dir.as_path();
+        let bridge = next_bridge_id();
+
+        SetupMarker::start(store).finish_if_confirmed(false);
+        assert!(
+            interrupted_setup_to_report(store, bridge, 1),
+            "a failed key mint left no marker to reconcile"
+        );
+        acknowledge_interrupted_setup(store);
+
+        SetupMarker::start(store).finish_if_confirmed(true);
+        assert!(
+            !interrupted_setup_to_report(store, bridge, 2),
+            "a confirmed setup still reported as interrupted"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_receipt_names_only_the_capabilities_it_confirmed() {
+        let receipt = readiness_receipt(true, false, "incomplete", "unknown", None);
+        assert_eq!(receipt["identity_verified"], true);
+        assert_eq!(receipt["backup_enabled"], false);
+        assert_eq!(receipt["history_keys_accessible"], false);
+        assert_eq!(receipt["recovery_state"], "incomplete");
+        assert_eq!(receipt["backup_state"], "unknown");
+        assert_eq!(receipt["room_keys_backed_up"], serde_json::Value::Null);
+
+        let receipt = readiness_receipt(false, true, "enabled", "enabled", Some((3, 7)));
+        assert_eq!(receipt["backup_enabled"], true);
+        assert_eq!(receipt["history_keys_accessible"], true);
+        assert_eq!(receipt["room_keys_backed_up"], 3);
+        assert_eq!(receipt["room_keys_total"], 7);
+        assert!(receipt.get("recovery_key").is_none(), "the receipt must carry no key material");
     }
 }

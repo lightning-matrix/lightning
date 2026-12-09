@@ -5769,13 +5769,14 @@ fn media_may_be_from_encrypted_room(
 pub(crate) async fn clear_kept_media(
     client: &matrix_sdk::Client,
     kept_dir: Option<std::path::PathBuf>,
-) -> Option<(u64, u64)> {
-    let files = match kept_dir {
-        Some(dir) => tokio::task::spawn_blocking(move || crate::mediafiles::clear(&dir))
+) -> (crate::mediafiles::ClearReport, bool) {
+    let report = match kept_dir {
+        Some(dir) => tokio::task::spawn_blocking(move || crate::mediafiles::clear_report(&dir))
             .await
             .ok()
-            .and_then(|result| result.ok()),
-        None => Some((0, 0)),
+            .and_then(|result| result.ok())
+            .unwrap_or_else(|| crate::mediafiles::ClearReport { failed: 1, ..Default::default() }),
+        None => crate::mediafiles::ClearReport::default(),
     };
     let media = client.media();
     let empty = matrix_sdk::media::MediaRetentionPolicy::new()
@@ -5787,11 +5788,7 @@ pub(crate) async fn clear_kept_media(
         .set_media_retention_policy(media_retention_policy())
         .await
         .is_ok();
-    if cleaned && restored {
-        files
-    } else {
-        None
-    }
+    (report, cleaned && restored)
 }
 
 fn emit_media_failed(
@@ -6204,6 +6201,10 @@ mod tests {
                 assert_eq!(want, None, "{}", case.name);
                 continue;
             };
+            if case.redacted_original() {
+                assert_eq!(want, None, "{}", case.name);
+                continue;
+            }
             // The relations API answers only from the original's room.
             let candidates: Vec<(serde_json::Value, bool)> = case
                 .history(ROOM)

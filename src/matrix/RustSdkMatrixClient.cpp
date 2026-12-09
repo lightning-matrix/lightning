@@ -7164,6 +7164,12 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
                               << "became_verified=" << becameVerified;
             message = BackupController::recoveryFailureText(
                 category, sessionVerified, becameVerified);
+            const QVariantMap receipt =
+                event.value(QStringLiteral("receipt")).toObject().toVariantMap();
+            if (!receipt.isEmpty()) {
+                message += QLatin1String("\n\n")
+                           + BackupController::recoveryReceiptText(receipt);
+            }
         }
         Q_EMIT keyBackupResult(state, message);
         return;

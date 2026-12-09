@@ -355,6 +355,30 @@ QString BackupController::recoveryFailureText(const QString &category,
     return tr("Recovery did not complete. Try again.");
 }
 
+QString BackupController::recoveryReceiptText(const QVariantMap &receipt)
+{
+    QStringList parts;
+    parts << (receipt.value(QStringLiteral("identity_verified")).toBool()
+                  ? tr("This session is verified.")
+                  : tr("This session is not verified."));
+    if (!receipt.value(QStringLiteral("backup_enabled")).toBool()) {
+        parts << tr("No key backup is enabled, so no message history was "
+                    "restored.");
+    } else if (receipt.contains(QStringLiteral("room_keys_total"))) {
+        const qint64 backedUp =
+            receipt.value(QStringLiteral("room_keys_backed_up")).toLongLong();
+        const qint64 total =
+            receipt.value(QStringLiteral("room_keys_total")).toLongLong();
+        parts << (total > 0
+                      ? tr("Key backup is enabled: %1 of %2 room keys are "
+                           "backed up.").arg(backedUp).arg(total)
+                      : tr("Key backup is enabled."));
+    } else {
+        parts << tr("Key backup is enabled.");
+    }
+    return parts.join(QLatin1Char(' '));
+}
+
 void BackupController::runAction(const QString &action)
 {
     if (!m_client || busy())

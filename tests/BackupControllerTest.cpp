@@ -564,6 +564,32 @@ private Q_SLOTS:
                      QStringLiteral("something_new")), fallback);
     }
 
+    void aFailedRecoverySaysExactlyWhatWasConfirmed()
+    {
+        QVariantMap none;
+        none.insert(QStringLiteral("identity_verified"), false);
+        none.insert(QStringLiteral("backup_enabled"), false);
+        none.insert(QStringLiteral("history_keys_accessible"), false);
+        const QString noHistory = BackupController::recoveryReceiptText(none);
+        QVERIFY(noHistory.contains(QStringLiteral("not verified")));
+        QVERIFY(noHistory.contains(QStringLiteral("No key backup is enabled")));
+
+        QVariantMap ready;
+        ready.insert(QStringLiteral("identity_verified"), true);
+        ready.insert(QStringLiteral("backup_enabled"), true);
+        ready.insert(QStringLiteral("history_keys_accessible"), true);
+        ready.insert(QStringLiteral("room_keys_backed_up"), 3);
+        ready.insert(QStringLiteral("room_keys_total"), 7);
+        const QString withHistory = BackupController::recoveryReceiptText(ready);
+        QVERIFY(withHistory.contains(QStringLiteral("This session is verified")));
+        QVERIFY(withHistory.contains(QStringLiteral("3 of 7 room keys")));
+
+        ready.remove(QStringLiteral("room_keys_total"));
+        QCOMPARE(BackupController::recoveryReceiptText(ready),
+                 QStringLiteral("This session is verified. Key backup is "
+                                "enabled."));
+    }
+
     void signOutRiskDoesNotSurviveLogout()
     {
         FakeBackupClient client;

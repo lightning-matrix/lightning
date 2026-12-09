@@ -3530,8 +3530,11 @@ pub unsafe extern "C" fn mx_rust_recover_from_backup(
             let verified_before = own_session_cross_signed(&client).await;
             match encryption.recovery().recover(&recovery_key).await {
                 Ok(_) => {
-                    let backup_usable = encryption.backups().are_enabled().await;
-                    let identity_held = own_session_cross_signed(&client).await;
+                    let receipt = recovery_readiness(&client).await;
+                    let backup_usable =
+                        receipt["backup_enabled"].as_bool().unwrap_or(false);
+                    let identity_held =
+                        receipt["identity_verified"].as_bool().unwrap_or(false);
                     if backup_usable {
                         if let Some(room_id) = timelines.active_room_id() {
                             timelines.clear_backup_attempt(&room_id);
@@ -3549,12 +3552,15 @@ pub unsafe extern "C" fn mx_rust_recover_from_backup(
                             "state": recovery::recover_outcome(
                                 backup_usable, identity_held,
                             ),
+                            "receipt": receipt,
                         }),
                     );
                 }
                 Err(err) => {
                     let category = recovery::classify_recover_error(&err);
-                    let session_verified = own_session_cross_signed(&client).await;
+                    let receipt = recovery_readiness(&client).await;
+                    let session_verified =
+                        receipt["identity_verified"].as_bool().unwrap_or(false);
                     enqueue(
                         &events,
                         json!({
@@ -3567,6 +3573,7 @@ pub unsafe extern "C" fn mx_rust_recover_from_backup(
                             "category": category,
                             "session_verified": session_verified,
                             "became_verified": !verified_before && session_verified,
+                            "receipt": receipt,
                         }),
                     );
                 }
@@ -3580,6 +3587,17 @@ async fn backup_room_key_counts(client: &Client) -> Option<(u64, u64)> {
     let machine = client.olm_machine_for_testing().await;
     let counts = machine.as_ref()?.backup_machine().room_key_counts().await.ok()?;
     Some((counts.backed_up as u64, counts.total as u64))
+}
+
+async fn recovery_readiness(client: &Client) -> serde_json::Value {
+    let encryption = client.encryption();
+    recovery::readiness_receipt(
+        own_session_cross_signed(client).await,
+        encryption.backups().are_enabled().await,
+        recovery_state_name(encryption.recovery().state()),
+        backup_state_name(encryption.backups().state()),
+        backup_room_key_counts(client).await,
+    )
 }
 
 /// Whether this session's own device is cross-signed by its owner: the
@@ -5680,7 +5698,7 @@ pub unsafe extern "C" fn mx_rust_backup_action(
                 return;
             }
             if let Some(marker) = marker {
-                marker.finish();
+                marker.finish_if_confirmed(result.is_ok());
             }
             match result {
                 Ok(key) => enqueue(
@@ -11052,14 +11070,12 @@ pub unsafe extern "C" fn mx_rust_media_cache_clear(
                     .await
                     .unwrap_or(0)
             };
-            let outcome = rooms::clear_kept_media(&client, kept_dir).await;
-            let (ok, files, bytes) = match outcome {
-                Some((files, bytes)) => (true, files, bytes),
-                None => (false, 0, 0),
-            };
+            let (report, sdk_ok) = rooms::clear_kept_media(&client, kept_dir).await;
+            let ok = sdk_ok && report.failed == 0;
             enqueue(&events, json!({
                 "type": "media_cache_cleared", "op_id": op_id,
-                "ok": ok, "files": files, "bytes": bytes,
+                "ok": ok, "files": report.removed, "bytes": report.bytes,
+                "failed": report.failed,
             }));
             if ok {
                 let result =

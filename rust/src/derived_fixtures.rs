@@ -43,6 +43,18 @@ impl Scenario {
             .and_then(|e| e["event_id"].as_str())
     }
 
+    /// A redacted original has no content anywhere; only an export keeps a
+    /// tombstone row naming what was deleted.
+    pub fn redacted_original(&self) -> bool {
+        self.original.as_ref().is_some_and(|original| {
+            original.get("unsigned").and_then(|u| u.get("redacted_because")).is_some()
+        })
+    }
+
+    pub fn export_tombstone(&self) -> bool {
+        self.redacted_original() && self.expected.is_none()
+    }
+
     /// What the projection should show for the original; `None` when it has no row.
     pub fn content_for(&self, projection: Projection) -> Option<&Value> {
         // Scope, not divergence: search and media history never list state events, and search only messages.
@@ -116,6 +128,13 @@ pub(crate) fn scenarios() -> Vec<Scenario> {
         "url": "mxc://localhost/second", "filename": "second.png",
         "info": {"mimetype": "image/png", "size": 33}});
     let incomplete = json!({"msgtype": "m.image", "body": "fixture missing file", "filename": "absent.png"});
+    let mut gone = original.clone();
+    gone["content"] = json!({});
+    gone["unsigned"] = json!({"redacted_because": {
+        "type": "m.room.redaction", "room_id": ROOM, "sender": OWNER,
+        "event_id": "$redaction-original", "origin_server_ts": 50,
+        "content": {"redacts": ORIGINAL}, "redacts": ORIGINAL
+    }});
 
     vec![
         case("valid owner edit", vec![owner.clone()], &updated),
@@ -146,5 +165,7 @@ pub(crate) fn scenarios() -> Vec<Scenario> {
             ..case("incomplete attachment edit", vec![edit("$file", 20, &incomplete)], &first_file) },
         Scenario { original: Some(message(ORIGINAL, 10, &first_file)),
             ..case("attachment edited to text", vec![edit("$text", 20, &updated)], &updated) },
+        Scenario { original: Some(gone), expected: None, edits: vec![],
+            original_encrypted: false, before_redaction: None },
     ]
 }

@@ -579,7 +579,16 @@ mod tests {
                 }
             }
             let want = case.content_for(Projection::Export);
-            assert_eq!(rows.len(), usize::from(want.is_some()), "{}", case.name);
+            assert_eq!(
+                rows.len(),
+                usize::from(want.is_some()) + usize::from(case.export_tombstone()),
+                "{}", case.name
+            );
+            if case.export_tombstone() {
+                assert_eq!(rows[0].kind, "redacted", "{}", case.name);
+                assert!(rows[0].body.is_empty(), "{}", case.name);
+                assert!(!rows[0].edited, "{}", case.name);
+            }
             if let Some(content) = want {
                 let row = &rows[0];
                 assert_eq!(row.event_id, ORIGINAL, "{}", case.name);

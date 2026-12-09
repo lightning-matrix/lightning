@@ -23,6 +23,7 @@ private Q_SLOTS:
     void reportNeverLeaksInjectedSecrets();
     void reportKeepsUsefulMetadata();
     void reportContainsNoRawUserId();
+    void reportNamesTheAccountStorageBoundary();
     void redactsFilesystemPaths();
 };
 
@@ -185,6 +186,33 @@ void SessionDiagnosticsTest::reportKeepsUsefulMetadata()
     QVERIFY(out.contains(QLatin1String("saved_session_without_store")));
     QVERIFY(out.contains(QLatin1String("key_backup_usable: yes")));
     QVERIFY(out.contains(r.activeAccountHash));
+}
+
+void SessionDiagnosticsTest::reportNamesTheAccountStorageBoundary()
+{
+    Report locked;
+    locked.keyringState = QStringLiteral("locked_or_unavailable");
+    locked.secretStoreMisses = QStringLiteral("inconclusive");
+    locked.mediaCache = QStringLiteral("notKeptKeyring");
+    const QString lockedOut = renderReport(locked);
+    QVERIFY(lockedOut.contains(QLatin1String("keyring: locked_or_unavailable")));
+    QVERIFY(lockedOut.contains(QLatin1String("secret_store_misses: inconclusive")));
+    QVERIFY(lockedOut.contains(QLatin1String("media_cache: notKeptKeyring")));
+
+    Report available;
+    available.keyringState = QStringLiteral("available");
+    available.secretStoreMisses = QStringLiteral("conclusive");
+    available.mediaCache = QStringLiteral("notKeptNewSignIn");
+    const QString availableOut = renderReport(available);
+    QVERIFY(availableOut.contains(QLatin1String("keyring: available")));
+    QVERIFY(availableOut.contains(QLatin1String("secret_store_misses: conclusive")));
+    QVERIFY(availableOut.contains(QLatin1String("media_cache: notKeptNewSignIn")));
+    QVERIFY(lockedOut != availableOut);
+    // Boundary only: no path, account id or key material.
+    for (const QString &out : {lockedOut, availableOut}) {
+        QVERIFY2(!out.contains(QLatin1String("/home/")), qPrintable(out));
+        QVERIFY2(!out.contains(QLatin1String("@")), qPrintable(out));
+    }
 }
 
 void SessionDiagnosticsTest::reportContainsNoRawUserId()

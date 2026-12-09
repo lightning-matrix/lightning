@@ -28,6 +28,12 @@ struct Report {
 
     QString secretStoreBackend;
     bool secretStoreSecure = false;
+    // Boundary, not a secret: available, or locked/unavailable.
+    QString keyringState;
+    // Whether a miss in that store is a fact or merely unreadable.
+    QString secretStoreMisses;
+    // What this session keeps of media it opened; the QML state codes.
+    QString mediaCache;
 
     int accountCount = 0;
     QStringList accountHashes;

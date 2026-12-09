@@ -175,6 +175,9 @@ QString renderReport(const Report &report)
     out += line(QStringLiteral("secret_store"), report.secretStoreBackend);
     out += line(QStringLiteral("secret_store_secure"),
                 report.secretStoreSecure);
+    out += line(QStringLiteral("keyring"), report.keyringState);
+    out += line(QStringLiteral("secret_store_misses"), report.secretStoreMisses);
+    out += line(QStringLiteral("media_cache"), report.mediaCache);
 
     out += QLatin1String("\n[session]\n");
     out += line(QStringLiteral("connection"), report.connectionStatus);

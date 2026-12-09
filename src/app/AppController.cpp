@@ -6678,7 +6678,13 @@ QString AppController::sessionDiagnosticsText() const
             r.secretStoreBackend = secrets->backendName();
             r.secretStoreSecure = secrets->isSecure();
         }
+        r.keyringState = m_keyringUnavailable ? QStringLiteral("locked_or_unavailable")
+                                              : QStringLiteral("available");
+        r.secretStoreMisses = m_settings->secretMissesAreInconclusive()
+            ? QStringLiteral("inconclusive") : QStringLiteral("conclusive");
     }
+    if (m_client)
+        r.mediaCache = m_client->mediaKeepState();
     r.storeLayoutVersion = QStringLiteral("per-account-root/v1");
 
     r.connectionStatus = m_connectionStatus;

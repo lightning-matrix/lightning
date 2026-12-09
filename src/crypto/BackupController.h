@@ -56,6 +56,10 @@ public:
                                        bool sessionVerified = false,
                                        bool becameVerified = false);
 
+    // What a failed recovery actually confirmed, from matrix-sdk's post-action
+    // state. Safe fields only; never key material.
+    static QString recoveryReceiptText(const QVariantMap &receipt);
+
     Q_INVOKABLE void runAction(const QString &action);
     Q_INVOKABLE void runCrossSigning(const QString &action,
                                      const QString &currentRecoveryKey,
