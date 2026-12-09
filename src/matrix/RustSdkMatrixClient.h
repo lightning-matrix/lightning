@@ -1324,6 +1324,7 @@ private:
     friend class BrowserSignInRollbackTest;
     friend class RoomNotificationModeTest;
     friend class RtcBridgePayloadTest;
+    friend class MessageSearchFfiTest;
     friend class SyncMessageRowTest;
     friend class E2eeBridgeTest;
     friend class NotificationProducerTest;
