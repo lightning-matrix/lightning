@@ -2922,8 +2922,12 @@ true, ringSeconds, acceptOffered,
             m_resourcePolicy->prefetchAllowed());
         const auto permits = m_resourcePolicy->workPermits();
         m_mediaBridge->setWorkPermits(permits);
-        m_composer->attachments()->setWorkPermits(permits);
-        m_thread->attachments()->setWorkPermits(permits);
+        for (ConversationPane *pane : m_panes->panes()) {
+            if (!pane)
+                continue;
+            pane->composer()->attachments()->setWorkPermits(permits);
+            pane->thread()->attachments()->setWorkPermits(permits);
+        }
     };
     connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
             this, applyResourcePolicy);
@@ -4531,6 +4535,11 @@ void AppController::wireExtraPane(ConversationPane *pane)
         return;
     MessageComposer *composer = pane->composer();
     composer->attachments()->setStagedImages(&m_stagedImages);
+    if (m_resourcePolicy) {
+        const auto permits = m_resourcePolicy->workPermits();
+        composer->attachments()->setWorkPermits(permits);
+        pane->thread()->attachments()->setWorkPermits(permits);
+    }
     composer->setDraftStore(m_draftStore.get());
     composer->setClient(m_client.get());
     composer->setTypingNotificationsEnabled(
