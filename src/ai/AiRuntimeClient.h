@@ -10,6 +10,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QSet>
+#include <QTemporaryDir>
 #include <QTimer>
 
 #include <functional>
@@ -31,6 +32,11 @@ public:
     virtual quint64 hello() = 0;
     virtual quint64 probe(const QString &modelPath, Capability capability) = 0;
     virtual quint64 load(const QString &modelPath, Capability capability, int threads) = 0;
+    virtual quint64 loadModels(const QStringList &modelPaths, Capability capability,
+                               int threads)
+    {
+        return load(modelPaths.value(0), capability, threads);
+    }
     virtual void run(quint64 jobId, const JobRequest &request) = 0;
     virtual void cancel(quint64 jobId) = 0;
     virtual void shutdown() = 0;
@@ -55,6 +61,7 @@ public:
     virtual ~AiRuntimeFactory() = default;
     virtual AiRuntime *runtimeFor(const QString &engineId,
                                   const QString &executablePath) = 0;
+    virtual void shutdownEngine(const QString &engineId) { Q_UNUSED(engineId) }
 };
 
 class AiRuntimeClient final : public AiRuntime
@@ -68,6 +75,8 @@ public:
     quint64 hello() override;
     quint64 probe(const QString &modelPath, Capability capability) override;
     quint64 load(const QString &modelPath, Capability capability, int threads) override;
+    quint64 loadModels(const QStringList &modelPaths, Capability capability,
+                       int threads) override;
     void run(quint64 jobId, const JobRequest &request) override;
     void cancel(quint64 jobId) override;
     void shutdown() override;
@@ -79,13 +88,14 @@ public:
     bool isRunning() const override { return m_process.state() != QProcess::NotRunning; }
     qint64 stderrBytes() const { return m_stderrBytes; }
     bool isShuttingDownForTest() const { return m_shuttingDown; }
+    QString runtimeTempPathForTest() const;
 
+    void setLaunchFailureForTest(bool fail);
     void setIdleTimeoutForTest(int milliseconds);
     void setWatchdogTimeoutForTest(int milliseconds);
     void setExtraEnvironment(const QHash<QString, QString> &values);
     void setClockForTest(std::function<qint64()> clock);
     void runDueTimersForTest();
-    void setLaunchFailureForTest(bool fail);
 
 private:
     enum class RequestKind { Hello, Probe, Load };
@@ -169,15 +179,16 @@ private:
     QHash<quint64, int> m_progressFrames;
     QList<DeferredFrame> m_deferredFrames;
     QHash<QString, QString> m_extraEnvironment;
+    std::unique_ptr<QTemporaryDir> m_runtimeTempDir;
 
     QJsonObject m_hello;
     QString m_loadedModel;
     bool m_helloValid = false;
+    bool m_launchFailureForTest = false;
     bool m_stopHandled = true;
     bool m_inStopHandler = false;
     bool m_shuttingDown = false;
     bool m_protocolFailed = false;
-    bool m_launchFailureForTest = false;
     int m_generation = 0;
     int m_spawnCount = 0;
     int m_idleMs = 120'000;
@@ -193,6 +204,8 @@ public:
     explicit ProcessRuntimeFactory(QObject *parent = nullptr);
     ~ProcessRuntimeFactory() override;
     AiRuntime *runtimeFor(const QString &engineId, const QString &executablePath) override;
+    void shutdownAll();
+    void shutdownEngine(const QString &engineId) override;
 
 private:
     void retire(AiRuntimeClient *runtime);

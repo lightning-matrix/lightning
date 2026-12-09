@@ -1,8 +1,10 @@
 
 #include "app/SaveNaming.h"
 
+#include <QBuffer>
 #include <QDir>
 #include <QFile>
+#include <QImage>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 
@@ -99,6 +101,50 @@ private Q_SLOTS:
         QFETCH(QString, mime);
         QFETCH(QString, expected);
         QCOMPARE(suggestedFileName(raw, mime), expected);
+    }
+
+    void anUnnamedDownloadGetsItsTypeFromItsBytes()
+    {
+        QImage image(2, 2, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(image.save(&buffer, "PNG"));
+        QCOMPARE(suggestedFileName(QString(), QString(), QString(), png),
+                 QStringLiteral("image.png"));
+        QCOMPARE(suggestedFileName(QString(),
+                                   QStringLiteral("application/octet-stream"),
+                                   QString(), png),
+                 QStringLiteral("image.png"));
+    }
+
+    void anUnnamedDownloadFallsBackToTheMessageType()
+    {
+        QCOMPARE(suggestedFileName(QString(), QString(),
+                                   QStringLiteral("m.image")),
+                 QStringLiteral("image"));
+        QCOMPARE(suggestedFileName(QString(), QString(),
+                                   QStringLiteral("m.video")),
+                 QStringLiteral("video"));
+        QCOMPARE(suggestedFileName(QString(), QString(),
+                                   QStringLiteral("m.audio")),
+                 QStringLiteral("audio"));
+        QCOMPARE(suggestedFileName(QString(), QString(),
+                                   QStringLiteral("m.file")),
+                 QStringLiteral("file"));
+    }
+
+    void sniffingNeverNamesAnExecutable()
+    {
+        const QByteArray elf =
+            QByteArray("\x7f" "ELF\x02\x01\x01\x00", 8)
+            + QByteArray(16, '\0');
+        const QString name = suggestedFileName(QString(), QString(),
+                                               QStringLiteral("m.file"), elf);
+        QVERIFY(!name.endsWith(QStringLiteral(".exe")));
+        QVERIFY(!name.endsWith(QStringLiteral(".bin")));
+        QVERIFY(!name.endsWith(QStringLiteral(".so")));
     }
 
     void aLongNameKeepsItsExtension()
