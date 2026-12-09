@@ -18,6 +18,7 @@
 #include "app/SettingsManager.h"
 #include "auth/AuthManager.h"
 #include "matrix/MockMatrixClient.h"
+#include "media/MediaBridge.h"
 #include "models/TimelineModel.h"
 
 #include "PngFixture.h"
@@ -100,6 +101,10 @@ ApplicationWindow {
         return f.contentX > 1 && f.contentY > 1
     }
     function entryCount() { return viewer.entries.length }
+    function totalEntries() { return viewer.totalEntries }
+    function windowed() { return viewer.windowed }
+    function currentOrdinal() { return viewer.currentOrdinal }
+    function showingPlaceholder() { return viewer.showingPlaceholder }
     function subtitle() {
         var label = findNamed(viewer.contentItem, "viewerSubtitle")
         return label ? label.text : ""
@@ -177,6 +182,22 @@ QVariantList manyEntries(int n)
     for (int i = 0; i < n; ++i)
         list << historyEntry(QStringLiteral("$e%1").arg(i));
     return list;
+}
+
+TimelineEvent windowImage(const QString &key, bool spoiler = false)
+{
+    TimelineEvent event;
+    event.eventId = key;
+    event.sender = QStringLiteral("@alice:mock.local");
+    event.senderDisplayName = QStringLiteral("Alice");
+    event.timestamp = QDateTime::currentDateTimeUtc();
+    event.type = TimelineEvent::Image;
+    event.mediaKey = key;
+    event.mediaSourceAvailable = true;
+    event.mediaMimetype = QStringLiteral("image/png");
+    event.mediaFilename = key + QStringLiteral(".png");
+    event.mediaSpoiler = spoiler;
+    return event;
 }
 
 }
@@ -663,14 +684,86 @@ private Q_SLOTS:
         QVERIFY(mock);
         mock->setSupportsMediaBridgeForTest(true);
         const auto restore = qScopeGuard([mock] { mock->setSupportsMediaBridgeForTest(false); });
-        const QVariantList entries{historyEntry(QStringLiteral("$thumb"))};
+        const QString key = QStringLiteral("$thumb");
+        MediaBridge *bridge = m_controller->mediaBridge();
+        QVERIFY(bridge);
+        // Only the row-sized thumbnail is cached; the full file never resolves.
+        bridge->cacheMediaForTest(key, 2, pngfixture::blackRgb(16, 16));
+        const QString thumbSource = bridge->mediaSource(key, QStringLiteral("list_thumb"));
+        QVERIFY2(!thumbSource.isEmpty(), "the thumbnail fixture did not cache");
+
+        const QVariantList entries{historyEntry(key)};
         QVERIFY(QMetaObject::invokeMethod(
             m_root, "openAt", Q_ARG(QVariant, QVariant(entries)),
             Q_ARG(QVariant, QVariant(0))));
         QVERIFY(call("isOpen").toBool());
+        QVERIFY2(call("showingPlaceholder").toBool(),
+                 "the viewer did not show the thumbnail while the full image was pending");
         QQuickItem *image = m_window->findChild<QQuickItem *>(QStringLiteral("viewerStaticImage"));
         QVERIFY(image);
-        QTRY_VERIFY(!image->property("source").toUrl().isEmpty());
+        QCOMPARE(image->property("source").toUrl(), QUrl(thumbSource));
+        QVERIFY2(bridge->cachedSource(QStringLiteral("full:") + key).isEmpty(),
+                 "the full image was already resolved when the thumbnail was asserted");
+    }
+
+    void openingUsesABoundedWindowAroundTheClickedImage()
+    {
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = QStringLiteral("!general:mock.local");
+        for (int i = 0; i < 120; ++i)
+            mock->appendEventForTest(room, windowImage(QStringLiteral("$win%1").arg(i)));
+        QTRY_VERIFY(m_controller->timeline()->imageIndexFor(QStringLiteral("$win60"), QString())
+                    >= 0);
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openFor", Q_ARG(QVariant, QStringLiteral("$win60")),
+            Q_ARG(QVariant, QString())));
+        QVERIFY(call("isOpen").toBool());
+        QVERIFY(call("windowed").toBool());
+        QCOMPARE(call("currentKey").toString(), QStringLiteral("$win60"));
+        QVERIFY2(call("totalEntries").toInt() > 2 * 40 + 1,
+                 "the fixture has too few images to prove a bounded window");
+        QVERIFY2(call("entryCount").toInt() <= 2 * 40 + 1,
+                 qPrintable(QStringLiteral("openFor built %1 entries")
+                                .arg(call("entryCount").toInt())));
+    }
+
+    void navigationExtendsTheWindowAcrossItsEdges()
+    {
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = QStringLiteral("!general:mock.local");
+        for (int i = 0; i < 20; ++i)
+            mock->appendEventForTest(room, windowImage(QStringLiteral("$nav%1").arg(i)));
+        const QString spoiler = QStringLiteral("$navSpoiler");
+        mock->appendEventForTest(room, windowImage(spoiler, true));
+        for (int i = 20; i < 100; ++i)
+            mock->appendEventForTest(room, windowImage(QStringLiteral("$nav%1").arg(i)));
+        QTRY_VERIFY(m_controller->timeline()->imageIndexFor(QStringLiteral("$nav10"), QString())
+                    >= 0);
+
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openFor", Q_ARG(QVariant, QStringLiteral("$nav10")),
+            Q_ARG(QVariant, QString())));
+        QVERIFY(call("isOpen").toBool());
+        QCOMPARE(call("currentKey").toString(), QStringLiteral("$nav10"));
+
+        // Ten rights cross the covered spoiler after $nav19 and reach $nav20.
+        for (int i = 0; i < 10; ++i)
+            QTest::keyClick(m_window, Qt::Key_Right);
+        QCOMPARE(call("currentKey").toString(), QStringLiteral("$nav20"));
+
+        // Walk past the initial window's far edge; navigation must load the
+        // next window in order rather than wrap inside the old one.
+        for (int i = 0; i < 60; ++i)
+            QTest::keyClick(m_window, Qt::Key_Right);
+        QCOMPARE(call("currentKey").toString(), QStringLiteral("$nav80"));
+
+        QTest::keyClick(m_window, Qt::Key_Home);
+        QCOMPARE(call("currentOrdinal").toInt(), 0);
+        QTest::keyClick(m_window, Qt::Key_End);
+        QCOMPARE(call("currentOrdinal").toInt(),
+                 call("totalEntries").toInt() - 1);
     }
 
     void homeEndAndPageKeysNavigate()

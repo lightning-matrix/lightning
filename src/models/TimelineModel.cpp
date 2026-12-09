@@ -2468,78 +2468,184 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
     };
 }
 
+namespace {
+bool eventIsMedia(const TimelineEvent &e)
+{
+    return e.type == TimelineEvent::Image
+        || e.type == TimelineEvent::File
+        || e.type == TimelineEvent::Video
+        || e.type == TimelineEvent::Audio
+        || e.type == TimelineEvent::Sticker;
+}
+
+bool imageEntryMatches(const QString &mediaKey, const QString &httpUrl,
+                       const QString &key, const QUrl &url)
+{
+    if (!mediaKey.isEmpty())
+        return key == mediaKey;
+    return !httpUrl.isEmpty() && url.toString() == httpUrl;
+}
+}
+
+void TimelineModel::appendMediaEntryMaps(const TimelineEvent &e, int raw,
+                                         bool imagesOnly,
+                                         QVariantList &out) const
+{
+    if (!eventIsMedia(e) || e.redacted)
+        return;
+    const QUrl httpUrl = mediaHttp(e.mediaMxcUrl);
+    if (!e.mediaSourceAvailable && httpUrl.isEmpty())
+        return;
+    if (!e.galleryItems.isEmpty()) {
+        for (const GalleryItem &g : e.galleryItems) {
+            const bool image = g.kind == QLatin1String("image");
+            const bool video = g.kind == QLatin1String("video");
+            if (imagesOnly && !image)
+                continue;
+            QVariantMap entry;
+            entry.insert(QStringLiteral("row"), raw);
+            entry.insert(QStringLiteral("mediaKey"), g.mediaKey);
+            entry.insert(QStringLiteral("filename"), g.filename);
+            entry.insert(QStringLiteral("sender"), senderDisplayName(e));
+            entry.insert(QStringLiteral("timestamp"), e.timestamp);
+            entry.insert(QStringLiteral("mime"), g.mimetype);
+            entry.insert(QStringLiteral("httpUrl"), QUrl{});
+            entry.insert(QStringLiteral("isImage"), image);
+            entry.insert(QStringLiteral("isVideo"), video);
+            entry.insert(QStringLiteral("isVisual"), image || video);
+            entry.insert(QStringLiteral("thumbAvailable"), g.thumbAvailable);
+            entry.insert(QStringLiteral("size"), g.size);
+            out.append(entry);
+        }
+        return;
+    }
+    const bool image = e.type == TimelineEvent::Image
+        || e.type == TimelineEvent::Sticker;
+    if (imagesOnly && !image)
+        return;
+    QVariantMap entry;
+    entry.insert(QStringLiteral("row"), raw);
+    entry.insert(QStringLiteral("mediaKey"), e.mediaKey);
+    entry.insert(QStringLiteral("filename"), e.mediaFilename);
+    entry.insert(QStringLiteral("sender"), senderDisplayName(e));
+    entry.insert(QStringLiteral("timestamp"), e.timestamp);
+    entry.insert(QStringLiteral("mime"), e.mediaMimetype);
+    entry.insert(QStringLiteral("httpUrl"), httpUrl);
+    entry.insert(QStringLiteral("isImage"), image);
+    entry.insert(QStringLiteral("isVideo"), e.type == TimelineEvent::Video);
+    entry.insert(QStringLiteral("isVisual"),
+                 image || e.type == TimelineEvent::Video);
+    entry.insert(QStringLiteral("thumbAvailable"), e.mediaThumbAvailable);
+    entry.insert(QStringLiteral("spoiler"), e.mediaSpoiler);
+    entry.insert(QStringLiteral("eventId"), e.eventId);
+    entry.insert(QStringLiteral("size"), static_cast<qint64>(e.mediaSize));
+    out.append(entry);
+}
+
+int TimelineModel::imageEntryCountForEvent(const TimelineEvent &e) const
+{
+    if (!eventIsMedia(e) || e.redacted)
+        return 0;
+    const QUrl httpUrl = mediaHttp(e.mediaMxcUrl);
+    if (!e.mediaSourceAvailable && httpUrl.isEmpty())
+        return 0;
+    if (!e.galleryItems.isEmpty()) {
+        int images = 0;
+        for (const GalleryItem &g : e.galleryItems) {
+            if (g.kind == QLatin1String("image"))
+                ++images;
+        }
+        return images;
+    }
+    return e.type == TimelineEvent::Image || e.type == TimelineEvent::Sticker
+        ? 1 : 0;
+}
+
 QVariantList TimelineModel::imageEntries() const
 {
     QVariantList out;
-    const QVariantList all = mediaEntries();
-    for (const QVariant &value : all) {
-        if (value.toMap().value(QStringLiteral("isImage")).toBool())
-            out.append(value);
-    }
+    for (int raw = 0; raw < m_events.size(); ++raw)
+        appendMediaEntryMaps(m_events.at(raw), raw, true, out);
     return out;
 }
 
 QVariantList TimelineModel::mediaEntries() const
 {
     QVariantList out;
-    for (int raw = 0; raw < m_events.size(); ++raw) {
-        const TimelineEvent &e = m_events.at(raw);
-        const bool isMedia = e.type == TimelineEvent::Image
-            || e.type == TimelineEvent::File
-            || e.type == TimelineEvent::Video
-            || e.type == TimelineEvent::Audio
-            || e.type == TimelineEvent::Sticker;
-        if (!isMedia || e.redacted)
+    for (int raw = 0; raw < m_events.size(); ++raw)
+        appendMediaEntryMaps(m_events.at(raw), raw, false, out);
+    return out;
+}
+
+int TimelineModel::imageIndexFor(const QString &mediaKey,
+                                 const QString &httpUrl) const
+{
+    int ordinal = 0;
+    for (const TimelineEvent &e : m_events) {
+        if (!eventIsMedia(e) || e.redacted)
             continue;
-        const QUrl httpUrl = mediaHttp(e.mediaMxcUrl);
-        if (!e.mediaSourceAvailable && httpUrl.isEmpty())
+        const QUrl http = mediaHttp(e.mediaMxcUrl);
+        if (!e.mediaSourceAvailable && http.isEmpty())
             continue;
         if (!e.galleryItems.isEmpty()) {
             for (const GalleryItem &g : e.galleryItems) {
-                const bool image = g.kind == QLatin1String("image");
-                const bool video = g.kind == QLatin1String("video");
-                QVariantMap entry;
-                entry.insert(QStringLiteral("row"), raw);
-                entry.insert(QStringLiteral("mediaKey"), g.mediaKey);
-                entry.insert(QStringLiteral("filename"), g.filename);
-                entry.insert(QStringLiteral("sender"), senderDisplayName(e));
-                entry.insert(QStringLiteral("timestamp"), e.timestamp);
-                entry.insert(QStringLiteral("mime"), g.mimetype);
-                entry.insert(QStringLiteral("httpUrl"), QUrl{});
-                entry.insert(QStringLiteral("isImage"), image);
-                entry.insert(QStringLiteral("isVideo"), video);
-                entry.insert(QStringLiteral("isVisual"), image || video);
-                entry.insert(QStringLiteral("thumbAvailable"), g.thumbAvailable);
-                entry.insert(QStringLiteral("size"), g.size);
-                out.append(entry);
+                if (g.kind != QLatin1String("image"))
+                    continue;
+                if (imageEntryMatches(mediaKey, httpUrl, g.mediaKey, QUrl{}))
+                    return ordinal;
+                ++ordinal;
             }
             continue;
         }
-        QVariantMap entry;
-        entry.insert(QStringLiteral("row"), raw);
-        entry.insert(QStringLiteral("mediaKey"), e.mediaKey);
-        entry.insert(QStringLiteral("filename"), e.mediaFilename);
-        entry.insert(QStringLiteral("sender"), senderDisplayName(e));
-        entry.insert(QStringLiteral("timestamp"), e.timestamp);
-        entry.insert(QStringLiteral("mime"), e.mediaMimetype);
-        entry.insert(QStringLiteral("httpUrl"), httpUrl);
-        entry.insert(QStringLiteral("isImage"),
-                     e.type == TimelineEvent::Image
-                         || e.type == TimelineEvent::Sticker);
-        entry.insert(QStringLiteral("isVideo"),
-                     e.type == TimelineEvent::Video);
-        entry.insert(QStringLiteral("isVisual"),
-                     e.type == TimelineEvent::Image
-                         || e.type == TimelineEvent::Video
-                         || e.type == TimelineEvent::Sticker);
-        entry.insert(QStringLiteral("thumbAvailable"),
-                     e.mediaThumbAvailable);
-        entry.insert(QStringLiteral("spoiler"), e.mediaSpoiler);
-        entry.insert(QStringLiteral("eventId"), e.eventId);
-        entry.insert(QStringLiteral("size"), static_cast<qint64>(e.mediaSize));
-        out.append(entry);
+        if (e.type != TimelineEvent::Image && e.type != TimelineEvent::Sticker)
+            continue;
+        if (imageEntryMatches(mediaKey, httpUrl, e.mediaKey, http))
+            return ordinal;
+        ++ordinal;
     }
-    return out;
+    return -1;
+}
+
+QVariantMap TimelineModel::imageWindow(int index, int radius) const
+{
+    radius = qMax(0, radius);
+    int total = 0;
+    for (const TimelineEvent &e : m_events)
+        total += imageEntryCountForEvent(e);
+
+    const int start = qBound(0, index - radius, qMax(0, total - 1));
+    const int end = qMin(total - 1, start + 2 * radius);
+    QVariantList entries;
+    int ordinal = 0;
+    for (int raw = 0; raw < m_events.size(); ++raw) {
+        const TimelineEvent &e = m_events.at(raw);
+        const int count = imageEntryCountForEvent(e);
+        if (count == 0)
+            continue;
+        if (ordinal + count > start && ordinal <= end) {
+            QVariantList maps;
+            appendMediaEntryMaps(e, raw, true, maps);
+            for (int i = qMax(start, ordinal); i <= qMin(end, ordinal + count - 1);
+                 ++i) {
+                QVariantMap entry = maps.at(i - ordinal).toMap();
+                entry.insert(QStringLiteral("imageIndex"), i);
+                entries.append(entry);
+            }
+        }
+        ordinal += count;
+        if (ordinal > end)
+            break;
+    }
+    return QVariantMap{
+        { QStringLiteral("entries"), entries },
+        { QStringLiteral("first"), entries.isEmpty() ? 0
+                                                     : entries.first().toMap()
+                                                           .value(QStringLiteral("imageIndex")).toInt() },
+        { QStringLiteral("last"), entries.isEmpty() ? -1
+                                                    : entries.last().toMap()
+                                                          .value(QStringLiteral("imageIndex")).toInt() },
+        { QStringLiteral("total"), total },
+    };
 }
 
 QString TimelineModel::markRoomMention(const QString &safeHtml,
