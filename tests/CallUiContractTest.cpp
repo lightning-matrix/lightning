@@ -6620,10 +6620,16 @@ Item {
             }
             if (context == ShortcutRegistry::DialogContext) {
                 ++dialogRows;
-                for (const QString &file : dialogFiles) {
+                // Activity and the quick switcher deliberately ignore Submit.
+                const QStringList files = id == QStringLiteral("dialog.submit")
+                    ? QStringList{QStringLiteral("ForwardRoomPickerKeys.qml"),
+                                  QStringLiteral("MessageDelegate.qml")}
+                    : dialogFiles;
+                for (const QString &file : files) {
                     const QString source = code(read(dir.filePath(file)));
                     if (!source.contains(QStringLiteral("dialogActionForKey("))
-                        || !source.contains(QStringLiteral("action === \"%1\"").arg(id)))
+                        || (!source.contains(QStringLiteral("action === \"%1\"").arg(id))
+                            && !source.contains(QStringLiteral("case \"%1\":").arg(id))))
                         unwired.append(id + QStringLiteral(" in ") + file);
                 }
                 continue;
