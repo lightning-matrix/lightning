@@ -1,10 +1,13 @@
 #include <QtTest/QtTest>
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QDateTime>
 #include <QFile>
 #include <QFont>
 #include <QTemporaryDir>
@@ -67,6 +70,10 @@ class ThreadStyleQmlTest : public QObject
 
     QObject *objectNamed(const QString &name) const
     {
+        if (auto *panel = item("threadPanel")) {
+            if (auto *object = panel->findChild<QObject *>(name))
+                return object;
+        }
         const auto objects = m_window->findChildren<QObject *>();
         for (QObject *o : objects)
             if (o->objectName() == name)
@@ -181,6 +188,174 @@ class ThreadStyleQmlTest : public QObject
     {
         for (const QChar c : text)
             QTest::keyClick(m_window, c.toLatin1());
+    }
+
+    struct BigRoom {
+        QString root;
+        QStringList replies;
+        QString anchor;
+    };
+
+    // Long enough to scroll, with one tagged thread; the anchor is a reply at
+    // the top of the viewport, so the thread root is a different row.
+    BigRoom openScrolledThreadRoom(int *anchorRowOut = nullptr)
+    {
+        BigRoom out;
+        prepareScrolledThreadRoom(&out, anchorRowOut);
+        return out;
+    }
+
+    void prepareScrolledThreadRoom(BigRoom *outPtr, int *anchorRowOut)
+    {
+        BigRoom &out = *outPtr;
+        setThreadStyle(1);
+        openDevRoom();
+        const QString room = QString::fromLatin1(kDevRoom);
+        const QDateTime base = QDateTime::currentDateTimeUtc().addSecs(-40000);
+        QList<TimelineEvent> events;
+        for (int i = 0; i < 120; ++i) {
+            TimelineEvent e;
+            e.eventId = QStringLiteral("$big%1").arg(i);
+            e.itemId = QStringLiteral("uid-big%1").arg(i);
+            e.roomId = room;
+            e.sender = QStringLiteral("@alice:mock.local");
+            e.senderDisplayName = QStringLiteral("Alice");
+            e.body = QStringLiteral("big room row %1").arg(i);
+            e.timestamp = base.addSecs(i * 20);
+            events.append(e);
+        }
+        out.root = events.at(80).eventId;
+        events[80].isThreadRoot = true;
+        events[80].threadReplyCount = 3;
+        events[80].threadLatestPreview = QStringLiteral("thread reply 3");
+        for (int r = 1; r <= 3; ++r) {
+            events[80 + r].threadRootId = out.root;
+            events[80 + r].body = QStringLiteral("thread reply %1").arg(r);
+            out.replies.append(events.at(80 + r).eventId);
+        }
+        out.anchor = out.replies.first();
+        mock()->resetTimelineForTest(room, events, 0);
+        QTRY_VERIFY(timeline()->realEventCount() > 100);
+        auto *view = item("timelineListView");
+        QVERIFY(view);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+        QTRY_VERIFY(rowFor(out.anchor) != nullptr);
+        QVariant row;
+        QVERIFY(QMetaObject::invokeMethod(
+            view, "viewRowForStableId", Q_RETURN_ARG(QVariant, row),
+            Q_ARG(QVariant, QVariant(out.anchor))));
+        QVERIFY(row.toInt() > 0);
+        QVERIFY(QMetaObject::invokeMethod(view, "noteReaderTookControl"));
+        QVERIFY(view->setProperty("stickToBottom", false));
+        QVERIFY(QMetaObject::invokeMethod(view, "positionViewAtViewRow",
+                                          Q_ARG(QVariant, row),
+                                          Q_ARG(QVariant, false)));
+        QTest::qWait(50);
+        QVERIFY(!view->property("stickToBottom").toBool());
+        if (anchorRowOut)
+            *anchorRowOut = row.toInt();
+    }
+
+    QVariantList roomAnchor() const
+    {
+        auto *view = item("timelineListView");
+        if (!view)
+            return {};
+        QQmlExpression probe(
+            qmlContext(view), view,
+            QStringLiteral("(function(){ updateVisibleRowRange();"
+                           " var r = viewRowAtPhysicalTop();"
+                           " var it = itemAtViewRow(r);"
+                           " return [eventIdAtViewRow(r),"
+                           "         it ? contentY - anchorPositionForItem(it) : 0];"
+                           " })()"));
+        const QVariantList out = probe.evaluate().toList();
+        return probe.hasError() ? QVariantList{} : out;
+    }
+
+    void openThreadForRoom(const QString &root)
+    {
+        QVERIFY(QMetaObject::invokeMethod(
+            m_controller, "showThread",
+            Q_ARG(QString, QString::fromLatin1(kDevRoom)),
+            Q_ARG(QString, root)));
+        QTRY_VERIFY(m_controller->thread()->active());
+        QCOMPARE(m_controller->thread()->rootEventId(), root);
+        QQuickItem *roomColumn = item("roomColumn");
+        QVERIFY(roomColumn);
+        QTRY_VERIFY(!roomColumn->isVisible());
+        QTest::qWait(100);
+    }
+
+    void moveRoomToRow(const QString &eventId)
+    {
+        auto *view = item("timelineListView");
+        QVERIFY(view);
+        QQmlExpression move(
+            qmlContext(view), view,
+            QStringLiteral("(function(id){ var r = viewRowForStableId(id);"
+                           " var it = itemAtViewRow(r);"
+                           " if (!it) return false;"
+                           " viewAnchorId = ''; viewAnchorOffset = 0;"
+                           " var y = anchorPositionForItem(it) - height"
+                           " + topMargin;"
+                           " var lo = wheelMinY(); var hi = wheelMaxY();"
+                           " setPositionY(y < lo ? lo : (y > hi ? hi : y),"
+                           "              'test-move');"
+                           " return true; })('%1')").arg(eventId));
+        QVERIFY2(move.evaluate().toBool(), "the movement row is not loaded");
+        QVERIFY(!move.hasError());
+        QTest::qWait(50);
+    }
+
+    enum BackPath { BackShortcut, BackEscape, BackButton, BackHistory };
+
+    void closeVia(BackPath path)
+    {
+        switch (path) {
+        case BackShortcut:
+            m_controller->thread()->close();
+            break;
+        case BackEscape:
+            QTest::keyClick(m_window, Qt::Key_Escape);
+            break;
+        case BackButton:
+            click(item("threadBackToRoomButton"));
+            break;
+        case BackHistory:
+            QTest::keyClick(m_window, Qt::Key_Left, Qt::AltModifier);
+            break;
+        }
+    }
+
+    void verifyBackPathRestoresTheReadingPosition(BackPath path)
+    {
+        BigRoom room = openScrolledThreadRoom();
+        const QVariantList before = roomAnchor();
+        QVERIFY2(before.size() == 2, "no room anchor before the thread");
+        QVERIFY(!before.at(0).toString().isEmpty());
+        QVERIFY(before.at(0).toString() != room.root);
+        const QString savedAnchor = before.at(0).toString();
+        const qreal savedOffset = before.at(1).toReal();
+
+        openThreadForRoom(room.root);
+        // The covered room column is what the report found parked on the
+        // thread root; the saved row must win over that.
+        moveRoomToRow(room.root);
+        QTRY_VERIFY(roomAnchor().value(0).toString() != savedAnchor);
+        closeVia(path);
+
+        QTRY_VERIFY_WITH_TIMEOUT(!m_controller->thread()->active(), 4000);
+        QTRY_VERIFY_WITH_TIMEOUT(item("roomColumn")->isVisible(), 4000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            roomAnchor().value(0).toString() == savedAnchor, 4000);
+        const QVariantList after = roomAnchor();
+        QVERIFY2(qAbs(after.at(1).toReal() - savedOffset) <= 2.0,
+                 qPrintable(QStringLiteral("reader moved %1 px (%2 -> %3), "
+                                           "anchor %4")
+                                .arg(after.at(1).toReal() - savedOffset)
+                                .arg(savedOffset).arg(after.at(1).toReal())
+                                .arg(after.at(0).toString())));
     }
 
 private slots:
@@ -428,7 +603,19 @@ ApplicationWindow {
                  QString());
 
         QSignalSpy states(m_controller->thread(), SIGNAL(stateChanged()));
-        click(item("threadPlacementButton"));
+        const auto moveThread = [this] {
+            auto *button = item("threadPlacementButton");
+            if (button && button->isVisible()) {
+                click(button);
+                return;
+            }
+            auto *overflow = item("threadHeaderOverflowButton");
+            QVERIFY(overflow && overflow->isVisible());
+            click(overflow);
+            QTRY_VERIFY(item("threadPlacementButtonItem"));
+            click(item("threadPlacementButtonItem"));
+        };
+        moveThread();
         QTRY_COMPARE(m_controller->settings()->property("threadPlacement").toInt(), 0);
         QTRY_VERIFY(roomColumn->isVisible());
         QVERIFY(panel->isVisible());
@@ -436,7 +623,7 @@ ApplicationWindow {
                      qPrintable(QStringLiteral("panel %1 in a %2 px pane")
                                     .arg(panel->width()).arg(pane->width())));
         QTRY_VERIFY(receipts->property("timelineVisible").toBool());
-        click(item("threadPlacementButton"));
+        moveThread();
         QTRY_COMPARE(m_controller->settings()->property("threadPlacement").toInt(), 1);
         QTRY_VERIFY(!roomColumn->isVisible());
         QVERIFY(m_controller->thread()->active());
@@ -449,6 +636,159 @@ ApplicationWindow {
         QTRY_VERIFY(!m_controller->thread()->active());
         QTRY_VERIFY(roomColumn->isVisible());
         QTRY_VERIFY(rowHeight(later) > 0);
+    }
+
+    void backShortcutFromAMainViewThreadReturnsToTheRoomsReadingPosition()
+    {
+        verifyBackPathRestoresTheReadingPosition(BackShortcut);
+    }
+
+    void escapeFromAMainViewThreadReturnsToTheRoomsReadingPosition()
+    {
+        verifyBackPathRestoresTheReadingPosition(BackEscape);
+    }
+
+    void backButtonFromAMainViewThreadReturnsToTheRoomsReadingPosition()
+    {
+        verifyBackPathRestoresTheReadingPosition(BackButton);
+    }
+
+    void historyBackFromAMainViewThreadReturnsToTheRoomsReadingPosition()
+    {
+        verifyBackPathRestoresTheReadingPosition(BackHistory);
+    }
+
+    void filterBarBackReturnsToTheRoomsReadingPosition()
+    {
+        BigRoom room = openScrolledThreadRoom();
+        const QString savedAnchor = QStringLiteral("$big40");
+        moveRoomToRow(savedAnchor);
+        auto *view = item("timelineListView");
+        QVERIFY(view);
+        QVERIFY(QMetaObject::invokeMethod(view, "captureViewAnchor"));
+        const QVariantList before = roomAnchor();
+        QVERIFY2(before.size() == 2, "no room anchor before narrowing");
+        QCOMPARE(before.at(0).toString(), savedAnchor);
+        const qreal savedOffset = before.at(1).toReal();
+
+        timeline()->setProperty("threadFilterRootId", room.root);
+        QTRY_COMPARE(timeline()->property("threadFilterRootId").toString(),
+                     room.root);
+        QTRY_VERIFY(item("threadFilterBar")->isVisible());
+        QTRY_COMPARE(rowHeight(savedAnchor), 0.0);
+        QTRY_VERIFY(rowHeight(room.anchor) > 0);
+
+        click(item("threadFilterClearButton"));
+        QTRY_COMPARE(timeline()->property("threadFilterRootId").toString(),
+                     QString());
+        QTRY_VERIFY_WITH_TIMEOUT(
+            roomAnchor().value(0).toString() == savedAnchor, 4000);
+        QVERIFY(qAbs(roomAnchor().value(1).toReal() - savedOffset) <= 2.0);
+    }
+
+    void openRootInRoomStillJumpsToTheThreadRoot()
+    {
+        BigRoom room = openScrolledThreadRoom();
+        moveRoomToRow(QStringLiteral("$big40"));
+        const auto rootOnScreen = [this, &room](bool expected) {
+            auto *view = item("timelineListView");
+            if (!view)
+                return false;
+            QQmlExpression onScreen(
+                qmlContext(view), view,
+                QStringLiteral("(function(id){ return messageIntersectsViewport("
+                               "viewRowForStableId(id)); })('%1')").arg(room.root));
+            const bool visible = onScreen.evaluate().toBool();
+            return !onScreen.hasError() && visible == expected;
+        };
+        QTRY_VERIFY(rootOnScreen(false));
+        openThreadForRoom(room.root);
+        QQuickItem *pane = item("timelinePane");
+        QVERIFY(pane);
+        QVERIFY(QMetaObject::invokeMethod(
+            pane, "openThreadRootInRoom",
+            Q_ARG(QVariant, QVariant(room.root))));
+        QTRY_VERIFY_WITH_TIMEOUT(!m_controller->thread()->active(), 4000);
+        QTRY_VERIFY_WITH_TIMEOUT(item("roomColumn")->isVisible(), 4000);
+        QTRY_VERIFY(rootOnScreen(true));
+    }
+
+    void aNewReaderActionCancelsAQueuedThreadReturn()
+    {
+        BigRoom room = openScrolledThreadRoom();
+        const QString destination = QStringLiteral("$big40");
+        QVERIFY(roomAnchor().value(0).toString() != destination);
+        openThreadForRoom(room.root);
+        auto *view = item("timelineListView");
+        QVERIFY(view);
+        m_controller->thread()->close();
+        QVERIFY(QMetaObject::invokeMethod(view, "noteReaderTookControl"));
+        moveRoomToRow(destination);
+        QTRY_VERIFY(item("roomColumn")->isVisible());
+        QTRY_COMPARE(roomAnchor().value(0).toString(), destination);
+        QTest::qWait(100);
+        QCOMPARE(roomAnchor().value(0).toString(), destination);
+    }
+
+    void aMainViewThreadReturnFallsBackToTheNearestSurvivingRow()
+    {
+        BigRoom room = openScrolledThreadRoom();
+        const QVariantList before = roomAnchor();
+        QVERIFY2(before.size() == 2, "no room anchor before the thread");
+        const QString savedAnchor = before.at(0).toString();
+        QVERIFY(!savedAnchor.isEmpty() && savedAnchor != room.root);
+        auto *view = item("timelineListView");
+        QVERIFY(view);
+        QVariant savedRowValue;
+        QVERIFY(QMetaObject::invokeMethod(
+            view, "viewRowForStableId", Q_RETURN_ARG(QVariant, savedRowValue),
+            Q_ARG(QVariant, QVariant(savedAnchor))));
+        const int savedRow = savedRowValue.toInt();
+        QVERIFY(savedRow > 0);
+        QVariant expected;
+        QVERIFY(QMetaObject::invokeMethod(
+            view, "eventIdAtViewRow", Q_RETURN_ARG(QVariant, expected),
+            Q_ARG(QVariant, QVariant(savedRow + 1))));
+        QVERIFY(!expected.toString().isEmpty());
+        openThreadForRoom(room.root);
+
+        const QString roomId = QString::fromLatin1(kDevRoom);
+        QList<TimelineEvent> reduced;
+        for (const TimelineEvent &e : mock()->timeline(roomId))
+            if (e.eventId != savedAnchor)
+                reduced.append(e);
+        QCOMPARE(int(reduced.size()), 119);
+        const QDateTime arrival = QDateTime::currentDateTimeUtc();
+        for (int i = 0; i < 25; ++i) {
+            TimelineEvent e;
+            e.eventId = QStringLiteral("$arriving%1").arg(i);
+            e.itemId = QStringLiteral("uid-arriving%1").arg(i);
+            e.roomId = roomId;
+            e.sender = QStringLiteral("@alice:mock.local");
+            e.senderDisplayName = QStringLiteral("Alice");
+            e.body = QStringLiteral("arriving row %1").arg(i);
+            e.timestamp = arrival.addSecs(i);
+            reduced.append(e);
+        }
+        mock()->resetTimelineForTest(roomId, reduced, 0);
+        QTRY_VERIFY(item("timelineListView"));
+        view = item("timelineListView");
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+        QTRY_COMPARE(timeline()->rowCount(), int(reduced.size()));
+        QVariant shifted;
+        QVERIFY(QMetaObject::invokeMethod(
+            view, "eventIdAtViewRow", Q_RETURN_ARG(QVariant, shifted),
+            Q_ARG(QVariant, QVariant(savedRow))));
+        QVERIFY(shifted.toString() != expected.toString());
+        QVERIFY(expected.toString() != reduced.last().eventId);
+
+        m_controller->thread()->close();
+        QTRY_VERIFY_WITH_TIMEOUT(!m_controller->thread()->active(), 4000);
+        QTRY_VERIFY_WITH_TIMEOUT(item("roomColumn")->isVisible(), 4000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            roomAnchor().value(0).toString() == expected.toString(), 4000);
+        QVERIFY(qAbs(roomAnchor().value(1).toReal() - before.at(1).toReal()) <= 2.0);
+        QVERIFY(roomAnchor().value(0).toString() != reduced.last().eventId);
     }
 
     void theThreadsListOpensBesideTheRoomInEveryPlacement()
@@ -940,6 +1280,124 @@ ApplicationWindow {
         QTest::mouseDClick(m_window, Qt::LeftButton, {}, point.toPoint());
         QTRY_COMPARE(m_controller->thread()->property("replyToEventId").toString(),
                      id);
+    }
+
+    void theCloseThreadShortcutClosesInBothPlacements()
+    {
+        auto *registry = m_controller->shortcuts();
+        QVERIFY(registry);
+        QCOMPARE(registry->setBinding(QStringLiteral("thread.close"),
+                                      QStringLiteral("Ctrl+Alt+W")), QString());
+        for (int placement : {0, 1}) {
+            QVERIFY(m_controller->settings()->setProperty("threadPlacement", placement));
+            QString root;
+            openThreadPanel(&root);
+            if (QTest::currentTestFailed())
+                return;
+            QVERIFY(m_controller->thread()->active());
+            QTest::keyClick(m_window, Qt::Key_W,
+                            Qt::ControlModifier | Qt::AltModifier);
+            QTRY_COMPARE_WITH_TIMEOUT(m_controller->thread()->state(),
+                                      ThreadController::Closed, 4000);
+            QTRY_VERIFY(!item("threadPanel")->isVisible());
+        }
+    }
+
+    void theCloseThreadShortcutYieldsToComposerTyping()
+    {
+        auto *registry = m_controller->shortcuts();
+        QVERIFY(registry);
+        QCOMPARE(registry->setBinding(QStringLiteral("thread.close"),
+                                      QStringLiteral("Q")), QString());
+        QString root;
+        openThreadPanel(&root);
+        if (QTest::currentTestFailed())
+            return;
+        auto *editor = item("threadComposerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Q);
+        QCOMPARE(editor->property("text").toString(), QStringLiteral("q"));
+        QVERIFY(m_controller->thread()->active());
+    }
+
+    void theCloseThreadShortcutLeavesCtrlCopyToAFocusedTextField()
+    {
+        auto *registry = m_controller->shortcuts();
+        QVERIFY(registry);
+        QCOMPARE(registry->setBinding(QStringLiteral("thread.close"),
+                                      QStringLiteral("Ctrl+C")), QString());
+        QString root;
+        openThreadPanel(&root);
+        if (QTest::currentTestFailed())
+            return;
+        auto *editor = item("threadComposerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        type(QStringLiteral("copy me"));
+        QVERIFY(QMetaObject::invokeMethod(editor, "selectAll"));
+        QCOMPARE(editor->property("selectedText").toString(),
+                 QStringLiteral("copy me"));
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("copy me"));
+        QVERIFY(m_controller->thread()->active());
+    }
+
+    void theCloseThreadShortcutLeavesCtrlCopyToSelectedMessageText()
+    {
+        auto *registry = m_controller->shortcuts();
+        QVERIFY(registry);
+        QCOMPARE(registry->setBinding(QStringLiteral("thread.close"),
+                                      QStringLiteral("Ctrl+C")), QString());
+        QVERIFY(m_controller->settings()->setProperty("threadPlacement", 1));
+        QString root;
+        openThreadPanel(&root);
+        if (QTest::currentTestFailed())
+            return;
+        QQuickItem *body = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            for (QQuickItem *candidate : itemsNamed(QStringLiteral("messageBody"))) {
+                if (candidate->isVisible() && candidate->width() > 0) {
+                    body = candidate;
+                    return true;
+                }
+            }
+            return false;
+        })(), 4000);
+        QVERIFY(body);
+        QVERIFY(QMetaObject::invokeMethod(body, "select", Q_ARG(int, 0),
+                                          Q_ARG(int, 5)));
+        const QString selected = body->property("selectedText").toString();
+        QVERIFY(!selected.isEmpty());
+        body->forceActiveFocus();
+        QTRY_VERIFY(body->hasActiveFocus());
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), selected);
+        QVERIFY(m_controller->thread()->active());
+    }
+
+    void theCloseThreadShortcutClosesWithNothingSelected()
+    {
+        auto *registry = m_controller->shortcuts();
+        QVERIFY(registry);
+        QCOMPARE(registry->setBinding(QStringLiteral("thread.close"),
+                                      QStringLiteral("Ctrl+C")), QString());
+        QString root;
+        openThreadPanel(&root);
+        if (QTest::currentTestFailed())
+            return;
+        auto *list = item("threadReplyList");
+        QVERIFY(list);
+        list->forceActiveFocus();
+        QTRY_VERIFY(list->hasActiveFocus());
+        QCOMPARE(list->property("selectedEventId").toString(), QString());
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE_WITH_TIMEOUT(m_controller->thread()->state(),
+                                  ThreadController::Closed, 4000);
     }
 
     void threadPanelTakesTheSelectionAndComposerShortcuts()

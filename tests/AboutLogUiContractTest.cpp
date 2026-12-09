@@ -38,6 +38,36 @@ private Q_SLOTS:
         QVERIFY(!q.mid(btn, dlg - btn).contains(QStringLiteral("deleteSavedLogs")));
     }
 
+    void bundleFilesAreReviewableBeforeExport()
+    {
+        const QString q = read(QStringLiteral("LogExportCard.qml"));
+        QVERIFY(q.contains(QStringLiteral("logExportReviewButton")));
+        QVERIFY(q.contains(QStringLiteral("logExportReviewDialog")));
+        QVERIFY(q.contains(QStringLiteral("previewEntry")));
+        QVERIFY(q.contains(QStringLiteral("Nothing is sent or shared")));
+        const int button = q.indexOf(QStringLiteral("objectName: \"logExportReviewButton\""));
+        const int dialog = q.indexOf(QStringLiteral("id: reviewDialog"));
+        QVERIFY(button >= 0 && dialog > button);
+        QVERIFY(!q.mid(button, dialog - button).contains(QStringLiteral("exportTo")));
+    }
+
+    void featureTipsNeverTakeComposerFocus()
+    {
+        const QString q = read(QStringLiteral("LogExportCard.qml"));
+        const int start = q.indexOf(QStringLiteral("objectName: \"logExportFeatureTip\""));
+        const int end = q.indexOf(QStringLiteral("SettingsCard {"), start);
+        QVERIFY(start >= 0 && end > start);
+        const QString tip = q.mid(start, end - start);
+        QVERIFY(!tip.contains(QStringLiteral("forceActiveFocus")));
+        QVERIFY(!tip.contains(QStringLiteral("activeFocusOnTab")));
+
+        const QString guide = read(QStringLiteral("AboutToolsSection.qml"));
+        QVERIFY(guide.contains(QStringLiteral("featureGuideCard")));
+        QVERIFY(guide.contains(QStringLiteral("featureGuideSearch")));
+        QVERIFY(guide.contains(QStringLiteral("featureGuideReset")));
+        QVERIFY(guide.contains(QStringLiteral("root.about.featureTips")));
+    }
+
     void dismissedFailureIsExplained()
     {
         const QString q = read(QStringLiteral("UpdatesSettingsSection.qml"));

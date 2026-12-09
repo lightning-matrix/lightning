@@ -125,6 +125,7 @@ private:
                         bool ok, const QString &path, qint64 byteLength,
                         const QByteArray &sha256, const QString &category,
                         quint64 generation);
+    void onJobRetired(quint64 serial);
     void closeReader(const QString &id, quint64 revision);
     bool discardEntry(const QString &id);
     static QString newId();
@@ -156,6 +157,7 @@ Q_SIGNALS:
                       bool ok, const QString &path, qint64 byteLength,
                       const QByteArray &sha256, const QString &category,
                       quint64 generation);
+    void jobRetired(quint64 serial);
 
 private:
     bool cancelled(quint64 serial) const;

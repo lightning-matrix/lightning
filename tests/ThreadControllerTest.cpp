@@ -76,6 +76,14 @@ public:
             MockMatrixClient::openThread(roomId, rootEventId);
         });
     }
+    bool openThreadView(const QString &roomId,
+                        const QString &rootEventId) override
+    {
+        QTimer::singleShot(0, this, [this, roomId, rootEventId] {
+            MockMatrixClient::openThreadView(roomId, rootEventId);
+        });
+        return true;
+    }
 };
 
 class SpoilerClient final : public MockMatrixClient

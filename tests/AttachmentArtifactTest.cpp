@@ -139,6 +139,94 @@ private Q_SLOTS:
         QVERIFY(!store.openReader(id, 1));
     }
 
+    void fileGrowingAfterBeginFailsInsteadOfTruncating()
+    {
+        QTemporaryDir root;
+        QTemporaryDir source;
+        QVERIFY(root.isValid() && source.isValid());
+        useScratchRoot(root);
+        const auto restore = qScopeGuard(
+            [] { lightning::portable::setMediaScratchRootOverrideForTest({}); });
+
+        QSemaphore entered;
+        QSemaphore proceed;
+        AttachmentArtifactStore store;
+        QSignalSpy ready(&store, &AttachmentArtifactStore::ready);
+        QSignalSpy failed(&store, &AttachmentArtifactStore::failed);
+        const QByteArray original =
+            patternBytes(2 * AttachmentArtifactStore::kChunkBytes, 11);
+        const QString path = writeFile(source.path(), QStringLiteral("source.bin"),
+                                       original);
+        QVERIFY(!path.isEmpty());
+        bool blocked = false;
+        store.setChunkHookForTest([&](qint64) {
+            if (blocked)
+                return;
+            blocked = true;
+            entered.release();
+            proceed.acquire();
+        });
+
+        const QString id = store.beginFromFile(
+            path, QStringLiteral("application/octet-stream"));
+        QVERIFY(!id.isEmpty());
+        QVERIFY(entered.tryAcquire(1, 5000));
+
+        QFile grow(path);
+        QVERIFY(grow.open(QIODevice::WriteOnly | QIODevice::Append));
+        QCOMPARE(grow.write(QByteArrayLiteral("grown")), qint64(5));
+        grow.close();
+        proceed.release();
+
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 5000);
+        QCOMPARE(failed.first().at(1).toString(), QStringLiteral("source-changed"));
+        QCOMPARE(ready.size(), 0);
+        QCOMPARE(store.ownedFileCountForTest(), 0);
+        QVERIFY(!store.openReader(id, 1));
+    }
+
+    void cancelAfterWorkerFinishedEmitsNoReadyAndLeavesNoFile()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        useScratchRoot(root);
+        const auto restore = qScopeGuard(
+            [] { lightning::portable::setMediaScratchRootOverrideForTest({}); });
+
+        AttachmentArtifactStore store;
+        QSignalSpy ready(&store, &AttachmentArtifactStore::ready);
+        QSignalSpy failed(&store, &AttachmentArtifactStore::failed);
+        const QByteArray firstBytes = patternBytes(2048, 12);
+        const QByteArray secondBytes =
+            patternBytes(2 * AttachmentArtifactStore::kChunkBytes, 13);
+        const QString id = store.beginFromBytes(firstBytes,
+                                                QStringLiteral("image/png"));
+        QVERIFY(!id.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 1, 5000);
+        auto reader = store.openReader(id, 1);
+        QVERIFY(reader);
+
+        QSemaphore workerDone;
+        qint64 remaining = secondBytes.size();
+        store.setChunkHookForTest([&](qint64 chunkBytes) {
+            remaining -= chunkBytes;
+            if (remaining <= 0)
+                workerDone.release();
+        });
+
+        QCOMPARE(store.newRevision(id, secondBytes), quint64(2));
+        QVERIFY(workerDone.tryAcquire(1, 5000));
+        store.cancel(id);
+
+        QTest::qWait(200);
+        QCOMPARE(ready.size(), 1);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(reader->readAll(), firstBytes);
+        reader.reset();
+        QTRY_COMPARE_WITH_TIMEOUT(store.ownedFileCountForTest(), 0, 5000);
+        QVERIFY(!store.openReader(id, 2));
+    }
+
     void cancelDuringSlowCopyLeavesNoFileAndNoLateReady()
     {
         QTemporaryDir root;
@@ -171,6 +259,65 @@ private Q_SLOTS:
         QTest::qWait(100);
         QCOMPARE(ready.size(), 0);
         QCOMPARE(store.ownedFileCountForTest(), 0);
+    }
+
+    void cancelKeepsAdmissionReservedUntilWorkerRetires()
+    {
+        QTemporaryDir root;
+        QTemporaryDir source;
+        QVERIFY(root.isValid() && source.isValid());
+        useScratchRoot(root);
+        const auto restore = qScopeGuard(
+            [] { lightning::portable::setMediaScratchRootOverrideForTest({}); });
+
+        QSemaphore entered;
+        QSemaphore release;
+        AttachmentArtifactStore store;
+        QSignalSpy ready(&store, &AttachmentArtifactStore::ready);
+        QSignalSpy failed(&store, &AttachmentArtifactStore::failed);
+        store.setChunkHookForTest([&](qint64) {
+            entered.release();
+            release.acquire();
+        });
+        const QByteArray firstBytes =
+            patternBytes(AttachmentArtifactStore::kChunkBytes, 10);
+        const QString path = writeFile(source.path(), QStringLiteral("source.bin"),
+                                       firstBytes);
+        QVERIFY(!path.isEmpty());
+
+        QStringList ids;
+        ids << store.beginFromFile(path, QStringLiteral("application/octet-stream"));
+        QVERIFY(!ids.last().isEmpty());
+        QVERIFY(entered.tryAcquire(1, 5000));
+        for (int i = 1; i < AttachmentArtifactStore::kMaxPendingCopies; ++i) {
+            const QString id = store.beginFromBytes(
+                patternBytes(16 + i, i), QStringLiteral("image/png"));
+            QVERIFY(!id.isEmpty());
+            ids << id;
+        }
+        QCOMPARE(ids.size(), qsizetype(AttachmentArtifactStore::kMaxPendingCopies));
+        QVERIFY(store.beginFromBytes(QByteArrayLiteral("over"), QStringLiteral("text/plain"))
+                    .isEmpty());
+
+        for (const QString &id : std::as_const(ids))
+            store.cancel(id);
+        QVERIFY(store.beginFromBytes(QByteArrayLiteral("still full"),
+                                     QStringLiteral("text/plain"))
+                    .isEmpty());
+
+        store.setChunkHookForTest({});
+        release.release();
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            const QString id = store.beginFromBytes(QByteArrayLiteral("accepted"),
+                                                    QStringLiteral("text/plain"));
+            if (id.isEmpty())
+                return false;
+            store.release(id);
+            return true;
+        })(), 5000);
+        QCOMPARE(ready.size(), 0);
+        QCOMPARE(failed.size(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(store.ownedFileCountForTest(), 0, 5000);
     }
 
     void anotherStoreCannotResolveTheId()

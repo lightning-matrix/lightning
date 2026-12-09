@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 class MatrixClient;
@@ -41,6 +42,10 @@ public:
     Q_INVOKABLE bool exportKeys(const QUrl &fileUrl,
                                 const QString &passphrase,
                                 const QString &confirmation);
+    Q_INVOKABLE bool exportSelectedKeys(const QUrl &fileUrl,
+                                        const QString &passphrase,
+                                        const QString &confirmation,
+                                        const QStringList &roomIds);
     Q_INVOKABLE void clearResult();
     Q_INVOKABLE int strength(const QString &passphrase) const
     {
@@ -64,6 +69,8 @@ private Q_SLOTS:
 
 private:
     void setResult(bool ok, const QString &message);
+    bool startExport(const QUrl &fileUrl, const QString &passphrase,
+                     const QString &confirmation, const QStringList &roomIds);
 
     MatrixClient *m_client = nullptr;
     quint64 m_op = 0;

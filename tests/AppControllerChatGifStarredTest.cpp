@@ -116,6 +116,20 @@ public:
 const QString kAlice = QStringLiteral("@alice:one.example");
 const QString kHsOne = QStringLiteral("https://one.example");
 
+bool emitTimestampAnswer(AppController &app, quint64 opId,
+                         const QString &roomId, bool ok,
+                         const QString &eventId)
+{
+    MatrixClient *client = app.findChild<MatrixClient *>();
+    if (!client)
+        return false;
+    return QMetaObject::invokeMethod(
+        client, "eventAtTimestampReceived", Qt::DirectConnection,
+        Q_ARG(quint64, opId), Q_ARG(QString, roomId), Q_ARG(bool, ok),
+        Q_ARG(QString, eventId), Q_ARG(qint64, qint64(1700000000000)),
+        Q_ARG(QString, QString()));
+}
+
 }
 
 namespace {
@@ -536,6 +550,151 @@ private Q_SLOTS:
         QCoreApplication::processEvents();
         QTRY_COMPARE(copied.count(), 1);
         QVERIFY(!copied.at(0).at(0).toBool());
+    }
+
+    void aRefusedDateJumpLeavesNoPending()
+    {
+        AppController app(AppController::MockBackend);
+        FakeSecretStore secrets;
+        app.settings()->setSecretStore(&secrets);
+        app.settings()->saveSession(kHsOne, kAlice,
+                                    QStringLiteral("ALICEDEV"),
+                                    QStringLiteral("alice-token-fixture"));
+        app.switchToAccount(kAlice);
+        QTRY_VERIFY(!app.accountSwitching());
+        app.setCurrentRoomId(QStringLiteral("!room:example.org"));
+        quint64 answer = 0;
+        app.setDateJumpLookupForTest(
+            [&answer](const QString &, qint64) { return answer; });
+
+        QSignalSpy done(&app, &AppController::jumpToDateFinished);
+        QCOMPARE(app.jumpToDate(1700000000000), quint64(0));
+        QCOMPARE(app.pendingDateJumpsForTest(), 0);
+        QCOMPARE(done.count(), 0);
+    }
+
+    void dateJumpDeadlineEndsTheWaitWithoutClaimingFailure()
+    {
+        AppController app(AppController::MockBackend);
+        FakeSecretStore secrets;
+        app.settings()->setSecretStore(&secrets);
+        app.settings()->saveSession(kHsOne, kAlice,
+                                    QStringLiteral("ALICEDEV"),
+                                    QStringLiteral("alice-token-fixture"));
+        app.switchToAccount(kAlice);
+        QTRY_VERIFY(!app.accountSwitching());
+        app.setCurrentRoomId(QStringLiteral("!room:example.org"));
+        quint64 answer = 42;
+        app.setDateJumpLookupForTest(
+            [&answer](const QString &, qint64) { return answer; });
+        qint64 now = 0;
+        app.setDateJumpClockForTest([&now] { return now; });
+
+        QSignalSpy done(&app, &AppController::jumpToDateFinished);
+        QCOMPARE(app.jumpToDate(1700000000000), quint64(42));
+        QCOMPARE(app.pendingDateJumpsForTest(), 1);
+
+        now = 30000;
+        app.expireDateJumpsForTest();
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.at(0).at(0).toULongLong(), quint64(42));
+        QCOMPARE(done.at(0).at(1).toBool(), false);
+        QCOMPARE(done.at(0).at(2).toString(), QStringLiteral("timeout"));
+        QCOMPARE(app.pendingDateJumpsForTest(), 0);
+    }
+
+    void aLateDateAnswerAfterTheDeadlineIsNotACompletion()
+    {
+        AppController app(AppController::MockBackend);
+        FakeSecretStore secrets;
+        app.settings()->setSecretStore(&secrets);
+        app.settings()->saveSession(kHsOne, kAlice,
+                                    QStringLiteral("ALICEDEV"),
+                                    QStringLiteral("alice-token-fixture"));
+        app.switchToAccount(kAlice);
+        QTRY_VERIFY(!app.accountSwitching());
+        const QString room = QStringLiteral("!room:example.org");
+        app.setCurrentRoomId(room);
+        quint64 answer = 42;
+        app.setDateJumpLookupForTest(
+            [&answer](const QString &, qint64) { return answer; });
+        qint64 now = 0;
+        app.setDateJumpClockForTest([&now] { return now; });
+
+        QSignalSpy done(&app, &AppController::jumpToDateFinished);
+        QCOMPARE(app.jumpToDate(1700000000000), quint64(42));
+        now = 30000;
+        app.expireDateJumpsForTest();
+        QCOMPARE(done.count(), 1);
+
+        QVERIFY(emitTimestampAnswer(app, 42, room, true,
+                                    QStringLiteral("$late")));
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(app.pendingDateJumpsForTest(), 0);
+    }
+
+    void aRoomSwitchRetiresADateJumpAndDropsItsLateAnswer()
+    {
+        AppController app(AppController::MockBackend);
+        FakeSecretStore secrets;
+        app.settings()->setSecretStore(&secrets);
+        app.settings()->saveSession(kHsOne, kAlice,
+                                    QStringLiteral("ALICEDEV"),
+                                    QStringLiteral("alice-token-fixture"));
+        app.switchToAccount(kAlice);
+        QTRY_VERIFY(!app.accountSwitching());
+        const QString room = QStringLiteral("!room:example.org");
+        app.setCurrentRoomId(room);
+        quint64 answer = 42;
+        app.setDateJumpLookupForTest(
+            [&answer](const QString &, qint64) { return answer; });
+
+        QSignalSpy done(&app, &AppController::jumpToDateFinished);
+        QCOMPARE(app.jumpToDate(1700000000000), quint64(42));
+        QCOMPARE(app.pendingDateJumpsForTest(), 1);
+
+        app.setCurrentRoomId(QStringLiteral("!other:example.org"));
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.at(0).at(2).toString(), QStringLiteral("stale"));
+        QCOMPARE(app.pendingDateJumpsForTest(), 0);
+
+        QVERIFY(emitTimestampAnswer(app, 42, room, true,
+                                    QStringLiteral("$late")));
+        QCOMPARE(done.count(), 1);
+    }
+
+    void aRetriedDateJumpSupersedesTheOldAnswer()
+    {
+        AppController app(AppController::MockBackend);
+        FakeSecretStore secrets;
+        app.settings()->setSecretStore(&secrets);
+        app.settings()->saveSession(kHsOne, kAlice,
+                                    QStringLiteral("ALICEDEV"),
+                                    QStringLiteral("alice-token-fixture"));
+        app.switchToAccount(kAlice);
+        QTRY_VERIFY(!app.accountSwitching());
+        const QString room = QStringLiteral("!room:example.org");
+        app.setCurrentRoomId(room);
+        quint64 answer = 42;
+        app.setDateJumpLookupForTest(
+            [&answer](const QString &, qint64) { return answer; });
+
+        QSignalSpy done(&app, &AppController::jumpToDateFinished);
+        QCOMPARE(app.jumpToDate(1700000000000), quint64(42));
+        answer = 43;
+        QCOMPARE(app.jumpToDate(1700000000001), quint64(43));
+        QCOMPARE(app.pendingDateJumpsForTest(), 1);
+
+        QVERIFY(emitTimestampAnswer(app, 42, room, true,
+                                    QStringLiteral("$old")));
+        QCOMPARE(done.count(), 0);
+
+        QVERIFY(emitTimestampAnswer(app, 43, room, true,
+                                    QStringLiteral("$new")));
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.at(0).at(0).toULongLong(), quint64(43));
+        QCOMPARE(done.at(0).at(1).toBool(), true);
+        QCOMPARE(app.pendingDateJumpsForTest(), 0);
     }
 
 private:

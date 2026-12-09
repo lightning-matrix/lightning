@@ -1,6 +1,7 @@
 #include "models/LinkPreviewController.h"
 
 #include "matrix/MatrixClient.h"
+#include "models/IssueContext.h"
 #include "models/LinkPreview.h"
 #include "models/MessageHtml.h"
 
@@ -209,7 +210,7 @@ QVariantMap LinkPreviewController::previewFor(const QString &itemKey,
                                               const QString &body,
                                               bool roomEncrypted)
 {
-    if (itemKey.isEmpty() || !supported())
+    if (itemKey.isEmpty())
         return { { QStringLiteral("state"), QStringLiteral("none") } };
 
     auto it = m_items.find(itemKey);
@@ -239,6 +240,27 @@ QVariantMap LinkPreviewController::previewFor(const QString &itemKey,
     const bool autoAllowed =
         item.encrypted ? m_allowEncrypted : m_autoLoadUnencrypted;
     const bool known = m_urls.contains(item.url);
+    // An issue/PR link gets a card built from the URL before any preview
+    // policy applies. It costs no request; the consent path below still loads
+    // the ordinary preview when the user asks.
+    if (!known && !autoAllowed && !item.consented) {
+        const matrix::issue_context::Card card =
+            matrix::issue_context::classify(QUrl(item.url));
+        if (card.valid()) {
+            return {
+                { QStringLiteral("state"), QStringLiteral("context") },
+                { QStringLiteral("provider"), card.provider },
+                { QStringLiteral("kind"), card.kind },
+                { QStringLiteral("owner"), card.owner },
+                { QStringLiteral("repo"), card.repo },
+                { QStringLiteral("number"), card.number },
+                { QStringLiteral("url"), card.url },
+                { QStringLiteral("host"), card.host },
+            };
+        }
+    }
+    if (!supported())
+        return { { QStringLiteral("state"), QStringLiteral("none") } };
     if (!known && (autoAllowed || item.consented)) {
         if (!m_urlItems[item.url].contains(itemKey))
             m_urlItems[item.url].append(itemKey);
