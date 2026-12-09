@@ -40,7 +40,22 @@ QtObject {
     readonly property int railRowPadding: compactDensity ? spacing2 : spacing4
     readonly property int railGroupGap: compactDensity ? spacing6 : spacing8
     readonly property int railGroupBreakGap: compactDensity ? spacing12 + spacing2 : spacing16 + spacing2
-    readonly property int headerBandHeight: compactDensity ? 48 : 60
+    // The compact strip carries the room name and one topic line, so its
+    // height is the two label line boxes plus their gap and a little air.
+    readonly property FontMetrics headerTitleMetrics: FontMetrics {
+        font.family: root.uiFont
+        font.pixelSize: root.textTitle
+        font.weight: root.weightBold
+    }
+    readonly property FontMetrics headerTopicMetrics: FontMetrics {
+        font.family: root.uiFont
+        font.pixelSize: root.textMeta
+    }
+    readonly property int headerBandHeight: compactDensity
+        ? Math.max(48, Math.ceil(headerTitleMetrics.lineSpacing
+                                 + headerTopicMetrics.lineSpacing)
+                       + spacing2 + spacing4)
+        : 60
     // Every pane header's trailing action: one box size and one gap to the
     // pane edge, so the rightmost buttons of side-by-side headers line up.
     readonly property int headerActionSize: 34
